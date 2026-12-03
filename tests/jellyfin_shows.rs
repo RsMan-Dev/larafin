@@ -88,6 +88,100 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn next_up_resumes_an_episode_started_but_not_finished(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await;
+    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+
+    let series = create!(Item { kind: "Series", name: "La Voie du tablier", sort_name: "La Voie du tablier" }).await?;
+    let season = create!(Item {
+        parent_id: series.id,
+        series_id: series.id,
+        kind: "Season",
+        name: "Season 1",
+        sort_name: "Season 1",
+        index_number: 1,
+    })
+    .await?;
+    let episode = create!(Item {
+        parent_id: season.id,
+        series_id: series.id,
+        kind: "Episode",
+        name: "Episode 1",
+        sort_name: "Episode 1",
+        index_number: 1,
+        parent_index_number: 1,
+    })
+    .await?;
+    create!(UserItem {
+        user_id: user.id,
+        item_id: episode.id,
+        played: false,
+        position_seconds: 600,
+        last_played_at: laravel::now(),
+    })
+    .await?;
+
+    app.get("/shows/next_up").header("x-emby-token", &token).await
+        .assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Episode 1")
+        .assert_json_path("Items.0.SeriesName", "La Voie du tablier");
+    Ok(())
+}
+
+#[laravel::test]
+async fn next_up_picks_the_begun_episode_when_numbers_are_missing(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await;
+    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+
+    let series = create!(Item { kind: "Series", name: "Cyberpunk: Edgerunners", sort_name: "Cyberpunk: Edgerunners" }).await?;
+    let season = create!(Item {
+        parent_id: series.id,
+        series_id: series.id,
+        kind: "Season",
+        name: "Season 1",
+        sort_name: "Season 1",
+        index_number: 1,
+    })
+    .await?;
+    let mut episodes = Vec::new();
+    for number in 1..=3 {
+        episodes.push(create!(Item {
+            parent_id: season.id,
+            series_id: series.id,
+            kind: "Episode",
+            name: format!("Episode {number}"),
+            sort_name: format!("Episode {number:02}"),
+        })
+        .await?);
+    }
+    let begun = create!(Item {
+        parent_id: season.id,
+        series_id: series.id,
+        kind: "Episode",
+        name: "Episode 8",
+        sort_name: "Episode 08",
+    })
+    .await?;
+    for episode in &episodes[..2] {
+        create!(UserItem { user_id: user.id, item_id: episode.id, played: true, last_played_at: laravel::now() }).await?;
+    }
+    create!(UserItem { user_id: user.id, item_id: begun.id, played: false, play_count: 1, last_played_at: laravel::now() }).await?;
+
+    app.get("/shows/next_up").header("x-emby-token", &token).await
+        .assert_ok()
+        .assert_json_path("Items.0.Name", "Episode 8")
+        .assert_json_path("Items.0.SeriesName", "Cyberpunk: Edgerunners");
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;

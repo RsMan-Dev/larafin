@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
@@ -77,47 +78,70 @@ pub struct ItemPerson {
 impl Item {
     /// Per show the user watched, most recent first: the first unplayed episode after the last played one.
     pub async fn next_up(user: &User, series: Option<Uuid>) -> laravel::Result<Vec<Item>> {
-        let played: HashMap<Uuid, Option<Timestamp>> = UserItem::query()
-            .filter(UserItem::user_id.eq(user.id) & UserItem::played.eq(true))
+        let rows: Vec<UserItem> = UserItem::query()
+            .filter(UserItem::user_id.eq(user.id) & (UserItem::played.eq(true) | !UserItem::last_played_at.is_null()))
             .get()
-            .await?
-            .into_iter()
-            .map(|d| (d.item_id, d.last_played_at))
-            .collect();
-        let ids: Vec<Uuid> = played.keys().copied().collect();
+            .await?;
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.item_id).collect();
         // Ids and series only: full rows of every episode of every watched show are heavy.
-        let watched: Vec<(Uuid, Option<Uuid>)> =
-            db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&ids)).filter(col("kind").eq("Episode")).get().await?;
+        let found: Vec<(Uuid, Option<Uuid>, Option<Uuid>)> = db::table("items")
+            .select(["id", "series_id", "primary_version_id"])
+            .filter(col("id").is_in(&ids))
+            .filter(col("kind").eq("Episode"))
+            .get()
+            .await?;
+        // A play recorded on an alternate version counts for its primary episode.
+        let primary_of: HashMap<Uuid, (Uuid, Option<Uuid>)> = found.into_iter().map(|(id, series, primary)| (id, (primary.unwrap_or(id), series))).collect();
 
+        let mut played: HashMap<Uuid, Option<Timestamp>> = HashMap::new();
+        let mut started: HashMap<Uuid, Timestamp> = HashMap::new();
         let mut recent: HashMap<Uuid, Timestamp> = HashMap::new();
-        for (episode, series) in &watched {
-            if let (Some(series), Some(at)) = (series, played[episode]) {
-                recent.entry(*series).and_modify(|t| *t = (*t).max(at)).or_insert(at);
+        for row in &rows {
+            let Some(&(primary, series)) = primary_of.get(&row.item_id) else { continue };
+            if row.played {
+                let at = played.entry(primary).or_default();
+                *at = (*at).max(row.last_played_at);
+            }
+            if let Some(at) = row.last_played_at {
+                started.entry(primary).and_modify(|t| *t = (*t).max(at)).or_insert(at);
+                // Any progress, even an unfinished episode, makes its show recent.
+                if let Some(series) = series {
+                    recent.entry(series).and_modify(|t| *t = (*t).max(at)).or_insert(at);
+                }
             }
         }
         let mut shows: Vec<(Uuid, Timestamp)> = recent.into_iter().filter(|(s, _)| series.is_none_or(|id| id == *s)).collect();
         shows.sort_by(|a, b| b.1.cmp(&a.1));
 
         let series_ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
-        let mut by_series: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
-        let episodes: Vec<(Uuid, Option<Uuid>)> = db::table("items")
-            .select(["id", "series_id"])
+        let mut by_series: HashMap<Uuid, Vec<(Uuid, Option<i32>, Option<i32>, String)>> = HashMap::new();
+        let episodes: Vec<(Uuid, Option<Uuid>, Option<i32>, Option<i32>, String)> = db::table("items")
+            .select(["id", "series_id", "parent_index_number", "index_number", "sort_name"])
             .filter(col("series_id").is_in(&series_ids))
             .filter(col("kind").eq("Episode"))
-            .filter(col("parent_index_number").gt(0))
-            .order_by("parent_index_number")
-            .order_by("index_number")
+            .filter(col("primary_version_id").is_null())
+            // Like Jellyfin's `!= 0`: an episode without a season number is kept, specials are not.
+            .filter(col("parent_index_number").is_null() | col("parent_index_number").ne(0))
             .get()
             .await?;
-        for (episode, series) in episodes {
-            by_series.entry(series.unwrap_or_default()).or_default().push(episode);
+        for (episode, series, season, number, name) in episodes {
+            by_series.entry(series.unwrap_or_default()).or_default().push((episode, season, number, name));
         }
         let next: Vec<Uuid> = shows
             .iter()
             .filter_map(|(series, _)| {
-                let episodes = by_series.remove(series)?;
-                let last = episodes.iter().rposition(|e| played.contains_key(e))?;
-                episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(e))
+                let mut episodes = by_series.remove(series)?;
+                // Equal numbers (none, or a duplicate): an episode begun comes first, the latest one, then by name.
+                episodes.sort_by_key(|(id, season, number, name)| {
+                    let begun = !played.contains_key(id) && started.contains_key(id);
+                    (*season, *number, !begun, Reverse(started.get(id).copied()), name.clone())
+                });
+                // Like Jellyfin, a last watched episode without numbers gives no position: the first unplayed one counts.
+                let after = match episodes.iter().rposition(|(id, ..)| played.contains_key(id)) {
+                    Some(last) if episodes[last].1.is_some() && episodes[last].2.is_some() => last + 1,
+                    _ => 0,
+                };
+                episodes.into_iter().skip(after).map(|(id, ..)| id).find(|e| !played.contains_key(e))
             })
             .collect();
         let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&next)).get().await?.into_iter().map(|i| (i.id, i)).collect();
