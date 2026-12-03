@@ -80,8 +80,19 @@ pub async fn capabilities(Authenticated(_): Authenticated<User>) -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-pub async fn localization(Authenticated(_): Authenticated<User>) -> Json<Value> {
+/// Lists we do not keep (cultures, countries, ratings, recommendations): empty.
+pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Value> {
     Json(json!([]))
+}
+
+#[laravel::query]
+pub struct BitrateQuery {
+    size: Option<usize>,
+}
+
+/// `GET /playback/bitrate_test`: `size` bytes (at most 10 MB) the client times to estimate bandwidth.
+pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Query<BitrateQuery>) -> Vec<u8> {
+    vec![0; query.size.unwrap_or(102_400).min(10_000_000)]
 }
 
 /// Display preferences as sent to clients: snake_case fields, `custom_prefs` keys kept verbatim.

@@ -15,7 +15,8 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
     update!(admin { is_admin: true }).await?;
     let viewer = User::factory().create().await?;
     let library = create!(Library { name: "Collections", kind: "boxsets", paths: serde_json::json!([]) }).await?;
-    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!([]) }).await?;
+    let heat = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
     let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
     let ids = format!("{},{}", heat.id.simple(), thief.id.simple());
@@ -26,6 +27,8 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
     app.get(format!("/items?parent_id={}", library.id.simple())).header("x-emby-token", &viewer_token).await
         .assert_json_path("Items.0.Name", "Mann")
         .assert_json_path("Items.0.ChildCount", 2);
+    app.get(format!("/items?parent_id={}&recursive=true&include_item_types=BoxSet", films.id.simple())).header("x-emby-token", &viewer_token).await
+        .assert_json_path("TotalRecordCount", 1);
     app.delete(format!("/collections/{set}/items?ids={}", heat.id.simple())).header("x-emby-token", &admin_token).await.assert_no_content();
     app.get(format!("/items?parent_id={set}")).header("x-emby-token", &viewer_token).await
         .assert_json_path("TotalRecordCount", 1)

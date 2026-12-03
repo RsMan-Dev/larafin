@@ -59,6 +59,33 @@ pub struct ItemQuery {
     exclude_item_types: Option<String>,
 }
 
+/// A library as Jellyfin's `CollectionFolder`.
+fn view(library: &Library, children: i64, server_id: &str) -> Value {
+    let id = library.id.simple().to_string();
+    json!(View {
+        date_created: library.created_at.to_string(),
+        sort_name: library.name.to_lowercase(),
+        display_preferences_id: id.clone(),
+        child_count: children,
+        can_delete: false,
+        can_download: false,
+        enable_media_source_display: true,
+        play_access: "Full",
+        local_trailer_count: 0,
+        special_feature_count: 0,
+        user_data: json!({ "playback_position_ticks": 0, "play_count": 0, "is_favorite": false, "played": false, "key": id, "item_id": id }),
+        id,
+        name: &library.name,
+        server_id,
+        kind: "CollectionFolder",
+        collection_type: &library.kind,
+        is_folder: true,
+        image_tags: Map::new(),
+        backdrop_image_tags: Vec::new(),
+        location_type: "FileSystem",
+    })
+}
+
 /// `GET /user_views`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
@@ -71,34 +98,7 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>
         .into_iter()
         .map(|c| (c.library_id, c.children))
         .collect();
-    let items: Vec<Value> = libraries
-        .iter()
-        .map(|library| {
-            let id = library.id.simple().to_string();
-            json!(View {
-                date_created: library.created_at.to_string(),
-                sort_name: library.name.to_lowercase(),
-                display_preferences_id: id.clone(),
-                child_count: counts.get(&library.id).copied().unwrap_or(0),
-                can_delete: false,
-                can_download: false,
-                enable_media_source_display: true,
-                play_access: "Full",
-                local_trailer_count: 0,
-                special_feature_count: 0,
-                user_data: json!({ "playback_position_ticks": 0, "play_count": 0, "is_favorite": false, "played": false, "key": id, "item_id": id }),
-                id,
-                name: &library.name,
-                server_id: &server.id,
-                kind: "CollectionFolder",
-                collection_type: &library.kind,
-                is_folder: true,
-                image_tags: Map::new(),
-                backdrop_image_tags: Vec::new(),
-                location_type: "FileSystem",
-            })
-        })
-        .collect();
+    let items: Vec<Value> = libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), &server.id)).collect();
     let total_record_count = items.len() as u64;
     Ok(Json(Pascal(Page { items, total_record_count, start_index: 0 })))
 }
@@ -111,7 +111,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         conds.push(match (Library::find(id).await?.is_some(), recursive) {
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
-            (true, true) => Item::library_id.eq(id),
+            // Jellyfin lists under a library the collections holding one of its items.
+            (true, true) => Item::library_id.eq(id)
+                | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(db::table("items").select(["id"]).filter(col("library_id").eq(id))))),
             (true, false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
             (false, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
             (false, false) => Item::parent_id.eq(id),
@@ -202,6 +204,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 /// `GET /items/{id}`: one item with its genres.
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = parse_id(&id).or_abort(404)?;
+    if let Some(library) = Library::find(id).await? {
+        let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
+        return Ok(Json(Pascal(view(&library, children as i64, &server.id))));
+    }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
     if item.media.is_some() {

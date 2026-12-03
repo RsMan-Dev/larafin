@@ -29,6 +29,9 @@ async fn user_views_lists_each_library_once(app: Application) -> laravel::Result
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.CollectionType", "movies")
         .assert_json_path("Items.0.Id", library.id.simple().to_string().as_str());
+    app.get(format!("/items/{}", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Type", "CollectionFolder")
+        .assert_json_path("ChildCount", 2);
     Ok(())
 }
 

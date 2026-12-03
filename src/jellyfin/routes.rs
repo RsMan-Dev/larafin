@@ -23,10 +23,12 @@ pub fn routes(route: &mut Router) {
         route.post("/library/refresh", system::refresh_libraries);
         route.post("/sessions/capabilities", system::capabilities);
         route.post("/sessions/capabilities/full", system::capabilities);
-        route.get("/localization/cultures", system::localization);
-        route.get("/localization/countries", system::localization);
-        route.get("/localization/parental_ratings", system::localization);
-        route.get("/localization/options", system::localization);
+        route.get("/localization/cultures", system::empty_list);
+        route.get("/localization/countries", system::empty_list);
+        route.get("/localization/parental_ratings", system::empty_list);
+        route.get("/localization/options", system::empty_list);
+        route.get("/movies/recommendations", system::empty_list);
+        route.get("/playback/bitrate_test", system::bitrate_test);
         route.get("/display_preferences/{id}", system::show_display_preferences);
         route.post("/display_preferences/{id}", system::update_display_preferences);
         route.get("/users/{id}", users::show);
