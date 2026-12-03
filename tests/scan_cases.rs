@@ -34,9 +34,15 @@ fn films_app() -> Application {
     media_app("films", &[("movies/Alien (1979)/Alien (1979) - 1080p.mkv", ""), ("movies/Alien (1979)/Alien (1979) - 4K.mkv", ""), ("movies/Heat (1995)/Heat cd1.mkv", ""), ("movies/Heat (1995)/Heat cd2.mkv", ""), ("movies/Ran (1985)/Ran (1985).mkv", ""), ("movies/Ran (1985)/movie.nfo", nfo)])
 }
 
-/// Two versions of one episode, a stack whose first part is there, and an episode with one version.
+/// Versions of one episode, a stack whose first part is there, an episode with one version, and a version named by
+/// the words its two files share.
 fn shows_app() -> Application {
-    media_app("shows", &[("tv/Show (2020)/Season 1/Show S01E01 - 1080p.mkv", ""), ("tv/Show (2020)/Season 1/Show S01E01 - 720p.mkv", ""), ("tv/Stack (2020)/Season 1/Stack S01E01 cd1.mkv", ""), ("tv/Ver (2020)/Season 1/Ver S01E01 - 1080p.mkv", "")])
+    media_app("shows", &[("tv/Show (2020)/Season 1/Show S01E01 - 1080p.mkv", ""), ("tv/Show (2020)/Season 1/Show S01E01 - 720p.mkv", ""), ("tv/Stack (2020)/Season 1/Stack S01E01 cd1.mkv", ""), ("tv/Ver (2020)/Season 1/Ver S01E01 - 1080p.mkv", ""), ("tv/Pilot (2020)/Season 1/Pilot S01E02 - Pilot.mkv", ""), ("tv/Pilot (2020)/Season 1/Pilot S01E02 - Pilot - 720p.mkv", "")])
+}
+
+/// Two versions of one film, the plain file first.
+fn dune_app() -> Application {
+    media_app("versions", &[("movies/Dune (2021)/Dune (2021).mkv", ""), ("movies/Dune (2021)/Dune (2021) - 720p.mkv", "")])
 }
 
 /// The JSON of the episode of the series `name` that is not a version of another one.
@@ -44,6 +50,13 @@ async fn episode(app: &Application, t: &str, name: &str) -> laravel::Result<serd
     let series = Item::query().filter(Item::name.eq(name) & Item::kind.eq("Series")).first_or_fail().await?;
     let ep = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode") & Item::primary_version_id.is_null()).first_or_fail().await?;
     Ok(app.get(format!("/Items/{}", ep.id.simple())).header("x-emby-token", t).await.assert_ok().json())
+}
+
+/// The names of the MediaSources of an item JSON, sorted.
+fn source_names(item: &serde_json::Value) -> Vec<String> {
+    let mut names: Vec<String> = item["MediaSources"].as_array().into_iter().flatten().map(|s| s["Name"].as_str().unwrap_or_default().to_owned()).collect();
+    names.sort();
+    names
 }
 
 #[laravel::test(app = films_app)]
@@ -89,8 +102,14 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
     let t = token(&app, &admin).await;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: json!(["tv"]) }).await?;
 
-    assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 4);
-    assert_eq!(episode(&app, &t, "Show").await?["MediaSourceCount"], 2);
+    assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 6);
+    let show = episode(&app, &t, "Show").await?;
+    assert_eq!(show["MediaSourceCount"], 2);
+    assert_eq!(show["Name"], "Episode 1");
+    assert_eq!(source_names(&show), ["Show S01E01 - 1080p", "Show S01E01 - 720p"]);
+    let pilot = episode(&app, &t, "Pilot").await?;
+    assert_eq!(pilot["Name"], "Pilot");
+    assert_eq!(source_names(&pilot), ["Pilot S01E02 - Pilot", "Pilot S01E02 - Pilot - 720p"]);
     assert_eq!(episode(&app, &t, "Stack").await?["MediaSources"][0]["PartCount"], 1);
 
     // A second part of the stack and a second version of Ver arrive after the first scan.
@@ -107,5 +126,27 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
     assert_eq!(episode(&app, &t, "Stack").await?["MediaSources"][0]["PartCount"], 1);
 
     std::fs::remove_dir_all(root("shows"))?;
+    Ok(())
+}
+
+#[laravel::test(app = dune_app)]
+async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let films = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+
+    assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
+    let plain = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    let shown = app.get(format!("/Items/{}", plain.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(source_names(&shown), ["720p", "Dune (2021)"]);
+    std::fs::remove_file(root("versions").join("movies/Dune (2021)/Dune (2021).mkv"))?;
+    assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
+
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    let dune = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    let shown = app.get(format!("/Items/{}", dune.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(shown["MediaSourceCount"], 1);
+
+    std::fs::remove_dir_all(root("versions"))?;
     Ok(())
 }

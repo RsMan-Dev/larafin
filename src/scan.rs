@@ -62,6 +62,15 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
+        // The versions of a removed primary are handed to the first one left, by name; the others point at it.
+        let mut heads: HashMap<Uuid, Uuid> = HashMap::new();
+        let mut rest = Item::query().filter(Item::primary_version_id.is_in(&gone)).order_by(Item::name).get().await?;
+        rest.retain(|v| !gone.contains(&v.id));
+        for v in rest {
+            let Some(old) = v.primary_version_id else { continue };
+            let head = *heads.entry(old).or_insert(v.id);
+            Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
+        }
         counts.removed = Item::query().filter(Item::id.is_in(&gone)).delete().await?;
         prune(library, "Season").await?;
         prune(library, "Series").await?;
@@ -95,15 +104,16 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
                 Some(n) if stored_files(&items[n]) != files => refresh_stack(ffprobe, items[n].id, &files).await?,
                 Some(_) => {}
                 None => {
-                    create_item(library, ffprobe, listed, items, root, &files, None).await?;
+                    create_item(library, ffprobe, listed, items, root, &files, None, None).await?;
                     added += 1;
                 }
             }
             continue;
         }
         let mut primary = known.map(|n| items[n].primary_version_id.unwrap_or(items[n].id));
-        for m in members.iter().filter(|m| !owners.contains_key(m.2)) {
-            let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], primary).await?;
+        let names = if tv && members.len() > 1 { version_names(&members).into_iter().map(Some).collect() } else { vec![None; members.len()] };
+        for (i, m) in members.iter().enumerate().filter(|(_, m)| !owners.contains_key(m.2)) {
+            let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], primary, names[i].clone()).await?;
             primary = primary.or(Some(id));
             added += 1;
         }
@@ -121,7 +131,7 @@ async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Resu
 
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its
 /// series and season first, created when missing.
-async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], version: Option<Uuid>) -> laravel::Result<Uuid> {
+async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], version: Option<Uuid>, name: Option<String>) -> laravel::Result<Uuid> {
     let file = files[0];
     let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
@@ -154,13 +164,13 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
                 id
             }
         };
-        let name = match parsed {
+        let name = name.unwrap_or_else(|| match parsed {
             Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
                 "" => format!("Episode {e}"),
                 text => text.to_owned(),
             },
             None => base.to_owned(),
-        };
+        });
         let index = parsed.map(|(_, e, _)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime, primary_version_id: version }).await?;
@@ -228,7 +238,7 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
     }
     if tv {
         return match episode(stem) {
-            Some((season, number, rest)) => ((2, format!("{dir}/S{season}E{number}")), i32::from(!rest.trim_matches([' ', '-', '.']).is_empty())),
+            Some((season, number, rest)) => ((2, format!("{dir}/S{season}E{number}")), rest.split([' ', '-', '.', '_']).filter(|w| !w.is_empty()).count() as i32),
             None => ((0, file.to_owned()), 0),
         };
     }
@@ -239,6 +249,34 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
         }
     }
     ((0, file.to_owned()), 0)
+}
+
+/// The names of the versions of one episode, primary first. The words all of them share name the episode, else
+/// "Episode {e}"; another version is named by its words after those, or by the episode name when it has none.
+fn version_names(members: &[(i32, &str, &str)]) -> Vec<String> {
+    let parsed: Vec<Option<(i32, i32, &str)>> = members.iter().map(|m| episode(stem_of(m.2))).collect();
+    let number = parsed[0].map_or(0, |(_, e, _)| e);
+    let words: Vec<Vec<&str>> = parsed.iter().map(|p| p.map_or(Vec::new(), |(_, _, rest)| rest.split([' ', '-', '.', '_']).filter(|w| !w.is_empty()).collect())).collect();
+    let mut shared = words[0].clone();
+    for w in &words[1..] {
+        let n = shared.iter().zip(w).take_while(|(a, b)| a == b).count();
+        shared.truncate(n);
+    }
+    let episode = if shared.is_empty() { format!("Episode {number}") } else { shared.join(" ") };
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let rest = if i == 0 { String::new() } else { w[shared.len()..].join(" ") };
+            if rest.is_empty() { episode.clone() } else { rest }
+        })
+        .collect()
+}
+
+/// The file name of a path without its folder and extension.
+fn stem_of(file: &str) -> &str {
+    let last = file.rsplit('/').next().unwrap_or(file);
+    last.rsplit_once('.').map_or(last, |(stem, _)| stem)
 }
 
 /// A video path below its library root.
