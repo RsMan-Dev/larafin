@@ -11,7 +11,7 @@ pub async fn handle_example(event: Event<ExampleEvent>) {
 
 /// The job behind the scheduled task "Scan Media Library": one per library scan, not per trickplay item.
 fn scheduled(job: &str) -> bool {
-    job == "ScanLibrary"
+    job.rsplit("::").next() == Some("ScanLibrary")
 }
 
 #[listener]

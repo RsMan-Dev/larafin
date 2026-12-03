@@ -173,8 +173,10 @@ pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query
 pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    Device::query().filter(Device::device_id.eq(id.clone())).delete().await?;
-    Activity::log("SessionEnded", format!("Session {id} was signed out by {}", me.name), Some(me.id), None).await?;
+    if Device::first_where(Device::device_id.eq(id.clone())).await?.is_some() {
+        Device::query().filter(Device::device_id.eq(id.clone())).delete().await?;
+        Activity::log("SessionEnded", format!("Session {id} was signed out by {}", me.name), Some(me.id), None).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
