@@ -11,7 +11,7 @@ use crate::models::User;
 
 /// The caller's session, if its policy lets it use SyncPlay; `create` asks for the right to make groups.
 async fn session(user: &User, request: &Request, create: bool) -> laravel::Result<i64> {
-    let access = resources::policy(user)["sync_play_access"].as_str().unwrap_or("None").to_owned();
+    let access = resources::policy(user).sync_play_access;
     if access == "None" || (create && access != "CreateAndJoinGroups") {
         return Err(laravel::abort(403));
     }

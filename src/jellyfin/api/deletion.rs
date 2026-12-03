@@ -16,8 +16,8 @@ pub struct Ids {
 /// Jellyfin's rule: `EnableContentDeletion`, or the item's library listed in `EnableContentDeletionFromFolders`.
 pub fn allowed(user: &User, item: &Item) -> bool {
     let policy = resources::policy(user);
-    policy["enable_content_deletion"] == true
-        || item.library_id.is_some_and(|l| policy["enable_content_deletion_from_folders"].as_array().into_iter().flatten().any(|f| f.as_str().and_then(resources::parse_id) == Some(l)))
+    policy.enable_content_deletion
+        || item.library_id.is_some_and(|l| policy.enable_content_deletion_from_folders.iter().any(|f| resources::parse_id(f) == Some(l)))
 }
 
 /// `DELETE /Items?ids=`
@@ -80,5 +80,5 @@ async fn below_library(item: &Item, dir: &Path) -> laravel::Result<bool> {
         Some(id) => Library::find(id).await?,
         None => None,
     };
-    Ok(library.iter().flat_map(|l| l.paths.as_array().into_iter().flatten()).filter_map(|p| p.as_str()).filter_map(|p| media_file(p).ok()).any(|root| dir != root && dir.starts_with(&root)))
+    Ok(library.iter().flat_map(|l| l.paths.iter()).filter_map(|p| media_file(p).ok()).any(|root| dir != root && dir.starts_with(&root)))
 }

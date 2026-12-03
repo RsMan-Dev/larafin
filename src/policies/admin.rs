@@ -17,7 +17,7 @@ impl AdminPolicy {
     }
 
     pub fn manage_subtitles(user: &User) -> bool {
-        Self::manage(user) || resources::policy(user)["enable_subtitle_management"] == true
+        Self::manage(user) || resources::policy(user).enable_subtitle_management
     }
 
     pub fn view_user(user: &User, id: &Uuid) -> bool {

@@ -40,7 +40,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     }
     let disk = storage::disk("media")?;
     let mut found: Vec<(&str, String)> = Vec::new();
-    for root in library.paths.as_array().into_iter().flatten().filter_map(Value::as_str) {
+    for root in library.paths.iter() {
         let root = root.trim_matches('/');
         let files: Vec<String> = disk.all_files(root).try_collect().await?;
         // Every file counts as present; only videos that are not extras become items.

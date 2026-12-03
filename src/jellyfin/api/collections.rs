@@ -30,7 +30,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let library = match Library::first_where(Library::kind.eq("boxsets")).await? {
         Some(library) => library,
-        None => create!(Library { name: "Collections", kind: "boxsets", paths: json!([]) }).await?,
+        None => create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?,
     };
     let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: name.to_lowercase(), name: name }).await?;
     set.members().attach(ids(&query)).await?;

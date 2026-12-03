@@ -12,7 +12,7 @@ async fn token(app: &Application, user: &User) -> String {
 /// A movie in a library, with no user data yet.
 async fn seed() -> laravel::Result<(User, Item)> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 5400 }).await?;
     Ok((user, movie))
 }

@@ -10,7 +10,9 @@ mod person;
 mod playlist_entry;
 mod playlist_user;
 mod user;
+mod user_configuration;
 mod user_item;
+mod user_policy;
 
 pub use activity::Activity;
 pub use device::Device;
@@ -24,4 +26,6 @@ pub use person::Person;
 pub use playlist_entry::PlaylistEntry;
 pub use playlist_user::PlaylistUser;
 pub use user::{User, UserFactory};
+pub use user_configuration::UserConfiguration;
+pub use user_policy::{AccessSchedule, UserPolicy};
 pub use user_item::{Playback, UserItem};

@@ -12,7 +12,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
 use crate::jellyfin::pascal::Verbatim;
-use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserItem};
+use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserConfiguration, UserItem, UserPolicy};
 
 pub const TICKS: i64 = 10_000_000;
 pub(crate) const TEXT_SUBTITLE_CODECS: [&str; 7] = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text"];
@@ -603,70 +603,42 @@ impl MediaStreamResource {
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct UserResource<'a> {
+pub struct UserResource {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
-    pub name: &'a str,
-    pub server_id: &'a str,
+    pub name: String,
+    pub server_id: String,
     pub has_password: bool,
     pub has_configured_password: bool,
     pub last_login_date: Option<String>,
     pub last_activity_date: Option<String>,
-    pub configuration: Value,
-    pub policy: Value,
+    pub configuration: UserConfiguration,
+    pub policy: UserPolicy,
     pub enable_auto_login: bool,
     pub has_configured_easy_password: bool,
     pub primary_image_tag: Option<String>,
 }
 
-const CONFIGURATION: &str = r#"{"play_default_audio_track": true, "subtitle_language_preference": "", "display_missing_episodes": false,
-    "grouped_folders": [], "subtitle_mode": "Default", "display_collections_view": false, "enable_local_password": false, "ordered_views": [],
-    "latest_items_excludes": [], "my_media_excludes": [], "hide_played_in_latest": true, "remember_audio_selections": true,
-    "remember_subtitle_selections": true, "enable_next_episode_auto_play": true}"#;
-
-const POLICY: &str = r#"{"is_hidden": true, "enable_collection_management": false, "enable_subtitle_management": false, "enable_lyric_management": false,
-    "blocked_tags": [], "allowed_tags": [], "enable_user_preference_access": true, "access_schedules": [], "block_unrated_items": [],
-    "enable_remote_control_of_other_users": false, "enable_shared_device_control": true, "enable_remote_access": true, "enable_live_tv_management": false,
-    "enable_live_tv_access": false, "enable_media_playback": true, "enable_audio_playback_transcoding": true, "enable_video_playback_transcoding": true,
-    "enable_playback_remuxing": true, "force_remote_source_transcoding": false, "enable_content_deletion": false, "enable_content_deletion_from_folders": [],
-    "enable_content_downloading": true, "enable_sync_transcoding": true, "enable_media_conversion": true, "enabled_devices": [], "enable_all_devices": true,
-    "enabled_channels": [], "enable_all_channels": false, "enabled_folders": [], "enable_all_folders": true, "invalid_login_attempt_count": 0,
-    "login_attempts_before_lockout": -1, "max_active_sessions": 0, "enable_public_sharing": false, "blocked_media_folders": [], "blocked_channels": [],
-    "remote_client_bitrate_limit": 0, "authentication_provider_id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
-    "password_reset_provider_id": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider", "sync_play_access": "CreateAndJoinGroups"}"#;
-
-/// Jellyfin's defaults, overridden by what is stored (keys normalized to snake_case).
-fn with_defaults(defaults: &str, stored: &Option<Value>) -> Value {
-    let mut out: Map<String, Value> = serde_json::from_str(defaults).expect("valid defaults");
-    for (key, value) in stored.as_ref().and_then(Value::as_object).into_iter().flatten() {
-        out.insert(crate::jellyfin::case::snake(key), value.clone());
-    }
-    Value::Object(out)
+/// The user's policy, with the admin and disabled flags taken from their columns.
+pub fn policy(user: &User) -> UserPolicy {
+    UserPolicy { is_administrator: user.is_admin, is_disabled: user.is_disabled, ..user.policy.clone().unwrap_or_default() }
 }
 
-/// The user's policy with Jellyfin's defaults filled in.
-pub fn policy(user: &User) -> Value {
-    with_defaults(POLICY, &user.policy)
-}
-
-impl<'a> UserResource<'a> {
-    pub fn new(user: &'a User, server_id: &'a str) -> Self {
-        let mut policy = with_defaults(POLICY, &user.policy);
-        policy["is_administrator"] = user.is_admin.into();
-        policy["is_disabled"] = user.is_disabled.into();
+impl UserResource {
+    pub fn new(user: &User, server_id: &str) -> Self {
         Self {
             id: user.id,
-            name: &user.name,
-            server_id,
+            name: user.name.clone(),
+            server_id: server_id.to_owned(),
             has_password: true,
             has_configured_password: true,
             last_login_date: user.last_login_at.map(|t| t.to_string()),
             last_activity_date: user.last_activity_at.map(|t| t.to_string()),
-            configuration: with_defaults(CONFIGURATION, &user.configuration),
-            policy,
+            configuration: user.configuration.clone().unwrap_or_default(),
+            policy: policy(user),
             enable_auto_login: false,
             has_configured_easy_password: false,
-            primary_image_tag: user.image.as_ref().and_then(as_image).as_ref().map(image_tag),
+            primary_image_tag: user.image.as_ref().map(image_tag),
         }
     }
 }

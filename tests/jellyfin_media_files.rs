@@ -11,7 +11,7 @@ async fn token(app: &Application, user: &User) -> String {
 }
 
 async fn movie(media: serde_json::Value) -> laravel::Result<Item> {
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     Ok(create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250, media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?)
 }
 

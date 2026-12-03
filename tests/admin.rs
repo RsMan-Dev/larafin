@@ -19,7 +19,7 @@ async fn an_admin_creates_and_deletes_a_user_and_creates_a_library(app: Applicat
 
     app.post("/web/admin/libraries").acting_as(&admin).form([("name", "Films"), ("kind", "movies"), ("path", "movies")]).await.assert_redirect_to("/web/admin");
     let library = Library::first_where(Library::name.eq("Films")).await?.expect("library is created");
-    assert_eq!(library.paths, serde_json::json!(["movies"]));
+    assert_eq!(library.paths.to_vec(), ["movies"]);
 
     app.post(format!("/web/admin/users/{}/delete", bob.id)).acting_as(&admin).await.assert_redirect_to("/web/admin");
     assert_eq!(User::query().filter(User::id.eq(bob.id)).count().await?, 0);

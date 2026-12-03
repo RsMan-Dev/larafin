@@ -1,7 +1,7 @@
 use app::config::server::Server;
 use app::jellyfin::api::dashboard::section;
 use app::jellyfin::api::tasks::due;
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -35,8 +35,8 @@ fn lone_app() -> Application {
 #[laravel::test(app = lone_app)]
 async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let deleter = create!(User { name: "del", password: "password", policy: json!({ "enable_content_deletion": true }) }).await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/Heat (1995)/heat.mkv" }).await?;
     let deleter = token(&app, &deleter).await;
     app.delete(format!("/Items?ids={}", film.id.simple())).header("x-emby-token", &deleter).await.assert_no_content();
@@ -64,8 +64,8 @@ async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application)
 async fn deleting_items_follows_the_content_deletion_policy(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let viewer = User::factory().create().await?;
-    let deleter = create!(User { name: "del", password: "password", policy: json!({ "enable_content_deletion": true }) }).await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
     let id = film.id.simple().to_string();
     let (viewer, deleter) = (token(&app, &viewer).await, token(&app, &deleter).await);
@@ -103,7 +103,7 @@ async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> larav
     app.post("/System/Restart").header("x-emby-token", &v).await.assert_forbidden();
     app.post("/System/Shutdown").header("x-emby-token", &v).await.assert_forbidden();
 
-    create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/movies" } })).await.assert_no_content();
     app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_not_found();
     app.post("/Library/Movies/Added").header("x-emby-token", &t).await.assert_no_content();

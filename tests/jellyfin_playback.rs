@@ -13,7 +13,7 @@ async fn token(app: &Application, user: &User) -> String {
 #[laravel::test]
 async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }] });
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;
     let token = token(&app, &user).await;
@@ -40,7 +40,7 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
 #[laravel::test]
 async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let token = token(&app, &user).await;
     let report = |seconds: i64| json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": seconds * 10_000_000 });
@@ -59,7 +59,7 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
 #[laravel::test]
 async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let token = token(&app, &user).await;
     app.get(format!("/videos/{}/stream", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);

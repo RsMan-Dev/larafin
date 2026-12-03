@@ -31,7 +31,7 @@ async fn sessions_take_commands_from_their_owner_only(app: Application) -> larav
 async fn a_session_shows_its_item_and_its_added_users(app: Application) -> laravel::Result<()> {
     let (me, other) = (User::factory().create().await?, User::factory().create().await?);
     let (token, mine) = session(&app, &me, "a").await;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let list = |app: &Application| app.get("/Sessions").header("x-emby-token", &token);
 

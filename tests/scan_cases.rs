@@ -63,7 +63,7 @@ fn source_names(item: &serde_json::Value) -> Vec<String> {
 async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let films = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 4);
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
@@ -100,7 +100,7 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: json!(["tv"]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
 
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 6);
     let show = episode(&app, &t, "Show").await?;
@@ -133,7 +133,7 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
 async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let films = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
     let plain = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;

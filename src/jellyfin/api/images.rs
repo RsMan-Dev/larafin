@@ -7,7 +7,7 @@ use base64::Engine;
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
@@ -71,27 +71,27 @@ async fn avatar_owner(me: User, user_id: Option<String>) -> laravel::Result<User
 /// `GET /user_image?user_id=`
 pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
     let user = User::find(target.user_id.as_deref().and_then(resources::parse_id).or_abort(404)?).await?.or_abort(404)?;
-    serve(&[user.image.as_ref().and_then(resources::as_image).or_abort(404)?], "Primary", 0, query).await
+    serve(&[user.image.clone().or_abort(404)?], "Primary", 0, query).await
 }
 
 /// `POST /user_image?user_id=`: the body is the picture in base64.
 pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>, body: laravel::axum::body::Bytes) -> laravel::Result<StatusCode> {
     let mut user = avatar_owner(me, target.user_id).await?;
     let entry = store(&body, "Primary", &format!("user-{}", user.id.simple())).await?;
-    if let Some(old) = user.image.as_ref().and_then(resources::as_image) {
+    if let Some(old) = user.image.clone() {
         forget(&old).await?;
     }
-    user.update().image(Some(serde_json::to_value(&entry)?)).await?;
+    user.update().image(Some(entry)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /user_image?user_id=`
 pub async fn user_destroy(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>) -> laravel::Result<StatusCode> {
     let mut user = avatar_owner(me, target.user_id).await?;
-    if let Some(old) = user.image.as_ref().and_then(resources::as_image) {
+    if let Some(old) = user.image.clone() {
         forget(&old).await?;
     }
-    user.update().image(None::<Value>).await?;
+    user.update().image(None::<Image>).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

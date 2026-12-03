@@ -1,5 +1,6 @@
 use app::models::{Item, Library, User};
 use app::scan::scan;
+use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -21,8 +22,8 @@ fn scan_app() -> Application {
 
 #[laravel::test(app = scan_app)]
 async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
-    let films = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
-    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: json!(["tv"]) }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["movies".to_owned()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec!["tv".to_owned()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
     let movie = Item::query().filter(Item::kind.eq("Movie") & Item::name.eq("Alien")).first_or_fail().await?;
@@ -67,7 +68,7 @@ fn queued_app() -> Application {
 #[laravel::test(app = queued_app)]
 async fn a_library_refresh_logs_the_completed_scan(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["movies".to_owned()]) }).await?;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": admin.name, "Pw": "password" })).await;
     let t = login.json()["AccessToken"].as_str().unwrap().to_owned();

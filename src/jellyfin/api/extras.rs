@@ -69,7 +69,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
 
 /// `GET /items/{id}/download`: the file itself, if the user's policy allows downloads.
 pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
-    if resources::policy(&user)["enable_content_downloading"] == false {
+    if !resources::policy(&user).enable_content_downloading {
         return Err(laravel::abort(403));
     }
     file(Authenticated(user), Params(id)).await

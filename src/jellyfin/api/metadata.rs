@@ -6,13 +6,13 @@ use laravel::db;
 use laravel::http::client;
 use laravel::model::row;
 use laravel::prelude::*;
-use serde_json::{Value, json};
-use std::collections::HashMap;
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::jellyfin::api::{dashboard, edit};
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Image, Item, Person, User};
 use crate::policies::AdminPolicy;
@@ -48,44 +48,62 @@ pub(crate) async fn language(server: &Server) -> laravel::Result<String> {
     Ok(system["PreferredMetadataLanguage"].as_str().filter(|l| !l.is_empty()).unwrap_or("en").to_owned())
 }
 
-fn image(file: &Value, size: &str) -> Value {
-    file.as_str().map_or(Value::Null, |f| json!(format!("{IMAGES}{size}{f}")))
+fn image(file: &Value, size: &str) -> Option<String> {
+    file.as_str().map(|f| format!("{IMAGES}{size}{f}"))
 }
 
 fn year(date: &Value) -> Option<i32> {
     date.as_str()?.get(..4)?.parse().ok()
 }
 
-fn result(found: &Value) -> Value {
+/// A TMDB match as the remote search lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RemoteResult {
+    name: Option<String>,
+    provider_ids: BTreeMap<&'static str, String>,
+    production_year: Option<i32>,
+    premiere_date: Option<String>,
+    image_url: Option<String>,
+    search_provider_name: &'static str,
+    overview: Option<String>,
+}
+
+fn result(found: &Value) -> RemoteResult {
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
-    let name = found.get("title").or(found.get("name")).cloned().unwrap_or(Value::Null);
     let picture = found.get("poster_path").or(found.get("profile_path")).unwrap_or(&Value::Null);
-    json!({ "name": name, "provider_ids": { "Tmdb": found["id"].to_string() }, "production_year": year(&date),
-        "premiere_date": date.as_str().filter(|d| !d.is_empty()), "image_url": image(picture, "w500"),
-        "search_provider_name": PROVIDER, "overview": found["overview"] })
+    RemoteResult {
+        name: found.get("title").or(found.get("name")).and_then(Value::as_str).map(str::to_owned),
+        provider_ids: BTreeMap::from([("Tmdb", found["id"].to_string())]),
+        production_year: year(&date),
+        premiere_date: date.as_str().filter(|d| !d.is_empty()).map(str::to_owned),
+        image_url: image(picture, "w500"),
+        search_provider_name: PROVIDER,
+        overview: found["overview"].as_str().map(str::to_owned),
+    }
 }
 
 /// `POST /items/remote_search/{kind}`: by TMDB id when the query carries one, else by name and year.
-pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Params<String>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Params<String>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<Json<Vec<RemoteResult>>> {
     user.authorize(AdminPolicy::manage, ()).await?;
-    let (Some(path), Some(_)) = (path(&kind), tmdb.key.as_ref()) else { return Ok(Json(Pascal(vec![]))) };
+    let (Some(path), Some(_)) = (path(&kind), tmdb.key.as_ref()) else { return Ok(Json(vec![])) };
     let body: Value = request.parse()?;
     let info = &body["SearchInfo"];
     let language = info["MetadataLanguage"].as_str().map_or(language(&server).await?, str::to_owned);
     if let Some(id) = info["ProviderIds"]["Tmdb"].as_str().filter(|i| i.chars().all(|c| c.is_ascii_digit()) && !i.is_empty()) {
         let found = fetch(&tmdb, &format!("{path}/{id}"), &[("language", language)]).await?;
-        return Ok(Json(Pascal(vec![result(&found)])));
+        return Ok(Json(vec![result(&found)]));
     }
     let name = info["Name"].as_str().unwrap_or_default().trim().to_owned();
     if name.is_empty() {
-        return Ok(Json(Pascal(vec![])));
+        return Ok(Json(vec![]));
     }
     let mut query = vec![("query", name), ("language", language)];
     if let Some(y) = info["Year"].as_i64() {
         query.push((if path == "tv" { "first_air_date_year" } else { "year" }, y.to_string()));
     }
     let found = fetch(&tmdb, &format!("search/{path}"), &query).await?;
-    Ok(Json(Pascal(found["results"].as_array().into_iter().flatten().map(result).collect())))
+    Ok(Json(found["results"].as_array().into_iter().flatten().map(result).collect()))
 }
 
 async fn tmdb_item(user: &User, id: &str) -> laravel::Result<(Item, &'static str)> {
@@ -141,7 +159,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     people(item, &found, replace_images).await?;
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
         let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == kind));
-        if let (Some(url), true) = (image(file, "original").as_str(), replace_images || !has) {
+        if let (Some(url), true) = (image(file, "original").as_deref(), replace_images || !has) {
             download_into(item, kind, url).await?;
         }
     }
@@ -167,7 +185,7 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
         let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };
         let Some(person) = known.get_mut(name) else { continue };
         let has = person.images.as_ref().is_some_and(|l| !l.is_empty());
-        if let (Some(url), true) = (image(&credit["profile_path"], "original").as_str(), replace_images || !has) {
+        if let (Some(url), true) = (image(&credit["profile_path"], "original").as_deref(), replace_images || !has) {
             // A photo that cannot be downloaded or read leaves the person without one; the log says why.
             match fetch_image(url, "Primary", &person.id.simple().to_string()).await {
                 Ok(entry) => person.update().images(Some(db::Json(vec![entry]))).await?,
@@ -212,15 +230,25 @@ async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Image
 }
 
 /// `GET /items/{id}/external_id_infos`
-pub async fn external_ids(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn external_ids(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<ExternalIdInfo>>> {
     let (item, _) = tmdb_item(&user, &id).await?;
-    Ok(Json(Pascal(infos(&item.kind))))
+    Ok(Json(infos(&item.kind)))
 }
 
-pub(crate) fn infos(kind: &str) -> Vec<Value> {
-    let mut out = vec![json!({ "name": PROVIDER, "key": "Tmdb", "type": kind })];
+/// One external id a client may look up: its provider name, key and the kind of item.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ExternalIdInfo {
+    name: &'static str,
+    key: &'static str,
+    #[serde(rename = "Type")]
+    kind: String,
+}
+
+pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
+    let mut out = vec![ExternalIdInfo { name: PROVIDER, key: "Tmdb", kind: kind.to_owned() }];
     if kind != "BoxSet" {
-        out.push(json!({ "name": "IMDb", "key": "Imdb", "type": kind }));
+        out.push(ExternalIdInfo { name: "IMDb", key: "Imdb", kind: kind.to_owned() });
     }
     out
 }
@@ -233,11 +261,11 @@ pub struct ImageQuery {
 }
 
 /// `GET /items/{id}/remote_images`: posters, backdrops and logos TMDB holds for the item's match.
-pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>) -> laravel::Result<Json<RemoteImages>> {
     let (item, path) = tmdb_item(&user, &id).await?;
     let tmdb_id = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| i.chars().all(|c| c.is_ascii_digit()));
     let (Some(tmdb_id), Some(_)) = (tmdb_id, tmdb.key.as_ref()) else {
-        return Ok(Json(Pascal(json!({ "images": [], "total_record_count": 0, "providers": [] }))));
+        return Ok(Json(RemoteImages { images: vec![], total_record_count: 0, providers: vec![] }));
     };
     let found = fetch(&tmdb, &format!("{path}/{tmdb_id}/images"), &[]).await?;
     let mut list = Vec::new();
@@ -246,14 +274,38 @@ pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params
             continue;
         }
         for i in found[field].as_array().into_iter().flatten() {
-            list.push(json!({ "provider_name": PROVIDER, "url": image(&i["file_path"], "original"), "thumbnail_url": image(&i["file_path"], "w300"),
-                "width": i["width"], "height": i["height"], "community_rating": i["vote_average"], "vote_count": i["vote_count"],
-                "language": i["iso_639_1"], "type": kind, "rating_type": "Score" }));
+            list.push(RemoteImage { provider_name: PROVIDER, url: image(&i["file_path"], "original"), thumbnail_url: image(&i["file_path"], "w300"),
+                width: i["width"].as_i64(), height: i["height"].as_i64(), community_rating: i["vote_average"].as_f64(), vote_count: i["vote_count"].as_i64(),
+                language: i["iso_639_1"].as_str().map(str::to_owned), kind, rating_type: "Score" });
         }
     }
     let total = list.len();
-    let page: Vec<Value> = list.into_iter().skip(q.start_index.unwrap_or(0)).take(q.limit.unwrap_or(usize::MAX)).collect();
-    Ok(Json(Pascal(json!({ "images": page, "total_record_count": total, "providers": [PROVIDER] }))))
+    let images = list.into_iter().skip(q.start_index.unwrap_or(0)).take(q.limit.unwrap_or(usize::MAX)).collect();
+    Ok(Json(RemoteImages { images, total_record_count: total, providers: vec![PROVIDER] }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RemoteImages {
+    images: Vec<RemoteImage>,
+    total_record_count: usize,
+    providers: Vec<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RemoteImage {
+    provider_name: &'static str,
+    url: Option<String>,
+    thumbnail_url: Option<String>,
+    width: Option<i64>,
+    height: Option<i64>,
+    community_rating: Option<f64>,
+    vote_count: Option<i64>,
+    language: Option<String>,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    rating_type: &'static str,
 }
 
 #[laravel::query]
@@ -273,15 +325,34 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
 }
 
 /// `GET /items/{id}/remote_images/providers`
-pub async fn providers(tmdb: Section<Tmdb>) -> Json<Pascal<Value>> {
-    let list = if tmdb.key.is_some() { json!([{ "name": PROVIDER, "supported_images": ["Primary", "Backdrop", "Logo"] }]) } else { json!([]) };
-    Json(Pascal(list))
+pub async fn providers(tmdb: Section<Tmdb>) -> Json<Vec<Provider>> {
+    let list = if tmdb.key.is_some() { vec![Provider { name: PROVIDER, supported_images: &["Primary", "Backdrop", "Logo"] }] } else { vec![] };
+    Json(list)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Provider {
+    name: &'static str,
+    supported_images: &'static [&'static str],
 }
 
 /// `GET /tmdb/client_configuration`: TMDB's image sizes, fixed for years.
-pub async fn client_configuration() -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "base_url": "http://image.tmdb.org/t/p/", "secure_base_url": IMAGES,
-        "backdrop_sizes": ["w300", "w780", "w1280", "original"], "logo_sizes": ["w45", "w92", "w154", "w185", "w300", "w500", "original"],
-        "poster_sizes": ["w92", "w154", "w185", "w342", "w500", "w780", "original"], "profile_sizes": ["w45", "w185", "h632", "original"],
-        "still_sizes": ["w92", "w185", "w300", "original"] })))
+pub async fn client_configuration() -> Json<ClientConfiguration> {
+    Json(ClientConfiguration { base_url: "http://image.tmdb.org/t/p/", secure_base_url: IMAGES,
+        backdrop_sizes: &["w300", "w780", "w1280", "original"], logo_sizes: &["w45", "w92", "w154", "w185", "w300", "w500", "original"],
+        poster_sizes: &["w92", "w154", "w185", "w342", "w500", "w780", "original"], profile_sizes: &["w45", "w185", "h632", "original"],
+        still_sizes: &["w92", "w185", "w300", "original"] })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ClientConfiguration {
+    base_url: &'static str,
+    secure_base_url: &'static str,
+    backdrop_sizes: &'static [&'static str],
+    logo_sizes: &'static [&'static str],
+    poster_sizes: &'static [&'static str],
+    profile_sizes: &'static [&'static str],
+    still_sizes: &'static [&'static str],
 }

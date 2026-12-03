@@ -9,7 +9,6 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::jobs::ScanLibrary;
 use crate::models::{Library, User};
@@ -98,8 +97,8 @@ pub async fn delete_user(Authenticated(user): Authenticated<User>, Params(id): P
 
 pub async fn store_library(Authenticated(user): Authenticated<User>, form: Valid<NewLibrary>) -> laravel::Result<Redirect> {
     user.authorize(AdminPolicy::manage, ()).await?;
-    let paths: Vec<&String> = form.path.iter().collect();
-    create!(Library { name: &form.name, kind: &form.kind, paths: json!(paths) }).await?;
+    let paths: Vec<String> = form.path.iter().cloned().collect();
+    create!(Library { name: &form.name, kind: &form.kind, paths: laravel::db::Json(paths) }).await?;
     Ok(redirect!(show))
 }
 

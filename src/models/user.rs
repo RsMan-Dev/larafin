@@ -4,6 +4,8 @@ use laravel::model::{Faker, IntoCreate, create, factory, model, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use crate::models::{Image, UserConfiguration, UserPolicy};
+
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
@@ -16,9 +18,9 @@ pub struct User {
     pub is_admin: bool,
     #[default]
     pub is_disabled: bool,
-    pub policy: Option<serde_json::Value>,
-    pub configuration: Option<serde_json::Value>,
-    pub image: Option<serde_json::Value>,
+    pub policy: Option<UserPolicy>,
+    pub configuration: Option<UserConfiguration>,
+    pub image: Option<Image>,
     pub last_login_at: Option<Timestamp>,
     pub last_activity_at: Option<Timestamp>,
     #[serde(skip)]

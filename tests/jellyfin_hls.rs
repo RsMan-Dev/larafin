@@ -30,7 +30,7 @@ async fn token(app: &Application, user: &User) -> String {
 async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio" },
         { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" }] });
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, path: "film.mkv", media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;

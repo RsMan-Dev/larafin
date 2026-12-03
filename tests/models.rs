@@ -7,7 +7,7 @@ async fn an_episode_loads_its_genres(_app: Application) -> laravel::Result<()> {
     let library = create!(Library {
         name: "TV",
         kind: "tvshows",
-        paths: json!(["/media/tv"]),
+        paths: laravel::db::Json(vec!["/media/tv".into()]),
     })
     .await?;
     let series = create!(Item {

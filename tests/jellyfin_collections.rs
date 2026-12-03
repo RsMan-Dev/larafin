@@ -14,8 +14,8 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let library = create!(Library { name: "Collections", kind: "boxsets", paths: serde_json::json!([]) }).await?;
-    let films = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!([]) }).await?;
+    let library = create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
     let heat = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
     let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);

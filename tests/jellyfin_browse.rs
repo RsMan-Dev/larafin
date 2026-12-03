@@ -13,7 +13,7 @@ async fn token(app: &Application, user: &User) -> String {
 /// A movie, and a series with a season and an episode, in one library; the user has started the movie.
 async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 5400 }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
@@ -25,7 +25,7 @@ async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
 #[laravel::test]
 async fn genres_and_similar_follow_the_shared_genre(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!(["/media/films"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let drama = create!(Genre { name: "Drama" }).await?;
     let comedy = create!(Genre { name: "Comedy" }).await?;
     let first = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;

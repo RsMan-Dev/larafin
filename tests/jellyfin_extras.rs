@@ -12,7 +12,7 @@ async fn token(app: &Application, user: &User) -> String {
 #[laravel::test]
 async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let library = create!(Library { name: "Séries", kind: "tvshows", paths: serde_json::json!(["/media/series"]) }).await?;
+    let library = create!(Library { name: "Séries", kind: "tvshows", paths: laravel::db::Json(vec!["/media/series".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", year: 1995 }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "severance", year: 2022 }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "season 1", index_number: 1 }).await?;

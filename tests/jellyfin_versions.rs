@@ -24,7 +24,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
-    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let video = |w: i64| serde_json::from_value::<Media>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }] })).unwrap();
     let small = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 720p", sort_name: "Alien", path: "movies/Alien/alien - 720p.mkv", media: Some(video(1280)) }).await?;
     let large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv", media: Some(video(3840)) }).await?;

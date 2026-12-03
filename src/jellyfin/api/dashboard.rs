@@ -199,7 +199,7 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
     let mut libraries = Vec::new();
     for library in Library::query().order_by(Library::name).get().await? {
         let mut folders = Vec::new();
-        for p in library.paths.as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for p in library.paths.iter() {
             folders.push(folder(format!("/media/{}", p.trim_matches('/')), space(&crate::models::media_file(p)?.to_string_lossy()).await));
         }
         libraries.push(json!({ "id": library.id.simple().to_string(), "name": library.name, "folders": folders }));
@@ -257,7 +257,7 @@ pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<Pas
 /// `GET /Library/PhysicalPaths`
 pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Vec<String>>> {
     let libraries = Library::query().get().await?;
-    Ok(Json(libraries.iter().flat_map(|l| l.paths.as_array().cloned().unwrap_or_default()).filter_map(|p| Some(format!("/media/{}", p.as_str()?.trim_matches('/')))).collect()))
+    Ok(Json(libraries.iter().flat_map(|l| l.paths.iter()).map(|p| format!("/media/{}", p.trim_matches('/'))).collect()))
 }
 
 #[laravel::query]

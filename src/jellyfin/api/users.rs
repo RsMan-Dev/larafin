@@ -3,13 +3,13 @@ use laravel::hash;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserResource};
 use crate::jellyfin::auth;
-use crate::models::{Activity, Device, User};
+use crate::models::{Activity, Device, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
 
 #[laravel::input]
@@ -22,7 +22,7 @@ pub struct Credentials {
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
-pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<SignIn>> {
     let credentials: Credentials = request.parse()?;
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
         return refused(None, &credentials.username, &request).await;
@@ -46,7 +46,7 @@ async fn refused<T>(user: Option<Uuid>, name: &str, request: &Request) -> larave
 }
 
 /// Issues a device token to `user` for the client named in the request's headers.
-pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Json<Pascal<Value>>> {
+pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Json<SignIn>> {
     let header = request.header("authorization").or(request.header("x-emby-authorization")).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     let token = laravel::str::random(32);
@@ -63,30 +63,61 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     .await?;
     Activity::log("SessionStarted", format!("{} is online from {}", user.name, field("Device")), Some(user.id), None).await?;
 
-    Ok(Json(Pascal(json!({
-        "user": UserResource::new(user, &server.id),
-        "session_info": { "id": device.id.to_string(), "user_id": user.id.simple().to_string(), "user_name": user.name, "device_id": field("DeviceId"),
-            "device_name": field("Device"), "client": field("Client"), "application_version": field("Version"), "server_id": server.id },
-        "access_token": token,
-        "server_id": server.id,
-    }))))
+    Ok(Json(SignIn {
+        user: UserResource::new(user, &server.id),
+        session_info: SessionInfo {
+            id: device.id.to_string(),
+            user_id: user.id.simple().to_string(),
+            user_name: user.name.clone(),
+            device_id: field("DeviceId"),
+            device_name: field("Device"),
+            client: field("Client"),
+            application_version: field("Version"),
+            server_id: server.id.clone(),
+        },
+        access_token: token,
+        server_id: server.id.clone(),
+    }))
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!(UserResource::new(&user, &server.id))))
+/// The body of a successful sign-in: the user, the new session and its token.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SignIn {
+    user: UserResource,
+    session_info: SessionInfo,
+    access_token: String,
+    server_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SessionInfo {
+    id: String,
+    user_id: String,
+    user_name: String,
+    device_id: String,
+    device_name: String,
+    client: String,
+    application_version: String,
+    server_id: String,
+}
+
+pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> Json<UserResource> {
+    Json(UserResource::new(&user, &server.id))
 }
 
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<UserResource>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     me.authorize(AdminPolicy::view_user, &id).await?;
     let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
-    Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
+    Ok(Json(UserResource::new(&user, &server.id)))
 }
 
 /// `GET /Users/Public`: Jellyfin lists visible users on the login screen; we hide them all.
-pub async fn public() -> Json<Value> {
-    Json(json!([]))
+pub async fn public() -> Json<Vec<UserResource>> {
+    Json(vec![])
 }
 
 #[laravel::input]
@@ -127,9 +158,9 @@ pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
 }
 
 /// `GET /Users`: every user for an admin, otherwise only oneself.
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Vec<UserResource>>> {
     let users = if AdminPolicy::manage(&me) { User::query().order_by(User::name).get().await? } else { vec![me] };
-    Ok(Json(Pascal(json!(users.iter().map(|u| UserResource::new(u, &server.id)).collect::<Vec<_>>()))))
+    Ok(Json(users.iter().map(|u| UserResource::new(u, &server.id)).collect()))
 }
 
 #[laravel::input]
@@ -141,7 +172,7 @@ pub struct NewUser {
 }
 
 /// `POST /Users/New`
-pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<UserResource>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let new: NewUser = request.parse()?;
     let name = new.name.trim();
@@ -150,7 +181,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
     }
     let user = create!(User { name: name, password: &new.password }).await?;
     Activity::log("UserCreated", format!("User {} has been created", user.name), Some(me.id), None).await?;
-    Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
+    Ok(Json(UserResource::new(&user, &server.id)))
 }
 
 /// `DELETE /Users/{id}`: an admin removes anyone but themselves.
@@ -192,11 +223,12 @@ pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query
 pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut user = target(&me, Some(&id)).await?;
-    let policy: Value = request.parse()?;
-    let (is_admin, is_disabled) = (policy["IsAdministrator"].as_bool().unwrap_or(user.is_admin), policy["IsDisabled"].as_bool().unwrap_or(user.is_disabled));
+    let body: Value = request.parse()?;
+    let (is_admin, is_disabled) = (body["IsAdministrator"].as_bool().unwrap_or(user.is_admin), body["IsDisabled"].as_bool().unwrap_or(user.is_disabled));
     if user.id == me.id && (!is_admin || is_disabled) {
         return Err(laravel::abort(403));
     }
+    let policy: UserPolicy = serde_json::from_value(body)?;
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
     Activity::log("UserPolicyUpdated", format!("Policy of {} has been updated", user.name), Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -205,7 +237,7 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
 /// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent.
 pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
     let mut user = target(&me, choice.user_id.as_deref()).await?;
-    let configuration: Value = request.parse()?;
+    let configuration: UserConfiguration = request.parse()?;
     update!(user { configuration: Some(configuration) }).await?;
     Ok(StatusCode::NO_CONTENT)
 }

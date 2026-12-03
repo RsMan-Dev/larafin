@@ -17,7 +17,7 @@ use crate::policies::AdminPolicy;
 /// The session's device row, if `me` may control it: its own, else an admin or a user allowed to control others.
 async fn target(me: &User, session: &str) -> laravel::Result<i64> {
     let device = Device::find(session.parse::<i64>().ok().or_abort(404)?).await?.or_abort(404)?;
-    let allowed = device.user_id == me.id || AdminPolicy::manage(me) || resources::policy(me)["enable_remote_control_of_other_users"] == true;
+    let allowed = device.user_id == me.id || AdminPolicy::manage(me) || resources::policy(me).enable_remote_control_of_other_users;
     allowed.then_some(device.id).or_abort(403)
 }
 

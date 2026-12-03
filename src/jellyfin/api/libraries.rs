@@ -1,13 +1,14 @@
 //! Library administration as jellyfin-web's dashboard calls it: virtual folders and the folder browser.
 //! Paths are shown as Jellyfin's `/media/...` and stored relative to the `media` disk.
 
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
+use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::jellyfin::pascal::Pascal;
 use crate::jobs::ScanLibrary;
 use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
@@ -29,7 +30,7 @@ fn shown(path: &str) -> String {
 }
 
 fn paths(library: &Library) -> Vec<String> {
-    library.paths.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    library.paths.to_vec()
 }
 
 async fn by_name(name: &str) -> laravel::Result<Library> {
@@ -54,16 +55,28 @@ pub struct Folder {
 }
 
 /// `GET /Library/VirtualFolders`
-pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<VirtualFolder>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let libraries = Library::query().order_by(Library::name).get().await?;
-    Ok(Json(Pascal(json!(libraries.iter().map(|l| {
+    Ok(Json(libraries.iter().map(|l| {
         let locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
         let mut options = l.options.clone().unwrap_or_else(|| json!({}));
         options["PathInfos"] = json!(locations.iter().map(|p| json!({ "Path": p })).collect::<Vec<_>>());
-        json!({ "name": l.name, "locations": locations, "collection_type": l.kind, "library_options": options,
-            "item_id": l.id.simple().to_string(), "primary_image_item_id": l.id.simple().to_string(), "refresh_status": "Idle" })
-    }).collect::<Vec<_>>()))))
+        VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" }
+    }).collect()))
+}
+
+/// A library as the dashboard lists it; `library_options` is the client's document, kept as sent.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct VirtualFolder {
+    name: String,
+    locations: Vec<String>,
+    collection_type: String,
+    library_options: Value,
+    item_id: String,
+    primary_image_item_id: String,
+    refresh_status: &'static str,
 }
 
 /// `POST /Library/VirtualFolders?name=&collectionType=&paths=`: options may also carry the paths.
@@ -85,7 +98,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folde
     if let Some(o) = options.as_object_mut() {
         o.remove("PathInfos");
     }
-    let library = create!(Library { name: name, kind: kind, paths: json!(paths), options: options.is_object().then_some(options) }).await?;
+    let library = create!(Library { name: name, kind: kind, paths: db::Json(paths), options: options.is_object().then_some(options) }).await?;
     scan(&library, q.refresh_library).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -118,7 +131,7 @@ pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<Fo
     let mut list = paths(&library);
     if !list.contains(&path) {
         list.push(path);
-        update!(library { paths: json!(list) }).await?;
+        update!(library { paths: db::Json(list) }).await?;
     }
     scan(&library, q.refresh_library).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -130,7 +143,7 @@ pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query
     let mut library = by_name(q.name.as_deref().unwrap_or_default()).await?;
     let path = relative(q.path.as_deref().or_abort(400)?)?;
     let list: Vec<String> = paths(&library).into_iter().filter(|p| *p != path).collect();
-    update!(library { paths: json!(list) }).await?;
+    update!(library { paths: db::Json(list) }).await?;
     scan(&library, q.refresh_library).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -169,10 +182,20 @@ pub async fn options(Authenticated(me): Authenticated<User>, request: Request) -
 }
 
 /// `GET /Libraries/AvailableOptions`: no metadata fetchers or savers to choose from.
-pub async fn available_options(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn available_options(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<AvailableOptions>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!({ "metadata_savers": [], "metadata_readers": [], "subtitle_fetchers": [], "lyric_fetchers": [],
-        "media_segment_providers": [], "type_options": [] }))))
+    Ok(Json(AvailableOptions { metadata_savers: vec![], metadata_readers: vec![], subtitle_fetchers: vec![], lyric_fetchers: vec![], media_segment_providers: vec![], type_options: vec![] }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AvailableOptions {
+    metadata_savers: Vec<String>,
+    metadata_readers: Vec<String>,
+    subtitle_fetchers: Vec<String>,
+    lyric_fetchers: Vec<String>,
+    media_segment_providers: Vec<String>,
+    type_options: Vec<String>,
 }
 
 #[laravel::query]
@@ -183,7 +206,7 @@ pub struct Browse {
 }
 
 /// `GET /Environment/DirectoryContents?path=`: folders (and files if asked) under `/media`.
-pub async fn contents(Authenticated(me): Authenticated<User>, Query(q): Query<Browse>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn contents(Authenticated(me): Authenticated<User>, Query(q): Query<Browse>) -> laravel::Result<Json<Vec<Entry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let dir = relative(q.path.as_deref().unwrap_or(ROOT))?;
     let disk = storage::disk("media")?;
@@ -197,19 +220,33 @@ pub async fn contents(Authenticated(me): Authenticated<User>, Query(q): Query<Br
         entries.extend(files.into_iter().map(|f| (f, "File")));
     }
     entries.sort();
-    Ok(Json(Pascal(json!(entries.iter().map(|(p, kind)| {
-        json!({ "name": p.rsplit('/').next().unwrap_or(p), "path": shown(p), "type": kind })
-    }).collect::<Vec<_>>()))))
+    Ok(Json(entries.iter().map(|(p, kind)| Entry { name: p.rsplit('/').next().unwrap_or(p).to_owned(), path: shown(p), kind }).collect()))
+}
+
+/// A folder or file under `/media` as the folder browser lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Entry {
+    name: String,
+    path: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
 }
 
 /// `GET /Environment/Drives`: the media root is the only drive.
-pub async fn drives(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn drives(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Entry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!([{ "name": ROOT, "path": ROOT, "type": "Directory" }]))))
+    Ok(Json(vec![Entry { name: ROOT.to_owned(), path: ROOT.to_owned(), kind: "Directory" }]))
 }
 
-pub async fn default_browser(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "path": ROOT })))
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Browser {
+    path: &'static str,
+}
+
+pub async fn default_browser(Authenticated(_): Authenticated<User>) -> Json<Browser> {
+    Json(Browser { path: ROOT })
 }
 
 /// `GET /Environment/ParentPath?path=`: null at the media root.
