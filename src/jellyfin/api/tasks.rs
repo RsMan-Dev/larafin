@@ -68,12 +68,12 @@ fn defaults(id: &str) -> &'static [Builtin] {
 /// `Running` while the task's jobs wait in the queue.
 async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
     let (name, key, job, description, category) = describe(id)?;
-    let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
+    let queued = db::table("jobs").filter(col("payload").contains(job)).exists().await?;
     let triggers = match stored["triggers"][id].as_array() {
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(defaults(id)),
     };
-    Ok(ScheduledTask { name, state: if queued > 0 { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, is_enabled: true, triggers })
+    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, is_enabled: true, triggers })
 }
 
 /// `GET /ScheduledTasks`
