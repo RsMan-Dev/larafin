@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, deletion, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, collections, dashboard, deletion, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -71,7 +71,10 @@ pub fn routes(route: &mut Router) {
         route.get("/plugins", system::empty_list);
         route.get("/packages", system::empty_list);
         route.get("/repositories", system::empty_list);
-        route.get("/backup", system::empty_list);
+        route.get("/backup", backup::index);
+        route.post("/backup/create", backup::create);
+        route.get("/backup/manifest", backup::manifest);
+        route.post("/backup/restore", backup::restore);
         route.get("/web/configuration_pages", system::empty_list);
         route.get("/library/virtual_folders", libraries::index);
         route.post("/library/virtual_folders", libraries::store);

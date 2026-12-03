@@ -66,7 +66,7 @@ pub async fn shutdown(Authenticated(me): Authenticated<User>) -> laravel::Result
 }
 
 /// The server stops as on SIGTERM, letting requests in progress (this one included) finish.
-fn stop() -> laravel::Result<StatusCode> {
+pub(crate) fn stop() -> laravel::Result<StatusCode> {
     let pid = std::process::id().to_string();
     laravel::task::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;

@@ -1,0 +1,189 @@
+//! Backups as Jellyfin 10.11 makes them: an archive under `backups/` on the local disk, restored
+//! once the server has stopped, before it starts again.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Mutex;
+
+use laravel::config::database::{Database, Source};
+use laravel::db;
+use laravel::prelude::*;
+use laravel::process::Process;
+use serde_json::{Value, json};
+
+use crate::jellyfin::pascal::Pascal;
+use crate::models::{User, disk_file};
+use crate::policies::AdminPolicy;
+
+/// Folders of the local disk an archive may hold, and the option each one belongs to.
+const FOLDERS: [(&str, &str); 6] = [("jellyfin/configuration", ""), ("fonts", ""), ("images", "Metadata"), ("trickplay", "Trickplay"), ("subtitles", "Subtitles"), ("attachments", "Subtitles")];
+
+pub enum Target {
+    Sqlite(PathBuf),
+    Postgres(String),
+}
+
+/// The restore `POST /Backup/Restore` asked for; `main` runs it once the server has stopped.
+static PENDING: Mutex<Option<(PathBuf, PathBuf, Target)>> = Mutex::new(None);
+
+fn target() -> laravel::Result<Target> {
+    let config = laravel::config();
+    let database = config.section::<Database>();
+    match &database.connections.get(&database.default).or_abort(500)?.source {
+        Source::Url(url) if url.starts_with("postgres") => Ok(Target::Postgres(url.clone())),
+        Source::Url(url) => Ok(Target::Sqlite(url.trim_start_matches("sqlite:").trim_start_matches("//").split('?').next().unwrap_or_default().into())),
+        #[allow(unreachable_patterns)]
+        Source::Sqlite(options) => Ok(Target::Sqlite(options.get_filename().to_owned())),
+        #[allow(unreachable_patterns)]
+        _ => Err(laravel::abort(500)),
+    }
+}
+
+fn archive(name: &str) -> laravel::Result<PathBuf> {
+    let name = Path::new(name).file_name().and_then(|n| n.to_str()).filter(|n| n.ends_with(".tar.gz")).or_abort(404)?;
+    let path = disk_file("local", &format!("backups/{name}"))?;
+    path.is_file().then_some(path).or_abort(404)
+}
+
+fn manifest_of(path: &Path) -> Option<Value> {
+    let out = Command::new("tar").arg("-xzOf").arg(path).arg("manifest.json").output().ok().filter(|o| o.status.success())?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct Options {
+    #[serde(default)]
+    metadata: bool,
+    #[serde(default)]
+    trickplay: bool,
+    #[serde(default)]
+    subtitles: bool,
+    #[serde(default = "yes")]
+    database: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// `POST /Backup/Create`
+pub async fn create(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<Value>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let options: Options = request.parse()?;
+    let chosen = json!({ "": true, "Metadata": options.metadata, "Trickplay": options.trickplay, "Subtitles": options.subtitles });
+    let now = laravel::now();
+    let name = format!("jellyfin-backup-{}.tar.gz", now.strftime("%Y%m%d%H%M%S"));
+    let root = disk_file("local", "")?;
+    let staging = root.join(format!(".backup-{}", laravel::str::uuid().simple()));
+    std::fs::create_dir_all(&staging)?;
+    std::fs::create_dir_all(root.join("backups"))?;
+    let result = build(&root, &staging, &name, &options, &chosen, &now.timestamp().to_string()).await;
+    let _ = std::fs::remove_dir_all(&staging);
+    Ok(Json(result?))
+}
+
+async fn build(root: &Path, staging: &Path, name: &str, options: &Options, chosen: &Value, date: &str) -> laravel::Result<Value> {
+    let mut members = vec!["manifest.json".to_owned()];
+    if options.database {
+        match target()? {
+            Target::Sqlite(_) => {
+                let file = staging.join("database.sqlite").to_string_lossy().into_owned();
+                db::query!("VACUUM INTO {file}").statement().await?;
+                members.push("database.sqlite".into());
+            }
+            Target::Postgres(url) => {
+                let file = staging.join("database.dump");
+                Process::new(["pg_dump".as_ref(), "-Fc".as_ref(), "-f".as_ref(), file.as_os_str(), format!("--dbname={url}").as_ref()]).timeout(1.hours()).run().await?.ensure_successful()?;
+                members.push("database.dump".into());
+            }
+        }
+    }
+    let manifest = Pascal(json!({ "server_version": crate::jellyfin::VERSION, "backup_engine_version": "1", "date_created": date, "path": name,
+        "options": { "metadata": options.metadata, "trickplay": options.trickplay, "subtitles": options.subtitles, "database": options.database } }));
+    let manifest = serde_json::to_value(&manifest)?;
+    std::fs::write(staging.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
+    let folders: Vec<&str> = FOLDERS.iter().filter(|(dir, option)| chosen[option] == true && root.join(dir).is_dir()).map(|(dir, _)| *dir).collect();
+    let out = root.join("backups").join(name);
+    let mut args: Vec<std::ffi::OsString> = vec!["tar".into(), "-czf".into(), out.into(), "-C".into(), staging.into()];
+    args.extend(members.into_iter().map(Into::into));
+    if !folders.is_empty() {
+        args.extend(["-C".into(), root.into()]);
+        args.extend(folders.into_iter().map(Into::into));
+    }
+    Process::new(args).timeout(1.hours()).run().await?.ensure_successful()?;
+    Ok(manifest)
+}
+
+/// `GET /Backup`: the manifests of the archives, newest first.
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let mut list: Vec<Value> = std::fs::read_dir(disk_file("local", "backups")?).into_iter().flatten().flatten().filter_map(|e| manifest_of(&e.path())).collect();
+    list.sort_by(|a, b| b["DateCreated"].as_str().cmp(&a["DateCreated"].as_str()));
+    Ok(Json(list))
+}
+
+#[laravel::query]
+pub struct Archive {
+    path: String,
+}
+
+/// `GET /Backup/Manifest?path=`
+pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Archive>) -> laravel::Result<Json<Value>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(manifest_of(&archive(&q.path)?).or_abort(404)?))
+}
+
+/// `POST /Backup/Restore` with `{ArchiveFileName}`: the server restarts and restores on its way.
+pub async fn restore(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let body: Value = request.parse()?;
+    let path = archive(body["ArchiveFileName"].as_str().unwrap_or_default())?;
+    manifest_of(&path).or_abort(404)?;
+    *PENDING.lock().unwrap() = Some((path, disk_file("local", "")?, target()?));
+    super::maintenance::RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
+    super::maintenance::stop()
+}
+
+/// Run by `main` between the server's stop and its new start.
+pub fn restore_pending() -> std::io::Result<()> {
+    match PENDING.lock().unwrap().take() {
+        Some((archive, root, target)) => restore_into(&archive, &root, &target),
+        None => Ok(()),
+    }
+}
+
+/// Unpacks next to the local disk, then puts each folder and the database in place.
+pub fn restore_into(archive: &Path, root: &Path, target: &Target) -> std::io::Result<()> {
+    let staging = root.join(format!(".restore-{}", std::process::id()));
+    std::fs::create_dir_all(&staging)?;
+    let done = (|| {
+        run(Command::new("tar").arg("-xzf").arg(archive).arg("-C").arg(&staging))?;
+        for (dir, _) in FOLDERS {
+            if staging.join(dir).is_dir() {
+                let _ = std::fs::remove_dir_all(root.join(dir));
+                std::fs::create_dir_all(root.join(dir).parent().unwrap_or(root))?;
+                std::fs::rename(staging.join(dir), root.join(dir))?;
+            }
+        }
+        match target {
+            Target::Sqlite(file) if staging.join("database.sqlite").is_file() => {
+                for suffix in ["-wal", "-shm"] {
+                    let _ = std::fs::remove_file(format!("{}{suffix}", file.display()));
+                }
+                std::fs::copy(staging.join("database.sqlite"), file).map(|_| ())
+            }
+            Target::Postgres(url) if staging.join("database.dump").is_file() => {
+                run(Command::new("pg_restore").args(["--clean", "--if-exists", "--no-owner"]).arg(format!("--dbname={url}")).arg(staging.join("database.dump")))
+            }
+            _ => Ok(()),
+        }
+    })();
+    let _ = std::fs::remove_dir_all(&staging);
+    done
+}
+
+fn run(command: &mut Command) -> std::io::Result<()> {
+    let status = command.status()?;
+    status.success().then_some(()).ok_or_else(|| std::io::Error::other(format!("{command:?} failed: {status}")))
+}

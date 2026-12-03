@@ -1,4 +1,5 @@
 pub mod attachments;
+pub mod backup;
 pub mod browse;
 pub mod collections;
 pub mod dashboard;
