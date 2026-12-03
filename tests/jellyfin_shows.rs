@@ -1,5 +1,5 @@
 use app::models::{Item, User, UserItem};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -84,5 +84,22 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
         .assert_ok()
         .assert_json_path("Items.0.IndexNumber", 2)
         .assert_json_path("Items.0.SeriesName", "Severance");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": admin.name, "Pw": "password" })).await;
+    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
+
+    app.post(format!("/items/{}", series.id.simple())).header("x-emby-token", &token)
+        .json(json!({ "Name": "Severance", "Status": "Ended" })).await.assert_no_content();
+    app.get(format!("/items/{}", series.id.simple())).header("x-emby-token", &token).await
+        .assert_json_path("Status", "Ended");
     Ok(())
 }

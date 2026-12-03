@@ -1,5 +1,5 @@
 use app::models::{Item, Library, User, UserItem};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -63,5 +63,19 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
     let token = token(&app, &user).await;
     app.get(format!("/videos/{}/stream", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
     app.get(format!("/Videos/{}/stream.mkv", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
+    Ok(())
+}
+
+#[laravel::test]
+async fn track_languages_are_named_in_the_server_culture(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let token = token(&app, &admin).await;
+    app.post("/System/Configuration").header("x-emby-token", &token).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
+    let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
+        media: json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] }) }).await?;
+
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - Français - Default");
     Ok(())
 }

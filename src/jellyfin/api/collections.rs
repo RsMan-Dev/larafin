@@ -31,9 +31,11 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         return Err(laravel::abort(403));
     }
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
-    // shortcut: without an imported collections library the set is created but no view lists it; add one with the admin UI.
-    let library = Library::first_where(Library::kind.eq("boxsets")).await?;
-    let set = create!(Item { library_id: library.map(|l| l.id), kind: "BoxSet", sort_name: name.to_lowercase(), name: name }).await?;
+    let library = match Library::first_where(Library::kind.eq("boxsets")).await? {
+        Some(library) => library,
+        None => create!(Library { name: "Collections", kind: "boxsets", paths: json!([]) }).await?,
+    };
+    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: name.to_lowercase(), name: name }).await?;
     set.members().attach(ids(&query)).await?;
     Ok(Json(Pascal(json!({ "id": set.id.simple().to_string() }))))
 }

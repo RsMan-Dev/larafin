@@ -7,6 +7,8 @@ use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::config::server::Server;
+use crate::jellyfin::api::dashboard;
 use crate::jellyfin::pascal::Verbatim;
 use crate::models::{Item, ItemPerson, Person, User, UserItem};
 
@@ -31,6 +33,12 @@ fn opt_id<S: Serializer>(id: &Option<Uuid>, serializer: S) -> Result<S::Ok, S::E
 
 pub fn ticks(seconds: impl Into<i64>) -> i64 {
     seconds.into() * TICKS
+}
+
+/// The server's UI culture (`UICulture` in its system settings), which names the languages of the tracks.
+pub async fn culture() -> laravel::Result<String> {
+    let system = dashboard::section("system", laravel::config().section::<Server>()).await?;
+    Ok(system["UICulture"].as_str().unwrap_or("en-US").to_owned())
 }
 
 /// Changes when the file changes, so clients can cache images by it.
@@ -122,7 +130,7 @@ pub struct ItemResource<'a> {
     pub enable_media_source_display: bool,
     pub lock_data: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<&'static str>,
+    pub status: Option<&'a str>,
     pub local_trailer_count: u8,
     #[serde(serialize_with = "opt_id")]
     pub parent_thumb_item_id: Option<Uuid>,
@@ -209,8 +217,7 @@ impl<'a> ItemResource<'a> {
             display_preferences_id: item.id.simple().to_string(),
             enable_media_source_display: true,
             lock_data: false,
-            // shortcut: Jellyfin keeps the airing status in metadata we do not import; an end date means ended.
-            status: (item.kind == "Series").then_some(if item.end_date.is_some() { "Ended" } else { "Continuing" }),
+            status: (item.kind == "Series").then(|| item.status.as_deref().unwrap_or(if item.end_date.is_some() { "Ended" } else { "Continuing" })),
             local_trailer_count: 0,
             parent_thumb_item_id: series.filter(|_| parent_thumb.is_some()).map(|s| s.id),
             parent_thumb_image_tag: parent_thumb,
@@ -271,7 +278,7 @@ impl UserDataResource {
 }
 
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
-pub fn media_source(item: &Item) -> Value {
+pub fn media_source(item: &Item, culture: &str) -> Value {
     let media = item.media.clone().unwrap_or_default();
     json!({
         "protocol": "File", "id": item.id.simple().to_string(), "type": "Default", "container": media["container"], "size": item.size,
@@ -282,7 +289,7 @@ pub fn media_source(item: &Item) -> Value {
         "is_infinite_stream": false, "read_at_native_framerate": false, "requires_closing": false, "requires_looping": false, "requires_opening": false,
         "supports_probing": true, "use_most_compatible_transcoding_profile": false,
         "default_audio_stream_index": default_stream(&media, "Audio"), "default_subtitle_stream_index": default_stream(&media, "Subtitle"),
-        "media_streams": media["streams"].as_array().into_iter().flatten().filter(|s| !s["file_name"].is_string()).map(stream).collect::<Vec<_>>(),
+        "media_streams": media["streams"].as_array().into_iter().flatten().filter(|s| !s["file_name"].is_string()).map(|s| stream(s, culture)).collect::<Vec<_>>(),
         "media_attachments": media["streams"].as_array().into_iter().flatten().filter(|s| s["file_name"].is_string()).map(|s| json!({
             "index": s["index"], "codec": s["codec"], "file_name": s["file_name"], "mime_type": s["mime_type"],
             "delivery_url": format!("/Videos/{0}/{0}/Attachments/{1}", item.id.simple(), s["index"]) })).collect::<Vec<_>>(),
@@ -299,12 +306,37 @@ fn default_stream(media: &Value, kind: &str) -> i64 {
     stream.and_then(|s| s["index"].as_i64()).unwrap_or(-1)
 }
 
+/// ISO 639-2 (bibliographic and terminology), then 639-1 codes; French and English names.
+const LANGUAGES: &[(&str, &str, &str)] = &[
+    ("eng en", "Anglais", "English"), ("fre fra fr", "Français", "French"), ("ger deu de", "Allemand", "German"),
+    ("spa es", "Espagnol", "Spanish"), ("ita it", "Italien", "Italian"), ("por pt", "Portugais", "Portuguese"),
+    ("jpn ja", "Japonais", "Japanese"), ("chi zho zh", "Chinois", "Chinese"), ("kor ko", "Coréen", "Korean"),
+    ("rus ru", "Russe", "Russian"), ("ara ar", "Arabe", "Arabic"), ("hin hi", "Hindi", "Hindi"),
+    ("dut nld nl", "Néerlandais", "Dutch"), ("pol pl", "Polonais", "Polish"), ("tur tr", "Turc", "Turkish"),
+    ("swe sv", "Suédois", "Swedish"), ("nor nob no nn", "Norvégien", "Norwegian"), ("dan da", "Danois", "Danish"),
+    ("fin fi", "Finnois", "Finnish"), ("gre ell el", "Grec", "Greek"), ("heb he", "Hébreu", "Hebrew"),
+    ("hun hu", "Hongrois", "Hungarian"), ("cze ces cs", "Tchèque", "Czech"), ("rum ron ro", "Roumain", "Romanian"),
+    ("tha th", "Thaï", "Thai"), ("vie vi", "Vietnamien", "Vietnamese"), ("ind id", "Indonésien", "Indonesian"),
+    ("ukr uk", "Ukrainien", "Ukrainian"), ("cat ca", "Catalan", "Catalan"), ("per fas fa", "Persan", "Persian"),
+    ("hrv hr", "Croate", "Croatian"), ("srp sr", "Serbe", "Serbian"), ("bul bg", "Bulgare", "Bulgarian"),
+    ("slo slk sk", "Slovaque", "Slovak"), ("slv sl", "Slovène", "Slovenian"), ("lav lv", "Letton", "Latvian"),
+    ("lit lt", "Lituanien", "Lithuanian"), ("est et", "Estonien", "Estonian"), ("ice isl is", "Islandais", "Icelandic"),
+];
+
+/// The name of a track's language in the UI culture's language when French, else English; unknown codes stay.
+fn language_name(code: &str, culture: &str) -> String {
+    let french = culture.split('-').next() == Some("fr");
+    match LANGUAGES.iter().find(|(codes, _, _)| codes.split(' ').any(|c| c == code)) {
+        Some((_, fr, en)) => (if french { fr } else { en }).to_string(),
+        None => code.to_owned(),
+    }
+}
+
 /// Adds the labels clients show in track menus, derived from the stored probe.
-fn stream(s: &Value) -> Value {
+fn stream(s: &Value, culture: &str) -> Value {
     let mut s = s.clone();
     let upper = |k: &str| s[k].as_str().map(str::to_uppercase);
     let hdr = matches!(s["color_transfer"].as_str(), Some("smpte2084" | "arib-std-b67"));
-    // shortcut: languages stay ISO codes and labels English, localized names come with P3.
     let title = match s["type"].as_str() {
         Some("Video") => {
             let res = match s["width"].as_i64().unwrap_or(0) { w if w >= 3800 => "4K", w if w >= 2500 => "1440p", w if w >= 1900 => "1080p", w if w >= 1200 => "720p", _ => "SD" };
@@ -313,7 +345,7 @@ fn stream(s: &Value) -> Value {
         _ => {
             let base = s["title"].as_str().map(String::from).unwrap_or_else(|| format!("{} {}", upper("codec").unwrap_or_default(), s["channel_layout"].as_str().unwrap_or_default()).trim().to_owned());
             let flags = [s["is_default"] == true, s["is_forced"] == true].into_iter().zip(["Default", "Forced"]).filter(|(on, _)| *on).map(|(_, f)| f);
-            [base].into_iter().chain(s["language"].as_str().map(String::from)).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
+            [base].into_iter().chain(s["language"].as_str().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
         }
     };
     let text = matches!(s["codec"].as_str(), Some("subrip" | "srt" | "ass" | "ssa" | "webvtt" | "vtt" | "mov_text"));

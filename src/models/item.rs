@@ -31,6 +31,7 @@ pub struct Item {
     pub year: Option<i32>,
     pub premiere_date: Option<Date>,
     pub end_date: Option<Date>,
+    pub status: Option<String>,
     pub index_number: Option<i32>,
     pub parent_index_number: Option<i32>,
     pub runtime_seconds: Option<i32>,
