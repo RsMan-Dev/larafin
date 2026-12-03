@@ -1,14 +1,12 @@
 //! Playback: the media source a client starts from, the file itself, and the position reports.
 
 use http::StatusCode;
-use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::storage;
 use serde_json::{Value, json};
 
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources;
-use crate::models::{Item, User, UserItem};
+use crate::models::{Item, Playback, User, UserItem};
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -33,15 +31,7 @@ pub async fn info(Params(id): Params<String>) -> laravel::Result<Json<Pascal<Val
 pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
-    let path = item.path.as_deref().or_abort(404)?;
-    let content_type = match item.media.as_ref().and_then(|m| m["container"].as_str()) {
-        Some("mkv") => "video/x-matroska",
-        Some("mp4" | "m4v") => "video/mp4",
-        Some("webm") => "video/webm",
-        Some("avi") => "video/x-msvideo",
-        _ => "application/octet-stream",
-    };
-    Ok(storage::disk("media")?.response(path)?.content_type(content_type).into_response())
+    item.stream()
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
@@ -72,26 +62,10 @@ pub async fn ping() -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-/// Stores a report on the user's row for the item, creating the row on first report.
+/// Stores a report on the user's row for the item.
 async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<()> {
-    let item_id = resources::parse_id(&report.item_id).or_abort(404)?;
-    let item = Item::find(item_id).await?.or_abort(404)?;
-    let mut row = match UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item_id)).await? {
-        Some(row) => row,
-        None => create!(UserItem { user_id: user.id, item_id: item_id }).await?,
-    };
-    let mut seconds = report.position_ticks.map_or(row.position_seconds as i64, |ticks| ticks / resources::TICKS);
-    let runtime = item.runtime_seconds.unwrap_or(0) as i64;
-    let (mut played, mut play_count) = (row.played, row.play_count);
-    if stopped && runtime > 0 {
-        if seconds * 10 >= runtime * 9 {
-            (played, play_count, seconds) = (true, play_count + 1, 0);
-        } else if seconds * 20 < runtime {
-            seconds = 0;
-        }
-    }
-    let audio = report.audio_stream_index.or(row.audio_stream_index);
-    let subtitle = report.subtitle_stream_index.or(row.subtitle_stream_index);
-    update!(row { position_seconds: seconds as i32, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
+    let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
+    let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
+    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, stopped }).await?;
     Ok(())
 }

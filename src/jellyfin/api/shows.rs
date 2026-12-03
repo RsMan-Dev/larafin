@@ -1,15 +1,12 @@
-use std::collections::HashMap;
-
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, User, UserItem};
+use crate::models::{Item, User};
 
 #[laravel::query]
 pub struct EpisodeFilters {
@@ -61,44 +58,7 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
 
 /// `GET /Shows/NextUp`: per show watched by the user, the first unplayed episode after the last played one.
 pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
-    let played: HashMap<Uuid, Option<Timestamp>> = UserItem::query()
-        .filter(UserItem::user_id.eq(user.id) & UserItem::played.eq(true))
-        .get()
-        .await?
-        .into_iter()
-        .map(|d| (d.item_id, d.last_played_at))
-        .collect();
-    let ids: Vec<Uuid> = played.keys().copied().collect();
-    let watched = Item::query().filter(Item::id.is_in(&ids) & Item::kind.eq("Episode")).get().await?;
-
-    let mut recent: HashMap<Uuid, Timestamp> = HashMap::new();
-    for episode in &watched {
-        if let (Some(series), Some(at)) = (episode.series_id, played[&episode.id]) {
-            recent.entry(series).and_modify(|t| *t = (*t).max(at)).or_insert(at);
-        }
-    }
-    let mut shows: Vec<(Uuid, Timestamp)> = recent.into_iter().filter(|(series, _)| filters.series_id.is_none_or(|id| id == *series)).collect();
-    shows.sort_by(|a, b| b.1.cmp(&a.1));
-
-    let series_ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
-    let mut by_series: HashMap<Uuid, Vec<Item>> = HashMap::new();
-    for episode in Item::query()
-        .filter(Item::series_id.is_in(&series_ids) & Item::kind.eq("Episode") & Item::parent_index_number.gt(0))
-        .order_by(Item::parent_index_number)
-        .order_by(Item::index_number)
-        .get()
-        .await?
-    {
-        by_series.entry(episode.series_id.unwrap_or_default()).or_default().push(episode);
-    }
-    let mut next: Vec<Item> = shows
-        .iter()
-        .filter_map(|(series, _)| {
-            let episodes = by_series.remove(series)?;
-            let last = episodes.iter().rposition(|e| played.contains_key(&e.id))?;
-            episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(&e.id))
-        })
-        .collect();
+    let mut next = Item::next_up(&user, filters.series_id).await?;
     let total_record_count = next.len() as u64;
     next.truncate(filters.limit.unwrap_or(20) as usize);
     let items = listing::resources(&next, &user, &server.id).await?;

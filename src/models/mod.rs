@@ -14,4 +14,4 @@ pub use item::{Item, ItemPerson};
 pub use library::Library;
 pub use person::Person;
 pub use user::{User, UserFactory};
-pub use user_item::UserItem;
+pub use user_item::{Playback, UserItem};
