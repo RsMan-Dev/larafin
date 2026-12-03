@@ -280,7 +280,9 @@ impl UserDataResource {
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
 pub fn media_source(item: &Item, culture: &str) -> Value {
     let media = item.media.clone().unwrap_or_default();
+    let parts = media["additional_parts"].as_array().cloned().unwrap_or_default();
     json!({
+        "part_count": parts.len() + 1, "additional_parts": parts,
         "protocol": "File", "id": item.id.simple().to_string(), "type": "Default", "container": media["container"], "size": item.size,
         "name": item.name, "is_remote": false, "run_time_ticks": item.runtime_seconds.map(ticks), "supports_direct_play": true,
         "supports_direct_stream": true, "supports_transcoding": true, "video_type": "VideoFile", "transcoding_sub_protocol": "http",

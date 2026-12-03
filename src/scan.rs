@@ -1,12 +1,12 @@
 //! Scans the library folders of the `media` disk: new files become items, vanished files are removed.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::str::FromStr;
 
 use laravel::console::{Console, command};
-use laravel::model::create;
+use laravel::model::{create, joined, update};
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
@@ -15,7 +15,11 @@ use laravel::stream::TryStreamExt;
 use serde_json::{Value, json};
 
 use crate::config::transcoding::Transcoding;
-use crate::models::{Item, Library, media_file};
+use crate::jellyfin::api::edit::sync_genres;
+use crate::models::{Item, ItemPerson, Library, Person, media_file};
+
+pub mod nfo;
+use nfo::{Nfo, read_nfo};
 
 pub const VIDEO_EXTENSIONS: [&str; 13] = ["mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg", "ogv"];
 const EXTRA_FOLDERS: [&str; 10] = ["extras", "featurettes", "behind the scenes", "deleted scenes", "interviews", "scenes", "shorts", "trailers", "clips", "samples"];
@@ -42,8 +46,13 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         found.extend(files.into_iter().map(|f| (root, f)));
     }
 
+    let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
-    for (root, file) in found.iter().filter(|(_, f)| is_video(f) && !is_extra(f)) {
+    if library.kind == "movies" {
+        let videos: Vec<(&str, &str)> = found.iter().filter(|(_, f)| is_video(f) && !is_extra(f)).map(|(r, f)| (*r, f.as_str())).collect();
+        counts.added = add_movies(library, ffprobe, &listed, &videos, &items).await?;
+    }
+    for (root, file) in found.iter().filter(|(_, f)| library.kind == "tvshows" && is_video(f) && !is_extra(f)) {
         let (root, file) = (*root, file.as_str());
         if items.iter().any(|i| i.path.as_deref() == Some(file)) {
             continue;
@@ -52,58 +61,54 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         let parts: Vec<&str> = rel.split('/').collect();
         let last = parts[parts.len() - 1];
         let (stem, ext) = last.rsplit_once('.').unwrap_or((last, ""));
-        if library.kind == "tvshows" && parts.len() < 2 {
+        if parts.len() < 2 {
             continue;
         }
         let size = disk.size(file).await? as i64;
         let info = probe(ffprobe, &media_file(file)?).await.unwrap_or(Value::Null);
         let (media, runtime) = media_from_probe(&info, &ext.to_lowercase());
 
-        if library.kind == "movies" {
-            let source = if parts.len() > 1 { parts[parts.len() - 2] } else { stem };
-            let (name, year) = title_and_year(source);
-            create!(Item { library_id: library.id, kind: "Movie", name: name.clone(), sort_name: name, year: year, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime }).await?;
-        } else {
-            let series_path = format!("{root}/{}", parts[0]);
-            let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
-                Some(id) => id,
-                None => {
-                    let (name, year) = title_and_year(parts[0]);
-                    let series = create!(Item { library_id: library.id, kind: "Series", name: name.clone(), sort_name: name, year: year, path: series_path }).await?;
-                    let id = series.id;
-                    items.push(series);
-                    id
-                }
-            };
-            let parsed = episode(stem);
-            let folder = (parts.len() > 2).then(|| parts[parts.len() - 2]).and_then(season_number);
-            let number = parsed.map(|(season, _, _)| season).or(folder).unwrap_or(1);
-            let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
-                Some(id) => id,
-                None => {
-                    let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
-                    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, name: name.clone(), sort_name: name, index_number: number }).await?;
-                    let id = season.id;
-                    items.push(season);
-                    id
-                }
-            };
-            let name = match parsed {
-                Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
-                    "" => format!("Episode {e}"),
-                    text => text.to_owned(),
-                },
-                None => stem.to_owned(),
-            };
-            let index = parsed.map(|(_, e, _)| e);
-            create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime }).await?;
-        }
+        let series_path = format!("{root}/{}", parts[0]);
+        let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
+            Some(id) => id,
+            None => {
+                let (name, year) = title_and_year(parts[0]);
+                let series = create!(Item { library_id: library.id, kind: "Series", name: name.clone(), sort_name: name, year: year, path: series_path.clone() }).await?;
+                let series = apply_nfo(series, read_nfo_in(&listed, &[format!("{series_path}/tvshow.nfo")])).await?;
+                let id = series.id;
+                items.push(series);
+                id
+            }
+        };
+        let parsed = episode(stem);
+        let folder = (parts.len() > 2).then(|| parts[parts.len() - 2]).and_then(season_number);
+        let number = parsed.map(|(season, _, _)| season).or(folder).unwrap_or(1);
+        let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
+            Some(id) => id,
+            None => {
+                let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
+                let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, name: name.clone(), sort_name: name, index_number: number }).await?;
+                let id = season.id;
+                items.push(season);
+                id
+            }
+        };
+        let name = match parsed {
+            Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
+                "" => format!("Episode {e}"),
+                text => text.to_owned(),
+            },
+            None => stem.to_owned(),
+        };
+        let index = parsed.map(|(_, e, _)| e);
+        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime }).await?;
+        let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+        apply_nfo(episode, read_nfo_in(&listed, &[nfo_path])).await?;
         counts.added += 1;
     }
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
     let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
-    let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let under_live = |p: &str| live.iter().any(|root| p.starts_with(&format!("{root}/")));
     let gone: Vec<Uuid> = items
         .iter()
@@ -116,6 +121,133 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         prune(library, "Series").await?;
     }
     Ok(counts)
+}
+
+/// Adds the movies of a library: stacked parts become one item, versions of one folder share a primary.
+async fn add_movies(library: &Library, ffprobe: &str, listed: &HashSet<&str>, videos: &[(&str, &str)], items: &[Item]) -> laravel::Result<u64> {
+    let known: HashSet<&str> = items.iter().filter_map(|i| i.path.as_deref()).collect();
+    let primaries: HashMap<&str, Uuid> = items.iter().filter(|i| i.primary_version_id.is_none()).filter_map(|i| Some((i.path.as_deref()?, i.id))).collect();
+    let mut groups: BTreeMap<(u8, String), Vec<(i32, &str, &str)>> = BTreeMap::new();
+    for &(root, file) in videos {
+        let (key, rank) = movie_key(root, file);
+        groups.entry(key).or_default().push((rank, root, file));
+    }
+    let mut added = 0;
+    for ((kind, _), mut members) in groups {
+        members.sort();
+        let fresh: Vec<&(i32, &str, &str)> = members.iter().filter(|m| !known.contains(m.2)).collect();
+        if fresh.is_empty() || (kind == 1 && fresh.len() != members.len()) {
+            continue;
+        }
+        if kind == 1 {
+            let files: Vec<&str> = members.iter().map(|m| m.2).collect();
+            movie_item(library, ffprobe, listed, members[0].1, &files, None).await?;
+            added += 1;
+            continue;
+        }
+        let mut primary = members.iter().find_map(|m| primaries.get(m.2).copied());
+        for m in fresh {
+            let id = movie_item(library, ffprobe, listed, m.1, &[m.2], primary).await?;
+            primary = primary.or(Some(id));
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
+/// Adds the movie of `files[0]`, with `files[1..]` as its stacked parts, and writes its NFO.
+async fn movie_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, root: &str, files: &[&str], version: Option<Uuid>) -> laravel::Result<Uuid> {
+    let disk = storage::disk("media")?;
+    let file = files[0];
+    let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
+    let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
+    let base = part_of(stem).map_or(stem, |(base, _)| base);
+    let source = if dir == root { base } else { dir.rsplit('/').next().unwrap_or(base) };
+    let (mut media, mut runtime, mut size) = (Value::Null, None::<i32>, 0i64);
+    for (n, part) in files.iter().enumerate() {
+        size += disk.size(part).await? as i64;
+        let info = probe(ffprobe, &media_file(part)?).await.unwrap_or(Value::Null);
+        let (m, r) = media_from_probe(&info, &part.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase()));
+        if n == 0 {
+            media = m;
+        }
+        runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
+    }
+    media["additional_parts"] = json!(&files[1..]);
+    let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
+    let (name, year) = title_and_year(source);
+    let item = create!(Item { library_id: library.id, kind: "Movie", name: name.clone(), sort_name: name, year: year, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime, primary_version_id: version }).await?;
+    Ok(apply_nfo(item, nfo).await?.id)
+}
+
+/// Writes what a NFO says over an item, with its genres, studios and cast. Without a NFO the item is returned as it is.
+async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
+    let Some(nfo) = nfo else { return Ok(item) };
+    let name = nfo.title.clone().unwrap_or_else(|| item.name.clone());
+    let sort_name = nfo.sort_title.clone().unwrap_or_else(|| name.clone());
+    let year = nfo.year.or(item.year);
+    let premiere = nfo.premiere.or(item.premiere_date);
+    let runtime = nfo.runtime_minutes.map(|m| m * 60).or(item.runtime_seconds);
+    let studios = (!nfo.studios.is_empty()).then(|| json!(nfo.studios));
+    let provider_ids = (!nfo.provider_ids.is_empty()).then(|| Value::Object(nfo.provider_ids.iter().map(|(k, v)| (k.clone(), json!(v))).collect()));
+    update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids }).await?;
+    sync_genres(&item, &nfo.genres).await?;
+    for (i, (name, role)) in nfo.actors.iter().enumerate() {
+        let person = match Person::first_where(Person::name.eq(name.as_str())).await? {
+            Some(person) => person,
+            None => create!(Person { name: name.clone() }).await?,
+        };
+        item.people().attach((&person, joined!(ItemPerson { kind: "Actor", role: role.clone(), position: i as i32 }))).await?;
+    }
+    Ok(item)
+}
+
+/// The first of `names` that the disk lists, read as a NFO file.
+fn read_nfo_in(listed: &HashSet<&str>, names: &[String]) -> Option<Nfo> {
+    let name = names.iter().find(|n| listed.contains(n.as_str()))?;
+    read_nfo(&media_file(name).ok()?)
+}
+
+/// The group of a movie file and its rank in the group: stacked parts (kind 1, by part number), versions in one
+/// folder (kind 2, the plain name first), or the file alone (kind 0).
+fn movie_key(root: &str, file: &str) -> ((u8, String), i32) {
+    let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
+    let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
+    if let Some((base, part)) = part_of(stem) {
+        return ((1, format!("{dir}/{base}").to_lowercase()), part);
+    }
+    let folder = dir.rsplit('/').next().unwrap_or_default();
+    if dir != root {
+        if let Some(label) = version_label(stem, folder) {
+            return ((2, dir.to_owned()), i32::from(!label.is_empty()));
+        }
+    }
+    ((0, file.to_owned()), 0)
+}
+
+/// The base name and part number of a stacked file: "Film cd1" and "Film.Part.2" give ("Film", 1) and ("Film", 2).
+fn part_of(stem: &str) -> Option<(&str, i32)> {
+    const SEP: [char; 4] = [' ', '.', '-', '_'];
+    let digits = stem.len() - stem.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let number: i32 = stem[stem.len() - digits..].parse().ok()?;
+    let head = stem[..stem.len() - digits].trim_end_matches(SEP);
+    let word = ["cd", "disc", "disk", "dvd", "part", "pt"].into_iter().find(|w| head.len() > w.len() && head.get(head.len() - w.len()..).is_some_and(|t| t.eq_ignore_ascii_case(w)))?;
+    let before = &head[..head.len() - word.len()];
+    let base = before.trim_end_matches(SEP);
+    (before.ends_with(SEP) && !base.is_empty()).then_some((base, number))
+}
+
+/// The label of a file named after its folder: "" for the plain name, "1080p" for "Film - 1080p" or "Film-1080p".
+fn version_label<'a>(stem: &'a str, folder: &str) -> Option<&'a str> {
+    if !stem.get(..folder.len())?.eq_ignore_ascii_case(folder) {
+        return None;
+    }
+    let rest = &stem[folder.len()..];
+    if rest.is_empty() {
+        return Some("");
+    }
+    let label = rest.strip_prefix(" - ").or_else(|| rest.strip_prefix('-'))?.trim();
+    (!label.is_empty()).then_some(label)
 }
 
 /// Deletes the items of `kind` in the library that have no child left.
@@ -349,6 +481,22 @@ mod tests {
         assert_eq!(media["streams"][1]["language"], "fre");
         assert_eq!(media["chapters"][0]["start_seconds"], 0.0);
         assert_eq!(media["chapters"][0]["name"], "Intro");
+    }
+
+    #[test]
+    fn stacked_parts_and_versions_are_grouped() {
+        assert_eq!(part_of("Film cd1"), Some(("Film", 1)));
+        assert_eq!(part_of("Film.Part.2"), Some(("Film", 2)));
+        assert_eq!(part_of("Film-DVD3"), Some(("Film", 3)));
+        assert_eq!(part_of("Film2"), None);
+        assert_eq!(part_of("cd1"), None);
+        assert_eq!(version_label("Film (2020) - 4K", "Film (2020)"), Some("4K"));
+        assert_eq!(version_label("film (2020)-1080p", "Film (2020)"), Some("1080p"));
+        assert_eq!(version_label("Film (2020)", "Film (2020)"), Some(""));
+        assert_eq!(version_label("Film (2020) 4K", "Film (2020)"), None);
+        assert_eq!(movie_key("movies", "movies/Film (2020)/Film cd2.mkv").0, movie_key("movies", "movies/Film (2020)/Film cd1.mkv").0);
+        assert_eq!(movie_key("movies", "movies/Film (2020)/Film (2020) - 4K.mkv").0, movie_key("movies", "movies/Film (2020)/Film (2020).mkv").0);
+        assert_ne!(movie_key("movies", "movies/Film (2020)/Film (2020) - 4K.mkv").0, movie_key("movies", "movies/Heat (1995)/Heat (1995) - 4K.mkv").0);
     }
 
     #[test]
