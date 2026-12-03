@@ -11,8 +11,7 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
-use serde::Serialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 
 use crate::models::{User, disk_file};
 use crate::policies::AdminPolicy;
@@ -56,13 +55,13 @@ async fn readable(path: &Path) -> bool {
     Process::new(["tar".as_ref(), "-tzf".as_ref(), path.as_os_str()]).timeout(1.hours()).quietly().run().await.is_ok_and(|r| r.successful())
 }
 
-async fn manifest_of(path: &Path) -> Option<Value> {
+async fn manifest_of(path: &Path) -> Option<Manifest> {
     let out = Process::new(["tar".as_ref(), "-xzOf".as_ref(), path.as_os_str(), "manifest.json".as_ref()]).timeout(1.hours()).run().await.ok().filter(|r| r.successful())?;
     serde_json::from_slice(&out.output_bytes()).ok()
 }
 
 #[laravel::input]
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Options {
     #[serde(default)]
@@ -79,11 +78,25 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
+impl Options {
+    /// Whether the archive takes the folders that `option` names; the empty name is the configuration.
+    fn includes(&self, option: &str) -> bool {
+        match option {
+            "" => true,
+            "Metadata" => self.metadata,
+            "Trickplay" => self.trickplay,
+            "Subtitles" => self.subtitles,
+            _ => false,
+        }
+    }
+}
+
+// Missing fields read as empty: an archive of another layout is still listed, and refused on restore.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Manifest {
-    server_version: &'static str,
-    backup_engine_version: &'static str,
+    server_version: String,
+    backup_engine_version: String,
     date_created: String,
     path: String,
     options: Options,
@@ -93,19 +106,18 @@ pub struct Manifest {
 pub async fn create(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<Manifest>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let options: Options = request.parse()?;
-    let chosen = json!({ "": true, "Metadata": options.metadata, "Trickplay": options.trickplay, "Subtitles": options.subtitles });
     let now = laravel::now();
     let name = format!("jellyfin-backup-{}.tar.gz", now.strftime("%Y%m%d%H%M%S"));
     let disk = storage::disk("local")?;
     let staging = format!(".backup-{}", laravel::str::uuid().simple());
     disk.make_directory(&staging).await?;
     disk.make_directory("backups").await?;
-    let result = build(&staging, &name, options, &chosen, &now.timestamp().to_string()).await;
+    let result = build(&staging, &name, options, &now.timestamp().to_string()).await;
     let _ = disk.delete_directory(&staging).await;
     Ok(Json(result?))
 }
 
-async fn build(staging: &str, name: &str, options: Options, chosen: &Value, date: &str) -> laravel::Result<Manifest> {
+async fn build(staging: &str, name: &str, options: Options, date: &str) -> laravel::Result<Manifest> {
     let disk = storage::disk("local")?;
     // tar, pg_dump and VACUUM INTO take real paths, so they get the disk's root joined in.
     let root = disk_file("local", "")?;
@@ -125,14 +137,14 @@ async fn build(staging: &str, name: &str, options: Options, chosen: &Value, date
             }
         }
     }
-    let manifest = Manifest { server_version: crate::jellyfin::VERSION, backup_engine_version: ENGINE_VERSION, date_created: date.to_owned(), path: name.to_owned(), options };
-    disk.put(&format!("{staging}/manifest.json"), serde_json::to_vec(&manifest)?).await?;
     let mut folders = Vec::new();
     for (dir, option) in FOLDERS {
-        if chosen[option] == true && disk.directory_exists(dir).await? {
+        if options.includes(option) && disk.directory_exists(dir).await? {
             folders.push(dir);
         }
     }
+    let manifest = Manifest { server_version: crate::jellyfin::VERSION.to_owned(), backup_engine_version: ENGINE_VERSION.to_owned(), date_created: date.to_owned(), path: name.to_owned(), options };
+    disk.put(&format!("{staging}/manifest.json"), serde_json::to_vec(&manifest)?).await?;
     let out = root.join("backups").join(name);
     let mut args: Vec<std::ffi::OsString> = vec!["tar".into(), "-czf".into(), out.into(), "-C".into(), staged.into()];
     args.extend(members.into_iter().map(Into::into));
@@ -145,14 +157,14 @@ async fn build(staging: &str, name: &str, options: Options, chosen: &Value, date
 }
 
 /// `GET /Backup`: the manifests of the archives, newest first.
-pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Value>>> {
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Manifest>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names: Vec<String> = storage::disk("local")?.files("backups").try_collect().await.unwrap_or_default();
     let mut list = Vec::new();
     for name in names {
         list.extend(manifest_of(&disk_file("local", &name)?).await);
     }
-    list.sort_by(|a, b| b["DateCreated"].as_str().cmp(&a["DateCreated"].as_str()));
+    list.sort_by(|a, b| b.date_created.cmp(&a.date_created));
     Ok(Json(list))
 }
 
@@ -162,19 +174,25 @@ pub struct Archive {
 }
 
 /// `GET /Backup/Manifest?path=`
-pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Archive>) -> laravel::Result<Json<Value>> {
+pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Archive>) -> laravel::Result<Json<Manifest>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     Ok(Json(manifest_of(&archive(&q.path).await?).await.or_abort(404)?))
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct RestoreRequest {
+    archive_file_name: Option<String>,
 }
 
 /// `POST /Backup/Restore` with `{ArchiveFileName}`: the server restarts and restores on its way.
 pub async fn restore(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let body: Value = request.parse()?;
-    let path = archive(body["ArchiveFileName"].as_str().unwrap_or_default()).await?;
+    let body: RestoreRequest = request.parse()?;
+    let path = archive(&body.archive_file_name.unwrap_or_default()).await?;
     let manifest = manifest_of(&path).await.or_abort(404)?;
     readable(&path).await.then_some(()).or_abort(404)?;
-    (manifest["BackupEngineVersion"] == ENGINE_VERSION).then_some(()).or_abort(400)?;
+    (manifest.backup_engine_version == ENGINE_VERSION).then_some(()).or_abort(400)?;
     *PENDING.lock().unwrap() = Some((path, disk_file("local", "")?, target()?));
     super::maintenance::RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
     super::maintenance::stop()

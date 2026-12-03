@@ -9,7 +9,7 @@ use crate::jellyfin::resources;
 use crate::jobs::trickplay::{INTERVAL_MS, TILES};
 use crate::models::{Item, Trickplay};
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct TrickplayInfo {
     pub width: i64,

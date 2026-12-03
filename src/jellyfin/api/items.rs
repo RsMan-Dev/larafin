@@ -5,12 +5,11 @@ use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, PersonResource, person_resource};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Genre, Item, Library, Person, User, UserItem};
 
 #[derive(Serialize)]
@@ -64,7 +63,7 @@ pub struct MediaDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct ItemDetail {
     #[serde(flatten)]
-    item: Value,
+    item: ItemResource,
     #[serde(flatten)]
     media: Option<MediaDetail>,
 }
@@ -336,7 +335,7 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 }
 
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Vec<Value>>> {
+pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
     query.recursive = Some(true);
     let limit = query.limit.unwrap_or(16);
     let mut conds = conditions(&user, &query).await?;

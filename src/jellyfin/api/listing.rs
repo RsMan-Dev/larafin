@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::jellyfin::resources::ItemResource;
 use crate::models::{Item, User, UserItem};
@@ -12,18 +11,18 @@ use crate::models::{Item, User, UserItem};
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Page {
-    pub items: Vec<Value>,
+    pub items: Vec<ItemResource>,
     pub total_record_count: u64,
     pub start_index: u64,
 }
 
 /// Item resources with the user's data, series, seasons and child counts, in four queries.
-pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel::Result<Vec<Value>> {
+pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel::Result<Vec<ItemResource>> {
     resources_with(items, user, server_id, |_| false).await
 }
 
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
-pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<Value>> {
+pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     let data: HashMap<Uuid, UserItem> = UserItem::query()
@@ -76,7 +75,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
                 resource.user_data.unplayed_item_count = Some(unplayed);
                 resource.user_data.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
             }
-            serde_json::to_value(resource).unwrap_or_default()
+            resource
         })
         .collect())
 }

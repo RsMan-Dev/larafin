@@ -17,6 +17,7 @@ use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
+// Value: dashboard sections are free-form configuration, stored and sent with Jellyfin's keys.
 fn defaults(key: &str, server: &Server) -> Value {
     let all: Value = serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults");
     let mut out = all.get(key).cloned().unwrap_or_else(|| json!({}));
@@ -34,6 +35,7 @@ fn file(key: &str) -> laravel::Result<String> {
 }
 
 /// A section as stored, over its defaults.
+// Value: the section is configuration JSON whose keys the dashboard chooses, not a fixed struct.
 pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
     let mut out = defaults(&key.to_ascii_lowercase(), server);
     let disk = storage::disk("local")?;
@@ -48,17 +50,20 @@ pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
 }
 
 /// `GET /System/Configuration`: keys are Jellyfin's, sent as stored.
+// Value: a dashboard section, sent as stored (see `section`).
 pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Value>> {
     Ok(Json(section("system", &server).await?))
 }
 
 /// `GET /System/Configuration/{key}`
+// Value: a dashboard section, sent as stored (see `section`).
 pub async fn show_named(Authenticated(_): Authenticated<User>, Params(key): Params<String>, server: Section<Server>) -> laravel::Result<Json<Value>> {
     Ok(Json(section(&key, &server).await?))
 }
 
 async fn store(me: &User, key: &str, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    // Value: a dashboard section is stored with whatever keys the client sends.
     let body: Value = request.parse()?;
     if !body.is_object() {
         return Err(laravel::abort(400));
@@ -67,6 +72,7 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
     Ok(StatusCode::NO_CONTENT)
 }
 
+// Value: a dashboard section, written as sent.
 pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
     storage::disk("local")?.put(&file(key)?, serde_json::to_vec(body)?).await?;
     Ok(())
@@ -149,6 +155,7 @@ pub struct Session {
     has_custom_device_name: bool,
     play_state: PlayState,
     capabilities: Capabilities,
+    // Value: built by remote::now_viewing_of, which keeps the playing item as Jellyfin sends it.
     now_viewing_item: Value,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<String>,
@@ -246,13 +253,19 @@ pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Qu
     Ok(Json(DeviceOptions { device_id: id, custom_name }))
 }
 
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct DeviceOptionsUpdate {
+    custom_name: Option<String>,
+}
+
 /// `POST /Devices/Options?id=` with `{CustomName}`.
 pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    let body: Value = request.parse()?;
+    let body: DeviceOptionsUpdate = request.parse()?;
     let mut names = section("devices", &server).await?;
-    names[&id] = body["CustomName"].as_str().filter(|n| !n.trim().is_empty()).map_or(Value::Null, |n| json!(n.trim()));
+    names[&id] = body.custom_name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).into();
     save("devices", &names).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -175,7 +175,7 @@ fn key(session: i64, what: &str) -> String {
 pub async fn now_viewing_of(session: i64, me: &User, server: &Server) -> laravel::Result<Value> {
     let Some(id) = cache::get::<Uuid>(&key(session, "viewing")).await? else { return Ok(Value::Null) };
     let Some(item) = Item::find(id).await? else { return Ok(Value::Null) };
-    Ok(listing::resources(std::slice::from_ref(&item), me, &server.id).await?.into_iter().next().unwrap_or_default())
+    Ok(listing::resources(std::slice::from_ref(&item), me, &server.id).await?.into_iter().next().map(serde_json::to_value).transpose()?.unwrap_or_default())
 }
 
 /// The users added to a session.

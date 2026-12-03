@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::config::server::Server;
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Genre, Item, Person, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
@@ -33,7 +33,7 @@ pub struct Paged<T> {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct OwnedPage {
-    pub(crate) items: Vec<Value>,
+    pub(crate) items: Vec<ItemResource>,
     pub(crate) total_record_count: u64,
     pub(crate) start_index: u64,
     pub(crate) owner_id: String,
@@ -164,7 +164,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &st
 }
 
 /// `GET /artists/{name}`: one music artist, or 404.
-pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Value>> {
+pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<ItemResource>> {
     let item = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(name)).first_or_fail().await?;
     let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?;
     Ok(Json(resources.into_iter().next().or_abort(404)?))

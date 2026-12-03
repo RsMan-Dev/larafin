@@ -5,11 +5,11 @@ use laravel::model::{create, row, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::Paged;
 use crate::jellyfin::api::listing;
+use crate::jellyfin::resources::ItemResource;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 
@@ -86,7 +86,7 @@ pub struct PlaylistDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct EntryResource {
     #[serde(flatten)]
-    item: Value,
+    item: ItemResource,
     playlist_item_id: String,
 }
 
@@ -226,10 +226,10 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     .await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
-    let values: HashMap<String, Value> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v["Id"].as_str().unwrap_or_default().to_owned(), v)).collect();
+    let values: HashMap<Uuid, ItemResource> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v.id, v)).collect();
     let items = entries
         .iter()
-        .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id.simple().to_string())?.clone(), playlist_item_id: e.id.simple().to_string() }))
+        .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id)?.clone(), playlist_item_id: e.id.simple().to_string() }))
         .collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
