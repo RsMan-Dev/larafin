@@ -1,5 +1,7 @@
 //! Scheduled tasks: library scan and trickplay, run by hand or by the triggers set in the dashboard.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
@@ -14,6 +16,7 @@ use crate::policies::AdminPolicy;
 
 const IDS: [&str; 2] = ["scan", "trickplay"];
 const TICKS_PER_SECOND: i64 = 10_000_000;
+static STARTED: AtomicBool = AtomicBool::new(false);
 
 fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str)> {
     Ok(match id {
@@ -114,14 +117,27 @@ pub fn due(trigger: &Value, now: laravel::time::ZonedDateTime, last_run: Option<
 }
 
 /// Run every minute by the scheduler.
-// shortcut: StartupTrigger is kept but never fires; fire it from the scheduler's start if someone asks.
 pub async fn run_due(server: Section<Server>) -> laravel::Result<()> {
-    let mut stored = section("tasks", &server).await?;
+    run_tasks(&server, false).await
+}
+
+/// The first tick of the HTTP server in `src/app.rs` runs the StartupTrigger tasks; later ticks do nothing.
+pub async fn boot() -> laravel::Result<()> {
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    let config = laravel::config();
+    run_tasks(&config.section::<Server>(), true).await
+}
+
+async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
+    let mut stored = section("tasks", server).await?;
     let now = laravel::now().with_time_zone(laravel::time::tz::TimeZone::system());
     let mut ran = false;
     for id in IDS {
         let last = stored["last_run"][id].as_i64();
-        if stored["triggers"][id].as_array().into_iter().flatten().any(|t| due(t, now.clone(), last)) {
+        let fires = |t: &Value| if boot { t["Type"].as_str() == Some("StartupTrigger") } else { due(t, now.clone(), last) };
+        if stored["triggers"][id].as_array().into_iter().flatten().any(fires) {
             start(id).await?;
             stored["last_run"][id] = json!(now.timestamp().as_second());
             ran = true;

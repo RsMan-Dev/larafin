@@ -1,10 +1,12 @@
 //! `DELETE /Items`: removes items and their files, for users whose policy allows content deletion.
 
+use std::path::Path;
+
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::jellyfin::resources;
-use crate::models::{Item, User, media_file};
+use crate::models::{Item, Library, User, media_file};
 
 #[laravel::query]
 pub struct Ids {
@@ -40,7 +42,7 @@ pub async fn destroy(user: Authenticated<User>, Params(id): Params<String>) -> l
 }
 
 /// The item, everything under it, and their files: a series' folder, or a video with the files named after it.
-// shortcut: a movie alone in its folder leaves the folder (and its other files) behind; remove it too if asked.
+/// A video whose folder holds nothing else takes the folder with it, but never a library's root.
 async fn remove(item: Item) -> laravel::Result<()> {
     let mut all = vec![item];
     let mut frontier = vec![all[0].id];
@@ -56,10 +58,13 @@ async fn remove(item: Item) -> laravel::Result<()> {
         if file.is_dir() {
             tokio::fs::remove_dir_all(&file).await?;
         } else if let (Some(dir), Some(stem)) = (file.parent(), file.file_stem().map(|s| s.to_string_lossy().into_owned())) {
-            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if name == stem || name.starts_with(&format!("{stem}.")) || name.starts_with(&format!("{stem}-")) {
-                    tokio::fs::remove_file(entry.path()).await?;
+            let linked = |name: &str| name == stem || name.starts_with(&format!("{stem}.")) || name.starts_with(&format!("{stem}-"));
+            let names: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            if !names.is_empty() && names.iter().all(|n| linked(n)) && below_library(item, dir).await? {
+                tokio::fs::remove_dir_all(dir).await?;
+            } else {
+                for name in names.iter().filter(|n| linked(n)) {
+                    tokio::fs::remove_file(dir.join(name)).await?;
                 }
             }
         }
@@ -67,4 +72,13 @@ async fn remove(item: Item) -> laravel::Result<()> {
     let ids: Vec<Uuid> = all.iter().map(|i| i.id).collect();
     Item::query().filter(Item::id.is_in(&ids)).delete().await?;
     Ok(())
+}
+
+/// Whether `dir` lies strictly inside one of the item's library folders.
+async fn below_library(item: &Item, dir: &Path) -> laravel::Result<bool> {
+    let library = match item.library_id {
+        Some(id) => Library::find(id).await?,
+        None => None,
+    };
+    Ok(library.iter().flat_map(|l| l.paths.as_array().into_iter().flatten()).filter_map(|p| p.as_str()).filter_map(|p| media_file(p).ok()).any(|root| dir != root && dir.starts_with(&root)))
 }

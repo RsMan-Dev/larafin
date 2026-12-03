@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -26,6 +27,9 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
+        })
+        .with_ticks(|ticks, _| {
+            ticks.every(10.seconds(), crate::jellyfin::api::tasks::boot).name("startup-tasks").immediately().when(|host| host.is_server());
         })
 }
 

@@ -1,3 +1,5 @@
+use app::config::server::Server;
+use app::jellyfin::api::dashboard::section;
 use app::jellyfin::api::tasks::due;
 use app::models::{Item, Library, User};
 use laravel::model::create;
@@ -18,6 +20,44 @@ fn media_app() -> Application {
         std::fs::write(root.join("movies/Alien (1979)").join(file), b"x").unwrap();
     }
     app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+fn lone_app() -> Application {
+    let root = std::env::temp_dir().join(format!("maintenance-lone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("movies/Heat (1995)")).unwrap();
+    for file in ["heat.mkv", "heat.nfo"] {
+        std::fs::write(root.join("movies/Heat (1995)").join(file), b"x").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = lone_app)]
+async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let deleter = create!(User { name: "del", password: "password", policy: json!({ "enable_content_deletion": true }) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/Heat (1995)/heat.mkv" }).await?;
+    let deleter = token(&app, &deleter).await;
+    app.delete(format!("/Items?ids={}", film.id.simple())).header("x-emby-token", &deleter).await.assert_no_content();
+    assert!(Item::find(film.id).await?.is_none());
+    let root = std::env::temp_dir().join(format!("maintenance-lone-{}", std::process::id()));
+    assert!(!root.join("movies/Heat (1995)").exists());
+    assert!(root.join("movies").is_dir());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin = token(&app, &admin).await;
+    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &admin).json(json!([{ "Type": "StartupTrigger" }])).await.assert_no_content();
+    let config = laravel::config();
+    assert!(section("tasks", &config.section::<Server>()).await?["last_run"]["scan"].is_null());
+    app.tick("startup-tasks").await?;
+    assert!(section("tasks", &config.section::<Server>()).await?["last_run"]["scan"].is_i64());
+    Ok(())
 }
 
 #[laravel::test(app = media_app)]
