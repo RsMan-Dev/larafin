@@ -37,6 +37,7 @@ pub struct ItemQuery {
     is_favorite: Option<bool>,
     is_played: Option<bool>,
     filters: Option<String>,
+    recursive: Option<bool>,
     sort_by: Option<String>,
     sort_order: Option<String>,
     start_index: Option<u64>,
@@ -67,10 +68,16 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>
 }
 
 /// The user's filters as conditions on items, one per clause.
-async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
+pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
     let mut conds = Vec::new();
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
-        conds.push(if Library::find(id).await?.is_some() { Item::library_id.eq(id) } else { Item::parent_id.eq(id) });
+        let recursive = query.recursive == Some(true);
+        conds.push(match (Library::find(id).await?.is_some(), recursive) {
+            (true, true) => Item::library_id.eq(id),
+            (true, false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
+            (false, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
+            (false, false) => Item::parent_id.eq(id),
+        });
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
         conds.push(Item::kind.is_in(kinds.split(',').map(str::trim).map(String::from).collect::<Vec<_>>()));
@@ -141,7 +148,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 /// `GET /items/{id}`: one item with its genres.
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = parse_id(&id).or_abort(404)?;
-    let item = Item::query().with(Item::genres).find_or_fail(id).await?;
+    let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let item = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?;
     Ok(Json(Pascal(item.into_iter().next().or_abort(404)?)))
 }
@@ -152,7 +159,8 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 }
 
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+    query.recursive = Some(true);
     let mut conds = conditions(&user, &query).await?;
     conds.push(Item::kind.is_in(["Movie", "Episode"]));
     let items = conds

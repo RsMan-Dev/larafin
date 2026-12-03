@@ -1,17 +1,33 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{images, items, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, images, items, playback, shows, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
     route.get("/system/info/public", system::public_info);
+    route.get("/system/ping", system::ping);
+    route.post("/system/ping", system::ping);
+    route.get("/branding/configuration", system::branding);
+    route.get("/branding/css", system::css);
+    route.get("/branding/css.css", system::css);
+    route.get("/quick_connect/enabled", system::quick_connect_enabled);
     route.get("/users/public", users::public);
     route.post("/users/authenticate_by_name", users::authenticate_by_name);
     route.get("/items/{id}/images/{kind}/{index?}", images::item);
     route.get("/persons/{name}/images/{kind}/{index?}", images::person);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/users/me", users::me);
+        route.get("/system/info", system::info);
+        route.get("/system/endpoint", system::endpoint);
+        route.post("/sessions/capabilities", system::capabilities);
+        route.post("/sessions/capabilities/full", system::capabilities);
+        route.get("/localization/cultures", system::localization);
+        route.get("/localization/countries", system::localization);
+        route.get("/localization/parental_ratings", system::localization);
+        route.get("/localization/options", system::localization);
+        route.get("/display_preferences/{id}", system::show_display_preferences);
+        route.post("/display_preferences/{id}", system::update_display_preferences);
         route.get("/users/{id}", users::show);
         route.get("/shows/next_up", shows::next_up);
         route.get("/shows/{id}/seasons", shows::seasons);
@@ -22,7 +38,23 @@ pub fn routes(route: &mut Router) {
         route.get("/users/{user_id}/items", items::index);
         route.get("/items/latest", items::latest);
         route.get("/users/{user_id}/items/latest", items::latest);
+        route.get("/genres", browse::genres);
+        route.get("/genres/{name}", browse::genre);
+        route.get("/persons", browse::persons);
+        route.get("/persons/{name}", browse::person);
+        route.get("/studios", browse::empty_page);
+        route.get("/search/hints", browse::hints);
+        route.get("/items/filters", browse::filters);
         route.get("/items/{id}", items::show);
+        route.get("/items/{id}/similar", browse::similar);
+        route.get("/items/{id}/special_features", browse::empty_list);
+        route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);
+        route.get("/items/{id}/local_trailers", browse::empty_list);
+        route.get("/users/{user_id}/items/{id}/local_trailers", browse::empty_list);
+        route.get("/items/{id}/intros", browse::empty_page);
+        route.get("/users/{user_id}/items/{id}/intros", browse::empty_page);
+        route.get("/items/{id}/theme_media", browse::theme_media);
+        route.get("/media_segments/{id}", browse::empty_page);
         route.get("/users/{user_id}/items/{id}", items::show_for_user);
         route.get("/user_items/resume", items::resume);
         route.get("/items/{id}/playback_info", playback::info);

@@ -1,3 +1,4 @@
+pub mod browse;
 pub mod images;
 pub mod items;
 pub mod listing;

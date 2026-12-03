@@ -1,18 +1,137 @@
+use http::StatusCode;
 use laravel::config::Section;
+use laravel::model::create;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::VERSION;
+use crate::jellyfin::case::snake;
+use crate::jellyfin::pascal::{Pascal, Verbatim};
+use crate::models::{DisplayPreference, User};
 
-pub async fn public_info(server: Section<Server>) -> Json<Value> {
-    Json(json!({
-        "LocalAddress": laravel::config().app.url,
-        "ServerName": server.name,
-        "Version": VERSION,
-        "ProductName": "Jellyfin Server",
-        "OperatingSystem": "",
-        "Id": server.id,
-        "StartupWizardCompleted": true,
-    }))
+fn public_fields(server: &Server) -> Map<String, Value> {
+    json!({
+        "local_address": laravel::config().app.url,
+        "server_name": server.name,
+        "version": VERSION,
+        "product_name": "Jellyfin Server",
+        "operating_system": "",
+        "id": server.id,
+        "startup_wizard_completed": true,
+    })
+    .as_object()
+    .cloned()
+    .unwrap_or_default()
+}
+
+pub async fn public_info(server: Section<Server>) -> Json<Pascal<Map<String, Value>>> {
+    Json(Pascal(public_fields(&server)))
+}
+
+pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Pascal<Map<String, Value>>> {
+    let mut fields = public_fields(&server);
+    fields.extend(
+        json!({
+            "operating_system_display_name": "",
+            "has_pending_restart": false,
+            "is_shutting_down": false,
+            "supports_library_monitor": false,
+            "web_socket_port_number": 8000,
+            "can_self_restart": false,
+            "can_launch_web_browser": false,
+            "has_update_available": false,
+            "completed_installations": [],
+            "cast_receiver_applications": [],
+            "system_architecture": std::env::consts::ARCH,
+        })
+        .as_object()
+        .cloned()
+        .unwrap_or_default(),
+    );
+    Json(Pascal(fields))
+}
+
+pub async fn ping() -> Json<&'static str> {
+    Json("Jellyfin Server")
+}
+
+pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
+    Json(Pascal(json!({ "is_local": true, "is_in_network": true })))
+}
+
+pub async fn branding() -> Json<Pascal<Value>> {
+    Json(Pascal(json!({ "login_disclaimer": "", "custom_css": "", "splashscreen_enabled": false })))
+}
+
+pub async fn css() -> impl IntoResponse {
+    ([(http::header::CONTENT_TYPE, "text/css")], "")
+}
+
+pub async fn quick_connect_enabled() -> Json<bool> {
+    Json(false)
+}
+
+pub async fn capabilities(Authenticated(_): Authenticated<User>) -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+pub async fn localization(Authenticated(_): Authenticated<User>) -> Json<Value> {
+    Json(json!([]))
+}
+
+/// Display preferences as sent to clients: snake_case fields, `custom_prefs` keys kept verbatim.
+#[derive(Serialize)]
+pub struct DisplayPrefs {
+    #[serde(flatten)]
+    fields: Map<String, Value>,
+    custom_prefs: Verbatim<Value>,
+}
+
+#[laravel::query]
+pub struct ClientFilter {
+    client: Option<String>,
+}
+
+/// `GET /DisplayPreferences/{id}`: the stored preferences, or the defaults when none are stored.
+pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<Pascal<DisplayPrefs>>> {
+    let client = filters.client.unwrap_or_else(|| "emby".into());
+    let stored = DisplayPreference::first_where(DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client)).await?;
+    let mut fields = json!({
+        "sort_by": "SortName",
+        "sort_order": "Ascending",
+        "remember_indexing": false,
+        "remember_sorting": false,
+        "primary_image_height": 250,
+        "primary_image_width": 250,
+        "scroll_direction": "Horizontal",
+        "show_backdrop": true,
+        "show_sidebar": false,
+        "custom_prefs": {},
+    })
+    .as_object()
+    .cloned()
+    .unwrap_or_default();
+    if let Some(stored) = stored {
+        fields.extend(stored.value.as_object().cloned().unwrap_or_default());
+    }
+    fields.insert("id".into(), json!(id));
+    fields.insert("client".into(), json!(client));
+    let custom_prefs = fields.remove("custom_prefs").unwrap_or_else(|| json!({}));
+    Ok(Json(Pascal(DisplayPrefs { fields, custom_prefs: Verbatim(custom_prefs) })))
+}
+
+/// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).
+pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, request: Request) -> laravel::Result<StatusCode> {
+    let body: Value = request.json()?;
+    let Some(body) = body.as_object() else { return Err(laravel::abort(400)) };
+    let value = Value::Object(body.iter().map(|(k, v)| (snake(k), v.clone())).collect());
+    let client = filters.client.unwrap_or_else(|| "emby".into());
+    DisplayPreference::update_or_create(
+        DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client),
+        create!(DisplayPreference { value, .. }),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

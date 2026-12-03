@@ -1,5 +1,5 @@
-use app::models::{Item, Library, User, UserItem};
-use laravel::model::create;
+use app::models::{Item, ItemPerson, Library, Person, User, UserItem};
+use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 
 async fn token(app: &Application, user: &User) -> String {
@@ -43,18 +43,31 @@ async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Season");
     app.get(format!("/users/{}/items?parent_id={}", user.id.simple(), library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 2);
+    app.get(format!("/items?parent_id={}&recursive=true", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 4);
+    app.get(format!("/items?parent_id={}&recursive=true", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
 
 #[laravel::test]
-async fn an_item_by_id_carries_its_runtime_in_ticks(app: Application) -> laravel::Result<()> {
-    let (user, _library, movie, ..) = seed().await?;
+async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) -> laravel::Result<()> {
+    let (user, _library, movie, series, episode) = seed().await?;
+    let (mann, pacino) = (create!(Person { name: "Michael Mann" }).await?, create!(Person { name: "Al Pacino" }).await?);
+    movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" })), (&pacino, joined!(ItemPerson { kind: "Actor", role: "Hanna" }))]).await?;
     let token = token(&app, &user).await;
     app.get(format!("/items/{}", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("Type", "Movie")
         .assert_json_path("Id", movie.id.simple().to_string().as_str())
-        .assert_json_path("RunTimeTicks", 5400_i64 * 10_000_000);
+        .assert_json_path("RunTimeTicks", 5400_i64 * 10_000_000)
+        .assert_json_path("People.0.Name", "Al Pacino")
+        .assert_json_path("People.0.Role", "Hanna");
+    app.get(format!("/items/{}", episode.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("SeasonName", "Season 1")
+        .assert_json_path("VideoType", "VideoFile");
+    app.get(format!("/items/{}", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("ChildCount", 1);
     Ok(())
 }
 
