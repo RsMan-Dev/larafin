@@ -228,7 +228,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
     resource["can_delete"] = json!(super::deletion::allowed(&user, &item));
     if item.media.is_some() {
-        let sources: Vec<Value> = super::versions::of(&item).await?.iter().map(resources::media_source).collect();
+        let culture = resources::culture().await?;
+        let sources: Vec<Value> = super::versions::of(&item).await?.iter().map(|v| resources::media_source(v, &culture)).collect();
         resource["chapters"] = sources[0]["chapters"].clone();
         resource["media_streams"] = sources[0]["media_streams"].clone();
         resource["media_source_count"] = json!(sources.len());

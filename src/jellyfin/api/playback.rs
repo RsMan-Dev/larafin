@@ -36,19 +36,20 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
     let body: Option<Value> = request.parse().ok();
     let play_session_id = laravel::str::random(32);
     let token = auth::token(&request).unwrap_or_default();
+    let culture = resources::culture().await?;
     let asked = choice.media_source_id.clone().or_else(|| body.as_ref().and_then(|b| b["MediaSourceId"].as_str().map(str::to_owned)));
     let mut sources = Vec::new();
     for version in super::versions::of(&item).await? {
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
-            sources.push(source_for(&version, &choice, body.as_ref(), &play_session_id, &token));
+            sources.push(source_for(&version, &choice, body.as_ref(), &play_session_id, &token, &culture));
         }
     }
     Ok(Json(Pascal(json!({ "media_sources": sources, "play_session_id": play_session_id }))))
 }
 
 /// One version as a media source; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> Value {
-    let mut source = resources::media_source(item);
+fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str, culture: &str) -> Value {
+    let mut source = resources::media_source(item, culture);
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
     let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));

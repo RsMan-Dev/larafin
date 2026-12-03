@@ -35,3 +35,19 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
         .assert_json_path("Items.0.Name", "Thief");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_new_collection_gets_a_collections_view(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let admin_token = token(&app, &admin).await;
+
+    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("x-emby-token", &admin_token).await.assert_ok();
+    let views = app.get("/user_views").header("x-emby-token", &admin_token).await.json();
+    let view = views["Items"].as_array().unwrap().iter().find(|v| v["CollectionType"] == "boxsets").unwrap();
+    let id = view["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/items?parent_id={id}")).header("x-emby-token", &admin_token).await
+        .assert_json_path("Items.0.Name", "Mann");
+    Ok(())
+}

@@ -27,6 +27,7 @@ pub struct ItemInput {
     production_year: Option<i32>,
     premiere_date: Option<String>,
     end_date: Option<String>,
+    status: Option<String>,
     index_number: Option<i32>,
     parent_index_number: Option<i32>,
     community_rating: Option<f64>,
@@ -70,6 +71,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .year(input.production_year)
         .premiere_date(date(input.premiere_date.as_deref()))
         .end_date(date(input.end_date.as_deref()))
+        .status(input.status.filter(|s| matches!(s.as_str(), "Continuing" | "Ended" | "Unreleased")))
         .index_number(input.index_number)
         .parent_index_number(input.parent_index_number)
         .community_rating(input.community_rating)
