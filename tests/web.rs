@@ -1,0 +1,27 @@
+use app::models::{Item, Library, User, UserItem};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    app.get("/web").await.assert_redirect_to("/web/login");
+    app.post("/web/login").form([("name", user.name.as_str()), ("password", "wrong")]).await.assert_guest();
+    app.post("/web/login").form([("name", user.name.as_str()), ("password", "password")]).await.assert_redirect_to("/web").assert_authenticated_as(&user);
+
+    let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!([]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000, media: serde_json::json!({}) }).await?;
+    app.post(format!("/web/items/{}/progress", movie.id)).acting_as(&user).json(serde_json::json!({ "position_seconds": 600 })).await.assert_no_content();
+
+    app.get("/web").acting_as(&user).await.assert_inertia().component("Home")
+        .equals("resume.0.name", "Heat")
+        .equals("resume.0.progress", 10)
+        .equals("latest.0.items.0.name", "Heat");
+    app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await.assert_inertia().component("Item")
+        .equals("play", movie.id.to_string());
+    app.get(format!("/web/items/{}/play", movie.id)).acting_as(&user).await.assert_inertia().component("Player")
+        .equals("position_seconds", 600);
+    app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").has_count("results", 1);
+    assert_eq!(UserItem::query().count().await?, 1);
+    Ok(())
+}
