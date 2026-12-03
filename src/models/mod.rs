@@ -1,3 +1,4 @@
+mod activity;
 mod device;
 mod display_preference;
 mod genre;
@@ -7,6 +8,7 @@ mod person;
 mod user;
 mod user_item;
 
+pub use activity::Activity;
 pub use device::Device;
 pub use display_preference::DisplayPreference;
 pub use genre::Genre;

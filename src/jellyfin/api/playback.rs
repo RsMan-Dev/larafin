@@ -10,7 +10,7 @@ use crate::hls;
 use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources;
-use crate::models::{Item, Playback, User, UserItem};
+use crate::models::{Activity, Item, Playback, User, UserItem};
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -103,7 +103,8 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>) -> laravel::Re
 
 /// `POST /sessions/playing`: the item started.
 pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    save(&user, &request.parse()?, false).await?;
+    let item = save(&user, &request.parse()?, false).await?;
+    Activity::log("VideoPlayback", format!("{} is playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -125,11 +126,11 @@ pub async fn ping() -> StatusCode {
 }
 
 /// Stores a report on the user's row for the item.
-async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<()> {
+async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<Item> {
     let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
     let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
     UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, stopped }).await?;
-    Ok(())
+    Ok(item)
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.

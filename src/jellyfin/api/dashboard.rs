@@ -13,7 +13,7 @@ use crate::config::server::Server;
 use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jobs::ScanLibrary;
-use crate::models::{Device, Library, User};
+use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
@@ -220,10 +220,26 @@ pub async fn logs(Authenticated(me): Authenticated<User>) -> laravel::Result<Jso
 }
 
 /// `GET /System/ActivityLog/Entries`
-// shortcut: no activity log is kept; record sign-ins and playback in a table if admins ask for it.
-pub async fn activity(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+// shortcut: logs sign-ins, new users and playback starts only; add other events where an admin misses them.
+pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0 }))))
+    let query = match q.has_user_id {
+        Some(true) => Activity::query().filter(Activity::user_id.is_not_null()),
+        Some(false) => Activity::query().filter(Activity::user_id.is_null()),
+        None => Activity::query(),
+    };
+    let total = query.clone().count().await?;
+    let rows = query.order_by(Activity::id.desc()).offset(q.start_index.unwrap_or(0)).limit(q.limit.unwrap_or(100).min(500)).get().await?;
+    let items: Vec<Value> = rows.iter().map(|a| json!({ "id": a.id, "name": a.name, "type": a.kind, "date": a.created_at.to_string(), "severity": "Information",
+        "user_id": a.user_id.map(|u| u.simple().to_string()), "item_id": a.item_id.map(|i| i.simple().to_string()) })).collect();
+    Ok(Json(Pascal(json!({ "items": items, "total_record_count": total, "start_index": q.start_index.unwrap_or(0) }))))
+}
+
+#[laravel::query]
+pub struct ActivityQuery {
+    start_index: Option<u64>,
+    limit: Option<u64>,
+    has_user_id: Option<bool>,
 }
 
 /// `GET /Auth/Providers` and `/Auth/PasswordResetProviders`: Jellyfin's built-in ones, the only kind we have.

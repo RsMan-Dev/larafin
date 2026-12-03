@@ -8,7 +8,7 @@ use crate::config::server::Server;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserResource};
 use crate::jellyfin::auth;
-use crate::models::{Device, User};
+use crate::models::{Activity, Device, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::input]
@@ -48,6 +48,7 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
         last_activity_at: laravel::now(),
     })
     .await?;
+    Activity::log("SessionStarted", format!("{} is online from {}", user.name, field("Device")), Some(user.id), None).await?;
 
     Ok(Json(Pascal(json!({
         "user": UserResource::new(&user, &server.id),
@@ -132,6 +133,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
         return Err(laravel::abort(400));
     }
     let user = create!(User { name: name, password: &new.password }).await?;
+    Activity::log("UserCreated", format!("User {} has been created", user.name), Some(me.id), None).await?;
     Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
 }
 

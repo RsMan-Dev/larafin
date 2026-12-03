@@ -163,3 +163,13 @@ async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> 
     app.get("/Users/Me").header("x-emby-token", &key).await.assert_unauthorized();
     Ok(())
 }
+
+#[laravel::test]
+async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/Users/New").header("x-emby-token", &t).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=1&hasUserId=true").header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(2), Some("UserCreated")));
+    Ok(())
+}
