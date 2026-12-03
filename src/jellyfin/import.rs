@@ -350,8 +350,8 @@ fn stream(mut s: StreamRow) -> Value {
     s.Path = s.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let mut value = serde_json::to_value(&s).expect("plain fields serialize");
     value["type"] = json!(STREAM_TYPES.get(s.StreamType as usize));
-    value.as_object_mut().expect("struct serializes to an object").retain(|_, v| !v.is_null());
-    value
+    let fields = value.as_object().expect("struct serializes to an object");
+    Value::Object(fields.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (super::case::snake(k), v.clone())).collect())
 }
 
 fn secs(ticks: i64) -> f64 {

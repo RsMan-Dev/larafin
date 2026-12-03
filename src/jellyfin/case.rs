@@ -123,7 +123,7 @@ fn canon(s: &str) -> String {
     s.bytes().filter(|b| *b != b'_').map(|b| b.to_ascii_lowercase() as char).collect()
 }
 
-fn snake(s: &str) -> String {
+pub(crate) fn snake(s: &str) -> String {
     let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len() + 4);
     for (i, &c) in chars.iter().enumerate() {
