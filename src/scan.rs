@@ -68,44 +68,42 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         let info = probe(ffprobe, &media_file(file)?).await.unwrap_or(Value::Null);
         let (media, runtime) = media_from_probe(&info, &ext.to_lowercase());
 
-        {
-            let series_path = format!("{root}/{}", parts[0]);
-            let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
-                Some(id) => id,
-                None => {
-                    let (name, year) = title_and_year(parts[0]);
-                    let series = create!(Item { library_id: library.id, kind: "Series", name: name.clone(), sort_name: name, year: year, path: series_path.clone() }).await?;
-                    let series = apply_nfo(series, read_nfo_in(&listed, &[format!("{series_path}/tvshow.nfo")])).await?;
-                    let id = series.id;
-                    items.push(series);
-                    id
-                }
-            };
-            let parsed = episode(stem);
-            let folder = (parts.len() > 2).then(|| parts[parts.len() - 2]).and_then(season_number);
-            let number = parsed.map(|(season, _, _)| season).or(folder).unwrap_or(1);
-            let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
-                Some(id) => id,
-                None => {
-                    let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
-                    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, name: name.clone(), sort_name: name, index_number: number }).await?;
-                    let id = season.id;
-                    items.push(season);
-                    id
-                }
-            };
-            let name = match parsed {
-                Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
-                    "" => format!("Episode {e}"),
-                    text => text.to_owned(),
-                },
-                None => stem.to_owned(),
-            };
-            let index = parsed.map(|(_, e, _)| e);
-            let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime }).await?;
-            let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-            apply_nfo(episode, read_nfo_in(&listed, &[nfo_path])).await?;
-        }
+        let series_path = format!("{root}/{}", parts[0]);
+        let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
+            Some(id) => id,
+            None => {
+                let (name, year) = title_and_year(parts[0]);
+                let series = create!(Item { library_id: library.id, kind: "Series", name: name.clone(), sort_name: name, year: year, path: series_path.clone() }).await?;
+                let series = apply_nfo(series, read_nfo_in(&listed, &[format!("{series_path}/tvshow.nfo")])).await?;
+                let id = series.id;
+                items.push(series);
+                id
+            }
+        };
+        let parsed = episode(stem);
+        let folder = (parts.len() > 2).then(|| parts[parts.len() - 2]).and_then(season_number);
+        let number = parsed.map(|(season, _, _)| season).or(folder).unwrap_or(1);
+        let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
+            Some(id) => id,
+            None => {
+                let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
+                let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, name: name.clone(), sort_name: name, index_number: number }).await?;
+                let id = season.id;
+                items.push(season);
+                id
+            }
+        };
+        let name = match parsed {
+            Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
+                "" => format!("Episode {e}"),
+                text => text.to_owned(),
+            },
+            None => stem.to_owned(),
+        };
+        let index = parsed.map(|(_, e, _)| e);
+        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime }).await?;
+        let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
+        apply_nfo(episode, read_nfo_in(&listed, &[nfo_path])).await?;
         counts.added += 1;
     }
 

@@ -25,7 +25,10 @@ fn media_app() -> Application {
     }
     let nfo = r#"<movie><title>Ran</title><year>1985</year><genre>Drama</genre><uniqueid type="imdb">tt0089881</uniqueid><actor><name>Tatsuya Nakadai</name><role>Hidetora</role></actor></movie>"#;
     std::fs::write(root.join("movies/Ran (1985)/movie.nfo"), nfo).unwrap();
-    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", "/nonexistent/ffprobe")]).create()
+    let probe = root.join("ffprobe.sh");
+    std::fs::write(&probe, "#!/bin/sh\necho '{\"format\":{\"duration\":\"60\"}}'").unwrap();
+    std::fs::set_permissions(&probe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", probe.to_str().unwrap())]).create()
 }
 
 #[laravel::test(app = media_app)]
@@ -54,6 +57,12 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0089881");
     assert_eq!(shown["People"][0]["Name"], "Tatsuya Nakadai");
     assert_eq!(shown["People"][0]["Role"], "Hidetora");
+
+    app.post(format!("/items/{}/refresh", heat.id.simple())).header("x-emby-token", &t).await.assert_no_content();
+    let shown = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
+    assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
+    assert_eq!(shown["MediaSources"][0]["RunTimeTicks"], 1_200_000_000);
 
     std::fs::remove_dir_all(root())?;
     Ok(())

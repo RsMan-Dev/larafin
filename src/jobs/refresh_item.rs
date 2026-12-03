@@ -30,7 +30,17 @@ impl RefreshItem {
             if !old["trickplay"].is_null() {
                 media["trickplay"] = old["trickplay"].clone();
             }
-            let size = std::fs::metadata(&file).map(|m| m.len() as i64).ok();
+            if !old["additional_parts"].is_null() {
+                media["additional_parts"] = old["additional_parts"].clone();
+            }
+            let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
+            for part in old["additional_parts"].as_array().into_iter().flatten().filter_map(|p| p.as_str()) {
+                let part = media_file(part)?;
+                let Ok(info) = scan::probe(&transcoding.ffprobe, &part).await else { continue };
+                let (_, seconds) = scan::media_from_probe(&info, "");
+                runtime = runtime.zip(seconds).map(|(a, b)| a + b).or(runtime.or(seconds));
+                size = size.zip(std::fs::metadata(&part).ok()).map(|(a, m)| a + m.len() as i64);
+            }
             update!(item { media: Some(media), runtime_seconds: runtime, size: size }).await?;
         }
         Ok(())

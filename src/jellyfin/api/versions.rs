@@ -66,8 +66,11 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /videos/{id}/additional_parts`: stacked files (`cd1`, `cd2`) are not joined, so there are none.
+/// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
+/// shortcut: the parts have no Id and no runtime of their own, upgrade when a client needs them.
 pub async fn parts(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Value>> {
-    Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(json!({ "Items": [], "TotalRecordCount": 0, "StartIndex": 0 })))
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let paths: Vec<&str> = item.media.as_ref().and_then(|m| m["additional_parts"].as_array()).into_iter().flatten().filter_map(|p| p.as_str()).collect();
+    let items: Vec<Value> = paths.iter().map(|p| json!({ "Name": p.rsplit('/').next(), "Path": p, "Type": "Video" })).collect();
+    Ok(Json(json!({ "Items": items, "TotalRecordCount": paths.len(), "StartIndex": 0 })))
 }
