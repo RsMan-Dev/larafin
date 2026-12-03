@@ -24,6 +24,7 @@ pub struct Report {
 #[laravel::query]
 pub struct StreamChoice {
     audio_stream_index: Option<u32>,
+    subtitle_stream_index: Option<u32>,
 }
 
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
@@ -37,18 +38,26 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
     let token = auth::token(&request).unwrap_or_default();
-    for stream in source["media_streams"].as_array_mut().into_iter().flatten().filter(|s| s["is_text_subtitle_stream"] == true) {
-        // shortcut: image subtitles (PGS, DVD) get no delivery, burning them into the HLS video comes when a client needs it.
-        stream["delivery_method"] = json!("External");
-        stream["delivery_url"] = json!(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream["index"]));
+    let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.as_ref().and_then(|b| b[key].as_u64()).map(|i| i as u32));
+    let subtitle = chosen("SubtitleStreamIndex", choice.subtitle_stream_index);
+    let mut burn = None;
+    for stream in source["media_streams"].as_array_mut().into_iter().flatten().filter(|s| s["type"] == "Subtitle") {
+        if stream["is_text_subtitle_stream"] == true {
+            stream["delivery_method"] = json!("External");
+            stream["delivery_url"] = json!(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream["index"]));
+        } else {
+            // Image subtitles (PGS, DVD) cannot be sent apart: they are drawn into the HLS video.
+            stream["delivery_method"] = json!("Encode");
+            burn = burn.or(subtitle.filter(|&i| stream["index"] == i));
+        }
     }
-    if !direct_playable(body.as_ref().map(|b| &b["DeviceProfile"]), &item) {
+    if burn.is_some() || !direct_playable(body.as_ref().map(|b| &b["DeviceProfile"]), &item) {
         let id = item.id.simple();
         source["supports_direct_play"] = json!(false);
         source["supports_direct_stream"] = json!(false);
-        let audio = choice.audio_stream_index.or_else(|| body.as_ref().and_then(|b| b["AudioStreamIndex"].as_u64()).map(|i| i as u32));
-        let audio = audio.map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
-        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}&api_key={token}"));
+        let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
+        let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
+        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
         source["transcoding_sub_protocol"] = json!("hls");
         source["transcoding_container"] = json!("ts");
     }
@@ -77,7 +86,7 @@ pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::
 pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(choice): Query<StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n, choice.audio_stream_index).await?.with_header("content-type", "video/mp2t"))
+    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n, choice.audio_stream_index, choice.subtitle_stream_index).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
