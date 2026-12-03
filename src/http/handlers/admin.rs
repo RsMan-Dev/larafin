@@ -40,7 +40,7 @@ pub struct EditUser {
 pub struct NewLibrary {
     #[validate(required)]
     name: String,
-    #[validate(required, one_of("movies", "tvshows", "boxsets"))]
+    #[validate(required, one_of("movies", "tvshows", "music", "boxsets"))]
     kind: String,
     path: Option<String>,
 }

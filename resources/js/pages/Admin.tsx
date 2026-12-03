@@ -99,6 +99,7 @@ export default function Admin(props: AdminProps) {
                         <select value={library.data.kind} onChange={(e) => library.setData('kind', e.currentTarget.value)} class={INPUT} data-nav>
                             <option value="movies">Films</option>
                             <option value="tvshows">Séries</option>
+                            <option value="music">Musique</option>
                             <option value="boxsets">Collections</option>
                         </select>
                         <span class="text-sm text-red-500">{library.errors.kind}</span>
