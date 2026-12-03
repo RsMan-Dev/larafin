@@ -43,7 +43,8 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
             "can_launch_web_browser": false,
             "has_update_available": false,
             "completed_installations": [],
-            "cast_receiver_applications": [],
+            "encoder_location": "System",
+            "cast_receiver_applications": [{ "id": "F007D354", "name": "Stable" }, { "id": "6F511C87", "name": "Unstable" }],
             "system_architecture": std::env::consts::ARCH,
         })
         .as_object()

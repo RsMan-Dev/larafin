@@ -7,9 +7,13 @@ const VERBATIM: &str = "JellyfinVerbatim";
 
 pub fn pascal(key: &str) -> String {
     key.split('_')
-        .map(|part| {
+        .map(|part| match part {
+            "hd" => "HD".to_owned(),
+            "avc" => "AVC".to_owned(),
+            part => {
             let mut chars = part.chars();
             chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+            }
         })
         .collect()
 }

@@ -71,7 +71,9 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
         .assert_ok()
         .assert_json_path("TotalRecordCount", 2)
         .assert_json_path("Items.0.IndexNumber", 0)
-        .assert_json_path("Items.1.IndexNumber", 1);
+        .assert_json_path("Items.1.IndexNumber", 1)
+        .assert_json_path("Items.1.RecursiveItemCount", 3)
+        .assert_json_path("Items.1.UserData.UnplayedItemCount", 2);
     app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("x-emby-token", &token).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 3);

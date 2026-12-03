@@ -23,22 +23,10 @@ pub struct Report {
 pub async fn info(Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
-    let media = item.media.clone().unwrap_or_default();
     let mut source = resources::media_source(&item);
-    source["video_type"] = json!("VideoFile");
-    source["transcoding_sub_protocol"] = json!("http");
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
-    source["default_audio_stream_index"] = json!(default_stream(&media, "Audio"));
-    source["default_subtitle_stream_index"] = json!(default_stream(&media, "Subtitle"));
     Ok(Json(Pascal(json!({ "media_sources": [source], "play_session_id": laravel::str::random(32) }))))
-}
-
-/// The index of the default stream of a kind, else of the first one, else -1.
-fn default_stream(media: &Value, kind: &str) -> i64 {
-    let streams: Vec<&Value> = media["streams"].as_array().into_iter().flatten().filter(|s| s["type"] == kind).collect();
-    let stream = streams.iter().copied().find(|s| s["is_default"] == true).or(streams.first().copied());
-    stream.and_then(|s| s["index"].as_i64()).unwrap_or(-1)
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.

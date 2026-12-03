@@ -19,7 +19,7 @@ pub struct Paging {
 }
 
 fn genre_json(genre: &Genre, server_id: &str) -> Value {
-    json!({ "name": genre.name, "id": genre.id.simple().to_string(), "server_id": server_id, "type": "Genre", "is_folder": false, "image_tags": {} })
+    json!({ "name": genre.name, "id": genre.id.simple().to_string(), "server_id": server_id, "type": "Genre", "is_folder": false, "image_tags": {}, "location_type": "FileSystem", "media_type": "Unknown" })
 }
 
 fn person_json(person: &Person, server_id: &str) -> Value {

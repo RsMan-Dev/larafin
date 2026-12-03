@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::pascal::Pascal;
-use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, Library, User, UserItem};
 
 #[derive(Serialize)]
@@ -25,6 +25,17 @@ struct View<'a> {
     image_tags: Map<String, Value>,
     backdrop_image_tags: Vec<String>,
     location_type: &'static str,
+    date_created: String,
+    sort_name: String,
+    display_preferences_id: String,
+    child_count: i64,
+    can_delete: bool,
+    can_download: bool,
+    enable_media_source_display: bool,
+    play_access: &'static str,
+    local_trailer_count: u8,
+    special_feature_count: u8,
+    user_data: Value,
 }
 
 #[laravel::query]
@@ -47,11 +58,32 @@ pub struct ItemQuery {
 /// `GET /user_views`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
+    let counts: HashMap<Uuid, i64> = db::table("items")
+        .select(("library_id", col("*").count().alias("children")))
+        .filter(col("parent_id").is_null() & !col("library_id").is_null())
+        .group_by(["library_id"])
+        .get::<LibraryCount>()
+        .await?
+        .into_iter()
+        .map(|c| (c.library_id, c.children))
+        .collect();
     let items: Vec<Value> = libraries
         .iter()
         .map(|library| {
+            let id = library.id.simple().to_string();
             json!(View {
-                id: library.id.simple().to_string(),
+                date_created: library.created_at.to_string(),
+                sort_name: library.name.to_lowercase(),
+                display_preferences_id: id.clone(),
+                child_count: counts.get(&library.id).copied().unwrap_or(0),
+                can_delete: false,
+                can_download: false,
+                enable_media_source_display: true,
+                play_access: "Full",
+                local_trailer_count: 0,
+                special_feature_count: 0,
+                user_data: json!({ "playback_position_ticks": 0, "play_count": 0, "is_favorite": false, "played": false, "key": id, "item_id": id }),
+                id,
                 name: &library.name,
                 server_id: &server.id,
                 kind: "CollectionFolder",
@@ -103,7 +135,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
             "IsFavorite" => user_item(user, col("is_favorite").eq(true)),
             "IsPlayed" => user_item(user, col("played").eq(true)),
             "IsUnplayed" => !user_item(user, col("played").eq(true)),
-            "IsResumable" => user_item(user, col("position_seconds").gt(0) & col("played").eq(false)),
+            "IsResumable" => user_item(user, col("position_seconds").gt(0)),
             _ => continue,
         });
     }
@@ -149,8 +181,14 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
-    let item = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?;
-    Ok(Json(Pascal(item.into_iter().next().or_abort(404)?)))
+    let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
+    if item.media.is_some() {
+        let source = resources::media_source(&item);
+        resource["chapters"] = source["chapters"].clone();
+        resource["media_streams"] = source["media_streams"].clone();
+        resource["media_sources"] = json!([source]);
+    }
+    Ok(Json(Pascal(resource)))
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
@@ -173,9 +211,9 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     Ok(Json(Pascal(listing::resources(&items, &user, &server.id).await?)))
 }
 
-/// `GET /user_items/resume`: started and unfinished items, most recently played first.
+/// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
 pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
-    let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0) & UserItem::played.eq(false));
+    let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
     let total_record_count = data.count().await?;
     let rows = data.order_by(UserItem::last_played_at.desc()).get().await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.item_id).collect();
@@ -183,4 +221,10 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
     let items = listing::resources(&items, &user, &server.id).await?;
     Ok(Json(Pascal(Page { items, total_record_count, start_index: 0 })))
+}
+
+#[derive(db::FromRow)]
+struct LibraryCount {
+    library_id: Uuid,
+    children: i64,
 }

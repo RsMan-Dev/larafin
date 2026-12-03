@@ -26,7 +26,7 @@ async fn user_item(user: &User, item_id: Uuid) -> laravel::Result<UserItem> {
 }
 
 fn respond(row: &UserItem, item: &Item) -> Json<Pascal<Value>> {
-    Json(Pascal(json!(UserDataResource::new(row, item))))
+    Json(Pascal(json!(UserDataResource::new(Some(row), item))))
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pascal<Value>>> {

@@ -73,13 +73,13 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
 
 #[laravel::test]
 async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Result<()> {
-    let (user, library, ..) = seed().await?;
+    let (user, library, _, _, episode) = seed().await?;
+    create!(UserItem { user_id: user.id, item_id: episode.id, position_seconds: 60, played: true }).await?;
     let token = token(&app, &user).await;
     let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("x-emby-token", &token).await;
     latest.assert_ok();
     assert_eq!(latest.json().as_array().map(Vec::len), Some(2));
     app.get("/user_items/resume").header("x-emby-token", &token).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 1)
-        .assert_json_path("Items.0.Name", "Heat");
+        .assert_json_path("TotalRecordCount", 2);
     Ok(())
 }

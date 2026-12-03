@@ -107,8 +107,24 @@ pub struct ItemResource<'a> {
     pub primary_image_aspect_ratio: Option<f64>,
     pub location_type: &'static str,
     pub media_type: &'static str,
+    pub user_data: UserDataResource,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub genre_items: Vec<Value>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub is_hd: Option<bool>,
+    pub can_delete: bool,
+    pub can_download: bool,
+    pub play_access: &'static str,
+    pub display_preferences_id: String,
+    pub enable_media_source_display: bool,
+    pub lock_data: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub user_data: Option<UserDataResource>,
+    pub status: Option<&'static str>,
+    pub local_trailer_count: u8,
+    #[serde(serialize_with = "opt_id")]
+    pub parent_thumb_item_id: Option<Uuid>,
+    pub parent_thumb_image_tag: Option<String>,
 }
 
 impl<'a> ItemResource<'a> {
@@ -119,6 +135,8 @@ impl<'a> ItemResource<'a> {
         let streams = item.media.as_ref().and_then(|m| m["streams"].as_array());
         let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i["type"] == "Backdrop").map(image_tag).collect()).unwrap_or_default();
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
+        let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
+        let video = streams.and_then(|s| s.iter().find(|s| s["type"] == "Video"));
         let (mut image_tags, mut blur_hashes, mut backdrop_image_tags) = (Map::new(), Map::new(), Vec::new());
         for image in images(item) {
             let (kind, tag) = (image["type"].as_str().unwrap_or_default(), image_tag(image));
@@ -177,7 +195,22 @@ impl<'a> ItemResource<'a> {
             primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p["width"].as_f64()? / p["height"].as_f64()?)),
             location_type: "FileSystem",
             media_type: if playable { "Video" } else { "Unknown" },
-            user_data: user_data.map(|u| UserDataResource::new(u, item)),
+            user_data: UserDataResource::new(user_data, item),
+            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "name": g.name, "id": g.id.simple().to_string() })).collect(),
+            width: video.and_then(|v| v["width"].as_i64()),
+            height: video.and_then(|v| v["height"].as_i64()),
+            is_hd: video.map(|v| v["width"].as_i64().unwrap_or(0) >= 1260),
+            can_delete: false,
+            can_download: playable,
+            play_access: "Full",
+            display_preferences_id: item.id.simple().to_string(),
+            enable_media_source_display: true,
+            lock_data: false,
+            // shortcut: Jellyfin keeps the airing status in metadata we do not import; an end date means ended.
+            status: (item.kind == "Series").then_some(if item.end_date.is_some() { "Ended" } else { "Continuing" }),
+            local_trailer_count: 0,
+            parent_thumb_item_id: series.filter(|_| parent_thumb.is_some()).map(|s| s.id),
+            parent_thumb_image_tag: parent_thumb,
         }
     }
 }
@@ -212,7 +245,11 @@ pub struct UserDataResource {
 }
 
 impl UserDataResource {
-    pub fn new(data: &UserItem, item: &Item) -> Self {
+    pub fn new(data: Option<&UserItem>, item: &Item) -> Self {
+        let Some(data) = data else {
+            return Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, played: false,
+                last_played_date: None, key: item.id.simple().to_string(), item_id: item.id };
+        };
         let runtime = item.runtime_seconds.filter(|r| *r > 0);
         Self {
             playback_position_ticks: ticks(data.position_seconds),
@@ -233,11 +270,51 @@ pub fn media_source(item: &Item) -> Value {
     json!({
         "protocol": "File", "id": item.id.simple().to_string(), "type": "Default", "container": media["container"], "size": item.size,
         "name": item.name, "is_remote": false, "run_time_ticks": item.runtime_seconds.map(ticks), "supports_direct_play": true,
-        "supports_direct_stream": true, "supports_transcoding": true, "media_streams": media["streams"],
+        "supports_direct_stream": true, "supports_transcoding": true, "video_type": "VideoFile", "transcoding_sub_protocol": "http",
+        "bitrate": media["streams"].as_array().into_iter().flatten().filter_map(|s| s["bit_rate"].as_i64()).sum::<i64>(),
+        "e_tag": item.id.simple().to_string(), "gen_pts_input": false, "has_segments": false, "ignore_dts": false, "ignore_index": false,
+        "is_infinite_stream": false, "read_at_native_framerate": false, "requires_closing": false, "requires_looping": false, "requires_opening": false,
+        "supports_probing": true, "use_most_compatible_transcoding_profile": false,
+        "default_audio_stream_index": default_stream(&media, "Audio"), "default_subtitle_stream_index": default_stream(&media, "Subtitle"),
+        "media_streams": media["streams"].as_array().into_iter().flatten().map(stream).collect::<Vec<_>>(),
         "chapters": media["chapters"].as_array().into_iter().flatten()
             .map(|c| json!({ "name": c["name"], "start_position_ticks": (c["start_seconds"].as_f64().unwrap_or(0.0) * TICKS as f64) as i64 }))
             .collect::<Vec<_>>(),
     })
+}
+
+/// The default track of a kind, else its first, else -1 (none).
+fn default_stream(media: &Value, kind: &str) -> i64 {
+    let streams: Vec<&Value> = media["streams"].as_array().into_iter().flatten().filter(|s| s["type"] == kind).collect();
+    let stream = streams.iter().copied().find(|s| s["is_default"] == true).or(streams.first().copied());
+    stream.and_then(|s| s["index"].as_i64()).unwrap_or(-1)
+}
+
+/// Adds the labels clients show in track menus, derived from the stored probe.
+fn stream(s: &Value) -> Value {
+    let mut s = s.clone();
+    let upper = |k: &str| s[k].as_str().map(str::to_uppercase);
+    let hdr = matches!(s["color_transfer"].as_str(), Some("smpte2084" | "arib-std-b67"));
+    // shortcut: languages stay ISO codes and labels English, localized names come with P3.
+    let title = match s["type"].as_str() {
+        Some("Video") => {
+            let res = match s["width"].as_i64().unwrap_or(0) { w if w >= 3800 => "4K", w if w >= 2500 => "1440p", w if w >= 1900 => "1080p", w if w >= 1200 => "720p", _ => "SD" };
+            format!("{res} {} {}", upper("codec").unwrap_or_default(), if hdr { "HDR" } else { "SDR" })
+        }
+        _ => {
+            let base = s["title"].as_str().map(String::from).unwrap_or_else(|| format!("{} {}", upper("codec").unwrap_or_default(), s["channel_layout"].as_str().unwrap_or_default()).trim().to_owned());
+            let flags = [s["is_default"] == true, s["is_forced"] == true].into_iter().zip(["Default", "Forced"]).filter(|(on, _)| *on).map(|(_, f)| f);
+            [base].into_iter().chain(s["language"].as_str().map(String::from)).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
+        }
+    };
+    let text = matches!(s["codec"].as_str(), Some("subrip" | "srt" | "ass" | "ssa" | "webvtt" | "vtt" | "mov_text"));
+    s["is_avc"] = (s["codec"] == "h264").into();
+    s["display_title"] = title.into();
+    s["is_text_subtitle_stream"] = text.into();
+    s["supports_external_stream"] = text.into();
+    s["video_range"] = (if hdr { "HDR" } else { "SDR" }).into();
+    s["video_range_type"] = (match s["color_transfer"].as_str() { Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" }).into();
+    s
 }
 
 #[derive(Serialize)]
@@ -252,14 +329,38 @@ pub struct UserResource<'a> {
     pub last_activity_date: Option<String>,
     pub configuration: Value,
     pub policy: Value,
+    pub enable_auto_login: bool,
+    pub has_configured_easy_password: bool,
+}
+
+const CONFIGURATION: &str = r#"{"play_default_audio_track": true, "subtitle_language_preference": "", "display_missing_episodes": false,
+    "grouped_folders": [], "subtitle_mode": "Default", "display_collections_view": false, "enable_local_password": false, "ordered_views": [],
+    "latest_items_excludes": [], "my_media_excludes": [], "hide_played_in_latest": true, "remember_audio_selections": true,
+    "remember_subtitle_selections": true, "enable_next_episode_auto_play": true}"#;
+
+const POLICY: &str = r#"{"is_hidden": true, "enable_collection_management": false, "enable_subtitle_management": false, "enable_lyric_management": false,
+    "blocked_tags": [], "allowed_tags": [], "enable_user_preference_access": true, "access_schedules": [], "block_unrated_items": [],
+    "enable_remote_control_of_other_users": false, "enable_shared_device_control": true, "enable_remote_access": true, "enable_live_tv_management": false,
+    "enable_live_tv_access": false, "enable_media_playback": true, "enable_audio_playback_transcoding": true, "enable_video_playback_transcoding": true,
+    "enable_playback_remuxing": true, "force_remote_source_transcoding": false, "enable_content_deletion": false, "enable_content_deletion_from_folders": [],
+    "enable_content_downloading": true, "enable_sync_transcoding": true, "enable_media_conversion": true, "enabled_devices": [], "enable_all_devices": true,
+    "enabled_channels": [], "enable_all_channels": false, "enabled_folders": [], "enable_all_folders": true, "invalid_login_attempt_count": 0,
+    "login_attempts_before_lockout": -1, "max_active_sessions": 0, "enable_public_sharing": false, "blocked_media_folders": [], "blocked_channels": [],
+    "remote_client_bitrate_limit": 0, "authentication_provider_id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
+    "password_reset_provider_id": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider", "sync_play_access": "CreateAndJoinGroups"}"#;
+
+/// Jellyfin's defaults, overridden by what is stored (keys normalized to snake_case).
+fn with_defaults(defaults: &str, stored: &Option<Value>) -> Value {
+    let mut out: Map<String, Value> = serde_json::from_str(defaults).expect("valid defaults");
+    for (key, value) in stored.as_ref().and_then(Value::as_object).into_iter().flatten() {
+        out.insert(crate::jellyfin::case::snake(key), value.clone());
+    }
+    Value::Object(out)
 }
 
 impl<'a> UserResource<'a> {
     pub fn new(user: &'a User, server_id: &'a str) -> Self {
-        let mut policy = user.policy.clone().unwrap_or_else(|| json!({ "enable_all_folders": true, "enable_media_playback": true }));
-        if let Some(policy) = policy.as_object_mut() {
-            policy.retain(|key, _| key != "IsAdministrator" && key != "IsDisabled");
-        }
+        let mut policy = with_defaults(POLICY, &user.policy);
         policy["is_administrator"] = user.is_admin.into();
         policy["is_disabled"] = user.is_disabled.into();
         Self {
@@ -270,8 +371,10 @@ impl<'a> UserResource<'a> {
             has_configured_password: true,
             last_login_date: user.last_login_at.map(|t| t.to_string()),
             last_activity_date: user.last_activity_at.map(|t| t.to_string()),
-            configuration: user.configuration.clone().unwrap_or_else(|| json!({})),
+            configuration: with_defaults(CONFIGURATION, &user.configuration),
             policy,
+            enable_auto_login: false,
+            has_configured_easy_password: false,
         }
     }
 }
