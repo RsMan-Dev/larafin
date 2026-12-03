@@ -37,8 +37,11 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let channels = app.get("/LiveTv/Channels").header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(channels["TotalRecordCount"], 2, "{channels}");
     assert_eq!(channels["Items"][0]["Name"], "News One", "{channels}");
-    assert_eq!(channels["Items"][0]["ImageTags"]["Primary"], "https://logo.test/news.png");
     let news = channels["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let tag = channels["Items"][0]["ImageTags"]["Primary"].as_str().unwrap().to_owned();
+    assert!(!tag.contains("http"), "{channels}");
+    app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
+    app.get("/LiveTv/Tuners/Discvover").header("x-emby-token", &t).await.assert_ok();
 
     let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(programs["TotalRecordCount"], 1, "{programs}");

@@ -212,6 +212,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/live_tv/tuner_hosts", live_tv::destroy_tuner_host);
         route.get("/live_tv/tuner_hosts/types", live_tv::tuner_types);
         route.get("/live_tv/tuners/discover", live_tv::discover);
+        route.get("/live_tv/tuners/discvover", live_tv::discover);
         route.post("/live_tv/tuners/{id}/reset", live_tv::reset_tuner);
         route.post("/live_tv/listing_providers", live_tv::store_listing_provider);
         route.delete("/live_tv/listing_providers", live_tv::destroy_listing_provider);

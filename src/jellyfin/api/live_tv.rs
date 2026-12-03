@@ -9,14 +9,13 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, Paging};
 use crate::jellyfin::api::playback;
 use crate::jellyfin::auth;
-use crate::jellyfin::case::snake;
 use crate::jellyfin::live_tv::hdhomerun;
 use crate::jellyfin::resources;
 use crate::models::{Channel, ListingProvider, Program, TunerHost, User};
@@ -151,6 +150,27 @@ pub struct ProgramResource {
     genres: Vec<String>,
 }
 
+/// The body of `POST /live_tv/programs`: the same filters, in Jellyfin's PascalCase, with the channel ids as an array.
+#[laravel::input]
+#[derive(Default)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ProgramSearch {
+    channel_ids: Vec<String>,
+    min_start_date: Option<String>,
+    max_start_date: Option<String>,
+    min_end_date: Option<String>,
+    max_end_date: Option<String>,
+    has_aired: Option<bool>,
+    is_airing: Option<bool>,
+    is_movie: Option<bool>,
+    is_series: Option<bool>,
+    is_news: Option<bool>,
+    is_sports: Option<bool>,
+    is_kids: Option<bool>,
+    start_index: Option<u64>,
+    limit: Option<u64>,
+}
+
 #[laravel::query]
 pub struct ProgramQuery {
     channel_ids: Option<String>,
@@ -167,6 +187,13 @@ pub struct ProgramQuery {
     is_kids: Option<bool>,
     start_index: Option<u64>,
     limit: Option<u64>,
+}
+
+impl From<ProgramSearch> for ProgramQuery {
+    fn from(s: ProgramSearch) -> Self {
+        let channel_ids = (!s.channel_ids.is_empty()).then(|| s.channel_ids.join(","));
+        ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index, limit: s.limit }
+    }
 }
 
 #[laravel::query]
@@ -368,20 +395,8 @@ pub async fn programs(Authenticated(_): Authenticated<User>, Query(q): Query<Pro
 
 /// `POST /live_tv/programs`: the same filters as the body, in Jellyfin's PascalCase; a list is read as a comma-separated one.
 pub async fn search_programs(Authenticated(_): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<Paged<ProgramResource>>> {
-    let body: Value = request.parse().unwrap_or_default();
-    let map = if let Value::Object(map) = body { map } else { Map::new() };
-    let fields = map
-        .into_iter()
-        .map(|(key, value)| {
-            let value = match value {
-                Value::Array(items) => Value::String(items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(",")),
-                value => value,
-            };
-            (snake(&key), value)
-        })
-        .collect();
-    let q = serde_json::from_value(Value::Object(fields)).map_err(|_| laravel::abort(400))?;
-    list(q, &server.id).await
+    let body: ProgramSearch = request.parse()?;
+    list(body.into(), &server.id).await
 }
 
 async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Json<Paged<ProgramResource>>> {
@@ -492,6 +507,11 @@ fn media_source(channel: &Channel, token: &str) -> MediaSource {
     }
 }
 
+/// A short tag for a logo address; `images::item` serves the logo for it.
+fn logo_tag(logo: &str) -> String {
+    hex::encode(&Sha256::digest(logo)[..8])
+}
+
 /// A query time as the client wrote it; an unreadable one is a bad request.
 fn when(text: &Option<String>) -> laravel::Result<Option<Timestamp>> {
     text.as_deref().map(|t| t.parse::<Timestamp>().map_err(|_| laravel::abort(400))).transpose()
@@ -523,7 +543,7 @@ async fn channel_resources(channels: &[Channel], server_id: &str) -> laravel::Re
             channel_type: "TV",
             number: c.number.clone(),
             channel_number: c.number.clone(),
-            image_tags: c.logo.iter().map(|logo| ("Primary", logo.clone())).collect(),
+            image_tags: c.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect(),
             current_program: airing.get(&c.id).map(|p| program_resource(p, server_id)),
         })
         .collect())

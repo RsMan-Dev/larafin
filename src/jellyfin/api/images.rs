@@ -7,13 +7,14 @@ use base64::Engine;
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
+use laravel::str::Uuid;
 use serde_json::json;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 
 use crate::jellyfin::resources;
-use crate::models::{Image, Item, Person, User};
+use crate::models::{Channel, Image, Item, Person, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
@@ -34,9 +35,21 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
     // Clients ask for a person's portrait here too, by the person's id.
     let images = match Item::find(id).await? {
         Some(item) => item.images,
-        None => Person::find(id).await?.or_abort(404)?.images,
+        None => match Person::find(id).await? {
+            Some(person) => person.images,
+            None => return channel_logo(id, &kind).await,
+        },
     };
     serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
+}
+
+/// A channel's logo: redirected when it is a web address, else read from the media disk.
+async fn channel_logo(id: Uuid, kind: &str) -> laravel::Result<Response> {
+    let logo = Channel::find(id).await?.and_then(|c| c.logo).filter(|_| kind == "Primary").or_abort(404)?;
+    if logo.starts_with("http://") || logo.starts_with("https://") {
+        return Ok(Redirect::to(logo).into_response());
+    }
+    serve_file(&storage::disk("media")?, logo.trim_start_matches('/'))
 }
 
 /// `GET /persons/{name}/images/{type}/{index?}`: the same images, from `people.images`.
