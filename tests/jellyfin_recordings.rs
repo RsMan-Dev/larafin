@@ -76,6 +76,15 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
 
     app.post("/LiveTv/SeriesTimers").header("x-emby-token", &t).json(body).await.assert_ok();
     app.get("/LiveTv/Timers").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+
+    let series = app.get("/LiveTv/SeriesTimers").header("x-emby-token", &t).await.assert_ok().json();
+    let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let start = Timestamp::from_second(0)?;
+    create!(app::models::Recording { timer_id: None, series_timer_id: Some(id.parse::<laravel::str::Uuid>()?), channel_id: Some(channel.id), name: "Evening".to_owned(), episode_title: None, overview: None, path: "recordings/e.ts".to_owned(), start_date: start, end_date: start, status: "Completed".to_owned() }).await?;
+    app.get("/LiveTv/Recordings/Series").header("x-emby-token", &t).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", id.as_str());
+    app.delete(format!("/LiveTv/SeriesTimers/{id}")).header("x-emby-token", &t).await.assert_no_content();
+    assert_eq!(Timer::query().filter(Timer::status.eq("Cancelled")).count().await?, 2);
     Ok(())
 }
 

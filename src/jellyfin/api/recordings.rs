@@ -269,9 +269,7 @@ pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(
 pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    for mut timer in Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New")).get().await? {
-        update!(timer { status: "Cancelled".to_owned() }).await?;
-    }
+    Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New")).update().status("Cancelled".to_owned()).await?;
     series.delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -335,12 +333,14 @@ pub async fn group(Authenticated(_): Authenticated<User>, Params(_id): Params<St
 
 /// `GET /live_tv/recordings/series`: one item per series timer that has recordings.
 pub async fn series(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Paged<BaseItem>>> {
-    let mut items = Vec::new();
-    for series in SeriesTimer::query().order_by(SeriesTimer::name).get().await? {
-        if Recording::query().filter(Recording::series_timer_id.eq(series.id)).count().await? > 0 {
-            items.push(BaseItem { id: series.id.simple().to_string(), name: series.name, kind: "Series", media_type: "Video", is_folder: true });
-        }
-    }
+    let items: Vec<BaseItem> = SeriesTimer::query()
+        .filter(SeriesTimer::id.is_in(Recording::query().select_column(Recording::series_timer_id)))
+        .order_by(SeriesTimer::name)
+        .get()
+        .await?
+        .into_iter()
+        .map(|series| BaseItem { id: series.id.simple().to_string(), name: series.name, kind: "Series", media_type: "Video", is_folder: true })
+        .collect();
     Ok(Json(Paged { total_record_count: items.len() as u64, items, start_index: 0 }))
 }
 

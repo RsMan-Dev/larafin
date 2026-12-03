@@ -179,23 +179,20 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
 pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Vec<Session>> {
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
-    let mut list = Vec::new();
-    for (d, user) in devices().await? {
-        let active = active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s));
-        if !(admin || d.user_id == me.id) || !active {
-            continue;
-        }
-        let now_viewing_item = super::remote::now_viewing_of(d.id, me, server).await?;
-        list.push(Session {
-            id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
-            device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), server_id: server.id.clone(),
-            is_active: true, supports_media_control: socket::connected(d.id), supports_remote_control: socket::connected(d.id), has_custom_device_name: false,
-            play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
-            capabilities: capabilities(), now_viewing_item, additional_users: super::remote::additional_users_of(d.id).await?,
-            now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(), playable_media_types: Vec::new(), supported_commands: Vec::new(),
-        });
-    }
-    Ok(list)
+    let visible: Vec<(Device, String)> = devices().await?.into_iter()
+        .filter(|(d, _)| (admin || d.user_id == me.id) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
+        .collect();
+    let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
+    let viewing = super::remote::now_viewing_of(&ids, me, server).await?;
+    let added = super::remote::additional_users_of(&ids).await?;
+    Ok(visible.into_iter().zip(viewing).zip(added).map(|(((d, user), now_viewing_item), additional_users)| Session {
+        id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
+        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), server_id: server.id.clone(),
+        is_active: true, supports_media_control: socket::connected(d.id), supports_remote_control: socket::connected(d.id), has_custom_device_name: false,
+        play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
+        capabilities: capabilities(), now_viewing_item, additional_users,
+        now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(), playable_media_types: Vec::new(), supported_commands: Vec::new(),
+    }).collect())
 }
 
 #[derive(Serialize)]

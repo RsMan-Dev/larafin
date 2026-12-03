@@ -1,5 +1,7 @@
 //! Remote control: commands sent to another session through its socket.
 
+use std::collections::HashMap;
+
 use laravel::cache;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -171,16 +173,20 @@ fn key(session: i64, what: &str) -> String {
     format!("session:{session}:{what}")
 }
 
-/// The item a session shows, as `/Items` renders it for `me`; null when none.
-pub async fn now_viewing_of(session: i64, me: &User, server: &Server) -> laravel::Result<Value> {
-    let Some(id) = cache::get::<Uuid>(&key(session, "viewing")).await? else { return Ok(Value::Null) };
-    let Some(item) = Item::find(id).await? else { return Ok(Value::Null) };
-    Ok(listing::resources(std::slice::from_ref(&item), me, &server.id).await?.into_iter().next().map(serde_json::to_value).transpose()?.unwrap_or_default())
+/// The item each of `sessions` shows, as `/Items` renders it for `me`; null when none.
+pub async fn now_viewing_of(sessions: &[i64], me: &User, server: &Server) -> laravel::Result<Vec<Value>> {
+    let ids: Vec<Option<Uuid>> = cache::many(sessions.iter().map(|s| key(*s, "viewing"))).await?;
+    let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
+    let items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
+    let shown = listing::resources(&items, me, &server.id).await?;
+    let by_id: HashMap<Uuid, Value> = items.iter().map(|i| i.id).zip(shown.into_iter().map(serde_json::to_value)).map(|(id, v)| Ok((id, v?))).collect::<laravel::Result<_>>()?;
+    Ok(ids.into_iter().map(|id| id.and_then(|id| by_id.get(&id).cloned()).unwrap_or(Value::Null)).collect())
 }
 
-/// The users added to a session.
-pub async fn additional_users_of(session: i64) -> laravel::Result<Vec<SessionUser>> {
-    Ok(cache::get(&key(session, "users")).await?.unwrap_or_default())
+/// The users added to each of `sessions`.
+pub async fn additional_users_of(sessions: &[i64]) -> laravel::Result<Vec<Vec<SessionUser>>> {
+    let users: Vec<Option<Vec<SessionUser>>> = cache::many(sessions.iter().map(|s| key(*s, "users"))).await?;
+    Ok(users.into_iter().map(Option::unwrap_or_default).collect())
 }
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.
