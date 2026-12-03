@@ -72,3 +72,39 @@ pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 pub async fn public() -> Json<Value> {
     Json(json!([]))
 }
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct PasswordChange {
+    #[serde(default)]
+    current_pw: String,
+    #[serde(default)]
+    new_pw: String,
+}
+
+#[laravel::query]
+pub struct UserChoice {
+    user_id: Option<String>,
+}
+
+/// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.
+pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
+    let change: PasswordChange = request.parse()?;
+    let id = choice.user_id.map_or(Some(me.id), |id| resources::parse_id(&id)).or_abort(404)?;
+    let mut user = if id == me.id { me.clone() } else if me.is_admin { User::find(id).await?.or_abort(404)? } else { return Err(laravel::abort(403)) };
+    if !me.is_admin || id == me.id {
+        user.upgrade_imported_password(&change.current_pw).await?;
+        if !hash::check(&change.current_pw, &user.password).await {
+            return Err(laravel::abort(403));
+        }
+    }
+    update!(user { password: &change.new_pw }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /Sessions/Logout`: forgets the device token of this request.
+pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
+    let token = auth::token(&request).or_abort(401)?;
+    Device::query().filter(Device::access_token.eq(auth::hash(&token))).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}

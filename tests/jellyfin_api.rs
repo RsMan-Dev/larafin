@@ -17,5 +17,12 @@ async fn a_device_token_authenticates_later_requests(app: Application) -> larave
     app.get("/Users/Me").header("x-emby-token", &token).await.assert_ok().assert_json_path("Name", user.name.as_str());
     app.get("/Users/Me").await.assert_unauthorized();
     app.post("/Users/AuthenticateByName").json(serde_json::json!({ "Username": user.name, "Pw": "nope" })).await.assert_unauthorized();
+    let change = |current: &str| serde_json::json!({ "CurrentPw": current, "NewPw": "secret2" });
+    let id = user.id.simple().to_string();
+    app.post(format!("/Users/Password?userId={id}")).header("x-emby-token", &token).json(change("nope")).await.assert_forbidden();
+    app.post(format!("/Users/Password?userId={id}")).header("x-emby-token", &token).json(change("password")).await.assert_no_content();
+    app.post("/Users/AuthenticateByName").json(serde_json::json!({ "Username": user.name, "Pw": "secret2" })).await.assert_ok();
+    app.post("/Sessions/Logout").header("x-emby-token", &token).await.assert_no_content();
+    app.get("/Users/Me").header("x-emby-token", &token).await.assert_unauthorized();
     Ok(())
 }
