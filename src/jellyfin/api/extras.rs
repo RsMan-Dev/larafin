@@ -1,55 +1,114 @@
 //! Small Jellyfin routes: years, ancestors, downloads, the legacy playing reports, the clock and client logs.
 
+use std::collections::HashMap;
+
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::Paging;
+use crate::jellyfin::api::browse::{OwnedPage, Paged, Paging};
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Activity, Item, Library, Playback, User, UserItem};
+use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
-fn year_json(year: i32, server_id: &str) -> Value {
-    json!({ "name": year.to_string(), "id": crate::jellyfin::auth::hash(&format!("year:{year}"))[..32].to_owned(), "server_id": server_id,
-        "type": "Year", "production_year": year, "is_folder": true, "image_tags": {}, "location_type": "FileSystem" })
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct YearResource {
+    name: String,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    production_year: i32,
+    is_folder: bool,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+}
+
+pub(crate) fn year_resource(year: i32, server_id: &str) -> YearResource {
+    YearResource { name: year.to_string(), id: crate::jellyfin::auth::hash(&format!("year:{year}"))[..32].to_owned(), server_id: server_id.to_owned(), kind: "Year", production_year: year, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
-pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<YearResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year.desc()).pluck(Item::year).await?.into_iter().flatten().collect();
     let start = page.start_index.unwrap_or(0) as usize;
-    let items = years.iter().skip(start).take(page.limit.map_or(usize::MAX, |l| l as usize)).map(|y| year_json(*y, &server.id)).collect();
-    Ok(Json(Pascal(Page { items, total_record_count: years.len() as u64, start_index: start as u64 })))
+    let items = years.iter().skip(start).take(page.limit.map_or(usize::MAX, |l| l as usize)).map(|y| year_resource(*y, &server.id)).collect();
+    Ok(Json(Paged { items, total_record_count: years.len() as u64, start_index: start as u64 }))
 }
 
 /// `GET /years/{year}`
-pub async fn year(_: Authenticated<User>, Params(year): Params<i32>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn year(_: Authenticated<User>, Params(year): Params<i32>, server: Section<Server>) -> laravel::Result<Json<YearResource>> {
     Item::query().filter(Item::year.eq(year)).exists().await?.then_some(()).or_abort(404)?;
-    Ok(Json(Pascal(year_json(year, &server.id))))
+    Ok(Json(year_resource(year, &server.id)))
 }
 
 /// `GET /items/suggestions`: unplayed matching items, at random.
-pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let played = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::played.eq(true)).select_column(UserItem::item_id);
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let items = matching.filter(Item::kind.is_in(["Movie", "Series"]) & Item::id.is_not_in(played)).order_by(laravel::db::random()).limit(page.limit.unwrap_or(12)).get().await?;
     let total_record_count = items.len() as u64;
-    Ok(Json(Pascal(Page { items: listing::resources(&items, &user, &server.id).await?, total_record_count, start_index: 0 })))
+    Ok(Json(Page { items: listing::resources(&items, &user, &server.id).await?, total_record_count, start_index: 0 }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RootFolder {
+    name: &'static str,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    is_folder: bool,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+    child_count: u64,
 }
 
 /// `GET /items/root`: the user's root folder, parent of the library views.
-pub async fn root(_: Authenticated<User>, server: Section<Server>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "name": "Media Folders", "id": crate::jellyfin::auth::hash("root")[..32].to_owned(), "server_id": server.id,
-        "type": "UserRootFolder", "is_folder": true, "image_tags": {}, "location_type": "FileSystem", "child_count": Library::query().count().await.unwrap_or(0) })))
+pub async fn root(_: Authenticated<User>, server: Section<Server>) -> Json<RootFolder> {
+    Json(RootFolder {
+        name: "Media Folders",
+        id: crate::jellyfin::auth::hash("root")[..32].to_owned(),
+        server_id: server.id.clone(),
+        kind: "UserRootFolder",
+        is_folder: true,
+        image_tags: HashMap::new(),
+        location_type: "FileSystem",
+        child_count: Library::query().count().await.unwrap_or(0),
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct CollectionFolder {
+    name: String,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    collection_type: String,
+    is_folder: bool,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+}
+
+/// An ancestor is an item resource, or the library it belongs to.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Ancestor {
+    Item(Value),
+    Folder(CollectionFolder),
 }
 
 /// `GET /items/{id}/ancestors`: parents up to the library, nearest first.
-pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<Ancestor>>> {
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut parents = Vec::new();
     while let Some(parent) = item.parent_id.or(item.series_id.filter(|s| *s != item.id && item.kind == "Season")) {
@@ -57,14 +116,13 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         parents.push(found.clone());
         item = found;
     }
-    let mut out = listing::resources(&parents, &user, &server.id).await?;
+    let mut out: Vec<Ancestor> = listing::resources(&parents, &user, &server.id).await?.into_iter().map(Ancestor::Item).collect();
     if let Some(library) = item.library_id.map(Library::find) {
         if let Some(library) = library.await? {
-            out.push(json!({ "name": library.name, "id": library.id.simple().to_string(), "server_id": server.id, "type": "CollectionFolder",
-                "collection_type": library.kind, "is_folder": true, "image_tags": {}, "location_type": "FileSystem" }));
+            out.push(Ancestor::Folder(CollectionFolder { name: library.name, id: library.id.simple().to_string(), server_id: server.id.clone(), kind: "CollectionFolder", collection_type: library.kind, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }));
         }
     }
-    Ok(Json(Pascal(out)))
+    Ok(Json(out))
 }
 
 /// `GET /items/{id}/download`: the file itself, if the user's policy allows downloads.
@@ -81,31 +139,58 @@ pub async fn file(_: Authenticated<User>, Params(id): Params<String>) -> laravel
 }
 
 /// `GET /items/{id}/theme_songs` and `theme_videos`: none.
-pub async fn themes(Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn themes(Params(id): Params<String>) -> laravel::Result<Json<OwnedPage>> {
     let owner_id = parse_id(&id).or_abort(404)?.simple().to_string();
-    Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0, "owner_id": owner_id }))))
+    Ok(Json(OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GenreRef {
+    name: String,
+    id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GenreFilters {
+    genres: Vec<GenreRef>,
+    tags: Vec<String>,
 }
 
 /// `GET /items/filters2`: genres with their ids.
-pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c)).select_column(Item::id);
     let linked = laravel::db::table("genre_item").select(["genre_id"]).filter(laravel::db::col("item_id").is_in(matching));
-    let genres = crate::models::Genre::query().filter(crate::models::Genre::id.is_in(linked)).order_by(crate::models::Genre::name).get().await?;
-    let genres: Vec<Value> = genres.iter().map(|g| json!({ "name": g.name, "id": g.id.simple().to_string() })).collect();
-    Ok(Json(Pascal(json!({ "genres": genres, "tags": [] }))))
+    let genres = Genre::query().filter(Genre::id.is_in(linked)).order_by(Genre::name).get().await?;
+    let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
+    Ok(Json(GenreFilters { genres, tags: Vec::new() }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct UtcTime {
+    request_reception_time: String,
+    response_transmission_time: String,
 }
 
 /// `GET /get_utc_time`
-pub async fn utc_time() -> Json<Pascal<Value>> {
+pub async fn utc_time() -> Json<UtcTime> {
     let now = laravel::now().to_string();
-    Json(Pascal(json!({ "request_reception_time": now, "response_transmission_time": now })))
+    Json(UtcTime { request_reception_time: now.clone(), response_transmission_time: now })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ClientLog {
+    file_name: String,
 }
 
 /// `POST /client_log/document`: the client's log goes to ours.
-pub async fn client_log(Authenticated(user): Authenticated<User>, body: Bytes) -> Json<Pascal<Value>> {
+pub async fn client_log(Authenticated(user): Authenticated<User>, body: Bytes) -> Json<ClientLog> {
     let name = format!("upload_{}_{}.log", user.name, laravel::now().timestamp().as_second());
     tracing::info!(file = %name, log = %String::from_utf8_lossy(&body), "client log");
-    Json(Pascal(json!({ "file_name": name })))
+    Json(ClientLog { file_name: name })
 }
 
 #[laravel::query]

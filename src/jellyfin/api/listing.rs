@@ -19,6 +19,11 @@ pub struct Page {
 
 /// Item resources with the user's data, series, seasons and child counts, in four queries.
 pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel::Result<Vec<Value>> {
+    resources_with(items, user, server_id, |_| false).await
+}
+
+/// `resources`, with `CanDelete` decided per item by `can_delete`.
+pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<Value>> {
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| i.kind == "Episode")]).flatten().collect();
     let data: HashMap<Uuid, UserItem> = UserItem::query()
@@ -58,6 +63,7 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
         .map(|item| {
             let children = (!matches!(item.kind.as_str(), "Movie" | "Episode")).then(|| counts.get(&item.id).copied().unwrap_or(0));
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, children, server_id);
+            resource.can_delete = can_delete(item);
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
                 resource.recursive_item_count = Some(total);
                 resource.user_data.unplayed_item_count = Some(unplayed);
