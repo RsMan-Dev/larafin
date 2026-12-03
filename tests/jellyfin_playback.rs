@@ -25,6 +25,8 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
         .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls")
         .assert_json_path("MediaSources.0.MediaStreams.2.DeliveryMethod", "External")
         .assert_json_path_where::<String>("MediaSources.0.MediaStreams.2.DeliveryUrl", |url| url.contains("/Subtitles/2/0/Stream.vtt?api_key="));
+    app.post(format!("/items/{}/playback_info?AudioStreamIndex=1", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("&AudioStreamIndex=1&"));
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);

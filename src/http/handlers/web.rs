@@ -230,7 +230,7 @@ pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>) -> larav
 
 pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let file = Item::find(id).await?.or_abort(404)?.local_path()?;
-    Ok(hls::segment(&transcoding.ffmpeg, &file, n).await?.with_header("content-type", "video/mp2t"))
+    Ok(hls::segment(&transcoding.ffmpeg, &file, n, None).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// Movies, series and episodes whose name contains the query.

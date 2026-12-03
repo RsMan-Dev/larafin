@@ -21,9 +21,14 @@ pub struct Report {
     subtitle_stream_index: Option<i32>,
 }
 
+#[laravel::query]
+pub struct StreamChoice {
+    audio_stream_index: Option<u32>,
+}
+
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
 /// client's `DeviceProfile` cannot play it as stored.
-pub async fn info(Params(id): Params<String>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
@@ -41,7 +46,9 @@ pub async fn info(Params(id): Params<String>, request: Request) -> laravel::Resu
         let id = item.id.simple();
         source["supports_direct_play"] = json!(false);
         source["supports_direct_stream"] = json!(false);
-        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}&api_key={token}"));
+        let audio = choice.audio_stream_index.or_else(|| body.as_ref().and_then(|b| b["AudioStreamIndex"].as_u64()).map(|i| i as u32));
+        let audio = audio.map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
+        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}&api_key={token}"));
         source["transcoding_sub_protocol"] = json!("hls");
         source["transcoding_container"] = json!("ts");
     }
@@ -67,10 +74,10 @@ pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts`
-pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(choice): Query<StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n).await?.with_header("content-type", "video/mp2t"))
+    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n, choice.audio_stream_index).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
