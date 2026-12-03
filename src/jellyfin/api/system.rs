@@ -2,69 +2,103 @@ use http::StatusCode;
 use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
-use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 use crate::config::server::Server;
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
-use crate::jellyfin::pascal::{Pascal, Verbatim};
 use crate::jobs::ScanLibrary;
 use crate::models::{DisplayPreference, Library, User};
 use crate::policies::AdminPolicy;
 
-fn public_fields(server: &Server) -> Map<String, Value> {
-    json!({
-        "local_address": laravel::config().app.url,
-        "server_name": server.name,
-        "version": VERSION,
-        "product_name": "Jellyfin Server",
-        "operating_system": "",
-        "id": server.id,
-        "startup_wizard_completed": true,
-    })
-    .as_object()
-    .cloned()
-    .unwrap_or_default()
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PublicInfo {
+    local_address: String,
+    server_name: String,
+    version: &'static str,
+    product_name: &'static str,
+    operating_system: &'static str,
+    id: String,
+    startup_wizard_completed: bool,
+}
+
+fn public_info_of(server: &Server, startup_wizard_completed: bool) -> PublicInfo {
+    PublicInfo {
+        local_address: laravel::config().app.url.clone(),
+        server_name: server.name.clone(),
+        version: VERSION,
+        product_name: "Jellyfin Server",
+        operating_system: "",
+        id: server.id.clone(),
+        startup_wizard_completed,
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Receiver {
+    id: &'static str,
+    name: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Info {
+    #[serde(flatten)]
+    public: PublicInfo,
+    operating_system_display_name: &'static str,
+    has_pending_restart: bool,
+    is_shutting_down: bool,
+    supports_library_monitor: bool,
+    web_socket_port_number: u16,
+    can_self_restart: bool,
+    can_launch_web_browser: bool,
+    has_update_available: bool,
+    completed_installations: Vec<String>,
+    encoder_location: &'static str,
+    cast_receiver_applications: Vec<Receiver>,
+    system_architecture: &'static str,
 }
 
 /// The wizard runs until the first account exists.
-pub async fn public_info(server: Section<Server>) -> laravel::Result<Json<Pascal<Map<String, Value>>>> {
-    let mut fields = public_fields(&server);
-    fields.insert("startup_wizard_completed".into(), json!(User::query().count().await? > 0));
-    Ok(Json(Pascal(fields)))
+pub async fn public_info(server: Section<Server>) -> laravel::Result<Json<PublicInfo>> {
+    Ok(Json(public_info_of(&server, User::query().count().await? > 0)))
 }
 
-pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Pascal<Map<String, Value>>> {
-    let mut fields = public_fields(&server);
-    fields.extend(
-        json!({
-            "operating_system_display_name": "",
-            "has_pending_restart": false,
-            "is_shutting_down": false,
-            "supports_library_monitor": false,
-            "web_socket_port_number": 8000,
-            "can_self_restart": false,
-            "can_launch_web_browser": false,
-            "has_update_available": false,
-            "completed_installations": [],
-            "encoder_location": "System",
-            "cast_receiver_applications": [{ "id": "F007D354", "name": "Stable" }, { "id": "6F511C87", "name": "Unstable" }],
-            "system_architecture": std::env::consts::ARCH,
-        })
-        .as_object()
-        .cloned()
-        .unwrap_or_default(),
-    );
-    Json(Pascal(fields))
+pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Info> {
+    Json(Info {
+        public: public_info_of(&server, true),
+        operating_system_display_name: "",
+        has_pending_restart: false,
+        is_shutting_down: false,
+        supports_library_monitor: false,
+        web_socket_port_number: 8000,
+        can_self_restart: false,
+        can_launch_web_browser: false,
+        has_update_available: false,
+        completed_installations: Vec::new(),
+        encoder_location: "System",
+        cast_receiver_applications: vec![Receiver { id: "F007D354", name: "Stable" }, Receiver { id: "6F511C87", name: "Unstable" }],
+        system_architecture: std::env::consts::ARCH,
+    })
 }
 
 pub async fn ping() -> Json<&'static str> {
     Json("Jellyfin Server")
 }
 
-pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "is_local": true, "is_in_network": true })))
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Endpoint {
+    is_local: bool,
+    is_in_network: bool,
+}
+
+pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Endpoint> {
+    Json(Endpoint { is_local: true, is_in_network: true })
 }
 
 /// `GET /Branding/Configuration`: what the dashboard's branding page stored.
@@ -82,8 +116,8 @@ pub async fn capabilities(Authenticated(_): Authenticated<User>) -> StatusCode {
 }
 
 /// Lists we do not keep (cultures, countries, ratings, recommendations): empty.
-pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Value> {
-    Json(json!([]))
+pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Vec<String>> {
+    Json(Vec::new())
 }
 
 #[laravel::query]
@@ -96,12 +130,29 @@ pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Q
     vec![0; query.size.unwrap_or(102_400).min(10_000_000)]
 }
 
-/// Display preferences as sent to clients: snake_case fields, `custom_prefs` keys kept verbatim.
-#[derive(Serialize)]
+/// Display preferences as sent to clients; stored values are read back in snake_case.
+#[derive(Serialize, Deserialize)]
+#[serde(default, rename_all(serialize = "PascalCase"))]
 pub struct DisplayPrefs {
-    #[serde(flatten)]
-    fields: Map<String, Value>,
-    custom_prefs: Verbatim<Value>,
+    id: String,
+    client: String,
+    sort_by: String,
+    sort_order: String,
+    remember_indexing: bool,
+    remember_sorting: bool,
+    primary_image_height: i64,
+    primary_image_width: i64,
+    scroll_direction: String,
+    show_backdrop: bool,
+    show_sidebar: bool,
+    custom_prefs: BTreeMap<String, String>,
+}
+
+impl Default for DisplayPrefs {
+    fn default() -> Self {
+        Self { id: String::new(), client: String::new(), sort_by: "SortName".into(), sort_order: "Ascending".into(), remember_indexing: false, remember_sorting: false,
+            primary_image_height: 250, primary_image_width: 250, scroll_direction: "Horizontal".into(), show_backdrop: true, show_sidebar: false, custom_prefs: BTreeMap::new() }
+    }
 }
 
 #[laravel::query]
@@ -110,31 +161,13 @@ pub struct ClientFilter {
 }
 
 /// `GET /DisplayPreferences/{id}`: the stored preferences, or the defaults when none are stored.
-pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<Pascal<DisplayPrefs>>> {
+pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<DisplayPrefs>> {
     let client = filters.client.unwrap_or_else(|| "emby".into());
     let stored = DisplayPreference::first_where(DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client)).await?;
-    let mut fields = json!({
-        "sort_by": "SortName",
-        "sort_order": "Ascending",
-        "remember_indexing": false,
-        "remember_sorting": false,
-        "primary_image_height": 250,
-        "primary_image_width": 250,
-        "scroll_direction": "Horizontal",
-        "show_backdrop": true,
-        "show_sidebar": false,
-        "custom_prefs": {},
-    })
-    .as_object()
-    .cloned()
-    .unwrap_or_default();
-    if let Some(stored) = stored {
-        fields.extend(stored.value.as_object().cloned().unwrap_or_default());
-    }
-    fields.insert("id".into(), json!(id));
-    fields.insert("client".into(), json!(client));
-    let custom_prefs = fields.remove("custom_prefs").unwrap_or_else(|| json!({}));
-    Ok(Json(Pascal(DisplayPrefs { fields, custom_prefs: Verbatim(custom_prefs) })))
+    let mut prefs: DisplayPrefs = stored.and_then(|s| serde_json::from_value(s.value).ok()).unwrap_or_default();
+    prefs.id = id;
+    prefs.client = client;
+    Ok(Json(prefs))
 }
 
 /// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).

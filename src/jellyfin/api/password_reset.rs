@@ -8,9 +8,9 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::json;
 
-use crate::jellyfin::pascal::Pascal;
 use crate::models::User;
 
 const LIFETIME_SECONDS: i64 = 1800;
@@ -26,6 +26,21 @@ fn iso(seconds: i64) -> String {
     laravel::time::Timestamp::from_second(seconds).map(|t| t.to_string()).unwrap_or_default()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ResetStart {
+    action: &'static str,
+    pin_file: Option<String>,
+    pin_expiration_date: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ResetDone {
+    success: bool,
+    users_reset: Vec<String>,
+}
+
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
 pub struct Forgot {
@@ -33,13 +48,14 @@ pub struct Forgot {
 }
 
 /// `POST /users/forgot_password`
-pub async fn start(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn start(request: Request) -> laravel::Result<Json<ResetStart>> {
+    let none = |action| ResetStart { action, pin_file: None, pin_expiration_date: None };
     if !local(request.ip()) {
-        return Ok(Json(Pascal(json!({ "action": "InNetworkRequired", "pin_file": null, "pin_expiration_date": null }))));
+        return Ok(Json(none("InNetworkRequired")));
     }
     let input: Forgot = request.parse()?;
     let Some(user) = User::first_where(User::name.eq(&input.entered_username)).await?.filter(|u| !u.is_disabled) else {
-        return Ok(Json(Pascal(json!({ "action": "ContactAdmin", "pin_file": null, "pin_expiration_date": null }))));
+        return Ok(Json(none("ContactAdmin")));
     };
     let pin = laravel::str::uuid().simple().to_string()[..8].to_owned();
     let expires = laravel::now().timestamp().as_second() + LIFETIME_SECONDS;
@@ -47,7 +63,7 @@ pub async fn start(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let content = json!({ "Pin": pin, "UserName": user.name, "ExpirationDate": iso(expires) });
     storage::disk("local")?.put(&file, content.to_string().into_bytes()).await?;
     cache::put(&format!("password-pin:{pin}"), (user.id, &file), 30.minutes()).await?;
-    Ok(Json(Pascal(json!({ "action": "PinCode", "pin_file": format!("{file} (local disk)"), "pin_expiration_date": iso(expires) }))))
+    Ok(Json(ResetStart { action: "PinCode", pin_file: Some(format!("{file} (local disk)")), pin_expiration_date: Some(iso(expires)) }))
 }
 
 #[laravel::input]
@@ -57,14 +73,14 @@ pub struct Pin {
 }
 
 /// `POST /users/forgot_password/pin`
-pub async fn redeem(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn redeem(request: Request) -> laravel::Result<Json<ResetDone>> {
     let input: Pin = request.parse()?;
     let found: Option<(Uuid, String)> = cache::pull(&format!("password-pin:{}", input.pin.trim())).await?;
     let Some((user, file)) = found else {
-        return Ok(Json(Pascal(json!({ "success": false, "users_reset": [] }))));
+        return Ok(Json(ResetDone { success: false, users_reset: Vec::new() }));
     };
     storage::disk("local")?.delete(&file).await?;
     let mut user = User::find(user).await?.or_abort(404)?;
     update!(user { password: input.pin.trim() }).await?;
-    Ok(Json(Pascal(json!({ "success": true, "users_reset": [user.name] }))))
+    Ok(Json(ResetDone { success: true, users_reset: vec![user.name] }))
 }

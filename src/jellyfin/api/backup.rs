@@ -11,9 +11,9 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
+use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::jellyfin::pascal::Pascal;
 use crate::models::{User, disk_file};
 use crate::policies::AdminPolicy;
 
@@ -62,6 +62,7 @@ async fn manifest_of(path: &Path) -> Option<Value> {
 }
 
 #[laravel::input]
+#[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Options {
     #[serde(default)]
@@ -78,8 +79,18 @@ fn yes() -> bool {
     true
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Manifest {
+    server_version: &'static str,
+    backup_engine_version: &'static str,
+    date_created: String,
+    path: String,
+    options: Options,
+}
+
 /// `POST /Backup/Create`
-pub async fn create(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn create(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<Manifest>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let options: Options = request.parse()?;
     let chosen = json!({ "": true, "Metadata": options.metadata, "Trickplay": options.trickplay, "Subtitles": options.subtitles });
@@ -89,12 +100,12 @@ pub async fn create(Authenticated(me): Authenticated<User>, request: Request) ->
     let staging = format!(".backup-{}", laravel::str::uuid().simple());
     disk.make_directory(&staging).await?;
     disk.make_directory("backups").await?;
-    let result = build(&staging, &name, &options, &chosen, &now.timestamp().to_string()).await;
+    let result = build(&staging, &name, options, &chosen, &now.timestamp().to_string()).await;
     let _ = disk.delete_directory(&staging).await;
     Ok(Json(result?))
 }
 
-async fn build(staging: &str, name: &str, options: &Options, chosen: &Value, date: &str) -> laravel::Result<Value> {
+async fn build(staging: &str, name: &str, options: Options, chosen: &Value, date: &str) -> laravel::Result<Manifest> {
     let disk = storage::disk("local")?;
     // tar, pg_dump and VACUUM INTO take real paths, so they get the disk's root joined in.
     let root = disk_file("local", "")?;
@@ -114,9 +125,7 @@ async fn build(staging: &str, name: &str, options: &Options, chosen: &Value, dat
             }
         }
     }
-    let manifest = Pascal(json!({ "server_version": crate::jellyfin::VERSION, "backup_engine_version": ENGINE_VERSION, "date_created": date, "path": name,
-        "options": { "metadata": options.metadata, "trickplay": options.trickplay, "subtitles": options.subtitles, "database": options.database } }));
-    let manifest = serde_json::to_value(&manifest)?;
+    let manifest = Manifest { server_version: crate::jellyfin::VERSION, backup_engine_version: ENGINE_VERSION, date_created: date.to_owned(), path: name.to_owned(), options };
     disk.put(&format!("{staging}/manifest.json"), serde_json::to_vec(&manifest)?).await?;
     let mut folders = Vec::new();
     for (dir, option) in FOLDERS {

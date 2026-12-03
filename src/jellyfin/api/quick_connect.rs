@@ -5,7 +5,7 @@ use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::users::{self, sign_in};
@@ -16,24 +16,51 @@ use crate::models::User;
 use crate::policies::AdminPolicy;
 
 #[derive(Serialize, Deserialize)]
+struct Client {
+    device_id: String,
+    device_name: String,
+    app_name: String,
+    app_version: String,
+}
+
+#[derive(Serialize, Deserialize)]
 struct Pending {
     code: String,
-    client: Value,
+    client: Client,
     added: i64,
     user: Option<Uuid>,
+}
+
+/// What the client gets back while it waits for approval, keys as Jellyfin writes them.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Status {
+    device_id: String,
+    device_name: String,
+    app_name: String,
+    app_version: String,
+    authenticated: bool,
+    secret: String,
+    code: String,
+    date_added: String,
 }
 
 fn now() -> i64 {
     laravel::now().timestamp().as_second()
 }
 
-fn result(secret: &str, pending: &Pending) -> Value {
-    let mut out = pending.client.clone();
-    out["authenticated"] = json!(pending.user.is_some());
-    out["secret"] = json!(secret);
-    out["code"] = json!(pending.code);
-    out["date_added"] = json!(laravel::time::Timestamp::from_second(pending.added).map(|t| t.to_string()).unwrap_or_default());
-    out
+fn result(secret: &str, pending: &Pending) -> Status {
+    let client = &pending.client;
+    Status {
+        device_id: client.device_id.clone(),
+        device_name: client.device_name.clone(),
+        app_name: client.app_name.clone(),
+        app_version: client.app_version.clone(),
+        authenticated: pending.user.is_some(),
+        secret: secret.to_owned(),
+        code: pending.code.clone(),
+        date_added: laravel::time::Timestamp::from_second(pending.added).map(|t| t.to_string()).unwrap_or_default(),
+    }
 }
 
 /// `GET /quick_connect/enabled`
@@ -42,10 +69,10 @@ pub async fn enabled() -> Json<bool> {
 }
 
 /// `POST /quick_connect/initiate`
-pub async fn initiate(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn initiate(request: Request) -> laravel::Result<Json<Status>> {
     let header = request.header("authorization").or(request.header("x-emby-authorization")).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
-    let client = json!({ "device_id": field("DeviceId"), "device_name": field("Device"), "app_name": field("Client"), "app_version": field("Version") });
+    let client = Client { device_id: field("DeviceId"), device_name: field("Device"), app_name: field("Client"), app_version: field("Version") };
     let secret = hex::encode(laravel::str::random(32));
     let code = loop {
         let code = format!("{:06}", u32::from_str_radix(&laravel::str::uuid().simple().to_string()[..8], 16).unwrap_or(0) % 1_000_000);
@@ -56,7 +83,7 @@ pub async fn initiate(request: Request) -> laravel::Result<Json<Pascal<Value>>> 
     let entry = Pending { code, client, added: now(), user: None };
     let out = result(&secret, &entry);
     cache::put(&format!("quick-connect:{secret}"), &entry, 10.minutes()).await?;
-    Ok(Json(Pascal(out)))
+    Ok(Json(out))
 }
 
 #[laravel::query]
@@ -65,9 +92,9 @@ pub struct Secret {
 }
 
 /// `GET /quick_connect/connect?secret=`: the client polls until a user approves its code.
-pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Status>> {
     let entry: Pending = cache::get(&format!("quick-connect:{}", query.secret)).await?.or_abort(404)?;
-    Ok(Json(Pascal(result(&query.secret, &entry))))
+    Ok(Json(result(&query.secret, &entry)))
 }
 
 #[laravel::query]

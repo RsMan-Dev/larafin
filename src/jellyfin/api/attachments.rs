@@ -4,10 +4,8 @@ use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
-use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources;
 use crate::models::Item;
 
@@ -38,9 +36,9 @@ pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transco
 }
 
 /// `GET /fallback_font/fonts`
-pub async fn fonts() -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn fonts() -> laravel::Result<Json<Vec<super::maintenance::LogFile>>> {
     let root = crate::models::disk_file("local", "")?;
-    Ok(Json(Pascal(super::maintenance::entries(&storage::disk("local")?, "fonts", &root).await)))
+    Ok(Json(super::maintenance::entries(&storage::disk("local")?, "fonts", &root).await))
 }
 
 /// `GET /fallback_font/fonts/{name}`
