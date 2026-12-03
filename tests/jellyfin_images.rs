@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use app::jellyfin::resources::image_tag;
-use app::models::Item;
+use app::models::{Item, Person};
 use image::{ImageFormat, Rgb, RgbImage};
 use laravel::model::create;
 use laravel::storage;
@@ -32,6 +32,8 @@ async fn an_image_without_a_size_is_served_as_stored(app: Application) -> larave
     let response = app.get(&format!("/items/{}/images/Primary", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/png").assert_header("cache-control", "public, max-age=31536000");
     assert_eq!(response.text(), String::from_utf8_lossy(&png()?).into_owned());
+    let person = create!(Person { name: "Cover", images: item.images.clone() }).await?;
+    app.get(&format!("/Items/{}/Images/Primary", person.id.simple())).await.assert_ok();
     Ok(())
 }
 

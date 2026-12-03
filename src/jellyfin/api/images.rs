@@ -25,8 +25,12 @@ pub struct ImageQuery {
 /// `GET /items/{id}/images/{type}/{index?}`: clients load images without a token.
 pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let item = Item::find(id).await?.or_abort(404)?;
-    serve(&item.images.unwrap_or_default(), &kind, index.unwrap_or(0), query).await
+    // Clients ask for a person's portrait here too, by the person's id.
+    let images = match Item::find(id).await? {
+        Some(item) => item.images,
+        None => Person::find(id).await?.or_abort(404)?.images,
+    };
+    serve(&images.unwrap_or_default(), &kind, index.unwrap_or(0), query).await
 }
 
 /// `GET /persons/{name}/images/{type}/{index?}`: the same images, from `people.images`.
