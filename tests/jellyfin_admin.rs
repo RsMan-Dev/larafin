@@ -117,7 +117,7 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
 
 #[laravel::test]
 async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel::Result<()> {
-    laravel::storage::fake("local");
+    let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let (path, t) = (format!("/Items/{}/Images", item.id.simple()), token(&app, &admin).await);
@@ -161,7 +161,7 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
 
 #[laravel::test]
 async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application) -> laravel::Result<()> {
-    laravel::storage::fake("local");
+    let _local = laravel::storage::fake("local")?;
     app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", false);
     app.post("/Startup/Configuration").json(json!({ "UICulture": "fr-FR", "MetadataCountryCode": "FR" })).await.assert_no_content();
     app.get("/Startup/Configuration").await.assert_ok().assert_json_path("UICulture", "fr-FR");

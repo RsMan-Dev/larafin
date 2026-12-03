@@ -69,6 +69,7 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
 
 #[laravel::test]
 async fn track_languages_are_named_in_the_server_culture(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
     let token = token(&app, &admin).await;

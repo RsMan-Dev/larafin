@@ -131,11 +131,12 @@ fn triggers_fire_at_their_time() {
 
 #[laravel::test]
 async fn scan_runs_every_twelve_hours_until_the_admin_saves_triggers(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin = token(&app, &admin).await;
-    let task = app.get("/ScheduledTasks").header("x-emby-token", &admin).await.assert_ok().json();
-    assert_eq!(task[0]["Triggers"][0]["Type"], "IntervalTrigger");
-    assert_eq!(task[0]["Triggers"][0]["IntervalTicks"], 432_000_000_000_i64);
+    let task = app.get("/ScheduledTasks/scan").header("x-emby-token", &admin).await.assert_ok().json();
+    assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
+    assert_eq!(task["Triggers"][0]["IntervalTicks"], 432_000_000_000_i64);
     app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &admin).json(json!([])).await.assert_no_content();
     let saved = app.get("/ScheduledTasks/scan").header("x-emby-token", &admin).await.assert_ok().json();
     assert!(saved["Triggers"].as_array().unwrap().is_empty());
