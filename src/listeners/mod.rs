@@ -17,7 +17,7 @@ fn scheduled(job: &str) -> bool {
 #[listener]
 pub async fn log_task_completed(event: Event<JobProcessed>) -> laravel::Result<()> {
     if scheduled(&event.job.name) && event.outcome == JobOutcome::Succeeded {
-        Activity::log("ScheduledTaskCompleted", format!("{} completed", event.job.name), None, None).await?;
+        Activity::log("ScheduledTaskCompleted", "Scan Media Library completed".to_owned(), None, None).await?;
     }
     Ok(())
 }
@@ -25,7 +25,7 @@ pub async fn log_task_completed(event: Event<JobProcessed>) -> laravel::Result<(
 #[listener]
 pub async fn log_task_failed(event: Event<JobFailed>) -> laravel::Result<()> {
     if scheduled(&event.job.name) {
-        Activity::log("ScheduledTaskFailed", format!("{} failed: {}", event.job.name, event.error), None, None).await?;
+        Activity::log("ScheduledTaskFailed", format!("Scan Media Library failed: {}", event.error), None, None).await?;
     }
     Ok(())
 }
