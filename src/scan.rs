@@ -193,7 +193,7 @@ fn stream(s: &Value) -> Value {
         "color_primaries": s["color_primaries"],
         "color_space": s["color_space"],
         "color_transfer": s["color_transfer"],
-        "aspect_ratio": s["display_aspect_ratio"],
+        "aspect_ratio": aspect_ratio(s),
         "is_interlaced": s["field_order"].as_str().is_some_and(|f| f != "progressive"),
     });
     row.as_object_mut().unwrap().retain(|_, v| !v.is_null());
@@ -205,6 +205,16 @@ fn bit_depth(s: &Value, kind: &str) -> Option<i32> {
     let samples = text::<i32>(&s["bits_per_raw_sample"]).or_else(|| s["bits_per_sample"].as_i64().map(|b| b as i32)).filter(|b| *b > 0);
     let pixels = s["pix_fmt"].as_str().filter(|_| kind == "Video").map(|f| if f.contains("12") { 12 } else if f.contains("10") { 10 } else { 8 });
     samples.or(pixels)
+}
+
+/// The display ratio named as players show it ("16:9", "2.40:1"), else as ffprobe gives it.
+fn aspect_ratio(s: &Value) -> Option<String> {
+    let given = s["display_aspect_ratio"].as_str().filter(|r| !r.starts_with("0:"));
+    let (w, h) = given.and_then(|r| r.split_once(':')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))
+        .or_else(|| Some((s["width"].as_f64()?, s["height"].as_f64()?)))?;
+    let ratio = w / h;
+    let named = [(1.7778, 0.03, "16:9"), (1.3333, 0.05, "4:3"), (1.41, 0.01, "1.41:1"), (1.5, 0.01, "1.5:1"), (1.6, 0.01, "1.6:1"), (1.6667, 0.01, "5:3"), (1.85, 0.02, "1.85:1"), (2.35, 0.025, "2.35:1"), (2.4, 0.025, "2.40:1")];
+    named.iter().find(|(r, delta, _)| (ratio - r).abs() <= *delta).map(|(_, _, name)| name.to_string()).or_else(|| given.map(str::to_owned))
 }
 
 /// A number written as text, as ffprobe writes most values.
@@ -335,5 +345,13 @@ mod tests {
         assert_eq!(media["streams"][1]["language"], "fre");
         assert_eq!(media["chapters"][0]["start_seconds"], 0.0);
         assert_eq!(media["chapters"][0]["name"], "Intro");
+    }
+
+    #[test]
+    fn aspect_ratios_are_named() {
+        let ratio = |v: serde_json::Value| super::aspect_ratio(&v);
+        assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "960:409" })).as_deref(), Some("2.35:1"));
+        assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "0:1", "width": 1920, "height": 1080 })).as_deref(), Some("16:9"));
+        assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "2:1" })).as_deref(), Some("2:1"));
     }
 }
