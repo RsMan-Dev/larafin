@@ -1,4 +1,4 @@
-use app::models::User;
+use app::models::{Item, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -93,5 +93,24 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     }
     app.delete("/Devices?id=d1").header("x-emby-token", &t).await.assert_no_content();
     app.get("/Sessions").header("x-emby-token", &t).await.assert_unauthorized();
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let path = format!("/Items/{}", item.id.simple());
+    let t = token(&app, &admin).await;
+    app.get(&format!("{path}/MetadataEditor")).header("x-emby-token", &t).await.assert_ok();
+    let edit = json!({ "Name": "Alien, le 8e passager", "ProductionYear": 1979, "PremiereDate": "1979-05-25T00:00:00.0000000Z",
+        "Genres": ["Horreur", "SF"], "Studios": [{ "Name": "Brandywine" }], "Taglines": ["Dans l'espace…"] });
+    app.post(&path).header("x-emby-token", &t).json(edit.clone()).await.assert_no_content();
+    let shown = app.get(&path).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!((shown["Name"].as_str(), shown["ProductionYear"].as_i64(), shown["Genres"].as_array().map(Vec::len)), (Some("Alien, le 8e passager"), Some(1979), Some(2)));
+    assert_eq!(shown["Studios"][0]["Name"], "Brandywine");
+    let user = User::factory().create().await?;
+    let t = token(&app, &user).await;
+    app.post(&path).header("x-emby-token", &t).json(edit).await.assert_forbidden();
     Ok(())
 }

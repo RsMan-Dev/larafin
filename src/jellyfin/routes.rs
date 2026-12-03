@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, images, items, libraries, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, images, items, libraries, playback, shows, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -100,6 +100,8 @@ pub fn routes(route: &mut Router) {
         route.get("/search/hints", browse::hints);
         route.get("/items/filters", browse::filters);
         route.get("/items/{id}", items::show);
+        route.post("/items/{id}", edit::update);
+        route.get("/items/{id}/metadata_editor", edit::editor);
         route.get("/items/{id}/similar", browse::similar);
         route.get("/items/{id}/special_features", browse::empty_list);
         route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);

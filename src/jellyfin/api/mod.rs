@@ -1,6 +1,7 @@
 pub mod browse;
 pub mod collections;
 pub mod dashboard;
+pub mod edit;
 pub mod images;
 pub mod items;
 pub mod libraries;
