@@ -45,6 +45,12 @@ pub async fn person(Params((name, kind, index)): Params<(String, String, Option<
     serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
 }
 
+/// `GET /artists/{name}/images/{type}/{index}`: the image of the music artist item.
+pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+    let item = Item::first_where(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).await?.or_abort(404)?;
+    serve(item.images.as_deref().map_or(&[], Vec::as_slice), &kind, index, query).await
+}
+
 #[laravel::query]
 pub struct UserImageQuery {
     user_id: Option<String>,

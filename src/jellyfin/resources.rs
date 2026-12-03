@@ -66,6 +66,15 @@ pub fn as_image(value: &Value) -> Option<Image> {
     serde_json::from_value(value.clone()).ok()
 }
 
+/// An artist's name, with the id of its music artist item when the library has one.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ArtistRef<'a> {
+    pub name: &'a str,
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<Uuid>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ItemResource<'a> {
@@ -146,13 +155,38 @@ pub struct ItemResource<'a> {
     #[serde(serialize_with = "opt_id")]
     pub parent_thumb_item_id: Option<Uuid>,
     pub parent_thumb_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artist_items: Vec<ArtistRef<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub album_artists: Vec<ArtistRef<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_artist: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<&'a str>,
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_primary_image_tag: Option<String>,
+}
+
+fn artist_names(item: &Item) -> &[String] {
+    item.artists.as_deref().map_or(&[], Vec::as_slice)
+}
+
+fn artist_refs<'a>(names: &'a [String], artists: &HashMap<String, Uuid>) -> Vec<ArtistRef<'a>> {
+    names.iter().map(|name| ArtistRef { name, id: artists.get(name).copied() }).collect()
 }
 
 impl<'a> ItemResource<'a> {
-    /// `related` holds the series and seasons of the items being listed.
-    pub fn new(item: &'a Item, user_data: Option<&UserItem>, related: &'a HashMap<Uuid, Item>, child_count: Option<u64>, server_id: &'a str) -> Self {
+    /// `related` holds the series, seasons and albums of the items being listed; `artists` the ids of their artists by name.
+    pub fn new(item: &'a Item, user_data: Option<&UserItem>, related: &'a HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &'a str) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
+        let album = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| related.get(&id));
+        // A track's album artists are its album's; an album's are its own.
+        let album_source = if item.kind == "Audio" { album } else { Some(item) };
         let streams = item.media.as_ref().map_or(&[][..], |m| m.streams.as_slice());
         let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").map(image_tag).collect()).unwrap_or_default();
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
@@ -170,7 +204,12 @@ impl<'a> ItemResource<'a> {
                 image_tags.entry(kind).or_insert(tag.into());
             }
         }
-        let playable = matches!(item.kind.as_str(), "Movie" | "Episode");
+        let playable = matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+        let media_type = match item.kind.as_str() {
+            "Audio" => "Audio",
+            "Movie" | "Episode" => "Video",
+            _ => "Unknown",
+        };
         Self {
             id: item.id,
             server_id,
@@ -207,7 +246,7 @@ impl<'a> ItemResource<'a> {
             parent_logo_image_tag: parent_logo,
             container: item.media.as_ref().and_then(|m| m.container.as_deref()),
             has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
-            video_type: playable.then_some("VideoFile"),
+            video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
             recursive_item_count: None,
             people: people(item),
@@ -217,7 +256,7 @@ impl<'a> ItemResource<'a> {
             trickplay: crate::jellyfin::api::trickplay::info(item),
             primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64)),
             location_type: "FileSystem",
-            media_type: if playable { "Video" } else { "Unknown" },
+            media_type,
             user_data: UserDataResource::new(user_data, item),
             genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "Name": g.name, "Id": g.id.simple().to_string() })).collect(),
             width: video.and_then(|v| v.width),
@@ -233,6 +272,13 @@ impl<'a> ItemResource<'a> {
             local_trailer_count: 0,
             parent_thumb_item_id: series.filter(|_| parent_thumb.is_some()).map(|s| s.id),
             parent_thumb_image_tag: parent_thumb,
+            artists: artist_names(item).iter().map(String::as_str).collect(),
+            artist_items: artist_refs(artist_names(item), artists),
+            album_artists: album_source.map_or(Vec::new(), |a| artist_refs(artist_names(a), artists)),
+            album_artist: album_source.and_then(|a| artist_names(a).first()).map(String::as_str),
+            album: album.map(|a| a.name.as_str()),
+            album_id: album.map(|a| a.id),
+            album_primary_image_tag: album.and_then(|a| image(a, "Primary", 0)).map(image_tag),
         }
     }
 }

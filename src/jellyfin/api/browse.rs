@@ -117,6 +117,59 @@ pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server:
     Ok(Json(genre_resource(&genre, &server.id)))
 }
 
+/// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
+pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
+    query.include_item_types = Some("Audio,MusicAlbum".to_owned());
+    let Json(mut paged) = genres(auth, Query(query), page, server).await?;
+    paged.items.iter_mut().for_each(|g| g.kind = "MusicGenre");
+    Ok(Json(paged))
+}
+
+/// `GET /music_genres/{name}`: one genre as `MusicGenre`, or 404.
+pub async fn music_genre(auth: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<GenreResource>> {
+    let Json(mut genre) = genre(auth, Params(name), server).await?;
+    genre.kind = "MusicGenre";
+    Ok(Json(genre))
+}
+
+/// `GET /artists`: the music artists by name.
+pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    artist_page(&user, query, page, &server.id, false).await
+}
+
+/// `GET /artists/album_artists`: the music artists that have an album.
+pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    artist_page(&user, query, page, &server.id, true).await
+}
+
+async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &str, with_album: bool) -> laravel::Result<Json<Page>> {
+    let mut conds = conditions(user, &query).await?;
+    conds.push(Item::kind.eq("MusicArtist"));
+    if with_album {
+        // An album hangs under its artist.
+        conds.push(Item::id.is_in(db::table("items").select(["parent_id"]).filter(col("kind").eq("MusicAlbum"))));
+    }
+    let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let total_record_count = base.count().await?;
+    let start_index = page.start_index.unwrap_or(0);
+    let found = base.order_by(Item::sort_name).offset(start_index);
+    let artists = match page.limit {
+        Some(limit) => found.limit(limit),
+        None => found,
+    }
+    .get()
+    .await?;
+    let items = listing::resources(&artists, user, server_id).await?;
+    Ok(Json(Page { items, total_record_count, start_index }))
+}
+
+/// `GET /artists/{name}`: one music artist, or 404.
+pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Value>> {
+    let item = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(name)).first_or_fail().await?;
+    let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?;
+    Ok(Json(resources.into_iter().next().or_abort(404)?))
+}
+
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
 pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
     let mut base = Person::query();
@@ -260,11 +313,11 @@ pub struct Counts {
     item_count: u64,
 }
 
-/// `GET /items/counts`: what the server holds, by type; music, books and TV programs never exist here.
+/// `GET /items/counts`: what the server holds, by type; books and TV programs never exist here.
 pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
     let rows = db::table("items")
         .select(("kind", col("*").count().alias("total")))
-        .filter(col("kind").is_in(["Movie", "Series", "Episode", "BoxSet"]))
+        .filter(col("kind").is_in(["Movie", "Series", "Episode", "BoxSet", "Audio", "MusicAlbum", "MusicArtist"]))
         .group_by(["kind"])
         .get::<KindCount>()
         .await?;
@@ -274,6 +327,9 @@ pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
         series_count: of("Series"),
         episode_count: of("Episode"),
         box_set_count: of("BoxSet"),
+        artist_count: of("MusicArtist"),
+        song_count: of("Audio"),
+        album_count: of("MusicAlbum"),
         item_count: rows.iter().map(|r| r.total as u64).sum(),
         ..Default::default()
     }))

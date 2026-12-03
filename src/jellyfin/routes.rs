@@ -30,6 +30,8 @@ pub fn routes(route: &mut Router) {
     route.post("/users/forgot_password/pin", password_reset::redeem);
     route.get("/items/{id}/images/{kind}/{index?}", images::item);
     route.get("/persons/{name}/images/{kind}/{index?}", images::person);
+    route.get("/artists/{name}/images/{kind}/{index}", images::artist);
+    route.get("/music_genres/{name}/images/{kind}/{index?}", images::none);
     route.get("/items/{id}/images/{kind}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}", images::item_sized);
     route.get("/genres/{name}/images/{kind}/{index?}", images::none);
     route.get("/studios/{name}/images/{kind}/{index?}", images::none);
@@ -137,6 +139,11 @@ pub fn routes(route: &mut Router) {
         route.get("/users/{user_id}/items/latest", items::latest);
         route.get("/genres", browse::genres);
         route.get("/genres/{name}", browse::genre);
+        route.get("/music_genres", browse::music_genres);
+        route.get("/music_genres/{name}", browse::music_genre);
+        route.get("/artists", browse::artists);
+        route.get("/artists/album_artists", browse::album_artists);
+        route.get("/artists/{name}", browse::artist);
         route.get("/persons", browse::persons);
         route.get("/persons/{name}", browse::person);
         route.get("/studios", browse::studios);

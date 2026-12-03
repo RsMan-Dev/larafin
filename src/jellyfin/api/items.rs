@@ -91,7 +91,7 @@ pub enum Detail {
 #[laravel::query]
 pub struct ItemQuery {
     parent_id: Option<String>,
-    include_item_types: Option<String>,
+    pub(crate) include_item_types: Option<String>,
     search_term: Option<String>,
     genres: Option<String>,
     ids: Option<String>,
@@ -109,6 +109,11 @@ pub struct ItemQuery {
     exclude_item_types: Option<String>,
     group_items: Option<bool>,
     person_ids: Option<String>,
+    artist_ids: Option<String>,
+    album_artist_ids: Option<String>,
+    contributing_artist_ids: Option<String>,
+    album_ids: Option<String>,
+    artists: Option<String>,
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -192,6 +197,23 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));
     }
+    // Artists are named on the tracks and albums; the ids are those of the MusicArtist items.
+    if let Some(ids) = query.artist_ids.as_deref() {
+        let names = artist_names(ids).await?;
+        conds.push(with_artist(&names) | with_album_artist(&names));
+    }
+    if let Some(ids) = query.contributing_artist_ids.as_deref() {
+        conds.push(with_artist(&artist_names(ids).await?));
+    }
+    if let Some(ids) = query.album_artist_ids.as_deref() {
+        conds.push(with_album_artist(&artist_names(ids).await?));
+    }
+    if let Some(names) = query.artists.as_deref() {
+        conds.push(with_artist(&names.split('|').map(String::from).collect::<Vec<_>>()));
+    }
+    if let Some(ids) = query.album_ids.as_deref() {
+        conds.push(Item::parent_id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
+    }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
     }
@@ -223,6 +245,23 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         });
     }
     Ok(conds)
+}
+
+/// The names of the music artists with these ids.
+async fn artist_names(ids: &str) -> laravel::Result<Vec<String>> {
+    let ids: Vec<Uuid> = ids.split(',').filter_map(parse_id).collect();
+    Item::query().filter(Item::kind.eq("MusicArtist") & Item::id.is_in(ids)).pluck(Item::name).await
+}
+
+/// Items whose artists include one of these names; none when the list is empty.
+fn with_artist(names: &[String]) -> Condition {
+    names.iter().map(|n| Item::artists.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()))
+}
+
+/// The albums of these artists, and their tracks.
+fn with_album_artist(names: &[String]) -> Condition {
+    let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & with_artist(names)).select_column(Item::id);
+    Item::id.is_in(albums.clone()) | Item::parent_id.is_in(albums)
 }
 
 /// Items with a `user_item` row of this user matching `cond`.

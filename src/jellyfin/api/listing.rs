@@ -25,7 +25,7 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
 pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<Value>> {
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
-    let related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| i.kind == "Episode")]).flatten().collect();
+    let related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     let data: HashMap<Uuid, UserItem> = UserItem::query()
         .filter(UserItem::user_id.eq(user.id) & UserItem::item_id.is_in(&ids))
         .get()
@@ -37,6 +37,13 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
         HashMap::new()
     } else {
         Item::query().filter(Item::id.is_in(&related_ids)).get().await?.into_iter().map(|s| (s.id, s)).collect()
+    };
+    // The music artists named on the items and their albums, with their ids; one query for the list.
+    let names: Vec<String> = items.iter().chain(related.values()).flat_map(|i| i.artists.iter().flat_map(|a| a.iter())).cloned().collect();
+    let artists: HashMap<String, Uuid> = if names.is_empty() {
+        HashMap::new()
+    } else {
+        Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.is_in(names)).get().await?.into_iter().map(|a| (a.name, a.id)).collect()
     };
     let counts: HashMap<Uuid, u64> = db::table("items")
         .select(("parent_id", col("*").count().alias("children")))
@@ -61,8 +68,8 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
     Ok(items
         .iter()
         .map(|item| {
-            let children = (!matches!(item.kind.as_str(), "Movie" | "Episode")).then(|| counts.get(&item.id).copied().unwrap_or(0));
-            let mut resource = ItemResource::new(item, data.get(&item.id), &related, children, server_id);
+            let children = (!matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio")).then(|| counts.get(&item.id).copied().unwrap_or(0));
+            let mut resource = ItemResource::new(item, data.get(&item.id), &related, &artists, children, server_id);
             resource.can_delete = can_delete(item);
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
                 resource.recursive_item_count = Some(total);
