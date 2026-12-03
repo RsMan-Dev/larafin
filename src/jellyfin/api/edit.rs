@@ -79,8 +79,13 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .studios(Some(json!(studios)))
         .provider_ids(input.provider_ids)
         .await?;
+    sync_genres(&item, &input.genres).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {
     let mut genres = Vec::new();
-    for name in input.genres.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
+    for name in names.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
         let genre = match Genre::first_where(Genre::name.eq(name)).await? {
             Some(genre) => genre,
             None => create!(Genre { name: name }).await?,
@@ -88,14 +93,14 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         genres.push(genre.id);
     }
     item.genres().sync(genres).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
-/// `GET /items/{id}/metadata_editor`: no remote providers, so no external ids or content types to offer.
+/// `GET /items/{id}/metadata_editor`
 pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
-    editable(&user, &id).await?;
+    let item = editable(&user, &id).await?;
     let ratings: Vec<Value> = ["G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-G", "TV-PG", "TV-14", "TV-MA"].iter().map(|r| json!({ "name": r, "value": 0 })).collect();
-    Ok(Json(Pascal(json!({ "parental_rating_options": ratings, "countries": [], "cultures": [], "external_id_infos": [], "content_type_options": [] }))))
+    Ok(Json(Pascal(json!({ "parental_rating_options": ratings, "countries": [], "cultures": [], "external_id_infos": super::metadata::infos(&item.kind), "content_type_options": [] }))))
 }
 
 
@@ -124,13 +129,19 @@ pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, k
     }
     let mut item = editable(&user, &id).await?;
     let entry = images::store(&body, &kind, &item.id.simple().to_string()).await?;
-    let mut list = images(&item);
-    if kind != "Backdrop" {
-        list.retain(|i| i["type"] != kind.as_str());
+    add_image(&mut item, entry).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A backdrop is one more; any other kind replaces the image of that kind.
+pub(crate) async fn add_image(item: &mut Item, entry: Value) -> laravel::Result<()> {
+    let mut list = images(item);
+    if entry["type"] != "Backdrop" {
+        list.retain(|i| i["type"] != entry["type"]);
     }
     list.push(entry);
     item.update().images(Some(json!(list))).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 /// `POST /items/{id}/images/{kind}/{index}`: same as without the index, which jellyfin-web never sets apart from 0.
@@ -180,7 +191,6 @@ pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): 
 }
 
 /// `POST /items/{id}/refresh`: the files are probed again in the queue.
-/// shortcut: online metadata and images (TMDB) are not fetched, until P13 has a key.
 pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;

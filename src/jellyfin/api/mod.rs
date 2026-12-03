@@ -11,6 +11,7 @@ pub mod items;
 pub mod libraries;
 pub mod listing;
 pub mod maintenance;
+pub mod metadata;
 pub mod password_reset;
 pub mod playback;
 pub mod playlists;

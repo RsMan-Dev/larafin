@@ -122,6 +122,11 @@ pub async fn splash_destroy(Authenticated(me): Authenticated<User>, server: Sect
 pub(crate) async fn store(body: &[u8], kind: &str, name: &str) -> laravel::Result<Value> {
     let text: Vec<u8> = body.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
     let bytes = base64::engine::general_purpose::STANDARD.decode(text).map_err(|_| laravel::abort(400))?;
+    store_bytes(bytes, kind, name).await
+}
+
+/// A picture's bytes onto `local`, as an image entry.
+pub(crate) async fn store_bytes(bytes: Vec<u8>, kind: &str, name: &str) -> laravel::Result<Value> {
     let format = image::guess_format(&bytes).map_err(|_| laravel::abort(400))?;
     let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions().map_err(|_| laravel::abort(400))?;
     let now = laravel::now().timestamp().as_second();

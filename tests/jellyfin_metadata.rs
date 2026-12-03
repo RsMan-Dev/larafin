@@ -1,0 +1,76 @@
+use app::models::{Item, User};
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+fn tmdb_app() -> Application {
+    app::testing::configure().with_envs([("TMDB_API_KEY", "k"), ("TMDB_URL", "https://tmdb.test/3")]).create()
+}
+
+fn png() -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(4, 6).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+#[laravel::test(app = tmdb_app)]
+async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let http = client::fake()
+        .with("tmdb.test/3/search/movie*", json!({ "results": [{ "id": 348, "title": "Alien", "release_date": "1979-05-25", "poster_path": "/p.jpg", "overview": "In space." }] }))
+        .with("tmdb.test/3/movie/348/images*", json!({ "posters": [{ "file_path": "/p.jpg", "width": 4, "height": 6, "iso_639_1": "en" }], "backdrops": [{ "file_path": "/b.jpg" }] }))
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "original_title": "Alien", "release_date": "1979-05-25", "overview": "In space.",
+            "tagline": "No one can hear you scream.", "vote_average": 8.2, "runtime": 117, "genres": [{ "name": "Horror" }],
+            "production_companies": [{ "name": "Brandywine" }], "external_ids": { "imdb_id": "tt0078748" }, "poster_path": "/p.jpg", "backdrop_path": null }))
+        .with("image.tmdb.org/*", client::response().body(png()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let movie = create!(Item { kind: "Movie", name: "alien.1979", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+    let query = json!({ "SearchInfo": { "Name": "Alien", "Year": 1979 }, "ItemId": id });
+
+    app.post("/Items/RemoteSearch/Movie").header("x-emby-token", &v).json(query.clone()).await.assert_forbidden();
+    let found = app.post("/Items/RemoteSearch/Movie").header("x-emby-token", &t).json(query).await.assert_ok().json();
+    assert_eq!(found[0]["ProviderIds"]["Tmdb"], "348", "{found}");
+    assert_eq!(found[0]["ProductionYear"], 1979);
+    assert_eq!(found[0]["ImageUrl"], "https://image.tmdb.org/t/p/w500/p.jpg");
+    http.assert_sent(|r| r.url().contains("query=Alien") && r.url().contains("year=1979") && r.url().contains("api_key=k"));
+
+    app.post(format!("/Items/RemoteSearch/Apply/{id}?ReplaceAllImages=true")).header("x-emby-token", &t).json(found[0].clone()).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}")).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(shown["Name"], "Alien");
+    assert_eq!(shown["ProductionYear"], 1979);
+    assert_eq!(shown["ProviderIds"]["Imdb"], "tt0078748");
+    assert_eq!(shown["Genres"], json!(["Horror"]));
+    assert!(shown["ImageTags"]["Primary"].is_string());
+    app.get(format!("/Items/{id}/Images/Primary")).await.assert_ok();
+
+    let images = app.get(format!("/Items/{id}/RemoteImages?type=Primary")).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(images["TotalRecordCount"], 1);
+    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=https://image.tmdb.org/t/p/original/b.jpg")).header("x-emby-token", &t).await.assert_no_content();
+    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=http://127.0.0.1/x.jpg")).header("x-emby-token", &t).await.assert_bad_request();
+    app.get(format!("/Items/{id}/ExternalIdInfos")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "Tmdb");
+    app.get(format!("/Items/{id}/RemoteImages/Providers")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
+    app.get("/Tmdb/ClientConfiguration").header("x-emby-token", &t).await.assert_ok().assert_json_path("SecureBaseUrl", "https://image.tmdb.org/t/p/");
+    Ok(())
+}
+
+#[laravel::test]
+async fn without_a_key_searches_are_empty(app: Application) -> laravel::Result<()> {
+    let http = client::fake();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let query = json!({ "SearchInfo": { "Name": "Alien" } });
+    app.post("/Items/RemoteSearch/Series").header("x-emby-token", &t).json(query).await.assert_ok().assert_json_path("", json!([]));
+    http.assert_nothing_sent();
+    Ok(())
+}
