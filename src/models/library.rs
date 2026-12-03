@@ -10,9 +10,19 @@ pub struct Library {
     pub name: String,
     pub kind: String,
     pub paths: serde_json::Value,
+    pub options: Option<serde_json::Value>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
     #[has_many]
     pub items: HasMany<Item>,
+}
+
+impl Library {
+    /// Deletes the library and its items: the foreign key alone would only null their `library_id`.
+    pub async fn remove(&self) -> laravel::Result<()> {
+        Item::query().filter(Item::library_id.eq(self.id)).delete().await?;
+        Library::query().filter(Library::id.eq(self.id)).delete().await?;
+        Ok(())
+    }
 }

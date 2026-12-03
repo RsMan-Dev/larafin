@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, images, items, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, images, items, libraries, playback, shows, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +22,20 @@ pub fn routes(route: &mut Router) {
         route.get("/system/info", system::info);
         route.get("/system/endpoint", system::endpoint);
         route.post("/library/refresh", system::refresh_libraries);
+        route.get("/library/virtual_folders", libraries::index);
+        route.post("/library/virtual_folders", libraries::store);
+        route.delete("/library/virtual_folders", libraries::destroy);
+        route.post("/library/virtual_folders/name", libraries::rename);
+        route.post("/library/virtual_folders/paths", libraries::add_path);
+        route.delete("/library/virtual_folders/paths", libraries::remove_path);
+        route.post("/library/virtual_folders/library_options", libraries::options);
+        route.get("/libraries/available_options", libraries::available_options);
+        route.get("/environment/directory_contents", libraries::contents);
+        route.get("/environment/drives", libraries::drives);
+        route.get("/environment/network_shares", system::empty_list);
+        route.get("/environment/default_directory_browser", libraries::default_browser);
+        route.get("/environment/parent_path", libraries::parent);
+        route.post("/environment/validate_path", libraries::validate);
         route.post("/sessions/capabilities", system::capabilities);
         route.post("/sessions/capabilities/full", system::capabilities);
         route.get("/localization/cultures", system::empty_list);

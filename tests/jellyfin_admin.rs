@@ -41,3 +41,33 @@ async fn a_plain_user_sees_only_themselves_and_cannot_create(app: Application) -
     app.post("/Users/New").header("x-emby-token", &token).json(json!({ "Name": "eve" })).await.assert_forbidden();
     Ok(())
 }
+
+fn media_app() -> Application {
+    let root = std::env::temp_dir().join(format!("admin-media-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("movies/Alien (1979)")).unwrap();
+    std::fs::create_dir_all(root.join("tv")).unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = media_app)]
+async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.get("/Environment/DirectoryContents?path=/media&includeFiles=false").header("x-emby-token", &t).await.assert_ok()
+        .assert_json_path("0.Path", "/media/movies").assert_json_path("1.Name", "tv");
+    app.get("/Environment/ParentPath?path=/media/movies").header("x-emby-token", &t).await.assert_ok().assert_json(json!("/media"));
+    app.post("/Environment/ValidatePath").header("x-emby-token", &t).json(json!({ "Path": "/media/nope" })).await.assert_not_found();
+    app.get("/Environment/DirectoryContents?path=/media/../etc").header("x-emby-token", &t).await.assert_bad_request();
+    app.post("/Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false").header("x-emby-token", &t)
+        .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }] } })).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Paths").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();
+    app.delete("/Library/VirtualFolders/Paths?name=Films&path=/media/tv").header("x-emby-token", &t).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "Cinéma")
+        .assert_json_path("0.Locations", json!(["/media/movies"])).assert_json_path("0.CollectionType", "movies")
+        .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies");
+    app.delete("/Library/VirtualFolders?name=Cinéma").header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_json_count(0);
+    Ok(())
+}

@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::jobs::ScanLibrary;
-use crate::models::{Item, Library, User};
+use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::input]
@@ -105,9 +105,7 @@ pub async fn store_library(Authenticated(user): Authenticated<User>, form: Valid
 
 pub async fn delete_library(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
     user.authorize(AdminPolicy::manage, ()).await?;
-    // Items would otherwise stay as orphans: the foreign key only nulls library_id.
-    Item::query().filter(Item::library_id.eq(id)).delete().await?;
-    Library::query().filter(Library::id.eq(id)).delete().await?;
+    Library::find_or_fail(id).await?.remove().await?;
     Ok(redirect!(show))
 }
 
