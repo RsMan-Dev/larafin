@@ -149,3 +149,17 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     token(&app, &root).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/Auth/Keys?app=Sonarr").header("x-emby-token", &t).await.assert_no_content();
+    let keys = app.get("/Auth/Keys").header("x-emby-token", &t).await.assert_ok().json();
+    let key = keys["Items"][0]["AccessToken"].as_str().unwrap().to_owned();
+    assert_eq!(keys["Items"][0]["AppName"], "Sonarr");
+    app.get("/Devices").header("x-emby-token", &key).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    app.delete(&format!("/Auth/Keys/{key}")).header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Users/Me").header("x-emby-token", &key).await.assert_unauthorized();
+    Ok(())
+}

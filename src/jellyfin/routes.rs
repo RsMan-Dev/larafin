@@ -47,6 +47,8 @@ pub fn routes(route: &mut Router) {
         route.get("/auth/providers", dashboard::auth_providers);
         route.get("/auth/password_reset_providers", dashboard::reset_providers);
         route.get("/auth/keys", dashboard::api_keys);
+        route.post("/auth/keys", dashboard::api_key_store);
+        route.delete("/auth/keys/{key}", dashboard::api_key_destroy);
         route.get("/system/configuration/metadata_options/default", dashboard::metadata_options);
         route.get("/library/physical_paths", dashboard::physical_paths);
         route.get("/library/media_folders", items::views);

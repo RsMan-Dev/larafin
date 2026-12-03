@@ -1,3 +1,4 @@
+use laravel::crypt::Encrypted;
 use laravel::model::{BelongsTo, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -14,6 +15,8 @@ pub struct Device {
     pub device_name: String,
     pub app_name: String,
     pub app_version: String,
+    #[serde(skip)]
+    pub api_key: Option<Encrypted<String>>,
     pub last_activity_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

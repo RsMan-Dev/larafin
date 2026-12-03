@@ -3,12 +3,14 @@
 
 use laravel::config::Section;
 use laravel::db::{self, col};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
+use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jobs::ScanLibrary;
 use crate::models::{Device, Library, User};
@@ -93,7 +95,7 @@ pub struct Recent {
 /// Devices with the name of their user, most recent first.
 async fn devices() -> laravel::Result<Vec<(Device, String)>> {
     let users: std::collections::HashMap<_, _> = User::query().get().await?.into_iter().map(|u| (u.id, u.name)).collect();
-    let mut devices = Device::query().get().await?;
+    let mut devices = Device::query().filter(Device::api_key.is_null()).get().await?;
     devices.sort_by_key(|d| std::cmp::Reverse(d.last_activity_at.unwrap_or(d.created_at)));
     Ok(devices.into_iter().map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) }).collect())
 }
@@ -245,8 +247,36 @@ pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::R
     Ok(Json(libraries.iter().flat_map(|l| l.paths.as_array().cloned().unwrap_or_default()).filter_map(|p| Some(format!("/media/{}", p.as_str()?.trim_matches('/')))).collect()))
 }
 
-/// `GET /Auth/Keys`: API keys are not supported, the list stays empty.
+#[laravel::query]
+pub struct NewKey {
+    app: Option<String>,
+}
+
+async fn keys() -> laravel::Result<Vec<Device>> {
+    Device::query().filter(Device::api_key.is_not_null()).order_by(Device::created_at).get().await
+}
+
+/// `GET /Auth/Keys`: each key acts as the admin who created it.
 pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0 }))))
+    let items: Vec<Value> = keys().await?.iter().map(|d| json!({ "id": d.id, "access_token": d.api_key.as_deref(), "app_name": d.app_name,
+        "date_created": d.created_at.to_string(), "date_last_activity": d.last_activity_at.map(|t| t.to_string()) })).collect();
+    Ok(Json(Pascal(json!({ "items": items, "total_record_count": items.len(), "start_index": 0 }))))
+}
+
+/// `POST /Auth/Keys?app=`
+pub async fn api_key_store(Authenticated(me): Authenticated<User>, Query(q): Query<NewKey>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let app = q.app.filter(|a| !a.trim().is_empty()).or_abort(400)?;
+    let key = laravel::str::random(32);
+    create!(Device { user_id: me.id, access_token: auth::hash(&key), device_id: format!("api-key-{}", &key[..8]), device_name: &app, app_name: &app, app_version: "", api_key: key }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /Auth/Keys/{key}`
+pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key): Params<String>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let device = keys().await?.into_iter().find(|d| d.api_key.as_deref().map(String::as_str) == Some(key.as_str())).or_abort(404)?;
+    Device::query().filter(Device::id.eq(device.id)).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
