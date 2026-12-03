@@ -2,7 +2,7 @@
 
 use laravel::auth::RequestGuard;
 use laravel::config::Section;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
@@ -25,13 +25,13 @@ async fn first_run() -> laravel::Result<bool> {
     Ok(User::query().count().await? == 0)
 }
 
-/// Open until the first account exists, then to administrators only, as Jellyfin's `FirstTimeSetupOrElevated`.
-async fn open(request: &Request) -> laravel::Result<()> {
+/// Open until the first account exists, then to administrators only, as Jellyfin's `FirstTimeSetupOrElevated`; true while no account exists.
+async fn open(request: &Request) -> laravel::Result<bool> {
     if first_run().await? {
-        return Ok(());
+        return Ok(true);
     }
     match DeviceTokens.user(request).await? {
-        Some(me) if me.is_admin => Ok(()),
+        Some(me) if me.is_admin => Ok(false),
         Some(_) => Err(laravel::abort(403)),
         None => Err(laravel::abort(401)),
     }
@@ -92,11 +92,20 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 
 /// `POST /Startup/User`: the first account, an administrator.
 pub async fn store_user(request: Request) -> laravel::Result<StatusCode> {
-    open(&request).await?;
+    let first = open(&request).await?;
     let input: FirstUser = request.parse()?;
     let name = input.name.trim();
     if name.is_empty() {
         return Err(laravel::abort(400));
+    }
+    if !first {
+        // Like Jellyfin once set up: the wizard renames the first account and changes its password, it creates none.
+        let mut user = User::query().order_by(User::created_at).first().await?.or_abort(404)?;
+        update!(user { name: name }).await?;
+        if !input.password.is_empty() {
+            update!(user { password: &input.password }).await?;
+        }
+        return Ok(StatusCode::NO_CONTENT);
     }
     create!(User { name: name, password: &input.password, is_admin: true }).await?;
     Ok(StatusCode::NO_CONTENT)

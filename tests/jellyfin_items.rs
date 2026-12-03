@@ -151,5 +151,10 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
         .assert_json_path("Items.1.CollectionType", "tvshows")
         .assert_json_path("Items.2.Type", "ManualPlaylistsFolder")
         .assert_json_path("Items.2.CollectionType", "playlists");
+    app.post("/playlists").header("x-emby-token", &token).json(serde_json::json!({ "Name": "Friday" })).await;
+    let folder = app.get("/Items").header("x-emby-token", &token).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items?ParentId={folder}")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Type", "Playlist");
     Ok(())
 }

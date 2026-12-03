@@ -195,6 +195,8 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
         conds.push(match (Library::find(id).await?.is_some(), recursive) {
+            // The root's playlists folder carries the user's id.
+            _ if id == user.id => Item::kind.eq("Playlist"),
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
             _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
             // Jellyfin lists under a library the collections holding one of its items.

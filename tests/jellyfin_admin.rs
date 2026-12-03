@@ -239,5 +239,8 @@ async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Applica
     app.get("/Startup/User").await.assert_forbidden();
     app.post("/Startup/User").header("x-emby-token", &viewer).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
     app.post("/Startup/User").header("x-emby-token", &admin).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
+    // Jellyfin renames the first account rather than creating one.
+    assert_eq!(User::query().count().await?, 2);
+    assert!(User::first_where(User::name.eq("carol")).await?.unwrap().is_admin);
     Ok(())
 }
