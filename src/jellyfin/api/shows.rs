@@ -4,7 +4,6 @@ use laravel::str::Uuid;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, User};
 
@@ -28,15 +27,15 @@ async fn series_or_404(id: &str) -> laravel::Result<Item> {
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
-pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let series = series_or_404(&id).await?;
     let seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).order_by(Item::index_number).get().await?;
     let items = listing::resources(&seasons, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { total_record_count: items.len() as u64, start_index: 0, items })))
+    Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))
 }
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
-pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let series = series_or_404(&id).await?;
     let mut query = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode"));
     if let Some(season_id) = filters.season_id {
@@ -53,22 +52,22 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     };
     let episodes = query.get().await?;
     let items = listing::resources(&episodes, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { items, total_record_count, start_index: filters.start_index.unwrap_or(0) })))
+    Ok(Json(Page { items, total_record_count, start_index: filters.start_index.unwrap_or(0) }))
 }
 
 /// `GET /Shows/NextUp`: per show watched by the user, the first unplayed episode after the last played one.
-pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let mut next = Item::next_up(&user, filters.series_id).await?;
     let total_record_count = next.len() as u64;
     next.truncate(filters.limit.unwrap_or(20) as usize);
     let items = listing::resources(&next, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { total_record_count, start_index: 0, items })))
+    Ok(Json(Page { total_record_count, start_index: 0, items }))
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
-pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()));
     let episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
     let items = listing::resources(&episodes, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { total_record_count: items.len() as u64, start_index: 0, items })))
+    Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))
 }

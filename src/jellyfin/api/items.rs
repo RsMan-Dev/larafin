@@ -14,11 +14,12 @@ use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, Library, Person, User, UserItem};
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 struct View<'a> {
     id: String,
     name: &'a str,
     server_id: &'a str,
-    #[serde(rename = "type")]
+    #[serde(rename = "Type")]
     kind: &'static str,
     collection_type: &'a str,
     is_folder: bool,
@@ -75,7 +76,7 @@ fn view(library: &Library, children: i64, server_id: &str) -> Value {
         play_access: "Full",
         local_trailer_count: 0,
         special_feature_count: 0,
-        user_data: json!({ "playback_position_ticks": 0, "play_count": 0, "is_favorite": false, "played": false, "key": id, "item_id": id }),
+        user_data: json!({ "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": id, "ItemId": id }),
         id,
         name: &library.name,
         server_id,
@@ -89,7 +90,7 @@ fn view(library: &Library, children: i64, server_id: &str) -> Value {
 }
 
 /// `GET /user_views`: one entry per library.
-pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
     let counts: HashMap<Uuid, i64> = db::table("items")
         .select(("library_id", col("*").count().alias("children")))
@@ -102,7 +103,7 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>
         .collect();
     let items: Vec<Value> = libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), &server.id)).collect();
     let total_record_count = items.len() as u64;
-    Ok(Json(Pascal(Page { items, total_record_count, start_index: 0 })))
+    Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 
 /// The user's filters as conditions on items, one per clause.
@@ -180,7 +181,7 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 }
 
 /// `GET /items`: a filtered, sorted page of items.
-pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let total_record_count = base.count().await?;
     let column = match query.sort_by.as_deref() {
@@ -206,7 +207,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     .get()
     .await?;
     let items = listing::resources(&items, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { items, total_record_count, start_index })))
+    Ok(Json(Page { items, total_record_count, start_index }))
 }
 
 /// `GET /items/{id}`: one item with its genres.
@@ -226,7 +227,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
-    resource["can_delete"] = json!(super::deletion::allowed(&user, &item));
+    resource["CanDelete"] = json!(super::deletion::allowed(&user, &item));
     if item.media.is_some() {
         let culture = resources::culture().await?;
         let sources: Vec<Value> = super::versions::of(&item).await?.iter().map(|v| resources::media_source(v, &culture)).collect();
@@ -244,7 +245,7 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 }
 
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Vec<Value>>> {
     query.recursive = Some(true);
     let limit = query.limit.unwrap_or(16);
     let mut conds = conditions(&user, &query).await?;
@@ -272,15 +273,15 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     shown.truncate(limit as usize);
     let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&shown)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let items: Vec<Item> = shown.iter().filter_map(|id| loaded.remove(id)).collect();
-    Ok(Json(Pascal(listing::resources(&items, &user, &server.id).await?)))
+    Ok(Json(listing::resources(&items, &user, &server.id).await?))
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Page>> {
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
-        return Ok(Json(Pascal(Page { items: Vec::new(), total_record_count: 0, start_index: 0 })));
+        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
     }
     let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
     let total_record_count = data.count().await?;
@@ -293,7 +294,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
     let items = listing::resources(&items, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { items, total_record_count, start_index: 0 })))
+    Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 
 #[derive(db::FromRow)]

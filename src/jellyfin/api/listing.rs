@@ -10,6 +10,7 @@ use crate::models::{Item, User, UserItem};
 
 /// Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Page {
     pub items: Vec<Value>,
     pub total_record_count: u64,
@@ -56,13 +57,13 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
         .iter()
         .map(|item| {
             let children = (!matches!(item.kind.as_str(), "Movie" | "Episode")).then(|| counts.get(&item.id).copied().unwrap_or(0));
-            let mut value = serde_json::to_value(ItemResource::new(item, data.get(&item.id), &related, children, server_id)).unwrap_or_default();
+            let mut resource = ItemResource::new(item, data.get(&item.id), &related, children, server_id);
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
-                value["recursive_item_count"] = total.into();
-                value["user_data"]["unplayed_item_count"] = unplayed.into();
-                value["user_data"]["played_percentage"] = (if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 }).into();
+                resource.recursive_item_count = Some(total);
+                resource.user_data.unplayed_item_count = Some(unplayed);
+                resource.user_data.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
             }
-            value
+            serde_json::to_value(resource).unwrap_or_default()
         })
         .collect())
 }
