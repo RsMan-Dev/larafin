@@ -174,6 +174,8 @@ fn stream(s: &Value) -> Value {
         },
         "language": s["tags"]["language"],
         "title": s["tags"]["title"],
+        "file_name": s["tags"]["filename"],
+        "mime_type": s["tags"]["mimetype"],
         "is_default": flag("default"),
         "is_forced": flag("forced"),
         "is_external": false,

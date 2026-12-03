@@ -14,7 +14,7 @@ pub use activity::Activity;
 pub use device::Device;
 pub use display_preference::DisplayPreference;
 pub use genre::Genre;
-pub use item::{Item, ItemPerson, media_file};
+pub use item::{Item, ItemPerson, disk_file, media_file};
 pub use library::Library;
 pub use person::Person;
 pub use playlist_entry::PlaylistEntry;

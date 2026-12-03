@@ -150,9 +150,14 @@ impl Item {
 
 /// The file behind an item path on the `media` disk; a path with `..` is a 404.
 pub fn media_file(path: &str) -> laravel::Result<PathBuf> {
+    disk_file("media", path)
+}
+
+/// The absolute path of a file on a local disk, for programs like ffmpeg that need one.
+pub fn disk_file(disk: &str, path: &str) -> laravel::Result<PathBuf> {
     let path = Some(path).filter(|p| !Path::new(p).components().any(|c| c == Component::ParentDir)).or_abort(404)?;
     let config = laravel::config();
-    let Some(DiskConfig::Local(disk)) = config.section::<Filesystems>().disks.get("media") else {
+    let Some(DiskConfig::Local(disk)) = config.section::<Filesystems>().disks.get(disk) else {
         return Err(laravel::abort(500));
     };
     Ok(config.section::<App>().base_path.join(&disk.root).join(path.trim_start_matches('/')))

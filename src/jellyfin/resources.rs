@@ -104,6 +104,8 @@ pub struct ItemResource<'a> {
     pub image_tags: Map<String, Value>,
     pub backdrop_image_tags: Vec<String>,
     pub image_blur_hashes: Verbatim<Map<String, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trickplay: Option<Verbatim<Value>>,
     pub primary_image_aspect_ratio: Option<f64>,
     pub location_type: &'static str,
     pub media_type: &'static str,
@@ -192,6 +194,7 @@ impl<'a> ItemResource<'a> {
             image_tags,
             backdrop_image_tags,
             image_blur_hashes: Verbatim(blur_hashes),
+            trickplay: crate::jellyfin::api::trickplay::info(item).map(Verbatim),
             primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p["width"].as_f64()? / p["height"].as_f64()?)),
             location_type: "FileSystem",
             media_type: if playable { "Video" } else { "Unknown" },
@@ -279,7 +282,10 @@ pub fn media_source(item: &Item) -> Value {
         "is_infinite_stream": false, "read_at_native_framerate": false, "requires_closing": false, "requires_looping": false, "requires_opening": false,
         "supports_probing": true, "use_most_compatible_transcoding_profile": false,
         "default_audio_stream_index": default_stream(&media, "Audio"), "default_subtitle_stream_index": default_stream(&media, "Subtitle"),
-        "media_streams": media["streams"].as_array().into_iter().flatten().map(stream).collect::<Vec<_>>(),
+        "media_streams": media["streams"].as_array().into_iter().flatten().filter(|s| !s["file_name"].is_string()).map(stream).collect::<Vec<_>>(),
+        "media_attachments": media["streams"].as_array().into_iter().flatten().filter(|s| s["file_name"].is_string()).map(|s| json!({
+            "index": s["index"], "codec": s["codec"], "file_name": s["file_name"], "mime_type": s["mime_type"],
+            "delivery_url": format!("/Videos/{0}/{0}/Attachments/{1}", item.id.simple(), s["index"]) })).collect::<Vec<_>>(),
         "chapters": media["chapters"].as_array().into_iter().flatten()
             .map(|c| json!({ "name": c["name"], "start_position_ticks": (c["start_seconds"].as_f64().unwrap_or(0.0) * TICKS as f64) as i64 }))
             .collect::<Vec<_>>(),

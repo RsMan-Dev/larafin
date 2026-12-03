@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, password_reset, playlists, quick_connect, remote, syncplay, shows, startup, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -174,6 +174,18 @@ pub fn routes(route: &mut Router) {
         route.get("/videos/{id}/master.m3u8", playback::playlist);
         route.get("/videos/{id}/main.m3u8", playback::playlist);
         route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
+        route.get("/videos/{id}/live.m3u8", playback::playlist);
+        route.get("/videos/{id}/hls/{playlist}/stream.m3u8", playback::legacy_playlist);
+        route.get("/videos/{id}/hls/{playlist}/{segment}", playback::segment);
+        route.delete("/videos/active_encodings", playback::stop_encoding);
+        route.post("/videos/{id}/subtitles", subtitles::upload);
+        route.delete("/videos/{id}/subtitles/{index}", subtitles::destroy);
+        route.get("/videos/{id}/{source}/subtitles/{index}/subtitles.m3u8", subtitles::playlist);
+        route.get("/videos/{id}/{source}/attachments/{index}", attachments::show);
+        route.get("/videos/{id}/trickplay/{width}/tiles.m3u8", trickplay::playlist);
+        route.get("/videos/{id}/trickplay/{width}/{file}", trickplay::tile);
+        route.get("/fallback_font/fonts", attachments::fonts);
+        route.get("/fallback_font/fonts/{name}", attachments::font);
         route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
         route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
         route.get("/socket", crate::jellyfin::socket::open);

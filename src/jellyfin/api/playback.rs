@@ -82,6 +82,19 @@ pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::
     Ok(hls::playlist(runtime, |n| format!("hls1/main/{n}.ts?{query}")).with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
+/// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
+pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let runtime = f64::from(item.runtime_seconds.or_abort(404)?);
+    Ok(hls::playlist(runtime, |n| format!("{n}.ts?{query}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+/// `DELETE /videos/active_encodings`: segments are encoded per request, nothing keeps running to stop.
+pub async fn stop_encoding() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts`
 pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(choice): Query<StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
@@ -140,6 +153,7 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     let streams = item.media.as_ref().and_then(|m| m["streams"].as_array()).or_abort(404)?;
     let stream = streams.iter().find(|s| s["type"] == "Subtitle" && s["index"] == index).or_abort(404)?;
     let (path, index) = match stream["path"].as_str().filter(|_| stream["is_external"] == true) {
+        Some(external) if stream["uploaded"] == true => (crate::models::disk_file("local", external)?, None),
         Some(external) => (crate::models::media_file(external)?, None),
         None => (item.local_path()?, Some(index)),
     };

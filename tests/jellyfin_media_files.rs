@@ -1,0 +1,62 @@
+use app::models::{Item, Library, User};
+use base64::Engine;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+async fn movie(media: serde_json::Value) -> laravel::Result<Item> {
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    Ok(create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250, media: media }).await?)
+}
+
+#[laravel::test]
+async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let film = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;
+    let (id, token, other) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &viewer).await);
+    let srt = "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n";
+    let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode(srt) });
+    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &other).json(body.clone()).await.assert_forbidden();
+    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &token).json(body).await.assert_no_content();
+    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("MediaSources.0.MediaStreams.1.IsExternal", true)
+        .assert_json_path("MediaSources.0.MediaStreams.1.Language", "fre");
+    let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?api_key={token}")).await.assert_ok().text();
+    assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?api_key={token}")));
+    app.delete(format!("/Videos/{id}/Subtitles/0")).header("x-emby-token", &token).await.assert_not_found();
+    app.delete(format!("/Videos/{id}/Subtitles/1")).header("x-emby-token", &token).await.assert_no_content();
+    assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap()["streams"].as_array().unwrap().len(), 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let media = json!({ "container": "mkv", "trickplay": { "width": 320, "height": 180, "count": 25, "tiles": 1, "bandwidth": 800 },
+        "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "EmbeddedImage", "codec": "ttf", "file_name": "a.ttf", "mime_type": "font/ttf" }] });
+    let film = movie(media).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Items/{id}")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path(&format!("Trickplay.{id}.320.ThumbnailCount"), 25)
+        .assert_json_path(&format!("Trickplay.{id}.320.TileWidth"), 10);
+    let tiles = app.get(format!("/Videos/{id}/Trickplay/320/tiles.m3u8?api_key={token}")).await.assert_ok().text();
+    assert!(tiles.contains("#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=10x10,DURATION=10"), "{tiles}");
+    assert!(tiles.contains(&format!("0.jpg?api_key={token}")));
+    app.get(format!("/Videos/{id}/Trickplay/640/tiles.m3u8?api_key={token}")).await.assert_not_found();
+    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("MediaSources.0.MediaAttachments.0.FileName", "a.ttf")
+        .assert_json_path_where::<Vec<serde_json::Value>>("MediaSources.0.MediaStreams", |s| s.len() == 1);
+    app.get(format!("/Videos/{id}/live.m3u8?api_key={token}")).await.assert_ok();
+    let legacy = app.get(format!("/Videos/{id}/hls/x/stream.m3u8?api_key={token}")).await.assert_ok().text();
+    assert!(legacy.contains(&format!("\n0.ts?api_key={token}")));
+    app.delete("/Videos/ActiveEncodings").header("x-emby-token", &token).await.assert_no_content();
+    app.get("/FallbackFont/Fonts").header("x-emby-token", &token).await.assert_ok();
+    Ok(())
+}

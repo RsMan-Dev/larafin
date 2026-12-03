@@ -1,3 +1,4 @@
+pub mod attachments;
 pub mod browse;
 pub mod collections;
 pub mod dashboard;
@@ -12,6 +13,8 @@ pub mod playback;
 pub mod playlists;
 pub mod quick_connect;
 pub mod remote;
+pub mod subtitles;
+pub mod trickplay;
 pub mod shows;
 pub mod startup;
 pub mod syncplay;

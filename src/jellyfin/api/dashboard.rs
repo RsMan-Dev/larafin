@@ -13,8 +13,8 @@ use crate::config::server::Server;
 use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::socket;
-use crate::jobs::ScanLibrary;
-use crate::models::{Activity, Device, Library, User};
+use crate::jobs::{GenerateTrickplay, ScanLibrary};
+use crate::models::{Activity, Device, Item, Library, User};
 use crate::policies::AdminPolicy;
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
@@ -161,35 +161,46 @@ pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Qu
 }
 
 /// The one task we run: scanning every library, `Running` while scan jobs wait in the queue.
-async fn task() -> laravel::Result<Value> {
-    let queued = db::table("jobs").filter(col("payload").contains("ScanLibrary")).count().await?;
-    Ok(json!({ "name": "Scan Media Library", "state": if queued > 0 { "Running" } else { "Idle" }, "id": "scan", "key": "RefreshLibrary",
-        "category": "Library", "description": "Scans the library folders for new and removed files.", "is_hidden": false, "is_enabled": true, "triggers": [] }))
+async fn task(id: &str) -> laravel::Result<Value> {
+    let (name, key, job, description) = match id {
+        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files."),
+        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none."),
+        _ => return Err(laravel::abort(404)),
+    };
+    let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
+    Ok(json!({ "name": name, "state": if queued > 0 { "Running" } else { "Idle" }, "id": id, "key": key,
+        "category": "Library", "description": description, "is_hidden": false, "is_enabled": true, "triggers": [] }))
 }
 
 /// `GET /ScheduledTasks`
 pub async fn tasks(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!([task().await?]))))
+    Ok(Json(Pascal(json!([task("scan").await?, task("trickplay").await?]))))
 }
 
 /// `GET /ScheduledTasks/{id}`
 pub async fn task_show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    if id != "scan" {
-        return Err(laravel::abort(404));
-    }
-    Ok(Json(Pascal(task().await?)))
+    Ok(Json(Pascal(task(&id).await?)))
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
 pub async fn task_run(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    if id != "scan" {
-        return Err(laravel::abort(404));
-    }
-    for library in Library::query().get().await? {
-        ScanLibrary { library_id: library.id }.dispatch().await?;
+    match id.as_str() {
+        "scan" => {
+            for library in Library::query().get().await? {
+                ScanLibrary { library_id: library.id }.dispatch().await?;
+            }
+        }
+        "trickplay" => {
+            for item in Item::query().filter(Item::runtime_seconds.gt(0)).get().await? {
+                if item.media.as_ref().is_some_and(|m| m.get("trickplay").is_none()) {
+                    GenerateTrickplay { item_id: item.id }.dispatch().await?;
+                }
+            }
+        }
+        _ => return Err(laravel::abort(404)),
     }
     Ok(StatusCode::NO_CONTENT)
 }
