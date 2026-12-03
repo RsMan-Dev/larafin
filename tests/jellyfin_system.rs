@@ -51,3 +51,16 @@ async fn only_an_admin_refreshes_the_libraries(app: Application) -> laravel::Res
     app.post("/Library/Refresh").header("x-emby-token", &token).await.assert_no_content();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_imported_jellyfin_hash_signs_in_once_then_is_upgraded(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    // pbkdf2_hmac("sha512", b"password", bytes.fromhex("00112233"), 1000)
+    let jellyfin = concat!("$PBKDF2-SHA512$iterations=1000$00112233$", "3726DF244C8C96E854F24B0171ACCFC1C9097C4B68FBB83AA186792B3A7A6B873B1B82C90031839F514F30EBAA99CD3D0107925A5DC674F81A655B5E90F97DCC");
+    laravel::db::table("users").filter(laravel::db::col("id").eq(user.id)).update(laravel::db::values! { password: jellyfin }).await?;
+    let token = token(&app, &user).await;
+    assert!(!token.is_empty());
+    user = User::find(user.id).await?.unwrap();
+    assert!(!user.password.as_str().starts_with("$PBKDF2"));
+    Ok(())
+}
