@@ -5,8 +5,10 @@ pub mod events;
 pub mod hls;
 pub mod http;
 pub mod jellyfin;
+pub mod jobs;
 pub mod listeners;
 pub mod models;
+pub mod policies;
 pub mod routes;
 pub mod scan;
 #[path = "../database/seeders/mod.rs"]

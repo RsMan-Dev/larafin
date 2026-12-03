@@ -1,6 +1,8 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 
+use crate::policies::AdminPolicy;
+
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -8,6 +10,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            is_admin => request.can(AdminPolicy::manage, ()).await?,
         })
     }
 

@@ -1,5 +1,5 @@
 import { Link } from 'inertia-adapter-solid';
-import { For, onCleanup, onMount } from 'solid-js';
+import { For, Show, onCleanup, onMount } from 'solid-js';
 import Row from '../components/Row';
 import { installNav } from '../nav';
 import type { HomeProps } from '../types';
@@ -16,6 +16,9 @@ export default function Home(props: HomeProps) {
                     {(lib) => <Link href={`/web/libraries/${lib.id}`} class={LINK} data-nav>{lib.name}</Link>}
                 </For>
                 <Link href="/web/search" class={LINK} data-nav>Recherche</Link>
+                <Show when={props.is_admin}>
+                    <Link href="/web/admin" class={LINK} data-nav>Administration</Link>
+                </Show>
                 <Link href="/web/logout" method="post" as="button" class={`${LINK} ml-auto`} data-nav>Déconnexion</Link>
             </header>
             <Row title="Reprendre" cards={props.resume} />
