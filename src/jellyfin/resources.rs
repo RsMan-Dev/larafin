@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use laravel::db;
 use laravel::str::Uuid;
 use serde::{Serialize, Serializer};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
@@ -67,28 +67,28 @@ pub fn as_image(value: &Value) -> Option<Image> {
 }
 
 /// An artist's name, with the id of its music artist item when the library has one.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct ArtistRef<'a> {
-    pub name: &'a str,
+pub struct ArtistRef {
+    pub name: String,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub id: Option<Uuid>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct ItemResource<'a> {
+pub struct ItemResource {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
-    pub server_id: &'a str,
-    pub name: &'a str,
-    pub sort_name: &'a str,
-    pub original_title: Option<&'a str>,
+    pub server_id: String,
+    pub name: String,
+    pub sort_name: String,
+    pub original_title: Option<String>,
     #[serde(rename = "Type")]
-    pub kind: &'a str,
+    pub kind: String,
     pub is_folder: bool,
-    pub overview: Option<&'a str>,
-    pub taglines: Vec<&'a str>,
+    pub overview: Option<String>,
+    pub taglines: Vec<String>,
     pub production_year: Option<i32>,
     pub premiere_date: Option<String>,
     pub end_date: Option<String>,
@@ -97,28 +97,28 @@ pub struct ItemResource<'a> {
     pub run_time_ticks: Option<i64>,
     pub community_rating: Option<f64>,
     pub critic_rating: Option<f64>,
-    pub official_rating: Option<&'a str>,
-    pub genres: Vec<&'a str>,
-    pub tags: Option<&'a Vec<String>>,
-    pub studios: Vec<Value>,
-    pub provider_ids: Option<&'a BTreeMap<String, String>>,
+    pub official_rating: Option<String>,
+    pub genres: Vec<String>,
+    pub tags: Option<Vec<String>>,
+    pub studios: Vec<NameId>,
+    pub provider_ids: Option<BTreeMap<String, String>>,
     pub date_created: String,
     #[serde(serialize_with = "opt_id")]
     pub parent_id: Option<Uuid>,
     #[serde(serialize_with = "opt_id")]
     pub series_id: Option<Uuid>,
-    pub series_name: Option<&'a str>,
+    pub series_name: Option<String>,
     pub series_primary_image_tag: Option<String>,
     #[serde(serialize_with = "opt_id")]
     pub season_id: Option<Uuid>,
-    pub season_name: Option<&'a str>,
+    pub season_name: Option<String>,
     #[serde(serialize_with = "opt_id")]
     pub parent_backdrop_item_id: Option<Uuid>,
     pub parent_backdrop_image_tags: Vec<String>,
     #[serde(serialize_with = "opt_id")]
     pub parent_logo_item_id: Option<Uuid>,
     pub parent_logo_image_tag: Option<String>,
-    pub container: Option<&'a str>,
+    pub container: Option<String>,
     pub has_subtitles: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_type: Option<&'static str>,
@@ -127,10 +127,10 @@ pub struct ItemResource<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recursive_item_count: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub people: Vec<Value>,
-    pub image_tags: Map<String, Value>,
+    pub people: Vec<PersonRef>,
+    pub image_tags: BTreeMap<String, String>,
     pub backdrop_image_tags: Vec<String>,
-    pub image_blur_hashes: Map<String, Value>,
+    pub image_blur_hashes: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trickplay: Option<HashMap<String, HashMap<String, TrickplayInfo>>>,
     pub primary_image_aspect_ratio: Option<f64>,
@@ -138,7 +138,7 @@ pub struct ItemResource<'a> {
     pub media_type: &'static str,
     pub user_data: UserDataResource,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub genre_items: Vec<Value>,
+    pub genre_items: Vec<NameId>,
     pub width: Option<i64>,
     pub height: Option<i64>,
     #[serde(rename = "IsHD")]
@@ -150,38 +150,56 @@ pub struct ItemResource<'a> {
     pub enable_media_source_display: bool,
     pub lock_data: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<&'a str>,
+    pub status: Option<String>,
     pub local_trailer_count: u8,
     #[serde(serialize_with = "opt_id")]
     pub parent_thumb_item_id: Option<Uuid>,
     pub parent_thumb_image_tag: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub artists: Vec<&'a str>,
+    pub artists: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub artist_items: Vec<ArtistRef<'a>>,
+    pub artist_items: Vec<ArtistRef>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub album_artists: Vec<ArtistRef<'a>>,
+    pub album_artists: Vec<ArtistRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub album_artist: Option<&'a str>,
+    pub album_artist: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub album: Option<&'a str>,
+    pub album: Option<String>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub album_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album_primary_image_tag: Option<String>,
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NameId {
+    pub name: String,
+    pub id: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PersonRef {
+    pub name: String,
+    pub id: String,
+    pub role: Option<String>,
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub primary_image_tag: Option<String>,
+}
+
 fn artist_names(item: &Item) -> &[String] {
     item.artists.as_deref().map_or(&[], Vec::as_slice)
 }
 
-fn artist_refs<'a>(names: &'a [String], artists: &HashMap<String, Uuid>) -> Vec<ArtistRef<'a>> {
-    names.iter().map(|name| ArtistRef { name, id: artists.get(name).copied() }).collect()
+fn artist_refs(names: &[String], artists: &HashMap<String, Uuid>) -> Vec<ArtistRef> {
+    names.iter().map(|name| ArtistRef { name: name.clone(), id: artists.get(name).copied() }).collect()
 }
 
-impl<'a> ItemResource<'a> {
+impl ItemResource {
     /// `related` holds the series, seasons and albums of the items being listed; `artists` the ids of their artists by name.
-    pub fn new(item: &'a Item, user_data: Option<&UserItem>, related: &'a HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &'a str) -> Self {
+    pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
         let album = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| related.get(&id));
@@ -192,16 +210,17 @@ impl<'a> ItemResource<'a> {
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
         let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
         let video = streams.iter().find(|s| s.kind == "Video");
-        let (mut image_tags, mut blur_hashes, mut backdrop_image_tags) = (Map::new(), Map::new(), Vec::new());
+        let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
+        let mut blur_hashes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         for image in images(item) {
             let (kind, tag) = (image.kind.as_str(), image_tag(image));
             if let Some(hash) = &image.blurhash {
-                blur_hashes.entry(kind).or_insert_with(|| json!({}))[&tag] = hash.as_str().into();
+                blur_hashes.entry(kind.to_owned()).or_default().insert(tag.clone(), hash.clone());
             }
             if kind == "Backdrop" {
                 backdrop_image_tags.push(tag);
             } else {
-                image_tags.entry(kind).or_insert(tag.into());
+                image_tags.entry(kind.to_owned()).or_insert(tag);
             }
         }
         let playable = matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
@@ -212,14 +231,14 @@ impl<'a> ItemResource<'a> {
         };
         Self {
             id: item.id,
-            server_id,
-            name: &item.name,
-            sort_name: &item.sort_name,
-            original_title: item.original_title.as_deref(),
-            kind: &item.kind,
+            server_id: server_id.to_owned(),
+            name: item.name.clone(),
+            sort_name: item.sort_name.clone(),
+            original_title: item.original_title.clone(),
+            kind: item.kind.clone(),
             is_folder: !playable,
-            overview: item.overview.as_deref(),
-            taglines: item.tagline.as_deref().into_iter().collect(),
+            overview: item.overview.clone(),
+            taglines: item.tagline.clone().into_iter().collect(),
             production_year: item.year,
             premiere_date: item.premiere_date.map(|d| format!("{d}T00:00:00.0000000Z")),
             end_date: item.end_date.map(|d| format!("{d}T00:00:00.0000000Z")),
@@ -228,23 +247,23 @@ impl<'a> ItemResource<'a> {
             run_time_ticks: item.runtime_seconds.map(ticks),
             community_rating: item.community_rating,
             critic_rating: item.critic_rating,
-            official_rating: item.official_rating.as_deref(),
-            genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.as_str()).collect(),
-            tags: item.tags.as_deref(),
-            studios: item.studios.iter().flat_map(|s| s.iter()).map(|name| json!({ "Name": name, "Id": studio_id(name) })).collect(),
-            provider_ids: item.provider_ids.as_deref(),
+            official_rating: item.official_rating.clone(),
+            genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect(),
+            tags: item.tags.as_deref().cloned(),
+            studios: item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect(),
+            provider_ids: item.provider_ids.as_deref().cloned(),
             date_created: item.created_at.to_string(),
             parent_id: item.parent_id.or(item.library_id),
             series_id: item.series_id,
-            series_name: series.map(|s| s.name.as_str()),
+            series_name: series.map(|s| s.name.clone()),
             series_primary_image_tag: series.and_then(|s| image(s, "Primary", 0)).map(image_tag),
             season_id: season.map(|s| s.id),
-            season_name: season.map(|s| s.name.as_str()),
+            season_name: season.map(|s| s.name.clone()),
             parent_backdrop_item_id: series.filter(|_| !parent_backdrops.is_empty()).map(|s| s.id),
             parent_backdrop_image_tags: parent_backdrops,
             parent_logo_item_id: series.filter(|_| parent_logo.is_some()).map(|s| s.id),
             parent_logo_image_tag: parent_logo,
-            container: item.media.as_ref().and_then(|m| m.container.as_deref()),
+            container: item.media.as_ref().and_then(|m| m.container.clone()),
             has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
             video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
@@ -258,7 +277,7 @@ impl<'a> ItemResource<'a> {
             location_type: "FileSystem",
             media_type,
             user_data: UserDataResource::new(user_data, item),
-            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "Name": g.name, "Id": g.id.simple().to_string() })).collect(),
+            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| NameId { name: g.name.clone(), id: g.id.simple().to_string() }).collect(),
             width: video.and_then(|v| v.width),
             height: video.and_then(|v| v.height),
             is_hd: video.map(|v| v.width.unwrap_or(0) >= 1260),
@@ -268,31 +287,30 @@ impl<'a> ItemResource<'a> {
             display_preferences_id: item.id.simple().to_string(),
             enable_media_source_display: true,
             lock_data: false,
-            status: (item.kind == "Series").then(|| item.status.as_deref().unwrap_or(if item.end_date.is_some() { "Ended" } else { "Continuing" })),
+            status: (item.kind == "Series").then(|| item.status.clone().unwrap_or_else(|| String::from(if item.end_date.is_some() { "Ended" } else { "Continuing" }))),
             local_trailer_count: 0,
             parent_thumb_item_id: series.filter(|_| parent_thumb.is_some()).map(|s| s.id),
             parent_thumb_image_tag: parent_thumb,
-            artists: artist_names(item).iter().map(String::as_str).collect(),
+            artists: artist_names(item).to_vec(),
             artist_items: artist_refs(artist_names(item), artists),
             album_artists: album_source.map_or(Vec::new(), |a| artist_refs(artist_names(a), artists)),
-            album_artist: album_source.and_then(|a| artist_names(a).first()).map(String::as_str),
-            album: album.map(|a| a.name.as_str()),
+            album_artist: album_source.and_then(|a| artist_names(a).first()).cloned(),
+            album: album.map(|a| a.name.clone()),
             album_id: album.map(|a| a.id),
             album_primary_image_tag: album.and_then(|a| image(a, "Primary", 0)).map(image_tag),
         }
     }
 }
 
-fn people(item: &Item) -> Vec<Value> {
+fn people(item: &Item) -> Vec<PersonRef> {
     let mut people: Vec<_> = item.people.try_loaded().into_iter().flatten().collect();
     let rank = |kind: &str| ["Actor", "GuestStar", "Director", "Writer", "Producer"].iter().position(|k| *k == kind).unwrap_or(5);
     people.sort_by_key(|p| (rank(&p.join.kind), p.join.position));
     people.into_iter().map(person).collect()
 }
 
-fn person(p: &laravel::model::Joined<Person, ItemPerson>) -> Value {
-    json!({ "Name": p.name, "Id": p.id.simple().to_string(), "Role": p.join.role, "Type": p.join.kind,
-        "PrimaryImageTag": image_in(&p.images, "Primary").map(image_tag) })
+fn person(p: &laravel::model::Joined<Person, ItemPerson>) -> PersonRef {
+    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: image_in(&p.images, "Primary").map(image_tag) }
 }
 
 /// Studios have no table: their id is derived from the name, so filters can map it back.
@@ -300,7 +318,7 @@ pub fn studio_id(name: &str) -> String {
     crate::jellyfin::auth::hash(&format!("studio:{}", name.to_lowercase()))[..32].to_owned()
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct UserDataResource {
     pub playback_position_ticks: i64,

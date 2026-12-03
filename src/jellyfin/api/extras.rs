@@ -6,13 +6,12 @@ use laravel::axum::body::Bytes;
 use laravel::config::Section;
 use laravel::prelude::*;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{OwnedPage, Paged, Paging};
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
 #[derive(Serialize)]
@@ -103,7 +102,7 @@ pub struct CollectionFolder {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Ancestor {
-    Item(Value),
+    Item(ItemResource),
     Folder(CollectionFolder),
 }
 
