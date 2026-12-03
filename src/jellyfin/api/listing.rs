@@ -24,7 +24,10 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
 pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
-    let related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
+    let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
+    // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
+    related_ids.sort_unstable();
+    related_ids.dedup();
     let data: HashMap<Uuid, UserItem> = UserItem::query()
         .filter(UserItem::user_id.eq(user.id) & UserItem::item_id.is_in(&ids))
         .get()
@@ -38,7 +41,9 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
         Item::query().filter(Item::id.is_in(&related_ids)).get().await?.into_iter().map(|s| (s.id, s)).collect()
     };
     // The music artists named on the items and their albums, with their ids; one query for the list.
-    let names: Vec<String> = items.iter().chain(related.values()).flat_map(|i| i.artists.iter().flat_map(|a| a.iter())).cloned().collect();
+    let mut names: Vec<String> = items.iter().chain(related.values()).flat_map(|i| i.artists.iter().flat_map(|a| a.iter())).cloned().collect();
+    names.sort_unstable();
+    names.dedup();
     let artists: HashMap<String, Uuid> = if names.is_empty() {
         HashMap::new()
     } else {

@@ -93,11 +93,17 @@ fn studio_resource(name: &str, server_id: &str) -> StudioResource {
     StudioResource { name: name.to_owned(), id: resources::studio_id(name), server_id: server_id.to_owned(), kind: "Studio", is_folder: false, image_tags: HashMap::new(), location_type: "FileSystem" }
 }
 
+/// Holds for a genre of at least one of the `matching` items.
+// EXISTS, not IN: SQLite scanned every item for `genre_id IN (… item_id IN (items))`, 9 ms against 0.5 ms; Postgres is even.
+pub(crate) fn tagging(matching: db::Builder<Item>) -> db::Condition {
+    let items = matching.filter(col("items.id").eq(col("genre_item.item_id")));
+    db::exists(db::table("genre_item").filter(col("genre_item.genre_id").eq(col("genres.id"))).filter(db::exists(items)))
+}
+
 /// `GET /genres`: genres with at least one item matching the filters, by name.
 pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.select_column(Item::id)));
-    let base = Genre::query().filter(Genre::id.is_in(linked));
+    let base = Genre::query().filter(tagging(matching));
     let total_record_count = base.count().await?;
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Genre::name).offset(start_index);
@@ -267,8 +273,7 @@ pub struct Filters {
 /// `GET /items/filters`: the genres, official ratings and years of the items under a parent.
 pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.clone().select_column(Item::id)));
-    let genres: Vec<String> = Genre::query().filter(Genre::id.is_in(linked)).order_by(Genre::name).pluck(Genre::name).await?;
+    let genres: Vec<String> = Genre::query().filter(tagging(matching.clone())).order_by(Genre::name).pluck(Genre::name).await?;
     let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null()).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().collect();
     Ok(Json(Filters { genres, tags: Vec::new(), official_ratings: ratings, years }))

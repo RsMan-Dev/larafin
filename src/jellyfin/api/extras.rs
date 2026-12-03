@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{OwnedPage, Paged, Paging};
+use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging};
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
@@ -159,9 +159,8 @@ pub struct GenreFilters {
 
 /// `GET /items/filters2`: genres with their ids.
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
-    let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c)).select_column(Item::id);
-    let linked = laravel::db::table("genre_item").select(["genre_id"]).filter(laravel::db::col("item_id").is_in(matching));
-    let genres = Genre::query().filter(Genre::id.is_in(linked)).order_by(Genre::name).get().await?;
+    let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let genres = Genre::query().filter(browse::tagging(matching)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     Ok(Json(GenreFilters { genres, tags: Vec::new() }))
 }
