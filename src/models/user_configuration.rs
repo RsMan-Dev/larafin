@@ -69,7 +69,7 @@ mod tests {
     "grouped_folders": [], "subtitle_mode": "Default", "display_collections_view": false, "enable_local_password": false, "ordered_views": [],
     "latest_items_excludes": [], "my_media_excludes": [], "hide_played_in_latest": true, "remember_audio_selections": true,
     "remember_subtitle_selections": true, "enable_next_episode_auto_play": true}"#).unwrap();
-        let mut expected: Vec<String> = old.keys().map(|k| crate::jellyfin::pascal::pascal(k)).collect();
+        let mut expected: Vec<String> = old.keys().map(|k| k.split('_').map(|p| p[..1].to_uppercase() + &p[1..]).collect::<String>()).collect();
         let mut keys: Vec<String> = serde_json::to_value(UserConfiguration::default()).unwrap().as_object().unwrap().keys().cloned().collect();
         expected.sort();
         keys.sort();

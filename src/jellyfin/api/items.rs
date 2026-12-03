@@ -277,7 +277,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         })));
     }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
-    let mut resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
+    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
     let media = if item.media.is_some() {
         let culture = resources::culture().await?;
         let versions = super::versions::of(&item).await?;

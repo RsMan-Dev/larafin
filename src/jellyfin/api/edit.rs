@@ -114,7 +114,7 @@ pub struct EditorOptions {
     parental_rating_options: Vec<RatingOption>,
     countries: Vec<String>,
     cultures: Vec<String>,
-    external_id_infos: Vec<Value>,
+    external_id_infos: Vec<super::metadata::ExternalIdInfo>,
     content_type_options: Vec<String>,
 }
 

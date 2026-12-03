@@ -4,7 +4,6 @@ pub mod auth;
 pub mod case;
 pub mod export;
 pub mod import;
-pub mod pascal;
 pub mod password;
 pub mod resources;
 pub mod routes;

@@ -189,7 +189,7 @@ mod tests {
     "login_attempts_before_lockout": -1, "max_active_sessions": 0, "enable_public_sharing": false, "blocked_media_folders": [], "blocked_channels": [],
     "remote_client_bitrate_limit": 0, "authentication_provider_id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
     "password_reset_provider_id": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider", "sync_play_access": "CreateAndJoinGroups"}"#).unwrap();
-        let mut expected: Vec<String> = old.keys().map(|k| crate::jellyfin::pascal::pascal(k)).chain(["IsAdministrator".to_owned(), "IsDisabled".to_owned()]).collect();
+        let mut expected: Vec<String> = old.keys().map(|k| k.split('_').map(|p| p[..1].to_uppercase() + &p[1..]).collect::<String>()).chain(["IsAdministrator".to_owned(), "IsDisabled".to_owned()]).collect();
         let mut keys: Vec<String> = serde_json::to_value(UserPolicy::default()).unwrap().as_object().unwrap().keys().cloned().collect();
         expected.sort();
         keys.sort();

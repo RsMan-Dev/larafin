@@ -5,12 +5,10 @@ use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::users::{self, sign_in};
 use crate::jellyfin::auth;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
 use crate::models::User;
 use crate::policies::AdminPolicy;

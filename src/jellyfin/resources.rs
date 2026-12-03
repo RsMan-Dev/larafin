@@ -11,7 +11,6 @@ use sha2::{Digest, Sha256};
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
-use crate::jellyfin::pascal::Verbatim;
 use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserConfiguration, UserItem, UserPolicy};
 
 pub const TICKS: i64 = 10_000_000;
@@ -93,7 +92,7 @@ pub struct ItemResource<'a> {
     pub genres: Vec<&'a str>,
     pub tags: Option<&'a Vec<String>>,
     pub studios: Vec<Value>,
-    pub provider_ids: Verbatim<Option<&'a BTreeMap<String, String>>>,
+    pub provider_ids: Option<&'a BTreeMap<String, String>>,
     pub date_created: String,
     #[serde(serialize_with = "opt_id")]
     pub parent_id: Option<Uuid>,
@@ -122,9 +121,9 @@ pub struct ItemResource<'a> {
     pub people: Vec<Value>,
     pub image_tags: Map<String, Value>,
     pub backdrop_image_tags: Vec<String>,
-    pub image_blur_hashes: Verbatim<Map<String, Value>>,
+    pub image_blur_hashes: Map<String, Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trickplay: Option<Verbatim<HashMap<String, HashMap<String, TrickplayInfo>>>>,
+    pub trickplay: Option<HashMap<String, HashMap<String, TrickplayInfo>>>,
     pub primary_image_aspect_ratio: Option<f64>,
     pub location_type: &'static str,
     pub media_type: &'static str,
@@ -194,7 +193,7 @@ impl<'a> ItemResource<'a> {
             genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.as_str()).collect(),
             tags: item.tags.as_deref(),
             studios: item.studios.iter().flat_map(|s| s.iter()).map(|name| json!({ "Name": name, "Id": studio_id(name) })).collect(),
-            provider_ids: Verbatim(item.provider_ids.as_deref()),
+            provider_ids: item.provider_ids.as_deref(),
             date_created: item.created_at.to_string(),
             parent_id: item.parent_id.or(item.library_id),
             series_id: item.series_id,
@@ -214,8 +213,8 @@ impl<'a> ItemResource<'a> {
             people: people(item),
             image_tags,
             backdrop_image_tags,
-            image_blur_hashes: Verbatim(blur_hashes),
-            trickplay: crate::jellyfin::api::trickplay::info(item).map(Verbatim),
+            image_blur_hashes: blur_hashes,
+            trickplay: crate::jellyfin::api::trickplay::info(item),
             primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64)),
             location_type: "FileSystem",
             media_type: if playable { "Video" } else { "Unknown" },

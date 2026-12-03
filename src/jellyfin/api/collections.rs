@@ -2,7 +2,6 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, User};
