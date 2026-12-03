@@ -5,6 +5,8 @@ mod genre;
 mod item;
 mod library;
 mod person;
+mod playlist_entry;
+mod playlist_user;
 mod user;
 mod user_item;
 
@@ -15,5 +17,7 @@ pub use genre::Genre;
 pub use item::{Item, ItemPerson, media_file};
 pub use library::Library;
 pub use person::Person;
+pub use playlist_entry::PlaylistEntry;
+pub use playlist_user::PlaylistUser;
 pub use user::{User, UserFactory};
 pub use user_item::{Playback, UserItem};

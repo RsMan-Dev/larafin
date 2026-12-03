@@ -107,12 +107,15 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>
 
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    let mut conds = Vec::new();
+    // Playlists show only to their owner, the users they are shared with, or everyone when open.
+    let mut conds = vec![Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(db::table("playlist_users").select(["playlist_id"]).filter(col("user_id").eq(user.id)))];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
+        let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
         conds.push(match (Library::find(id).await?.is_some(), recursive) {
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
+            _ if playlist => Item::id.is_in(db::table("playlist_entries").select(["item_id"]).filter(col("playlist_id").eq(id))),
             // Jellyfin lists under a library the collections holding one of its items.
             (true, true) => Item::library_id.eq(id)
                 | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(db::table("items").select(["id"]).filter(col("library_id").eq(id))))),

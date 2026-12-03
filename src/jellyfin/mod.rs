@@ -8,6 +8,7 @@ pub mod pascal;
 pub mod password;
 pub mod resources;
 pub mod routes;
+pub mod socket;
 
 /// Version reported to clients; they gate features on it.
 pub const VERSION: &str = "10.11.11";

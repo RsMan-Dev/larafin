@@ -38,7 +38,7 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     let field = |name| auth::field(header, name).unwrap_or_default();
     let token = laravel::str::random(32);
     Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(field("DeviceId"))).delete().await?;
-    create!(Device {
+    let device = create!(Device {
         user_id: user.id,
         access_token: auth::hash(&token),
         device_id: field("DeviceId"),
@@ -52,7 +52,7 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
 
     Ok(Json(Pascal(json!({
         "user": UserResource::new(&user, &server.id),
-        "session_info": { "user_id": user.id.simple().to_string(), "user_name": user.name, "device_id": field("DeviceId"),
+        "session_info": { "id": device.id.to_string(), "user_id": user.id.simple().to_string(), "user_name": user.name, "device_id": field("DeviceId"),
             "device_name": field("Device"), "client": field("Client"), "application_version": field("Version"), "server_id": server.id },
         "access_token": token,
         "server_id": server.id,

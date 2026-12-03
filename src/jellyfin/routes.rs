@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, images, items, libraries, playback, shows, startup, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, playlists, remote, shows, startup, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -24,6 +24,11 @@ pub fn routes(route: &mut Router) {
     route.post("/users/authenticate_by_name", users::authenticate_by_name);
     route.get("/items/{id}/images/{kind}/{index?}", images::item);
     route.get("/persons/{name}/images/{kind}/{index?}", images::person);
+    route.get("/items/{id}/images/{kind}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}", images::item_sized);
+    route.get("/genres/{name}/images/{kind}/{index?}", images::none);
+    route.get("/studios/{name}/images/{kind}/{index?}", images::none);
+    route.get("/user_image", images::user_show);
+    route.get("/branding/splashscreen", images::splash_show);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/users/me", users::me);
         route.get("/system/info", system::info);
@@ -116,6 +121,12 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/metadata_editor", edit::editor);
         route.get("/items/{id}/images", edit::image_index);
         route.post("/items/{id}/images/{kind}", edit::image_store);
+        route.post("/items/{id}/images/{kind}/{index}", edit::image_store_at);
+        route.post("/items/{id}/images/{kind}/{index}/index", edit::image_move);
+        route.post("/user_image", images::user_store);
+        route.delete("/user_image", images::user_destroy);
+        route.post("/branding/splashscreen", images::splash_store);
+        route.delete("/branding/splashscreen", images::splash_destroy);
         route.delete("/items/{id}/images/{kind}/{index?}", edit::image_destroy);
         route.get("/items/{id}/remote_images/providers", system::empty_list);
         route.get("/items/{id}/similar", browse::similar);
@@ -126,6 +137,28 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/intros", browse::empty_page);
         route.get("/users/{user_id}/items/{id}/intros", browse::empty_page);
         route.get("/items/{id}/theme_media", browse::theme_media);
+        route.get("/items/{id}/theme_songs", extras::themes);
+        route.get("/items/{id}/theme_videos", extras::themes);
+        route.get("/items/{id}/ancestors", extras::ancestors);
+        route.get("/items/{id}/download", extras::download);
+        route.get("/items/{id}/file", extras::file);
+        route.get("/items/root", extras::root);
+        route.get("/items/suggestions", extras::suggestions);
+        route.get("/items/filters2", extras::filters2);
+        route.get("/user_views/grouping_options", browse::empty_list);
+        for prefix in ["/movies", "/shows", "/trailers"] {
+            route.get(&format!("{prefix}/{{id}}/similar"), browse::similar);
+        }
+        route.get("/trailers", browse::empty_page);
+        route.get("/years", extras::years);
+        route.get("/years/{year}", extras::year);
+        route.get("/get_utc_time", extras::utc_time);
+        route.post("/client_log/document", extras::client_log);
+        route.post("/playing_items/{id}", extras::playing_start);
+        route.post("/playing_items/{id}/progress", extras::playing_progress);
+        route.delete("/playing_items/{id}", extras::playing_stopped);
+        route.post("/user_items/{id}/rating", userdata::rate);
+        route.delete("/user_items/{id}/rating", userdata::unrate);
         route.get("/media_segments/{id}", browse::empty_page);
         route.get("/users/{user_id}/items/{id}", items::show_for_user);
         route.get("/user_items/resume", items::resume);
@@ -138,6 +171,17 @@ pub fn routes(route: &mut Router) {
         route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
         route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
         route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
+        route.get("/socket", crate::jellyfin::socket::open);
+        route.post("/sessions/viewing", remote::accepted);
+        route.post("/sessions/{id}/playing", remote::play);
+        route.post("/sessions/{id}/playing/{command}", remote::playstate);
+        route.post("/sessions/{id}/system/{command}", remote::named);
+        route.post("/sessions/{id}/command/{command}", remote::named);
+        route.post("/sessions/{id}/command", remote::general);
+        route.post("/sessions/{id}/message", remote::message);
+        route.post("/sessions/{id}/viewing", remote::viewing);
+        route.post("/sessions/{id}/user/{user_id}", remote::accepted);
+        route.delete("/sessions/{id}/user/{user_id}", remote::accepted);
         route.post("/sessions/playing", playback::start);
         route.post("/sessions/playing/progress", playback::progress);
         route.post("/sessions/playing/stopped", playback::stopped);
@@ -146,6 +190,17 @@ pub fn routes(route: &mut Router) {
         route.post("/collections", collections::store);
         route.post("/collections/{id}/items", collections::add);
         route.delete("/collections/{id}/items", collections::remove);
+        route.post("/playlists", playlists::store);
+        route.post("/playlists/{id}", playlists::update);
+        route.get("/playlists/{id}", playlists::show);
+        route.post("/playlists/{id}/items", playlists::add);
+        route.delete("/playlists/{id}/items", playlists::remove);
+        route.get("/playlists/{id}/items", playlists::entries);
+        route.post("/playlists/{id}/items/{entry_id}/move/{new_index}", playlists::move_item);
+        route.get("/playlists/{id}/users", playlists::users);
+        route.get("/playlists/{id}/users/{user_id}", playlists::user);
+        route.post("/playlists/{id}/users/{user_id}", playlists::share_with);
+        route.delete("/playlists/{id}/users/{user_id}", playlists::unshare);
         route.post("/user_favorite_items/{id}", userdata::favorite);
         route.delete("/user_favorite_items/{id}", userdata::unfavorite);
         route.post("/users/{user_id}/favorite_items/{id}", userdata::favorite_for_user);

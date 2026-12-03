@@ -14,8 +14,8 @@ use crate::models::{Genre, Item, Person, User};
 #[laravel::query]
 pub struct Paging {
     search_term: Option<String>,
-    start_index: Option<u64>,
-    limit: Option<u64>,
+    pub(crate) start_index: Option<u64>,
+    pub(crate) limit: Option<u64>,
 }
 
 fn genre_json(genre: &Genre, server_id: &str) -> Value {

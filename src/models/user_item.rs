@@ -18,6 +18,7 @@ pub struct UserItem {
     pub last_played_at: Option<Timestamp>,
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
+    pub likes: Option<bool>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

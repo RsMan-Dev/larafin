@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::config::server::Server;
 use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
+use crate::jellyfin::socket;
 use crate::jobs::ScanLibrary;
 use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
@@ -102,21 +103,26 @@ async fn devices() -> laravel::Result<Vec<(Device, String)>> {
 
 /// `GET /Sessions`: one session per signed-in device; we keep no playback state for remote control.
 pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    Ok(Json(Pascal(session_list(&me, q.active_within_seconds, &server).await?)))
+}
+
+/// The sessions `me` may see, snake_case; the socket pushes the same list to the dashboard.
+pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Value> {
     let now = laravel::now().timestamp().as_second();
-    let admin = AdminPolicy::manage(&me);
+    let admin = AdminPolicy::manage(me);
     let list: Vec<Value> = devices().await?.into_iter()
         .filter(|(d, _)| admin || d.user_id == me.id)
-        .filter(|(d, _)| q.active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
+        .filter(|(d, _)| active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .map(|(d, user)| json!({
             "id": d.id.to_string(), "user_id": d.user_id.simple().to_string(), "user_name": user, "client": d.app_name, "device_name": d.device_name,
             "device_id": d.device_id, "application_version": d.app_version, "last_activity_date": date(d.last_activity_at), "server_id": server.id,
-            "is_active": true, "supports_media_control": false, "supports_remote_control": false, "has_custom_device_name": false,
+            "is_active": true, "supports_media_control": socket::connected(d.id), "supports_remote_control": socket::connected(d.id), "has_custom_device_name": false,
             "play_state": { "can_seek": false, "is_paused": false, "is_muted": false, "repeat_mode": "RepeatNone", "playback_order": "Default" },
             "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true },
             "additional_users": [], "now_playing_queue": [], "now_playing_queue_full_items": [], "playable_media_types": [], "supported_commands": [],
         }))
         .collect();
-    Ok(Json(Pascal(json!(list))))
+    Ok(json!(list))
 }
 
 fn device_dto(d: &Device, user: &str) -> Value {

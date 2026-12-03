@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
+use crate::jellyfin::socket;
 use crate::models::{Item, User, UserItem};
 
 #[laravel::input]
@@ -29,11 +30,19 @@ fn respond(row: &UserItem, item: &Item) -> Json<Pascal<Value>> {
     Json(Pascal(json!(UserDataResource::new(Some(row), item))))
 }
 
+/// Answers a change, and tells the user's other open clients about it.
+fn changed(user: &User, row: &UserItem, item: &Item) -> Json<Pascal<Value>> {
+    let mut data = json!(UserDataResource::new(Some(row), item));
+    data["item_id"] = json!(item.id.simple().to_string());
+    socket::send_to_user(user.id, "UserDataChanged", json!({ "user_id": user.id.simple().to_string(), "user_data_list": [data] }));
+    respond(row, item)
+}
+
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pascal<Value>>> {
     let item = find_item(id).await?;
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
-    Ok(respond(&row, &item))
+    Ok(changed(&user, &row, &item))
 }
 
 async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pascal<Value>>> {
@@ -44,7 +53,28 @@ async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pas
     } else {
         update!(row { played: false, position_seconds: 0 }).await?;
     }
-    Ok(respond(&row, &item))
+    Ok(changed(&user, &row, &item))
+}
+
+#[laravel::query]
+pub struct Rating {
+    likes: bool,
+}
+
+/// `POST /user_items/{id}/rating?likes=`
+pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<Rating>) -> laravel::Result<Json<Pascal<Value>>> {
+    let item = find_item(&id).await?;
+    let mut row = user_item(&user, item.id).await?;
+    update!(row { likes: Some(rating.likes) }).await?;
+    Ok(changed(&user, &row, &item))
+}
+
+/// `DELETE /user_items/{id}/rating`
+pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+    let item = find_item(&id).await?;
+    let mut row = user_item(&user, item.id).await?;
+    update!(row { likes: None }).await?;
+    Ok(changed(&user, &row, &item))
 }
 
 /// `POST /user_favorite_items/{id}`
@@ -109,7 +139,7 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
         update = update.position_seconds((ticks / resources::TICKS).clamp(0, i64::from(i32::MAX)) as i32);
     }
     update.await?;
-    Ok(respond(&user_item(&user, item.id).await?, &item))
+    Ok(changed(&user, &user_item(&user, item.id).await?, &item))
 }
 
 pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {

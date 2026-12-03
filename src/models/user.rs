@@ -18,6 +18,7 @@ pub struct User {
     pub is_disabled: bool,
     pub policy: Option<serde_json::Value>,
     pub configuration: Option<serde_json::Value>,
+    pub image: Option<serde_json::Value>,
     pub last_login_at: Option<Timestamp>,
     pub last_activity_at: Option<Timestamp>,
     #[serde(skip)]

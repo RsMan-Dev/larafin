@@ -1,13 +1,12 @@
 //! The metadata editor of jellyfin-web: an admin edits one item; deleting stays off (`enable_content_deletion` is false), since files are not ours to remove.
 
-use base64::Engine;
 use laravel::axum::body::Bytes;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
+use crate::jellyfin::api::images;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, User};
@@ -122,19 +121,34 @@ pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, k
         return Err(laravel::abort(400));
     }
     let mut item = editable(&user, &id).await?;
-    let text: Vec<u8> = body.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
-    let bytes = base64::engine::general_purpose::STANDARD.decode(text).map_err(|_| laravel::abort(400))?;
-    let format = image::guess_format(&bytes).map_err(|_| laravel::abort(400))?;
-    let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions().map_err(|_| laravel::abort(400))?;
-    let now = laravel::now().timestamp().as_second();
-    let path = format!("images/uploads/{}-{kind}-{now}.{}", item.id.simple(), format.extensions_str()[0]);
-    storage::disk("local")?.put(&path, bytes).await?;
+    let entry = images::store(&body, &kind, &item.id.simple().to_string()).await?;
     let mut list = images(&item);
     if kind != "Backdrop" {
         list.retain(|i| i["type"] != kind.as_str());
     }
-    list.push(json!({ "type": kind, "disk": "local", "path": path, "width": width, "height": height, "modified": now }));
+    list.push(entry);
     item.update().images(Some(json!(list))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /items/{id}/images/{kind}/{index}`: same as without the index, which jellyfin-web never sets apart from 0.
+pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: Bytes) -> laravel::Result<StatusCode> {
+    image_store(user, Params((id, kind)), body).await
+}
+
+#[laravel::query]
+pub struct NewIndex {
+    new_index: usize,
+}
+
+/// `POST /items/{id}/images/{kind}/{index}/index?new_index=`: moves one image among those of its kind.
+pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, usize)>, Query(to): Query<NewIndex>) -> laravel::Result<StatusCode> {
+    let mut item = editable(&user, &id).await?;
+    let (mut same, other): (Vec<Value>, Vec<Value>) = images(&item).into_iter().partition(|i| i["type"] == kind.as_str());
+    (index < same.len() && to.new_index < same.len()).then_some(()).or_abort(400)?;
+    let moved = same.remove(index);
+    same.insert(to.new_index, moved);
+    item.update().images(Some(json!(other.into_iter().chain(same).collect::<Vec<_>>()))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -143,10 +157,7 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
     let mut item = editable(&user, &id).await?;
     let mut list = images(&item);
     let at = list.iter().enumerate().filter(|(_, i)| i["type"] == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
-    let gone = list.remove(at);
-    if let ("local", Some(path)) = (gone["disk"].as_str().unwrap_or_default(), gone["path"].as_str().filter(|p| p.starts_with("images/uploads/"))) {
-        storage::disk("local")?.delete(path).await?;
-    }
+    images::forget(&list.remove(at)).await?;
     item.update().images(Some(json!(list))).await?;
     Ok(StatusCode::NO_CONTENT)
 }

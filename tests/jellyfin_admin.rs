@@ -131,6 +131,31 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     app.get(&format!("{path}/Primary")).await.assert_ok();
     app.delete(&format!("{path}/Primary/0")).header("x-emby-token", &t).await.assert_no_content();
     app.get(&path).header("x-emby-token", &t).await.assert_ok().assert_json_count(0);
+
+    for kind in ["Backdrop", "Backdrop"] {
+        app.post(&format!("{path}/{kind}/0")).header("x-emby-token", &t).body(png).await.assert_no_content();
+    }
+    let before = app.get(&path).header("x-emby-token", &t).await.json();
+    app.post(&format!("{path}/Backdrop/1/Index?newIndex=0")).header("x-emby-token", &t).await.assert_no_content();
+    let after = app.get(&path).header("x-emby-token", &t).await.json();
+    assert_eq!(after[0]["ImageTag"], before[1]["ImageTag"]);
+    app.get(&format!("{path}/Backdrop/0/tag/Jpg/100/100/0/0")).await.assert_ok();
+    app.get(&format!("/Genres/Drama/Images/Primary")).await.assert_not_found();
+
+    let users = format!("/UserImage?userId={}", admin.id.simple());
+    app.get(&users).await.assert_not_found();
+    app.post(&users).header("x-emby-token", &t).body(png).await.assert_no_content();
+    app.get(&users).await.assert_ok();
+    let me = app.get("/Users/Me").header("x-emby-token", &t).await.json();
+    assert!(me["PrimaryImageTag"].is_string());
+    app.delete(&users).header("x-emby-token", &t).await.assert_no_content();
+    app.get(&users).await.assert_not_found();
+
+    app.get("/Branding/Splashscreen").await.assert_not_found();
+    app.post("/Branding/Splashscreen").header("x-emby-token", &t).body(png).await.assert_no_content();
+    app.get("/Branding/Splashscreen").await.assert_ok();
+    app.delete("/Branding/Splashscreen").header("x-emby-token", &t).await.assert_no_content();
+    app.post("/Branding/Splashscreen").header("x-emby-token", &token(&app, &User::factory().create().await?).await).body(png).await.assert_forbidden();
     Ok(())
 }
 

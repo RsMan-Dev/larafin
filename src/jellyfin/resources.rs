@@ -238,6 +238,7 @@ pub struct UserDataResource {
     pub played_percentage: Option<f64>,
     pub play_count: i32,
     pub is_favorite: bool,
+    pub likes: Option<bool>,
     pub played: bool,
     pub last_played_date: Option<String>,
     pub key: String,
@@ -248,7 +249,7 @@ pub struct UserDataResource {
 impl UserDataResource {
     pub fn new(data: Option<&UserItem>, item: &Item) -> Self {
         let Some(data) = data else {
-            return Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, played: false,
+            return Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, likes: None, played: false,
                 last_played_date: None, key: item.id.simple().to_string(), item_id: item.id };
         };
         let runtime = item.runtime_seconds.filter(|r| *r > 0);
@@ -257,6 +258,7 @@ impl UserDataResource {
             played_percentage: runtime.filter(|_| data.position_seconds > 0).map(|r| 100.0 * f64::from(data.position_seconds) / f64::from(r)),
             play_count: data.play_count,
             is_favorite: data.is_favorite,
+            likes: data.likes,
             played: data.played,
             last_played_date: data.last_played_at.map(|t| t.to_string()),
             key: item.id.simple().to_string(),
@@ -332,6 +334,7 @@ pub struct UserResource<'a> {
     pub policy: Value,
     pub enable_auto_login: bool,
     pub has_configured_easy_password: bool,
+    pub primary_image_tag: Option<String>,
 }
 
 const CONFIGURATION: &str = r#"{"play_default_audio_track": true, "subtitle_language_preference": "", "display_missing_episodes": false,
@@ -359,6 +362,11 @@ fn with_defaults(defaults: &str, stored: &Option<Value>) -> Value {
     Value::Object(out)
 }
 
+/// The user's policy with Jellyfin's defaults filled in.
+pub fn policy(user: &User) -> Value {
+    with_defaults(POLICY, &user.policy)
+}
+
 impl<'a> UserResource<'a> {
     pub fn new(user: &'a User, server_id: &'a str) -> Self {
         let mut policy = with_defaults(POLICY, &user.policy);
@@ -376,6 +384,7 @@ impl<'a> UserResource<'a> {
             policy,
             enable_auto_login: false,
             has_configured_easy_password: false,
+            primary_image_tag: user.image.as_ref().map(image_tag),
         }
     }
 }

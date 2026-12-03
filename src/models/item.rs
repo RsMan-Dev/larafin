@@ -46,6 +46,9 @@ pub struct Item {
     pub media: Option<serde_json::Value>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    /// A playlist anyone may read, not only those it is shared with.
+    #[default]
+    pub open_access: bool,
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,
