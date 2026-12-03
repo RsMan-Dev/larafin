@@ -18,6 +18,9 @@ use crate::policies::AdminPolicy;
 /// Folders of the local disk an archive may hold, and the option each one belongs to.
 const FOLDERS: [(&str, &str); 6] = [("jellyfin/configuration", ""), ("fonts", ""), ("images", "Metadata"), ("trickplay", "Trickplay"), ("subtitles", "Subtitles"), ("attachments", "Subtitles")];
 
+/// The layout of the archives this server writes and can restore.
+const ENGINE_VERSION: &str = "1";
+
 pub enum Target {
     Sqlite(PathBuf),
     Postgres(String),
@@ -43,6 +46,11 @@ fn archive(name: &str) -> laravel::Result<PathBuf> {
     let name = Path::new(name).file_name().and_then(|n| n.to_str()).filter(|n| n.ends_with(".tar.gz")).or_abort(404)?;
     let path = disk_file("local", &format!("backups/{name}"))?;
     path.is_file().then_some(path).or_abort(404)
+}
+
+/// Whether every member of the archive reads back, which the manifest alone does not prove.
+fn readable(path: &Path) -> bool {
+    Command::new("tar").arg("-tzf").arg(path).stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 fn manifest_of(path: &Path) -> Option<Value> {
@@ -99,7 +107,7 @@ async fn build(root: &Path, staging: &Path, name: &str, options: &Options, chose
             }
         }
     }
-    let manifest = Pascal(json!({ "server_version": crate::jellyfin::VERSION, "backup_engine_version": "1", "date_created": date, "path": name,
+    let manifest = Pascal(json!({ "server_version": crate::jellyfin::VERSION, "backup_engine_version": ENGINE_VERSION, "date_created": date, "path": name,
         "options": { "metadata": options.metadata, "trickplay": options.trickplay, "subtitles": options.subtitles, "database": options.database } }));
     let manifest = serde_json::to_value(&manifest)?;
     std::fs::write(staging.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
@@ -139,7 +147,9 @@ pub async fn restore(Authenticated(me): Authenticated<User>, request: Request) -
     me.authorize(AdminPolicy::manage, ()).await?;
     let body: Value = request.parse()?;
     let path = archive(body["ArchiveFileName"].as_str().unwrap_or_default())?;
-    manifest_of(&path).or_abort(404)?;
+    let manifest = manifest_of(&path).or_abort(404)?;
+    readable(&path).then_some(()).or_abort(404)?;
+    (manifest["BackupEngineVersion"] == ENGINE_VERSION).then_some(()).or_abort(400)?;
     *PENDING.lock().unwrap() = Some((path, disk_file("local", "")?, target()?));
     super::maintenance::RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
     super::maintenance::stop()
