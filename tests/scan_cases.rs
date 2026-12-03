@@ -30,7 +30,7 @@ fn media_app(name: &str, files: &[(&str, &str)]) -> Application {
 
 /// Versions of one film, two stacked parts, and a film with a movie.nfo beside it.
 fn films_app() -> Application {
-    let nfo = r#"<movie><title>Ran</title><year>1985</year><genre>Drama</genre><uniqueid type="imdb">tt0089881</uniqueid><actor><name>Tatsuya Nakadai</name><role>Hidetora</role></actor></movie>"#;
+    let nfo = r#"<movie><title>Ran</title><year>1985</year><genre>Drama</genre><uniqueid type="imdb">tt0089881</uniqueid><actor><name>Tatsuya Nakadai</name><role>Hidetora</role></actor><actor><name>Akira Terao</name><role>Taro</role></actor></movie>"#;
     media_app("films", &[("movies/Alien (1979)/Alien (1979) - 1080p.mkv", ""), ("movies/Alien (1979)/Alien (1979) - 4K.mkv", ""), ("movies/Heat (1995)/Heat cd1.mkv", ""), ("movies/Heat (1995)/Heat cd2.mkv", ""), ("movies/Ran (1985)/Ran (1985).mkv", ""), ("movies/Ran (1985)/movie.nfo", nfo)])
 }
 
@@ -85,6 +85,7 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0089881");
     assert_eq!(shown["People"][0]["Name"], "Tatsuya Nakadai");
     assert_eq!(shown["People"][0]["Role"], "Hidetora");
+    assert_eq!((shown["People"][1]["Name"].as_str(), shown["People"][1]["Role"].as_str()), (Some("Akira Terao"), Some("Taro")));
 
     app.post(format!("/items/{}/refresh", heat.id.simple())).header("x-emby-token", &t).await.assert_no_content();
     let shown = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &t).await.assert_ok().json();

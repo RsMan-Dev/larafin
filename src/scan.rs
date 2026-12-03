@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use laravel::console::{Console, command};
 use laravel::db;
-use laravel::model::{create, joined, update};
+use laravel::model::{create, joined, row, update};
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
@@ -228,14 +228,33 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let provider_ids = (!nfo.provider_ids.is_empty()).then(|| db::Json(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
     update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids }).await?;
     sync_genres(&item, &nfo.genres).await?;
-    for (i, (name, role)) in nfo.actors.iter().enumerate() {
-        let person = match Person::first_where(Person::name.eq(name.as_str())).await? {
-            Some(person) => person,
-            None => create!(Person { name: name.clone() }).await?,
-        };
-        item.people().attach((&person, joined!(ItemPerson { kind: "Actor", role: role.clone(), position: i as i32 }))).await?;
-    }
+    attach_cast(&item, &nfo.actors).await?;
     Ok(item)
+}
+
+/// Links the actors of a NFO in their order, creating the people not yet known: four queries for the whole cast,
+/// where a lookup, a create and an attach per actor made sixty for a film of twenty.
+async fn attach_cast(item: &Item, actors: &[(String, Option<String>)]) -> laravel::Result<()> {
+    if actors.is_empty() {
+        return Ok(());
+    }
+    let mut names: Vec<&str> = actors.iter().map(|(name, _)| name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let known: Vec<String> = Person::query().filter(Person::name.is_in(names.clone())).pluck(Person::name).await?;
+    let missing: Vec<&str> = names.iter().copied().filter(|n| !known.iter().any(|k| k == n)).collect();
+    if !missing.is_empty() {
+        Person::insert(missing.iter().map(|name| row!(Person { name: name.to_string() }))).await?;
+        // A bulk insert fires no model event: an external search engine learns of the new people here.
+        laravel::search::sync(Person::query().filter(Person::name.is_in(missing))).await?;
+    }
+    let people: HashMap<String, Person> = Person::query().filter(Person::name.is_in(names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
+    let cast: Vec<_> = actors
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (name, role))| Some((people.get(name)?, joined!(ItemPerson { kind: "Actor", role: role.clone(), position: i as i32 }))))
+        .collect();
+    item.people().attach(cast).await
 }
 
 /// The first of `names` that the disk lists, read as a NFO file.
