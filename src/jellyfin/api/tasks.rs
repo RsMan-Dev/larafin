@@ -37,14 +37,40 @@ pub struct ScheduledTask {
     description: &'static str,
     is_hidden: bool,
     is_enabled: bool,
-    triggers: Vec<Value>,
+    triggers: Shown,
+}
+
+/// A trigger built in, shown with Jellyfin's field names.
+#[derive(Serialize)]
+#[serde(tag = "Type", rename_all_fields = "PascalCase")]
+enum Builtin {
+    IntervalTrigger { interval_ticks: i64 },
+    DailyTrigger { time_of_day_ticks: i64 },
+}
+
+/// Jellyfin's triggers until the admin saves a list for the task; a saved empty list stays empty.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Shown {
+    Saved(Vec<Value>),
+    Default(&'static [Builtin]),
+}
+
+fn defaults(id: &str) -> &'static [Builtin] {
+    match id {
+        "scan" => &[Builtin::IntervalTrigger { interval_ticks: 432_000_000_000 }],
+        _ => &[Builtin::DailyTrigger { time_of_day_ticks: 108_000_000_000 }],
+    }
 }
 
 /// `Running` while the task's jobs wait in the queue.
 async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
     let (name, key, job, description) = describe(id)?;
     let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
-    let triggers = stored["triggers"][id].as_array().cloned().unwrap_or_default();
+    let triggers = match stored["triggers"][id].as_array() {
+        Some(list) => Shown::Saved(list.clone()),
+        None => Shown::Default(defaults(id)),
+    };
     Ok(ScheduledTask { name, state: if queued > 0 { "Running" } else { "Idle" }, id: id.to_owned(), key, category: "Library", description, is_hidden: false, is_enabled: true, triggers })
 }
 
@@ -129,6 +155,14 @@ pub fn due(trigger: &Value, now: laravel::time::ZonedDateTime, last_run: Option<
     }
 }
 
+/// The same rules as `due`, for the built-in triggers.
+fn due_builtin(trigger: &Builtin, now: &laravel::time::ZonedDateTime, last_run: Option<i64>) -> bool {
+    match *trigger {
+        Builtin::IntervalTrigger { interval_ticks } => last_run.is_none_or(|last| now.timestamp().as_second() - last >= interval_ticks / TICKS_PER_SECOND),
+        Builtin::DailyTrigger { time_of_day_ticks } => i64::from(now.hour()) * 60 + i64::from(now.minute()) == time_of_day_ticks / TICKS_PER_SECOND / 60,
+    }
+}
+
 /// Run every minute by the scheduler.
 pub async fn run_due(server: Section<Server>) -> laravel::Result<()> {
     run_tasks(&server, false).await
@@ -149,8 +183,11 @@ async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
     let mut ran = false;
     for id in IDS {
         let last = stored["last_run"][id].as_i64();
-        let fires = |t: &Value| if boot { t["Type"].as_str() == Some("StartupTrigger") } else { due(t, now.clone(), last) };
-        if stored["triggers"][id].as_array().into_iter().flatten().any(fires) {
+        let fires = match stored["triggers"][id].as_array() {
+            Some(list) => list.iter().any(|t| if boot { t["Type"].as_str() == Some("StartupTrigger") } else { due(t, now.clone(), last) }),
+            None => !boot && defaults(id).iter().any(|t| due_builtin(t, &now, last)),
+        };
+        if fires {
             start(id).await?;
             stored["last_run"][id] = json!(now.timestamp().as_second());
             ran = true;

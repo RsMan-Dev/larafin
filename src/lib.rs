@@ -7,6 +7,7 @@ pub mod jellyfin;
 pub mod jobs;
 pub mod listeners;
 pub mod models;
+pub mod monitor;
 pub mod policies;
 pub mod routes;
 pub mod scan;

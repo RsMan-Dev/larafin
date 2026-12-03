@@ -30,6 +30,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_ticks(|ticks, _| {
             ticks.every(10.seconds(), crate::jellyfin::api::tasks::boot).name("startup-tasks").immediately().when(|host| host.is_server());
+            ticks.every(10.seconds(), crate::monitor::start).name("realtime-monitor").immediately().when(|host| host.is_server());
         })
 }
 
