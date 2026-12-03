@@ -25,6 +25,12 @@ impl RequestGuard for DeviceTokens {
     }
 }
 
+/// The device row (the session) the request's token belongs to.
+pub async fn device(request: &Request) -> laravel::Result<Device> {
+    let token = token(request).or_abort(401)?;
+    Device::first_where(Device::access_token.eq(hash(&token))).await?.or_abort(401)
+}
+
 pub fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }

@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::config::server::Server;
-use crate::jellyfin::auth::{hash, token};
 use crate::jellyfin::pascal::Pascal;
 use crate::models::Device;
 
@@ -42,8 +41,7 @@ pub fn connected(session: i64) -> bool {
 
 /// `GET /socket?api_key=`: the token may also come in the usual headers.
 pub async fn open(server: Section<Server>, upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
-    let token = token(&request).or_abort(401)?;
-    let device = Device::first_where(Device::access_token.eq(hash(&token))).await?.or_abort(401)?;
+    let device = crate::jellyfin::auth::device(&request).await?;
     // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the database.
     let (hand, socket) = tokio::sync::oneshot::channel();
     let server = (*server).clone();
@@ -82,6 +80,7 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
     }
     sessions.map(|t| t.abort());
     OPEN.lock().unwrap().remove(&device.id);
+    crate::jellyfin::syncplay::leave(device.id);
 }
 
 /// The dashboard's live session list, as `GET /sessions` would answer it.

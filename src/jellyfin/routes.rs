@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, playlists, remote, shows, startup, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, playlists, remote, syncplay, shows, startup, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -182,6 +182,28 @@ pub fn routes(route: &mut Router) {
         route.post("/sessions/{id}/viewing", remote::viewing);
         route.post("/sessions/{id}/user/{user_id}", remote::accepted);
         route.delete("/sessions/{id}/user/{user_id}", remote::accepted);
+        route.get("/sync_play/list", syncplay::index);
+        route.post("/sync_play/new", syncplay::create);
+        route.post("/sync_play/join", syncplay::join);
+        route.post("/sync_play/leave", syncplay::leave);
+        route.post("/sync_play/pause", syncplay::pause);
+        route.post("/sync_play/unpause", syncplay::unpause);
+        route.post("/sync_play/stop", syncplay::stop);
+        route.post("/sync_play/seek", syncplay::seek);
+        route.post("/sync_play/ping", syncplay::ping);
+        route.post("/sync_play/buffering", syncplay::buffering);
+        route.post("/sync_play/ready", syncplay::ready);
+        route.post("/sync_play/set_ignore_wait", syncplay::ignore_wait);
+        route.post("/sync_play/set_new_queue", syncplay::set_new_queue);
+        route.post("/sync_play/set_playlist_item", syncplay::set_playlist_item);
+        route.post("/sync_play/next_item", syncplay::next_item);
+        route.post("/sync_play/previous_item", syncplay::previous_item);
+        route.post("/sync_play/remove_from_playlist", syncplay::remove);
+        route.post("/sync_play/move_playlist_item", syncplay::move_item);
+        route.post("/sync_play/queue", syncplay::queue);
+        route.post("/sync_play/set_repeat_mode", syncplay::repeat_mode);
+        route.post("/sync_play/set_shuffle_mode", syncplay::shuffle_mode);
+        route.get("/sync_play/{id}", syncplay::show);
         route.post("/sessions/playing", playback::start);
         route.post("/sessions/playing/progress", playback::progress);
         route.post("/sessions/playing/stopped", playback::stopped);

@@ -9,6 +9,7 @@ pub mod password;
 pub mod resources;
 pub mod routes;
 pub mod socket;
+pub mod syncplay;
 
 /// Version reported to clients; they gate features on it.
 pub const VERSION: &str = "10.11.11";

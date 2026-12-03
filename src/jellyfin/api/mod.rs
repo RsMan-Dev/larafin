@@ -12,6 +12,7 @@ pub mod playlists;
 pub mod remote;
 pub mod shows;
 pub mod startup;
+pub mod syncplay;
 pub mod system;
 pub mod userdata;
 pub mod users;
