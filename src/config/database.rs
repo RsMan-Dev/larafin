@@ -20,7 +20,11 @@ fn database(env: &Env) -> Database {
     let sqlite: Vec<String> = database.connections.iter().filter(|(_, c)| matches!(&c.source, Source::Url(url) if url.starts_with("sqlite:"))).map(|(name, _)| name.clone()).collect();
     for name in sqlite {
         if let Some(connection) = database.connections.remove(&name) {
-            database.connections.insert(name, connection.initialize("PRAGMA journal_mode = WAL").initialize("PRAGMA synchronous = NORMAL"));
+            // Without statistics on new indexes the planner picked (kind, premiere_date) and sorted every movie (6400 to 4100 req/s);
+            // the optimize SQLite advises at open analyzes only tables whose statistics are missing or stale. No analysis_limit:
+            // sampled statistics counted 401 primary items out of 7548 and slowed search and Latest four times.
+            let connection = connection.initialize("PRAGMA journal_mode = WAL").initialize("PRAGMA synchronous = NORMAL");
+            database.connections.insert(name, connection.initialize("PRAGMA optimize = 0x10002"));
         }
     }
 
