@@ -101,18 +101,19 @@ impl Tree {
             out.push('/');
         }
         if !query.is_empty() {
-            out.push('?');
-            for (i, pair) in query.split('&').enumerate() {
-                if i > 0 {
-                    out.push('&');
-                }
+            // The SDK repeats a key per list item (`includeItemTypes=Movie&includeItemTypes=Series`): one comma list.
+            let mut pairs: Vec<(&str, Option<String>)> = Vec::new();
+            for pair in query.split('&') {
                 let (key, value) = pair.split_once('=').map_or((pair, None), |(k, v)| (k, Some(v)));
-                out.push_str(self.keys.get(&canon(key)).map_or(key, String::as_str));
-                if let Some(value) = value {
-                    out.push('=');
-                    out.push_str(value);
+                let key = self.keys.get(&canon(key)).map_or(key, String::as_str);
+                match (pairs.iter_mut().find(|(k, _)| *k == key), value) {
+                    (Some((_, Some(list))), Some(value)) => *list = format!("{list},{value}"),
+                    _ => pairs.push((key, value.map(str::to_owned))),
                 }
             }
+            let pairs: Vec<String> = pairs.into_iter().map(|(k, v)| v.map_or(k.to_owned(), |v| format!("{k}={v}"))).collect();
+            out.push('?');
+            out.push_str(&pairs.join("&"));
         }
         let original = if query.is_empty() { path.to_owned() } else { format!("{path}?{query}") };
         (out != original).then_some(out)
@@ -154,6 +155,7 @@ mod tests {
         assert_eq!(rw("/Users/AuthenticateByName", ""), "/users/authenticate_by_name");
         assert_eq!(rw("/Users/5A3B/Items/Latest", "ParentId=X"), "/users/5A3B/items/latest?parent_id=X");
         assert_eq!(rw("/web/items/X", "api_key=K"), "/web/items/X?api_key=K");
+        assert_eq!(rw("/Items", "includeItemTypes=Movie&IncludeItemTypes=Series&limit=5"), "/items?include_item_types=Movie,Series&limit=5");
         assert_eq!(rw("/", ""), "/");
         assert_eq!(rw("/items/AB/images/Primary", "maxWidth=10"), "/items/AB/images/Primary?max_width=10");
         assert!(TREE.rewrite("/user_items/resume", "user_id=1").is_none());

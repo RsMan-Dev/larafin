@@ -56,6 +56,7 @@ pub struct ItemQuery {
     start_index: Option<u64>,
     limit: Option<u64>,
     media_types: Option<String>,
+    exclude_item_types: Option<String>,
 }
 
 /// `GET /user_views`: one entry per library.
@@ -118,6 +119,14 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
         conds.push(Item::kind.is_in(kinds.split(',').map(str::trim).map(String::from).collect::<Vec<_>>()));
+    }
+    if let Some(kinds) = query.exclude_item_types.as_deref() {
+        conds.push(Item::kind.is_not_in(kinds.split(',').map(str::trim).map(String::from).collect::<Vec<_>>()));
+    }
+    if let Some(types) = query.media_types.as_deref().filter(|t| !t.is_empty()) {
+        // Only movies and episodes carry a media type here, and it is Video.
+        let video = types.split(',').any(|t| t.eq_ignore_ascii_case("Video"));
+        conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode"] } else { Vec::new() }));
     }
     if let Some(term) = query.search_term.as_deref() {
         conds.push(Item::name.contains(term));
