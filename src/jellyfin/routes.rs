@@ -129,6 +129,7 @@ pub fn routes(route: &mut Router) {
         route.post("/items/{id}/remote_search/subtitles/{language}", images::none);
         route.get("/providers/subtitles/subtitles/{subtitle}", images::none);
         route.post("/items/{id}/content_type", edit::content_type);
+        route.post("/items/{id}/refresh", edit::refresh);
         route.get("/live_tv/channels", browse::empty_page);
         route.get("/users/{user_id}/items", items::index);
         route.get("/items/latest", items::latest);

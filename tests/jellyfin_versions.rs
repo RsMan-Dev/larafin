@@ -46,6 +46,9 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     app.get(format!("/Items/{s}/RemoteSearch/Subtitles/fre")).header("x-emby-token", &t).await.assert_ok();
     app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &v).await.assert_forbidden();
     app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &t).await.assert_no_content();
+    app.post(format!("/Items/{s}/Refresh")).header("x-emby-token", &v).await.assert_forbidden();
+    app.post(format!("/Items/{s}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    assert_eq!(Item::find(small.id).await?.unwrap().media.unwrap()["streams"][0]["width"], 1280);
     app.get(format!("/Videos/{s}/AdditionalParts")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
 
     app.delete(format!("/Videos/{s}/AlternateSources")).header("x-emby-token", &t).await.assert_no_content();

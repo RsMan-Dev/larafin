@@ -178,3 +178,12 @@ pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): 
     super::dashboard::save("contenttypes", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// `POST /items/{id}/refresh`: the files are probed again in the queue.
+/// shortcut: online metadata and images (TMDB) are not fetched, until P13 has a key.
+pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    user.authorize(AdminPolicy::manage, ()).await?;
+    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    crate::jobs::RefreshItem { item_id: item.id }.dispatch().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
