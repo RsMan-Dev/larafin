@@ -102,6 +102,7 @@ pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Endpoint> {
 }
 
 /// `GET /Branding/Configuration`: what the dashboard's branding page stored.
+// Value: a dashboard configuration section, stored and returned with Jellyfin's keys as sent.
 pub async fn branding(server: Section<Server>) -> laravel::Result<Json<Value>> {
     Ok(Json(super::dashboard::section("branding", &server).await?))
 }
@@ -172,6 +173,7 @@ pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, 
 
 /// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).
 pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, request: Request) -> laravel::Result<StatusCode> {
+    // Value: custom preferences are free-form, each client stores its own keys.
     let body: Value = request.json()?;
     let Some(body) = body.as_object() else { return Err(laravel::abort(400)) };
     let value = Value::Object(body.iter().map(|(k, v)| (snake(k), v.clone())).collect());

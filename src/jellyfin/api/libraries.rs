@@ -60,6 +60,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
     let libraries = Library::query().order_by(Library::name).get().await?;
     Ok(Json(libraries.iter().map(|l| {
         let locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
+        // Value: the library options are the client's free-form document, kept as sent.
         let mut options = l.options.clone().unwrap_or_else(|| json!({}));
         options["PathInfos"] = json!(locations.iter().map(|p| json!({ "Path": p })).collect::<Vec<_>>());
         VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" }
@@ -82,6 +83,7 @@ pub struct VirtualFolder {
 /// `POST /Library/VirtualFolders?name=&collectionType=&paths=`: options may also carry the paths.
 pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    // Value: the library options are the client's free-form document, kept as sent.
     let body: Value = request.parse().unwrap_or_default();
     let name = q.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
     let kind = q.collection_type.as_deref().filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets")).or_abort(400)?;
@@ -122,12 +124,26 @@ pub async fn rename(Authenticated(me): Authenticated<User>, Query(q): Query<Fold
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct PathInfo {
+    path: Option<String>,
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct AddPath {
+    name: Option<String>,
+    path: Option<String>,
+    path_info: Option<PathInfo>,
+}
+
 /// `POST /Library/VirtualFolders/Paths` with `{Name, Path}` or `{Name, PathInfo: {Path}}`.
 pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let body: Value = request.parse()?;
-    let mut library = by_name(body["Name"].as_str().unwrap_or_default()).await?;
-    let path = relative(body["Path"].as_str().or(body["PathInfo"]["Path"].as_str()).or_abort(400)?)?;
+    let body: AddPath = request.parse()?;
+    let mut library = by_name(body.name.as_deref().unwrap_or_default()).await?;
+    let path = relative(&body.path.or(body.path_info.and_then(|p| p.path)).or_abort(400)?)?;
     let mut list = paths(&library);
     if !list.contains(&path) {
         list.push(path);
@@ -148,12 +164,19 @@ pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct UpdatePath {
+    name: Option<String>,
+    path_info: Option<PathInfo>,
+}
+
 /// `POST /Library/VirtualFolders/Paths/Update` with `{Name, PathInfo: {Path, NetworkPath}}`: there are no network paths, the path must be the library's.
 pub async fn update_path(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let body: Value = request.parse()?;
-    let library = by_name(body["Name"].as_str().unwrap_or_default()).await?;
-    let path = relative(body["PathInfo"]["Path"].as_str().or_abort(400)?)?;
+    let body: UpdatePath = request.parse()?;
+    let library = by_name(body.name.as_deref().unwrap_or_default()).await?;
+    let path = relative(&body.path_info.and_then(|p| p.path).or_abort(400)?)?;
     paths(&library).contains(&path).then_some(StatusCode::NO_CONTENT).or_abort(404)
 }
 
@@ -256,11 +279,19 @@ pub async fn parent(Authenticated(_): Authenticated<User>, Query(q): Query<Brows
 }
 
 /// `POST /Environment/ValidatePath` with `{Path, IsFile}`: 404 when it does not exist.
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct ValidatePath {
+    path: Option<String>,
+    #[serde(default)]
+    is_file: bool,
+}
+
 pub async fn validate(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let body: Value = request.parse()?;
-    let path = relative(body["Path"].as_str().or_abort(400)?)?;
+    let body: ValidatePath = request.parse()?;
+    let path = relative(&body.path.or_abort(400)?)?;
     let disk = storage::disk("media")?;
-    let found = if body["IsFile"].as_bool() == Some(true) { disk.exists(&path).await? } else { path.is_empty() || disk.directory_exists(&path).await? };
+    let found = if body.is_file { disk.exists(&path).await? } else { path.is_empty() || disk.directory_exists(&path).await? };
     Ok(if found { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND })
 }

@@ -4,7 +4,6 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::resources::{self, UserResource};
@@ -207,11 +206,17 @@ async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
     User::find(id).await?.or_abort(404)
 }
 
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct Rename {
+    name: Option<String>,
+}
+
 /// `POST /Users?userId=`: renames a user.
 pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
     let mut user = target(&me, choice.user_id.as_deref()).await?;
-    let body: Value = request.parse()?;
-    let name = body["Name"].as_str().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
+    let body: Rename = request.parse()?;
+    let name = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
     if name != user.name && User::first_where(User::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));
     }
@@ -219,16 +224,26 @@ pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// The two flags kept in columns; a missing one keeps the user's current value.
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct PolicyFlags {
+    is_administrator: Option<bool>,
+    is_disabled: Option<bool>,
+}
+
 /// `POST /Users/{id}/Policy`: admin and disabled flags live in columns, the rest is kept as sent.
 pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut user = target(&me, Some(&id)).await?;
-    let body: Value = request.parse()?;
-    let (is_admin, is_disabled) = (body["IsAdministrator"].as_bool().unwrap_or(user.is_admin), body["IsDisabled"].as_bool().unwrap_or(user.is_disabled));
+    // Read twice: the policy keeps every field as sent, the flags fall back to the user's current values.
+    let policy: UserPolicy = request.parse()?;
+    let flags: PolicyFlags = request.parse()?;
+    let is_admin = flags.is_administrator.unwrap_or(user.is_admin);
+    let is_disabled = flags.is_disabled.unwrap_or(user.is_disabled);
     if user.id == me.id && (!is_admin || is_disabled) {
         return Err(laravel::abort(403));
     }
-    let policy: UserPolicy = serde_json::from_value(body)?;
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
     Activity::log("UserPolicyUpdated", format!("Policy of {} has been updated", user.name), Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
