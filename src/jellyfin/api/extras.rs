@@ -1,6 +1,7 @@
 //! Small Jellyfin routes: years, ancestors, downloads, the legacy playing reports, the clock and client logs.
 
 use std::collections::HashMap;
+use laravel::str::Uuid;
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
@@ -110,8 +111,12 @@ pub enum Ancestor {
 pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<Ancestor>>> {
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut parents = Vec::new();
+    // An episode names its season and its series: one query reads both.
+    let near: Vec<Uuid> = [item.parent_id, item.series_id].into_iter().flatten().collect();
+    let mut known: HashMap<Uuid, Item> = if near.is_empty() { HashMap::new() } else { Item::query().filter(Item::id.is_in(&near)).get().await?.into_iter().map(|i| (i.id, i)).collect() };
     while let Some(parent) = item.parent_id.or(item.series_id.filter(|s| *s != item.id && item.kind == "Season")) {
-        let Some(found) = Item::find(parent).await? else { break };
+        let found = match known.remove(&parent) { Some(found) => Some(found), None => Item::find(parent).await? };
+        let Some(found) = found else { break };
         parents.push(found.clone());
         item = found;
     }

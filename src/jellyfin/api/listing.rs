@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::str::Uuid;
@@ -23,6 +23,9 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
 
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
 pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
+    if items.is_empty() {
+        return Ok(Vec::new());
+    }
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
@@ -37,11 +40,15 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
         .into_iter()
         .map(|d| (d.item_id, d))
         .collect();
-    let related: HashMap<Uuid, Item> = if related_ids.is_empty() {
+    // A season listed with its series, or ancestors, already hold the rows they name.
+    let listed: HashSet<Uuid> = ids.iter().copied().collect();
+    let (known, missing): (Vec<Uuid>, Vec<Uuid>) = related_ids.into_iter().partition(|id| listed.contains(id));
+    let mut related: HashMap<Uuid, Item> = if missing.is_empty() {
         HashMap::new()
     } else {
-        Item::query().filter(Item::id.is_in(&related_ids)).get().await?.into_iter().map(|s| (s.id, s)).collect()
+        Item::query().filter(Item::id.is_in(&missing)).get().await?.into_iter().map(|s| (s.id, s)).collect()
     };
+    related.extend(items.iter().filter(|i| known.binary_search(&i.id).is_ok()).map(|i| (i.id, i.clone())));
     // The music artists named on the items and their albums, with their ids; one query for the list.
     let mut names: Vec<String> = items.iter().chain(related.values()).flat_map(|i| i.artists.iter().flat_map(|a| a.iter())).cloned().collect();
     names.sort_unstable();

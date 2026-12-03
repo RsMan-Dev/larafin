@@ -15,7 +15,7 @@ impl RequestGuard for DeviceTokens {
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
         let Some(token) = token(request) else { return Ok(None) };
-        let Some(mut device) = Device::first_where(Device::access_token.eq(hash(&token))).await? else { return Ok(None) };
+        let Some(mut device) = device_of(hash(&token)).await? else { return Ok(None) };
         let user_id = device.user_id;
         // The dashboard's sessions list reads this; once a minute is precise enough and spares a write per request.
         let now = laravel::now().timestamp();
@@ -33,7 +33,13 @@ impl RequestGuard for DeviceTokens {
 /// The device row (the session) the request's token belongs to.
 pub async fn device(request: &Request) -> laravel::Result<Device> {
     let token = token(request).or_abort(401)?;
-    Device::first_where(Device::access_token.eq(hash(&token))).await?.or_abort(401)
+    device_of(hash(&token)).await?.or_abort(401)
+}
+
+/// Read once per request: the guard and the handlers that need the session both ask for it.
+#[laravel::once]
+async fn device_of(hash: String) -> laravel::Result<Option<Device>> {
+    Device::first_where(Device::access_token.eq(hash)).await
 }
 
 pub fn hash(token: &str) -> String {
