@@ -526,7 +526,7 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
 /// Users, their devices, and the set of imported user ids.
 async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)> {
     let perms: HashMap<(Uuid, i64), i64> =
-        read::<PermissionRow>("Permissions").await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
+        db::table("Permissions").connection("jellyfin").filter(db::col("Kind").is_in([0, 2]) & db::col("UserId").is_not_null()).get::<PermissionRow>().await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
     let users: Vec<UserRow> = read("Users").await?;
     let user_ids: HashSet<Uuid> = users.iter().map(|u| u.Id).collect();
     let now = now();
