@@ -186,7 +186,8 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode"] } else { Vec::new() }));
     }
     if let Some(term) = query.search_term.as_deref() {
-        conds.push(Item::name.contains(term));
+        // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
+        conds.push(Item::id.is_in(Item::search(term).keys().await?));
     }
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));

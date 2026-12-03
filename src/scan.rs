@@ -72,7 +72,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
             let head = *heads.entry(old).or_insert(v.id);
             Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
         }
-        counts.removed = Item::query().filter(Item::id.is_in(&gone)).delete().await?;
+        counts.removed = Item::destroy(gone).await?;
         prune(library, "Season").await?;
         prune(library, "Series").await?;
     }
@@ -323,7 +323,7 @@ async fn prune(library: &Library, kind: &str) -> laravel::Result<u64> {
     if empty.is_empty() {
         return Ok(0);
     }
-    Item::query().filter(Item::id.is_in(&empty)).delete().await
+    Item::destroy(empty).await
 }
 
 #[command("library:scan")]

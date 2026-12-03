@@ -22,7 +22,8 @@ pub struct Library {
 impl Library {
     /// Deletes the library and its items: the foreign key alone would only null their `library_id`.
     pub async fn remove(&self) -> laravel::Result<()> {
-        Item::query().filter(Item::library_id.eq(self.id)).delete().await?;
+        let ids = Item::query().filter(Item::library_id.eq(self.id)).pluck(Item::id).await?;
+        Item::destroy(ids).await?;
         Library::query().filter(Library::id.eq(self.id)).delete().await?;
         Ok(())
     }

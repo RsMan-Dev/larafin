@@ -121,7 +121,8 @@ pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server:
 pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
     let mut base = Person::query();
     if let Some(term) = page.search_term.as_deref() {
-        base = base.filter(Person::name.contains(term));
+        // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
+        base = base.filter(Person::id.is_in(Person::search(term).keys().await?));
     }
     let total_record_count = base.count().await?;
     let start_index = page.start_index.unwrap_or(0);

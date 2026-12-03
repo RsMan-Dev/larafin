@@ -70,7 +70,7 @@ async fn remove(item: Item) -> laravel::Result<()> {
         }
     }
     let ids: Vec<Uuid> = all.iter().map(|i| i.id).collect();
-    Item::query().filter(Item::id.is_in(&ids)).delete().await?;
+    Item::destroy(ids).await?;
     Ok(())
 }
 

@@ -179,7 +179,9 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     let mut known: HashMap<String, Person> = Person::query().filter(Person::name.is_in(&names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
     let missing: Vec<String> = names.iter().filter(|n| !known.contains_key(*n)).cloned().collect();
     Person::insert(missing.iter().map(|name| row!(Person { name: name.clone() }))).await?;
-    known.extend(Person::query().filter(Person::name.is_in(&missing)).get().await?.into_iter().map(|p| (p.name.clone(), p)));
+    let created = Person::query().filter(Person::name.is_in(&missing)).get().await?;
+    laravel::search::sync(&created).await?;
+    known.extend(created.into_iter().map(|p| (p.name.clone(), p)));
     let mut rows = Vec::new();
     for (position, (credit, kind, role)) in credits.into_iter().enumerate() {
         let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };

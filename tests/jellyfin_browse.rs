@@ -1,4 +1,4 @@
-use app::models::{Genre, Item, Library, User, UserItem};
+use app::models::{Genre, Item, Library, Person, User, UserItem};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -48,6 +48,22 @@ async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result
     let token = token(&app, &user).await;
     app.get("/Search/Hints?searchTerm=hea").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("SearchHints.0.Name", "Heat");
+    Ok(())
+}
+
+#[laravel::test]
+async fn search_term_matches_items_and_persons_through_the_search_index(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien" }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    create!(Person { name: "Charlie Chaplin" }).await?;
+    create!(Person { name: "Sigourney Weaver" }).await?;
+    let token = token(&app, &user).await;
+    app.get("/Items?SearchTerm=lie&Recursive=true").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Alien");
+    app.get("/Persons?SearchTerm=lie").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Charlie Chaplin");
     Ok(())
 }
 

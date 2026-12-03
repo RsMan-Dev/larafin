@@ -15,13 +15,14 @@ use laravel::time::civil::Date;
 
 use crate::models::{Genre, Image, Library, Media, Person, User, UserItem};
 
-#[model]
+#[model(searchable)]
 pub struct Item {
     pub id: Uuid,
     pub library_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
     pub series_id: Option<Uuid>,
     pub kind: String,
+    #[search]
     pub name: String,
     pub sort_name: String,
     pub original_title: Option<String>,
@@ -74,6 +75,8 @@ pub struct ItemPerson {
     #[default]
     pub position: i32,
 }
+
+impl laravel::search::Searchable for Item {}
 
 impl Item {
     /// Per show the user watched, most recent first: the first unplayed episode after the last played one.
