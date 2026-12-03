@@ -261,14 +261,27 @@ pub struct Counts {
 
 /// `GET /items/counts`: what the server holds, by type; music, books and TV programs never exist here.
 pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
+    let rows = db::table("items")
+        .select(("kind", col("*").count().alias("total")))
+        .filter(col("kind").is_in(["Movie", "Series", "Episode", "BoxSet"]))
+        .group_by(["kind"])
+        .get::<KindCount>()
+        .await?;
+    let of = |kind: &str| rows.iter().find(|r| r.kind == kind).map_or(0, |r| r.total as u64);
     Ok(Json(Counts {
-        movie_count: Item::query().filter(Item::kind.eq("Movie")).count().await?,
-        series_count: Item::query().filter(Item::kind.eq("Series")).count().await?,
-        episode_count: Item::query().filter(Item::kind.eq("Episode")).count().await?,
-        box_set_count: Item::query().filter(Item::kind.eq("BoxSet")).count().await?,
-        item_count: Item::query().filter(Item::kind.is_in(["Movie", "Series", "Episode", "BoxSet"])).count().await?,
+        movie_count: of("Movie"),
+        series_count: of("Series"),
+        episode_count: of("Episode"),
+        box_set_count: of("BoxSet"),
+        item_count: rows.iter().map(|r| r.total as u64).sum(),
         ..Default::default()
     }))
+}
+
+#[derive(db::FromRow)]
+struct KindCount {
+    kind: String,
+    total: i64,
 }
 
 /// Media segments, intros and channels: an empty page.
