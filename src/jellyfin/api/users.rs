@@ -9,6 +9,7 @@ use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserResource};
 use crate::jellyfin::auth;
 use crate::models::{Device, User};
+use crate::policies::AdminPolicy;
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -90,9 +91,8 @@ pub struct UserChoice {
 /// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.
 pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
     let change: PasswordChange = request.parse()?;
-    let id = choice.user_id.map_or(Some(me.id), |id| resources::parse_id(&id)).or_abort(404)?;
-    let mut user = if id == me.id { me.clone() } else if me.is_admin { User::find(id).await?.or_abort(404)? } else { return Err(laravel::abort(403)) };
-    if !me.is_admin || id == me.id {
+    let mut user = target(&me, choice.user_id.as_deref()).await?;
+    if user.id == me.id || !AdminPolicy::manage(&me) {
         user.upgrade_imported_password(&change.current_pw).await?;
         if !hash::check(&change.current_pw, &user.password).await {
             return Err(laravel::abort(403));
@@ -106,5 +106,86 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
 pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
     let token = auth::token(&request).or_abort(401)?;
     Device::query().filter(Device::access_token.eq(auth::hash(&token))).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /Users`: every user for an admin, otherwise only oneself.
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    let users = if AdminPolicy::manage(&me) { User::query().order_by(User::name).get().await? } else { vec![me] };
+    Ok(Json(Pascal(json!(users.iter().map(|u| UserResource::new(u, &server.id)).collect::<Vec<_>>()))))
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct NewUser {
+    name: String,
+    #[serde(default)]
+    password: String,
+}
+
+/// `POST /Users/New`
+pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let new: NewUser = request.parse()?;
+    let name = new.name.trim();
+    if name.is_empty() || User::first_where(User::name.eq(name)).await?.is_some() {
+        return Err(laravel::abort(400));
+    }
+    let user = create!(User { name: name, password: &new.password }).await?;
+    Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
+}
+
+/// `DELETE /Users/{id}`: an admin removes anyone but themselves.
+pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let id = resources::parse_id(&id).or_abort(404)?;
+    if id == me.id {
+        return Err(laravel::abort(403));
+    }
+    User::find(id).await?.or_abort(404)?;
+    User::query().filter(User::id.eq(id)).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The user a request targets: `userId` (or the path id) when admin or oneself, else 403.
+async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
+    let id = id.map_or(Some(me.id), resources::parse_id).or_abort(404)?;
+    if id == me.id {
+        return Ok(me.clone());
+    }
+    me.authorize(AdminPolicy::manage, ()).await?;
+    User::find(id).await?.or_abort(404)
+}
+
+/// `POST /Users?userId=`: renames a user.
+pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
+    let mut user = target(&me, choice.user_id.as_deref()).await?;
+    let body: Value = request.parse()?;
+    let name = body["Name"].as_str().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
+    if name != user.name && User::first_where(User::name.eq(name)).await?.is_some() {
+        return Err(laravel::abort(400));
+    }
+    update!(user { name: name }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /Users/{id}/Policy`: admin and disabled flags live in columns, the rest is kept as sent.
+pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let mut user = target(&me, Some(&id)).await?;
+    let policy: Value = request.parse()?;
+    let (is_admin, is_disabled) = (policy["IsAdministrator"].as_bool().unwrap_or(user.is_admin), policy["IsDisabled"].as_bool().unwrap_or(user.is_disabled));
+    if user.id == me.id && (!is_admin || is_disabled) {
+        return Err(laravel::abort(403));
+    }
+    update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent.
+pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
+    let mut user = target(&me, choice.user_id.as_deref()).await?;
+    let configuration: Value = request.parse()?;
+    update!(user { configuration: Some(configuration) }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
