@@ -1,4 +1,5 @@
 use laravel::auth::Authenticate;
+use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
 use crate::jellyfin::api::{browse, collections, images, items, playback, shows, system, userdata, users};
@@ -69,6 +70,8 @@ pub fn routes(route: &mut Router) {
         route.get("/videos/{id}/master.m3u8", playback::playlist);
         route.get("/videos/{id}/main.m3u8", playback::playlist);
         route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
+        route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
+        route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
         route.post("/sessions/playing", playback::start);
         route.post("/sessions/playing/progress", playback::progress);
         route.post("/sessions/playing/stopped", playback::stopped);

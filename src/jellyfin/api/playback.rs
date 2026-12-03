@@ -31,9 +31,14 @@ pub async fn info(Params(id): Params<String>, request: Request) -> laravel::Resu
     let mut source = resources::media_source(&item);
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
+    let token = auth::token(&request).unwrap_or_default();
+    for stream in source["media_streams"].as_array_mut().into_iter().flatten().filter(|s| s["is_text_subtitle_stream"] == true) {
+        // shortcut: image subtitles (PGS, DVD) get no delivery, burning them into the HLS video comes when a client needs it.
+        stream["delivery_method"] = json!("External");
+        stream["delivery_url"] = json!(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream["index"]));
+    }
     if !direct_playable(body.as_ref().map(|b| &b["DeviceProfile"]), &item) {
         let id = item.id.simple();
-        let token = auth::token(&request).unwrap_or_default();
         source["supports_direct_play"] = json!(false);
         source["supports_direct_stream"] = json!(false);
         source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}&api_key={token}"));
@@ -109,4 +114,29 @@ async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<()
     let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
     UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, stopped }).await?;
     Ok(())
+}
+
+/// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
+pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    let streams = item.media.as_ref().and_then(|m| m["streams"].as_array()).or_abort(404)?;
+    let stream = streams.iter().find(|s| s["type"] == "Subtitle" && s["index"] == index).or_abort(404)?;
+    let (path, index) = match stream["path"].as_str().filter(|_| stream["is_external"] == true) {
+        Some(external) => (crate::models::media_file(external)?, None),
+        None => (item.local_path()?, Some(index)),
+    };
+    // ffmpeg reads the whole file to pull one track, minutes for a large remux: done once, then cached like images.
+    let cache = laravel::storage::disk("local")?;
+    let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream["index"]);
+    if !cache.exists(&key).await? {
+        cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, index, &format).await?).await?;
+    }
+    let mime = if format == "vtt" { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };
+    Ok(cache.get(&key).await?.with_header("content-type", mime))
+}
+
+/// The same route with the start position, which we ignore: players seek within the whole track.
+pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    subtitles(Params((id, source, index, file)), transcoding).await
 }

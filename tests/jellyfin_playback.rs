@@ -14,7 +14,7 @@ async fn token(app: &Application, user: &User) -> String {
 async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
-    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }] });
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }] });
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: media }).await?;
     let token = token(&app, &user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
@@ -22,7 +22,9 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
         .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty())
         .assert_json_path("MediaSources.0.SupportsDirectPlay", false)
-        .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls");
+        .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls")
+        .assert_json_path("MediaSources.0.MediaStreams.2.DeliveryMethod", "External")
+        .assert_json_path_where::<String>("MediaSources.0.MediaStreams.2.DeliveryUrl", |url| url.contains("/Subtitles/2/0/Stream.vtt?api_key="));
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);

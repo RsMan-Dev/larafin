@@ -38,6 +38,24 @@ pub async fn segment(ffmpeg: &str, file: &Path, n: u32) -> laravel::Result<Vec<u
     Ok(result.output_bytes().to_vec())
 }
 
+/// Text subtitles as `format` (vtt, srt or ass): stream `index` of `file`, or the whole file when it is an external one.
+pub async fn subtitles(ffmpeg: &str, file: &Path, index: Option<u32>, format: &str) -> laravel::Result<Vec<u8>> {
+    let muxer = match format {
+        "vtt" => "webvtt",
+        "srt" | "ass" => format,
+        _ => return Err(laravel::abort(404)),
+    };
+    let map = index.map(|i| format!("0:{i}"));
+    let mut args: Vec<&std::ffi::OsStr> = vec![ffmpeg.as_ref(), "-nostdin".as_ref(), "-v".as_ref(), "error".as_ref(), "-i".as_ref(), file.as_os_str()];
+    if let Some(map) = &map {
+        args.extend([std::ffi::OsStr::new("-map"), std::ffi::OsStr::new(map)]);
+    }
+    args.extend(["-f", muxer, "pipe:1"].map(std::ffi::OsStr::new));
+    // shortcut: one full read of the file per track; extract every text track in one pass if several get asked often.
+    let result = Process::new(args).timeout(10.minutes()).run().await?.ensure_successful()?;
+    Ok(result.output_bytes().to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
