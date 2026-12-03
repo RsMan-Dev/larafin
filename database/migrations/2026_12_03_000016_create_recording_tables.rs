@@ -6,7 +6,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("series_timers", |table| {
             table.uuid("id").primary();
             table.uuid("channel_id").nullable().references("channels").null_on_delete();
-            table.string("name");
+            table.text("name");
             table.boolean("record_any_channel").default(false);
             table.boolean("record_new_only").default(false);
             table.json("days");
@@ -23,7 +23,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("channel_id").references("channels").cascade_on_delete();
             table.uuid("program_id").nullable().references("programs").null_on_delete();
             table.uuid("series_timer_id").nullable().references("series_timers").null_on_delete();
-            table.string("name");
+            table.text("name");
             table.timestamp("start_date");
             table.timestamp("end_date");
             table.integer("pre_padding_seconds").default(0);
@@ -42,10 +42,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("timer_id").nullable().references("timers").null_on_delete();
             table.uuid("series_timer_id").nullable().references("series_timers").null_on_delete();
             table.uuid("channel_id").nullable().references("channels").null_on_delete();
-            table.string("name");
-            table.string("episode_title").nullable();
+            table.text("name");
+            table.text("episode_title").nullable();
             table.text("overview").nullable();
-            table.string("path");
+            table.text("path");
             table.timestamp("start_date");
             table.timestamp("end_date");
             table.string("status");

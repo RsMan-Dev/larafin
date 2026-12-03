@@ -4,7 +4,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("users", |table| {
             table.uuid("id").primary();
-            table.string("name").unique();
+            table.text("name").unique();
             table.string("password");
             table.boolean("is_admin").default(false);
             table.boolean("is_disabled").default(false);

@@ -7,7 +7,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("id").primary();
             table.string("kind");
             table.text("url");
-            table.string("friendly_name").nullable();
+            table.text("friendly_name").nullable();
             table.integer("tuner_count");
             table.timestamps();
         })
@@ -28,12 +28,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("id").primary();
             table.uuid("tuner_host_id").references("tuner_hosts").cascade_on_delete();
             table.text("stream_url");
-            table.string("tvg_id").nullable();
-            table.string("guide_id").nullable();
-            table.string("name");
+            table.text("tvg_id").nullable();
+            table.text("guide_id").nullable();
+            table.text("name");
             table.string("number").nullable();
             table.text("logo").nullable();
-            table.string("group_title").nullable();
+            table.text("group_title").nullable();
             table.timestamps();
 
             table.unique(["tuner_host_id", "stream_url"]);
@@ -44,8 +44,8 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         .create("programs", |table| {
             table.uuid("id").primary();
             table.uuid("channel_id").references("channels").cascade_on_delete();
-            table.string("title");
-            table.string("episode_title").nullable();
+            table.text("title");
+            table.text("episode_title").nullable();
             table.text("overview").nullable();
             table.timestamp("start_date");
             table.timestamp("end_date");

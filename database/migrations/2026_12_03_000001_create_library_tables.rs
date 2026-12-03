@@ -6,10 +6,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.id();
             table.foreign_uuid("user_id").constrained().cascade_on_delete();
             table.string("access_token").length(64).unique();
-            table.string("device_id");
-            table.string("device_name");
-            table.string("app_name");
-            table.string("app_version");
+            table.text("device_id");
+            table.text("device_name");
+            table.text("app_name");
+            table.text("app_version");
             table.timestamp("last_activity_at").nullable();
             table.timestamps();
         })
@@ -18,7 +18,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("libraries", |table| {
             table.uuid("id").primary();
-            table.string("name");
+            table.text("name");
             table.string("kind");
             table.json("paths");
             table.timestamps();
@@ -32,12 +32,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.uuid("parent_id").nullable().index();
             table.uuid("series_id").nullable().index();
             table.string("kind");
-            table.string("name");
-            table.string("sort_name");
-            table.string("original_title").nullable();
+            table.text("name");
+            table.text("sort_name");
+            table.text("original_title").nullable();
             table.text("overview").nullable();
-            table.string("tagline").nullable();
-            table.string("path").nullable();
+            table.text("tagline").nullable();
+            table.text("path").nullable();
             table.integer("year").nullable();
             table.date("premiere_date").nullable();
             table.date("end_date").nullable();
@@ -46,7 +46,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.integer("runtime_seconds").nullable();
             table.double("community_rating").nullable();
             table.double("critic_rating").nullable();
-            table.string("official_rating").nullable();
+            table.text("official_rating").nullable();
             table.big_integer("size").nullable();
             table.json("studios").nullable();
             table.json("tags").nullable();
@@ -63,7 +63,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("genres", |table| {
             table.uuid("id").primary();
-            table.string("name").unique();
+            table.text("name").unique();
         })
         .await?;
 
@@ -79,7 +79,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("people", |table| {
             table.uuid("id").primary();
-            table.string("name").index();
+            table.text("name").index();
             table.json("images").nullable();
             table.json("provider_ids").nullable();
         })
@@ -90,7 +90,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.foreign_uuid("item_id").references("items").cascade_on_delete();
             table.foreign_uuid("person_id").references("people").cascade_on_delete();
             table.string("kind");
-            table.string("role").nullable();
+            table.text("role").nullable();
             table.integer("position").default(0);
 
             table.index(["person_id"]);
