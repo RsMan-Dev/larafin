@@ -19,6 +19,7 @@ pub mod password_reset;
 pub mod playback;
 pub mod playlists;
 pub mod quick_connect;
+pub mod recordings;
 pub mod remote;
 pub mod subtitles;
 pub mod trickplay;

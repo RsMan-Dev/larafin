@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -229,6 +229,25 @@ pub fn routes(route: &mut Router) {
         route.post("/live_tv/programs", live_tv::search_programs);
         route.get("/live_tv/programs/recommended", live_tv::recommended);
         route.get("/live_tv/programs/{id}", live_tv::program);
+        route.get("/live_tv/timers", recordings::timers);
+        route.post("/live_tv/timers", recordings::store_timer);
+        route.get("/live_tv/timers/defaults", recordings::timer_defaults);
+        route.get("/live_tv/timers/{id}", recordings::timer);
+        route.post("/live_tv/timers/{id}", recordings::update_timer);
+        route.delete("/live_tv/timers/{id}", recordings::cancel_timer);
+        route.get("/live_tv/series_timers", recordings::series_timers);
+        route.post("/live_tv/series_timers", recordings::store_series_timer);
+        route.get("/live_tv/series_timers/{id}", recordings::series_timer);
+        route.post("/live_tv/series_timers/{id}", recordings::update_series_timer);
+        route.delete("/live_tv/series_timers/{id}", recordings::cancel_series_timer);
+        route.get("/live_tv/recordings", recordings::recordings);
+        route.get("/live_tv/recordings/folders", recordings::folders);
+        route.get("/live_tv/recordings/groups", recordings::groups);
+        route.get("/live_tv/recordings/groups/{id}", recordings::group);
+        route.get("/live_tv/recordings/series", recordings::series);
+        route.get("/live_tv/recordings/{id}", recordings::recording);
+        route.delete("/live_tv/recordings/{id}", recordings::destroy_recording);
+        route.get("/live_tv/live_recordings/{id}/stream", recordings::stream);
         route.get("/videos/{id}/stream", playback::stream);
         route.get("/videos/{id}/stream.{container}", playback::stream_as);
         route.get("/audio/{id}/stream", audio::stream);
