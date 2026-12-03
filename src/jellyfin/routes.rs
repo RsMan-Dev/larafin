@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, images, items, libraries, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, images, items, libraries, playback, shows, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +22,21 @@ pub fn routes(route: &mut Router) {
         route.get("/system/info", system::info);
         route.get("/system/endpoint", system::endpoint);
         route.post("/library/refresh", system::refresh_libraries);
+        route.get("/system/configuration", dashboard::show);
+        route.post("/system/configuration", dashboard::update);
+        route.get("/system/configuration/{key}", dashboard::show_named);
+        route.post("/system/configuration/{key}", dashboard::update_named);
+        route.get("/sessions", dashboard::sessions);
+        route.get("/devices", dashboard::device_index);
+        route.delete("/devices", dashboard::device_destroy);
+        route.get("/devices/info", dashboard::device_info);
+        route.get("/devices/options", dashboard::device_options);
+        route.get("/scheduled_tasks", dashboard::tasks);
+        route.get("/scheduled_tasks/{id}", dashboard::task_show);
+        route.post("/scheduled_tasks/running/{id}", dashboard::task_run);
+        route.get("/system/info/storage", dashboard::storage_info);
+        route.get("/system/logs", dashboard::logs);
+        route.get("/system/activity_log/entries", dashboard::activity);
         route.get("/library/virtual_folders", libraries::index);
         route.post("/library/virtual_folders", libraries::store);
         route.delete("/library/virtual_folders", libraries::destroy);

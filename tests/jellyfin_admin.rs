@@ -71,3 +71,24 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
     app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_json_count(0);
     Ok(())
 }
+
+#[laravel::test]
+async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.get("/System/Configuration").header("x-emby-token", &t).await.assert_ok().assert_json_path("MinResumePct", 5);
+    app.post("/System/Configuration").header("x-emby-token", &t).json(json!({ "MinResumePct": 7 })).await.assert_no_content();
+    app.get("/System/Configuration").header("x-emby-token", &t).await.assert_json_path("MinResumePct", 7);
+    app.post("/System/Configuration/branding").header("x-emby-token", &t).json(json!({ "CustomCss": "body{}" })).await.assert_no_content();
+    app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
+    app.post("/System/Configuration/..").header("x-emby-token", &t).json(json!({})).await.assert_not_found();
+    app.get("/Sessions?activeWithinSeconds=960").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.UserName", "root");
+    app.get("/Devices").header("x-emby-token", &t).await.assert_ok().assert_json_path("Items.0.Id", "d1");
+    app.get("/ScheduledTasks").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary");
+    app.post("/ScheduledTasks/Running/scan").header("x-emby-token", &t).await.assert_no_content();
+    app.get("/System/Info/Storage").header("x-emby-token", &t).await.assert_ok();
+    app.delete("/Devices?id=d1").header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Sessions").header("x-emby-token", &t).await.assert_unauthorized();
+    Ok(())
+}

@@ -1,0 +1,220 @@
+//! The server side of jellyfin-web's dashboard: settings, sessions, devices, tasks, storage.
+//! Settings we do not act on are stored on the local disk as sent and read back.
+
+use laravel::config::Section;
+use laravel::db::{self, col};
+use laravel::prelude::*;
+use laravel::process::Process;
+use laravel::storage;
+use serde_json::{Value, json};
+
+use crate::config::server::Server;
+use crate::jellyfin::pascal::Pascal;
+use crate::jobs::ScanLibrary;
+use crate::models::{Device, Library, User};
+use crate::policies::AdminPolicy;
+
+/// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
+fn defaults(key: &str, server: &Server) -> Value {
+    let all: Value = serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults");
+    let mut out = all.get(key).cloned().unwrap_or_else(|| json!({}));
+    if key == "system" {
+        out["ServerName"] = json!(server.name);
+    }
+    out
+}
+
+fn file(key: &str) -> laravel::Result<String> {
+    if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(laravel::abort(404));
+    }
+    Ok(format!("jellyfin/configuration/{}.json", key.to_ascii_lowercase()))
+}
+
+/// A section as stored, over its defaults.
+pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
+    let mut out = defaults(&key.to_ascii_lowercase(), server);
+    let disk = storage::disk("local")?;
+    let file = file(key)?;
+    if disk.exists(&file).await? {
+        let stored: Value = disk.json(&file).await?;
+        for (k, v) in stored.as_object().into_iter().flatten() {
+            out[k] = v.clone();
+        }
+    }
+    Ok(out)
+}
+
+/// `GET /System/Configuration`: keys are Jellyfin's, sent as stored.
+pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Value>> {
+    Ok(Json(section("system", &server).await?))
+}
+
+/// `GET /System/Configuration/{key}`
+pub async fn show_named(Authenticated(_): Authenticated<User>, Params(key): Params<String>, server: Section<Server>) -> laravel::Result<Json<Value>> {
+    Ok(Json(section(&key, &server).await?))
+}
+
+async fn store(me: &User, key: &str, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let body: Value = request.parse()?;
+    if !body.is_object() {
+        return Err(laravel::abort(400));
+    }
+    storage::disk("local")?.put(&file(key)?, serde_json::to_vec(&body)?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /System/Configuration`
+pub async fn update(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+    store(&me, "system", request).await
+}
+
+/// `POST /System/Configuration/{key}`
+pub async fn update_named(Authenticated(me): Authenticated<User>, Params(key): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+    store(&me, &key, request).await
+}
+
+fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
+    t.map(|t| t.to_string())
+}
+
+#[laravel::query]
+pub struct Recent {
+    active_within_seconds: Option<i64>,
+    id: Option<String>,
+}
+
+/// Devices with the name of their user, most recent first.
+async fn devices() -> laravel::Result<Vec<(Device, String)>> {
+    let users: std::collections::HashMap<_, _> = User::query().get().await?.into_iter().map(|u| (u.id, u.name)).collect();
+    let mut devices = Device::query().get().await?;
+    devices.sort_by_key(|d| std::cmp::Reverse(d.last_activity_at.unwrap_or(d.created_at)));
+    Ok(devices.into_iter().map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) }).collect())
+}
+
+/// `GET /Sessions`: one session per signed-in device; we keep no playback state for remote control.
+pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    let now = laravel::now().timestamp().as_second();
+    let admin = AdminPolicy::manage(&me);
+    let list: Vec<Value> = devices().await?.into_iter()
+        .filter(|(d, _)| admin || d.user_id == me.id)
+        .filter(|(d, _)| q.active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
+        .map(|(d, user)| json!({
+            "id": d.id.to_string(), "user_id": d.user_id.simple().to_string(), "user_name": user, "client": d.app_name, "device_name": d.device_name,
+            "device_id": d.device_id, "application_version": d.app_version, "last_activity_date": date(d.last_activity_at), "server_id": server.id,
+            "is_active": true, "supports_media_control": false, "supports_remote_control": false, "has_custom_device_name": false,
+            "play_state": { "can_seek": false, "is_paused": false, "is_muted": false, "repeat_mode": "RepeatNone", "playback_order": "Default" },
+            "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true },
+            "additional_users": [], "now_playing_queue": [], "now_playing_queue_full_items": [], "playable_media_types": [], "supported_commands": [],
+        }))
+        .collect();
+    Ok(Json(Pascal(json!(list))))
+}
+
+fn device_dto(d: &Device, user: &str) -> Value {
+    json!({ "id": d.device_id, "name": d.device_name, "app_name": d.app_name, "app_version": d.app_version, "last_user_name": user,
+        "last_user_id": d.user_id.simple().to_string(), "date_last_activity": date(d.last_activity_at.or(Some(d.created_at))),
+        "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true } })
+}
+
+/// `GET /Devices`: one entry per device id, its latest sign-in.
+pub async fn device_index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let mut seen = std::collections::HashSet::new();
+    let items: Vec<Value> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| device_dto(d, u)).collect();
+    Ok(Json(Pascal(json!({ "items": items, "total_record_count": items.len(), "start_index": 0 }))))
+}
+
+/// `GET /Devices/Info?id=`
+pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let id = q.id.or_abort(400)?;
+    let (d, user) = devices().await?.into_iter().find(|(d, _)| d.device_id == id).or_abort(404)?;
+    Ok(Json(Pascal(device_dto(&d, &user))))
+}
+
+/// `GET /Devices/Options?id=`: no custom names, the device's own is shown.
+pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Pascal(json!({ "device_id": q.id, "custom_name": null }))))
+}
+
+/// `DELETE /Devices?id=`: signs the device out.
+pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Device::query().filter(Device::device_id.eq(q.id.or_abort(400)?)).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The one task we run: scanning every library, `Running` while scan jobs wait in the queue.
+async fn task() -> laravel::Result<Value> {
+    let queued = db::table("jobs").filter(col("payload").contains("ScanLibrary")).count().await?;
+    Ok(json!({ "name": "Scan Media Library", "state": if queued > 0 { "Running" } else { "Idle" }, "id": "scan", "key": "RefreshLibrary",
+        "category": "Library", "description": "Scans the library folders for new and removed files.", "is_hidden": false, "is_enabled": true, "triggers": [] }))
+}
+
+/// `GET /ScheduledTasks`
+pub async fn tasks(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Pascal(json!([task().await?]))))
+}
+
+/// `GET /ScheduledTasks/{id}`
+pub async fn task_show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    if id != "scan" {
+        return Err(laravel::abort(404));
+    }
+    Ok(Json(Pascal(task().await?)))
+}
+
+/// `POST /ScheduledTasks/Running/{id}`
+pub async fn task_run(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    if id != "scan" {
+        return Err(laravel::abort(404));
+    }
+    for library in Library::query().get().await? {
+        ScanLibrary { library_id: library.id }.dispatch().await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Free and used bytes of the filesystem holding `path`, by `df`.
+async fn space(path: &str) -> (i64, i64) {
+    let out = Process::new(["df", "-B1", "--output=avail,used", path]).timeout(10.seconds()).run().await.ok().filter(|r| r.successful());
+    let numbers: Vec<i64> = out.map(|r| r.output().split_whitespace().filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
+    (numbers.first().copied().unwrap_or(-1), numbers.get(1).copied().unwrap_or(-1))
+}
+
+/// `GET /System/Info/Storage`
+pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let folder = |path: String, (free, used): (i64, i64)| json!({ "path": path, "free_space": free, "used_space": used, "storage_type": null, "device_id": null });
+    let local = laravel::config().section::<laravel::config::app::App>().base_path.join("storage").to_string_lossy().into_owned();
+    let program = folder(local.clone(), space(&local).await);
+    let mut libraries = Vec::new();
+    for library in Library::query().order_by(Library::name).get().await? {
+        let mut folders = Vec::new();
+        for p in library.paths.as_array().into_iter().flatten().filter_map(Value::as_str) {
+            folders.push(folder(format!("/media/{}", p.trim_matches('/')), space(&crate::models::media_file(p)?.to_string_lossy()).await));
+        }
+        libraries.push(json!({ "id": library.id.simple().to_string(), "name": library.name, "folders": folders }));
+    }
+    Ok(Json(Pascal(json!({ "program_data_folder": program, "web_folder": program, "image_cache_folder": program, "cache_folder": program,
+        "log_folder": program, "internal_metadata_folder": program, "transcoding_temp_folder": program, "libraries": libraries }))))
+}
+
+/// `GET /System/Logs`: logs go to stderr, there are no log files to list.
+pub async fn logs(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Vec::new()))
+}
+
+/// `GET /System/ActivityLog/Entries`
+// shortcut: no activity log is kept; record sign-ins and playback in a table if admins ask for it.
+pub async fn activity(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0 }))))
+}

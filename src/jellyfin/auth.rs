@@ -15,7 +15,12 @@ impl RequestGuard for DeviceTokens {
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
         let Some(token) = token(request) else { return Ok(None) };
-        let Some(device) = Device::first_where(Device::access_token.eq(hash(&token))).await? else { return Ok(None) };
+        let Some(mut device) = Device::first_where(Device::access_token.eq(hash(&token))).await? else { return Ok(None) };
+        // The dashboard's sessions list reads this; once a minute is precise enough and spares a write per request.
+        let now = laravel::now().timestamp();
+        if device.last_activity_at.is_none_or(|t| now.as_second() - t.as_second() > 60) {
+            laravel::model::update!(device { last_activity_at: Some(now) }).await?;
+        }
         User::first_where(User::id.eq(device.user_id)).await
     }
 }

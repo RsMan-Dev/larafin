@@ -64,12 +64,14 @@ pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Pascal<Valu
     Json(Pascal(json!({ "is_local": true, "is_in_network": true })))
 }
 
-pub async fn branding() -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "login_disclaimer": "", "custom_css": "", "splashscreen_enabled": false })))
+/// `GET /Branding/Configuration`: what the dashboard's branding page stored.
+pub async fn branding(server: Section<Server>) -> laravel::Result<Json<Value>> {
+    Ok(Json(super::dashboard::section("branding", &server).await?))
 }
 
-pub async fn css() -> impl IntoResponse {
-    ([(http::header::CONTENT_TYPE, "text/css")], "")
+pub async fn css(server: Section<Server>) -> laravel::Result<impl IntoResponse> {
+    let css = super::dashboard::section("branding", &server).await?["CustomCss"].as_str().unwrap_or_default().to_owned();
+    Ok(([(http::header::CONTENT_TYPE, "text/css")], css))
 }
 
 pub async fn quick_connect_enabled() -> Json<bool> {
