@@ -17,6 +17,7 @@ use crate::scan;
 pub struct RefreshItem {
     pub item_id: Uuid,
     pub replace_all_metadata: bool,
+    #[serde(default)]
     pub replace_all_images: bool,
 }
 
