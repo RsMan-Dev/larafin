@@ -126,3 +126,28 @@ async fn timer_defaults_come_from_the_programme(app: Application) -> laravel::Re
     assert_eq!(defaults["PrePaddingSeconds"], 0, "{defaults}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_series_timer_books_only_its_days(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let channel = channel(&[("Late", "2099-01-01T12:00:00Z"), ("Late", "2099-01-02T12:00:00Z")]).await?;
+    let body = json!({ "Name": "Late", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": ["Friday"], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
+    app.post("/LiveTv/SeriesTimers").header("x-emby-token", &t).json(body).await.assert_ok();
+    let timers = app.get("/LiveTv/Timers").header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
+    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-02T12:00:00Z", "{timers}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_timer_left_recording_by_a_restart_is_closed(app: Application) -> laravel::Result<()> {
+    let _ = app;
+    let channel = channel(&[]).await?;
+    let start: Timestamp = "2020-01-01T18:00:00Z".parse()?;
+    let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: start, pre_padding_seconds: 0, post_padding_seconds: 0, status: "InProgress".to_owned() }).await?;
+    create!(app::models::Recording { timer_id: Some(timer.id), series_timer_id: None, channel_id: Some(channel.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: start, end_date: start, status: "InProgress".to_owned() }).await?;
+    recorder::tick().await?;
+    assert_eq!(Timer::find(timer.id).await?.unwrap().status, "Completed");
+    Ok(())
+}

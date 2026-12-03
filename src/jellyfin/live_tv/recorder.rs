@@ -95,6 +95,12 @@ async fn finish() -> laravel::Result<()> {
         let ok = process.wait().await.is_ok_and(|r| r.successful());
         conclude(id, ok).await?;
     }
+    // A restart loses the processes: their timers are closed with the file written so far.
+    for timer in Timer::query().filter(Timer::status.eq("InProgress")).get().await? {
+        if !RUNNING.lock().unwrap().contains_key(&timer.id) {
+            conclude(timer.id, true).await?;
+        }
+    }
     Ok(())
 }
 
