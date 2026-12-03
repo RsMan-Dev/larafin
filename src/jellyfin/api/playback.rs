@@ -113,7 +113,7 @@ pub async fn stop_encoding() -> StatusCode {
 pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(choice): Query<StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n, choice.audio_stream_index, choice.subtitle_stream_index).await?.with_header("content-type", "video/mp2t"))
+    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, item.id, n, choice.audio_stream_index, choice.subtitle_stream_index).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
@@ -175,7 +175,10 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     let cache = laravel::storage::disk("local")?;
     let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream["index"]);
     if !cache.exists(&key).await? {
-        cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, index, &format).await?).await?;
+        let texts: Vec<u32> = streams.iter()
+            .filter(|s| s["type"] == "Subtitle" && s["is_external"] != true && resources::TEXT_SUBTITLE_CODECS.contains(&s["codec"].as_str().unwrap_or_default()))
+            .filter_map(|s| s["index"].as_u64()).map(|i| i as u32).collect();
+        cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
     let mime = if format == "vtt" { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };
     Ok(cache.get(&key).await?.with_header("content-type", mime))

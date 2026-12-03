@@ -13,6 +13,7 @@ use crate::jellyfin::pascal::Verbatim;
 use crate::models::{Item, ItemPerson, Person, User, UserItem};
 
 pub const TICKS: i64 = 10_000_000;
+pub(crate) const TEXT_SUBTITLE_CODECS: [&str; 7] = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text"];
 
 /// Jellyfin sends ids with or without dashes, in any case.
 pub fn parse_id(id: &str) -> Option<Uuid> {
@@ -350,7 +351,7 @@ fn stream(s: &Value, culture: &str) -> Value {
             [base].into_iter().chain(s["language"].as_str().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
         }
     };
-    let text = matches!(s["codec"].as_str(), Some("subrip" | "srt" | "ass" | "ssa" | "webvtt" | "vtt" | "mov_text"));
+    let text = TEXT_SUBTITLE_CODECS.contains(&s["codec"].as_str().unwrap_or_default());
     s["is_avc"] = (s["codec"] == "h264").into();
     s["display_title"] = title.into();
     s["is_text_subtitle_stream"] = text.into();
