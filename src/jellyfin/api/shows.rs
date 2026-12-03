@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use laravel::config::Section;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
@@ -46,22 +49,30 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
         query = query.filter(Item::parent_index_number.eq(season));
     }
     let counted = query.clone();
-    let query = query.order_by(Item::parent_index_number).order_by(Item::index_number).offset(filters.start_index.unwrap_or(0));
-    let query = match filters.limit {
-        Some(limit) => query.limit(limit),
-        None => query,
-    };
-    let episodes = query.get().await?;
-    let total_record_count = listing::total_for(&shape, &counted, filters.start_index.unwrap_or(0), filters.limit, episodes.len()).await?;
+    // Like Jellyfin: by linked season (its index, specials first), then ParentIndexNumber*1000+IndexNumber; no season last. Sorted here, so the NULLs never depend on the driver.
+    let seasons: HashMap<Uuid, Option<i32>> = db::table("items").select(["id", "index_number"]).filter(col("parent_id").eq(series.id) & col("kind").eq("Season")).get::<(Uuid, Option<i32>)>().await?.into_iter().collect();
+    let ids = query.pluck(Item::id).await?;
+    let mut keys = db::table("items").select(["id", "parent_id", "parent_index_number", "index_number"]).filter(col("id").is_in(&ids)).get::<(Uuid, Option<Uuid>, Option<i32>, Option<i32>)>().await?;
+    keys.sort_by_key(|(id, season, number, index)| {
+        let group = season.map_or(i32::MAX, |s| seasons.get(&s).copied().flatten().unwrap_or(i32::MAX));
+        (season.is_none(), group, number.unwrap_or(-1) as i64 * 1000 + index.unwrap_or(-1) as i64, *id)
+    });
+    let start = filters.start_index.unwrap_or(0) as usize;
+    let page: Vec<Uuid> = keys.iter().map(|k| k.0).skip(start).take(filters.limit.map_or(usize::MAX, |l| l as usize)).collect();
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let episodes: Vec<Item> = page.iter().filter_map(|id| loaded.remove(id)).collect();
+    let total_record_count = listing::total_for(&shape, &counted, start as u64, filters.limit, episodes.len()).await?;
     let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
-    Ok(Json(Page { items, total_record_count, start_index: filters.start_index.unwrap_or(0) }))
+    Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
 }
 
 /// `GET /Shows/NextUp`: per show watched by the user, the first unplayed episode after the last played one.
 pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let mut next = Item::next_up(&user, filters.series_id).await?;
     let total_record_count = next.len() as u64;
-    next.truncate(filters.limit.unwrap_or(20) as usize);
+    if let Some(limit) = filters.limit {
+        next.truncate(limit as usize);
+    }
     let items = listing::resources(&next, &user, &server.id, &shape).await?;
     Ok(Json(Page { total_record_count, start_index: 0, items }))
 }

@@ -88,6 +88,14 @@ pub enum Detail {
     Item(ItemDetail),
 }
 
+/// What `GET /items` answers: the user's root folders when nothing is asked under a parent, else a page of items.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Listing {
+    Roots(Paged<View>),
+    Items(Page),
+}
+
 #[laravel::query]
 pub struct ItemQuery {
     parent_id: Option<String>,
@@ -120,10 +128,14 @@ pub struct ItemQuery {
 
 /// A library as Jellyfin's `CollectionFolder`.
 fn view(library: &Library, children: i64, server_id: &str) -> View {
-    let id = library.id.simple().to_string();
+    folder(library.id.simple().to_string(), &library.name, "CollectionFolder", &library.kind, library.created_at.to_string(), children, server_id)
+}
+
+/// A folder of the user's root: a library, or the playlists folder.
+fn folder(id: String, name: &str, kind: &'static str, collection_type: &str, created_at: String, children: i64, server_id: &str) -> View {
     View {
-        date_created: library.created_at.to_string(),
-        sort_name: library.name.to_lowercase(),
+        date_created: created_at,
+        sort_name: name.to_lowercase(),
         display_preferences_id: id.clone(),
         child_count: children,
         can_delete: false,
@@ -133,20 +145,27 @@ fn view(library: &Library, children: i64, server_id: &str) -> View {
         local_trailer_count: 0,
         special_feature_count: 0,
         user_data: ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() },
-        id,
-        name: library.name.clone(),
+        name: name.to_owned(),
         server_id: server_id.to_owned(),
-        kind: "CollectionFolder",
-        collection_type: library.kind.clone(),
+        kind,
+        collection_type: collection_type.to_owned(),
         is_folder: true,
         image_tags: HashMap::new(),
         backdrop_image_tags: Vec::new(),
         location_type: "FileSystem",
+        id,
     }
 }
 
 /// `GET /user_views`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
+    let items = library_views(&server.id).await?;
+    let total_record_count = items.len() as u64;
+    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+}
+
+/// One `CollectionFolder` per library, by name.
+async fn library_views(server_id: &str) -> laravel::Result<Vec<View>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
     // The grouped count: the model query has no group_by or aggregate select.
     let counts: HashMap<Uuid, i64> = db::table("items")
@@ -158,9 +177,14 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>
         .into_iter()
         .map(|c| (c.library_id, c.children))
         .collect();
-    let items: Vec<View> = libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), &server.id)).collect();
-    let total_record_count = items.len() as u64;
-    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+    Ok(libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), server_id)).collect())
+}
+
+/// The user's playlists folder, the last root entry of a user's listing, as Jellyfin's `ManualPlaylistsFolder`.
+async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
+    let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user)).count().await?;
+    let id = user.id.simple().to_string();
+    Ok(folder(id, "Playlists", "ManualPlaylistsFolder", "playlists", user.created_at.to_string(), children as i64, server_id))
 }
 
 /// The user's filters as conditions on items, one per clause.
@@ -311,7 +335,14 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 }
 
 /// `GET /items`: a filtered, sorted page of items.
-pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
+    // Like Jellyfin, no parent and no recursion: the user's root folders, whatever the filters.
+    if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) {
+        let mut items = library_views(&server.id).await?;
+        items.push(playlists_folder(&user, &server.id).await?);
+        let total_record_count = items.len() as u64;
+        return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })));
+    }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let column = match query.sort_by.as_deref() {
@@ -338,7 +369,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
     let items = listing::resources(&items, &user, &server.id, &shape).await?;
-    Ok(Json(Page { items, total_record_count, start_index }))
+    Ok(Json(Listing::Items(Page { items, total_record_count, start_index })))
 }
 
 /// `GET /items/{id}`: one item with its genres.

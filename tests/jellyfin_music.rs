@@ -44,11 +44,11 @@ async fn artists_and_album_artists_list_the_artist(app: Application) -> laravel:
 async fn tracks_carry_their_album_and_artists(app: Application) -> laravel::Result<()> {
     let (user, artist, album) = seed().await?;
     let token = token(&app, &user).await;
-    app.get(format!("/Items?IncludeItemTypes=Audio&AlbumIds={}", album.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items?IncludeItemTypes=Audio&AlbumIds={}&Recursive=true", album.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Album", "Discovery")
         .assert_json_path("Items.0.AlbumId", album.id.simple().to_string()).assert_json_path("Items.0.Artists.0", "Daft Punk")
         .assert_json_path("Items.0.ArtistItems.0.Id", artist.id.simple().to_string()).assert_json_path("Items.0.MediaType", "Audio");
-    app.get(format!("/Items?ArtistIds={}&IncludeItemTypes=MusicAlbum", artist.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items?ArtistIds={}&IncludeItemTypes=MusicAlbum&Recursive=true", artist.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Discovery");
     app.get("/Items/Counts").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("SongCount", 2).assert_json_path("AlbumCount", 1).assert_json_path("ArtistCount", 1);

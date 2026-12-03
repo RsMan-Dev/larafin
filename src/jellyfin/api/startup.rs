@@ -21,9 +21,13 @@ pub struct FirstUser {
     password: String,
 }
 
+async fn first_run() -> laravel::Result<bool> {
+    Ok(User::query().count().await? == 0)
+}
+
 /// Open until the first account exists, then to administrators only, as Jellyfin's `FirstTimeSetupOrElevated`.
 async fn open(request: &Request) -> laravel::Result<()> {
-    if User::query().count().await? == 0 {
+    if first_run().await? {
         return Ok(());
     }
     match DeviceTokens.user(request).await? {
@@ -31,14 +35,6 @@ async fn open(request: &Request) -> laravel::Result<()> {
         Some(_) => Err(laravel::abort(403)),
         None => Err(laravel::abort(401)),
     }
-}
-
-/// `POST /Startup/User` only creates the first account.
-async fn first_run() -> laravel::Result<()> {
-    if User::query().count().await? > 0 {
-        return Err(laravel::abort(403));
-    }
-    Ok(())
 }
 
 #[derive(Serialize)]
@@ -95,8 +91,9 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 }
 
 /// `POST /Startup/User`: the first account, an administrator.
-pub async fn store_user(input: Valid<FirstUser>) -> laravel::Result<StatusCode> {
-    first_run().await?;
+pub async fn store_user(request: Request) -> laravel::Result<StatusCode> {
+    open(&request).await?;
+    let input: FirstUser = request.parse()?;
     let name = input.name.trim();
     if name.is_empty() {
         return Err(laravel::abort(400));

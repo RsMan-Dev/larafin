@@ -23,7 +23,7 @@ async fn a_favorite_is_set_listed_and_removed(app: Application) -> laravel::Resu
     let token = token(&app, &user).await;
     app.post(format!("/user_favorite_items/{}", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("IsFavorite", true);
-    app.get("/items?is_favorite=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/items?is_favorite=true&recursive=true").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
     app.delete(format!("/user_favorite_items/{}", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("IsFavorite", false);

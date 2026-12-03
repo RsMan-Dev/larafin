@@ -39,7 +39,7 @@ async fn user_views_lists_each_library_once(app: Application) -> laravel::Result
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/items?include_item_types=Movie").header("x-emby-token", &token).await.assert_ok()
+    app.get("/items?include_item_types=Movie&recursive=true").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
     app.get(format!("/items?parent_id={}", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
@@ -136,5 +136,20 @@ async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::
         .assert_json_path("Overview", "A crew wakes up.")
         .assert_json_count_at("People", 0)
         .assert_json_path("DateCreated", serde_json::Value::String(alien.created_at.to_string()));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Application) -> laravel::Result<()> {
+    let (user, ..) = seed().await?;
+    create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let token = token(&app, &user).await;
+    app.get("/Items").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_count_at("Items", 3)
+        .assert_json_path("TotalRecordCount", 3)
+        .assert_json_path("Items.0.CollectionType", "movies")
+        .assert_json_path("Items.1.CollectionType", "tvshows")
+        .assert_json_path("Items.2.Type", "ManualPlaylistsFolder")
+        .assert_json_path("Items.2.CollectionType", "playlists");
     Ok(())
 }

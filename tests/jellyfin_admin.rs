@@ -227,3 +227,17 @@ async fn a_plain_user_views_only_themselves(app: Application) -> laravel::Result
     app.get(format!("/Users/{}", other.id.simple())).header("x-emby-token", &admin_token).await.assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Application) -> laravel::Result<()> {
+    create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
+    let viewer = token(&app, &User::factory().create().await?).await;
+    app.get("/Startup/Configuration").header("x-emby-token", &admin).await.assert_ok();
+    app.get("/Startup/User").header("x-emby-token", &admin).await.assert_ok();
+    app.get("/Startup/Configuration").header("x-emby-token", &viewer).await.assert_forbidden();
+    app.get("/Startup/User").await.assert_forbidden();
+    app.post("/Startup/User").header("x-emby-token", &viewer).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
+    app.post("/Startup/User").header("x-emby-token", &admin).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
+    Ok(())
+}
