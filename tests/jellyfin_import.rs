@@ -28,8 +28,8 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     );
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
-    let images: serde_json::Value = movie.clone().value("images").await?.expect("the film has an image");
-    assert_eq!((images[0]["disk"].as_str(), images[0]["path"].as_str()), (Some("jellyfin"), Some("metadata/movies/alien.jpg")));
+    let images: db::Json<Vec<app::models::Image>> = movie.clone().value("images").await?.expect("the film has an image");
+    assert_eq!((images[0].disk.as_str(), images[0].path.as_str()), ("jellyfin", "metadata/movies/alien.jpg"));
     let media: app::models::Media = movie.clone().value("media").await?.expect("the film has media");
     assert_eq!(media.streams[0].time_base.as_deref(), Some("1/1000"));
     assert!(media.streams[0].is_default, "stream keys are snake_case: {:?}", media.streams[0]);

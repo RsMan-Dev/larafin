@@ -1,7 +1,8 @@
 //! Jellyfin's shapes for our models: the keys are written in PascalCase here.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
+use laravel::db;
 use laravel::str::Uuid;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value, json};
@@ -11,7 +12,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
 use crate::jellyfin::pascal::Verbatim;
-use crate::models::{Item, ItemPerson, Media, MediaStream, Person, User, UserItem};
+use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserItem};
 
 pub const TICKS: i64 = 10_000_000;
 pub(crate) const TEXT_SUBTITLE_CODECS: [&str; 7] = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text"];
@@ -43,22 +44,27 @@ pub async fn culture() -> laravel::Result<String> {
     Ok(system["UICulture"].as_str().unwrap_or("en-US").to_owned())
 }
 
-/// Changes when the file changes, so clients can cache images by it.
-pub fn image_tag(image: &Value) -> String {
-    let key = format!("{}{}{}", image["disk"], image["path"], image["modified"]);
+/// Changes when the file changes, so clients can cache images by it. The key is the JSON text of its fields, as it was hashed before.
+pub fn image_tag(image: &Image) -> String {
+    let key = format!("{}{}{}", json!(image.disk), json!(image.path), json!(image.modified));
     hex::encode(&Sha256::digest(key)[..16])
 }
 
-pub fn image<'a>(item: &'a Item, kind: &str, index: usize) -> Option<&'a Value> {
-    images(item).iter().filter(|i| i["type"] == kind).nth(index)
+pub fn image<'a>(item: &'a Item, kind: &str, index: usize) -> Option<&'a Image> {
+    images(item).iter().filter(|i| i.kind == kind).nth(index)
 }
 
-fn image_in<'a>(images: &'a Option<Value>, kind: &str) -> Option<&'a Value> {
-    images.as_ref().and_then(Value::as_array)?.iter().find(|i| i["type"] == kind)
+fn image_in<'a>(images: &'a Option<db::Json<Vec<Image>>>, kind: &str) -> Option<&'a Image> {
+    images.as_ref()?.iter().find(|i| i.kind == kind)
 }
 
-fn images(item: &Item) -> &[Value] {
-    item.images.as_ref().and_then(Value::as_array).map_or(&[], Vec::as_slice)
+fn images(item: &Item) -> &[Image] {
+    item.images.as_deref().map_or(&[], Vec::as_slice)
+}
+
+/// A dashboard section or a user's image kept as JSON, read as an image; an empty section holds none.
+pub fn as_image(value: &Value) -> Option<Image> {
+    serde_json::from_value(value.clone()).ok()
 }
 
 #[derive(Serialize)]
@@ -85,9 +91,9 @@ pub struct ItemResource<'a> {
     pub critic_rating: Option<f64>,
     pub official_rating: Option<&'a str>,
     pub genres: Vec<&'a str>,
-    pub tags: &'a Option<Value>,
+    pub tags: Option<&'a Vec<String>>,
     pub studios: Vec<Value>,
-    pub provider_ids: Verbatim<&'a Option<Value>>,
+    pub provider_ids: Verbatim<Option<&'a BTreeMap<String, String>>>,
     pub date_created: String,
     #[serde(serialize_with = "opt_id")]
     pub parent_id: Option<Uuid>,
@@ -149,15 +155,15 @@ impl<'a> ItemResource<'a> {
         let series = item.series_id.and_then(|id| related.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
         let streams = item.media.as_ref().map_or(&[][..], |m| m.streams.as_slice());
-        let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i["type"] == "Backdrop").map(image_tag).collect()).unwrap_or_default();
+        let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").map(image_tag).collect()).unwrap_or_default();
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
         let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
         let video = streams.iter().find(|s| s.kind == "Video");
         let (mut image_tags, mut blur_hashes, mut backdrop_image_tags) = (Map::new(), Map::new(), Vec::new());
         for image in images(item) {
-            let (kind, tag) = (image["type"].as_str().unwrap_or_default(), image_tag(image));
-            if let Some(hash) = image["blurhash"].as_str() {
-                blur_hashes.entry(kind).or_insert_with(|| json!({}))[&tag] = hash.into();
+            let (kind, tag) = (image.kind.as_str(), image_tag(image));
+            if let Some(hash) = &image.blurhash {
+                blur_hashes.entry(kind).or_insert_with(|| json!({}))[&tag] = hash.as_str().into();
             }
             if kind == "Backdrop" {
                 backdrop_image_tags.push(tag);
@@ -186,9 +192,9 @@ impl<'a> ItemResource<'a> {
             critic_rating: item.critic_rating,
             official_rating: item.official_rating.as_deref(),
             genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.as_str()).collect(),
-            tags: &item.tags,
-            studios: item.studios.as_ref().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|name| json!({ "Name": name, "Id": studio_id(name) })).collect(),
-            provider_ids: Verbatim(&item.provider_ids),
+            tags: item.tags.as_deref(),
+            studios: item.studios.iter().flat_map(|s| s.iter()).map(|name| json!({ "Name": name, "Id": studio_id(name) })).collect(),
+            provider_ids: Verbatim(item.provider_ids.as_deref()),
             date_created: item.created_at.to_string(),
             parent_id: item.parent_id.or(item.library_id),
             series_id: item.series_id,
@@ -210,7 +216,7 @@ impl<'a> ItemResource<'a> {
             backdrop_image_tags,
             image_blur_hashes: Verbatim(blur_hashes),
             trickplay: crate::jellyfin::api::trickplay::info(item).map(Verbatim),
-            primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p["width"].as_f64()? / p["height"].as_f64()?)),
+            primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64)),
             location_type: "FileSystem",
             media_type: if playable { "Video" } else { "Unknown" },
             user_data: UserDataResource::new(user_data, item),
@@ -660,7 +666,7 @@ impl<'a> UserResource<'a> {
             policy,
             enable_auto_login: false,
             has_configured_easy_password: false,
-            primary_image_tag: user.image.as_ref().map(image_tag),
+            primary_image_tag: user.image.as_ref().and_then(as_image).as_ref().map(image_tag),
         }
     }
 }

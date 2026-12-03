@@ -6,13 +6,14 @@ use std::path::Path;
 use std::str::FromStr;
 
 use laravel::console::{Console, command};
+use laravel::db;
 use laravel::model::{create, joined, update};
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::stream::TryStreamExt;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
@@ -208,8 +209,8 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let year = nfo.year.or(item.year);
     let premiere = nfo.premiere.or(item.premiere_date);
     let runtime = nfo.runtime_minutes.map(|m| m * 60).or(item.runtime_seconds);
-    let studios = (!nfo.studios.is_empty()).then(|| json!(nfo.studios));
-    let provider_ids = (!nfo.provider_ids.is_empty()).then(|| Value::Object(nfo.provider_ids.iter().map(|(k, v)| (k.clone(), json!(v))).collect()));
+    let studios = (!nfo.studios.is_empty()).then(|| db::Json(nfo.studios.clone()));
+    let provider_ids = (!nfo.provider_ids.is_empty()).then(|| db::Json(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
     update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids }).await?;
     sync_genres(&item, &nfo.genres).await?;
     for (i, (name, role)) in nfo.actors.iter().enumerate() {
@@ -500,6 +501,8 @@ fn is_extra(file: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]

@@ -1,4 +1,5 @@
 use app::models::{Genre, Item, Library, User, UserItem};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -70,8 +71,8 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
 #[laravel::test]
 async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::Result<()> {
     let (user, _, mut movie, mut series, _) = seed().await?;
-    update!(movie { studios: serde_json::json!(["Warner Bros."]) }).await?;
-    update!(series { studios: serde_json::json!(["Apple TV+", "Warner Bros."]) }).await?;
+    update!(movie { studios: db::Json(vec!["Warner Bros.".to_owned()]) }).await?;
+    update!(series { studios: db::Json(vec!["Apple TV+".to_owned(), "Warner Bros.".to_owned()]) }).await?;
     let token = token(&app, &user).await;
     let studios = app.get("/Studios").header("x-emby-token", &token).await;
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");

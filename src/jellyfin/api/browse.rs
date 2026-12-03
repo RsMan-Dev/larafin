@@ -23,7 +23,7 @@ fn genre_json(genre: &Genre, server_id: &str) -> Value {
 }
 
 pub(crate) fn person_json(person: &Person, server_id: &str) -> Value {
-    let primary = person.images.as_ref().and_then(Value::as_array).and_then(|images| images.iter().find(|i| i["type"] == "Primary")).map(resources::image_tag);
+    let primary = person.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag);
     let image_tags = primary.as_ref().map_or(json!({}), |tag| json!({ "Primary": tag }));
     json!({ "name": person.name, "id": person.id.simple().to_string(), "server_id": server_id, "type": "Person", "primary_image_tag": primary, "image_tags": image_tags, "location_type": "FileSystem" })
 }
@@ -128,8 +128,8 @@ fn studio_json(name: &str, server_id: &str) -> Value {
 
 /// Distinct studio names of the items matching `query`, sorted.
 pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
-    let lists: Vec<Option<Value>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).distinct().pluck(Item::studios).await?;
-    Ok(lists.iter().flatten().filter_map(Value::as_array).flatten().filter_map(Value::as_str).map(String::from).collect())
+    let lists: Vec<Option<db::Json<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).distinct().pluck(Item::studios).await?;
+    Ok(lists.iter().flatten().flat_map(|names| names.iter()).cloned().collect())
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.

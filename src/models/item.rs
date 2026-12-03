@@ -1,5 +1,5 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 
 use laravel::config::app::App;
@@ -13,7 +13,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{Genre, Library, Media, Person, User, UserItem};
+use crate::models::{Genre, Image, Library, Media, Person, User, UserItem};
 
 #[model]
 pub struct Item {
@@ -40,11 +40,11 @@ pub struct Item {
     pub critic_rating: Option<f64>,
     pub official_rating: Option<String>,
     pub size: Option<i64>,
-    pub studios: Option<serde_json::Value>,
-    pub tags: Option<serde_json::Value>,
-    pub provider_ids: Option<serde_json::Value>,
+    pub studios: Option<db::Json<Vec<String>>>,
+    pub tags: Option<db::Json<Vec<String>>>,
+    pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
     #[serde(skip)]
-    pub images: Option<serde_json::Value>,
+    pub images: Option<db::Json<Vec<Image>>>,
     #[serde(skip)]
     pub media: Option<Media>,
     pub created_at: Timestamp,

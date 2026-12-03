@@ -1,7 +1,10 @@
 //! The metadata editor of jellyfin-web: an admin edits one item.
 
+use std::collections::BTreeMap;
+
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
+use laravel::db;
 use laravel::model::row;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -12,7 +15,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::images;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Genre, Item, User};
+use crate::models::{Genre, Image, Item, User};
 use crate::policies::AdminPolicy;
 
 /// The fields of the client's item the editor can change; the client sends the whole item back.
@@ -40,7 +43,7 @@ pub struct ItemInput {
     tags: Vec<String>,
     #[serde(default)]
     studios: Vec<Value>,
-    provider_ids: Option<Value>,
+    provider_ids: Option<BTreeMap<String, String>>,
 }
 
 fn date(text: Option<&str>) -> Option<Date> {
@@ -62,7 +65,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     let input: ItemInput = request.parse()?;
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
     let sort_name = blank(input.forced_sort_name).unwrap_or_else(|| name.to_lowercase());
-    let studios: Vec<&str> = input.studios.iter().filter_map(|s| s["Name"].as_str()).collect();
+    let studios: Vec<String> = input.studios.iter().filter_map(|s| s["Name"].as_str().map(str::to_owned)).collect();
     item.update()
         .name(name)
         .sort_name(sort_name)
@@ -78,9 +81,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .community_rating(input.community_rating)
         .critic_rating(input.critic_rating)
         .official_rating(blank(input.official_rating))
-        .tags(Some(json!(input.tags)))
-        .studios(Some(json!(studios)))
-        .provider_ids(input.provider_ids)
+        .tags(Some(db::Json(input.tags)))
+        .studios(Some(db::Json(studios)))
+        .provider_ids(input.provider_ids.map(db::Json))
         .await?;
     sync_genres(&item, &input.genres).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -108,8 +111,8 @@ pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params
 
 const KINDS: [&str; 7] = ["Primary", "Backdrop", "Banner", "Logo", "Thumb", "Art", "Disc"];
 
-fn images(item: &Item) -> Vec<Value> {
-    item.images.as_ref().and_then(Value::as_array).cloned().unwrap_or_default()
+fn images(item: &Item) -> Vec<Image> {
+    item.images.as_deref().cloned().unwrap_or_default()
 }
 
 /// `GET /items/{id}/images`
@@ -117,9 +120,9 @@ pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> 
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut seen = std::collections::HashMap::new();
     Ok(Json(Pascal(images(&item).iter().map(|i| {
-        let index = seen.entry(i["type"].to_string()).or_insert(-1);
+        let index = seen.entry(i.kind.clone()).or_insert(-1);
         *index += 1;
-        json!({ "image_type": i["type"], "image_index": *index, "image_tag": resources::image_tag(i), "width": i["width"], "height": i["height"], "blur_hash": i["blurhash"] })
+        json!({ "image_type": i.kind, "image_index": *index, "image_tag": resources::image_tag(i), "width": i.width, "height": i.height, "blur_hash": i.blurhash })
     }).collect())))
 }
 
@@ -136,13 +139,13 @@ pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, k
 }
 
 /// A backdrop is one more; any other kind replaces the image of that kind.
-pub(crate) async fn add_image(item: &mut Item, entry: Value) -> laravel::Result<()> {
+pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<()> {
     let mut list = images(item);
-    if entry["type"] != "Backdrop" {
-        list.retain(|i| i["type"] != entry["type"]);
+    if entry.kind != "Backdrop" {
+        list.retain(|i| i.kind != entry.kind);
     }
     list.push(entry);
-    item.update().images(Some(json!(list))).await?;
+    item.update().images(Some(db::Json(list))).await?;
     Ok(())
 }
 
@@ -159,11 +162,11 @@ pub struct NewIndex {
 /// `POST /items/{id}/images/{kind}/{index}/index?new_index=`: moves one image among those of its kind.
 pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, usize)>, Query(to): Query<NewIndex>) -> laravel::Result<StatusCode> {
     let mut item = editable(&user, &id).await?;
-    let (mut same, other): (Vec<Value>, Vec<Value>) = images(&item).into_iter().partition(|i| i["type"] == kind.as_str());
+    let (mut same, other): (Vec<Image>, Vec<Image>) = images(&item).into_iter().partition(|i| i.kind == kind.as_str());
     (index < same.len() && to.new_index < same.len()).then_some(()).or_abort(400)?;
     let moved = same.remove(index);
     same.insert(to.new_index, moved);
-    item.update().images(Some(json!(other.into_iter().chain(same).collect::<Vec<_>>()))).await?;
+    item.update().images(Some(db::Json(other.into_iter().chain(same).collect()))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -171,9 +174,9 @@ pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, ki
 pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, Option<usize>)>) -> laravel::Result<StatusCode> {
     let mut item = editable(&user, &id).await?;
     let mut list = images(&item);
-    let at = list.iter().enumerate().filter(|(_, i)| i["type"] == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
+    let at = list.iter().enumerate().filter(|(_, i)| i.kind == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
     images::forget(&list.remove(at)).await?;
-    item.update().images(Some(json!(list))).await?;
+    item.update().images(Some(db::Json(list))).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

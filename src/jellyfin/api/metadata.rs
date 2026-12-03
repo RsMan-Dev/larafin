@@ -14,7 +14,7 @@ use crate::config::services::Tmdb;
 use crate::jellyfin::api::{dashboard, edit};
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, Person, User};
+use crate::models::{Image, Item, Person, User};
 use crate::policies::AdminPolicy;
 
 const PROVIDER: &str = "TheMovieDb";
@@ -115,13 +115,13 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &[("language", language), ("append_to_response", "external_ids,credits".into())]).await?;
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
-    let mut ids = item.provider_ids.clone().filter(Value::is_object).unwrap_or_else(|| json!({}));
-    ids["Tmdb"] = json!(tmdb_id);
+    let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
+    ids.insert("Tmdb".into(), tmdb_id.into());
     if let Some(imdb) = found["external_ids"]["imdb_id"].as_str().or(found["imdb_id"].as_str()).filter(|i| !i.is_empty()) {
-        ids["Imdb"] = json!(imdb);
+        ids.insert("Imdb".into(), imdb.into());
     }
     let name = found.get("title").or(found.get("name")).and_then(Value::as_str).unwrap_or(&item.name).to_owned();
-    let studios: Vec<&Value> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().map(|c| &c["name"]).collect();
+    let studios: Vec<String> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect();
     let runtime = item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60));
     item.update()
         .sort_name(name.to_lowercase())
@@ -133,14 +133,14 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         .premiere_date(premiere)
         .community_rating(found["vote_average"].as_f64().filter(|r| *r > 0.0))
         .runtime_seconds(runtime)
-        .studios(Some(json!(studios)))
-        .provider_ids(Some(ids))
+        .studios(Some(db::Json(studios)))
+        .provider_ids(Some(db::Json(ids)))
         .await?;
     let genres: Vec<String> = found["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str().map(str::to_owned)).collect();
     edit::sync_genres(item, &genres).await?;
     people(item, &found, replace_images).await?;
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
-        let has = item.images.as_ref().and_then(Value::as_array).is_some_and(|l| l.iter().any(|i| i["type"] == kind));
+        let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == kind));
         if let (Some(url), true) = (image(file, "original").as_str(), replace_images || !has) {
             download_into(item, kind, url).await?;
         }
@@ -166,11 +166,11 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     for (position, (credit, kind, role)) in credits.into_iter().enumerate() {
         let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };
         let Some(person) = known.get_mut(name) else { continue };
-        let has = person.images.as_ref().and_then(Value::as_array).is_some_and(|l| !l.is_empty());
+        let has = person.images.as_ref().is_some_and(|l| !l.is_empty());
         if let (Some(url), true) = (image(&credit["profile_path"], "original").as_str(), replace_images || !has) {
             // A photo that cannot be downloaded or read leaves the person without one; the log says why.
             match fetch_image(url, "Primary", &person.id.simple().to_string()).await {
-                Ok(entry) => person.update().images(Some(json!([entry]))).await?,
+                Ok(entry) => person.update().images(Some(db::Json(vec![entry]))).await?,
                 Err(e) => tracing::warn!(person = name, error = ?e, "TMDB person photo skipped"),
             }
         }
@@ -200,7 +200,7 @@ async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Resul
 }
 
 /// Stores a TMDB image under `name`; only TMDB's image host is trusted, the URL comes from the client.
-async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Value> {
+async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Image> {
     if !url.starts_with(IMAGES) || url.contains("..") {
         return Err(laravel::abort(400));
     }
@@ -235,7 +235,7 @@ pub struct ImageQuery {
 /// `GET /items/{id}/remote_images`: posters, backdrops and logos TMDB holds for the item's match.
 pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>) -> laravel::Result<Json<Pascal<Value>>> {
     let (item, path) = tmdb_item(&user, &id).await?;
-    let tmdb_id = item.provider_ids.as_ref().and_then(|p| p["Tmdb"].as_str()).filter(|i| i.chars().all(|c| c.is_ascii_digit()));
+    let tmdb_id = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| i.chars().all(|c| c.is_ascii_digit()));
     let (Some(tmdb_id), Some(_)) = (tmdb_id, tmdb.key.as_ref()) else {
         return Ok(Json(Pascal(json!({ "images": [], "total_record_count": 0, "providers": [] }))));
     };

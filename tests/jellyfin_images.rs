@@ -1,7 +1,8 @@
 use std::io::Cursor;
 
 use app::jellyfin::resources::image_tag;
-use app::models::{Item, Person};
+use app::models::{Image, Item, Person};
+use laravel::db;
 use image::{ImageFormat, Rgb, RgbImage};
 use laravel::model::create;
 use laravel::storage;
@@ -16,11 +17,12 @@ fn png() -> laravel::Result<Vec<u8>> {
 /// An item whose one primary image is a 40x20 PNG on the `jellyfin` disk.
 async fn item_with_cover() -> laravel::Result<Item> {
     storage::disk("jellyfin")?.put("data/cover.png", png()?).await?;
+    let cover = Image { kind: "Primary".into(), disk: "jellyfin".into(), path: "data/cover.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
     create!(Item {
         kind: "Movie",
         name: "Cover",
         sort_name: "Cover",
-        images: json!([{ "type": "Primary", "disk": "jellyfin", "path": "data/cover.png", "modified": "t1", "width": 40, "height": 20 }]),
+        images: Some(db::Json(vec![cover])),
     })
     .await
 }

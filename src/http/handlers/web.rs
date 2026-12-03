@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
+use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
@@ -14,7 +15,7 @@ use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
-use crate::models::{Item, Library, Playback, User, UserItem};
+use crate::models::{Image, Item, Library, Playback, User, UserItem};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -51,8 +52,8 @@ pub struct Card {
     played: bool,
 }
 
-fn has_image(images: &Option<Value>, kind: &str) -> bool {
-    images.as_ref().and_then(Value::as_array).is_some_and(|list| list.iter().any(|i| i["type"] == kind))
+fn has_image(images: &Option<db::Json<Vec<Image>>>, kind: &str) -> bool {
+    images.as_ref().is_some_and(|list| list.iter().any(|i| i.kind == kind))
 }
 
 fn image_url(id: Uuid, kind: &str, width: u32) -> String {

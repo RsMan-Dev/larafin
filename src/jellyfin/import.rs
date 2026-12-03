@@ -1,6 +1,6 @@
 //! Imports a Jellyfin 10.11 database into our tables. Mapping rules: `docs/IMPORT.md`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use laravel::console::{Console, command};
@@ -9,11 +9,11 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::config::services::Jellyfin;
 use crate::jellyfin::auth::hash;
-use crate::models::{Chapter, Media, MediaStream};
+use crate::models::{Chapter, Image, Media, MediaStream};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
@@ -293,17 +293,17 @@ struct UserDataRow {
 
 /// Jellyfin's tables keyed by item, already converted to the JSON we store.
 struct Extra {
-    images: HashMap<Uuid, Vec<Value>>,
-    providers: HashMap<Uuid, Map<String, Value>>,
+    images: HashMap<Uuid, Vec<Image>>,
+    providers: HashMap<Uuid, BTreeMap<String, String>>,
     streams: HashMap<Uuid, Vec<MediaStream>>,
     chapters: HashMap<Uuid, Vec<Chapter>>,
 }
 
 async fn extra() -> laravel::Result<Extra> {
     let images = group(read::<ImageRow>("BaseItemImageInfos").await?.iter().filter_map(|r| Some((r.ItemId, image(r)?))));
-    let mut providers: HashMap<Uuid, Map<String, Value>> = HashMap::new();
+    let mut providers: HashMap<Uuid, BTreeMap<String, String>> = HashMap::new();
     for r in read::<ProviderRow>("BaseItemProviders").await? {
-        providers.entry(r.ItemId).or_default().insert(r.ProviderId, json!(r.ProviderValue));
+        providers.entry(r.ItemId).or_default().insert(r.ProviderId, r.ProviderValue);
     }
     let streams = db::table("MediaStreamInfos").connection("jellyfin").order_by("StreamIndex").get::<StreamRow>().await?;
     let streams = group(streams.into_iter().map(|s| (s.ItemId, stream(s))));
@@ -321,17 +321,17 @@ fn group<T>(rows: impl IntoIterator<Item = (Uuid, T)>) -> HashMap<Uuid, Vec<T>> 
     map
 }
 
-fn image(r: &ImageRow) -> Option<Value> {
+fn image(r: &ImageRow) -> Option<Image> {
     let (disk, path) = location(&r.Path)?;
-    Some(json!({
-        "type": IMAGE_TYPES.get(r.ImageType as usize)?,
-        "disk": disk,
-        "path": path,
-        "blurhash": r.Blurhash.as_deref().map(|b| String::from_utf8_lossy(b).into_owned()),
-        "width": r.Width,
-        "height": r.Height,
-        "modified": r.DateModified.as_deref().and_then(instant).map(|t| t.as_second()),
-    }))
+    Some(Image {
+        kind: IMAGE_TYPES.get(r.ImageType as usize)?.to_string(),
+        disk: disk.to_owned(),
+        path,
+        blurhash: r.Blurhash.as_deref().map(|b| String::from_utf8_lossy(b).into_owned()),
+        width: Some(r.Width),
+        height: Some(r.Height),
+        modified: r.DateModified.as_deref().and_then(instant).map(|t| t.as_second()),
+    })
 }
 
 /// Disk and path of a Jellyfin image file, or `None` when we don't keep it.
@@ -384,9 +384,9 @@ fn date(text: &str) -> Option<Date> {
 }
 
 /// `a|b|c` as a JSON array, `null` when empty.
-fn list(text: Option<String>) -> Option<Value> {
+fn list(text: Option<String>) -> Option<Vec<String>> {
     let items: Vec<String> = text?.split('|').filter(|s| !s.is_empty()).map(str::to_owned).collect();
-    (!items.is_empty()).then(|| json!(items))
+    (!items.is_empty()).then_some(items)
 }
 
 struct Library {
@@ -476,10 +476,10 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         critic_rating: b.CriticRating,
         official_rating: b.OfficialRating,
         size: b.Size,
-        studios: list(b.Studios),
-        tags: list(b.Tags),
-        provider_ids: x.providers.get(&b.Id).cloned().map(Value::Object),
-        images: x.images.get(&b.Id).map(|v| json!(v)),
+        studios: list(b.Studios).map(db::Json),
+        tags: list(b.Tags).map(db::Json),
+        provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
+        images: x.images.get(&b.Id).cloned().map(db::Json),
         media: media,
         created_at: created(b.DateCreated.as_deref()),
         updated_at: now(),
@@ -535,7 +535,7 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
         .iter()
         .map(|id| {
             let p = &peoples[id];
-            let images = persons.get(&p.Name).and_then(|pid| x.images.get(pid)).map(|v| json!(v));
+            let images = persons.get(&p.Name).and_then(|pid| x.images.get(pid)).cloned().map(db::Json);
             values! { id: *id, name: p.Name.clone(), images: images }
         })
         .collect();

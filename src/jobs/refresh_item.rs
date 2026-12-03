@@ -58,7 +58,7 @@ impl RefreshItem {
 async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bool) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
     let Some(path) = metadata::path(&item.kind) else { return Ok(()) };
-    let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p["Tmdb"].as_str()).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).map(str::to_owned) else {
+    let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).cloned() else {
         return Ok(());
     };
     let language = metadata::language(server).await?;
