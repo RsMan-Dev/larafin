@@ -31,7 +31,7 @@ pub(crate) fn path(kind: &str) -> Option<&'static str> {
     }
 }
 
-// Value: réponse TMDB lue champ par champ, beaucoup de champs sont optionnels.
+// Value: a TMDB response read field by field, most of them optional.
 async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> laravel::Result<Value> {
     let key = tmdb.key.as_deref().or_abort(404)?;
     let mut request = client::get(format!("{}/{path}", tmdb.url.trim_end_matches('/'))).query(query);
@@ -49,7 +49,7 @@ pub(crate) async fn language(server: &Server) -> laravel::Result<String> {
     Ok(system["PreferredMetadataLanguage"].as_str().filter(|l| !l.is_empty()).unwrap_or("en").to_owned())
 }
 
-// Value: réponse TMDB lue champ par champ, beaucoup de champs sont optionnels.
+// Value: a TMDB response read field by field, most of them optional.
 fn image(file: &Value, size: &str) -> Option<String> {
     file.as_str().map(|f| format!("{IMAGES}{size}{f}"))
 }
@@ -71,7 +71,7 @@ pub struct RemoteResult {
     overview: Option<String>,
 }
 
-// Value: réponse TMDB lue champ par champ, beaucoup de champs sont optionnels.
+// Value: a TMDB response read field by field, most of them optional.
 fn result(found: &Value) -> RemoteResult {
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
     let picture = found.get("poster_path").or(found.get("profile_path")).unwrap_or(&Value::Null);
@@ -160,7 +160,7 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
 }
 
 /// A TMDB match's details, cast and images written to the item; shared by `apply` and the refresh job.
-// Value: réponse TMDB lue champ par champ, beaucoup de champs sont optionnels.
+// Value: a TMDB response read field by field, most of them optional.
 pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb_id: &str, language: String, replace_images: bool) -> laravel::Result<()> {
     let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &[("language", language), ("append_to_response", "external_ids,credits".into())]).await?;
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
@@ -199,7 +199,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
 }
 
 /// Cast (30 first, by billing order) and the crew jobs we keep; they replace the item's people.
-// Value: réponse TMDB lue champ par champ, beaucoup de champs sont optionnels.
+// Value: a TMDB response read field by field, most of them optional.
 async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Result<()> {
     let mut cast: Vec<&Value> = found["credits"]["cast"].as_array().into_iter().flatten().collect();
     cast.sort_by_key(|c| c["order"].as_i64().unwrap_or(i64::MAX));
