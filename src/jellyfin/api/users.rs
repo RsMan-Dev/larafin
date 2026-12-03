@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::config::server::Server;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserResource};
-use crate::jellyfin::{auth, password};
+use crate::jellyfin::auth;
 use crate::models::{Device, User};
 
 #[laravel::input]
@@ -23,16 +23,11 @@ pub struct Credentials {
 pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let credentials: Credentials = request.parse()?;
     let mut user = User::first_where(User::name.eq(&credentials.username)).await?.or_abort(401)?;
-    let imported = user.password.as_str().starts_with("$PBKDF2");
-    let valid = if imported {
-        password::verify(user.password.as_str(), &credentials.pw)
-    } else {
-        hash::check(&credentials.pw, &user.password).await
-    };
-    if !valid || user.is_disabled {
+    user.upgrade_imported_password(&credentials.pw).await?;
+    if !hash::check(&credentials.pw, &user.password).await || user.is_disabled {
         return Err(laravel::abort(401));
     }
-    if imported || hash::needs_rehash(&user.password) {
+    if hash::needs_rehash(&user.password) {
         update!(user { password: &credentials.pw, last_login_at: laravel::now() }).await?;
     } else {
         update!(user { last_login_at: laravel::now() }).await?;
