@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use http::Request;
+use laravel::axum::extract::OriginalUri;
 use http::uri::{PathAndQuery, Uri};
 
 static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../resources/jellyfin/routes.txt")));
@@ -17,6 +18,10 @@ pub fn rewrite<B>(mut request: Request<B>) -> Request<B> {
     if let Ok(pq) = PathAndQuery::try_from(rewritten) {
         parts.path_and_query = Some(pq);
         if let Ok(uri) = Uri::from_parts(parts) {
+            // Laravel reads the query from `OriginalUri` when the router set one.
+            if let Some(original) = request.extensions_mut().get_mut::<OriginalUri>() {
+                original.0 = uri.clone();
+            }
             *request.uri_mut() = uri;
         }
     }
@@ -150,6 +155,7 @@ mod tests {
         assert_eq!(rw("/Users/5A3B/Items/Latest", "ParentId=X"), "/users/5A3B/items/latest?parent_id=X");
         assert_eq!(rw("/web/items/X", "api_key=K"), "/web/items/X?api_key=K");
         assert_eq!(rw("/", ""), "/");
+        assert_eq!(rw("/items/AB/images/Primary", "maxWidth=10"), "/items/AB/images/Primary?max_width=10");
         assert!(TREE.rewrite("/user_items/resume", "user_id=1").is_none());
     }
 }

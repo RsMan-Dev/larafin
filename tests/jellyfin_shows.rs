@@ -1,0 +1,83 @@
+use app::models::{Item, User, UserItem};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await;
+    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+
+    let series = create!(Item {
+        kind: "Series",
+        name: "Severance",
+        sort_name: "Severance",
+    })
+    .await?;
+    let special_season = create!(Item {
+        parent_id: series.id,
+        series_id: series.id,
+        kind: "Season",
+        name: "Specials",
+        sort_name: "Specials",
+        index_number: 0,
+    })
+    .await?;
+    let season = create!(Item {
+        parent_id: series.id,
+        series_id: series.id,
+        kind: "Season",
+        name: "Season 1",
+        sort_name: "Season 1",
+        index_number: 1,
+    })
+    .await?;
+    create!(Item {
+        parent_id: special_season.id,
+        series_id: series.id,
+        kind: "Episode",
+        name: "Special",
+        sort_name: "Special",
+        index_number: 1,
+        parent_index_number: 0,
+    })
+    .await?;
+    let mut first = None;
+    for number in 1..=3 {
+        let episode = create!(Item {
+            parent_id: season.id,
+            series_id: series.id,
+            kind: "Episode",
+            name: format!("Episode {number}"),
+            sort_name: format!("Episode {number}"),
+            index_number: number,
+            parent_index_number: 1,
+        })
+        .await?;
+        first.get_or_insert(episode.id);
+    }
+    create!(UserItem {
+        user_id: user.id,
+        item_id: first.unwrap(),
+        played: true,
+        last_played_at: laravel::now(),
+    })
+    .await?;
+
+    let show = series.id.simple().to_string();
+    app.get(&format!("/shows/{show}/seasons")).header("x-emby-token", &token).await
+        .assert_ok()
+        .assert_json_path("TotalRecordCount", 2)
+        .assert_json_path("Items.0.IndexNumber", 0)
+        .assert_json_path("Items.1.IndexNumber", 1);
+    app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("x-emby-token", &token).await
+        .assert_ok()
+        .assert_json_path("TotalRecordCount", 3);
+    app.get("/shows/next_up").header("x-emby-token", &token).await
+        .assert_ok()
+        .assert_json_path("Items.0.IndexNumber", 2)
+        .assert_json_path("Items.0.SeriesName", "Severance");
+    Ok(())
+}

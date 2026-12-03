@@ -55,3 +55,9 @@ fn renames_fields_and_map_keys_but_not_verbatim_data() {
     );
     assert_eq!(serde_json::to_value(Verbatim(json!({ "a_b": 1 }))).unwrap(), json!({ "a_b": 1 }));
 }
+
+#[test]
+fn numbers_inside_values_stay_numbers() {
+    let value = serde_json::json!({ "index_number": 2, "rating": 7.5 });
+    assert_eq!(serde_json::to_string(&Pascal(value)).unwrap(), r#"{"IndexNumber":2,"Rating":7.5}"#);
+}

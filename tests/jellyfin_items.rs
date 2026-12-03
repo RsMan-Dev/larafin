@@ -1,0 +1,72 @@
+use app::models::{Item, Library, User, UserItem};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+/// A movie, and a series with a season and an episode, in one library; the user has started the movie.
+async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!(["/media/films"]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 5400 }).await?;
+    let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
+    let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
+    let episode = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "Good News", index_number: 1, parent_index_number: 1 }).await?;
+    create!(UserItem { user_id: user.id, item_id: movie.id, position_seconds: 120 }).await?;
+    Ok((user, library, movie, series, episode))
+}
+
+#[laravel::test]
+async fn user_views_lists_each_library_once(app: Application) -> laravel::Result<()> {
+    let (user, library, ..) = seed().await?;
+    let token = token(&app, &user).await;
+    app.get("/user_views").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.CollectionType", "movies")
+        .assert_json_path("Items.0.Id", library.id.simple().to_string().as_str());
+    Ok(())
+}
+
+#[laravel::test]
+async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
+    let (user, library, _movie, series, _episode) = seed().await?;
+    let token = token(&app, &user).await;
+    app.get("/items?include_item_types=Movie").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Heat");
+    app.get(format!("/items?parent_id={}", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Type", "Season");
+    app.get(format!("/users/{}/items?parent_id={}", user.id.simple(), library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 4);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_item_by_id_carries_its_runtime_in_ticks(app: Application) -> laravel::Result<()> {
+    let (user, _library, movie, ..) = seed().await?;
+    let token = token(&app, &user).await;
+    app.get(format!("/items/{}", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Type", "Movie")
+        .assert_json_path("Id", movie.id.simple().to_string().as_str())
+        .assert_json_path("RunTimeTicks", 5400_i64 * 10_000_000);
+    Ok(())
+}
+
+#[laravel::test]
+async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Result<()> {
+    let (user, library, ..) = seed().await?;
+    let token = token(&app, &user).await;
+    let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("x-emby-token", &token).await;
+    latest.assert_ok();
+    assert_eq!(latest.json().as_array().map(Vec::len), Some(2));
+    app.get("/user_items/resume").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Heat");
+    Ok(())
+}

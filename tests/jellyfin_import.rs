@@ -1,0 +1,39 @@
+use app::jellyfin::auth::hash;
+use app::jellyfin::import::run;
+use laravel::db::{self, col};
+use laravel::testing::prelude::*;
+
+/// Builds the app with a fresh SQLite file as the `jellyfin` connection; the fixture is loaded by the test.
+fn jellyfin_app() -> Application {
+    let path = std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    app::testing::configure().with_envs([("JELLYFIN_DATABASE_URL", url.as_str())]).create()
+}
+
+#[laravel::test(app = jellyfin_app)]
+async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin-import-config-{}", std::process::id()));
+    let options = config.join("root/default/Films");
+    std::fs::create_dir_all(&options)?;
+    std::fs::write(options.join("options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+
+    let counts = run(&config).await?;
+    std::fs::remove_dir_all(&config)?;
+
+    assert_eq!(
+        (counts.libraries, counts.items, counts.genres, counts.people, counts.users, counts.devices, counts.user_items),
+        (1, 4, 1, 1, 1, 1, 1)
+    );
+    let movie = db::table("items").filter(col("kind").eq("Movie"));
+    assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
+    let images: serde_json::Value = movie.clone().value("images").await?.expect("the film has an image");
+    assert_eq!((images[0]["disk"].as_str(), images[0]["path"].as_str()), (Some("jellyfin"), Some("metadata/movies/alien.jpg")));
+    let password = db::table("users").value::<String>("password").await?.unwrap_or_default();
+    assert!(password.starts_with("$PBKDF2"));
+    assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
+    assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
+    Ok(())
+}

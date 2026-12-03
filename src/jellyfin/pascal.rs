@@ -46,7 +46,7 @@ impl<S: Serializer> Serializer for Renamer<S> {
     type SerializeTupleStruct = Items<S::SerializeTupleStruct>;
     type SerializeTupleVariant = Items<S::SerializeTupleVariant>;
     type SerializeMap = Entries<S::SerializeMap>;
-    type SerializeStruct = Fields<S::SerializeMap>;
+    type SerializeStruct = Fields<S::SerializeMap, S::SerializeStruct>;
     type SerializeStructVariant = Variant<S::SerializeStructVariant>;
 
     delegate! {
@@ -108,8 +108,12 @@ impl<S: Serializer> Serializer for Renamer<S> {
         self.0.serialize_map(len).map(Entries)
     }
 
-    fn serialize_struct(self, _name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error> {
-        self.0.serialize_map(Some(len)).map(Fields)
+    fn serialize_struct(self, name: &'static str, len: usize) -> Result<Self::SerializeStruct, Self::Error> {
+        // serde_json's arbitrary-precision numbers travel as a private struct: pass it through.
+        if name.starts_with("$serde_json::private") {
+            return self.0.serialize_struct(name, len).map(Fields::Raw);
+        }
+        self.0.serialize_map(Some(len)).map(Fields::Renamed)
     }
 
     fn serialize_struct_variant(self, name: &'static str, idx: u32, variant: &'static str, len: usize) -> Result<Self::SerializeStructVariant, Self::Error> {
@@ -182,16 +186,25 @@ impl<C: SerializeMap> SerializeMap for Entries<C> {
     }
 }
 
-struct Fields<C>(C);
+enum Fields<M, R> {
+    Renamed(M),
+    Raw(R),
+}
 
-impl<C: SerializeMap> SerializeStruct for Fields<C> {
-    type Ok = C::Ok;
-    type Error = C::Error;
+impl<M: SerializeMap, R: SerializeStruct<Ok = M::Ok, Error = M::Error>> SerializeStruct for Fields<M, R> {
+    type Ok = M::Ok;
+    type Error = M::Error;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, v: &T) -> Result<(), Self::Error> {
-        self.0.serialize_entry(&pascal(key), &Pascal(v))
+        match self {
+            Fields::Renamed(map) => map.serialize_entry(&pascal(key), &Pascal(v)),
+            Fields::Raw(raw) => raw.serialize_field(key, v),
+        }
     }
     fn end(self) -> Result<Self::Ok, Self::Error> {
-        self.0.end()
+        match self {
+            Fields::Renamed(map) => map.end(),
+            Fields::Raw(raw) => raw.end(),
+        }
     }
 }
 

@@ -1,0 +1,52 @@
+use std::io::Cursor;
+
+use app::jellyfin::resources::image_tag;
+use app::models::Item;
+use image::{ImageFormat, Rgb, RgbImage};
+use laravel::model::create;
+use laravel::storage;
+use laravel::testing::prelude::*;
+
+fn png() -> laravel::Result<Vec<u8>> {
+    let mut bytes = Cursor::new(Vec::new());
+    RgbImage::from_pixel(40, 20, Rgb([200, 30, 30])).write_to(&mut bytes, ImageFormat::Png)?;
+    Ok(bytes.into_inner())
+}
+
+/// An item whose one primary image is a 40x20 PNG on the `jellyfin` disk.
+async fn item_with_cover() -> laravel::Result<Item> {
+    storage::disk("jellyfin")?.put("data/cover.png", png()?).await?;
+    create!(Item {
+        kind: "Movie",
+        name: "Cover",
+        sort_name: "Cover",
+        images: json!([{ "type": "Primary", "disk": "jellyfin", "path": "data/cover.png", "modified": "t1", "width": 40, "height": 20 }]),
+    })
+    .await
+}
+
+#[laravel::test]
+async fn an_image_without_a_size_is_served_as_stored(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let item = item_with_cover().await?;
+    let response = app.get(&format!("/items/{}/images/Primary", item.id.simple())).await;
+    response.assert_ok().assert_header_contains("content-type", "image/png").assert_header("cache-control", "public, max-age=31536000");
+    assert_eq!(response.text(), String::from_utf8_lossy(&png()?).into_owned());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_requested_width_is_fitted_cached_and_served(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let local = storage::fake("local")?;
+    let item = item_with_cover().await?;
+    let key = format!("images/{}-10x5-90.jpg", image_tag(&item.images.as_ref().unwrap()[0]));
+    let response = app.get(&format!("/items/{}/images/Primary?maxWidth=10", item.id.simple())).await;
+    response.assert_ok().assert_header_contains("content-type", "image/jpeg");
+    local.assert_exists(&key).await;
+    let cached = local.get(&key).await?;
+    let fitted = image::load_from_memory(&cached)?;
+    assert_eq!((fitted.width(), fitted.height()), (10, 5));
+    assert_eq!(response.text(), String::from_utf8_lossy(&cached).into_owned());
+    Ok(())
+}

@@ -2,6 +2,7 @@
 pub mod api;
 pub mod auth;
 pub mod case;
+pub mod import;
 pub mod pascal;
 pub mod password;
 pub mod resources;
