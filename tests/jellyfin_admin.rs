@@ -215,3 +215,15 @@ async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Applicat
     assert_eq!(entries[0]["Type"], "UserDeleted");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_plain_user_views_only_themselves(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let (admin_token, token) = (token(&app, &admin).await, token(&app, &user).await);
+    app.get(format!("/Users/{}", other.id.simple())).header("x-emby-token", &token).await.assert_forbidden();
+    app.get(format!("/Users/{}", user.id.simple())).header("x-emby-token", &token).await.assert_ok();
+    app.get(format!("/Users/{}", other.id.simple())).header("x-emby-token", &admin_token).await.assert_ok();
+    Ok(())
+}

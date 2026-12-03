@@ -8,11 +8,10 @@ use serde_json::{Value, json};
 
 use crate::jellyfin::resources;
 use crate::models::{Item, User};
+use crate::policies::AdminPolicy;
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
-    if !user.is_admin && resources::policy(user)["enable_subtitle_management"] != true {
-        return Err(laravel::abort(403));
-    }
+    user.authorize(AdminPolicy::manage_subtitles, ()).await?;
     Item::find(resources::parse_id(id).or_abort(404)?).await?.or_abort(404)
 }
 

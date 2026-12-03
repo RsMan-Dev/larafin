@@ -9,11 +9,11 @@ fn main() -> ExitCode {
     if app::jellyfin::api::maintenance::restarting() {
         use std::os::unix::process::CommandExt;
         if let Err(error) = app::jellyfin::api::backup::restore_pending() {
-            eprintln!("restore failed: {error}");
+            tracing::error!("restore failed: {error}");
         }
         let exe = std::env::current_exe().unwrap_or_else(|_| std::env::args_os().next().unwrap_or_default().into());
         let error = std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec();
-        eprintln!("restart failed: {error}");
+        tracing::error!("restart failed: {error}");
         return ExitCode::FAILURE;
     }
     code

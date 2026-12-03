@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, User};
+use crate::policies::AdminPolicy;
 
 #[laravel::query]
 pub struct CollectionQuery {
@@ -18,18 +19,14 @@ fn ids(query: &CollectionQuery) -> Vec<Uuid> {
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
-    if !user.is_admin {
-        return Err(laravel::abort(403));
-    }
+    user.authorize(AdminPolicy::manage_collections, ()).await?;
     let id = parse_id(id).or_abort(404)?;
     Item::first_where(Item::id.eq(id) & Item::kind.eq("BoxSet")).await?.or_abort(404)
 }
 
 /// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
 pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<CollectionQuery>) -> laravel::Result<Json<Pascal<Value>>> {
-    if !user.is_admin {
-        return Err(laravel::abort(403));
-    }
+    user.authorize(AdminPolicy::manage_collections, ()).await?;
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let library = match Library::first_where(Library::kind.eq("boxsets")).await? {
         Some(library) => library,

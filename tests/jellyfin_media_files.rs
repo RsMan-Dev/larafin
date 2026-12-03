@@ -60,3 +60,15 @@ async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Resu
     app.get("/FallbackFont/Fonts").header("x-emby-token", &token).await.assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn only_an_admin_or_an_allowed_user_manages_subtitles(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let film = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;
+    let (id, admin_token, viewer_token) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &viewer).await);
+    let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode("1\n") });
+    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &viewer_token).json(body.clone()).await.assert_forbidden();
+    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &admin_token).json(body).await.assert_no_content();
+    Ok(())
+}

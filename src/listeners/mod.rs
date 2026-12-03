@@ -1,13 +1,7 @@
 use laravel::event::{Event, listener};
 use laravel::queue::events::{JobFailed, JobOutcome, JobProcessed};
 
-use crate::events::ExampleEvent;
 use crate::models::Activity;
-
-#[listener]
-pub async fn handle_example(event: Event<ExampleEvent>) {
-    tracing::info!(id = event.id, "Example event received");
-}
 
 /// The job behind the scheduled task "Scan Media Library": one per library scan, not per trickplay item.
 fn scheduled(job: &str) -> bool {

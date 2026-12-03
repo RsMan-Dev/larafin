@@ -11,6 +11,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::config::services::Jellyfin;
 use crate::jellyfin::auth::hash;
 
 const BATCH: usize = 500;
@@ -100,7 +101,7 @@ async fn import(
         console.error("Users already exist; pass --fresh to replace them.");
         return Ok(1);
     }
-    let config = std::env::var("JELLYFIN_CONFIG_DIR").unwrap_or_else(|_| "storage/dev/jfconfig".into());
+    let config = laravel::config().section::<Jellyfin>().config_dir.clone();
     let counts = run(Path::new(&config)).await?;
     console.line(format!("{counts:?}"));
     Ok(0)
