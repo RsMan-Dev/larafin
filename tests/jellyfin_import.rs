@@ -31,6 +31,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     let images: serde_json::Value = movie.clone().value("images").await?.expect("the film has an image");
     assert_eq!((images[0]["disk"].as_str(), images[0]["path"].as_str()), (Some("jellyfin"), Some("metadata/movies/alien.jpg")));
     let media: serde_json::Value = movie.clone().value("media").await?.expect("the film has media");
+    assert_eq!(media["streams"][0]["time_base"], "1/1000");
     assert!(media["streams"][0]["is_default"].is_boolean(), "stream keys are snake_case: {}", media["streams"][0]);
     let password = db::table("users").value::<String>("password").await?.unwrap_or_default();
     assert!(password.starts_with("$PBKDF2"));

@@ -194,6 +194,8 @@ fn stream(s: &Value) -> Value {
         "color_space": s["color_space"],
         "color_transfer": s["color_transfer"],
         "aspect_ratio": aspect_ratio(s),
+        "ref_frames": s["refs"],
+        "time_base": s["time_base"],
         "is_interlaced": s["field_order"].as_str().is_some_and(|f| f != "progressive"),
     });
     row.as_object_mut().unwrap().retain(|_, v| !v.is_null());

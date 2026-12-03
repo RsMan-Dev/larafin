@@ -200,6 +200,8 @@ struct StreamRow {
     AspectRatio: Option<String>,
     IsInterlaced: Option<bool>,
     Path: Option<String>,
+    RefFrames: Option<i32>,
+    TimeBase: Option<String>,
 }
 
 #[allow(non_snake_case)]
