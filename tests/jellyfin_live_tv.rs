@@ -29,7 +29,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
 
     app.post("/LiveTv/TunerHosts").header("x-emby-token", &v).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_forbidden();
-    app.post("/LiveTv/TunerHosts").header("x-emby-token", &t).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    let tuner = app.post("/LiveTv/TunerHosts").header("x-emby-token", &t).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok().json();
     app.post("/LiveTv/ListingProviders").header("x-emby-token", &t).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
     guide::refresh().await?;
     http.assert_sent(|r| r.url().contains("lineup.m3u"));
@@ -55,5 +55,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let playback = app.get(format!("/Items/{news}/PlaybackInfo")).header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(playback["MediaSources"][0]["Id"], news, "{playback}");
     assert_eq!(playback["MediaSources"][0]["SupportsTranscoding"], true);
+    app.delete(format!("/LiveTv/TunerHosts?id={}", tuner["Id"].as_str().unwrap())).header("x-emby-token", &t).await.assert_no_content();
+    app.get("/LiveTv/Channels").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
