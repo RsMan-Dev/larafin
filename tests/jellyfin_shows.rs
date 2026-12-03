@@ -199,7 +199,7 @@ async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
-async fn episodes_follow_their_season_then_their_number_and_a_seasonless_one_comes_last(app: Application) -> laravel::Result<()> {
+async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
@@ -212,13 +212,14 @@ async fn episodes_follow_their_season_then_their_number_and_a_seasonless_one_com
     create!(Item { parent_id: season2.id, series_id: series.id, kind: "Episode", name: "S2E1", sort_name: "S2E1", index_number: 1, parent_index_number: 2 }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "S1E2", sort_name: "S1E2", index_number: 2, parent_index_number: 1 }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "S1E1", sort_name: "S1E1", index_number: 1, parent_index_number: 1 }).await?;
-    create!(Item { series_id: series.id, kind: "Episode", name: "Orphan", sort_name: "Orphan", index_number: 1, parent_index_number: 1 }).await?;
+    // Seen on Jellyfin: an episode without numbers follows every numbered one, even in season 1.
+    create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
     app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("Items.0.Name", "S1E1")
         .assert_json_path("Items.1.Name", "S1E2")
         .assert_json_path("Items.2.Name", "S2E1")
-        .assert_json_path("Items.3.Name", "Orphan");
+        .assert_json_path("Items.3.Name", "Bonus");
     Ok(())
 }
 
