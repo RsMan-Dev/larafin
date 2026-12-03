@@ -56,3 +56,26 @@ async fn sharing_gives_read_then_edit_rights(app: Application) -> laravel::Resul
     app.get("/Items?IncludeItemTypes=Playlist&Recursive=true").header("x-emby-token", &stranger_token).await.assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_batch_add_then_a_move_keeps_the_order(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let mut ids = Vec::new();
+    for name in ["Heat", "Thief", "Alien"] {
+        ids.push(create!(Item { kind: "Movie", name: name, sort_name: name }).await?.id.simple().to_string());
+    }
+    let token = token(&app, &owner).await;
+
+    let list = app.post("/playlists").header("x-emby-token", &token).json(serde_json::json!({ "Name": "Friday" })).await.json()["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Playlists/{list}/Items?ids={}", ids.join(","))).header("x-emby-token", &token).await.assert_no_content();
+    let listed = app.get(format!("/Playlists/{list}/Items")).header("x-emby-token", &token).await;
+    listed.assert_json_path("Items.0.Name", "Heat").assert_json_path("Items.1.Name", "Thief").assert_json_path("Items.2.Name", "Alien");
+    let last = listed.json()["Items"][2]["PlaylistItemId"].as_str().unwrap().to_owned();
+
+    app.post(format!("/Playlists/{list}/Items/{last}/Move/0")).header("x-emby-token", &token).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items")).header("x-emby-token", &token).await
+        .assert_json_path("Items.0.PlaylistItemId", &last)
+        .assert_json_path("Items.1.Name", "Heat")
+        .assert_json_path("Items.2.Name", "Thief");
+    Ok(())
+}
