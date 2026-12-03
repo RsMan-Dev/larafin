@@ -73,9 +73,12 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
     let token = token(&app, &admin).await;
-    app.post("/System/Configuration").header("x-emby-token", &token).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
         media: Some(serde_json::from_value::<Media>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default");
+    // The culture is cached; saving the section must replace it.
+    app.post("/System/Configuration").header("x-emby-token", &token).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
 
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - Français - Default");

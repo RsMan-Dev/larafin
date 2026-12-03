@@ -1,6 +1,9 @@
 //! The server side of jellyfin-web's dashboard: settings, sessions, devices, tasks, storage.
 //! Settings we do not act on are stored on the local disk as sent and read back.
 
+use std::sync::LazyLock;
+
+use laravel::cache;
 use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
@@ -10,7 +13,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
-use crate::jellyfin::auth;
+use crate::jellyfin::{auth, resources};
 use crate::jellyfin::socket;
 use crate::jellyfin::api::remote::SessionUser;
 use crate::models::{Activity, Device, Library, User};
@@ -19,8 +22,8 @@ use crate::policies::AdminPolicy;
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
 // Value: dashboard sections are free-form configuration, stored and sent with Jellyfin's keys.
 fn defaults(key: &str, server: &Server) -> Value {
-    let all: Value = serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults");
-    let mut out = all.get(key).cloned().unwrap_or_else(|| json!({}));
+    static ALL: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults"));
+    let mut out = ALL.get(key).cloned().unwrap_or_else(|| json!({}));
     if key == "system" {
         out["ServerName"] = json!(server.name);
     }
@@ -75,6 +78,9 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
 // Value: a dashboard section, written as sent.
 pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
     storage::disk("local")?.put(&file(key)?, serde_json::to_vec(body)?).await?;
+    if key.eq_ignore_ascii_case("system") {
+        cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
+    }
     Ok(())
 }
 

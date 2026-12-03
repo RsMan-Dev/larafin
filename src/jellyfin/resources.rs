@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use laravel::db;
+use laravel::time::ToSpan;
 use laravel::str::Uuid;
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
@@ -38,9 +39,16 @@ pub fn ticks(seconds: impl Into<i64>) -> i64 {
 }
 
 /// The server's UI culture (`UICulture` in its system settings), which names the languages of the tracks.
+pub const CULTURE_KEY: &str = "jellyfin:culture";
+
+/// Kept in process memory until the system section is saved: item details and playback ask for it on every request.
 pub async fn culture() -> laravel::Result<String> {
-    let system = dashboard::section("system", laravel::config().section::<Server>()).await?;
-    Ok(system["UICulture"].as_str().unwrap_or("en-US").to_owned())
+    laravel::cache::store("memory")?
+        .remember(CULTURE_KEY, 1.days(), || async {
+            let system = dashboard::section("system", laravel::config().section::<Server>()).await?;
+            Ok(system["UICulture"].as_str().unwrap_or("en-US").to_owned())
+        })
+        .await
 }
 
 /// Changes when the file changes, so clients can cache images by it. The key is the JSON text of its fields, as it was hashed before.
