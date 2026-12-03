@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use laravel::db::{self, col};
 use laravel::str::Uuid;
@@ -81,31 +81,25 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
         .collect())
 }
 
-/// For each series and season: (episodes, episodes the user has not played), in two queries.
+/// For each series and season: (episodes, episodes the user has not played), in one query.
 async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<Uuid, (u64, u64)>> {
     let folders: Vec<Uuid> = items.iter().filter(|i| matches!(i.kind.as_str(), "Series" | "Season")).map(|i| i.id).collect();
     if folders.is_empty() {
         return Ok(HashMap::new());
     }
-    // Three columns into a struct: the model query selects one column or whole rows.
-    let episodes = db::table("items")
-        .select(["id", "series_id", "parent_id"])
-        .filter(col("kind").eq("Episode") & (col("series_id").is_in(&folders) | col("parent_id").is_in(&folders)))
-        .get::<Episode>()
+    let rows = db::table("items")
+        .left_join("user_item", col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id) & col("user_item.played").eq(true))
+        .select(("items.series_id", "items.parent_id", col("*").count().alias("total"), col("user_item.item_id").count().alias("played")))
+        .filter(col("items.kind").eq("Episode") & (col("items.series_id").is_in(&folders) | col("items.parent_id").is_in(&folders)))
+        .group_by(["items.series_id", "items.parent_id"])
+        .get::<EpisodeCount>()
         .await?;
-    let ids: Vec<Uuid> = episodes.iter().map(|e| e.id).collect();
-    let played: HashSet<Uuid> = UserItem::query()
-        .filter(UserItem::user_id.eq(user.id) & UserItem::played.eq(true) & UserItem::item_id.is_in(&ids))
-        .pluck(UserItem::item_id)
-        .await?
-        .into_iter()
-        .collect();
     let mut out: HashMap<Uuid, (u64, u64)> = folders.iter().map(|id| (*id, (0, 0))).collect();
-    for episode in &episodes {
-        for folder in [episode.series_id, episode.parent_id].into_iter().flatten() {
+    for row in &rows {
+        for folder in [row.series_id, row.parent_id].into_iter().flatten() {
             if let Some(count) = out.get_mut(&folder) {
-                count.0 += 1;
-                count.1 += u64::from(!played.contains(&episode.id));
+                count.0 += row.total as u64;
+                count.1 += (row.total - row.played) as u64;
             }
         }
     }
@@ -113,10 +107,11 @@ async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<
 }
 
 #[derive(db::FromRow)]
-struct Episode {
-    id: Uuid,
+struct EpisodeCount {
     series_id: Option<Uuid>,
     parent_id: Option<Uuid>,
+    total: i64,
+    played: i64,
 }
 
 #[derive(db::FromRow)]

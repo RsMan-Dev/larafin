@@ -302,21 +302,27 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 /// `GET /items/{id}`: one item with its genres.
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
-    if let Some(library) = Library::find(id).await? {
-        let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
-        return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
-    }
-    if let Some(person) = Person::find(id).await? {
-        // The client shows a section per kind with a non-zero count.
-        let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
-        return Ok(Json(Detail::Person(PersonDetail {
-            person: person_resource(&person, &server.id),
-            movie_count: of_kind("Movie").count().await?,
-            series_count: of_kind("Series").count().await?,
-            episode_count: of_kind("Episode").count().await?,
-        })));
-    }
-    let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
+    // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
+    let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
+        Some(item) => item,
+        None => {
+            if let Some(library) = Library::find(id).await? {
+                let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
+                return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
+            }
+            if let Some(person) = Person::find(id).await? {
+                // The client shows a section per kind with a non-zero count.
+                let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
+                return Ok(Json(Detail::Person(PersonDetail {
+                    person: person_resource(&person, &server.id),
+                    movie_count: of_kind("Movie").count().await?,
+                    series_count: of_kind("Series").count().await?,
+                    episode_count: of_kind("Episode").count().await?,
+                })));
+            }
+            return Err(laravel::abort(404));
+        }
+    };
     let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
     let media = if item.media.is_some() {
         let culture = resources::culture().await?;
