@@ -29,7 +29,9 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
     related_ids.sort_unstable();
     related_ids.dedup();
     let data: HashMap<Uuid, UserItem> = UserItem::query()
-        .filter(UserItem::user_id.eq(user.id) & UserItem::item_id.is_in(&ids))
+        .filter(UserItem::user_id.eq(user.id))
+        // A long list is a bigger IN than the user's whole history, and past 32766 ids SQLite refuses it.
+        .when(ids.len() <= 1000, |q| q.filter(UserItem::item_id.is_in(&ids)))
         .get()
         .await?
         .into_iter()
@@ -72,6 +74,15 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
             resource
         })
         .collect())
+}
+
+/// The rows matching `base`: a page shorter than its limit already gives it, so only a full one is counted.
+pub async fn total<M>(base: &db::Builder<M>, start: u64, limit: Option<u64>, found: usize) -> laravel::Result<u64> {
+    let found = found as u64;
+    if limit.is_none_or(|limit| found < limit) && (found > 0 || start == 0) {
+        return Ok(start + found);
+    }
+    Ok(base.count().await?)
 }
 
 /// The children of each folder and the members of each collection, by id; the model query has no group_by or aggregate select.

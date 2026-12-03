@@ -44,13 +44,14 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     if let Some(season) = filters.season {
         query = query.filter(Item::parent_index_number.eq(season));
     }
-    let total_record_count = query.clone().count().await?;
+    let counted = query.clone();
     let query = query.order_by(Item::parent_index_number).order_by(Item::index_number).offset(filters.start_index.unwrap_or(0));
     let query = match filters.limit {
         Some(limit) => query.limit(limit),
         None => query,
     };
     let episodes = query.get().await?;
+    let total_record_count = listing::total(&counted, filters.start_index.unwrap_or(0), filters.limit, episodes.len()).await?;
     let items = listing::resources(&episodes, &user, &server.id).await?;
     Ok(Json(Page { items, total_record_count, start_index: filters.start_index.unwrap_or(0) }))
 }

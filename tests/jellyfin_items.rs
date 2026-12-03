@@ -49,6 +49,12 @@ async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel
         .assert_json_path("TotalRecordCount", 2);
     app.get(format!("/items?parent_id={}&recursive=true", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 4);
+    // A full page counts the rest; a short page or one past the end still gives the whole total.
+    for (page, items) in [("limit=2", 2), ("limit=10&startIndex=1", 3), ("startIndex=9", 0)] {
+        app.get(format!("/items?parent_id={}&recursive=true&{page}", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 4)
+            .assert_json_count_at("Items", items);
+    }
     app.get(format!("/items?parent_id={}&recursive=true", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
     app.get(format!("/items?parent_id={}&recursive=true&MediaTypes=Video&ExcludeItemTypes=Movie", library.id.simple())).header("x-emby-token", &token).await.assert_ok()

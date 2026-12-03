@@ -160,7 +160,7 @@ pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<Timer
     if q.is_scheduled == Some(true) {
         base = base.filter(Timer::status.eq("New"));
     }
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
     let found = base.order_by(Timer::start_date).offset(start_index);
     let timers = match q.limit {
@@ -169,6 +169,7 @@ pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<Timer
     }
     .get()
     .await?;
+    let total_record_count = super::listing::total(&counted, start_index, q.limit, timers.len()).await?;
     Ok(Json(Paged { items: timers.iter().map(timer_info).collect(), total_record_count, start_index }))
 }
 
@@ -226,7 +227,7 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
 /// `GET /live_tv/series_timers`
 pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>) -> laravel::Result<Json<Paged<SeriesTimerInfo>>> {
     let base = SeriesTimer::query();
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(SeriesTimer::name).offset(start_index);
     let series = match page.limit {
@@ -235,6 +236,7 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
     }
     .get()
     .await?;
+    let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
     Ok(Json(Paged { items: series.iter().map(series_info).collect(), total_record_count, start_index }))
 }
 
@@ -288,7 +290,7 @@ pub async fn recordings(Authenticated(_): Authenticated<User>, Query(q): Query<R
         Some(false) => base = base.filter(Recording::status.eq("Completed")),
         None => {}
     }
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
     let found = base.order_by(Recording::start_date).offset(start_index);
     let recordings = match q.limit {
@@ -297,6 +299,7 @@ pub async fn recordings(Authenticated(_): Authenticated<User>, Query(q): Query<R
     }
     .get()
     .await?;
+    let total_record_count = super::listing::total(&counted, start_index, q.limit, recordings.len()).await?;
     Ok(Json(Paged { items: recordings.iter().map(recording_info).collect(), total_record_count, start_index }))
 }
 

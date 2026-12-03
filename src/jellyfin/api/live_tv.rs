@@ -369,7 +369,7 @@ pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Resul
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
 pub async fn channels(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<ChannelResource>>> {
     let base = Channel::query();
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Channel::name).offset(start_index);
     let channels = match page.limit {
@@ -378,6 +378,7 @@ pub async fn channels(Authenticated(_): Authenticated<User>, Query(page): Query<
     }
     .get()
     .await?;
+    let total_record_count = super::listing::total(&counted, start_index, page.limit, channels.len()).await?;
     let items = channel_resources(&channels, &server.id).await?;
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
@@ -429,7 +430,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Json<Paged<Pr
             base = base.filter(is.eq(value));
         }
     }
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
     let found = base.order_by(Program::start_date).offset(start_index);
     let programs = match q.limit {
@@ -438,6 +439,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Json<Paged<Pr
     }
     .get()
     .await?;
+    let total_record_count = super::listing::total(&counted, start_index, q.limit, programs.len()).await?;
     Ok(Json(Paged { items: programs.iter().map(|p| program_resource(p, server_id)).collect(), total_record_count, start_index }))
 }
 

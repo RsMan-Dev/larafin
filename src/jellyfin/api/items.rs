@@ -272,7 +272,7 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 /// `GET /items`: a filtered, sorted page of items.
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let column = match query.sort_by.as_deref() {
         Some("DateCreated") => "created_at",
         Some("PremiereDate") => "premiere_date",
@@ -295,6 +295,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     }
     .get()
     .await?;
+    let total_record_count = listing::total(&counted, start_index, query.limit, items.len()).await?;
     let items = listing::resources(&items, &user, &server.id).await?;
     Ok(Json(Page { items, total_record_count, start_index }))
 }
@@ -382,12 +383,11 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
         return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
     }
     let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
-    let total_record_count = data.count().await?;
-    let data = data.order_by(UserItem::last_played_at.desc());
     let rows = match query.limit {
-        Some(limit) => data.limit(limit).get().await?,
-        None => data.get().await?,
+        Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
+        None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,
     };
+    let total_record_count = listing::total(&data, 0, query.limit, rows.len()).await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.item_id).collect();
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();

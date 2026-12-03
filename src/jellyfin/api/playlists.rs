@@ -215,7 +215,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<EntryResource>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let sorted = base.order_by(PlaylistEntry::position);
     let entries = match page.limit {
@@ -224,6 +224,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     }
     .get()
     .await?;
+    let total_record_count = listing::total(&counted, start_index, page.limit, entries.len()).await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     let values: HashMap<Uuid, ItemResource> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v.id, v)).collect();

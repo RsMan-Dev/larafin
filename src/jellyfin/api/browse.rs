@@ -108,7 +108,7 @@ pub(crate) fn tagging(matching: db::Builder<Item>, query: &ItemQuery) -> db::Con
 pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let base = Genre::query().filter(tagging(matching, &query));
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Genre::name).offset(start_index);
     let genres = match page.limit {
@@ -117,6 +117,7 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
     }
     .get()
     .await?;
+    let total_record_count = listing::total(&counted, start_index, page.limit, genres.len()).await?;
     let items = genres.iter().map(|g| genre_resource(g, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
@@ -160,7 +161,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &st
         conds.push(Item::id.is_in(Item::query().filter(Item::kind.eq("MusicAlbum")).select_column(Item::parent_id)));
     }
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Item::sort_name).offset(start_index);
     let artists = match page.limit {
@@ -169,6 +170,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &st
     }
     .get()
     .await?;
+    let total_record_count = listing::total(&counted, start_index, page.limit, artists.len()).await?;
     let items = listing::resources(&artists, user, server_id).await?;
     Ok(Json(Page { items, total_record_count, start_index }))
 }
@@ -187,7 +189,7 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server:
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
         base = base.filter(Person::id.is_in(Person::search(term).keys().await?));
     }
-    let total_record_count = base.count().await?;
+    let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Person::name).offset(start_index);
     let people = match page.limit {
@@ -196,6 +198,7 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server:
     }
     .get()
     .await?;
+    let total_record_count = listing::total(&counted, start_index, page.limit, people.len()).await?;
     let items = people.iter().map(|p| person_resource(p, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
@@ -252,8 +255,9 @@ pub struct SearchHints {
 pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
     query.search_term.as_deref().filter(|term| !term.is_empty()).or_abort(400)?;
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let total_record_count = base.count().await?;
-    let items = base.order_by(Item::sort_name).limit(page.limit.unwrap_or(20)).get().await?;
+    let limit = page.limit.unwrap_or(20);
+    let items = base.clone().order_by(Item::sort_name).limit(limit).get().await?;
+    let total_record_count = listing::total(&base, 0, Some(limit), items.len()).await?;
     let search_hints = items
         .iter()
         .map(|item| SearchHint {
