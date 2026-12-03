@@ -55,6 +55,7 @@ pub struct ItemQuery {
     sort_order: Option<String>,
     start_index: Option<u64>,
     limit: Option<u64>,
+    media_types: Option<String>,
 }
 
 /// `GET /user_views`: one entry per library.
@@ -224,10 +225,19 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Pascal<Page>>> {
+    // Every playable item here is a video: an audio or book row is empty.
+    let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
+    if !videos {
+        return Ok(Json(Pascal(Page { items: Vec::new(), total_record_count: 0, start_index: 0 })));
+    }
     let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
     let total_record_count = data.count().await?;
-    let rows = data.order_by(UserItem::last_played_at.desc()).get().await?;
+    let data = data.order_by(UserItem::last_played_at.desc());
+    let rows = match query.limit {
+        Some(limit) => data.limit(limit).get().await?,
+        None => data.get().await?,
+    };
     let ids: Vec<Uuid> = rows.iter().map(|row| row.item_id).collect();
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();

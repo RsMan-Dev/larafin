@@ -48,6 +48,8 @@ async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel
         .assert_json_path("TotalRecordCount", 4);
     app.get(format!("/items?parent_id={}&recursive=true", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
+    app.get("/user_items/resume?mediaTypes=Audio").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
 
