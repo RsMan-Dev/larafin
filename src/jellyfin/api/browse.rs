@@ -147,7 +147,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &st
     conds.push(Item::kind.eq("MusicArtist"));
     if with_album {
         // An album hangs under its artist.
-        conds.push(Item::id.is_in(db::table("items").select(["parent_id"]).filter(col("kind").eq("MusicAlbum"))));
+        conds.push(Item::id.is_in(Item::query().filter(Item::kind.eq("MusicAlbum")).select_column(Item::parent_id)));
     }
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let total_record_count = base.count().await?;
