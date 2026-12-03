@@ -25,3 +25,4 @@ pub mod system;
 pub mod tasks;
 pub mod userdata;
 pub mod users;
+pub mod versions;

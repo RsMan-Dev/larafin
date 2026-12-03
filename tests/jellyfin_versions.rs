@@ -1,0 +1,49 @@
+use app::models::{Item, Library, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+fn media_app() -> Application {
+    let root = std::env::temp_dir().join(format!("versions-media-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("movies/Alien")).unwrap();
+    std::fs::write(root.join("movies/Alien/alien - 720p.mkv"), b"small").unwrap();
+    std::fs::write(root.join("movies/Alien/alien - 2160p.mkv"), b"large").unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = media_app)]
+async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let video = |w: i64| json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }] });
+    let small = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 720p", sort_name: "Alien", path: "movies/Alien/alien - 720p.mkv", media: video(1280) }).await?;
+    let large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv", media: video(3840) }).await?;
+    let (s, l) = (small.id.simple().to_string(), large.id.simple().to_string());
+
+    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("x-emby-token", &v).await.assert_forbidden();
+    app.post(format!("/Videos/MergeVersions?ids={s}")).header("x-emby-token", &t).await.assert_bad_request();
+    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", l.as_str());
+    let shown = app.get(format!("/Items/{l}")).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(shown["MediaSourceCount"], 2);
+    assert_eq!(shown["MediaSources"][1]["Id"], s.as_str());
+    let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("x-emby-token", &t).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
+    assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
+    assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&api_key={t}")).await.assert_ok().text(), "small");
+    app.get(format!("/Videos/{s}/AdditionalParts")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+
+    app.delete(format!("/Videos/{s}/AlternateSources")).header("x-emby-token", &t).await.assert_no_content();
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    app.delete("/Videos/0123456789abcdef0123456789abcdef/AlternateSources").header("x-emby-token", &t).await.assert_not_found();
+    std::fs::remove_dir_all(std::env::temp_dir().join(format!("versions-media-{}", std::process::id())))?;
+    Ok(())
+}

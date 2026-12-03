@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, collections, dashboard, deletion, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -191,6 +191,9 @@ pub fn routes(route: &mut Router) {
         route.get("/videos/{id}/hls/{playlist}/stream.m3u8", playback::legacy_playlist);
         route.get("/videos/{id}/hls/{playlist}/{segment}", playback::segment);
         route.delete("/videos/active_encodings", playback::stop_encoding);
+        route.post("/videos/merge_versions", versions::merge);
+        route.delete("/videos/{id}/alternate_sources", versions::split);
+        route.get("/videos/{id}/additional_parts", versions::parts);
         route.post("/videos/{id}/subtitles", subtitles::upload);
         route.delete("/videos/{id}/subtitles/{index}", subtitles::destroy);
         route.get("/videos/{id}/{source}/subtitles/{index}/subtitles.m3u8", subtitles::playlist);

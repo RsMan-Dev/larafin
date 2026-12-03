@@ -49,6 +49,9 @@ pub struct Item {
     /// A playlist anyone may read, not only those it is shared with.
     #[default]
     pub open_access: bool,
+    /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
+    #[default]
+    pub primary_version_id: Option<Uuid>,
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,

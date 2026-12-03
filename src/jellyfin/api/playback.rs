@@ -25,6 +25,7 @@ pub struct Report {
 pub struct StreamChoice {
     audio_stream_index: Option<u32>,
     subtitle_stream_index: Option<u32>,
+    media_source_id: Option<String>,
 }
 
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
@@ -34,11 +35,23 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
     let item = Item::find(id).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
     let play_session_id = laravel::str::random(32);
-    let mut source = resources::media_source(&item);
+    let token = auth::token(&request).unwrap_or_default();
+    let asked = choice.media_source_id.clone().or_else(|| body.as_ref().and_then(|b| b["MediaSourceId"].as_str().map(str::to_owned)));
+    let mut sources = Vec::new();
+    for version in super::versions::of(&item).await? {
+        if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
+            sources.push(source_for(&version, &choice, body.as_ref(), &play_session_id, &token));
+        }
+    }
+    Ok(Json(Pascal(json!({ "media_sources": sources, "play_session_id": play_session_id }))))
+}
+
+/// One version as a media source; its HLS URL names the version itself, so segments need no lookup.
+fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> Value {
+    let mut source = resources::media_source(item);
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
-    let token = auth::token(&request).unwrap_or_default();
-    let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.as_ref().and_then(|b| b[key].as_u64()).map(|i| i as u32));
+    let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
     let subtitle = chosen("SubtitleStreamIndex", choice.subtitle_stream_index);
     let mut burn = None;
     for stream in source["media_streams"].as_array_mut().into_iter().flatten().filter(|s| s["type"] == "Subtitle") {
@@ -51,7 +64,7 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
             burn = burn.or(subtitle.filter(|&i| stream["index"] == i));
         }
     }
-    if burn.is_some() || !direct_playable(body.as_ref().map(|b| &b["DeviceProfile"]), &item) {
+    if burn.is_some() || !direct_playable(body.map(|b| &b["DeviceProfile"]), item) {
         let id = item.id.simple();
         source["supports_direct_play"] = json!(false);
         source["supports_direct_stream"] = json!(false);
@@ -61,7 +74,7 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
         source["transcoding_sub_protocol"] = json!("hls");
         source["transcoding_container"] = json!("ts");
     }
-    Ok(Json(Pascal(json!({ "media_sources": [source], "play_session_id": play_session_id }))))
+    source
 }
 
 /// Whether a `DirectPlayProfiles` entry lists the file's container and codecs; without a profile, as a browser.
@@ -103,15 +116,15 @@ pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>,
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
+pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<Response> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
-    item.stream()
+    super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream()
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>) -> laravel::Result<Response> {
-    stream(Params(id)).await
+pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<Response> {
+    stream(Params(id), choice).await
 }
 
 /// `POST /sessions/playing`: the item started.

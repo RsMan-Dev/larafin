@@ -108,7 +108,7 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Pascal<Page>
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
     // Playlists show only to their owner, the users they are shared with, or everyone when open.
-    let mut conds = vec![Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(db::table("playlist_users").select(["playlist_id"]).filter(col("user_id").eq(user.id)))];
+    let mut conds = vec![Item::primary_version_id.is_null(), Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(db::table("playlist_users").select(["playlist_id"]).filter(col("user_id").eq(user.id)))];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
@@ -228,10 +228,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
     resource["can_delete"] = json!(super::deletion::allowed(&user, &item));
     if item.media.is_some() {
-        let source = resources::media_source(&item);
-        resource["chapters"] = source["chapters"].clone();
-        resource["media_streams"] = source["media_streams"].clone();
-        resource["media_sources"] = json!([source]);
+        let sources: Vec<Value> = super::versions::of(&item).await?.iter().map(resources::media_source).collect();
+        resource["chapters"] = sources[0]["chapters"].clone();
+        resource["media_streams"] = sources[0]["media_streams"].clone();
+        resource["media_source_count"] = json!(sources.len());
+        resource["media_sources"] = json!(sources);
     }
     Ok(Json(Pascal(resource)))
 }
