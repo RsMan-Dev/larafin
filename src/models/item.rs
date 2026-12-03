@@ -167,6 +167,9 @@ impl Item {
     /// Whether a browser plays the file as stored: MP4 or WebM with codecs every browser decodes.
     pub fn browser_playable(&self) -> bool {
         let codec = |kind| self.codec(kind);
+        if self.kind == "Audio" {
+            return matches!(self.media.as_ref().and_then(|m| m.container.as_deref()), Some("mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "webm"));
+        }
         match self.media.as_ref().and_then(|m| m.container.as_deref()) {
             Some("mp4" | "m4v") => codec("Video") == "h264" && matches!(codec("Audio"), "aac" | "mp3" | ""),
             Some("webm") => matches!(codec("Video"), "vp8" | "vp9" | "av1") && matches!(codec("Audio"), "opus" | "vorbis" | ""),

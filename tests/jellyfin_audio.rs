@@ -34,6 +34,9 @@ async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -
     assert!(playlist.contains(&format!("hls1/main/2.ts?api_key={token}")));
     app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("MediaSources.0.Container", "mp3")
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
+    let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Audio", "Container": "flac" }] } });
+    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).json(profile).await.assert_ok()
         .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.starts_with(&format!("/audio/{id}/main.m3u8?")));
     Ok(())
 }
