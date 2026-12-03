@@ -1,0 +1,48 @@
+# Import depuis Jellyfin 10.11 (`jellyfin:import`)
+
+Source : la base SQLite de Jellyfin (`JELLYFIN_DATABASE_URL`, connexion `jellyfin`, lecture seule) et son dossier de
+config (`JELLYFIN_CONFIG_DIR`, défaut `storage/dev/jfconfig`). Écriture en lots de 500, une transaction, par le query builder
+(jamais par les modèles : `User` re-hacherait les mots de passe). Les GUID Jellyfin (`A61C9F9D-7C56-…`) sont gardés tels quels.
+
+## Types importés
+`BaseItems.Type` : `…Movies.Movie`→`Movie`, `…TV.Series`→`Series`, `…TV.Season`→`Season`, `…TV.Episode`→`Episode`,
+`…Movies.BoxSet`→`BoxSet`. Le reste est ignoré.
+
+## Bibliothèques
+Une par ligne `…Entities.CollectionFolder` (Id, Name). Chemins : balises `<Path>` de
+`<config>/root/default/<Name>/options.xml`, gardés s'ils commencent par `/media/`, stockés sans ce préfixe (`["movies"]`).
+Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, sinon `movies`.
+
+## Items
+- library_id : bibliothèque dont un chemin préfixe le chemin de l'item (aucune pour BoxSet).
+- parent_id = ParentId pour Season et Episode, null sinon ; series_id = SeriesId pour Season et Episode.
+- name, sort_name (repli Name), original_title, overview, tagline (`Tagline`), year (`ProductionYear`), index_number,
+  parent_index_number, runtime_ticks, community_rating, critic_rating, official_rating, size.
+- path : Path sans `/media/` (null sinon). premiere_date, end_date : partie date. created_at = DateCreated
+  (`2025-12-20 14:46:43.5205865`, fraction tronquée).
+- studios, tags : colonnes `Studios`, `Tags` séparées par `|` → tableau JSON, null si vide.
+- provider_ids : `BaseItemProviders` (ProviderId → ProviderValue), null si aucun.
+- images : `BaseItemImageInfos` → `[{type, disk, path, blurhash, width, height, modified}]` (modified en secondes Unix).
+  ImageType : 0 Primary, 1 Art, 2 Backdrop, 3 Banner, 4 Logo, 5 Thumb, 6 Disc, 7 Box, 8 Screenshot, 9 Menu, 10 Chapter,
+  11 BoxRear, 12 Profile. Chemins : `/config/x`→(`jellyfin`, `x`) ; `%MetadataPath%/x`→(`jellyfin`, `metadata/x`) ;
+  `%AppDataPath%/x`→(`jellyfin`, `data/x`) ; `/media/x`→(`media`, `x`) ; sinon image ignorée.
+- media (Movie, Episode) : `{container, streams, chapters}`. container = extension du fichier en minuscules. streams :
+  `MediaStreamInfos` par StreamIndex, clés PascalCase de Jellyfin, nulls omis : Index, Type écrit en nom (0→"Audio", 1→"Video",
+  2→"Subtitle", 3→"EmbeddedImage", 4→"Data", 5→"Lyric"), Codec, Language, Title, IsDefault, IsForced, IsExternal,
+  IsHearingImpaired, Channels, ChannelLayout, BitRate, BitDepth, SampleRate, Width, Height, AverageFrameRate,
+  RealFrameRate, Profile, Level, PixelFormat, ColorPrimaries, ColorSpace, ColorTransfer, AspectRatio, IsInterlaced,
+  Path (règle `/media/`). chapters : `Chapters` par ChapterIndex → `{StartPositionTicks, Name}`.
+  Décision : flux stockés dans la forme MediaStream de Jellyfin, servie et exportée telle quelle.
+
+## Genres, personnes
+- `ItemValues` Type=2 (Value) + `ItemValuesMap` → `genres` (id = ItemValueId) et `genre_item`, items importés seulement.
+- `Peoples` + `PeopleBaseItemMap` (Role, ListOrder) → `people`, `item_person` (kind = PersonType, position = ListOrder
+  ou 0), personnes référencées seulement. people.images : images du BaseItem `…Entities.Person` de même Name.
+- Non importé pour l'instant : appartenance aux collections (LinkedChildren du JSON `Data` des BoxSet).
+
+## Utilisateurs, appareils, état de lecture
+- users : Id, Username→name, Password copié brut (`$PBKDF2-SHA512$…`, re-haché par Laravel à la première connexion),
+  last_login_at, last_activity_at. is_admin : ligne `Permissions` (UserId, Kind=0, Value=1) ; is_disabled : Kind=2.
+- devices : lignes à AccessToken non vide, utilisateur importé ; access_token = SHA-256 hex (`jellyfin::auth::hash`).
+- user_item : `UserData` sur items importés (played, play_count, position_ticks, is_favorite, last_played_at,
+  audio_stream_index, subtitle_stream_index) ; doublon (UserId, ItemId) → LastPlayedDate la plus récente.

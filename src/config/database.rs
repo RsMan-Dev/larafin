@@ -12,5 +12,9 @@ fn database(env: &Env) -> Database {
         )
         .apply_env(env);
 
+    if let Some(url) = env.get::<String>("JELLYFIN_DATABASE_URL").filter(|url| !url.is_empty()) {
+        database.add_connection("jellyfin", ConnectionConfig::new(url));
+    }
+
     database
 }

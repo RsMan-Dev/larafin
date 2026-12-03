@@ -3,6 +3,7 @@ pub mod api;
 pub mod auth;
 pub mod case;
 pub mod password;
+pub mod resources;
 pub mod routes;
 
 /// Version reported to clients; they gate features on it.
