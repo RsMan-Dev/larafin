@@ -22,9 +22,10 @@ fn genre_json(genre: &Genre, server_id: &str) -> Value {
     json!({ "name": genre.name, "id": genre.id.simple().to_string(), "server_id": server_id, "type": "Genre", "is_folder": false, "image_tags": {}, "location_type": "FileSystem", "media_type": "Unknown" })
 }
 
-fn person_json(person: &Person, server_id: &str) -> Value {
-    let primary = person.images.as_ref().and_then(Value::as_array).and_then(|images| images.iter().find(|i| i["type"] == "Primary"));
-    json!({ "name": person.name, "id": person.id.simple().to_string(), "server_id": server_id, "type": "Person", "primary_image_tag": primary.map(resources::image_tag) })
+pub(crate) fn person_json(person: &Person, server_id: &str) -> Value {
+    let primary = person.images.as_ref().and_then(Value::as_array).and_then(|images| images.iter().find(|i| i["type"] == "Primary")).map(resources::image_tag);
+    let image_tags = primary.as_ref().map_or(json!({}), |tag| json!({ "Primary": tag }));
+    json!({ "name": person.name, "id": person.id.simple().to_string(), "server_id": server_id, "type": "Person", "primary_image_tag": primary, "image_tags": image_tags, "location_type": "FileSystem" })
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.

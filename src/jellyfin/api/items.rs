@@ -11,7 +11,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Genre, Item, Library, User, UserItem};
+use crate::models::{Genre, Item, Library, Person, User, UserItem};
 
 #[derive(Serialize)]
 struct View<'a> {
@@ -58,6 +58,7 @@ pub struct ItemQuery {
     media_types: Option<String>,
     exclude_item_types: Option<String>,
     group_items: Option<bool>,
+    person_ids: Option<String>,
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -134,6 +135,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(term) = query.search_term.as_deref() {
         conds.push(Item::name.contains(term));
     }
+    if let Some(ids) = query.person_ids.as_deref() {
+        conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));
+    }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
     }
@@ -208,6 +212,14 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     if let Some(library) = Library::find(id).await? {
         let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
         return Ok(Json(Pascal(view(&library, children as i64, &server.id))));
+    }
+    if let Some(person) = Person::find(id).await? {
+        let mut resource = crate::jellyfin::api::browse::person_json(&person, &server.id);
+        // The client shows a section per kind with a non-zero count.
+        for (kind, key) in [("Movie", "movie_count"), ("Series", "series_count"), ("Episode", "episode_count")] {
+            resource[key] = json!(Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id))).count().await?);
+        }
+        return Ok(Json(Pascal(resource)));
     }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;

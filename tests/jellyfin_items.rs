@@ -71,6 +71,12 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
         .assert_json_path("RunTimeTicks", 5400_i64 * 10_000_000)
         .assert_json_path("People.0.Name", "Al Pacino")
         .assert_json_path("People.0.Role", "Hanna");
+    app.get(format!("/items/{}", pacino.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Type", "Person")
+        .assert_json_path("MovieCount", 1);
+    app.get(format!("/items?PersonIds={}&Recursive=true", pacino.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Heat");
     app.get(format!("/items/{}", episode.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("SeasonName", "Season 1")
         .assert_json_path("VideoType", "VideoFile");
