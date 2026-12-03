@@ -120,6 +120,15 @@ pub fn routes(route: &mut Router) {
         route.get("/items", items::index);
         route.get("/items/counts", browse::counts);
         route.get("/channels", browse::empty_page);
+        route.get("/channels/features", browse::empty_list);
+        route.get("/channels/items/latest", browse::empty_page);
+        route.get("/channels/{id}/features", images::none);
+        route.get("/channels/{id}/items", images::none);
+        route.get("/items/{id}/critic_reviews", browse::empty_page);
+        route.get("/items/{id}/remote_search/subtitles/{language}", browse::empty_list);
+        route.post("/items/{id}/remote_search/subtitles/{language}", images::none);
+        route.get("/providers/subtitles/subtitles/{subtitle}", images::none);
+        route.post("/items/{id}/content_type", edit::content_type);
         route.get("/live_tv/channels", browse::empty_page);
         route.get("/users/{user_id}/items", items::index);
         route.get("/items/latest", items::latest);

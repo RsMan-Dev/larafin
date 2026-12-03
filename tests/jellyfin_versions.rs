@@ -20,6 +20,7 @@ fn media_app() -> Application {
 
 #[laravel::test(app = media_app)]
 async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
@@ -39,6 +40,12 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("x-emby-token", &t).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
     assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&api_key={t}")).await.assert_ok().text(), "small");
+    app.request(http::Method::HEAD, format!("/Videos/{s}/stream?api_key={t}")).await.assert_ok();
+    app.get(format!("/Items/{s}/CriticReviews")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get("/Channels/Features").header("x-emby-token", &t).await.assert_ok();
+    app.get(format!("/Items/{s}/RemoteSearch/Subtitles/fre")).header("x-emby-token", &t).await.assert_ok();
+    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &v).await.assert_forbidden();
+    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &t).await.assert_no_content();
     app.get(format!("/Videos/{s}/AdditionalParts")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
 
     app.delete(format!("/Videos/{s}/AlternateSources")).header("x-emby-token", &t).await.assert_no_content();

@@ -56,7 +56,7 @@ pub async fn item_sized(Params((id, kind, index, _, _, max_width, max_height, _,
     item(Params((id, kind, Some(index))), Query(query)).await
 }
 
-/// `GET /genres/{name}/images/{type}` and studios: they carry no artwork here.
+/// What never exists here: genre and studio artwork, channels, subtitle providers.
 pub async fn none() -> StatusCode {
     StatusCode::NOT_FOUND
 }

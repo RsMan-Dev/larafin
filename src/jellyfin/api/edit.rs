@@ -1,11 +1,13 @@
 //! The metadata editor of jellyfin-web: an admin edits one item.
 
 use laravel::axum::body::Bytes;
+use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
+use crate::config::server::Server;
 use crate::jellyfin::api::images;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
@@ -159,5 +161,20 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
     let at = list.iter().enumerate().filter(|(_, i)| i["type"] == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
     images::forget(&list.remove(at)).await?;
     item.update().images(Some(json!(list))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[laravel::query]
+pub struct ContentType {
+    content_type: Option<String>,
+}
+
+/// `POST /items/{id}/content_type?contentType=`: kept in the `contenttypes` section, by item.
+pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ContentType>, server: Section<Server>) -> laravel::Result<StatusCode> {
+    user.authorize(AdminPolicy::manage, ()).await?;
+    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let mut stored = super::dashboard::section("contenttypes", &server).await?;
+    stored[item.id.simple().to_string()] = json!(q.content_type);
+    super::dashboard::save("contenttypes", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
