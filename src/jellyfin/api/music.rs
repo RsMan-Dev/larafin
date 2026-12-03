@@ -4,7 +4,7 @@ use std::path::Path;
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
-use laravel::db::{self, col};
+use laravel::db;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::storage;
@@ -93,14 +93,16 @@ async fn tracks_of(item: &Item) -> laravel::Result<Vec<Uuid>> {
 }
 
 async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
-    let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(&tracks));
-    Ok(Genre::query().filter(Genre::id.is_in(linked)).get().await?.into_iter().map(|g| g.id).collect())
+    let tracks = Item::query().with(Item::genres).filter(Item::id.is_in(&tracks)).get().await?;
+    let mut ids: Vec<Uuid> = tracks.iter().flat_map(|t| t.genres.try_loaded().into_iter().flatten().map(|g| g.id)).collect();
+    ids.sort();
+    ids.dedup();
+    Ok(ids)
 }
 
 /// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
 async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64) -> laravel::Result<Json<Page>> {
-    let shared = db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(&genres));
-    let found = Item::query().filter(Item::kind.eq("Audio") & Item::id.is_in(shared)).order_by(db::random()).limit(limit + 1).get().await?;
+    let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres))).order_by(db::random()).limit(limit + 1).get().await?;
     let head_id = head.as_ref().map(|h| h.id);
     let items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
