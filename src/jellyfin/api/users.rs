@@ -79,7 +79,8 @@ pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
 pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let user = if id == me.id { me } else if me.is_admin { User::find(id).await?.or_abort(404)? } else { return Err(laravel::abort(403)) };
+    me.authorize(AdminPolicy::view_user, &id).await?;
+    let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
     Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
 }
 

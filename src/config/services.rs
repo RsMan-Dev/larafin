@@ -13,3 +13,9 @@ pub struct Tmdb {
     #[env("TMDB_URL", default = "https://api.themoviedb.org/3")]
     pub url: String,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Jellyfin {
+    #[env("JELLYFIN_CONFIG_DIR", default = "storage/dev/jfconfig")]
+    pub config_dir: String,
+}

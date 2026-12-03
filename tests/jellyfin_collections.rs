@@ -51,3 +51,16 @@ async fn a_new_collection_gets_a_collections_view(app: Application) -> laravel::
         .assert_json_path("Items.0.Name", "Mann");
     Ok(())
 }
+
+#[laravel::test]
+async fn only_an_admin_manages_collections(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
+
+    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("x-emby-token", &viewer_token).await.assert_forbidden();
+    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("x-emby-token", &admin_token).await.assert_ok();
+    Ok(())
+}
