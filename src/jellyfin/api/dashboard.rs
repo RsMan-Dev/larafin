@@ -117,7 +117,7 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
             "is_active": true, "supports_media_control": socket::connected(d.id), "supports_remote_control": socket::connected(d.id), "has_custom_device_name": false,
             "play_state": { "can_seek": false, "is_paused": false, "is_muted": false, "repeat_mode": "RepeatNone", "playback_order": "Default" },
             "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true },
-            "additional_users": [], "now_playing_queue": [], "now_playing_queue_full_items": [], "playable_media_types": [], "supported_commands": [],
+            "now_viewing_item": super::remote::now_viewing_of(d.id), "additional_users": super::remote::additional_users_of(d.id), "now_playing_queue": [], "now_playing_queue_full_items": [], "playable_media_types": [], "supported_commands": [],
         }))
         .collect();
     Ok(json!(list))
@@ -172,7 +172,9 @@ pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query
 /// `DELETE /Devices?id=`: signs the device out.
 pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Device::query().filter(Device::device_id.eq(q.id.or_abort(400)?)).delete().await?;
+    let id = q.id.or_abort(400)?;
+    Device::query().filter(Device::device_id.eq(id.clone())).delete().await?;
+    Activity::log("SessionEnded", format!("Session {id} was signed out by {}", me.name), Some(me.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -201,8 +203,16 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
         "log_folder": program, "internal_metadata_folder": program, "transcoding_temp_folder": program, "libraries": libraries }))))
 }
 
+/// Jellyfin's severity for a logged kind; the rest are information.
+fn severity(kind: &str) -> &'static str {
+    match kind {
+        "AuthenticationFailed" | "UserLockedOut" => "Warning",
+        "ScheduledTaskFailed" => "Error",
+        _ => "Information",
+    }
+}
+
 /// `GET /System/ActivityLog/Entries`
-// shortcut: logs sign-ins, new users and playback starts only; add other events where an admin misses them.
 pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let query = match q.has_user_id {
@@ -212,7 +222,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     };
     let total = query.clone().count().await?;
     let rows = query.order_by(Activity::id.desc()).offset(q.start_index.unwrap_or(0)).limit(q.limit.unwrap_or(100).min(500)).get().await?;
-    let items: Vec<Value> = rows.iter().map(|a| json!({ "id": a.id, "name": a.name, "type": a.kind, "date": a.created_at.to_string(), "severity": "Information",
+    let items: Vec<Value> = rows.iter().map(|a| json!({ "id": a.id, "name": a.name, "short_overview": a.name, "type": a.kind, "date": a.created_at.to_string(), "severity": severity(&a.kind),
         "user_id": a.user_id.map(|u| u.simple().to_string()), "item_id": a.item_id.map(|i| i.simple().to_string()) })).collect();
     Ok(Json(Pascal(json!({ "items": items, "total_record_count": total, "start_index": q.start_index.unwrap_or(0) }))))
 }

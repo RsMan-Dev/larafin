@@ -137,6 +137,7 @@ pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(i
 
 /// `DELETE /playing_items/{id}`
 pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>) -> laravel::Result<StatusCode> {
-    record(&user, &id, query, true).await?;
+    let item = record(&user, &id, query, true).await?;
+    Activity::log("PlaybackStopped", format!("{} has finished playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }

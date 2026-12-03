@@ -2,6 +2,7 @@ use laravel::config::Section;
 use laravel::hash;
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
@@ -23,10 +24,12 @@ pub struct Credentials {
 /// checked once, then replaced by a Laravel hash.
 pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let credentials: Credentials = request.parse()?;
-    let mut user = User::first_where(User::name.eq(&credentials.username)).await?.or_abort(401)?;
+    let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
+        return refused(None, &credentials.username, &request).await;
+    };
     user.upgrade_imported_password(&credentials.pw).await?;
     if !hash::check(&credentials.pw, &user.password).await || user.is_disabled {
-        return Err(laravel::abort(401));
+        return refused(Some(user.id), &user.name, &request).await;
     }
     if hash::needs_rehash(&user.password) {
         update!(user { password: &credentials.pw, last_login_at: laravel::now() }).await?;
@@ -34,6 +37,12 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
         update!(user { last_login_at: laravel::now() }).await?;
     }
     sign_in(&user, &request, &server).await
+}
+
+/// Logs a refused sign-in with the address it came from, then refuses it.
+async fn refused<T>(user: Option<Uuid>, name: &str, request: &Request) -> laravel::Result<T> {
+    Activity::log("AuthenticationFailed", format!("Authentication failed for {name} from {}", request.ip()), user, None).await?;
+    Err(laravel::abort(401))
 }
 
 /// Issues a device token to `user` for the client named in the request's headers.
@@ -104,13 +113,15 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
         }
     }
     update!(user { password: &change.new_pw }).await?;
+    Activity::log("UserPasswordChanged", format!("{} changed their password", user.name), Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /Sessions/Logout`: forgets the device token of this request.
 pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
-    let token = auth::token(&request).or_abort(401)?;
-    Device::query().filter(Device::access_token.eq(auth::hash(&token))).delete().await?;
+    let device = auth::device(&request).await?;
+    Device::query().filter(Device::id.eq(device.id)).delete().await?;
+    Activity::log("SessionEnded", format!("{} signed out", device.device_name), Some(device.user_id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -148,8 +159,9 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
     if id == me.id {
         return Err(laravel::abort(403));
     }
-    User::find(id).await?.or_abort(404)?;
+    let user = User::find(id).await?.or_abort(404)?;
     User::query().filter(User::id.eq(id)).delete().await?;
+    Activity::log("UserDeleted", format!("User {} has been deleted", user.name), Some(me.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -185,6 +197,7 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
         return Err(laravel::abort(403));
     }
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
+    Activity::log("UserPolicyUpdated", format!("Policy of {} has been updated", user.name), Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

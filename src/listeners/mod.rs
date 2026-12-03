@@ -1,8 +1,31 @@
 use laravel::event::{Event, listener};
+use laravel::queue::events::{JobFailed, JobOutcome, JobProcessed};
 
 use crate::events::ExampleEvent;
+use crate::models::Activity;
 
 #[listener]
 pub async fn handle_example(event: Event<ExampleEvent>) {
     tracing::info!(id = event.id, "Example event received");
+}
+
+/// The job behind the scheduled task "Scan Media Library": one per library scan, not per trickplay item.
+fn scheduled(job: &str) -> bool {
+    job == "ScanLibrary"
+}
+
+#[listener]
+pub async fn log_task_completed(event: Event<JobProcessed>) -> laravel::Result<()> {
+    if scheduled(&event.job.name) && event.outcome == JobOutcome::Succeeded {
+        Activity::log("ScheduledTaskCompleted", format!("{} completed", event.job.name), None, None).await?;
+    }
+    Ok(())
+}
+
+#[listener]
+pub async fn log_task_failed(event: Event<JobFailed>) -> laravel::Result<()> {
+    if scheduled(&event.job.name) {
+        Activity::log("ScheduledTaskFailed", format!("{} failed: {}", event.job.name, event.error), None, None).await?;
+    }
+    Ok(())
 }

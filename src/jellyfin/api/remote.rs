@@ -1,11 +1,18 @@
 //! Remote control: commands sent to another session through its socket.
 
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+use laravel::config::Section;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::config::server::Server;
+use crate::jellyfin::api::listing;
+use crate::jellyfin::auth;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::socket;
-use crate::models::{Device, User};
+use crate::models::{Device, Item, User};
 use crate::policies::AdminPolicy;
 
 /// The session's device row, if `me` may control it: its own, else an admin or a user allowed to control others.
@@ -101,8 +108,56 @@ pub async fn viewing(Authenticated(me): Authenticated<User>, Params(session): Pa
         "arguments": { "item_id": q.item_id, "item_name": q.item_name, "item_type": q.item_type } })).await
 }
 
-/// `POST /sessions/viewing` and the additional users of a session: nothing kept.
-// shortcut: what a client views and shared sessions are not stored; store them if the dashboard needs to show them.
-pub async fn accepted(_: Authenticated<User>) -> StatusCode {
-    StatusCode::NO_CONTENT
+/// What each session shows and who else uses it, kept in memory like the open sockets.
+#[derive(Default)]
+struct Shared {
+    viewing: HashMap<i64, Value>,
+    users: HashMap<i64, Vec<Value>>,
+}
+
+static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(Default::default);
+
+/// The item a session shows, as `/Items` renders it; null when none.
+pub fn now_viewing_of(session: i64) -> Value {
+    SHARED.lock().unwrap().viewing.get(&session).cloned().unwrap_or(Value::Null)
+}
+
+/// `{ UserId, UserName }` for each user added to a session.
+pub fn additional_users_of(session: i64) -> Vec<Value> {
+    SHARED.lock().unwrap().users.get(&session).cloned().unwrap_or_default()
+}
+
+/// `POST /sessions/viewing`: the caller's session now shows the item.
+pub async fn now_viewing(Authenticated(me): Authenticated<User>, server: Section<Server>, Query(q): Query<ViewingQuery>, request: Request) -> laravel::Result<StatusCode> {
+    let session = auth::device(&request).await?.id;
+    let item = match q.item_id.as_deref().and_then(parse_id) {
+        Some(id) => Item::find(id).await?,
+        None => None,
+    };
+    let shown = match item {
+        Some(item) => listing::resources(std::slice::from_ref(&item), &me, &server.id).await?.into_iter().next().unwrap_or_default(),
+        None => Value::Null,
+    };
+    SHARED.lock().unwrap().viewing.insert(session, shown);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /sessions/{id}/user/{user_id}`: adds a user to a session `me` may control.
+pub async fn add_user(Authenticated(me): Authenticated<User>, Params((session, user)): Params<(String, String)>) -> laravel::Result<StatusCode> {
+    let session = target(&me, &session).await?;
+    let user = User::find(parse_id(&user).or_abort(404)?).await?.or_abort(404)?;
+    let entry = json!({ "user_id": user.id.simple().to_string(), "user_name": user.name });
+    let mut shared = SHARED.lock().unwrap();
+    let users = shared.users.entry(session).or_default();
+    users.retain(|u| u["user_id"] != entry["user_id"]);
+    users.push(entry);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /sessions/{id}/user/{user_id}`
+pub async fn remove_user(Authenticated(me): Authenticated<User>, Params((session, user)): Params<(String, String)>) -> laravel::Result<StatusCode> {
+    let session = target(&me, &session).await?;
+    let user = parse_id(&user).or_abort(404)?.simple().to_string();
+    SHARED.lock().unwrap().users.entry(session).or_default().retain(|u| u["user_id"] != user);
+    Ok(StatusCode::NO_CONTENT)
 }
