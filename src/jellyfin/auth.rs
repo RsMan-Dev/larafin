@@ -1,0 +1,55 @@
+//! Jellyfin clients send their token in several places; the stored token is a SHA-256 hash.
+
+use laravel::auth::RequestGuard;
+use laravel::container::singleton;
+use laravel::prelude::*;
+use sha2::{Digest, Sha256};
+
+use crate::models::{Device, User};
+
+#[singleton]
+pub struct DeviceTokens;
+
+impl RequestGuard for DeviceTokens {
+    type User = User;
+
+    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
+        let Some(token) = token(request) else { return Ok(None) };
+        let Some(device) = Device::first_where(Device::access_token.eq(hash(&token))).await? else { return Ok(None) };
+        User::first_where(User::id.eq(device.user_id)).await
+    }
+}
+
+pub fn hash(token: &str) -> String {
+    hex::encode(Sha256::digest(token))
+}
+
+/// Token from `Authorization`/`X-Emby-Authorization` (`MediaBrowser Token="…"`), the legacy
+/// token headers, or the `api_key` query key (the case layer folds `ApiKey` into it).
+pub fn token(request: &Request) -> Option<String> {
+    let header = ["authorization", "x-emby-authorization"].iter().filter_map(|h| request.header(*h)).find_map(|h| field(h, "Token"));
+    header
+        .or_else(|| request.header("x-emby-token").or(request.header("x-mediabrowser-token")).map(str::to_owned))
+        .or_else(|| request.uri().query()?.split('&').find_map(|kv| kv.strip_prefix("api_key=")).map(str::to_owned))
+        .filter(|t| !t.is_empty())
+}
+
+/// Reads one field of a `MediaBrowser Client="…", Device="…", Token="…"` header.
+pub fn field(header: &str, name: &str) -> Option<String> {
+    let rest = header.strip_prefix("MediaBrowser ").or(header.strip_prefix("Emby "))?;
+    rest.split(',').find_map(|part| {
+        let (key, value) = part.trim().split_once('=')?;
+        key.eq_ignore_ascii_case(name).then(|| value.trim_matches('"').to_owned())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_mediabrowser_fields() {
+        let h = r#"MediaBrowser Client="Jellyfin Web", Device="Chrome", DeviceId="abc", Version="10.11.0", Token="t0k""#;
+        assert_eq!(super::field(h, "Token").as_deref(), Some("t0k"));
+        assert_eq!(super::field(h, "deviceid").as_deref(), Some("abc"));
+        assert_eq!(super::field("Bearer x", "Token"), None);
+    }
+}

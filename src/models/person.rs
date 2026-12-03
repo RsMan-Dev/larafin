@@ -1,0 +1,10 @@
+use laravel::model::model;
+use laravel::str::Uuid;
+
+#[model(table = "people")]
+pub struct Person {
+    pub id: Uuid,
+    pub name: String,
+    pub images: Option<serde_json::Value>,
+    pub provider_ids: Option<serde_json::Value>,
+}
