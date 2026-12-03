@@ -15,9 +15,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
-                .api(routes::api::routes)
+                .api(crate::jellyfin::routes::routes)
+                .api_prefix("")
                 .channels(routes::channels::routes)
-                .routes(crate::jellyfin::routes::routes)
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
