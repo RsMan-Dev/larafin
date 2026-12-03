@@ -1634,12 +1634,14 @@ dependencies = [
 name = "larafin"
 version = "0.1.0"
 dependencies = [
+ "http",
  "laravel-rust",
  "mimalloc",
  "serde",
  "serde_json",
  "thiserror",
  "tokio",
+ "tower",
  "tracing",
 ]
 

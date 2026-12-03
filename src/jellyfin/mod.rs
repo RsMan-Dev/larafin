@@ -1,0 +1,7 @@
+//! Adapter for the Jellyfin HTTP API, import and export. The domain does not depend on it.
+pub mod api;
+pub mod case;
+pub mod routes;
+
+/// Version reported to clients; they gate features on it.
+pub const VERSION: &str = "10.11.11";

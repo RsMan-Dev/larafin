@@ -1,5 +1,5 @@
 include = [{ path = "config.local.toml", optional = true }]
 
-# Build outside the repository (disk hygiene); incremental cache lives in this dir only.
+# Build outside the repository, on the large SSD (disk hygiene); incremental cache lives here only.
 [build]
 target-dir = "/path/to/dir"
