@@ -65,10 +65,16 @@ fn defaults(id: &str) -> &'static [Builtin] {
     }
 }
 
+/// The payloads of the queued jobs, read once per request: a task is `Running` when its job appears in one.
+#[laravel::once]
+async fn queued_payloads() -> laravel::Result<Vec<String>> {
+    Ok(db::table("jobs").pluck("payload").await?)
+}
+
 /// `Running` while the task's jobs wait in the queue.
 async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
     let (name, key, job, description, category) = describe(id)?;
-    let queued = db::table("jobs").filter(col("payload").contains(job)).exists().await?;
+    let queued = queued_payloads().await?.iter().any(|payload| payload.contains(job));
     let triggers = match stored["triggers"][id].as_array() {
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(defaults(id)),

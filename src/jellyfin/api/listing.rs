@@ -4,7 +4,7 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::resources::ItemResource;
+use crate::jellyfin::resources::{ItemResource, ParentTags, parent_tags};
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
@@ -65,6 +65,8 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         Item::query().filter(Item::id.is_in(&missing)).get().await?.into_iter().map(|s| (s.id, s)).collect()
     };
     related.extend(items.iter().filter(|i| known.binary_search(&i.id).is_ok()).map(|i| (i.id, i.clone())));
+    // The image tags of each series and album, once for every item that shows them.
+    let tags: HashMap<Uuid, ParentTags> = related.iter().map(|(id, parent)| (*id, parent_tags(parent, shape))).collect();
     // The music artists named on the items and their albums, with their ids; one query for the list.
     let mut names: Vec<String> = items.iter().chain(related.values()).flat_map(|i| i.artists.iter().flat_map(|a| a.iter())).cloned().collect();
     names.sort_unstable();
@@ -80,14 +82,14 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
     let counts: HashMap<Uuid, u64> = if folders.is_empty() || !(shape.has("ChildCount") || shape.has("RecursiveItemCount")) {
         HashMap::new()
     } else {
-        child_counts(&folders).await?
+        child_counts(&folders, items.iter().any(|i| i.kind == "BoxSet")).await?
     };
     let episodes = if shape.user_data() || shape.has("RecursiveItemCount") { episode_counts(items, user).await? } else { HashMap::new() };
     Ok(items
         .iter()
         .map(|item| {
             let children = (!leaf(item) && shape.has("ChildCount")).then(|| counts.get(&item.id).copied().unwrap_or(0));
-            let mut resource = ItemResource::new(item, data.get(&item.id), &related, &artists, children, server_id, shape);
+            let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
                 if shape.has("RecursiveItemCount") {
@@ -118,8 +120,9 @@ pub async fn total_for<M>(shape: &Shape, base: &db::Builder<M>, start: u64, limi
 }
 
 /// The children of each folder and the members of each collection, by id; the model query has no group_by or aggregate select.
-async fn child_counts(folders: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
-    Ok(db::table("items")
+/// Only a box set has members, so the collection query runs when `boxsets` says the page holds one.
+async fn child_counts(folders: &[Uuid], boxsets: bool) -> laravel::Result<HashMap<Uuid, u64>> {
+    let mut counts: HashMap<Uuid, u64> = db::table("items")
         .select(("parent_id", col("*").count().alias("children")))
         .filter(col("parent_id").is_in(folders))
         .group_by(["parent_id"])
@@ -127,7 +130,9 @@ async fn child_counts(folders: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
         .await?
         .into_iter()
         .map(|c| (c.parent_id, c.children as u64))
-        .chain(
+        .collect();
+    if boxsets {
+        counts.extend(
             db::table("collection_item")
                 .select(("collection_id", col("*").count().alias("children")))
                 .filter(col("collection_id").is_in(folders))
@@ -136,8 +141,9 @@ async fn child_counts(folders: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
                 .await?
                 .into_iter()
                 .map(|c| (c.collection_id, c.children as u64)),
-        )
-        .collect())
+        );
+    }
+    Ok(counts)
 }
 
 /// For each series and season: (episodes, episodes the user has not played), in one query.

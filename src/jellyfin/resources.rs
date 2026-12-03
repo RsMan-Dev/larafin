@@ -70,6 +70,24 @@ fn images(item: &Item) -> &[Image] {
     item.images.as_deref().map_or(&[], Vec::as_slice)
 }
 
+/// The image tags a listed item takes from its series or album, computed once per parent rather than once per item.
+pub struct ParentTags {
+    backdrops: Vec<String>,
+    logo: Option<String>,
+    thumb: Option<String>,
+    primary: Option<String>,
+}
+
+pub fn parent_tags(parent: &Item, shape: &Shape) -> ParentTags {
+    let shown = |kind: &str| shape.image_limit(kind) > 0;
+    ParentTags {
+        backdrops: images(parent).iter().filter(|i| i.kind == "Backdrop").take(shape.image_limit("Backdrop")).map(image_tag).collect(),
+        logo: shown("Logo").then(|| image(parent, "Logo", 0)).flatten().map(image_tag),
+        thumb: shown("Thumb").then(|| image(parent, "Thumb", 0)).flatten().map(image_tag),
+        primary: shown("Primary").then(|| image(parent, "Primary", 0)).flatten().map(image_tag),
+    }
+}
+
 /// A dashboard section or a user's image kept as JSON, read as an image; an empty section holds none.
 pub fn as_image(value: &Value) -> Option<Image> {
     serde_json::from_value(value.clone()).ok()
@@ -255,19 +273,21 @@ fn artist_refs(names: &[String], artists: &HashMap<String, Uuid>) -> Vec<ArtistR
 impl ItemResource {
     /// `related` holds the series, seasons and albums of the items being listed; `artists` the ids of their artists by name.
     /// `shape` decides which properties are filled, and so which image tags are computed.
-    pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str, shape: &Shape) -> Self {
+    pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, tags: &HashMap<Uuid, ParentTags>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str, shape: &Shape) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
+        let series_tags = item.series_id.and_then(|id| tags.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
         let album = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| related.get(&id));
+        let album_tags = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| tags.get(&id));
         // A track's album artists are its album's; an album's are its own.
         let album_source = if item.kind == "Audio" { album } else { Some(item) };
         let glance = item.media.as_ref().map(|m| m.glance()).unwrap_or_default();
         let streams = &glance.streams;
         let shown = |kind: &str| shape.image_limit(kind) > 0;
         let backdrops = shape.image_limit("Backdrop");
-        let parent_backdrops: Vec<String> = series.filter(|_| backdrops > 0).map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").take(backdrops).map(image_tag).collect()).unwrap_or_default();
-        let parent_logo = series.filter(|_| shown("Logo")).and_then(|s| image(s, "Logo", 0)).map(image_tag);
-        let parent_thumb = series.filter(|_| shown("Thumb")).and_then(|s| image(s, "Thumb", 0)).map(image_tag);
+        let parent_backdrops: &[String] = series_tags.map_or(&[], |t| t.backdrops.as_slice());
+        let parent_logo = series_tags.and_then(|t| t.logo.clone());
+        let parent_thumb = series_tags.and_then(|t| t.thumb.clone());
         let video = streams.iter().find(|s| s.kind == "Video");
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
         let mut blur_hashes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
@@ -323,11 +343,11 @@ impl ItemResource {
             parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
             series_id: item.series_id,
             series_name: series.map(|s| s.name.clone()),
-            series_primary_image_tag: series.filter(|_| shown("Primary")).and_then(|s| image(s, "Primary", 0)).map(image_tag),
+            series_primary_image_tag: series_tags.and_then(|t| t.primary.clone()),
             season_id: season.map(|s| s.id),
             season_name: season.map(|s| s.name.clone()),
             parent_backdrop_item_id,
-            parent_backdrop_image_tags: (!parent_backdrops.is_empty()).then_some(parent_backdrops),
+            parent_backdrop_image_tags: (!parent_backdrops.is_empty()).then(|| parent_backdrops.to_vec()),
             parent_logo_item_id,
             parent_logo_image_tag: parent_logo,
             container: glance.container.clone(),
@@ -365,7 +385,7 @@ impl ItemResource {
             album_artist: album_source.and_then(|a| artist_names(a).first()).cloned(),
             album: album.map(|a| a.name.clone()),
             album_id: album.map(|a| a.id),
-            album_primary_image_tag: album.filter(|_| shown("Primary")).and_then(|a| image(a, "Primary", 0)).map(image_tag),
+            album_primary_image_tag: album_tags.and_then(|t| t.primary.clone()),
         }
     }
 }

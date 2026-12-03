@@ -90,9 +90,8 @@ impl Item {
                 .filter(col("user_item.user_id").eq(user.id) & col("items.kind").eq("Episode"))
         };
         let sqlite = db::default_connection()?.driver() == db::Driver::Sqlite;
-        // SQLite plans the per-show OR again at every call (STAT4) and loses more than the rows it spares: it reads the whole history.
-        let (mut shows, last) = if sqlite { (Vec::new(), HashMap::new()) } else { Self::watched(history(), series).await? };
-        if !sqlite && shows.is_empty() {
+        let (mut shows, last) = Self::watched(history(), series).await?;
+        if shows.is_empty() {
             return Ok(Vec::new());
         }
         // Holds for the episodes of the shows from their last played one on; a last one without numbers keeps the whole show.
@@ -104,18 +103,18 @@ impl Item {
             })
             .reduce(|a, b| a | b)
         };
-        let (rows_scope, episodes_scope) = (ahead(), ahead());
-        // Tuple of five columns: the model query selects one column or whole rows.
-        let rows: Vec<(Uuid, bool, Option<Timestamp>, Option<Uuid>, Option<Uuid>)> = history()
-            .select(["user_item.item_id", "user_item.played", "user_item.last_played_at", "items.primary_version_id", "items.series_id"])
+        // SQLite plans the per-show OR again at every call (STAT4) and loses more than the rows it spares: it reads the whole history.
+        let (rows_scope, episodes_scope) = (if sqlite { None } else { ahead() }, ahead());
+        // Tuple of four columns: the model query selects one column or whole rows.
+        let rows: Vec<(Uuid, bool, Option<Timestamp>, Option<Uuid>)> = history()
+            .select(["user_item.item_id", "user_item.played", "user_item.last_played_at", "items.primary_version_id"])
             .filter(col("user_item.played").eq(true) | !col("user_item.last_played_at").is_null())
             .when_some(rows_scope, |q, c| q.filter(c))
             .get()
             .await?;
         let mut played: HashMap<Uuid, Option<Timestamp>> = HashMap::new();
         let mut started: HashMap<Uuid, Timestamp> = HashMap::new();
-        let mut recent: HashMap<Uuid, Timestamp> = HashMap::new();
-        for (id, was_played, last_played_at, primary, show) in rows {
+        for (id, was_played, last_played_at, primary) in rows {
             // A play recorded on an alternate version counts for its primary episode.
             let primary = primary.unwrap_or(id);
             if was_played {
@@ -124,25 +123,14 @@ impl Item {
             }
             if let Some(at) = last_played_at {
                 started.entry(primary).and_modify(|t| *t = (*t).max(at)).or_insert(at);
-                if let Some(show) = show {
-                    recent.entry(show).and_modify(|t| *t = (*t).max(at)).or_insert(at);
-                }
             }
         }
-        if sqlite {
-            shows = recent.into_iter().filter(|(s, _)| series.is_none_or(|id| id == *s)).collect();
-        }
-        if shows.is_empty() {
-            return Ok(Vec::new());
-        }
         shows.sort_by(|a, b| b.1.cmp(&a.1));
-        let ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
-        let scope = if sqlite { Some(col("items.series_id").is_in(ids)) } else { episodes_scope };
         let mut by_series: HashMap<Uuid, Vec<(Uuid, Option<i32>, Option<i32>, String)>> = HashMap::new();
         // Tuple of five columns: the model query selects one column or whole rows.
         let episodes: Vec<(Uuid, Option<Uuid>, Option<i32>, Option<i32>, String)> = db::table("items")
             .select(["id", "series_id", "parent_index_number", "index_number", "sort_name"])
-            .when_some(scope, |q, c| q.filter(c))
+            .when_some(episodes_scope, |q, c| q.filter(c))
             .filter(col("kind").eq("Episode"))
             .filter(col("primary_version_id").is_null())
             // Like Jellyfin's `!= 0`: an episode without a season number is kept, specials are not.

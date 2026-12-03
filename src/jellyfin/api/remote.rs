@@ -174,20 +174,23 @@ fn key(session: i64, what: &str) -> String {
     format!("session:{session}:{what}")
 }
 
-/// The item each of `sessions` shows, as `/Items` renders it for `me`; null when none.
-pub async fn now_viewing_of(sessions: &[i64], me: &User, server: &Server) -> laravel::Result<Vec<Value>> {
-    let ids: Vec<Option<Uuid>> = cache::many(sessions.iter().map(|s| key(*s, "viewing"))).await?;
+/// What each of `sessions` shows (its item id, if any) and the users added to it, read from the cache in one query.
+pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid>>, Vec<Vec<SessionUser>>)> {
+    let keys: Vec<String> = sessions.iter().map(|s| key(*s, "viewing")).chain(sessions.iter().map(|s| key(*s, "users"))).collect();
+    let mut values: Vec<Option<Value>> = cache::many(keys).await?;
+    let users = values.split_off(sessions.len());
+    let viewing = values.into_iter().map(|v| v.map(serde_json::from_value::<Uuid>).transpose()).collect::<Result<_, serde_json::Error>>()?;
+    let users = users.into_iter().map(|u| u.map(serde_json::from_value::<Vec<SessionUser>>).transpose().map(Option::unwrap_or_default)).collect::<Result<_, serde_json::Error>>()?;
+    Ok((viewing, users))
+}
+
+/// The item each session shows (`ids`), as `/Items` renders it for `me`; null when none.
+pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<Vec<Value>> {
     let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
     let items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
     let shown = listing::resources(&items, me, &server.id, &Shape::full()).await?;
     let by_id: HashMap<Uuid, Value> = items.iter().map(|i| i.id).zip(shown.into_iter().map(serde_json::to_value)).map(|(id, v)| Ok((id, v?))).collect::<laravel::Result<_>>()?;
-    Ok(ids.into_iter().map(|id| id.and_then(|id| by_id.get(&id).cloned()).unwrap_or(Value::Null)).collect())
-}
-
-/// The users added to each of `sessions`.
-pub async fn additional_users_of(sessions: &[i64]) -> laravel::Result<Vec<Vec<SessionUser>>> {
-    let users: Vec<Option<Vec<SessionUser>>> = cache::many(sessions.iter().map(|s| key(*s, "users"))).await?;
-    Ok(users.into_iter().map(Option::unwrap_or_default).collect())
+    Ok(ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned()).unwrap_or(Value::Null)).collect())
 }
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.

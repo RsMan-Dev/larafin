@@ -183,8 +183,8 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         .filter(|(d, _)| (admin || d.user_id == me.id) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
-    let viewing = super::remote::now_viewing_of(&ids, me, server).await?;
-    let added = super::remote::additional_users_of(&ids).await?;
+    let (viewing_ids, added) = super::remote::session_state(&ids).await?;
+    let viewing = super::remote::now_viewing_of(&viewing_ids, me, server).await?;
     Ok(visible.into_iter().zip(viewing).zip(added).map(|(((d, user), now_viewing_item), additional_users)| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
         device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), server_id: server.id.clone(),
