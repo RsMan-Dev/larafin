@@ -88,6 +88,9 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     app.get("/ScheduledTasks").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary");
     app.post("/ScheduledTasks/Running/scan").header("x-emby-token", &t).await.assert_no_content();
     app.get("/System/Info/Storage").header("x-emby-token", &t).await.assert_ok();
+    for path in ["/Plugins", "/Packages", "/Repositories", "/web/ConfigurationPages", "/Auth/Keys", "/Auth/Providers", "/System/Configuration/MetadataOptions/Default"] {
+        app.get(path).header("x-emby-token", &t).await.assert_ok();
+    }
     app.delete("/Devices?id=d1").header("x-emby-token", &t).await.assert_no_content();
     app.get("/Sessions").header("x-emby-token", &t).await.assert_unauthorized();
     Ok(())

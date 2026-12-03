@@ -218,3 +218,30 @@ pub async fn activity(Authenticated(me): Authenticated<User>) -> laravel::Result
     me.authorize(AdminPolicy::manage, ()).await?;
     Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0 }))))
 }
+
+/// `GET /Auth/Providers` and `/Auth/PasswordResetProviders`: Jellyfin's built-in ones, the only kind we have.
+pub async fn auth_providers(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
+    Json(Pascal(json!([{ "name": "Default", "id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider" }])))
+}
+
+pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
+    Json(Pascal(json!([{ "name": "Default", "id": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])))
+}
+
+/// `GET /System/Configuration/MetadataOptions/Default`: no fetchers or savers to order.
+pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
+    Json(Pascal(json!({ "item_type": "", "disabled_metadata_savers": [], "local_metadata_reader_order": [], "disabled_metadata_fetchers": [],
+        "metadata_fetcher_order": [], "disabled_image_fetchers": [], "image_fetcher_order": [] })))
+}
+
+/// `GET /Library/PhysicalPaths`
+pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Vec<String>>> {
+    let libraries = Library::query().get().await?;
+    Ok(Json(libraries.iter().flat_map(|l| l.paths.as_array().cloned().unwrap_or_default()).filter_map(|p| Some(format!("/media/{}", p.as_str()?.trim_matches('/')))).collect()))
+}
+
+/// `GET /Auth/Keys`: API keys are not supported, the list stays empty.
+pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Pascal(json!({ "items": [], "total_record_count": 0, "start_index": 0 }))))
+}

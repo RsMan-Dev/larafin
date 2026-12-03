@@ -37,6 +37,17 @@ pub fn routes(route: &mut Router) {
         route.get("/system/info/storage", dashboard::storage_info);
         route.get("/system/logs", dashboard::logs);
         route.get("/system/activity_log/entries", dashboard::activity);
+        route.get("/auth/providers", dashboard::auth_providers);
+        route.get("/auth/password_reset_providers", dashboard::reset_providers);
+        route.get("/auth/keys", dashboard::api_keys);
+        route.get("/system/configuration/metadata_options/default", dashboard::metadata_options);
+        route.get("/library/physical_paths", dashboard::physical_paths);
+        route.get("/library/media_folders", items::views);
+        route.get("/plugins", system::empty_list);
+        route.get("/packages", system::empty_list);
+        route.get("/repositories", system::empty_list);
+        route.get("/backup", system::empty_list);
+        route.get("/web/configuration_pages", system::empty_list);
         route.get("/library/virtual_folders", libraries::index);
         route.post("/library/virtual_folders", libraries::store);
         route.delete("/library/virtual_folders", libraries::destroy);
