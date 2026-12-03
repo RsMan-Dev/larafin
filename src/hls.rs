@@ -2,9 +2,8 @@
 
 use std::ffi::OsStr;
 use std::path::Path;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
+use laravel::cache;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
@@ -14,8 +13,6 @@ use laravel::str::Uuid;
 use crate::config::transcoding::Transcoding;
 
 pub const SEGMENT_SECONDS: u32 = 6;
-
-static PURGED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// A VOD playlist covering `runtime` seconds; `segment(n)` is the URL of segment `n`.
 pub fn playlist(runtime: f64, segment: impl Fn(u32) -> String) -> String {
@@ -107,12 +104,8 @@ async fn extract(ffmpeg: &str, file: &Path, muxer: &str, format: &str, tracks: &
 
 /// Drops the oldest cached files while `hls-cache/` is over `hls_cache_max_bytes`; runs at most once a minute.
 async fn purge(cache: &Disk) -> laravel::Result<()> {
-    {
-        let mut last = PURGED.lock().unwrap_or_else(|e| e.into_inner());
-        if last.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
-            return Ok(());
-        }
-        *last = Some(Instant::now());
+    if !cache::add("hls:purge", true, 1.minutes()).await? {
+        return Ok(());
     }
     let max = laravel::config().section::<Transcoding>().hls_cache_max_bytes;
     let paths: Vec<String> = cache.all_files("hls-cache").try_collect().await?;
