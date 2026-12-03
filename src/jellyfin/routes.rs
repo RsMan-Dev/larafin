@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, playlists, remote, syncplay, shows, startup, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, password_reset, playlists, quick_connect, remote, syncplay, shows, startup, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -19,9 +19,14 @@ pub fn routes(route: &mut Router) {
     route.get("/branding/configuration", system::branding);
     route.get("/branding/css", system::css);
     route.get("/branding/css.css", system::css);
-    route.get("/quick_connect/enabled", system::quick_connect_enabled);
     route.get("/users/public", users::public);
     route.post("/users/authenticate_by_name", users::authenticate_by_name);
+    route.post("/users/authenticate_with_quick_connect", quick_connect::authenticate);
+    route.get("/quick_connect/enabled", quick_connect::enabled);
+    route.post("/quick_connect/initiate", quick_connect::initiate);
+    route.get("/quick_connect/connect", quick_connect::connect);
+    route.post("/users/forgot_password", password_reset::start);
+    route.post("/users/forgot_password/pin", password_reset::redeem);
     route.get("/items/{id}/images/{kind}/{index?}", images::item);
     route.get("/persons/{name}/images/{kind}/{index?}", images::person);
     route.get("/items/{id}/images/{kind}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}", images::item_sized);
@@ -204,6 +209,7 @@ pub fn routes(route: &mut Router) {
         route.post("/sync_play/set_repeat_mode", syncplay::repeat_mode);
         route.post("/sync_play/set_shuffle_mode", syncplay::shuffle_mode);
         route.get("/sync_play/{id}", syncplay::show);
+        route.post("/quick_connect/authorize", quick_connect::authorize);
         route.post("/sessions/playing", playback::start);
         route.post("/sessions/playing/progress", playback::progress);
         route.post("/sessions/playing/stopped", playback::stopped);

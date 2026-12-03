@@ -33,7 +33,11 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     } else {
         update!(user { last_login_at: laravel::now() }).await?;
     }
+    sign_in(&user, &request, &server).await
+}
 
+/// Issues a device token to `user` for the client named in the request's headers.
+pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Json<Pascal<Value>>> {
     let header = request.header("authorization").or(request.header("x-emby-authorization")).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     let token = laravel::str::random(32);
@@ -51,7 +55,7 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     Activity::log("SessionStarted", format!("{} is online from {}", user.name, field("Device")), Some(user.id), None).await?;
 
     Ok(Json(Pascal(json!({
-        "user": UserResource::new(&user, &server.id),
+        "user": UserResource::new(user, &server.id),
         "session_info": { "id": device.id.to_string(), "user_id": user.id.simple().to_string(), "user_name": user.name, "device_id": field("DeviceId"),
             "device_name": field("Device"), "client": field("Client"), "application_version": field("Version"), "server_id": server.id },
         "access_token": token,

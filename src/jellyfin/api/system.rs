@@ -77,10 +77,6 @@ pub async fn css(server: Section<Server>) -> laravel::Result<impl IntoResponse> 
     Ok(([(http::header::CONTENT_TYPE, "text/css")], css))
 }
 
-pub async fn quick_connect_enabled() -> Json<bool> {
-    Json(false)
-}
-
 pub async fn capabilities(Authenticated(_): Authenticated<User>) -> StatusCode {
     StatusCode::NO_CONTENT
 }

@@ -24,7 +24,7 @@ async fn system_info_is_public_only_in_its_public_form(app: Application) -> lara
 #[laravel::test]
 async fn branding_and_quick_connect_are_open(app: Application) -> laravel::Result<()> {
     app.get("/Branding/Configuration").await.assert_ok().assert_json_path("LoginDisclaimer", "");
-    assert_eq!(app.get("/QuickConnect/Enabled").await.assert_ok().json(), false);
+    assert_eq!(app.get("/QuickConnect/Enabled").await.assert_ok().json(), true);
     Ok(())
 }
 
