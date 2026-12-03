@@ -110,18 +110,30 @@ async fn child_counts(folders: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
 
 /// For each series and season: (episodes, episodes the user has not played), in one query.
 async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<Uuid, (u64, u64)>> {
-    let folders: Vec<Uuid> = items.iter().filter(|i| matches!(i.kind.as_str(), "Series" | "Season")).map(|i| i.id).collect();
-    if folders.is_empty() {
+    let of = |kind: &str| items.iter().filter(|i| i.kind == kind).map(|i| i.id).collect::<Vec<Uuid>>();
+    let (series, seasons) = (of("Series"), of("Season"));
+    if series.is_empty() && seasons.is_empty() {
         return Ok(HashMap::new());
     }
+    // A series is only ever an episode's series_id and a season its parent_id. Split, SQLite seeks instead of scanning every
+    // episode (x2.8 on a season list); Postgres' generic plan for one series then also scans every episode (x0.25), so it keeps both lists.
+    let parents = match (db::default_connection()?.driver() == db::Driver::Sqlite, series.is_empty(), seasons.is_empty()) {
+        (true, false, true) => col("items.series_id").is_in(&series),
+        (true, true, false) => col("items.parent_id").is_in(&seasons),
+        (true, ..) => col("items.series_id").is_in(&series) | col("items.parent_id").is_in(&seasons),
+        _ => {
+            let all: Vec<Uuid> = series.iter().chain(&seasons).copied().collect();
+            col("items.series_id").is_in(&all) | col("items.parent_id").is_in(&all)
+        }
+    };
     let rows = db::table("items")
         .left_join("user_item", col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id) & col("user_item.played").eq(true))
         .select(("items.series_id", "items.parent_id", col("*").count().alias("total"), col("user_item.item_id").count().alias("played")))
-        .filter(col("items.kind").eq("Episode") & (col("items.series_id").is_in(&folders) | col("items.parent_id").is_in(&folders)))
+        .filter(col("items.kind").eq("Episode") & parents)
         .group_by(["items.series_id", "items.parent_id"])
         .get::<EpisodeCount>()
         .await?;
-    let mut out: HashMap<Uuid, (u64, u64)> = folders.iter().map(|id| (*id, (0, 0))).collect();
+    let mut out: HashMap<Uuid, (u64, u64)> = series.iter().chain(&seasons).map(|id| (*id, (0, 0))).collect();
     for row in &rows {
         for folder in [row.series_id, row.parent_id].into_iter().flatten() {
             if let Some(count) = out.get_mut(&folder) {
