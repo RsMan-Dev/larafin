@@ -121,8 +121,33 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
     Ok(Json(Pascal(json!({ "genres": genres, "tags": [], "official_ratings": ratings, "years": years }))))
 }
 
-/// Studios, media segments and intros: an empty page for now.
-/// shortcut: studios are stored as JSON on items and not aggregated yet; the list stays empty until they are.
+fn studio_json(name: &str, server_id: &str) -> Value {
+    json!({ "name": name, "id": resources::studio_id(name), "server_id": server_id, "type": "Studio", "is_folder": false, "image_tags": {}, "location_type": "FileSystem" })
+}
+
+/// Distinct studio names of the items matching `query`, sorted.
+pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
+    let lists: Vec<Option<Value>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).distinct().pluck(Item::studios).await?;
+    Ok(lists.iter().flatten().filter_map(Value::as_array).flatten().filter_map(Value::as_str).map(String::from).collect())
+}
+
+/// `GET /studios`: studios of the items matching the filters, by name.
+pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+    let matching = conditions(&user, &query).await?;
+    let term = page.search_term.as_deref().map(str::to_lowercase);
+    let names: Vec<String> = studio_names(matching).await?.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t))).collect();
+    let start_index = page.start_index.unwrap_or(0);
+    let items: Vec<Value> = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).map(|n| studio_json(n, &server.id)).collect();
+    Ok(Json(Pascal(Page { items, total_record_count: names.len() as u64, start_index })))
+}
+
+/// `GET /studios/{name}`: one studio, or 404.
+pub async fn studio(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    Item::query().filter(Item::studios.json_contains(name.as_str())).exists().await?.then_some(()).or_abort(404)?;
+    Ok(Json(Pascal(studio_json(&name, &server.id))))
+}
+
+/// Media segments and intros: an empty page.
 pub async fn empty_page() -> Json<Pascal<Page>> {
     Json(Pascal(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }))
 }

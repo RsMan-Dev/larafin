@@ -1,5 +1,5 @@
 use app::models::{Genre, Item, Library, User, UserItem};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 async fn token(app: &Application, user: &User) -> String {
@@ -60,5 +60,21 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
         .assert_json_path("Genres.0", "Drama");
     app.get(format!("/Items/{}/ThemeMedia", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("ThemeVideosResult.TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::Result<()> {
+    let (user, _, mut movie, mut series, _) = seed().await?;
+    update!(movie { studios: serde_json::json!(["Warner Bros."]) }).await?;
+    update!(series { studios: serde_json::json!(["Apple TV+", "Warner Bros."]) }).await?;
+    let token = token(&app, &user).await;
+    let studios = app.get("/Studios").header("x-emby-token", &token).await;
+    studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
+    let warner = studios.json()["Items"][1]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items?StudioIds={warner}")).header("x-emby-token", &token).await.assert_json_path("TotalRecordCount", 2);
+    app.get("/Items?Studios=Apple%20TV%2B").header("x-emby-token", &token).await
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Studios.0.Id", studios.json()["Items"][0]["Id"].clone());
     Ok(())
 }

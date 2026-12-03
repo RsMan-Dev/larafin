@@ -45,6 +45,8 @@ pub struct ItemQuery {
     search_term: Option<String>,
     genres: Option<String>,
     ids: Option<String>,
+    studios: Option<String>,
+    studio_ids: Option<String>,
     is_favorite: Option<bool>,
     is_played: Option<bool>,
     filters: Option<String>,
@@ -121,6 +123,14 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
+    }
+    let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
+    if let Some(ids) = query.studio_ids.as_deref() {
+        let wanted: Vec<&str> = ids.split(',').collect();
+        studios.extend(crate::jellyfin::api::browse::studio_names(Vec::new()).await?.into_iter().filter(|n| wanted.contains(&resources::studio_id(n).as_str())));
+    }
+    if query.studios.is_some() || query.studio_ids.is_some() {
+        conds.push(studios.iter().map(|n| Item::studios.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     if let Some(ids) = query.ids.as_deref() {
         conds.push(Item::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));

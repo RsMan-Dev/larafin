@@ -42,7 +42,8 @@ pub fn routes(route: &mut Router) {
         route.get("/genres/{name}", browse::genre);
         route.get("/persons", browse::persons);
         route.get("/persons/{name}", browse::person);
-        route.get("/studios", browse::empty_page);
+        route.get("/studios", browse::studios);
+        route.get("/studios/{name}", browse::studio);
         route.get("/search/hints", browse::hints);
         route.get("/items/filters", browse::filters);
         route.get("/items/{id}", items::show);

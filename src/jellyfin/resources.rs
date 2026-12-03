@@ -171,7 +171,7 @@ impl<'a> ItemResource<'a> {
             official_rating: item.official_rating.as_deref(),
             genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.as_str()).collect(),
             tags: &item.tags,
-            studios: names(&item.studios),
+            studios: item.studios.as_ref().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|name| json!({ "name": name, "id": studio_id(name) })).collect(),
             provider_ids: Verbatim(&item.provider_ids),
             date_created: item.created_at.to_string(),
             parent_id: item.parent_id.or(item.library_id),
@@ -227,8 +227,9 @@ fn person(p: &laravel::model::Joined<Person, ItemPerson>) -> Value {
         "primary_image_tag": image_in(&p.images, "Primary").map(image_tag) })
 }
 
-fn names(list: &Option<Value>) -> Vec<Value> {
-    list.as_ref().and_then(Value::as_array).into_iter().flatten().map(|name| json!({ "name": name })).collect()
+/// Studios have no table: their id is derived from the name, so filters can map it back.
+pub fn studio_id(name: &str) -> String {
+    crate::jellyfin::auth::hash(&format!("studio:{}", name.to_lowercase()))[..32].to_owned()
 }
 
 #[derive(Serialize)]
