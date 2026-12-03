@@ -48,6 +48,7 @@ async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result
     let token = token(&app, &user).await;
     app.get("/Search/Hints?searchTerm=hea").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("SearchHints.0.Name", "Heat");
+    app.get("/Search/Hints").header("x-emby-token", &token).await.assert_status(400);
     Ok(())
 }
 

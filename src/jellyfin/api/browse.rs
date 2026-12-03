@@ -248,8 +248,9 @@ pub struct SearchHints {
     total_record_count: u64,
 }
 
-/// `GET /search/hints`: the first items whose name contains the term.
+/// `GET /search/hints`: the first items whose name contains the term; like Jellyfin, a missing term is a 400.
 pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
+    query.search_term.as_deref().filter(|term| !term.is_empty()).or_abort(400)?;
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let total_record_count = base.count().await?;
     let items = base.order_by(Item::sort_name).limit(page.limit.unwrap_or(20)).get().await?;

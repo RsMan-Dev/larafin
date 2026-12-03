@@ -91,7 +91,7 @@ pub enum Detail {
 pub struct ItemQuery {
     parent_id: Option<String>,
     pub(crate) include_item_types: Option<String>,
-    search_term: Option<String>,
+    pub(crate) search_term: Option<String>,
     genres: Option<String>,
     ids: Option<String>,
     studios: Option<String>,
