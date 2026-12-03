@@ -44,6 +44,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
     } else {
         Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.is_in(names)).get().await?.into_iter().map(|a| (a.name, a.id)).collect()
     };
+    // The grouped count: the model query has no group_by or aggregate select.
     let counts: HashMap<Uuid, u64> = db::table("items")
         .select(("parent_id", col("*").count().alias("children")))
         .filter(col("parent_id").is_in(&ids))
@@ -86,6 +87,7 @@ async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<
     if folders.is_empty() {
         return Ok(HashMap::new());
     }
+    // Three columns into a struct: the model query selects one column or whole rows.
     let episodes = db::table("items")
         .select(["id", "series_id", "parent_id"])
         .filter(col("kind").eq("Episode") & (col("series_id").is_in(&folders) | col("parent_id").is_in(&folders)))

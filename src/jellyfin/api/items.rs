@@ -10,7 +10,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, PersonResource, person_resource};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Genre, Item, Library, Person, User, UserItem};
+use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -145,6 +145,7 @@ fn view(library: &Library, children: i64, server_id: &str) -> View {
 /// `GET /user_views`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
+    // The grouped count: the model query has no group_by or aggregate select.
     let counts: HashMap<Uuid, i64> = db::table("items")
         .select(("library_id", col("*").count().alias("children")))
         .filter(col("parent_id").is_null() & !col("library_id").is_null())
@@ -162,17 +163,17 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
     // Playlists show only to their owner, the users they are shared with, or everyone when open.
-    let mut conds = vec![Item::primary_version_id.is_null(), Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(db::table("playlist_users").select(["playlist_id"]).filter(col("user_id").eq(user.id)))];
+    let mut conds = vec![Item::primary_version_id.is_null(), Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id))];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
         conds.push(match (Library::find(id).await?.is_some(), recursive) {
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
-            _ if playlist => Item::id.is_in(db::table("playlist_entries").select(["item_id"]).filter(col("playlist_id").eq(id))),
+            _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
             // Jellyfin lists under a library the collections holding one of its items.
             (true, true) => Item::library_id.eq(id)
-                | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(db::table("items").select(["id"]).filter(col("library_id").eq(id))))),
+                | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)))),
             (true, false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
             (false, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
             (false, false) => Item::parent_id.eq(id),
@@ -236,10 +237,10 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     for flag in flags {
         conds.push(match flag {
-            "IsFavorite" => user_item(user, col("is_favorite").eq(true)),
-            "IsPlayed" => user_item(user, col("played").eq(true)),
-            "IsUnplayed" => !user_item(user, col("played").eq(true)),
-            "IsResumable" => user_item(user, col("position_seconds").gt(0)),
+            "IsFavorite" => user_item(user, UserItem::is_favorite.eq(true)),
+            "IsPlayed" => user_item(user, UserItem::played.eq(true)),
+            "IsUnplayed" => !user_item(user, UserItem::played.eq(true)),
+            "IsResumable" => user_item(user, UserItem::position_seconds.gt(0)),
             _ => continue,
         });
     }
@@ -265,7 +266,7 @@ fn with_album_artist(names: &[String]) -> Condition {
 
 /// Items with a `user_item` row of this user matching `cond`.
 fn user_item(user: &User, cond: Condition) -> Condition {
-    Item::id.is_in(db::table("user_item").select(["item_id"]).filter(col("user_id").eq(user.id) & cond))
+    Item::id.is_in(UserItem::query().filter(UserItem::user_id.eq(user.id) & cond).select_column(UserItem::item_id))
 }
 
 /// `GET /items`: a filtered, sorted page of items.
@@ -349,6 +350,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
         .limit(if grouped { limit * 10 } else { limit })
         .pluck(Item::id)
         .await?;
+    // Two columns as a tuple: the model query selects one column or whole rows.
     let series: HashMap<Uuid, Option<Uuid>> = db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&newest)).get::<(Uuid, Option<Uuid>)>().await?.into_iter().collect();
     let mut shown: Vec<Uuid> = Vec::new();
     for id in &newest {

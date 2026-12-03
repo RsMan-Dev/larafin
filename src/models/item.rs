@@ -90,6 +90,7 @@ impl Item {
             .await?;
         let ids: Vec<Uuid> = rows.iter().map(|r| r.item_id).collect();
         // Ids and series only: full rows of every episode of every watched show are heavy.
+        // Tuple of three columns: the model query selects one column or whole rows.
         let found: Vec<(Uuid, Option<Uuid>, Option<Uuid>)> = db::table("items")
             .select(["id", "series_id", "primary_version_id"])
             .filter(col("id").is_in(&ids))
@@ -121,6 +122,7 @@ impl Item {
 
         let series_ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
         let mut by_series: HashMap<Uuid, Vec<(Uuid, Option<i32>, Option<i32>, String)>> = HashMap::new();
+        // Tuple of five columns: the model query selects one column or whole rows.
         let episodes: Vec<(Uuid, Option<Uuid>, Option<i32>, Option<i32>, String)> = db::table("items")
             .select(["id", "series_id", "parent_index_number", "index_number", "sort_name"])
             .filter(col("series_id").is_in(&series_ids))

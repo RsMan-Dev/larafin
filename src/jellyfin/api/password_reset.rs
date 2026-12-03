@@ -9,7 +9,6 @@ use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::json;
 
 use crate::models::User;
 
@@ -47,6 +46,14 @@ pub struct Forgot {
     entered_username: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct PinFile {
+    pin: String,
+    user_name: String,
+    expiration_date: String,
+}
+
 /// `POST /users/forgot_password`
 pub async fn start(request: Request) -> laravel::Result<Json<ResetStart>> {
     let none = |action| ResetStart { action, pin_file: None, pin_expiration_date: None };
@@ -60,8 +67,8 @@ pub async fn start(request: Request) -> laravel::Result<Json<ResetStart>> {
     let pin = laravel::str::uuid().simple().to_string()[..8].to_owned();
     let expires = laravel::now().timestamp().as_second() + LIFETIME_SECONDS;
     let file = format!("jellyfin/password_reset/{}.json", laravel::str::uuid().simple());
-    let content = json!({ "Pin": pin, "UserName": user.name, "ExpirationDate": iso(expires) });
-    storage::disk("local")?.put(&file, content.to_string().into_bytes()).await?;
+    let content = PinFile { pin: pin.clone(), user_name: user.name.clone(), expiration_date: iso(expires) };
+    storage::disk("local")?.put(&file, serde_json::to_string(&content)?.into_bytes()).await?;
     cache::put(&format!("password-pin:{pin}"), (user.id, &file), 30.minutes()).await?;
     Ok(Json(ResetStart { action: "PinCode", pin_file: Some(format!("{file} (local disk)")), pin_expiration_date: Some(iso(expires)) }))
 }

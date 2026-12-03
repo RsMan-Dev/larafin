@@ -315,6 +315,7 @@ pub struct Counts {
 
 /// `GET /items/counts`: what the server holds, by type; books and TV programs never exist here.
 pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
+    // The grouped count: the model query has no group_by or aggregate select.
     let rows = db::table("items")
         .select(("kind", col("*").count().alias("total")))
         .filter(col("kind").is_in(["Movie", "Series", "Episode", "BoxSet", "Audio", "MusicAlbum", "MusicArtist"]))

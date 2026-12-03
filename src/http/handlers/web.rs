@@ -11,7 +11,6 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
@@ -179,15 +178,23 @@ async fn playable(item: &Item, user: &User) -> laravel::Result<Option<Uuid>> {
     Ok(first.order_by(Item::parent_index_number).order_by(Item::index_number).first().await?.map(|e| e.id))
 }
 
+#[derive(Serialize)]
+struct CastMember {
+    name: String,
+    role: Option<String>,
+    kind: String,
+    image: Option<String>,
+}
+
 pub async fn item(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let genres: Vec<String> = item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect();
     let mut cast: Vec<_> = item.people.try_loaded().into_iter().flatten().collect();
     cast.sort_by_key(|p| (p.join.kind != "Actor", p.join.position));
-    let people: Vec<Value> = cast
+    let people: Vec<CastMember> = cast
         .into_iter()
         .take(12)
-        .map(|p| serde_json::json!({ "name": p.name, "role": p.join.role, "kind": p.join.kind, "image": has_image(&p.images, "Primary").then(|| format!("/persons/{}/images/Primary?max_width=160", p.name)) }))
+        .map(|p| CastMember { name: p.name.clone(), role: p.join.role.clone(), kind: p.join.kind.clone(), image: has_image(&p.images, "Primary").then(|| format!("/persons/{}/images/Primary?max_width=160", p.name)) })
         .collect();
     let poster = cards(std::slice::from_ref(&item), &user).await?.into_iter().next();
     let backdrop = if has_image(&item.images, "Backdrop") { Some(item.id) } else { item.series_id }.map(|id| image_url(id, "Backdrop", 1280));

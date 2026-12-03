@@ -229,6 +229,7 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
         }
         rows.push(db::values! { item_id: item.id, person_id: person.id, kind: kind, role: role.map(str::to_owned), position: position as i32 });
     }
+    // Join row without a model: delete all the item's rows, then insert several per person, which sync/attach cannot do.
     db::table("item_person").filter(db::col("item_id").eq(item.id)).delete().await?;
     if !rows.is_empty() {
         db::table("item_person").insert(rows).await?;
