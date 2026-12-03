@@ -2,7 +2,9 @@
 //! Without `TMDB_API_KEY` every search is empty, as Jellyfin with its provider disabled.
 
 use laravel::config::Section;
+use laravel::db;
 use laravel::http::client;
+use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
@@ -11,14 +13,14 @@ use crate::config::services::Tmdb;
 use crate::jellyfin::api::{dashboard, edit};
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, User};
+use crate::models::{Item, Person, User};
 use crate::policies::AdminPolicy;
 
 const PROVIDER: &str = "TheMovieDb";
 const IMAGES: &str = "https://image.tmdb.org/t/p/";
 
 /// The TMDB collection behind a Jellyfin kind, as `BoxSet` or as the router spells it, `box_set`.
-fn path(kind: &str) -> Option<&'static str> {
+pub(crate) fn path(kind: &str) -> Option<&'static str> {
     match kind.replace('_', "").to_ascii_lowercase().as_str() {
         "movie" | "trailer" => Some("movie"),
         "series" => Some("tv"),
@@ -40,7 +42,7 @@ async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> laravel::Re
     response.json::<Value>().map_err(|_| laravel::abort(502))
 }
 
-async fn language(server: &Server) -> laravel::Result<String> {
+pub(crate) async fn language(server: &Server) -> laravel::Result<String> {
     let system = dashboard::section("system", server).await?;
     Ok(system["PreferredMetadataLanguage"].as_str().filter(|l| !l.is_empty()).unwrap_or("en").to_owned())
 }
@@ -98,13 +100,18 @@ pub struct ApplyOptions {
 }
 
 /// `POST /items/remote_search/apply/{id}`: the chosen match's details replace the item's metadata.
-/// shortcut: cast and crew are not imported, until people get their own TMDB lookup.
 pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<ApplyOptions>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
     let (mut item, path) = tmdb_item(&user, &id).await?;
     let chosen: Value = request.parse()?;
     let tmdb_id = chosen["ProviderIds"]["Tmdb"].as_str().filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).or_abort(400)?;
     let language = language(&server).await?;
-    let found = fetch(&tmdb, &format!("{path}/{tmdb_id}"), &[("language", language), ("append_to_response", "external_ids".into())]).await?;
+    apply_details(&mut item, &tmdb, path, tmdb_id, language, options.replace_all_images.unwrap_or(false)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A TMDB match's details, cast and images written to the item; shared by `apply` and the refresh job.
+pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb_id: &str, language: String, replace_images: bool) -> laravel::Result<()> {
+    let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &[("language", language), ("append_to_response", "external_ids,credits".into())]).await?;
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
     let mut ids = item.provider_ids.clone().filter(Value::is_object).unwrap_or_else(|| json!({}));
@@ -129,19 +136,62 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
         .provider_ids(Some(ids))
         .await?;
     let genres: Vec<String> = found["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str().map(str::to_owned)).collect();
-    edit::sync_genres(&item, &genres).await?;
-    let replace = options.replace_all_images.unwrap_or(false);
+    edit::sync_genres(item, &genres).await?;
+    people(item, &found).await?;
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
         let has = item.images.as_ref().and_then(Value::as_array).is_some_and(|l| l.iter().any(|i| i["type"] == kind));
-        if let (Some(url), true) = (image(file, "original").as_str(), replace || !has) {
-            download_into(&mut item, kind, url).await?;
+        if let (Some(url), true) = (image(file, "original").as_str(), replace_images || !has) {
+            download_into(item, kind, url).await?;
         }
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
+}
+
+/// Cast (30 first, by billing order) and the crew jobs we keep; they replace the item's people.
+async fn people(item: &Item, found: &Value) -> laravel::Result<()> {
+    let mut cast: Vec<&Value> = found["credits"]["cast"].as_array().into_iter().flatten().collect();
+    cast.sort_by_key(|c| c["order"].as_i64().unwrap_or(i64::MAX));
+    let mut credits: Vec<(&Value, &'static str, Option<&str>)> = cast.into_iter().take(30).map(|c| (c, "Actor", c["character"].as_str())).collect();
+    credits.extend(found["credits"]["crew"].as_array().into_iter().flatten().filter_map(|c| Some((c, crew_kind(c["job"].as_str()?)?, None))));
+    let mut rows = Vec::new();
+    for (position, (credit, kind, role)) in credits.into_iter().enumerate() {
+        let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };
+        let mut person = match Person::first_where(Person::name.eq(name)).await? {
+            Some(person) => person,
+            None => create!(Person { name: name }).await?,
+        };
+        let has = person.images.as_ref().and_then(Value::as_array).is_some_and(|l| !l.is_empty());
+        if let (Some(url), false) = (image(&credit["profile_path"], "original").as_str(), has) {
+            let entry = fetch_image(url, "Primary", &person.id.simple().to_string()).await?;
+            person.update().images(Some(json!([entry]))).await?;
+        }
+        rows.push(db::values! { item_id: item.id, person_id: person.id, kind: kind, role: role.map(str::to_owned), position: position as i32 });
+    }
+    db::table("item_person").filter(db::col("item_id").eq(item.id)).delete().await?;
+    if !rows.is_empty() {
+        db::table("item_person").insert(rows).await?;
+    }
+    Ok(())
+}
+
+/// The Jellyfin kind of a TMDB crew job; the other jobs are not imported.
+fn crew_kind(job: &str) -> Option<&'static str> {
+    Some(match job {
+        "Director" => "Director",
+        "Writer" | "Screenplay" => "Writer",
+        "Producer" => "Producer",
+        "Composer" => "Composer",
+        _ => return None,
+    })
 }
 
 async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Result<()> {
-    // Only TMDB's image host: the URL comes from the client.
+    let entry = fetch_image(url, kind, &item.id.simple().to_string()).await?;
+    edit::add_image(item, entry).await
+}
+
+/// Stores a TMDB image under `name`; only TMDB's image host is trusted, the URL comes from the client.
+async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Value> {
     if !url.starts_with(IMAGES) || url.contains("..") {
         return Err(laravel::abort(400));
     }
@@ -149,8 +199,7 @@ async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Resul
     if !response.successful() {
         return Err(laravel::abort(502));
     }
-    let entry = super::images::store_bytes(response.bytes().to_vec(), kind, &item.id.simple().to_string()).await?;
-    edit::add_image(item, entry).await
+    super::images::store_bytes(response.bytes().to_vec(), kind, name).await
 }
 
 /// `GET /items/{id}/external_id_infos`

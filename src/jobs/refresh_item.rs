@@ -3,19 +3,29 @@ use laravel::model::update;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
+use crate::config::server::Server;
+use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
+use crate::jellyfin::api::metadata;
 use crate::models::{Item, media_file};
 use crate::scan;
 
 /// Probes again the files of an item and of the episodes under it; trickplay and uploaded subtitles stay.
+/// With `replace_all_metadata`, the item's TMDB match is asked again first; a TMDB error only logs.
 #[derive(Queueable)]
 pub struct RefreshItem {
     pub item_id: Uuid,
+    pub replace_all_metadata: bool,
 }
 
 #[job]
 impl RefreshItem {
-    async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
+    async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
+        if self.replace_all_metadata && tmdb.key.is_some() {
+            if let Err(e) = identify(self.item_id, &tmdb, &server).await {
+                tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
+            }
+        }
         let below = Item::query().filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
@@ -37,3 +47,13 @@ impl RefreshItem {
     }
 }
 
+/// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.
+async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server) -> laravel::Result<()> {
+    let Some(mut item) = Item::find(id).await? else { return Ok(()) };
+    let Some(path) = metadata::path(&item.kind) else { return Ok(()) };
+    let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p["Tmdb"].as_str()).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).map(str::to_owned) else {
+        return Ok(());
+    };
+    let language = metadata::language(server).await?;
+    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, true).await
+}

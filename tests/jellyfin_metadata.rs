@@ -28,7 +28,8 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
         .with("tmdb.test/3/movie/348/images*", json!({ "posters": [{ "file_path": "/p.jpg", "width": 4, "height": 6, "iso_639_1": "en" }], "backdrops": [{ "file_path": "/b.jpg" }] }))
         .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "original_title": "Alien", "release_date": "1979-05-25", "overview": "In space.",
             "tagline": "No one can hear you scream.", "vote_average": 8.2, "runtime": 117, "genres": [{ "name": "Horror" }],
-            "production_companies": [{ "name": "Brandywine" }], "external_ids": { "imdb_id": "tt0078748" }, "poster_path": "/p.jpg", "backdrop_path": null }))
+            "production_companies": [{ "name": "Brandywine" }], "external_ids": { "imdb_id": "tt0078748" }, "poster_path": "/p.jpg", "backdrop_path": null,
+            "credits": { "cast": [{ "name": "Sigourney Weaver", "character": "Ripley", "order": 0, "profile_path": "/s.jpg" }], "crew": [{ "name": "Ridley Scott", "job": "Director" }, { "name": "Dan O'Bannon", "job": "Screenplay" }, { "name": "Gardner Fox", "job": "Gaffer" }] } }))
         .with("image.tmdb.org/*", client::response().body(png()))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
@@ -51,6 +52,11 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     assert_eq!(shown["ProductionYear"], 1979);
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0078748");
     assert_eq!(shown["Genres"], json!(["Horror"]));
+    let people = shown["People"].as_array().unwrap();
+    assert!(people.iter().any(|p| p["Name"] == "Sigourney Weaver" && p["Role"] == "Ripley" && p["Type"] == "Actor"), "{shown}");
+    assert!(people.iter().any(|p| p["Name"] == "Ridley Scott" && p["Type"] == "Director"), "{shown}");
+    assert!(people.iter().any(|p| p["Name"] == "Dan O'Bannon" && p["Type"] == "Writer"), "{shown}");
+    assert_eq!(people.len(), 3, "{shown}");
     assert!(shown["ImageTags"]["Primary"].is_string());
     app.get(format!("/Items/{id}/Images/Primary")).await.assert_ok();
 
@@ -61,6 +67,25 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     app.get(format!("/Items/{id}/ExternalIdInfos")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "Tmdb");
     app.get(format!("/Items/{id}/RemoteImages/Providers")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
     app.get("/Tmdb/ClientConfiguration").header("x-emby-token", &t).await.assert_ok().assert_json_path("SecureBaseUrl", "https://image.tmdb.org/t/p/");
+    Ok(())
+}
+
+#[laravel::test(app = tmdb_app)]
+async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien (Director's Cut)", "release_date": "1979-05-25", "overview": "In space." }))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(json!({ "Tmdb": "348" })) }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/{id}/Refresh")).header("x-emby-token", &t).await.assert_no_content();
+    http.assert_nothing_sent();
+    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    http.assert_sent(|r| r.url().contains("tmdb.test/3/movie/348"));
+    let shown = app.get(format!("/Items/{id}")).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!(shown["Name"], "Alien (Director's Cut)");
     Ok(())
 }
 

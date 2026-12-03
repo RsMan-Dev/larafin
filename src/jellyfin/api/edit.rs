@@ -190,10 +190,15 @@ pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): 
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /items/{id}/refresh`: the files are probed again in the queue.
-pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+#[laravel::query]
+pub struct RefreshOptions {
+    replace_all_metadata: Option<bool>,
+}
+
+/// `POST /items/{id}/refresh`: the files are probed again in the queue, and with `ReplaceAllMetadata` TMDB too.
+pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<StatusCode> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    crate::jobs::RefreshItem { item_id: item.id }.dispatch().await?;
+    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata.unwrap_or(false) }.dispatch().await?;
     Ok(StatusCode::NO_CONTENT)
 }
