@@ -81,8 +81,6 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         prune(library, "Season").await?;
         prune(library, "Series").await?;
     }
-    // Fresh planner statistics; without them SQLite reads every episode to find one series'.
-    db::query!("ANALYZE").statement().await?;
     Ok(counts)
 }
 

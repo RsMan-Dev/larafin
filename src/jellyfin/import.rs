@@ -72,7 +72,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         user_items: user_item_rows.len() as u64,
     };
 
-    let counts = db::transaction(async move |_| {
+    db::transaction(async move |_| {
         for table in TABLES {
             db::table(table).delete().await?;
         }
@@ -88,9 +88,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         write("user_item", user_item_rows).await?;
         Ok(counts)
     })
-    .await?;
-    db::query!("ANALYZE").statement().await?;
-    Ok(counts)
+    .await
 }
 
 #[command("jellyfin:import")]
