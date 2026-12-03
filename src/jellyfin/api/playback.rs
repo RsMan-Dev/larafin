@@ -76,24 +76,27 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
     }
     if burn.is_some() || !direct_playable(body.map(|b| &b["DeviceProfile"]), item) {
         let id = item.id.simple();
+        let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
         source.supports_direct_play = false;
         source.supports_direct_stream = false;
         let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
-        source.transcoding_url = Some(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
+        source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
         source.transcoding_sub_protocol = "hls";
         source.transcoding_container = Some("ts");
     }
     source
 }
 
-/// Whether a `DirectPlayProfiles` entry lists the file's container and codecs; without a profile, as a browser.
+/// Whether a `DirectPlayProfiles` entry of the item's kind lists its container and codecs; without a profile, as a browser.
 fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
     let container = item.media.as_ref().and_then(|m| m.container.as_deref()).unwrap_or("");
     let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || l.split(',').any(|v| v.eq_ignore_ascii_case(value)));
+    let audio = item.kind == "Audio";
+    let kind = if audio { "Audio" } else { "Video" };
     profiles.iter().any(|p| {
-        p["Type"] == "Video" && lists(&p["Container"], container) && lists(&p["VideoCodec"], item.codec("Video")) && lists(&p["AudioCodec"], item.codec("Audio"))
+        p["Type"] == kind && lists(&p["Container"], container) && (audio || lists(&p["VideoCodec"], item.codec("Video"))) && lists(&p["AudioCodec"], item.codec("Audio"))
     })
 }
 

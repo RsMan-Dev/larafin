@@ -4,6 +4,7 @@ use laravel::prelude::*;
 
 use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
+use crate::jellyfin::api::audio;
 
 pub fn routes(route: &mut Router) {
     route.get("/system/info/public", system::public_info);
@@ -200,6 +201,13 @@ pub fn routes(route: &mut Router) {
         route.post("/items/{id}/playback_info", playback::info);
         route.get("/videos/{id}/stream", playback::stream);
         route.get("/videos/{id}/stream.{container}", playback::stream_as);
+        route.get("/audio/{id}/stream", audio::stream);
+        route.get("/audio/{id}/stream.{container}", audio::stream_as);
+        route.get("/audio/{id}/universal", audio::universal);
+        route.get("/audio/{id}/master.m3u8", playback::playlist);
+        route.get("/audio/{id}/main.m3u8", playback::playlist);
+        route.get("/audio/{id}/hls1/{playlist}/{segment}", audio::segment);
+        route.get("/audio/{id}/hls/{segment}/stream.{container}", audio::legacy_segment);
         route.get("/videos/{id}/master.m3u8", playback::playlist);
         route.get("/videos/{id}/main.m3u8", playback::playlist);
         route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);

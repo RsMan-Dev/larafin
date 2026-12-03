@@ -1,0 +1,39 @@
+use app::models::{Item, Library, User, Media};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+/// A media root holding one mp3 file; no ffmpeg is run, so the transcoding paths are not exercised here.
+fn fake_app() -> Application {
+    let dir = std::env::temp_dir().join("larafin-audio-test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("song.mp3"), "ID3 test audio").unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", dir.display().to_string())]).create()
+}
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test(app = fake_app)]
+async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let media = json!({ "container": "mp3", "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
+    let song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3", media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;
+    let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
+    assert_eq!(app.get(format!("/Audio/{id}/stream?api_key={token}")).await.assert_ok().text(), "ID3 test audio");
+    app.get(format!("/Audio/{id}/stream.mp3?api_key={token}")).header("range", "bytes=0-2").await.assert_status(206);
+    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&api_key={token}")).await.assert_ok().text(), "ID3 test audio");
+    app.get(format!("/Audio/{id}/universal?Container=opus&TranscodingProtocol=hls&api_key={token}")).await.assert_redirect_contains(&format!("/audio/{id}/main.m3u8"));
+    let playlist = app.get(format!("/Audio/{id}/main.m3u8?api_key={token}")).await.assert_ok().text();
+    assert_eq!(playlist.matches("#EXTINF").count(), 3);
+    assert!(playlist.contains(&format!("hls1/main/2.ts?api_key={token}")));
+    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("MediaSources.0.Container", "mp3")
+        .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.starts_with(&format!("/audio/{id}/main.m3u8?")));
+    Ok(())
+}
