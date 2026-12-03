@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -281,6 +281,20 @@ pub fn routes(route: &mut Router) {
         route.get("/playlists/{id}/users/{user_id}", playlists::user);
         route.post("/playlists/{id}/users/{user_id}", playlists::share_with);
         route.delete("/playlists/{id}/users/{user_id}", playlists::unshare);
+        route.get("/items/{id}/instant_mix", music::by_id);
+        route.get("/songs/{id}/instant_mix", music::by_id);
+        route.get("/albums/{id}/instant_mix", music::by_id);
+        route.get("/artists/{id}/instant_mix", music::by_id);
+        route.get("/artists/instant_mix", music::by_query);
+        route.get("/playlists/{id}/instant_mix", music::by_id);
+        route.get("/music_genres/{name}/instant_mix", music::genre);
+        route.get("/music_genres/instant_mix", music::genre_by_query);
+        route.get("/audio/{id}/lyrics", music::lyrics);
+        route.post("/audio/{id}/lyrics", music::store);
+        route.delete("/audio/{id}/lyrics", music::destroy);
+        route.get("/audio/{id}/remote_search/lyrics", browse::empty_list);
+        route.post("/audio/{id}/remote_search/lyrics/{lyric_id}", music::no_provider);
+        route.get("/providers/lyrics/{lyric_id}", music::no_provider);
         route.post("/user_favorite_items/{id}", userdata::favorite);
         route.delete("/user_favorite_items/{id}", userdata::unfavorite);
         route.post("/users/{user_id}/favorite_items/{id}", userdata::favorite_for_user);

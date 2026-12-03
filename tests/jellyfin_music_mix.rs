@@ -1,0 +1,64 @@
+use app::models::{Genre, Item, Library, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+/// An album of three tracks: two Electronic (`Opening`, `Pulse`) and one Jazz (`Blue Note`).
+async fn seed() -> laravel::Result<(User, Item, Item)> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let electronic = create!(Genre { name: "Electronic" }).await?;
+    let jazz = create!(Genre { name: "Jazz" }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", name: "Album", sort_name: "Album" }).await?;
+    let mut tracks = Vec::new();
+    for (name, genre) in [("Opening", &electronic), ("Pulse", &electronic), ("Blue Note", &jazz)] {
+        let track = create!(Item { library_id: library.id, parent_id: album.id, kind: "Audio", name: name.to_owned(), sort_name: name.to_owned() }).await?;
+        track.genres().attach(genre).await?;
+        tracks.push(track);
+    }
+    let first = tracks.remove(0);
+    Ok((user, album, first))
+}
+
+#[laravel::test]
+async fn instant_mix_of_a_track_puts_the_seed_first_and_shares_its_genre(app: Application) -> laravel::Result<()> {
+    let (user, _, first) = seed().await?;
+    let token = token(&app, &user).await;
+    let mix = app.get(format!("/Songs/{}/InstantMix", first.id.simple())).header("x-emby-token", &token).await;
+    mix.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "Opening").assert_json_path("Items.1.Name", "Pulse");
+    Ok(())
+}
+
+#[laravel::test]
+async fn instant_mix_of_an_album_and_of_a_genre(app: Application) -> laravel::Result<()> {
+    let (user, album, _) = seed().await?;
+    let token = token(&app, &user).await;
+    app.get(format!("/Albums/{}/InstantMix", album.id.simple())).header("x-emby-token", &token).await.assert_ok().assert_json_path("TotalRecordCount", 3);
+    app.get("/MusicGenres/Jazz/InstantMix").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Blue Note");
+    Ok(())
+}
+
+#[laravel::test]
+async fn lyrics_are_uploaded_by_admins_read_and_deleted(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let (user, _, first) = seed().await?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin_token = token(&app, &admin).await;
+    let token = token(&app, &user).await;
+    let path = format!("/Audio/{}/Lyrics", first.id.simple());
+    app.post(format!("{path}?fileName=x.lrc")).header("x-emby-token", &admin_token).body("[00:12.50]Hello").await.assert_ok();
+    app.get(&path).header("x-emby-token", &token).await.assert_ok().assert_json_path("Lyrics.0.Start", 125_000_000);
+    app.post(format!("{path}?fileName=x.lrc")).header("x-emby-token", &token).body("[00:12.50]Hello").await.assert_status(403);
+    app.delete(&path).header("x-emby-token", &admin_token).await.assert_status(204);
+    app.get(&path).header("x-emby-token", &token).await.assert_status(404);
+    let remote = app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("x-emby-token", &token).await;
+    assert!(remote.json().as_array().is_some_and(|a| a.is_empty()));
+    Ok(())
+}

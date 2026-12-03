@@ -11,6 +11,7 @@ pub mod images;
 pub mod items;
 pub mod libraries;
 pub mod listing;
+pub mod music;
 pub mod maintenance;
 pub mod metadata;
 pub mod password_reset;

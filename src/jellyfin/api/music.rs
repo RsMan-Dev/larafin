@@ -1,0 +1,207 @@
+//! InstantMix from a track, album, artist, playlist or genre, and the lyrics of a track.
+
+use std::path::Path;
+
+use laravel::axum::body::Bytes;
+use laravel::config::Section;
+use laravel::db::{self, col};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::storage;
+use serde::Serialize;
+
+use crate::config::server::Server;
+use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::resources::parse_id;
+use crate::models::{Genre, Item, PlaylistEntry, User};
+use crate::policies::AdminPolicy;
+
+#[laravel::query]
+pub struct MixQuery {
+    id: Option<String>,
+    limit: Option<u64>,
+}
+
+#[laravel::query]
+pub struct LyricQuery {
+    file_name: Option<String>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LyricDto {
+    pub metadata: LyricMetadata,
+    pub lyrics: Vec<LyricLine>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LyricMetadata {
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LyricLine {
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<i64>,
+}
+
+/// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
+pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
+    of_item(&user, &server.id, item, query.limit).await
+}
+
+/// `GET /artists/instant_mix?id=`.
+pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
+    of_item(&user, &server.id, item, query.limit).await
+}
+
+/// `GET /music_genres/{name}/instant_mix`.
+pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let genre = Genre::query().filter(Genre::name.eq(name)).first_or_fail().await?;
+    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200)).await
+}
+
+/// `GET /music_genres/instant_mix?id=`.
+pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
+    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200)).await
+}
+
+async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>) -> laravel::Result<Json<Page>> {
+    let genres = genres_of(tracks_of(&item).await?).await?;
+    let head = (item.kind == "Audio").then_some(item);
+    mix(user, server_id, head, genres, limit.unwrap_or(200)).await
+}
+
+/// The tracks an item stands for: itself, an album's or an artist's tracks, or a playlist's entries.
+async fn tracks_of(item: &Item) -> laravel::Result<Vec<Uuid>> {
+    let albums: Vec<Uuid> = match item.kind.as_str() {
+        "Audio" => return Ok(vec![item.id]),
+        "MusicAlbum" => vec![item.id],
+        "MusicArtist" => Item::query().filter(Item::kind.eq("MusicAlbum") & Item::parent_id.eq(item.id)).get().await?.into_iter().map(|a| a.id).collect(),
+        "Playlist" => return Ok(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(item.id)).get().await?.into_iter().map(|e| e.item_id).collect()),
+        _ => return Err(laravel::abort(404)),
+    };
+    Ok(Item::query().filter(Item::kind.eq("Audio") & Item::parent_id.is_in(&albums)).get().await?.into_iter().map(|t| t.id).collect())
+}
+
+async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
+    let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(&tracks));
+    Ok(Genre::query().filter(Genre::id.is_in(linked)).get().await?.into_iter().map(|g| g.id).collect())
+}
+
+/// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
+async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64) -> laravel::Result<Json<Page>> {
+    let shared = db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(&genres));
+    let found = Item::query().filter(Item::kind.eq("Audio") & Item::id.is_in(shared)).order_by(db::random()).limit(limit + 1).get().await?;
+    let head_id = head.as_ref().map(|h| h.id);
+    let items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
+    let total_record_count = items.len() as u64;
+    let items = listing::resources(&items, user, server_id).await?;
+    Ok(Json(Page { items, total_record_count, start_index: 0 }))
+}
+
+/// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, or 404.
+pub async fn lyrics(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<LyricDto>> {
+    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let text = text_of(&item).await?.or_abort(404)?;
+    Ok(Json(parse_lrc(&text)))
+}
+
+/// `POST /audio/{id}/lyrics?fileName=x.lrc`: the body is the text, kept on the local disk.
+pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<LyricQuery>, body: Bytes) -> laravel::Result<Json<LyricDto>> {
+    let item = editable(&user, &id).await?;
+    let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
+    clear(&item).await?;
+    storage::disk("local")?.put(&format!("lyrics/{}.{ext}", item.id.simple()), body.to_vec()).await?;
+    Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
+}
+
+/// `DELETE /audio/{id}/lyrics`: removes the uploaded text only.
+pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    clear(&editable(&user, &id).await?).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Remote lyric providers: none is configured, so no lookup finds or fetches anything.
+pub async fn no_provider() -> laravel::Result<StatusCode> {
+    Err(laravel::abort(404))
+}
+
+async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
+    user.authorize(AdminPolicy::manage, ()).await?;
+    Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
+}
+
+/// The uploaded lyrics (`lyrics/<id>.lrc|txt` on `local`), else the sidecar of the track on `media`.
+async fn text_of(item: &Item) -> laravel::Result<Option<String>> {
+    let mut candidates: Vec<(&str, String)> = ["lrc", "txt"].iter().map(|ext| ("local", format!("lyrics/{}.{ext}", item.id.simple()))).collect();
+    if let Some(track) = &item.path {
+        candidates.extend(["lrc", "txt"].iter().map(|ext| ("media", Path::new(track).with_extension(ext).to_string_lossy().into_owned())));
+    }
+    for (name, path) in candidates {
+        let disk = storage::disk(name)?;
+        if disk.exists(&path).await? {
+            return Ok(Some(String::from_utf8_lossy(&disk.get(&path).await?).into_owned()));
+        }
+    }
+    Ok(None)
+}
+
+async fn clear(item: &Item) -> laravel::Result<()> {
+    let disk = storage::disk("local")?;
+    for ext in ["lrc", "txt"] {
+        let path = format!("lyrics/{}.{ext}", item.id.simple());
+        if disk.exists(&path).await? {
+            disk.delete(&path).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Parses LRC: `[mm:ss.xx]` gives `Start` in ticks, `[ar:]`/`[ti:]`/`[al:]` the metadata, other lines are kept as they are.
+pub fn parse_lrc(text: &str) -> LyricDto {
+    let mut dto = LyricDto::default();
+    for line in text.lines() {
+        let Some((tag, value)) = line.strip_prefix('[').and_then(|r| r.split_once(']')) else {
+            dto.lyrics.push(LyricLine { text: line.to_owned(), start: None });
+            continue;
+        };
+        let start = stamp(tag);
+        match tag.split_once(':') {
+            Some(("ar", v)) => dto.metadata.artist = Some(v.to_owned()),
+            Some(("ti", v)) => dto.metadata.title = Some(v.to_owned()),
+            Some(("al", v)) => dto.metadata.album = Some(v.to_owned()),
+            _ => dto.lyrics.push(LyricLine { text: if start.is_some() { value } else { line }.to_owned(), start }),
+        }
+    }
+    dto
+}
+
+/// `mm:ss.xx` as ticks, 10 000 000 per second.
+fn stamp(tag: &str) -> Option<i64> {
+    let (minutes, seconds) = tag.split_once(':')?;
+    let total = minutes.parse::<f64>().ok()? * 60.0 + seconds.parse::<f64>().ok()?;
+    Some((total * 1e7).round() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_lrc;
+
+    #[test]
+    fn stamps_become_ticks_and_tags_fill_the_metadata() {
+        let lyrics = parse_lrc("[ar:Daft Punk]\n[00:12.50]Hello\nplain");
+        assert_eq!(lyrics.metadata.artist.as_deref(), Some("Daft Punk"));
+        assert_eq!(lyrics.lyrics[0].start, Some(125_000_000));
+        assert_eq!(lyrics.lyrics[1].start, None);
+        assert_eq!(lyrics.lyrics[1].text, "plain");
+    }
+}
