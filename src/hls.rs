@@ -1,11 +1,21 @@
 //! Video as HLS for players that cannot read the file: a fixed VOD playlist, each segment encoded by ffmpeg on request.
 
+use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use laravel::prelude::*;
 use laravel::process::Process;
+use laravel::storage::{self, Disk};
+use laravel::stream::TryStreamExt;
+use laravel::str::Uuid;
+
+use crate::config::transcoding::Transcoding;
 
 pub const SEGMENT_SECONDS: u32 = 6;
+
+static PURGED: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// A VOD playlist covering `runtime` seconds; `segment(n)` is the URL of segment `n`.
 pub fn playlist(runtime: f64, segment: impl Fn(u32) -> String) -> String {
@@ -19,9 +29,13 @@ pub fn playlist(runtime: f64, segment: impl Fn(u32) -> String) -> String {
 }
 
 /// Segment `n` of `file` as MPEG-TS: H.264 up to 1080p with image subtitle stream `burn` drawn on it,
-/// stereo AAC from stream `audio` (else the first), timestamps on the file's timeline.
-// shortcut: every segment is re-encoded on request, no cache; add one under storage if CPU becomes the limit.
-pub async fn segment(ffmpeg: &str, file: &Path, n: u32, audio: Option<u32>, burn: Option<u32>) -> laravel::Result<Vec<u8>> {
+/// stereo AAC from stream `audio` (else the first), timestamps on the file's timeline. Kept under `hls-cache/`.
+pub async fn segment(ffmpeg: &str, file: &Path, item: Uuid, n: u32, audio: Option<u32>, burn: Option<u32>) -> laravel::Result<Vec<u8>> {
+    let cache = storage::disk("local")?;
+    let key = format!("hls-cache/{}/a{}-s{}/{n}.ts", item.simple(), stream_key(audio), stream_key(burn));
+    if cache.exists(&key).await? {
+        return Ok(cache.get(&key).await?.to_vec());
+    }
     let start = (n * SEGMENT_SECONDS).to_string();
     let length = SEGMENT_SECONDS.to_string();
     let audio = audio.map_or("0:a:0?".to_owned(), |i| format!("0:{i}"));
@@ -39,25 +53,93 @@ pub async fn segment(ffmpeg: &str, file: &Path, n: u32, audio: Option<u32>, burn
         args.push(arg.as_ref());
     }
     let result = Process::new(args).timeout(2.minutes()).run().await?.ensure_successful()?;
-    Ok(result.output_bytes().to_vec())
+    let bytes = result.output_bytes().to_vec();
+    cache.put(&key, bytes.clone()).await?;
+    purge(&cache).await?;
+    Ok(bytes)
 }
 
 /// Text subtitles as `format` (vtt, srt or ass): stream `index` of `file`, or the whole file when it is an external one.
-pub async fn subtitles(ffmpeg: &str, file: &Path, index: Option<u32>, format: &str) -> laravel::Result<Vec<u8>> {
+/// An embedded track comes with every text stream in `texts` from one read of `file`, then is served from the cache.
+pub async fn subtitles(ffmpeg: &str, file: &Path, item: Uuid, index: Option<u32>, texts: &[u32], format: &str) -> laravel::Result<Vec<u8>> {
     let muxer = match format {
         "vtt" => "webvtt",
         "srt" | "ass" => format,
         _ => return Err(laravel::abort(404)),
     };
-    let map = index.map(|i| format!("0:{i}"));
-    let mut args: Vec<&std::ffi::OsStr> = vec![ffmpeg.as_ref(), "-nostdin".as_ref(), "-v".as_ref(), "error".as_ref(), "-i".as_ref(), file.as_os_str()];
-    if let Some(map) = &map {
-        args.extend([std::ffi::OsStr::new("-map"), std::ffi::OsStr::new(map)]);
+    let Some(index) = index else {
+        let mut args: Vec<&std::ffi::OsStr> = vec![ffmpeg.as_ref(), "-nostdin".as_ref(), "-v".as_ref(), "error".as_ref(), "-i".as_ref(), file.as_os_str()];
+        args.extend(["-f", muxer, "pipe:1"].map(std::ffi::OsStr::new));
+        let result = Process::new(args).timeout(10.minutes()).run().await?.ensure_successful()?;
+        return Ok(result.output_bytes().to_vec());
+    };
+    let cache = storage::disk("local")?;
+    if !cache.exists(&subtitle_key(item, index, format)).await? {
+        let mut tracks = texts.to_vec();
+        if !tracks.contains(&index) {
+            tracks.push(index);
+        }
+        extract(ffmpeg, file, muxer, format, &tracks, &cache, item).await?;
     }
-    args.extend(["-f", muxer, "pipe:1"].map(std::ffi::OsStr::new));
-    // shortcut: one full read of the file per track; extract every text track in one pass if several get asked often.
-    let result = Process::new(args).timeout(10.minutes()).run().await?.ensure_successful()?;
-    Ok(result.output_bytes().to_vec())
+    Ok(cache.get(&subtitle_key(item, index, format)).await?.to_vec())
+}
+
+/// One ffmpeg run writing each track to its own file in a temporary directory, then moved to the cache.
+async fn extract(ffmpeg: &str, file: &Path, muxer: &str, format: &str, tracks: &[u32], cache: &Disk, item: Uuid) -> laravel::Result<()> {
+    let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
+    std::fs::create_dir_all(&dir)?;
+    let outs: Vec<(String, String)> = tracks.iter().map(|t| (format!("0:{t}"), dir.join(format!("{t}.{format}")).display().to_string())).collect();
+    let mut args: Vec<&std::ffi::OsStr> = vec![ffmpeg.as_ref(), "-nostdin".as_ref(), "-v".as_ref(), "error".as_ref(), "-i".as_ref(), file.as_os_str()];
+    for (map, out) in &outs {
+        args.extend([OsStr::new("-map"), OsStr::new(map), OsStr::new("-f"), OsStr::new(muxer), OsStr::new(out)]);
+    }
+    let result = async {
+        Process::new(args).timeout(10.minutes()).run().await?.ensure_successful()?;
+        for (track, (_, out)) in tracks.iter().zip(&outs) {
+            cache.put(&subtitle_key(item, *track, format), std::fs::read(out)?).await?;
+        }
+        laravel::Result::Ok(())
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// Drops the oldest cached files while `hls-cache/` is over `hls_cache_max_bytes`; runs at most once a minute.
+async fn purge(cache: &Disk) -> laravel::Result<()> {
+    {
+        let mut last = PURGED.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+            return Ok(());
+        }
+        *last = Some(Instant::now());
+    }
+    let max = laravel::config().section::<Transcoding>().hls_cache_max_bytes;
+    let paths: Vec<String> = cache.all_files("hls-cache").try_collect().await?;
+    let mut entries = Vec::new();
+    let mut total = 0;
+    for path in paths {
+        let size = cache.size(&path).await?;
+        total += size;
+        entries.push((cache.last_modified(&path).await?, size, path));
+    }
+    entries.sort();
+    for (_, size, path) in entries {
+        if total <= max {
+            break;
+        }
+        cache.delete(&path).await?;
+        total -= size;
+    }
+    Ok(())
+}
+
+fn subtitle_key(item: Uuid, track: u32, format: &str) -> String {
+    format!("hls-cache/{}/subtitles/{track}.{format}", item.simple())
+}
+
+fn stream_key(stream: Option<u32>) -> String {
+    stream.map_or("-".to_owned(), |i| i.to_string())
 }
 
 #[cfg(test)]
