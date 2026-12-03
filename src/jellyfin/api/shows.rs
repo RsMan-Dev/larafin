@@ -64,3 +64,11 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     let items = listing::resources(&next, &user, &server.id).await?;
     Ok(Json(Pascal(Page { total_record_count, start_index: 0, items })))
 }
+
+/// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
+pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()));
+    let episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
+    let items = listing::resources(&episodes, &user, &server.id).await?;
+    Ok(Json(Pascal(Page { total_record_count: items.len() as u64, start_index: 0, items })))
+}

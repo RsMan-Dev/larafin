@@ -57,6 +57,7 @@ pub struct ItemQuery {
     limit: Option<u64>,
     media_types: Option<String>,
     exclude_item_types: Option<String>,
+    group_items: Option<bool>,
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -227,16 +228,35 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.
 pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
     query.recursive = Some(true);
+    let limit = query.limit.unwrap_or(16);
     let mut conds = conditions(&user, &query).await?;
     conds.push(Item::kind.is_in(["Movie", "Episode"]));
     let items = conds
         .into_iter()
         .fold(Item::query(), |q, c| q.filter(c))
         .order_by(Item::created_at.desc())
-        .limit(query.limit.unwrap_or(16))
+        .limit(if query.group_items == Some(false) { limit } else { limit * 10 })
         .get()
         .await?;
-    Ok(Json(Pascal(listing::resources(&items, &user, &server.id).await?)))
+    let items = if query.group_items == Some(false) { items } else { group_by_series(items).await? };
+    Ok(Json(Pascal(listing::resources(&items[..items.len().min(limit as usize)], &user, &server.id).await?)))
+}
+
+/// Like Jellyfin, several new episodes of one series show as the series, where the first of them stood.
+async fn group_by_series(items: Vec<Item>) -> laravel::Result<Vec<Item>> {
+    let mut per_series: HashMap<Uuid, usize> = HashMap::new();
+    for series in items.iter().filter_map(|i| i.series_id) {
+        *per_series.entry(series).or_default() += 1;
+    }
+    let grouped: Vec<Uuid> = per_series.iter().filter(|(_, n)| **n > 1).map(|(id, _)| *id).collect();
+    let mut series: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&grouped)).get().await?.into_iter().map(|s| (s.id, s)).collect();
+    Ok(items
+        .into_iter()
+        .filter_map(|item| match item.series_id.filter(|id| grouped.contains(id)) {
+            Some(id) => series.remove(&id),
+            None => Some(item),
+        })
+        .collect())
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.

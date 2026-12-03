@@ -87,6 +87,12 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
     let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("x-emby-token", &token).await;
     latest.assert_ok();
     assert_eq!(latest.json().as_array().map(Vec::len), Some(2));
+    create!(Item { library_id: library.id, parent_id: episode.parent_id, series_id: episode.series_id, kind: "Episode", name: "Half Loop", sort_name: "Half Loop" }).await?;
+    let grouped = app.get("/items/latest").header("x-emby-token", &token).await.json();
+    let kinds: Vec<&str> = grouped.as_array().unwrap().iter().filter_map(|i| i["Type"].as_str()).collect();
+    assert!(kinds.len() == 2 && kinds.contains(&"Series"), "{kinds:?}");
+    let flat = app.get("/items/latest?GroupItems=false").header("x-emby-token", &token).await.json();
+    assert_eq!(flat.as_array().map(Vec::len), Some(3));
     app.get("/user_items/resume").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
     Ok(())

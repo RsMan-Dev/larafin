@@ -33,6 +33,7 @@ pub fn routes(route: &mut Router) {
         route.post("/display_preferences/{id}", system::update_display_preferences);
         route.get("/users/{id}", users::show);
         route.get("/shows/next_up", shows::next_up);
+        route.get("/shows/upcoming", shows::upcoming);
         route.get("/shows/{id}/seasons", shows::seasons);
         route.get("/shows/{id}/episodes", shows::episodes);
         route.get("/user_views", items::views);
