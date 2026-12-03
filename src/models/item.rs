@@ -3,6 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
+use laravel::db::{self, col};
 
 use laravel::model::{BelongsTo, BelongsToMany, join_row, model};
 use laravel::prelude::*;
@@ -83,37 +84,43 @@ impl Item {
             .map(|d| (d.item_id, d.last_played_at))
             .collect();
         let ids: Vec<Uuid> = played.keys().copied().collect();
-        let watched = Item::query().filter(Item::id.is_in(&ids) & Item::kind.eq("Episode")).get().await?;
+        // Ids and series only: full rows of every episode of every watched show are heavy.
+        let watched: Vec<(Uuid, Option<Uuid>)> =
+            db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&ids)).filter(col("kind").eq("Episode")).get().await?;
 
         let mut recent: HashMap<Uuid, Timestamp> = HashMap::new();
-        for episode in &watched {
-            if let (Some(series), Some(at)) = (episode.series_id, played[&episode.id]) {
-                recent.entry(series).and_modify(|t| *t = (*t).max(at)).or_insert(at);
+        for (episode, series) in &watched {
+            if let (Some(series), Some(at)) = (series, played[episode]) {
+                recent.entry(*series).and_modify(|t| *t = (*t).max(at)).or_insert(at);
             }
         }
         let mut shows: Vec<(Uuid, Timestamp)> = recent.into_iter().filter(|(s, _)| series.is_none_or(|id| id == *s)).collect();
         shows.sort_by(|a, b| b.1.cmp(&a.1));
 
         let series_ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
-        let mut by_series: HashMap<Uuid, Vec<Item>> = HashMap::new();
-        for episode in Item::query()
-            .filter(Item::series_id.is_in(&series_ids) & Item::kind.eq("Episode") & Item::parent_index_number.gt(0))
-            .order_by(Item::parent_index_number)
-            .order_by(Item::index_number)
+        let mut by_series: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+        let episodes: Vec<(Uuid, Option<Uuid>)> = db::table("items")
+            .select(["id", "series_id"])
+            .filter(col("series_id").is_in(&series_ids))
+            .filter(col("kind").eq("Episode"))
+            .filter(col("parent_index_number").gt(0))
+            .order_by("parent_index_number")
+            .order_by("index_number")
             .get()
-            .await?
-        {
-            by_series.entry(episode.series_id.unwrap_or_default()).or_default().push(episode);
+            .await?;
+        for (episode, series) in episodes {
+            by_series.entry(series.unwrap_or_default()).or_default().push(episode);
         }
-        let next: Vec<Item> = shows
+        let next: Vec<Uuid> = shows
             .iter()
             .filter_map(|(series, _)| {
                 let episodes = by_series.remove(series)?;
-                let last = episodes.iter().rposition(|e| played.contains_key(&e.id))?;
-                episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(&e.id))
+                let last = episodes.iter().rposition(|e| played.contains_key(e))?;
+                episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(e))
             })
             .collect();
-        Ok(next)
+        let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&next)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+        Ok(next.iter().filter_map(|id| loaded.remove(id)).collect())
     }
 
     /// The file on this server, for tools such as ffmpeg that need a path.

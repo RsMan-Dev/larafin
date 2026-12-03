@@ -248,32 +248,30 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     let limit = query.limit.unwrap_or(16);
     let mut conds = conditions(&user, &query).await?;
     conds.push(Item::kind.is_in(["Movie", "Episode"]));
-    let items = conds
+    let grouped = query.group_items != Some(false);
+    // Ids first: only the few items shown are loaded whole.
+    let newest: Vec<Uuid> = conds
         .into_iter()
         .fold(Item::query(), |q, c| q.filter(c))
         .order_by(Item::created_at.desc())
-        .limit(if query.group_items == Some(false) { limit } else { limit * 10 })
-        .get()
+        .limit(if grouped { limit * 10 } else { limit })
+        .pluck(Item::id)
         .await?;
-    let items = if query.group_items == Some(false) { items } else { group_by_series(items).await? };
-    Ok(Json(Pascal(listing::resources(&items[..items.len().min(limit as usize)], &user, &server.id).await?)))
-}
-
-/// Like Jellyfin, several new episodes of one series show as the series, where the first of them stood.
-async fn group_by_series(items: Vec<Item>) -> laravel::Result<Vec<Item>> {
-    let mut per_series: HashMap<Uuid, usize> = HashMap::new();
-    for series in items.iter().filter_map(|i| i.series_id) {
-        *per_series.entry(series).or_default() += 1;
+    let series: HashMap<Uuid, Option<Uuid>> = db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&newest)).get::<(Uuid, Option<Uuid>)>().await?.into_iter().collect();
+    let mut shown: Vec<Uuid> = Vec::new();
+    for id in &newest {
+        let series_of = series.get(id).copied().flatten();
+        let several = grouped && series_of.is_some_and(|s| newest.iter().filter(|o| series.get(o).copied().flatten() == Some(s)).count() > 1);
+        // Like Jellyfin, several new episodes of one series show as the series, where the first of them stood.
+        let pick = if several { series_of.unwrap_or(*id) } else { *id };
+        if !shown.contains(&pick) {
+            shown.push(pick);
+        }
     }
-    let grouped: Vec<Uuid> = per_series.iter().filter(|(_, n)| **n > 1).map(|(id, _)| *id).collect();
-    let mut series: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&grouped)).get().await?.into_iter().map(|s| (s.id, s)).collect();
-    Ok(items
-        .into_iter()
-        .filter_map(|item| match item.series_id.filter(|id| grouped.contains(id)) {
-            Some(id) => series.remove(&id),
-            None => Some(item),
-        })
-        .collect())
+    shown.truncate(limit as usize);
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&shown)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let items: Vec<Item> = shown.iter().filter_map(|id| loaded.remove(id)).collect();
+    Ok(Json(Pascal(listing::resources(&items, &user, &server.id).await?)))
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.

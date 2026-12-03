@@ -3,3 +3,7 @@ include = [{ path = "config.local.toml", optional = true }]
 # Build outside the repository, on the large SSD (disk hygiene); incremental cache lives here only.
 [build]
 target-dir = "/path/to/dir"
+
+# SQLite's memory statistics take one global mutex per allocation: under concurrent reads it costs more than the queries.
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
