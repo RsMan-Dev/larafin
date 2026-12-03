@@ -297,7 +297,8 @@ pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Que
 
 /// `GET /studios/{name}`: one studio, or 404.
 pub async fn studio(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<StudioResource>> {
-    Item::query().filter(Item::studios.json_contains(name.as_str())).exists().await?.then_some(()).or_abort(404)?;
+    // The distinct names come from an index; a JSON search reads every row to answer an unknown name.
+    studio_names(vec![Item::primary_version_id.is_null()]).await?.contains(&name).then_some(()).or_abort(404)?;
     Ok(Json(studio_resource(&name, &server.id)))
 }
 
