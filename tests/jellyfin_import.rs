@@ -37,6 +37,15 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
+
+    db::table("user_item").update(db::values! { position_seconds: 600, played: true }).await?;
+    let exported = app::jellyfin::export::run().await?;
+    assert_eq!((exported.updated, exported.inserted), (1, 0));
+    let data = db::table("UserData").connection("jellyfin");
+    assert_eq!(data.clone().value::<i64>("PlaybackPositionTicks").await?, Some(6_000_000_000));
+    data.clone().delete().await?;
+    assert_eq!(app::jellyfin::export::run().await?.inserted, 1);
+    assert_eq!(data.value::<bool>("Played").await?, Some(true));
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
     Ok(())
 }

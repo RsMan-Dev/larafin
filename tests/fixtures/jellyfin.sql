@@ -11,7 +11,7 @@ CREATE TABLE "PeopleBaseItemMap" ("ItemId" TEXT NOT NULL, "PeopleId" TEXT NOT NU
 CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" TEXT, "LastLoginDate" TEXT, "LastActivityDate" TEXT);
 CREATE TABLE "Permissions" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" INTEGER NOT NULL);
 CREATE TABLE "Devices" ("UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
-CREATE TABLE "UserData" ("ItemId" TEXT NOT NULL, "UserId" TEXT NOT NULL, "AudioStreamIndex" INTEGER, "IsFavorite" INTEGER NOT NULL, "LastPlayedDate" TEXT, "PlayCount" INTEGER NOT NULL, "PlaybackPositionTicks" INTEGER NOT NULL, "Played" INTEGER NOT NULL, "SubtitleStreamIndex" INTEGER);
+CREATE TABLE "UserData" ("ItemId" TEXT NOT NULL, "UserId" TEXT NOT NULL, "CustomDataKey" TEXT NOT NULL DEFAULT '', "AudioStreamIndex" INTEGER, "IsFavorite" INTEGER NOT NULL, "LastPlayedDate" TEXT, "PlayCount" INTEGER NOT NULL, "PlaybackPositionTicks" INTEGER NOT NULL, "Played" INTEGER NOT NULL, "SubtitleStreamIndex" INTEGER);
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate", "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags", "ParentId", "SeriesId", "DateCreated") VALUES
 ('0a000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.CollectionFolder', 'Films', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, '2025-12-20 14:46:43.5205865'),
