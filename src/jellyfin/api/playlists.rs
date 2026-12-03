@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::config::Section;
-use laravel::model::{create, update};
+use laravel::model::{create, row, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::{Value, json};
@@ -122,9 +122,8 @@ async fn store_order(entries: Vec<PlaylistEntry>) -> laravel::Result<()> {
 async fn append(list: &Item, ids: Vec<Uuid>) -> laravel::Result<()> {
     let known: Vec<Uuid> = Item::query().filter(Item::id.is_in(&ids)).pluck(Item::id).await?;
     let start = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).count().await?;
-    for (offset, id) in ids.into_iter().filter(|id| known.contains(id)).enumerate() {
-        create!(PlaylistEntry { playlist_id: list.id, item_id: id, position: (start + offset as u64) as i32 }).await?;
-    }
+    let rows = ids.into_iter().filter(|id| known.contains(id)).enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: id, position: (start + offset as u64) as i32 }));
+    PlaylistEntry::insert(rows).await?;
     Ok(())
 }
 
@@ -230,9 +229,14 @@ pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, ent
     let entry_id = parse_id(&entry_id).or_abort(404)?;
     let mut entries = ordered(&list).await?;
     let from = entries.iter().position(|e| e.id == entry_id).or_abort(404)?;
-    let entry = entries.remove(from);
-    entries.insert(index.min(entries.len()), entry);
-    store_order(entries).await?;
+    let to = index.min(entries.len() - 1);
+    let mut entry = entries.remove(from);
+    if to != from {
+        // The entries between the two places each move one step; the moved entry then takes `to`.
+        let ((low, high), delta) = if to < from { ((to, from - 1), 1) } else { ((from + 1, to), -1) };
+        PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.between(low as i32, high as i32)).increment(PlaylistEntry::position, delta).await?;
+        update!(entry { position: to as i32 }).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

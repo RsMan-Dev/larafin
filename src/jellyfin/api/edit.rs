@@ -2,8 +2,9 @@
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
-use laravel::model::create;
+use laravel::model::row;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
@@ -86,15 +87,14 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {
-    let mut genres = Vec::new();
-    for name in names.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
-        let genre = match Genre::first_where(Genre::name.eq(name)).await? {
-            Some(genre) => genre,
-            None => create!(Genre { name: name }).await?,
-        };
-        genres.push(genre.id);
-    }
-    item.genres().sync(genres).await?;
+    let mut names: Vec<String> = names.iter().map(|g| g.trim().to_owned()).filter(|g| !g.is_empty()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let known: Vec<String> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::name).await?;
+    let missing: Vec<String> = names.iter().filter(|n| !known.contains(n)).cloned().collect();
+    Genre::insert(missing.iter().map(|name| row!(Genre { name: name.clone() }))).await?;
+    let ids: Vec<Uuid> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::id).await?;
+    item.genres().sync(ids).await?;
     Ok(())
 }
 
