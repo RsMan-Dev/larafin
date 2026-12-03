@@ -278,6 +278,20 @@ impl UserDataResource {
     }
 }
 
+/// The name of a version as Jellyfin shows it: its file name without the extension and, when it starts with the
+/// folder name, without that prefix. Without a path, the item name.
+fn source_name(item: &Item) -> String {
+    let Some(path) = item.path.as_deref() else { return item.name.clone() };
+    let (dir, last) = path.rsplit_once('/').unwrap_or(("", path));
+    let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
+    let folder = dir.rsplit('/').next().unwrap_or_default();
+    let rest = match stem.get(..folder.len()) {
+        Some(head) if !folder.is_empty() && stem.len() > folder.len() && head.eq_ignore_ascii_case(folder) => stem[folder.len()..].trim_start_matches([' ', '-']),
+        _ => stem,
+    };
+    if rest.is_empty() { stem.to_owned() } else { rest.to_owned() }
+}
+
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
 pub fn media_source(item: &Item, culture: &str) -> Value {
     let media = item.media.clone().unwrap_or_default();
@@ -285,7 +299,7 @@ pub fn media_source(item: &Item, culture: &str) -> Value {
     json!({
         "part_count": parts.len() + 1, "additional_parts": parts,
         "protocol": "File", "id": item.id.simple().to_string(), "type": "Default", "container": media["container"], "size": item.size,
-        "name": item.name, "is_remote": false, "run_time_ticks": item.runtime_seconds.map(ticks), "supports_direct_play": true,
+        "name": source_name(item), "is_remote": false, "run_time_ticks": item.runtime_seconds.map(ticks), "supports_direct_play": true,
         "supports_direct_stream": true, "supports_transcoding": true, "video_type": "VideoFile", "transcoding_sub_protocol": "http",
         "bitrate": media["streams"].as_array().into_iter().flatten().filter_map(|s| s["bit_rate"].as_i64()).sum::<i64>(),
         "e_tag": item.id.simple().to_string(), "gen_pts_input": false, "has_segments": false, "ignore_dts": false, "ignore_index": false,
