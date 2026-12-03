@@ -4,11 +4,12 @@ use laravel::config::Section;
 use laravel::model::{create, row, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::pascal::Pascal;
+use crate::jellyfin::api::browse::Paged;
+use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 
@@ -55,8 +56,38 @@ fn uuids<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Uuid> {
     ids.into_iter().filter_map(parse_id).collect()
 }
 
-fn share(row: &PlaylistUser) -> Value {
-    json!({ "user_id": row.user_id.simple().to_string(), "can_edit": row.can_edit })
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Share {
+    user_id: String,
+    can_edit: bool,
+}
+
+fn share(row: &PlaylistUser) -> Share {
+    Share { user_id: row.user_id.simple().to_string(), can_edit: row.can_edit }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Created {
+    id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PlaylistDetail {
+    open_access: bool,
+    shares: Vec<Share>,
+    item_ids: Vec<String>,
+}
+
+/// An item resource with the id of its entry in the playlist.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct EntryResource {
+    #[serde(flatten)]
+    item: Value,
+    playlist_item_id: String,
 }
 
 /// The playlist with this id, or 404 when the id is not a playlist.
@@ -128,7 +159,7 @@ async fn append(list: &Item, ids: Vec<Uuid>) -> laravel::Result<()> {
 }
 
 /// `POST /playlists`: the caller owns the new playlist; `Ids`, `Users` and `IsPublic` are optional.
-pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, request: Request) -> laravel::Result<Json<Created>> {
     let input: PlaylistInput = request.parse()?;
     let name = input.name.or(query.name).filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let list = create!(Item { kind: "Playlist", sort_name: name.to_lowercase(), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
@@ -138,7 +169,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
     }
     let ids = uuids(input.ids.unwrap_or_default().iter().map(String::as_str).chain(query.ids.as_deref().unwrap_or_default().split(',')));
     append(&list, ids).await?;
-    Ok(Json(Pascal(json!({ "id": list.id.simple().to_string() }))))
+    Ok(Json(Created { id: list.id.simple().to_string() }))
 }
 
 /// `POST /playlists/{id}`: `Ids` replaces every entry; sharing needs the owner.
@@ -166,9 +197,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// `GET /playlists/{id}`: the sharing, and the item ids in order.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PlaylistDetail>> {
     let list = readable(&user, &id).await?;
-    let shares: Vec<Value> = PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & !PlaylistUser::is_owner.eq(true)).get().await?.iter().map(share).collect();
+    let shares: Vec<Share> = PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & !PlaylistUser::is_owner.eq(true)).get().await?.iter().map(share).collect();
     let item_ids: Vec<String> = PlaylistEntry::query()
         .filter(PlaylistEntry::playlist_id.eq(list.id))
         .order_by(PlaylistEntry::position)
@@ -177,11 +208,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         .into_iter()
         .map(|id: Uuid| id.simple().to_string())
         .collect();
-    Ok(Json(Pascal(json!({ "open_access": list.open_access, "shares": shares, "item_ids": item_ids }))))
+    Ok(Json(PlaylistDetail { open_access: list.open_access, shares, item_ids }))
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<EntryResource>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
     let total_record_count = base.count().await?;
@@ -196,15 +227,11 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     let values: HashMap<String, Value> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v["Id"].as_str().unwrap_or_default().to_owned(), v)).collect();
-    let items: Vec<Value> = entries
+    let items = entries
         .iter()
-        .filter_map(|e| {
-            let mut value = values.get(&e.item_id.simple().to_string())?.clone();
-            value["playlist_item_id"] = json!(e.id.simple().to_string());
-            Some(value)
-        })
+        .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id.simple().to_string())?.clone(), playlist_item_id: e.id.simple().to_string() }))
         .collect();
-    Ok(Json(Pascal(Page { items, total_record_count, start_index })))
+    Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
@@ -241,17 +268,17 @@ pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, ent
 }
 
 /// `GET /playlists/{id}/users`: everyone with a row, the owner included.
-pub async fn users(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn users(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<Share>>> {
     let list = readable(&user, &id).await?;
     let rows = PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id)).get().await?;
-    Ok(Json(Pascal(rows.iter().map(share).collect())))
+    Ok(Json(rows.iter().map(share).collect()))
 }
 
 /// `GET /playlists/{id}/users/{user_id}`
-pub async fn user(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn user(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<Json<Share>> {
     let list = readable(&user, &id).await?;
     let row = grant(&list, parse_id(&other).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(Pascal(share(&row))))
+    Ok(Json(share(&row)))
 }
 
 /// `POST /playlists/{id}/users/{user_id}`: shares with a user, or changes their `CanEdit`.

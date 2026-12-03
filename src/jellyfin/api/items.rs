@@ -5,25 +5,36 @@ use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use crate::config::server::Server;
+use crate::jellyfin::api::browse::{Paged, PersonResource, person_resource};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, Library, Person, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
-struct View<'a> {
+pub struct ViewUserData {
+    playback_position_ticks: i64,
+    play_count: i32,
+    is_favorite: bool,
+    played: bool,
+    key: String,
+    item_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct View {
     id: String,
-    name: &'a str,
-    server_id: &'a str,
+    name: String,
+    server_id: String,
     #[serde(rename = "Type")]
     kind: &'static str,
-    collection_type: &'a str,
+    collection_type: String,
     is_folder: bool,
-    image_tags: Map<String, Value>,
+    image_tags: HashMap<&'static str, String>,
     backdrop_image_tags: Vec<String>,
     location_type: &'static str,
     date_created: String,
@@ -36,7 +47,45 @@ struct View<'a> {
     play_access: &'static str,
     local_trailer_count: u8,
     special_feature_count: u8,
-    user_data: Value,
+    user_data: ViewUserData,
+}
+
+/// The media part of an item's detail: its first version's chapters and streams, and every version.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaDetail {
+    chapters: Vec<resources::ChapterResource>,
+    media_streams: Vec<resources::MediaStreamResource>,
+    media_source_count: usize,
+    media_sources: Vec<resources::MediaSourceResource>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ItemDetail {
+    #[serde(flatten)]
+    item: Value,
+    #[serde(flatten)]
+    media: Option<MediaDetail>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PersonDetail {
+    #[serde(flatten)]
+    person: PersonResource,
+    movie_count: u64,
+    series_count: u64,
+    episode_count: u64,
+}
+
+/// What `GET /items/{id}` answers: a library, a person or an item.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Detail {
+    Library(View),
+    Person(PersonDetail),
+    Item(ItemDetail),
 }
 
 #[laravel::query]
@@ -63,9 +112,9 @@ pub struct ItemQuery {
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
-fn view(library: &Library, children: i64, server_id: &str) -> Value {
+fn view(library: &Library, children: i64, server_id: &str) -> View {
     let id = library.id.simple().to_string();
-    json!(View {
+    View {
         date_created: library.created_at.to_string(),
         sort_name: library.name.to_lowercase(),
         display_preferences_id: id.clone(),
@@ -76,21 +125,21 @@ fn view(library: &Library, children: i64, server_id: &str) -> Value {
         play_access: "Full",
         local_trailer_count: 0,
         special_feature_count: 0,
-        user_data: json!({ "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": id, "ItemId": id }),
+        user_data: ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() },
         id,
-        name: &library.name,
-        server_id,
+        name: library.name.clone(),
+        server_id: server_id.to_owned(),
         kind: "CollectionFolder",
-        collection_type: &library.kind,
+        collection_type: library.kind.clone(),
         is_folder: true,
-        image_tags: Map::new(),
+        image_tags: HashMap::new(),
         backdrop_image_tags: Vec::new(),
         location_type: "FileSystem",
-    })
+    }
 }
 
 /// `GET /user_views`: one entry per library.
-pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
     let libraries = Library::query().order_by(Library::name).get().await?;
     let counts: HashMap<Uuid, i64> = db::table("items")
         .select(("library_id", col("*").count().alias("children")))
@@ -101,9 +150,9 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page>> {
         .into_iter()
         .map(|c| (c.library_id, c.children))
         .collect();
-    let items: Vec<Value> = libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), &server.id)).collect();
+    let items: Vec<View> = libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), &server.id)).collect();
     let total_record_count = items.len() as u64;
-    Ok(Json(Page { items, total_record_count, start_index: 0 }))
+    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
 }
 
 /// The user's filters as conditions on items, one per clause.
@@ -211,36 +260,38 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `GET /items/{id}`: one item with its genres.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     if let Some(library) = Library::find(id).await? {
         let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
-        return Ok(Json(Pascal(view(&library, children as i64, &server.id))));
+        return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
     }
     if let Some(person) = Person::find(id).await? {
-        let mut resource = crate::jellyfin::api::browse::person_json(&person, &server.id);
         // The client shows a section per kind with a non-zero count.
-        for (kind, key) in [("Movie", "movie_count"), ("Series", "series_count"), ("Episode", "episode_count")] {
-            resource[key] = json!(Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id))).count().await?);
-        }
-        return Ok(Json(Pascal(resource)));
+        let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
+        return Ok(Json(Detail::Person(PersonDetail {
+            person: person_resource(&person, &server.id),
+            movie_count: of_kind("Movie").count().await?,
+            series_count: of_kind("Series").count().await?,
+            episode_count: of_kind("Episode").count().await?,
+        })));
     }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
-    let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
-    resource["CanDelete"] = json!(super::deletion::allowed(&user, &item));
-    if item.media.is_some() {
+    let mut resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
+    let media = if item.media.is_some() {
         let culture = resources::culture().await?;
-        let sources: Vec<resources::MediaSourceResource> = super::versions::of(&item).await?.iter().map(|v| resources::media_source(v, &culture)).collect();
-        resource["chapters"] = json!(sources[0].chapters);
-        resource["media_streams"] = json!(sources[0].media_streams);
-        resource["media_source_count"] = json!(sources.len());
-        resource["media_sources"] = json!(sources);
-    }
-    Ok(Json(Pascal(resource)))
+        let versions = super::versions::of(&item).await?;
+        let sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
+        let first = resources::media_source(&versions[0], &culture);
+        Some(MediaDetail { chapters: first.chapters, media_streams: first.media_streams, media_source_count: sources.len(), media_sources: sources })
+    } else {
+        None
+    };
+    Ok(Json(Detail::Item(ItemDetail { item: resource, media })))
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
-pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Detail>> {
     show(user, Params(id), server).await
 }
 

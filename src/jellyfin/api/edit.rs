@@ -9,11 +9,11 @@ use laravel::model::row;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Image, Item, User};
 use crate::policies::AdminPolicy;
@@ -101,11 +101,28 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RatingOption {
+    name: &'static str,
+    value: u8,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct EditorOptions {
+    parental_rating_options: Vec<RatingOption>,
+    countries: Vec<String>,
+    cultures: Vec<String>,
+    external_id_infos: Vec<Value>,
+    content_type_options: Vec<String>,
+}
+
 /// `GET /items/{id}/metadata_editor`
-pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<EditorOptions>> {
     let item = editable(&user, &id).await?;
-    let ratings: Vec<Value> = ["G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-G", "TV-PG", "TV-14", "TV-MA"].iter().map(|r| json!({ "name": r, "value": 0 })).collect();
-    Ok(Json(Pascal(json!({ "parental_rating_options": ratings, "countries": [], "cultures": [], "external_id_infos": super::metadata::infos(&item.kind), "content_type_options": [] }))))
+    let parental_rating_options = ["G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-G", "TV-PG", "TV-14", "TV-MA"].into_iter().map(|name| RatingOption { name, value: 0 }).collect();
+    Ok(Json(EditorOptions { parental_rating_options, countries: Vec::new(), cultures: Vec::new(), external_id_infos: super::metadata::infos(&item.kind), content_type_options: Vec::new() }))
 }
 
 
@@ -115,15 +132,28 @@ fn images(item: &Item) -> Vec<Image> {
     item.images.as_deref().cloned().unwrap_or_default()
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ImageInfo {
+    image_type: String,
+    image_index: i32,
+    image_tag: String,
+    width: Option<i64>,
+    height: Option<i64>,
+    blur_hash: Option<String>,
+}
+
 /// `GET /items/{id}/images`
-pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<ImageInfo>>> {
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut seen = std::collections::HashMap::new();
-    Ok(Json(Pascal(images(&item).iter().map(|i| {
+    let list = images(&item);
+    let infos = list.iter().map(|i| {
         let index = seen.entry(i.kind.clone()).or_insert(-1);
         *index += 1;
-        json!({ "image_type": i.kind, "image_index": *index, "image_tag": resources::image_tag(i), "width": i.width, "height": i.height, "blur_hash": i.blurhash })
-    }).collect())))
+        ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone() }
+    });
+    Ok(Json(infos.collect()))
 }
 
 /// `POST /items/{id}/images/{kind}`: the body is the picture in base64, as jellyfin-web sends it.

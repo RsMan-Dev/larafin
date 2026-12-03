@@ -1,12 +1,14 @@
+use std::collections::HashMap;
+
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, Person, User};
 
@@ -18,18 +20,81 @@ pub struct Paging {
     pub(crate) limit: Option<u64>,
 }
 
-fn genre_json(genre: &Genre, server_id: &str) -> Value {
-    json!({ "name": genre.name, "id": genre.id.simple().to_string(), "server_id": server_id, "type": "Genre", "is_folder": false, "image_tags": {}, "location_type": "FileSystem", "media_type": "Unknown" })
+/// Jellyfin's paged list of typed resources: `{Items, TotalRecordCount, StartIndex}`.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Paged<T> {
+    pub items: Vec<T>,
+    pub total_record_count: u64,
+    pub start_index: u64,
 }
 
-pub(crate) fn person_json(person: &Person, server_id: &str) -> Value {
+/// A list with no items, shaped like a theme or owner result.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct OwnedPage {
+    pub(crate) items: Vec<Value>,
+    pub(crate) total_record_count: u64,
+    pub(crate) start_index: u64,
+    pub(crate) owner_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GenreResource {
+    name: String,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    is_folder: bool,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+    media_type: &'static str,
+}
+
+fn genre_resource(genre: &Genre, server_id: &str) -> GenreResource {
+    GenreResource { name: genre.name.clone(), id: genre.id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", is_folder: false, image_tags: HashMap::new(), location_type: "FileSystem", media_type: "Unknown" }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PersonResource {
+    name: String,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    primary_image_tag: Option<String>,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+}
+
+pub(crate) fn person_resource(person: &Person, server_id: &str) -> PersonResource {
     let primary = person.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag);
-    let image_tags = primary.as_ref().map_or(json!({}), |tag| json!({ "Primary": tag }));
-    json!({ "name": person.name, "id": person.id.simple().to_string(), "server_id": server_id, "type": "Person", "primary_image_tag": primary, "image_tags": image_tags, "location_type": "FileSystem" })
+    let image_tags = primary.iter().map(|tag| ("Primary", tag.clone())).collect();
+    PersonResource { name: person.name.clone(), id: person.id.simple().to_string(), server_id: server_id.to_owned(), kind: "Person", primary_image_tag: primary, image_tags, location_type: "FileSystem" }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct StudioResource {
+    name: String,
+    id: String,
+    server_id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    is_folder: bool,
+    image_tags: HashMap<&'static str, String>,
+    location_type: &'static str,
+}
+
+fn studio_resource(name: &str, server_id: &str) -> StudioResource {
+    StudioResource { name: name.to_owned(), id: resources::studio_id(name), server_id: server_id.to_owned(), kind: "Studio", is_folder: false, image_tags: HashMap::new(), location_type: "FileSystem" }
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.select_column(Item::id)));
     let base = Genre::query().filter(Genre::id.is_in(linked));
@@ -42,18 +107,18 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
     }
     .get()
     .await?;
-    let items: Vec<Value> = genres.iter().map(|g| genre_json(g, &server.id)).collect();
-    Ok(Json(Pascal(Page { items, total_record_count, start_index })))
+    let items = genres.iter().map(|g| genre_resource(g, &server.id)).collect();
+    Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
 /// `GET /genres/{name}`: one genre, or 404.
-pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<GenreResource>> {
     let genre = Genre::query().filter(Genre::name.eq(name)).first_or_fail().await?;
-    Ok(Json(Pascal(genre_json(&genre, &server.id))))
+    Ok(Json(genre_resource(&genre, &server.id)))
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
     let mut base = Person::query();
     if let Some(term) = page.search_term.as_deref() {
         base = base.filter(Person::name.contains(term));
@@ -67,18 +132,18 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server:
     }
     .get()
     .await?;
-    let items: Vec<Value> = people.iter().map(|p| person_json(p, &server.id)).collect();
-    Ok(Json(Pascal(Page { items, total_record_count, start_index })))
+    let items = people.iter().map(|p| person_resource(p, &server.id)).collect();
+    Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
 /// `GET /persons/{name}`: one person, or 404.
-pub async fn person(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn person(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<PersonResource>> {
     let person = Person::query().filter(Person::name.eq(name)).first_or_fail().await?;
-    Ok(Json(Pascal(person_json(&person, &server.id))))
+    Ok(Json(person_resource(&person, &server.id)))
 }
 
 /// `GET /items/{id}/similar`: random items of the same kind that share a genre with this one.
-pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = Item::query().find_or_fail(id).await?;
     let own = db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(id));
@@ -91,39 +156,68 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
         .await?;
     let total_record_count = items.len() as u64;
     let items = listing::resources(&items, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { items, total_record_count, start_index: 0 })))
+    Ok(Json(Page { items, total_record_count, start_index: 0 }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SearchHint {
+    item_id: String,
+    id: String,
+    name: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    production_year: Option<i32>,
+    primary_image_tag: Option<String>,
+    series_name: Option<String>,
+    run_time_ticks: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct SearchHints {
+    search_hints: Vec<SearchHint>,
+    total_record_count: u64,
 }
 
 /// `GET /search/hints`: the first items whose name contains the term.
-pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let total_record_count = base.count().await?;
     let items = base.order_by(Item::sort_name).limit(page.limit.unwrap_or(20)).get().await?;
-    let search_hints: Vec<Value> = items
+    let search_hints = items
         .iter()
-        .map(|item| {
-            json!({
-                "item_id": item.id.simple().to_string(), "id": item.id.simple().to_string(), "name": item.name, "type": item.kind,
-                "production_year": item.year, "primary_image_tag": resources::image(item, "Primary", 0).map(resources::image_tag),
-                "series_name": null, "run_time_ticks": item.runtime_seconds.map(resources::ticks),
-            })
+        .map(|item| SearchHint {
+            item_id: item.id.simple().to_string(),
+            id: item.id.simple().to_string(),
+            name: item.name.clone(),
+            kind: item.kind.clone(),
+            production_year: item.year,
+            primary_image_tag: resources::image(item, "Primary", 0).map(resources::image_tag),
+            series_name: None,
+            run_time_ticks: item.runtime_seconds.map(resources::ticks),
         })
         .collect();
-    Ok(Json(Pascal(json!({ "search_hints": search_hints, "total_record_count": total_record_count }))))
+    Ok(Json(SearchHints { search_hints, total_record_count }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Filters {
+    genres: Vec<String>,
+    tags: Vec<String>,
+    official_ratings: Vec<String>,
+    years: Vec<i32>,
 }
 
 /// `GET /items/filters`: the genres, official ratings and years of the items under a parent.
-pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let linked = db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.clone().select_column(Item::id)));
     let genres: Vec<String> = Genre::query().filter(Genre::id.is_in(linked)).order_by(Genre::name).pluck(Genre::name).await?;
     let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null()).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().collect();
-    Ok(Json(Pascal(json!({ "genres": genres, "tags": [], "official_ratings": ratings, "years": years }))))
-}
-
-fn studio_json(name: &str, server_id: &str) -> Value {
-    json!({ "name": name, "id": resources::studio_id(name), "server_id": server_id, "type": "Studio", "is_folder": false, "image_tags": {}, "location_type": "FileSystem" })
+    Ok(Json(Filters { genres, tags: Vec::new(), official_ratings: ratings, years }))
 }
 
 /// Distinct studio names of the items matching `query`, sorted.
@@ -133,44 +227,71 @@ pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<s
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
-pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Pascal<Page>>> {
+pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<StudioResource>>> {
     let matching = conditions(&user, &query).await?;
     let term = page.search_term.as_deref().map(str::to_lowercase);
     let names: Vec<String> = studio_names(matching).await?.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t))).collect();
     let start_index = page.start_index.unwrap_or(0);
-    let items: Vec<Value> = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).map(|n| studio_json(n, &server.id)).collect();
-    Ok(Json(Pascal(Page { items, total_record_count: names.len() as u64, start_index })))
+    let items = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).map(|n| studio_resource(n, &server.id)).collect();
+    Ok(Json(Paged { items, total_record_count: names.len() as u64, start_index }))
 }
 
 /// `GET /studios/{name}`: one studio, or 404.
-pub async fn studio(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn studio(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<StudioResource>> {
     Item::query().filter(Item::studios.json_contains(name.as_str())).exists().await?.then_some(()).or_abort(404)?;
-    Ok(Json(Pascal(studio_json(&name, &server.id))))
+    Ok(Json(studio_resource(&name, &server.id)))
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "PascalCase")]
+pub struct Counts {
+    artist_count: u64,
+    program_count: u64,
+    trailer_count: u64,
+    song_count: u64,
+    album_count: u64,
+    music_video_count: u64,
+    book_count: u64,
+    movie_count: u64,
+    series_count: u64,
+    episode_count: u64,
+    box_set_count: u64,
+    item_count: u64,
 }
 
 /// `GET /items/counts`: what the server holds, by type; music, books and TV programs never exist here.
-pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
-    let mut counts = json!({ "artist_count": 0, "program_count": 0, "trailer_count": 0, "song_count": 0, "album_count": 0, "music_video_count": 0, "book_count": 0 });
-    for (key, kind) in [("movie_count", "Movie"), ("series_count", "Series"), ("episode_count", "Episode"), ("box_set_count", "BoxSet")] {
-        counts[key] = json!(Item::query().filter(Item::kind.eq(kind)).count().await?);
-    }
-    counts["item_count"] = json!(Item::query().filter(Item::kind.is_in(["Movie", "Series", "Episode", "BoxSet"])).count().await?);
-    Ok(Json(Pascal(counts)))
+pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
+    Ok(Json(Counts {
+        movie_count: Item::query().filter(Item::kind.eq("Movie")).count().await?,
+        series_count: Item::query().filter(Item::kind.eq("Series")).count().await?,
+        episode_count: Item::query().filter(Item::kind.eq("Episode")).count().await?,
+        box_set_count: Item::query().filter(Item::kind.eq("BoxSet")).count().await?,
+        item_count: Item::query().filter(Item::kind.is_in(["Movie", "Series", "Episode", "BoxSet"])).count().await?,
+        ..Default::default()
+    }))
 }
 
 /// Media segments, intros and channels: an empty page.
-pub async fn empty_page() -> Json<Pascal<Page>> {
-    Json(Pascal(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }))
+pub async fn empty_page() -> Json<Page> {
+    Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 })
 }
 
 /// Special features and local trailers: an empty array.
-pub async fn empty_list() -> Json<Pascal<Vec<Value>>> {
-    Json(Pascal(Vec::new()))
+pub async fn empty_list() -> Json<Vec<Value>> {
+    Json(Vec::new())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ThemeMedia {
+    theme_videos_result: OwnedPage,
+    theme_songs_result: OwnedPage,
+    soundtrack_songs_result: OwnedPage,
 }
 
 /// `GET /items/{id}/theme_media`: no theme songs or videos.
-pub async fn theme_media(Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn theme_media(Params(id): Params<String>) -> laravel::Result<Json<ThemeMedia>> {
     let owner_id = parse_id(&id).or_abort(404)?.simple().to_string();
-    let empty = || json!({ "items": [], "total_record_count": 0, "start_index": 0, "owner_id": owner_id });
-    Ok(Json(Pascal(json!({ "theme_videos_result": empty(), "theme_songs_result": empty(), "soundtrack_songs_result": empty() }))))
+    let empty = || OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: owner_id.clone() };
+    Ok(Json(ThemeMedia { theme_videos_result: empty(), theme_songs_result: empty(), soundtrack_songs_result: empty() }))
 }

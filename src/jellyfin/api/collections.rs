@@ -1,9 +1,9 @@
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::json;
 
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
@@ -25,7 +25,13 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 /// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
-pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<CollectionQuery>) -> laravel::Result<Json<Pascal<Value>>> {
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Created {
+    id: String,
+}
+
+pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<CollectionQuery>) -> laravel::Result<Json<Created>> {
     user.authorize(AdminPolicy::manage_collections, ()).await?;
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let library = match Library::first_where(Library::kind.eq("boxsets")).await? {
@@ -34,7 +40,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
     };
     let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: name.to_lowercase(), name: name }).await?;
     set.members().attach(ids(&query)).await?;
-    Ok(Json(Pascal(json!({ "id": set.id.simple().to_string() }))))
+    Ok(Json(Created { id: set.id.simple().to_string() }))
 }
 
 /// `POST /collections/{id}/items?ids=`

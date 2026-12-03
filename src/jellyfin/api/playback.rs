@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use http::StatusCode;
 use laravel::config::Section;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::jellyfin::auth;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources;
 use crate::models::{Activity, Item, Playback, User, UserItem};
 
@@ -32,7 +32,14 @@ pub struct StreamChoice {
 
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
 /// client's `DeviceProfile` cannot play it as stored.
-pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PlaybackInfo {
+    media_sources: Vec<resources::MediaSourceResource>,
+    play_session_id: String,
+}
+
+pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<PlaybackInfo>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
@@ -46,7 +53,7 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
             sources.push(source_for(&version, &choice, body.as_ref(), &play_session_id, &token, &culture));
         }
     }
-    Ok(Json(Pascal(json!({ "media_sources": sources, "play_session_id": play_session_id }))))
+    Ok(Json(PlaybackInfo { media_sources: sources, play_session_id }))
 }
 
 /// One version as a media source; its HLS URL names the version itself, so segments need no lookup.
