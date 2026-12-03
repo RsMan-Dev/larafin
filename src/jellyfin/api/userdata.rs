@@ -1,9 +1,8 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Item, User, UserItem};
@@ -26,26 +25,25 @@ async fn user_item(user: &User, item_id: Uuid) -> laravel::Result<UserItem> {
     UserItem::first_or_create(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item_id), create!(UserItem { user_id: user.id, item_id, .. })).await
 }
 
-fn respond(row: &UserItem, item: &Item) -> Json<Pascal<Value>> {
-    Json(Pascal(json!(UserDataResource::new(Some(row), item))))
+fn respond(row: &UserItem, item: &Item) -> Json<UserDataResource> {
+    Json(UserDataResource::new(Some(row), item))
 }
 
 /// Answers a change, and tells the user's other open clients about it.
-fn changed(user: &User, row: &UserItem, item: &Item) -> Json<Pascal<Value>> {
-    let mut data = json!(UserDataResource::new(Some(row), item));
-    data["item_id"] = json!(item.id.simple().to_string());
+fn changed(user: &User, row: &UserItem, item: &Item) -> Json<UserDataResource> {
+    let data = json!(UserDataResource::new(Some(row), item));
     socket::send_to_user(user.id, "UserDataChanged", json!({ "user_id": user.id.simple().to_string(), "user_data_list": [data] }));
     respond(row, item)
 }
 
-async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pascal<Value>>> {
+async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(id).await?;
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
     Ok(changed(&user, &row, &item))
 }
 
-async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Pascal<Value>>> {
+async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(id).await?;
     let mut row = user_item(user, item.id).await?;
     if on {
@@ -62,7 +60,7 @@ pub struct Rating {
 }
 
 /// `POST /user_items/{id}/rating?likes=`
-pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<Rating>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<Rating>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: Some(rating.likes) }).await?;
@@ -70,7 +68,7 @@ pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `DELETE /user_items/{id}/rating`
-pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: None }).await?;
@@ -78,53 +76,53 @@ pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// `POST /user_favorite_items/{id}`
-pub async fn favorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn favorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     set_favorite(&user, &id, true).await
 }
 
 /// `DELETE /user_favorite_items/{id}`
-pub async fn unfavorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn unfavorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     set_favorite(&user, &id, false).await
 }
 
-pub async fn favorite_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn favorite_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
     favorite(user, Params(id)).await
 }
 
-pub async fn unfavorite_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn unfavorite_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
     unfavorite(user, Params(id)).await
 }
 
 /// `POST /user_played_items/{id}`: one more play, back to the start.
-pub async fn played(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn played(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     set_played(&user, &id, true).await
 }
 
 /// `DELETE /user_played_items/{id}`
-pub async fn unplayed(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn unplayed(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     set_played(&user, &id, false).await
 }
 
-pub async fn played_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn played_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
     played(user, Params(id)).await
 }
 
-pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
     unplayed(user, Params(id)).await
 }
 
 /// `GET /user_items/{id}/user_data`
-pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id).await?;
     Ok(respond(&user_item(&user, item.id).await?, &item))
 }
 
-pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
     show_data(user, Params(id)).await
 }
 
 /// `POST /user_items/{id}/user_data`: applies the fields sent; ticks are stored as whole seconds.
-pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<UserDataResource>> {
     let input: UserDataInput = request.parse()?;
     let item = find_item(&id).await?;
     let mut row = user_item(&user, item.id).await?;
@@ -142,6 +140,6 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
     Ok(changed(&user, &user_item(&user, item.id).await?, &item))
 }
 
-pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<Json<UserDataResource>> {
     update_data(user, Params(id), request).await
 }

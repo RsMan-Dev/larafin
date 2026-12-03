@@ -196,7 +196,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     .await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
-    let values: HashMap<String, Value> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v["id"].as_str().unwrap_or_default().to_owned(), v)).collect();
+    let values: HashMap<String, Value> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v["Id"].as_str().unwrap_or_default().to_owned(), v)).collect();
     let items: Vec<Value> = entries
         .iter()
         .filter_map(|e| {

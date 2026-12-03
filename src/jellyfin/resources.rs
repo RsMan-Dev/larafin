@@ -1,4 +1,4 @@
-//! Jellyfin's shapes for our models, in snake_case: `Pascal` writes the keys.
+//! Jellyfin's shapes for our models: the keys are written in PascalCase here.
 
 use std::collections::HashMap;
 
@@ -61,6 +61,7 @@ fn images(item: &Item) -> &[Value] {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct ItemResource<'a> {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
@@ -68,7 +69,7 @@ pub struct ItemResource<'a> {
     pub name: &'a str,
     pub sort_name: &'a str,
     pub original_title: Option<&'a str>,
-    #[serde(rename = "type")]
+    #[serde(rename = "Type")]
     pub kind: &'a str,
     pub is_folder: bool,
     pub overview: Option<&'a str>,
@@ -108,6 +109,8 @@ pub struct ItemResource<'a> {
     pub video_type: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub child_count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recursive_item_count: Option<u64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<Value>,
     pub image_tags: Map<String, Value>,
@@ -123,6 +126,7 @@ pub struct ItemResource<'a> {
     pub genre_items: Vec<Value>,
     pub width: Option<i64>,
     pub height: Option<i64>,
+    #[serde(rename = "IsHD")]
     pub is_hd: Option<bool>,
     pub can_delete: bool,
     pub can_download: bool,
@@ -182,7 +186,7 @@ impl<'a> ItemResource<'a> {
             official_rating: item.official_rating.as_deref(),
             genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.as_str()).collect(),
             tags: &item.tags,
-            studios: item.studios.as_ref().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|name| json!({ "name": name, "id": studio_id(name) })).collect(),
+            studios: item.studios.as_ref().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(|name| json!({ "Name": name, "Id": studio_id(name) })).collect(),
             provider_ids: Verbatim(&item.provider_ids),
             date_created: item.created_at.to_string(),
             parent_id: item.parent_id.or(item.library_id),
@@ -199,6 +203,7 @@ impl<'a> ItemResource<'a> {
             has_subtitles: streams.is_some_and(|s| s.iter().any(|s| s["type"] == "Subtitle")),
             video_type: playable.then_some("VideoFile"),
             child_count,
+            recursive_item_count: None,
             people: people(item),
             image_tags,
             backdrop_image_tags,
@@ -208,7 +213,7 @@ impl<'a> ItemResource<'a> {
             location_type: "FileSystem",
             media_type: if playable { "Video" } else { "Unknown" },
             user_data: UserDataResource::new(user_data, item),
-            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "name": g.name, "id": g.id.simple().to_string() })).collect(),
+            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "Name": g.name, "Id": g.id.simple().to_string() })).collect(),
             width: video.and_then(|v| v["width"].as_i64()),
             height: video.and_then(|v| v["height"].as_i64()),
             is_hd: video.map(|v| v["width"].as_i64().unwrap_or(0) >= 1260),
@@ -234,8 +239,8 @@ fn people(item: &Item) -> Vec<Value> {
 }
 
 fn person(p: &laravel::model::Joined<Person, ItemPerson>) -> Value {
-    json!({ "name": p.name, "id": p.id.simple().to_string(), "role": p.join.role, "type": p.join.kind,
-        "primary_image_tag": image_in(&p.images, "Primary").map(image_tag) })
+    json!({ "Name": p.name, "Id": p.id.simple().to_string(), "Role": p.join.role, "Type": p.join.kind,
+        "PrimaryImageTag": image_in(&p.images, "Primary").map(image_tag) })
 }
 
 /// Studios have no table: their id is derived from the name, so filters can map it back.
@@ -244,6 +249,7 @@ pub fn studio_id(name: &str) -> String {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserDataResource {
     pub playback_position_ticks: i64,
     pub played_percentage: Option<f64>,
@@ -255,13 +261,15 @@ pub struct UserDataResource {
     pub key: String,
     #[serde(serialize_with = "id")]
     pub item_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unplayed_item_count: Option<u64>,
 }
 
 impl UserDataResource {
     pub fn new(data: Option<&UserItem>, item: &Item) -> Self {
         let Some(data) = data else {
             return Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, likes: None, played: false,
-                last_played_date: None, key: item.id.simple().to_string(), item_id: item.id };
+                last_played_date: None, key: item.id.simple().to_string(), item_id: item.id, unplayed_item_count: None };
         };
         let runtime = item.runtime_seconds.filter(|r| *r > 0);
         Self {
@@ -274,6 +282,7 @@ impl UserDataResource {
             last_played_date: data.last_played_at.map(|t| t.to_string()),
             key: item.id.simple().to_string(),
             item_id: item.id,
+            unplayed_item_count: None,
         }
     }
 }
@@ -376,6 +385,7 @@ fn stream(s: &Value, culture: &str) -> Value {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct UserResource<'a> {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
