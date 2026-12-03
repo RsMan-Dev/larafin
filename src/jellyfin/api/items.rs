@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, PersonResource, person_resource};
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, User, UserItem};
 
@@ -270,7 +271,7 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 }
 
 /// `GET /items`: a filtered, sorted page of items.
-pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let column = match query.sort_by.as_deref() {
@@ -295,8 +296,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     }
     .get()
     .await?;
-    let total_record_count = listing::total(&counted, start_index, query.limit, items.len()).await?;
-    let items = listing::resources(&items, &user, &server.id).await?;
+    let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
+    let items = listing::resources(&items, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index }))
 }
 
@@ -324,7 +325,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             return Err(laravel::abort(404));
         }
     };
-    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
+    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
     let media = if item.media.is_some() {
         let culture = resources::culture().await?;
         let versions = super::versions::of(&item).await?;
@@ -343,9 +344,9 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 }
 
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
     query.recursive = Some(true);
-    let limit = query.limit.unwrap_or(16);
+    let limit = query.limit.unwrap_or(20);
     let mut conds = conditions(&user, &query).await?;
     conds.push(Item::kind.is_in(["Movie", "Episode"]));
     let grouped = query.group_items != Some(false);
@@ -359,24 +360,33 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
         .await?;
     // Two columns as a tuple: the model query selects one column or whole rows.
     let series: HashMap<Uuid, Option<Uuid>> = db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&newest)).get::<(Uuid, Option<Uuid>)>().await?.into_iter().collect();
-    let mut shown: Vec<Uuid> = Vec::new();
+    let mut per_series: HashMap<Uuid, u64> = HashMap::new();
+    for show in newest.iter().filter_map(|id| series.get(id).copied().flatten()) {
+        *per_series.entry(show).or_default() += 1;
+    }
+    // Like Jellyfin, several new episodes of one series show as the series, where the first of them stood, counted in ChildCount.
+    let mut shown: Vec<(Uuid, u64)> = Vec::new();
     for id in &newest {
-        let series_of = series.get(id).copied().flatten();
-        let several = grouped && series_of.is_some_and(|s| newest.iter().filter(|o| series.get(o).copied().flatten() == Some(s)).count() > 1);
-        // Like Jellyfin, several new episodes of one series show as the series, where the first of them stood.
-        let pick = if several { series_of.unwrap_or(*id) } else { *id };
-        if !shown.contains(&pick) {
+        let group = series.get(id).copied().flatten().filter(|s| grouped && per_series[s] > 1);
+        let pick = group.map_or((*id, 0), |s| (s, per_series[&s]));
+        if !shown.iter().any(|(p, _)| *p == pick.0) {
             shown.push(pick);
         }
     }
     shown.truncate(limit as usize);
-    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&shown)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let items: Vec<Item> = shown.iter().filter_map(|id| loaded.remove(id)).collect();
-    Ok(Json(listing::resources(&items, &user, &server.id).await?))
+    let ids: Vec<Uuid> = shown.iter().map(|(id, _)| *id).collect();
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let items: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
+    let counts: HashMap<Uuid, u64> = shown.into_iter().collect();
+    let mut resources = listing::resources(&items, &user, &server.id, &shape).await?;
+    for resource in &mut resources {
+        resource.child_count = counts.get(&resource.id).copied();
+    }
+    Ok(Json(resources))
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Page>> {
+pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page>> {
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
@@ -387,11 +397,11 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
         Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
         None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,
     };
-    let total_record_count = listing::total(&data, 0, query.limit, rows.len()).await?;
+    let total_record_count = listing::total_for(&shape, &data, 0, query.limit, rows.len()).await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.item_id).collect();
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
-    let items = listing::resources(&items, &user, &server.id).await?;
+    let items = listing::resources(&items, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 

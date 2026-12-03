@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::config::server::Server;
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Genre, Item, Person, User};
 
@@ -105,7 +106,7 @@ pub(crate) fn tagging(matching: db::Builder<Item>, query: &ItemQuery) -> db::Con
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
+pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let base = Genre::query().filter(tagging(matching, &query));
     let counted = base.clone();
@@ -117,7 +118,7 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
     }
     .get()
     .await?;
-    let total_record_count = listing::total(&counted, start_index, page.limit, genres.len()).await?;
+    let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, genres.len()).await?;
     let items = genres.iter().map(|g| genre_resource(g, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
@@ -129,9 +130,9 @@ pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server:
 }
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
-pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
+pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     query.include_item_types = Some("Audio,MusicAlbum".to_owned());
-    let Json(mut paged) = genres(auth, Query(query), page, server).await?;
+    let Json(mut paged) = genres(auth, Query(query), page, shape, server).await?;
     paged.items.iter_mut().for_each(|g| g.kind = "MusicGenre");
     Ok(Json(paged))
 }
@@ -144,16 +145,16 @@ pub async fn music_genre(auth: Authenticated<User>, Params(name): Params<String>
 }
 
 /// `GET /artists`: the music artists by name.
-pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    artist_page(&user, query, page, &server.id, false).await
+pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    artist_page(&user, query, page, &shape, &server.id, false).await
 }
 
 /// `GET /artists/album_artists`: the music artists that have an album.
-pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    artist_page(&user, query, page, &server.id, true).await
+pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    artist_page(&user, query, page, &shape, &server.id, true).await
 }
 
-async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &str, with_album: bool) -> laravel::Result<Json<Page>> {
+async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: &Shape, server_id: &str, with_album: bool) -> laravel::Result<Json<Page>> {
     let mut conds = conditions(user, &query).await?;
     conds.push(Item::kind.eq("MusicArtist"));
     if with_album {
@@ -170,20 +171,20 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, server_id: &st
     }
     .get()
     .await?;
-    let total_record_count = listing::total(&counted, start_index, page.limit, artists.len()).await?;
-    let items = listing::resources(&artists, user, server_id).await?;
+    let total_record_count = listing::total_for(shape, &counted, start_index, page.limit, artists.len()).await?;
+    let items = listing::resources(&artists, user, server_id, shape).await?;
     Ok(Json(Page { items, total_record_count, start_index }))
 }
 
 /// `GET /artists/{name}`: one music artist, or 404.
 pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<ItemResource>> {
     let item = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(name)).first_or_fail().await?;
-    let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?;
+    let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id, &Shape::full()).await?;
     Ok(Json(resources.into_iter().next().or_abort(404)?))
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
+pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
     let mut base = Person::query();
     if let Some(term) = page.search_term.as_deref() {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
@@ -198,7 +199,7 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, server:
     }
     .get()
     .await?;
-    let total_record_count = listing::total(&counted, start_index, page.limit, people.len()).await?;
+    let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, people.len()).await?;
     let items = people.iter().map(|p| person_resource(p, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
@@ -210,7 +211,7 @@ pub async fn person(_: Authenticated<User>, Params(name): Params<String>, server
 }
 
 /// `GET /items/{id}/similar`: random items of the same kind that share a genre with this one.
-pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = Item::query().find_or_fail(id).await?;
     // Episodes rarely carry genres: without any, the planner still read every item of the kind (5 ms).
@@ -226,7 +227,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
         .get()
         .await?;
     let total_record_count = items.len() as u64;
-    let items = listing::resources(&items, &user, &server.id).await?;
+    let items = listing::resources(&items, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 

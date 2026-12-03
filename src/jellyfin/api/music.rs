@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Genre, Item, PlaylistEntry, User};
 use crate::policies::AdminPolicy;
@@ -51,33 +52,33 @@ pub struct LyricLine {
 }
 
 /// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
-pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
-    of_item(&user, &server.id, item, query.limit).await
+    of_item(&user, &server.id, item, query.limit, &shape).await
 }
 
 /// `GET /artists/instant_mix?id=`.
-pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
-    of_item(&user, &server.id, item, query.limit).await
+    of_item(&user, &server.id, item, query.limit, &shape).await
 }
 
 /// `GET /music_genres/{name}/instant_mix`.
-pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let genre = Genre::query().filter(Genre::name.eq(name)).first_or_fail().await?;
-    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200)).await
+    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), &shape).await
 }
 
 /// `GET /music_genres/instant_mix?id=`.
-pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
-    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200)).await
+    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), &shape).await
 }
 
-async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>) -> laravel::Result<Json<Page>> {
+async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>, shape: &Shape) -> laravel::Result<Json<Page>> {
     let genres = genres_of(tracks_of(&item).await?).await?;
     let head = (item.kind == "Audio").then_some(item);
-    mix(user, server_id, head, genres, limit.unwrap_or(200)).await
+    mix(user, server_id, head, genres, limit.unwrap_or(200), shape).await
 }
 
 /// The tracks an item stands for: itself, an album's or an artist's tracks, or a playlist's entries.
@@ -101,12 +102,12 @@ async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 }
 
 /// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
-async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64) -> laravel::Result<Json<Page>> {
+async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: &Shape) -> laravel::Result<Json<Page>> {
     let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres))).order_by(db::random()).limit(limit + 1).get().await?;
     let head_id = head.as_ref().map(|h| h.id);
     let items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
-    let items = listing::resources(&items, user, server_id).await?;
+    let items = listing::resources(&items, user, server_id, shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 

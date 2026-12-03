@@ -12,6 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
+use crate::jellyfin::shape::Shape;
 use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserConfiguration, UserItem, UserPolicy};
 
 pub const TICKS: i64 = 10_000_000;
@@ -89,79 +90,123 @@ pub struct ItemResource {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
     pub server_id: String,
+    /// Jellyfin sends this key as null whatever the request asks.
+    pub channel_id: Option<String>,
     pub name: String,
-    pub sort_name: String,
-    pub original_title: Option<String>,
     #[serde(rename = "Type")]
     pub kind: String,
     pub is_folder: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
-    pub taglines: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taglines: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub production_year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub premiere_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub run_time_ticks: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub community_rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub critic_rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub official_rating: Option<String>,
-    pub genres: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genres: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
-    pub studios: Vec<NameId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub studios: Option<Vec<NameId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub provider_ids: Option<BTreeMap<String, String>>,
-    pub date_created: String,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_created: Option<String>,
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<Uuid>,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub series_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub series_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub series_primary_image_tag: Option<String>,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub season_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub season_name: Option<String>,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_backdrop_item_id: Option<Uuid>,
-    pub parent_backdrop_image_tags: Vec<String>,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_backdrop_image_tags: Option<Vec<String>>,
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_logo_item_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_logo_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_subtitles: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub video_type: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub child_count: Option<u64>,
+    /// Jellyfin gives a series its air days, an empty list when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub air_days: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recursive_item_count: Option<u64>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub people: Vec<PersonRef>,
-    pub image_tags: BTreeMap<String, String>,
-    pub backdrop_image_tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people: Option<Vec<PersonRef>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_tags: Option<BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backdrop_image_tags: Option<Vec<String>>,
     pub image_blur_hashes: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trickplay: Option<HashMap<String, HashMap<String, TrickplayInfo>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_image_aspect_ratio: Option<f64>,
     pub location_type: &'static str,
     pub media_type: &'static str,
-    pub user_data: UserDataResource,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub genre_items: Vec<NameId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_data: Option<UserDataResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub genre_items: Option<Vec<NameId>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<i64>,
-    #[serde(rename = "IsHD")]
+    #[serde(rename = "IsHD", skip_serializing_if = "Option::is_none")]
     pub is_hd: Option<bool>,
-    pub can_delete: bool,
-    pub can_download: bool,
-    pub play_access: &'static str,
-    pub display_preferences_id: String,
-    pub enable_media_source_display: bool,
-    pub lock_data: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_delete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_download: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_access: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_preferences_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enable_media_source_display: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock_data: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
-    pub local_trailer_count: u8,
-    #[serde(serialize_with = "opt_id")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_trailer_count: Option<u8>,
+    #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_thumb_item_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_thumb_image_tag: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub artists: Vec<String>,
@@ -191,9 +236,11 @@ pub struct NameId {
 pub struct PersonRef {
     pub name: String,
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
     #[serde(rename = "Type")]
     pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_image_tag: Option<String>,
 }
 
@@ -207,7 +254,8 @@ fn artist_refs(names: &[String], artists: &HashMap<String, Uuid>) -> Vec<ArtistR
 
 impl ItemResource {
     /// `related` holds the series, seasons and albums of the items being listed; `artists` the ids of their artists by name.
-    pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str) -> Self {
+    /// `shape` decides which properties are filled, and so which image tags are computed.
+    pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str, shape: &Shape) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
         let album = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| related.get(&id));
@@ -215,14 +263,20 @@ impl ItemResource {
         let album_source = if item.kind == "Audio" { album } else { Some(item) };
         let glance = item.media.as_ref().map(|m| m.glance()).unwrap_or_default();
         let streams = &glance.streams;
-        let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").map(image_tag).collect()).unwrap_or_default();
-        let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
-        let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
+        let shown = |kind: &str| shape.image_limit(kind) > 0;
+        let backdrops = shape.image_limit("Backdrop");
+        let parent_backdrops: Vec<String> = series.filter(|_| backdrops > 0).map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").take(backdrops).map(image_tag).collect()).unwrap_or_default();
+        let parent_logo = series.filter(|_| shown("Logo")).and_then(|s| image(s, "Logo", 0)).map(image_tag);
+        let parent_thumb = series.filter(|_| shown("Thumb")).and_then(|s| image(s, "Thumb", 0)).map(image_tag);
         let video = streams.iter().find(|s| s.kind == "Video");
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
         let mut blur_hashes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         for image in images(item) {
-            let (kind, tag) = (image.kind.as_str(), image_tag(image));
+            let kind = image.kind.as_str();
+            if shape.image_limit(kind) == 0 || (kind == "Backdrop" && backdrop_image_tags.len() >= backdrops) {
+                continue;
+            }
+            let tag = image_tag(image);
             if let Some(hash) = &image.blurhash {
                 blur_hashes.entry(kind.to_owned()).or_default().insert(tag.clone(), hash.clone());
             }
@@ -238,16 +292,20 @@ impl ItemResource {
             "Movie" | "Episode" => "Video",
             _ => "Unknown",
         };
+        let parent_backdrop_item_id = series.filter(|_| !parent_backdrops.is_empty()).map(|s| s.id);
+        let parent_logo_item_id = series.filter(|_| parent_logo.is_some()).map(|s| s.id);
+        let parent_thumb_item_id = series.filter(|_| parent_thumb.is_some()).map(|s| s.id);
         Self {
             id: item.id,
             server_id: server_id.to_owned(),
+            channel_id: None,
             name: item.name.clone(),
-            sort_name: item.sort_name.clone(),
-            original_title: item.original_title.clone(),
+            sort_name: shape.has("SortName").then(|| item.sort_name.clone()),
+            original_title: shape.has("OriginalTitle").then(|| item.original_title.clone()).flatten(),
             kind: item.kind.clone(),
             is_folder: !playable,
-            overview: item.overview.clone(),
-            taglines: item.tagline.clone().into_iter().collect(),
+            overview: shape.has("Overview").then(|| item.overview.clone()).flatten(),
+            taglines: shape.has("Taglines").then(|| item.tagline.clone().into_iter().collect()),
             production_year: item.year,
             premiere_date: item.premiere_date.map(|d| format!("{d}T00:00:00.0000000Z")),
             end_date: item.end_date.map(|d| format!("{d}T00:00:00.0000000Z")),
@@ -257,48 +315,49 @@ impl ItemResource {
             community_rating: item.community_rating,
             critic_rating: item.critic_rating,
             official_rating: item.official_rating.clone(),
-            genres: item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect(),
-            tags: item.tags.as_deref().cloned(),
-            studios: item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect(),
-            provider_ids: item.provider_ids.as_deref().cloned(),
-            date_created: item.created_at.to_string(),
-            parent_id: item.parent_id.or(item.library_id),
+            genres: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect()),
+            tags: shape.has("Tags").then(|| item.tags.as_deref().cloned()).flatten(),
+            studios: shape.has("Studios").then(|| item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect()),
+            provider_ids: shape.has("ProviderIds").then(|| item.provider_ids.as_deref().cloned()).flatten(),
+            date_created: shape.has("DateCreated").then(|| item.created_at.to_string()),
+            parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
             series_id: item.series_id,
             series_name: series.map(|s| s.name.clone()),
-            series_primary_image_tag: series.and_then(|s| image(s, "Primary", 0)).map(image_tag),
+            series_primary_image_tag: series.filter(|_| shown("Primary")).and_then(|s| image(s, "Primary", 0)).map(image_tag),
             season_id: season.map(|s| s.id),
             season_name: season.map(|s| s.name.clone()),
-            parent_backdrop_item_id: series.filter(|_| !parent_backdrops.is_empty()).map(|s| s.id),
-            parent_backdrop_image_tags: parent_backdrops,
-            parent_logo_item_id: series.filter(|_| parent_logo.is_some()).map(|s| s.id),
+            parent_backdrop_item_id,
+            parent_backdrop_image_tags: (!parent_backdrops.is_empty()).then_some(parent_backdrops),
+            parent_logo_item_id,
             parent_logo_image_tag: parent_logo,
             container: glance.container.clone(),
             has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
             video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
+            air_days: (item.kind == "Series").then(Vec::new),
             recursive_item_count: None,
-            people: people(item),
-            image_tags,
-            backdrop_image_tags,
+            people: shape.has("People").then(|| people(item, shown("Primary"))),
+            image_tags: shape.images().then_some(image_tags),
+            backdrop_image_tags: (backdrops > 0).then_some(backdrop_image_tags),
             image_blur_hashes: blur_hashes,
-            trickplay: crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref()),
-            primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64)),
+            trickplay: shape.has("Trickplay").then(|| crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref())).flatten(),
+            primary_image_aspect_ratio: shape.has("PrimaryImageAspectRatio").then(|| image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))).flatten(),
             location_type: "FileSystem",
             media_type,
-            user_data: UserDataResource::new(user_data, item),
-            genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| NameId { name: g.name.clone(), id: g.id.simple().to_string() }).collect(),
-            width: video.and_then(|v| v.width),
-            height: video.and_then(|v| v.height),
-            is_hd: video.map(|v| v.width.unwrap_or(0) >= 1260),
-            can_delete: false,
-            can_download: playable,
-            play_access: "Full",
-            display_preferences_id: item.id.simple().to_string(),
-            enable_media_source_display: true,
-            lock_data: false,
+            user_data: shape.user_data().then(|| UserDataResource::new(user_data, item)),
+            genre_items: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| NameId { name: g.name.clone(), id: g.id.simple().to_string() }).collect()),
+            width: video.and_then(|v| v.width).filter(|_| shape.has("Width")),
+            height: video.and_then(|v| v.height).filter(|_| shape.has("Height")),
+            is_hd: video.filter(|_| shape.has("IsHD")).map(|v| v.width.unwrap_or(0) >= 1260),
+            can_delete: None,
+            can_download: shape.has("CanDownload").then_some(playable),
+            play_access: shape.has("PlayAccess").then_some("Full"),
+            display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),
+            enable_media_source_display: shape.has("EnableMediaSourceDisplay").then_some(true),
+            lock_data: shape.has("Settings").then_some(false),
             status: (item.kind == "Series").then(|| item.status.clone().unwrap_or_else(|| String::from(if item.end_date.is_some() { "Ended" } else { "Continuing" }))),
-            local_trailer_count: 0,
-            parent_thumb_item_id: series.filter(|_| parent_thumb.is_some()).map(|s| s.id),
+            local_trailer_count: shape.has("LocalTrailerCount").then_some(0),
+            parent_thumb_item_id,
             parent_thumb_image_tag: parent_thumb,
             artists: artist_names(item).to_vec(),
             artist_items: artist_refs(artist_names(item), artists),
@@ -306,20 +365,20 @@ impl ItemResource {
             album_artist: album_source.and_then(|a| artist_names(a).first()).cloned(),
             album: album.map(|a| a.name.clone()),
             album_id: album.map(|a| a.id),
-            album_primary_image_tag: album.and_then(|a| image(a, "Primary", 0)).map(image_tag),
+            album_primary_image_tag: album.filter(|_| shown("Primary")).and_then(|a| image(a, "Primary", 0)).map(image_tag),
         }
     }
 }
 
-fn people(item: &Item) -> Vec<PersonRef> {
+fn people(item: &Item, primary: bool) -> Vec<PersonRef> {
     let mut people: Vec<_> = item.people.try_loaded().into_iter().flatten().collect();
     let rank = |kind: &str| ["Actor", "GuestStar", "Director", "Writer", "Producer"].iter().position(|k| *k == kind).unwrap_or(5);
     people.sort_by_key(|p| (rank(&p.join.kind), p.join.position));
-    people.into_iter().map(person).collect()
+    people.into_iter().map(|p| person(p, primary)).collect()
 }
 
-fn person(p: &laravel::model::Joined<Person, ItemPerson>) -> PersonRef {
-    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: image_in(&p.images, "Primary").map(image_tag) }
+fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> PersonRef {
+    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(image_tag)).flatten() }
 }
 
 /// Studios have no table: their id is derived from the name, so filters can map it back.
@@ -331,11 +390,14 @@ pub fn studio_id(name: &str) -> String {
 #[serde(rename_all = "PascalCase")]
 pub struct UserDataResource {
     pub playback_position_ticks: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub played_percentage: Option<f64>,
     pub play_count: i32,
     pub is_favorite: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub likes: Option<bool>,
     pub played: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_played_date: Option<String>,
     pub key: String,
     #[serde(serialize_with = "id")]

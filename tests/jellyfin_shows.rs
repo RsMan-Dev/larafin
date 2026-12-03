@@ -67,7 +67,7 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
     .await?;
 
     let show = series.id.simple().to_string();
-    app.get(&format!("/shows/{show}/seasons")).header("x-emby-token", &token).await
+    app.get(&format!("/shows/{show}/seasons?Fields=RecursiveItemCount")).header("x-emby-token", &token).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 2)
         .assert_json_path("Items.0.IndexNumber", 0)

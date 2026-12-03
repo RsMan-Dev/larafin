@@ -109,3 +109,32 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
         .assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::Result<()> {
+    let (user, library, ..) = seed().await?;
+    let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", overview: "A crew wakes up." }).await?;
+    let token = token(&app, &user).await;
+    let films = format!("/items?parent_id={}&include_item_types=Movie", library.id.simple());
+    app.get(&films).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Alien")
+        .assert_json_missing_path("Items.0.Overview")
+        .assert_json_missing_path("Items.0.DateCreated")
+        .assert_json_missing_path("Items.0.CanDelete")
+        .assert_json_missing_path("Items.0.SeriesName")
+        .assert_json_path("Items.0.ChannelId", serde_json::Value::Null)
+        .assert_json_path("Items.0.ImageTags", serde_json::json!({}));
+    app.get(format!("{films}&Fields=Overview,Genres")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Items.0.Overview", "A crew wakes up.")
+        .assert_json_count_at("Items.0.Genres", 0);
+    app.get(format!("{films}&EnableImages=false")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_missing_path("Items.0.ImageTags");
+    app.get(format!("{films}&EnableUserData=false")).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_missing_path("Items.0.UserData")
+        .assert_json_path("Items.0.Name", "Alien");
+    app.get(format!("/items/{}", alien.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Overview", "A crew wakes up.")
+        .assert_json_count_at("People", 0)
+        .assert_json_path("DateCreated", serde_json::Value::String(alien.created_at.to_string()));
+    Ok(())
+}

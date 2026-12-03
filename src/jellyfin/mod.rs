@@ -8,6 +8,7 @@ pub mod live_tv;
 pub mod password;
 pub mod resources;
 pub mod routes;
+pub mod shape;
 pub mod socket;
 pub mod syncplay;
 

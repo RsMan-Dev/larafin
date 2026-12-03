@@ -59,14 +59,14 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, played: true }).await?;
 
     let (uid, fid, sid) = (user.id.simple(), film.id.simple(), series.id.simple());
-    let listing = app.get(format!("/Users/{uid}/Items?Recursive=true")).header("x-emby-token", &t).await.assert_ok().json();
+    let listing = app.get(format!("/Users/{uid}/Items?Recursive=true&Fields=RecursiveItemCount,IsHD")).header("x-emby-token", &t).await.assert_ok().json();
     assert_pascal(&listing, "listing");
     let items = listing["Items"].as_array().unwrap();
     let show = items.iter().find(|i| i["Name"] == "Severance").unwrap();
     assert_eq!(show["RecursiveItemCount"], 2);
     assert_eq!(show["UserData"]["UnplayedItemCount"], 1);
     assert_eq!(show["UserData"]["PlayedPercentage"].as_f64(), Some(50.0));
-    assert!(show.get("IsHD").is_some(), "the series carries IsHD, null without a video");
+    assert!(show.get("IsHD").is_none(), "a series has no IsHD: Jellyfin omits nulls");
     let movie = items.iter().find(|i| i["Name"] == "Heat").unwrap();
     assert_eq!(movie["IsHD"], true);
 

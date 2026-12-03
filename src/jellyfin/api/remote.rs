@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::listing;
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::socket;
@@ -178,7 +179,7 @@ pub async fn now_viewing_of(sessions: &[i64], me: &User, server: &Server) -> lar
     let ids: Vec<Option<Uuid>> = cache::many(sessions.iter().map(|s| key(*s, "viewing"))).await?;
     let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
     let items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
-    let shown = listing::resources(&items, me, &server.id).await?;
+    let shown = listing::resources(&items, me, &server.id, &Shape::full()).await?;
     let by_id: HashMap<Uuid, Value> = items.iter().map(|i| i.id).zip(shown.into_iter().map(serde_json::to_value)).map(|(id, v)| Ok((id, v?))).collect::<laravel::Result<_>>()?;
     Ok(ids.into_iter().map(|id| id.and_then(|id| by_id.get(&id).cloned()).unwrap_or(Value::Null)).collect())
 }

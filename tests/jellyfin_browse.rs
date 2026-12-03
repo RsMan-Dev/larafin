@@ -95,7 +95,7 @@ async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::R
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
     let warner = studios.json()["Items"][1]["Id"].as_str().unwrap().to_owned();
     app.get(format!("/Items?StudioIds={warner}")).header("x-emby-token", &token).await.assert_json_path("TotalRecordCount", 2);
-    app.get("/Items?Studios=Apple%20TV%2B").header("x-emby-token", &token).await
+    app.get("/Items?Studios=Apple%20TV%2B&Fields=Studios").header("x-emby-token", &token).await
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Studios.0.Id", studios.json()["Items"][0]["Id"].clone());
     Ok(())

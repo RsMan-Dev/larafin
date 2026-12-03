@@ -5,6 +5,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::resources::ItemResource;
+use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
 /// Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
@@ -16,30 +17,45 @@ pub struct Page {
     pub start_index: u64,
 }
 
-/// Item resources with the user's data, series, seasons and child counts, in four queries.
-pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel::Result<Vec<ItemResource>> {
-    resources_with(items, user, server_id, |_| false).await
+/// Item resources with the properties `shape` asks for: user data, series, seasons and child counts, in a few queries.
+pub async fn resources(items: &[Item], user: &User, server_id: &str, shape: &Shape) -> laravel::Result<Vec<ItemResource>> {
+    resources_with(items, user, server_id, shape, |_| false).await
 }
 
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
-pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
+pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape: &Shape, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
+    // Genres and people sit in their own tables: one query loads them for the items that lack them.
+    let people = shape.has("People");
+    let reloaded: Vec<Item>;
+    let items = if (shape.has("Genres") && items.iter().any(|i| i.genres.try_loaded().is_none())) || (people && items.iter().any(|i| i.people.try_loaded().is_none())) {
+        let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
+        let loaded: HashMap<Uuid, Item> = Item::query().with(Item::genres).when(people, |q| q.with(Item::people)).filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+        reloaded = items.iter().map(|i| loaded.get(&i.id).cloned().unwrap_or_else(|| i.clone())).collect();
+        reloaded.as_slice()
+    } else {
+        items
+    };
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
     related_ids.sort_unstable();
     related_ids.dedup();
-    let data: HashMap<Uuid, UserItem> = UserItem::query()
-        .filter(UserItem::user_id.eq(user.id))
-        // A long list is a bigger IN than the user's whole history, and past 32766 ids SQLite refuses it.
-        .when(ids.len() <= 1000, |q| q.filter(UserItem::item_id.is_in(&ids)))
-        .get()
-        .await?
-        .into_iter()
-        .map(|d| (d.item_id, d))
-        .collect();
+    let data: HashMap<Uuid, UserItem> = if !shape.user_data() {
+        HashMap::new()
+    } else {
+        UserItem::query()
+            .filter(UserItem::user_id.eq(user.id))
+            // A long list is a bigger IN than the user's whole history, and past 32766 ids SQLite refuses it.
+            .when(ids.len() <= 1000, |q| q.filter(UserItem::item_id.is_in(&ids)))
+            .get()
+            .await?
+            .into_iter()
+            .map(|d| (d.item_id, d))
+            .collect()
+    };
     // A season listed with its series, or ancestors, already hold the rows they name.
     let listed: HashSet<Uuid> = ids.iter().copied().collect();
     let (known, missing): (Vec<Uuid>, Vec<Uuid>) = related_ids.into_iter().partition(|id| listed.contains(id));
@@ -61,22 +77,26 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
     // Only folders get a child count: a long show's episodes made two queries of 1118 parameters that found nothing.
     let leaf = |item: &Item| matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
     let folders: Vec<Uuid> = items.iter().filter(|i| !leaf(i)).map(|i| i.id).collect();
-    let counts: HashMap<Uuid, u64> = if folders.is_empty() {
+    let counts: HashMap<Uuid, u64> = if folders.is_empty() || !(shape.has("ChildCount") || shape.has("RecursiveItemCount")) {
         HashMap::new()
     } else {
         child_counts(&folders).await?
     };
-    let episodes = episode_counts(items, user).await?;
+    let episodes = if shape.user_data() || shape.has("RecursiveItemCount") { episode_counts(items, user).await? } else { HashMap::new() };
     Ok(items
         .iter()
         .map(|item| {
-            let children = (!leaf(item)).then(|| counts.get(&item.id).copied().unwrap_or(0));
-            let mut resource = ItemResource::new(item, data.get(&item.id), &related, &artists, children, server_id);
-            resource.can_delete = can_delete(item);
+            let children = (!leaf(item) && shape.has("ChildCount")).then(|| counts.get(&item.id).copied().unwrap_or(0));
+            let mut resource = ItemResource::new(item, data.get(&item.id), &related, &artists, children, server_id, shape);
+            resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
-                resource.recursive_item_count = Some(total);
-                resource.user_data.unplayed_item_count = Some(unplayed);
-                resource.user_data.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
+                if shape.has("RecursiveItemCount") {
+                    resource.recursive_item_count = Some(total);
+                }
+                if let Some(ud) = resource.user_data.as_mut() {
+                    ud.unplayed_item_count = Some(unplayed);
+                    ud.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
+                }
             }
             resource
         })
@@ -90,6 +110,11 @@ pub async fn total<M>(base: &db::Builder<M>, start: u64, limit: Option<u64>, fou
         return Ok(start + found);
     }
     Ok(base.count().await?)
+}
+
+/// `total`, or the end of the page when the client does not ask for the count (`EnableTotalRecordCount=false`).
+pub async fn total_for<M>(shape: &Shape, base: &db::Builder<M>, start: u64, limit: Option<u64>, found: usize) -> laravel::Result<u64> {
+    if shape.total() { total(base, start, limit, found).await } else { Ok(start + found as u64) }
 }
 
 /// The children of each folder and the members of each collection, by id; the model query has no group_by or aggregate select.

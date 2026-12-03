@@ -9,6 +9,7 @@ use serde::Serialize;
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::Paged;
 use crate::jellyfin::api::listing;
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::ItemResource;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
@@ -212,7 +213,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<EntryResource>>> {
+pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<EntryResource>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
     let counted = base.clone();
@@ -224,10 +225,10 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     }
     .get()
     .await?;
-    let total_record_count = listing::total(&counted, start_index, page.limit, entries.len()).await?;
+    let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, entries.len()).await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
-    let values: HashMap<Uuid, ItemResource> = listing::resources(&found, &user, &server.id).await?.into_iter().map(|v| (v.id, v)).collect();
+    let values: HashMap<Uuid, ItemResource> = listing::resources(&found, &user, &server.id, &shape).await?.into_iter().map(|v| (v.id, v)).collect();
     let items = entries
         .iter()
         .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id)?.clone(), playlist_item_id: e.id.simple().to_string() }))

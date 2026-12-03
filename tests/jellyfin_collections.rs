@@ -24,7 +24,7 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
     app.post(format!("/collections?name=Mann&ids={ids}")).header("x-emby-token", &viewer_token).await.assert_forbidden();
     let created = app.post(format!("/collections?name=Mann&ids={ids}")).header("x-emby-token", &admin_token).await;
     let set = created.json()["Id"].as_str().unwrap().to_owned();
-    app.get(format!("/items?parent_id={}", library.id.simple())).header("x-emby-token", &viewer_token).await
+    app.get(format!("/items?parent_id={}&Fields=ChildCount", library.id.simple())).header("x-emby-token", &viewer_token).await
         .assert_json_path("Items.0.Name", "Mann")
         .assert_json_path("Items.0.ChildCount", 2);
     app.get(format!("/items?parent_id={}&recursive=true&include_item_types=BoxSet", films.id.simple())).header("x-emby-token", &viewer_token).await

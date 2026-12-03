@@ -12,6 +12,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging};
 use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
@@ -54,7 +55,7 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let items = matching.filter(Item::kind.is_in(["Movie", "Series"]) & Item::id.is_not_in(played)).order_by(laravel::db::random()).limit(page.limit.unwrap_or(12)).get().await?;
     let total_record_count = items.len() as u64;
-    Ok(Json(Page { items: listing::resources(&items, &user, &server.id).await?, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full()).await?, total_record_count, start_index: 0 }))
 }
 
 #[derive(Serialize)]
@@ -120,7 +121,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         parents.push(found.clone());
         item = found;
     }
-    let mut out: Vec<Ancestor> = listing::resources(&parents, &user, &server.id).await?.into_iter().map(Ancestor::Item).collect();
+    let mut out: Vec<Ancestor> = listing::resources(&parents, &user, &server.id, &Shape::full()).await?.into_iter().map(Ancestor::Item).collect();
     if let Some(library) = item.library_id.map(Library::find) {
         if let Some(library) = library.await? {
             out.push(Ancestor::Folder(CollectionFolder { name: library.name, id: library.id.simple().to_string(), server_id: server.id.clone(), kind: "CollectionFolder", collection_type: library.kind, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }));
