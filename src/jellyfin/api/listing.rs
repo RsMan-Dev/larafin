@@ -49,31 +49,19 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
     } else {
         Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.is_in(names)).get().await?.into_iter().map(|a| (a.name, a.id)).collect()
     };
-    // The grouped count: the model query has no group_by or aggregate select.
-    let counts: HashMap<Uuid, u64> = db::table("items")
-        .select(("parent_id", col("*").count().alias("children")))
-        .filter(col("parent_id").is_in(&ids))
-        .group_by(["parent_id"])
-        .get::<ChildCount>()
-        .await?
-        .into_iter()
-        .map(|c| (c.parent_id, c.children as u64))
-        .chain(
-            db::table("collection_item")
-                .select(("collection_id", col("*").count().alias("children")))
-                .filter(col("collection_id").is_in(&ids))
-                .group_by(["collection_id"])
-                .get::<MemberCount>()
-                .await?
-                .into_iter()
-                .map(|c| (c.collection_id, c.children as u64)),
-        )
-        .collect();
+    // Only folders get a child count: a long show's episodes made two queries of 1118 parameters that found nothing.
+    let leaf = |item: &Item| matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+    let folders: Vec<Uuid> = items.iter().filter(|i| !leaf(i)).map(|i| i.id).collect();
+    let counts: HashMap<Uuid, u64> = if folders.is_empty() {
+        HashMap::new()
+    } else {
+        child_counts(&folders).await?
+    };
     let episodes = episode_counts(items, user).await?;
     Ok(items
         .iter()
         .map(|item| {
-            let children = (!matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio")).then(|| counts.get(&item.id).copied().unwrap_or(0));
+            let children = (!leaf(item)).then(|| counts.get(&item.id).copied().unwrap_or(0));
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &artists, children, server_id);
             resource.can_delete = can_delete(item);
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
@@ -83,6 +71,29 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, can_de
             }
             resource
         })
+        .collect())
+}
+
+/// The children of each folder and the members of each collection, by id; the model query has no group_by or aggregate select.
+async fn child_counts(folders: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
+    Ok(db::table("items")
+        .select(("parent_id", col("*").count().alias("children")))
+        .filter(col("parent_id").is_in(folders))
+        .group_by(["parent_id"])
+        .get::<ChildCount>()
+        .await?
+        .into_iter()
+        .map(|c| (c.parent_id, c.children as u64))
+        .chain(
+            db::table("collection_item")
+                .select(("collection_id", col("*").count().alias("children")))
+                .filter(col("collection_id").is_in(folders))
+                .group_by(["collection_id"])
+                .get::<MemberCount>()
+                .await?
+                .into_iter()
+                .map(|c| (c.collection_id, c.children as u64)),
+        )
         .collect())
 }
 
