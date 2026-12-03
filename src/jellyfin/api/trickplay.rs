@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::resources;
@@ -22,10 +23,10 @@ pub struct TrickplayInfo {
 }
 
 /// The `Trickplay` field of an item: `{source id: {width: info}}`, written as Jellyfin spells it.
-pub fn info(item: &Item) -> Option<HashMap<String, HashMap<String, TrickplayInfo>>> {
-    let t = item.media.as_ref()?.trickplay.as_ref()?;
+pub fn info(id: Uuid, trickplay: Option<&Trickplay>) -> Option<HashMap<String, HashMap<String, TrickplayInfo>>> {
+    let t = trickplay?;
     let info = TrickplayInfo { width: t.width, height: t.height, tile_width: TILES, tile_height: TILES, thumbnail_count: t.count, interval: INTERVAL_MS, bandwidth: t.bandwidth };
-    Some(HashMap::from([(item.id.simple().to_string(), HashMap::from([(t.width.to_string(), info)]))]))
+    Some(HashMap::from([(id.simple().to_string(), HashMap::from([(t.width.to_string(), info)]))]))
 }
 
 async fn generated(id: &str, width: i64) -> laravel::Result<(Item, Trickplay)> {

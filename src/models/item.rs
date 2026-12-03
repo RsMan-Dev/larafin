@@ -13,7 +13,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{Genre, Image, Library, Media, Person, User};
+use crate::models::{Genre, Image, Library, Person, Stored, User};
 
 #[model(searchable)]
 pub struct Item {
@@ -47,7 +47,7 @@ pub struct Item {
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
     #[serde(skip)]
-    pub media: Option<Media>,
+    pub media: Option<Stored>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     /// A playlist anyone may read, not only those it is shared with.

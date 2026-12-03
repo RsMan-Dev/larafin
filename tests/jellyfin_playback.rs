@@ -1,4 +1,4 @@
-use app::models::{Activity, Item, Library, User, UserItem, Media};
+use app::models::{Activity, Item, Library, User, UserItem, Stored};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -15,7 +15,7 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }] });
-    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let token = token(&app, &user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
@@ -74,7 +74,7 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
     update!(admin { is_admin: true }).await?;
     let token = token(&app, &admin).await;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
-        media: Some(serde_json::from_value::<Media>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
+        media: Some(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default");
     // The culture is cached; saving the section must replace it.

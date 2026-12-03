@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
-use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, media_file};
+use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, Stored, media_file};
 
 pub mod music;
 pub mod nfo;
@@ -141,7 +141,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
 async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
     let (media, runtime, size) = media_of(ffprobe, files).await?;
-    update!(item { path: Some(files[0].to_owned()), media: Some(media), runtime_seconds: runtime, size: Some(size) }).await?;
+    update!(item { path: Some(files[0].to_owned()), media: Some(Stored::from(media)), runtime_seconds: runtime, size: Some(size) }).await?;
     Ok(())
 }
 
@@ -189,13 +189,13 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         });
         let index = parsed.map(|(_, e, _)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime, primary_version_id: version }).await?;
+        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, name: name.clone(), sort_name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
     let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
     let source = if dir == root { base } else { dir.rsplit('/').next().unwrap_or(base) };
     let (name, year) = title_and_year(source);
-    let item = create!(Item { library_id: library.id, kind: "Movie", name: name.clone(), sort_name: name, year: year, path: file.to_owned(), size: size, media: media, runtime_seconds: runtime, primary_version_id: version }).await?;
+    let item = create!(Item { library_id: library.id, kind: "Movie", name: name.clone(), sort_name: name, year: year, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
     Ok(apply_nfo(item, nfo).await?.id)
 }
 

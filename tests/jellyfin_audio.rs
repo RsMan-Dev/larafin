@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User, Media};
+use app::models::{Item, Library, User, Stored};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -23,7 +23,7 @@ async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
     let media = json!({ "container": "mp3", "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
-    let song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3", media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;
+    let song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
     assert_eq!(app.get(format!("/Audio/{id}/stream?api_key={token}")).await.assert_ok().text(), "ID3 test audio");
     app.get(format!("/Audio/{id}/stream.mp3?api_key={token}")).header("range", "bytes=0-2").await.assert_status(206);

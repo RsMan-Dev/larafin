@@ -213,7 +213,8 @@ impl ItemResource {
         let album = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| related.get(&id));
         // A track's album artists are its album's; an album's are its own.
         let album_source = if item.kind == "Audio" { album } else { Some(item) };
-        let streams = item.media.as_ref().map_or(&[][..], |m| m.streams.as_slice());
+        let glance = item.media.as_ref().map(|m| m.glance()).unwrap_or_default();
+        let streams = &glance.streams;
         let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i.kind == "Backdrop").map(image_tag).collect()).unwrap_or_default();
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
         let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
@@ -271,7 +272,7 @@ impl ItemResource {
             parent_backdrop_image_tags: parent_backdrops,
             parent_logo_item_id: series.filter(|_| parent_logo.is_some()).map(|s| s.id),
             parent_logo_image_tag: parent_logo,
-            container: item.media.as_ref().and_then(|m| m.container.clone()),
+            container: glance.container.clone(),
             has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
             video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
@@ -280,7 +281,7 @@ impl ItemResource {
             image_tags,
             backdrop_image_tags,
             image_blur_hashes: blur_hashes,
-            trickplay: crate::jellyfin::api::trickplay::info(item),
+            trickplay: crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref()),
             primary_image_aspect_ratio: image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64)),
             location_type: "FileSystem",
             media_type,

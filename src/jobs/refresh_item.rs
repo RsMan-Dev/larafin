@@ -48,7 +48,7 @@ impl RefreshItem {
                 runtime = runtime.zip(seconds).map(|(a, b)| a + b).or(runtime.or(seconds));
                 size = size.zip(std::fs::metadata(&part).ok()).map(|(a, m)| a + m.len() as i64);
             }
-            update!(item { media: Some(media), runtime_seconds: runtime, size: size }).await?;
+            update!(item { media: Some(crate::models::Stored::from(media)), runtime_seconds: runtime, size: size }).await?;
         }
         Ok(())
     }

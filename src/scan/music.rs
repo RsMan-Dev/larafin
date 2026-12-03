@@ -54,7 +54,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
 
         let title = tags.title.unwrap_or_else(|| place.title.to_owned());
         let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists };
-        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: title.to_lowercase(), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: media, runtime_seconds: runtime, artists: Some(db::Json(artists)) }).await?;
+        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: title.to_lowercase(), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: crate::models::Stored::from(media), runtime_seconds: runtime, artists: Some(db::Json(artists)) }).await?;
         sync_genres(&track, &tags.genres).await?;
         counts.added += 1;
     }

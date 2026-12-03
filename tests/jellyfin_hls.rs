@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User, Media};
+use app::models::{Item, Library, User, Stored};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -33,7 +33,7 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio" },
         { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" }] });
-    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, path: "film.mkv", media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, path: "film.mkv", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?api_key={token}")).await.assert_ok();
     app.get(format!("/Videos/{id}/hls1/main/0.ts?api_key={token}")).await.assert_ok();

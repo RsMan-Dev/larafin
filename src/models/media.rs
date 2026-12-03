@@ -1,7 +1,12 @@
 //! The `media` column of an item: what ffprobe found in its file(s), as stored and as read back.
 
+use std::fmt;
+use std::ops::{Deref, DerefMut};
+use std::sync::OnceLock;
+
 use laravel::db;
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 
 /// The container, streams and chapters of a file, its stacked parts and its seek thumbnails.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
@@ -103,11 +108,98 @@ pub struct Trickplay {
     pub bandwidth: i64,
 }
 
+/// A `media` column as read: kept as its JSON until a field is used, so a list of items decodes only what it shows.
+#[derive(Clone, Default, db::Json)]
+pub struct Stored {
+    raw: Option<Box<RawValue>>,
+    media: OnceLock<Media>,
+}
+
+/// What a listed item shows of its media: the container, each stream's type and size, the seek thumbnails.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct Glance {
+    pub container: Option<String>,
+    pub streams: Vec<GlanceStream>,
+    pub trickplay: Option<Trickplay>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct GlanceStream {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+}
+
+impl Stored {
+    pub fn glance(&self) -> Glance {
+        match (self.media.get(), &self.raw) {
+            (None, Some(raw)) => serde_json::from_str(raw.get()).unwrap_or_default(),
+            _ => Glance {
+                container: self.container.clone(),
+                streams: self.streams.iter().map(|s| GlanceStream { kind: s.kind.clone(), width: s.width, height: s.height }).collect(),
+                trickplay: self.trickplay.clone(),
+            },
+        }
+    }
+}
+
+impl From<Media> for Stored {
+    fn from(media: Media) -> Self {
+        Self { raw: None, media: OnceLock::from(media) }
+    }
+}
+
+impl Deref for Stored {
+    type Target = Media;
+
+    fn deref(&self) -> &Media {
+        self.media.get_or_init(|| self.raw.as_ref().and_then(|raw| serde_json::from_str(raw.get()).ok()).unwrap_or_default())
+    }
+}
+
+impl DerefMut for Stored {
+    fn deref_mut(&mut self) -> &mut Media {
+        let _ = &**self;
+        self.raw = None;
+        self.media.get_mut().expect("decoded just above")
+    }
+}
+
+impl Serialize for Stored {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match (self.media.get(), &self.raw) {
+            (None, Some(raw)) => raw.serialize(serializer),
+            _ => (**self).serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Stored {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self { raw: Some(Box::<RawValue>::deserialize(deserializer)?), media: OnceLock::new() })
+    }
+}
+
+impl PartialEq for Stored {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl fmt::Debug for Stored {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
-    use super::Media;
+    use super::{Media, Stored};
 
     #[test]
     fn stored_media_reads_back_unchanged() {
@@ -137,5 +229,13 @@ mod tests {
         assert_eq!(media.streams[1].channels, Some(6));
         assert_eq!(media.streams[3].path.as_deref(), Some("subtitles/uploaded/x-3.srt"));
         assert_eq!(serde_json::to_value(&media).unwrap(), stored);
+        // Read lazily: the glance and the full media agree, and an untouched column writes back as it was read.
+        let mut lazy: Stored = serde_json::from_value(stored.clone()).expect("a stored row reads back lazily");
+        let glance = lazy.glance();
+        assert_eq!((glance.container.as_deref(), glance.streams.len(), glance.streams[0].width, glance.trickplay.map(|t| t.count)), (Some("mkv"), 5, Some(1920), Some(25)));
+        assert_eq!(serde_json::to_value(&lazy).unwrap(), stored);
+        assert_eq!(*lazy, media);
+        lazy.container = Some(String::from("mp4"));
+        assert_eq!(serde_json::to_value(&lazy).unwrap()["container"], "mp4");
     }
 }
