@@ -160,7 +160,7 @@ pub struct GenreFilters {
 /// `GET /items/filters2`: genres with their ids.
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let genres = Genre::query().filter(browse::tagging(matching)).order_by(Genre::name).get().await?;
+    let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     Ok(Json(GenreFilters { genres, tags: Vec::new() }))
 }
