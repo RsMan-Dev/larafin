@@ -1,1 +1,77 @@
-export default function Player() { return null; }
+import { router } from 'inertia-adapter-solid';
+import { onCleanup, onMount } from 'solid-js';
+import type { PlayerProps } from '../types';
+
+export default function Player(props: PlayerProps) {
+    let video!: HTMLVideoElement;
+
+    const send = (stopped = false) => {
+        const body = { position_seconds: Math.floor(video.currentTime) };
+        const token = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '';
+        return fetch(`/web/items/${props.item.id}/progress`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json',
+                'x-xsrf-token': decodeURIComponent(token),
+            },
+            body: JSON.stringify(stopped ? { ...body, stopped: true } : body),
+        });
+    };
+
+    const stop = () => send(true).catch(() => undefined).finally(() => history.back());
+
+    const onEnded = () =>
+        send(true)
+            .catch(() => undefined)
+            .finally(() => (props.next ? router.visit(`/web/items/${props.next}/play`) : history.back()));
+
+    const onKey = (e: KeyboardEvent) => {
+        switch (e.key) {
+            case 'Escape':
+            case 'Backspace':
+                e.preventDefault();
+                void stop();
+                break;
+            case 'Enter':
+            case ' ':
+                e.preventDefault();
+                if (video.paused) void video.play();
+                else video.pause();
+                break;
+            case 'ArrowLeft':
+                e.preventDefault();
+                video.currentTime -= 10;
+                break;
+            case 'ArrowRight':
+                e.preventDefault();
+                video.currentTime += 10;
+                break;
+        }
+    };
+
+    onMount(() => {
+        const onMeta = () => {
+            video.currentTime = props.position_seconds;
+        };
+        const onPause = () => void send();
+        const timer = setInterval(() => {
+            if (!video.paused) void send();
+        }, 10000);
+
+        video.addEventListener('loadedmetadata', onMeta);
+        video.addEventListener('pause', onPause);
+        video.addEventListener('ended', onEnded);
+        window.addEventListener('keydown', onKey);
+
+        onCleanup(() => {
+            clearInterval(timer);
+            video.removeEventListener('loadedmetadata', onMeta);
+            video.removeEventListener('pause', onPause);
+            video.removeEventListener('ended', onEnded);
+            window.removeEventListener('keydown', onKey);
+        });
+    });
+
+    return <video ref={video} src={props.stream} autoplay controls class="h-screen w-screen bg-black" />;
+}
