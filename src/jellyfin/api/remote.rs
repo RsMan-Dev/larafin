@@ -1,10 +1,9 @@
 //! Remote control: commands sent to another session through its socket.
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-
-use laravel::config::Section;
+use laravel::cache;
 use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
@@ -108,37 +107,38 @@ pub async fn viewing(Authenticated(me): Authenticated<User>, Params(session): Pa
         "arguments": { "item_id": q.item_id, "item_name": q.item_name, "item_type": q.item_type } })).await
 }
 
-/// What each session shows and who else uses it, kept in memory like the open sockets.
-#[derive(Default)]
-struct Shared {
-    viewing: HashMap<i64, Value>,
-    users: HashMap<i64, Vec<Value>>,
+/// A user added to a session, as the dashboard shows it.
+#[derive(Serialize, Deserialize)]
+pub struct SessionUser {
+    user_id: String,
+    user_name: String,
 }
 
-static SHARED: LazyLock<Mutex<Shared>> = LazyLock::new(Default::default);
-
-/// The item a session shows, as `/Items` renders it; null when none.
-pub fn now_viewing_of(session: i64) -> Value {
-    SHARED.lock().unwrap().viewing.get(&session).cloned().unwrap_or(Value::Null)
+fn key(session: i64, what: &str) -> String {
+    format!("session:{session}:{what}")
 }
 
-/// `{ UserId, UserName }` for each user added to a session.
-pub fn additional_users_of(session: i64) -> Vec<Value> {
-    SHARED.lock().unwrap().users.get(&session).cloned().unwrap_or_default()
+/// The item a session shows, as `/Items` renders it for `me`; null when none.
+pub async fn now_viewing_of(session: i64, me: &User, server: &Server) -> laravel::Result<Value> {
+    let Some(id) = cache::get::<Uuid>(&key(session, "viewing")).await? else { return Ok(Value::Null) };
+    let Some(item) = Item::find(id).await? else { return Ok(Value::Null) };
+    Ok(listing::resources(std::slice::from_ref(&item), me, &server.id).await?.into_iter().next().unwrap_or_default())
+}
+
+/// The users added to a session.
+pub async fn additional_users_of(session: i64) -> laravel::Result<Vec<SessionUser>> {
+    Ok(cache::get(&key(session, "users")).await?.unwrap_or_default())
 }
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.
-pub async fn now_viewing(Authenticated(me): Authenticated<User>, server: Section<Server>, Query(q): Query<ViewingQuery>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn now_viewing(Authenticated(_): Authenticated<User>, Query(q): Query<ViewingQuery>, request: Request) -> laravel::Result<StatusCode> {
     let session = auth::device(&request).await?.id;
-    let item = match q.item_id.as_deref().and_then(parse_id) {
-        Some(id) => Item::find(id).await?,
-        None => None,
-    };
-    let shown = match item {
-        Some(item) => listing::resources(std::slice::from_ref(&item), &me, &server.id).await?.into_iter().next().unwrap_or_default(),
-        None => Value::Null,
-    };
-    SHARED.lock().unwrap().viewing.insert(session, shown);
+    match q.item_id.as_deref().and_then(parse_id) {
+        Some(id) => cache::put(&key(session, "viewing"), id, 1.day()).await?,
+        None => {
+            cache::forget(&key(session, "viewing")).await?;
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -146,11 +146,11 @@ pub async fn now_viewing(Authenticated(me): Authenticated<User>, server: Section
 pub async fn add_user(Authenticated(me): Authenticated<User>, Params((session, user)): Params<(String, String)>) -> laravel::Result<StatusCode> {
     let session = target(&me, &session).await?;
     let user = User::find(parse_id(&user).or_abort(404)?).await?.or_abort(404)?;
-    let entry = json!({ "user_id": user.id.simple().to_string(), "user_name": user.name });
-    let mut shared = SHARED.lock().unwrap();
-    let users = shared.users.entry(session).or_default();
-    users.retain(|u| u["user_id"] != entry["user_id"]);
+    let entry = SessionUser { user_id: user.id.simple().to_string(), user_name: user.name };
+    let mut users: Vec<SessionUser> = cache::get(&key(session, "users")).await?.unwrap_or_default();
+    users.retain(|u| u.user_id != entry.user_id);
     users.push(entry);
+    cache::put(&key(session, "users"), users, 1.day()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -158,6 +158,8 @@ pub async fn add_user(Authenticated(me): Authenticated<User>, Params((session, u
 pub async fn remove_user(Authenticated(me): Authenticated<User>, Params((session, user)): Params<(String, String)>) -> laravel::Result<StatusCode> {
     let session = target(&me, &session).await?;
     let user = parse_id(&user).or_abort(404)?.simple().to_string();
-    SHARED.lock().unwrap().users.entry(session).or_default().retain(|u| u["user_id"] != user);
+    let mut users: Vec<SessionUser> = cache::get(&key(session, "users")).await?.unwrap_or_default();
+    users.retain(|u| u.user_id != user);
+    cache::put(&key(session, "users"), users, 1.day()).await?;
     Ok(StatusCode::NO_CONTENT)
 }

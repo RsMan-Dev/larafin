@@ -1,10 +1,9 @@
 //! Forgotten passwords, as Jellyfin handles them: from the local network only, a PIN is written to a
 //! file on the server; whoever reads it can enter it, and the password becomes that PIN.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::{LazyLock, Mutex};
 
+use laravel::cache;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::storage;
@@ -15,9 +14,6 @@ use crate::jellyfin::pascal::Pascal;
 use crate::models::User;
 
 const LIFETIME_SECONDS: i64 = 1800;
-
-/// PIN to (user, expiry, file).
-static PINS: LazyLock<Mutex<HashMap<String, (Uuid, i64, String)>>> = LazyLock::new(Default::default);
 
 fn local(ip: IpAddr) -> bool {
     match ip {
@@ -50,7 +46,7 @@ pub async fn start(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let file = format!("jellyfin/password_reset/{}.json", laravel::str::uuid().simple());
     let content = json!({ "Pin": pin, "UserName": user.name, "ExpirationDate": iso(expires) });
     storage::disk("local")?.put(&file, content.to_string().into_bytes()).await?;
-    PINS.lock().unwrap().insert(pin, (user.id, expires, file.clone()));
+    cache::put(&format!("password-pin:{pin}"), (user.id, &file), 30.minutes()).await?;
     Ok(Json(Pascal(json!({ "action": "PinCode", "pin_file": format!("{file} (local disk)"), "pin_expiration_date": iso(expires) }))))
 }
 
@@ -63,8 +59,8 @@ pub struct Pin {
 /// `POST /users/forgot_password/pin`
 pub async fn redeem(request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let input: Pin = request.parse()?;
-    let found = PINS.lock().unwrap().remove(input.pin.trim());
-    let Some((user, _, file)) = found.filter(|(_, expires, _)| *expires > laravel::now().timestamp().as_second()) else {
+    let found: Option<(Uuid, String)> = cache::pull(&format!("password-pin:{}", input.pin.trim())).await?;
+    let Some((user, file)) = found else {
         return Ok(Json(Pascal(json!({ "success": false, "users_reset": [] }))));
     };
     storage::disk("local")?.delete(&file).await?;
