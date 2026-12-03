@@ -230,9 +230,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     resource["CanDelete"] = json!(super::deletion::allowed(&user, &item));
     if item.media.is_some() {
         let culture = resources::culture().await?;
-        let sources: Vec<Value> = super::versions::of(&item).await?.iter().map(|v| resources::media_source(v, &culture)).collect();
-        resource["chapters"] = sources[0]["chapters"].clone();
-        resource["media_streams"] = sources[0]["media_streams"].clone();
+        let sources: Vec<resources::MediaSourceResource> = super::versions::of(&item).await?.iter().map(|v| resources::media_source(v, &culture)).collect();
+        resource["chapters"] = json!(sources[0].chapters);
+        resource["media_streams"] = json!(sources[0].media_streams);
         resource["media_source_count"] = json!(sources.len());
         resource["media_sources"] = json!(sources);
     }

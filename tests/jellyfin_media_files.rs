@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, Media};
 use base64::Engine;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -12,7 +12,7 @@ async fn token(app: &Application, user: &User) -> String {
 
 async fn movie(media: serde_json::Value) -> laravel::Result<Item> {
     let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
-    Ok(create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250, media: media }).await?)
+    Ok(create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250, media: Some(serde_json::from_value::<Media>(media).unwrap()) }).await?)
 }
 
 #[laravel::test]
@@ -32,7 +32,7 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?api_key={token}")));
     app.delete(format!("/Videos/{id}/Subtitles/0")).header("x-emby-token", &token).await.assert_not_found();
     app.delete(format!("/Videos/{id}/Subtitles/1")).header("x-emby-token", &token).await.assert_no_content();
-    assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap()["streams"].as_array().unwrap().len(), 1);
+    assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap().streams.len(), 1);
     Ok(())
 }
 

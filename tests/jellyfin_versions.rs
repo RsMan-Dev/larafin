@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, Media};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -25,9 +25,9 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
     let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
-    let video = |w: i64| json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }] });
-    let small = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 720p", sort_name: "Alien", path: "movies/Alien/alien - 720p.mkv", media: video(1280) }).await?;
-    let large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv", media: video(3840) }).await?;
+    let video = |w: i64| serde_json::from_value::<Media>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }] })).unwrap();
+    let small = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 720p", sort_name: "Alien", path: "movies/Alien/alien - 720p.mkv", media: Some(video(1280)) }).await?;
+    let large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv", media: Some(video(3840)) }).await?;
     let (s, l) = (small.id.simple().to_string(), large.id.simple().to_string());
 
     app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("x-emby-token", &v).await.assert_forbidden();
@@ -48,7 +48,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &t).await.assert_no_content();
     app.post(format!("/Items/{s}/Refresh")).header("x-emby-token", &v).await.assert_forbidden();
     app.post(format!("/Items/{s}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
-    assert_eq!(Item::find(small.id).await?.unwrap().media.unwrap()["streams"][0]["width"], 1280);
+    assert_eq!(Item::find(small.id).await?.unwrap().media.unwrap().streams[0].width, Some(1280));
     app.get(format!("/Videos/{s}/AdditionalParts")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
 
     app.delete(format!("/Videos/{s}/AlternateSources")).header("x-emby-token", &t).await.assert_no_content();

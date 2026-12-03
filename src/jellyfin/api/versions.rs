@@ -3,7 +3,7 @@
 
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::jellyfin::resources;
 use crate::models::{Item, User};
@@ -24,8 +24,7 @@ pub async fn pick(item: Item, source: Option<&str>) -> laravel::Result<Item> {
 }
 
 fn width(item: &Item) -> i64 {
-    let streams = item.media.as_ref().and_then(|m| m["streams"].as_array().cloned()).unwrap_or_default();
-    streams.iter().find(|s| s["type"] == "Video").and_then(|s| s["width"].as_i64()).unwrap_or(0)
+    item.media.iter().flat_map(|m| &m.streams).find(|s| s.kind == "Video").and_then(|s| s.width).unwrap_or(0)
 }
 
 #[laravel::query]
@@ -68,9 +67,26 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
 
 /// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
 /// shortcut: the parts have no Id and no runtime of their own, upgrade when a client needs them.
-pub async fn parts(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Value>> {
+pub async fn parts(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PartsResource>> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let paths: Vec<&str> = item.media.as_ref().and_then(|m| m["additional_parts"].as_array()).into_iter().flatten().filter_map(|p| p.as_str()).collect();
-    let items: Vec<Value> = paths.iter().map(|p| json!({ "Name": p.rsplit('/').next(), "Path": p, "Type": "Video" })).collect();
-    Ok(Json(json!({ "Items": items, "TotalRecordCount": paths.len(), "StartIndex": 0 })))
+    let paths = item.media.as_ref().map_or(&[][..], |m| m.additional_parts.as_slice());
+    let items = paths.iter().map(|p| PartResource { name: p.rsplit('/').next().map(str::to_owned), path: p.clone(), kind: "Video" }).collect();
+    Ok(Json(PartsResource { items, total_record_count: paths.len(), start_index: 0 }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PartResource {
+    name: Option<String>,
+    path: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PartsResource {
+    items: Vec<PartResource>,
+    total_record_count: usize,
+    start_index: usize,
 }

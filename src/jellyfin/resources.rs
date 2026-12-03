@@ -9,8 +9,9 @@ use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
+use crate::jellyfin::api::trickplay::TrickplayInfo;
 use crate::jellyfin::pascal::Verbatim;
-use crate::models::{Item, ItemPerson, Person, User, UserItem};
+use crate::models::{Item, ItemPerson, Media, MediaStream, Person, User, UserItem};
 
 pub const TICKS: i64 = 10_000_000;
 pub(crate) const TEXT_SUBTITLE_CODECS: [&str; 7] = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text"];
@@ -117,7 +118,7 @@ pub struct ItemResource<'a> {
     pub backdrop_image_tags: Vec<String>,
     pub image_blur_hashes: Verbatim<Map<String, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub trickplay: Option<Verbatim<Value>>,
+    pub trickplay: Option<Verbatim<HashMap<String, HashMap<String, TrickplayInfo>>>>,
     pub primary_image_aspect_ratio: Option<f64>,
     pub location_type: &'static str,
     pub media_type: &'static str,
@@ -147,11 +148,11 @@ impl<'a> ItemResource<'a> {
     pub fn new(item: &'a Item, user_data: Option<&UserItem>, related: &'a HashMap<Uuid, Item>, child_count: Option<u64>, server_id: &'a str) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
         let season = item.parent_id.filter(|_| item.kind == "Episode").and_then(|id| related.get(&id));
-        let streams = item.media.as_ref().and_then(|m| m["streams"].as_array());
+        let streams = item.media.as_ref().map_or(&[][..], |m| m.streams.as_slice());
         let parent_backdrops: Vec<String> = series.map(|s| images(s).iter().filter(|i| i["type"] == "Backdrop").map(image_tag).collect()).unwrap_or_default();
         let parent_logo = series.and_then(|s| image(s, "Logo", 0)).map(image_tag);
         let parent_thumb = series.and_then(|s| image(s, "Thumb", 0)).map(image_tag);
-        let video = streams.and_then(|s| s.iter().find(|s| s["type"] == "Video"));
+        let video = streams.iter().find(|s| s.kind == "Video");
         let (mut image_tags, mut blur_hashes, mut backdrop_image_tags) = (Map::new(), Map::new(), Vec::new());
         for image in images(item) {
             let (kind, tag) = (image["type"].as_str().unwrap_or_default(), image_tag(image));
@@ -199,8 +200,8 @@ impl<'a> ItemResource<'a> {
             parent_backdrop_image_tags: parent_backdrops,
             parent_logo_item_id: series.filter(|_| parent_logo.is_some()).map(|s| s.id),
             parent_logo_image_tag: parent_logo,
-            container: item.media.as_ref().and_then(|m| m["container"].as_str()),
-            has_subtitles: streams.is_some_and(|s| s.iter().any(|s| s["type"] == "Subtitle")),
+            container: item.media.as_ref().and_then(|m| m.container.as_deref()),
+            has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
             video_type: playable.then_some("VideoFile"),
             child_count,
             recursive_item_count: None,
@@ -214,9 +215,9 @@ impl<'a> ItemResource<'a> {
             media_type: if playable { "Video" } else { "Unknown" },
             user_data: UserDataResource::new(user_data, item),
             genre_items: item.genres.try_loaded().into_iter().flatten().map(|g| json!({ "Name": g.name, "Id": g.id.simple().to_string() })).collect(),
-            width: video.and_then(|v| v["width"].as_i64()),
-            height: video.and_then(|v| v["height"].as_i64()),
-            is_hd: video.map(|v| v["width"].as_i64().unwrap_or(0) >= 1260),
+            width: video.and_then(|v| v.width),
+            height: video.and_then(|v| v.height),
+            is_hd: video.map(|v| v.width.unwrap_or(0) >= 1260),
             can_delete: false,
             can_download: playable,
             play_access: "Full",
@@ -301,35 +302,209 @@ fn source_name(item: &Item) -> String {
     if rest.is_empty() { stem.to_owned() } else { rest.to_owned() }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaSourceResource {
+    pub part_count: usize,
+    pub additional_parts: Vec<String>,
+    pub protocol: &'static str,
+    pub id: String,
+    #[serde(rename = "Type")]
+    pub kind: &'static str,
+    pub container: Option<String>,
+    pub size: Option<i64>,
+    pub name: String,
+    pub is_remote: bool,
+    pub run_time_ticks: Option<i64>,
+    pub supports_direct_play: bool,
+    pub supports_direct_stream: bool,
+    pub supports_transcoding: bool,
+    pub video_type: &'static str,
+    pub transcoding_sub_protocol: &'static str,
+    pub bitrate: i64,
+    pub e_tag: String,
+    pub gen_pts_input: bool,
+    pub has_segments: bool,
+    pub ignore_dts: bool,
+    pub ignore_index: bool,
+    pub is_infinite_stream: bool,
+    pub read_at_native_framerate: bool,
+    pub requires_closing: bool,
+    pub requires_looping: bool,
+    pub requires_opening: bool,
+    pub supports_probing: bool,
+    pub use_most_compatible_transcoding_profile: bool,
+    pub default_audio_stream_index: i64,
+    pub default_subtitle_stream_index: i64,
+    pub media_streams: Vec<MediaStreamResource>,
+    pub media_attachments: Vec<MediaAttachmentResource>,
+    pub chapters: Vec<ChapterResource>,
+    /// Set by playback only, which adds these keys to the sources it returns.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub required_http_headers: Option<HashMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub formats: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcoding_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transcoding_container: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaStreamResource {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<i64>,
+    #[serde(rename = "Type")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mime_type: Option<String>,
+    pub is_default: bool,
+    pub is_forced: bool,
+    pub is_external: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_hearing_impaired: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub uploaded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channels: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel_layout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bit_rate: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bit_depth: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample_rate: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub average_frame_rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub real_frame_rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pixel_format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_primaries: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_space: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_transfer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aspect_ratio: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ref_frames: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_base: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_interlaced: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(rename = "IsAVC")]
+    pub is_avc: bool,
+    pub display_title: String,
+    pub is_text_subtitle_stream: bool,
+    pub supports_external_stream: bool,
+    pub video_range: &'static str,
+    pub video_range_type: &'static str,
+    /// Set by playback: how a client gets the track (External, Encode).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_method: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery_url: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaAttachmentResource {
+    pub index: Option<i64>,
+    pub codec: Option<String>,
+    pub file_name: Option<String>,
+    pub mime_type: Option<String>,
+    pub delivery_url: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ChapterResource {
+    pub name: Option<String>,
+    pub start_position_ticks: i64,
+}
+
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
-pub fn media_source(item: &Item, culture: &str) -> Value {
+pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
     let media = item.media.clone().unwrap_or_default();
-    let parts = media["additional_parts"].as_array().cloned().unwrap_or_default();
-    json!({
-        "part_count": parts.len() + 1, "additional_parts": parts,
-        "protocol": "File", "id": item.id.simple().to_string(), "type": "Default", "container": media["container"], "size": item.size,
-        "name": source_name(item), "is_remote": false, "run_time_ticks": item.runtime_seconds.map(ticks), "supports_direct_play": true,
-        "supports_direct_stream": true, "supports_transcoding": true, "video_type": "VideoFile", "transcoding_sub_protocol": "http",
-        "bitrate": media["streams"].as_array().into_iter().flatten().filter_map(|s| s["bit_rate"].as_i64()).sum::<i64>(),
-        "e_tag": item.id.simple().to_string(), "gen_pts_input": false, "has_segments": false, "ignore_dts": false, "ignore_index": false,
-        "is_infinite_stream": false, "read_at_native_framerate": false, "requires_closing": false, "requires_looping": false, "requires_opening": false,
-        "supports_probing": true, "use_most_compatible_transcoding_profile": false,
-        "default_audio_stream_index": default_stream(&media, "Audio"), "default_subtitle_stream_index": default_stream(&media, "Subtitle"),
-        "media_streams": media["streams"].as_array().into_iter().flatten().filter(|s| !s["file_name"].is_string()).map(|s| stream(s, culture)).collect::<Vec<_>>(),
-        "media_attachments": media["streams"].as_array().into_iter().flatten().filter(|s| s["file_name"].is_string()).map(|s| json!({
-            "index": s["index"], "codec": s["codec"], "file_name": s["file_name"], "mime_type": s["mime_type"],
-            "delivery_url": format!("/Videos/{0}/{0}/Attachments/{1}", item.id.simple(), s["index"]) })).collect::<Vec<_>>(),
-        "chapters": media["chapters"].as_array().into_iter().flatten()
-            .map(|c| json!({ "name": c["name"], "start_position_ticks": (c["start_seconds"].as_f64().unwrap_or(0.0) * TICKS as f64) as i64 }))
-            .collect::<Vec<_>>(),
-    })
+    let streams = &media.streams;
+    MediaSourceResource {
+        part_count: media.additional_parts.len() + 1,
+        additional_parts: media.additional_parts.clone(),
+        protocol: "File",
+        id: item.id.simple().to_string(),
+        kind: "Default",
+        container: media.container.clone(),
+        size: item.size,
+        name: source_name(item),
+        is_remote: false,
+        run_time_ticks: item.runtime_seconds.map(ticks),
+        supports_direct_play: true,
+        supports_direct_stream: true,
+        supports_transcoding: true,
+        video_type: "VideoFile",
+        transcoding_sub_protocol: "http",
+        bitrate: streams.iter().filter_map(|s| s.bit_rate).sum(),
+        e_tag: item.id.simple().to_string(),
+        gen_pts_input: false,
+        has_segments: false,
+        ignore_dts: false,
+        ignore_index: false,
+        is_infinite_stream: false,
+        read_at_native_framerate: false,
+        requires_closing: false,
+        requires_looping: false,
+        requires_opening: false,
+        supports_probing: true,
+        use_most_compatible_transcoding_profile: false,
+        default_audio_stream_index: default_stream(&media, "Audio"),
+        default_subtitle_stream_index: default_stream(&media, "Subtitle"),
+        media_streams: streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect(),
+        media_attachments: streams.iter().filter(|s| s.file_name.is_some()).map(|s| attachment(s, item.id)).collect(),
+        chapters: media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64 }).collect(),
+        required_http_headers: None,
+        formats: None,
+        transcoding_url: None,
+        transcoding_container: None,
+    }
+}
+
+fn attachment(s: &MediaStream, id: Uuid) -> MediaAttachmentResource {
+    MediaAttachmentResource {
+        index: s.index,
+        codec: s.codec.clone(),
+        file_name: s.file_name.clone(),
+        mime_type: s.mime_type.clone(),
+        delivery_url: format!("/Videos/{0}/{0}/Attachments/{1}", id.simple(), s.index.unwrap_or_default()),
+    }
 }
 
 /// The default track of a kind, else its first, else -1 (none).
-fn default_stream(media: &Value, kind: &str) -> i64 {
-    let streams: Vec<&Value> = media["streams"].as_array().into_iter().flatten().filter(|s| s["type"] == kind).collect();
-    let stream = streams.iter().copied().find(|s| s["is_default"] == true).or(streams.first().copied());
-    stream.and_then(|s| s["index"].as_i64()).unwrap_or(-1)
+fn default_stream(media: &Media, kind: &str) -> i64 {
+    let streams: Vec<&MediaStream> = media.streams.iter().filter(|s| s.kind == kind).collect();
+    let stream = streams.iter().copied().find(|s| s.is_default).or(streams.first().copied());
+    stream.and_then(|s| s.index).unwrap_or(-1)
 }
 
 /// ISO 639-2 (bibliographic and terminology), then 639-1 codes; French and English names.
@@ -358,30 +533,66 @@ fn language_name(code: &str, culture: &str) -> String {
     }
 }
 
-/// Adds the labels clients show in track menus, derived from the stored probe.
-fn stream(s: &Value, culture: &str) -> Value {
-    let mut s = s.clone();
-    let upper = |k: &str| s[k].as_str().map(str::to_uppercase);
-    let hdr = matches!(s["color_transfer"].as_str(), Some("smpte2084" | "arib-std-b67"));
-    let title = match s["type"].as_str() {
-        Some("Video") => {
-            let res = match s["width"].as_i64().unwrap_or(0) { w if w >= 3800 => "4K", w if w >= 2500 => "1440p", w if w >= 1900 => "1080p", w if w >= 1200 => "720p", _ => "SD" };
-            format!("{res} {} {}", upper("codec").unwrap_or_default(), if hdr { "HDR" } else { "SDR" })
+impl MediaStreamResource {
+    /// Adds the labels clients show in track menus, derived from the stored probe.
+    pub fn new(s: &MediaStream, culture: &str) -> Self {
+        let hdr = matches!(s.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
+        let upper = s.codec.as_deref().unwrap_or_default().to_uppercase();
+        let title = match s.kind.as_str() {
+            "Video" => {
+                let res = match s.width.unwrap_or(0) { w if w >= 3800 => "4K", w if w >= 2500 => "1440p", w if w >= 1900 => "1080p", w if w >= 1200 => "720p", _ => "SD" };
+                format!("{res} {upper} {}", if hdr { "HDR" } else { "SDR" })
+            }
+            _ => {
+                let base = s.title.clone().unwrap_or_else(|| format!("{upper} {}", s.channel_layout.as_deref().unwrap_or_default()).trim().to_owned());
+                let flags = [s.is_default, s.is_forced].into_iter().zip(["Default", "Forced"]).filter(|(on, _)| *on).map(|(_, f)| f);
+                [base].into_iter().chain(s.language.as_deref().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
+            }
+        };
+        let text = TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default());
+        Self {
+            index: s.index,
+            kind: s.kind.clone(),
+            codec: s.codec.clone(),
+            language: s.language.clone(),
+            title: s.title.clone(),
+            file_name: s.file_name.clone(),
+            mime_type: s.mime_type.clone(),
+            is_default: s.is_default,
+            is_forced: s.is_forced,
+            is_external: s.is_external,
+            is_hearing_impaired: s.is_hearing_impaired,
+            uploaded: s.uploaded,
+            channels: s.channels,
+            channel_layout: s.channel_layout.clone(),
+            bit_rate: s.bit_rate,
+            bit_depth: s.bit_depth,
+            sample_rate: s.sample_rate,
+            width: s.width,
+            height: s.height,
+            average_frame_rate: s.average_frame_rate,
+            real_frame_rate: s.real_frame_rate,
+            profile: s.profile.clone(),
+            level: s.level,
+            pixel_format: s.pixel_format.clone(),
+            color_primaries: s.color_primaries.clone(),
+            color_space: s.color_space.clone(),
+            color_transfer: s.color_transfer.clone(),
+            aspect_ratio: s.aspect_ratio.clone(),
+            ref_frames: s.ref_frames,
+            time_base: s.time_base.clone(),
+            is_interlaced: s.is_interlaced,
+            path: s.path.clone(),
+            is_avc: s.codec.as_deref() == Some("h264"),
+            display_title: title,
+            is_text_subtitle_stream: text,
+            supports_external_stream: text,
+            video_range: if hdr { "HDR" } else { "SDR" },
+            video_range_type: match s.color_transfer.as_deref() { Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
+            delivery_method: None,
+            delivery_url: None,
         }
-        _ => {
-            let base = s["title"].as_str().map(String::from).unwrap_or_else(|| format!("{} {}", upper("codec").unwrap_or_default(), s["channel_layout"].as_str().unwrap_or_default()).trim().to_owned());
-            let flags = [s["is_default"] == true, s["is_forced"] == true].into_iter().zip(["Default", "Forced"]).filter(|(on, _)| *on).map(|(_, f)| f);
-            [base].into_iter().chain(s["language"].as_str().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
-        }
-    };
-    let text = TEXT_SUBTITLE_CODECS.contains(&s["codec"].as_str().unwrap_or_default());
-    s["is_avc"] = (s["codec"] == "h264").into();
-    s["display_title"] = title.into();
-    s["is_text_subtitle_stream"] = text.into();
-    s["supports_external_stream"] = text.into();
-    s["video_range"] = (if hdr { "HDR" } else { "SDR" }).into();
-    s["video_range_type"] = (match s["color_transfer"].as_str() { Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" }).into();
-    s
+    }
 }
 
 #[derive(Serialize)]

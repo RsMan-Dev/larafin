@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
-use crate::models::{Item, ItemPerson, Library, Person, media_file};
+use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, media_file};
 
 pub mod nfo;
 use nfo::{Nfo, read_nfo};
@@ -183,10 +183,10 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     Ok(apply_nfo(item, nfo).await?.id)
 }
 
-/// The `media` JSON of a stack (its first file, the others as `additional_parts`), its runtime and its total size.
-async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Value, Option<i32>, i64)> {
+/// The `media` of a stack (its first file, the others as `additional_parts`), its runtime and its total size.
+async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64)> {
     let disk = storage::disk("media")?;
-    let (mut media, mut runtime, mut size) = (Value::Null, None::<i32>, 0i64);
+    let (mut media, mut runtime, mut size) = (Media::default(), None::<i32>, 0i64);
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
         let info = probe(ffprobe, &media_file(part)?).await.unwrap_or(Value::Null);
@@ -196,7 +196,7 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Value, Opti
         }
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
-    media["additional_parts"] = json!(&files[1..]);
+    media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
     Ok((media, runtime, size))
 }
 
@@ -286,7 +286,7 @@ fn below<'a>(root: &str, file: &'a str) -> &'a str {
 
 /// The files of a movie or episode item: its own file, then its stacked parts.
 fn stored_files(item: &Item) -> Vec<&str> {
-    item.path.as_deref().into_iter().chain(item.media.as_ref().and_then(|m| m["additional_parts"].as_array()).into_iter().flatten().filter_map(Value::as_str)).collect()
+    item.path.as_deref().into_iter().chain(item.media.iter().flat_map(|m| m.additional_parts.iter().map(String::as_str))).collect()
 }
 
 /// The base name and part number of a stacked file: "Film cd1" and "Film.Part.2" give ("Film", 1) and ("Film", 2).
@@ -343,15 +343,17 @@ pub async fn probe(ffprobe: &str, file: &Path) -> laravel::Result<Value> {
     Ok(serde_json::from_slice(result.output_bytes())?)
 }
 
-/// The `media` JSON of a file (container, streams, chapters) and its runtime in seconds.
-pub fn media_from_probe(probe: &Value, container: &str) -> (Value, Option<i32>) {
-    let streams: Vec<Value> = probe["streams"].as_array().into_iter().flatten().map(stream).collect();
-    let chapters: Vec<Value> = probe["chapters"].as_array().into_iter().flatten().map(|c| json!({ "start_seconds": text::<f64>(&c["start_time"]).unwrap_or_default(), "name": c["tags"]["title"] })).collect();
+/// The `media` of a file (container, streams, chapters) and its runtime in seconds.
+pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) {
+    let streams = probe["streams"].as_array().into_iter().flatten().map(stream).collect();
+    let chapters = probe["chapters"].as_array().into_iter().flatten()
+        .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
+        .collect();
     let runtime = text::<f64>(&probe["format"]["duration"]).map(|d| d.round() as i32);
-    (json!({ "container": container, "streams": streams, "chapters": chapters }), runtime)
+    (Media { container: Some(container.to_owned()), streams, chapters, ..Default::default() }, runtime)
 }
 
-fn stream(s: &Value) -> Value {
+fn stream(s: &Value) -> MediaStream {
     let kind = match s["codec_type"].as_str() {
         Some("video") => "Video",
         Some("audio") => "Audio",
@@ -360,49 +362,49 @@ fn stream(s: &Value) -> Value {
         _ => "Data",
     };
     let flag = |name: &str| s["disposition"][name] == 1;
-    let mut row = json!({
-        "index": s["index"],
-        "type": kind,
-        "codec": match s["codec_name"].as_str() {
-            Some("hdmv_pgs_subtitle") => json!("PGSSUB"),
-            Some("dvd_subtitle") => json!("DVDSUB"),
-            _ => s["codec_name"].clone(),
+    MediaStream {
+        index: s["index"].as_i64(),
+        kind: kind.to_owned(),
+        codec: match s["codec_name"].as_str() {
+            Some("hdmv_pgs_subtitle") => Some("PGSSUB".to_owned()),
+            Some("dvd_subtitle") => Some("DVDSUB".to_owned()),
+            codec => codec.map(str::to_owned),
         },
-        "language": s["tags"]["language"],
-        "title": s["tags"]["title"],
-        "file_name": s["tags"]["filename"],
-        "mime_type": s["tags"]["mimetype"],
-        "is_default": flag("default"),
-        "is_forced": flag("forced"),
-        "is_external": false,
-        "is_hearing_impaired": flag("hearing_impaired"),
-        "channels": s["channels"],
-        "channel_layout": s["channel_layout"],
-        "bit_rate": text::<i64>(&s["bit_rate"]).or_else(|| text(&s["tags"]["BPS"])).or_else(|| text(&s["tags"]["BPS-eng"])),
-        "bit_depth": bit_depth(s, kind),
-        "sample_rate": text::<i32>(&s["sample_rate"]),
-        "width": s["width"],
-        "height": s["height"],
-        "average_frame_rate": rate(&s["avg_frame_rate"]),
-        "real_frame_rate": rate(&s["r_frame_rate"]),
-        "profile": s["profile"],
-        "level": s["level"].as_f64(),
-        "pixel_format": s["pix_fmt"],
-        "color_primaries": s["color_primaries"],
-        "color_space": s["color_space"],
-        "color_transfer": s["color_transfer"],
-        "aspect_ratio": aspect_ratio(s),
-        "ref_frames": s["refs"],
-        "time_base": s["time_base"],
-        "is_interlaced": s["field_order"].as_str().is_some_and(|f| f != "progressive"),
-    });
-    row.as_object_mut().unwrap().retain(|_, v| !v.is_null());
-    row
+        language: string(&s["tags"]["language"]),
+        title: string(&s["tags"]["title"]),
+        file_name: string(&s["tags"]["filename"]),
+        mime_type: string(&s["tags"]["mimetype"]),
+        is_default: flag("default"),
+        is_forced: flag("forced"),
+        is_external: false,
+        is_hearing_impaired: Some(flag("hearing_impaired")),
+        uploaded: false,
+        channels: s["channels"].as_i64(),
+        channel_layout: string(&s["channel_layout"]),
+        bit_rate: text(&s["bit_rate"]).or_else(|| text(&s["tags"]["BPS"])).or_else(|| text(&s["tags"]["BPS-eng"])),
+        bit_depth: bit_depth(s, kind),
+        sample_rate: text(&s["sample_rate"]),
+        width: s["width"].as_i64(),
+        height: s["height"].as_i64(),
+        average_frame_rate: rate(&s["avg_frame_rate"]),
+        real_frame_rate: rate(&s["r_frame_rate"]),
+        profile: string(&s["profile"]),
+        level: s["level"].as_f64(),
+        pixel_format: string(&s["pix_fmt"]),
+        color_primaries: string(&s["color_primaries"]),
+        color_space: string(&s["color_space"]),
+        color_transfer: string(&s["color_transfer"]),
+        aspect_ratio: aspect_ratio(s),
+        ref_frames: s["refs"].as_i64(),
+        time_base: string(&s["time_base"]),
+        is_interlaced: Some(s["field_order"].as_str().is_some_and(|f| f != "progressive")),
+        path: None,
+    }
 }
 
 /// Bits per sample, else from the pixel format (yuv420p10le is 10 bits), as players expect it for video.
-fn bit_depth(s: &Value, kind: &str) -> Option<i32> {
-    let samples = text::<i32>(&s["bits_per_raw_sample"]).or_else(|| s["bits_per_sample"].as_i64().map(|b| b as i32)).filter(|b| *b > 0);
+fn bit_depth(s: &Value, kind: &str) -> Option<i64> {
+    let samples = text::<i64>(&s["bits_per_raw_sample"]).or_else(|| s["bits_per_sample"].as_i64()).filter(|b| *b > 0);
     let pixels = s["pix_fmt"].as_str().filter(|_| kind == "Video").map(|f| if f.contains("12") { 12 } else if f.contains("10") { 10 } else { 8 });
     samples.or(pixels)
 }
@@ -420,6 +422,10 @@ fn aspect_ratio(s: &Value) -> Option<String> {
 /// A number written as text, as ffprobe writes most values.
 fn text<T: FromStr>(v: &Value) -> Option<T> {
     v.as_str()?.parse().ok()
+}
+
+fn string(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_owned)
 }
 
 /// A frame rate written "num/den", None when the denominator is 0.
@@ -537,14 +543,14 @@ mod tests {
         });
         let (media, runtime) = media_from_probe(&probe, "mkv");
         assert_eq!(runtime, Some(7020));
-        assert_eq!(media["streams"][0]["type"], "Video");
-        assert_eq!(media["streams"][0]["codec"], "hevc");
-        assert!((media["streams"][0]["average_frame_rate"].as_f64().unwrap() - 23.976).abs() < 0.001);
-        assert_eq!(media["streams"][1]["type"], "Audio");
-        assert_eq!(media["streams"][1]["is_default"], true);
-        assert_eq!(media["streams"][1]["language"], "fre");
-        assert_eq!(media["chapters"][0]["start_seconds"], 0.0);
-        assert_eq!(media["chapters"][0]["name"], "Intro");
+        assert_eq!(media.streams[0].kind, "Video");
+        assert_eq!(media.streams[0].codec.as_deref(), Some("hevc"));
+        assert!((media.streams[0].average_frame_rate.unwrap() - 23.976).abs() < 0.001);
+        assert_eq!(media.streams[1].kind, "Audio");
+        assert!(media.streams[1].is_default);
+        assert_eq!(media.streams[1].language.as_deref(), Some("fre"));
+        assert_eq!(media.chapters[0].start_seconds, 0.0);
+        assert_eq!(media.chapters[0].name.as_deref(), Some("Intro"));
     }
 
     #[test]

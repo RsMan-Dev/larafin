@@ -10,7 +10,7 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "password")]).await.assert_redirect_to("/web").assert_authenticated_as(&user);
 
     let library = create!(Library { name: "Films", kind: "movies", paths: serde_json::json!([]) }).await?;
-    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000, media: serde_json::json!({}) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000, media: Some(app::models::Media::default()) }).await?;
     app.post(format!("/web/items/{}/progress", movie.id)).acting_as(&user).json(serde_json::json!({ "position_seconds": 600 })).await.assert_no_content();
 
     app.get("/web").acting_as(&user).await.assert_inertia().component("Home")

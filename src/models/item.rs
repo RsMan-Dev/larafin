@@ -13,7 +13,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{Genre, Library, Person, User, UserItem};
+use crate::models::{Genre, Library, Media, Person, User, UserItem};
 
 #[model]
 pub struct Item {
@@ -46,7 +46,7 @@ pub struct Item {
     #[serde(skip)]
     pub images: Option<serde_json::Value>,
     #[serde(skip)]
-    pub media: Option<serde_json::Value>,
+    pub media: Option<Media>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     /// A playlist anyone may read, not only those it is shared with.
@@ -155,14 +155,13 @@ impl Item {
 
     /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
     pub fn codec(&self, kind: &str) -> &str {
-        let streams = self.media.as_ref().and_then(|m| m["streams"].as_array());
-        streams.and_then(|s| s.iter().find(|s| s["type"] == kind)).and_then(|s| s["codec"].as_str()).unwrap_or("")
+        self.media.iter().flat_map(|m| &m.streams).find(|s| s.kind == kind).and_then(|s| s.codec.as_deref()).unwrap_or("")
     }
 
     /// Whether a browser plays the file as stored: MP4 or WebM with codecs every browser decodes.
     pub fn browser_playable(&self) -> bool {
         let codec = |kind| self.codec(kind);
-        match self.media.as_ref().and_then(|m| m["container"].as_str()) {
+        match self.media.as_ref().and_then(|m| m.container.as_deref()) {
             Some("mp4" | "m4v") => codec("Video") == "h264" && matches!(codec("Audio"), "aac" | "mp3" | ""),
             Some("webm") => matches!(codec("Video"), "vp8" | "vp9" | "av1") && matches!(codec("Audio"), "opus" | "vorbis" | ""),
             _ => false,
@@ -172,7 +171,7 @@ impl Item {
     /// The file as stored, with byte ranges for seeking.
     pub fn stream(&self) -> laravel::Result<Response> {
         let path = self.path.as_deref().or_abort(404)?;
-        let content_type = match self.media.as_ref().and_then(|m| m["container"].as_str()) {
+        let content_type = match self.media.as_ref().and_then(|m| m.container.as_deref()) {
             Some("mkv") => "video/x-matroska",
             Some("mp4" | "m4v") => "video/mp4",
             Some("webm") => "video/webm",

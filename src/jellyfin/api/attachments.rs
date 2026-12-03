@@ -14,8 +14,8 @@ use crate::models::Item;
 /// `GET /videos/{id}/{source}/attachments/{index}`: pulled out by ffmpeg once, then cached.
 pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let streams = item.media.as_ref().and_then(|m| m["streams"].as_array()).or_abort(404)?;
-    let stream = streams.iter().find(|s| s["index"] == index && s["file_name"].is_string()).or_abort(404)?;
+    let streams = item.media.as_ref().map(|m| m.streams.as_slice()).or_abort(404)?;
+    let stream = streams.iter().find(|s| s.index == Some(i64::from(index)) && s.file_name.is_some()).or_abort(404)?;
     let cache = storage::disk("local")?;
     let key = format!("attachments/{}-{index}", item.id.simple());
     if !cache.exists(&key).await? {
@@ -33,7 +33,7 @@ pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transco
         let _ = std::fs::remove_file(&out);
         cache.put(&key, bytes).await?;
     }
-    let mime = stream["mime_type"].as_str().unwrap_or("application/octet-stream").to_owned();
+    let mime = stream.mime_type.clone().unwrap_or_else(|| "application/octet-stream".to_owned());
     Ok(cache.get(&key).await?.with_header("content-type", mime))
 }
 

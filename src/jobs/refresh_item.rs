@@ -37,17 +37,11 @@ impl RefreshItem {
             let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
             let (mut media, runtime) = scan::media_from_probe(&info, &ext);
             let old = item.media.clone().unwrap_or_default();
-            if let Some(streams) = media["streams"].as_array_mut() {
-                streams.extend(old["streams"].as_array().into_iter().flatten().filter(|s| s["uploaded"] == true).cloned());
-            }
-            if !old["trickplay"].is_null() {
-                media["trickplay"] = old["trickplay"].clone();
-            }
-            if !old["additional_parts"].is_null() {
-                media["additional_parts"] = old["additional_parts"].clone();
-            }
+            media.streams.extend(old.streams.iter().filter(|s| s.uploaded).cloned());
+            media.trickplay = old.trickplay.clone();
+            media.additional_parts = old.additional_parts.clone();
             let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
-            for part in old["additional_parts"].as_array().into_iter().flatten().filter_map(|p| p.as_str()) {
+            for part in &old.additional_parts {
                 let part = media_file(part)?;
                 let Ok(info) = scan::probe(&transcoding.ffprobe, &part).await else { continue };
                 let (_, seconds) = scan::media_from_probe(&info, "");

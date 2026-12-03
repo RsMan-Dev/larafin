@@ -1,5 +1,7 @@
 //! Playback: the media source a client starts from, the file itself, and the position reports.
 
+use std::collections::HashMap;
+
 use http::StatusCode;
 use laravel::config::Section;
 use laravel::prelude::*;
@@ -48,32 +50,32 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
 }
 
 /// One version as a media source; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str, culture: &str) -> Value {
+fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str, culture: &str) -> resources::MediaSourceResource {
     let mut source = resources::media_source(item, culture);
-    source["required_http_headers"] = json!({});
-    source["formats"] = json!([]);
+    source.required_http_headers = Some(HashMap::new());
+    source.formats = Some(Vec::new());
     let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
     let subtitle = chosen("SubtitleStreamIndex", choice.subtitle_stream_index);
     let mut burn = None;
-    for stream in source["media_streams"].as_array_mut().into_iter().flatten().filter(|s| s["type"] == "Subtitle") {
-        if stream["is_text_subtitle_stream"] == true {
-            stream["delivery_method"] = json!("External");
-            stream["delivery_url"] = json!(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream["index"]));
+    for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
+        if stream.is_text_subtitle_stream {
+            stream.delivery_method = Some("External");
+            stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream.index.unwrap_or_default()));
         } else {
             // Image subtitles (PGS, DVD) cannot be sent apart: they are drawn into the HLS video.
-            stream["delivery_method"] = json!("Encode");
-            burn = burn.or(subtitle.filter(|&i| stream["index"] == i));
+            stream.delivery_method = Some("Encode");
+            burn = burn.or(subtitle.filter(|&i| stream.index == Some(i64::from(i))));
         }
     }
     if burn.is_some() || !direct_playable(body.map(|b| &b["DeviceProfile"]), item) {
         let id = item.id.simple();
-        source["supports_direct_play"] = json!(false);
-        source["supports_direct_stream"] = json!(false);
+        source.supports_direct_play = false;
+        source.supports_direct_stream = false;
         let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
-        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
-        source["transcoding_sub_protocol"] = json!("hls");
-        source["transcoding_container"] = json!("ts");
+        source.transcoding_url = Some(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
+        source.transcoding_sub_protocol = "hls";
+        source.transcoding_container = Some("ts");
     }
     source
 }
@@ -81,7 +83,7 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
 /// Whether a `DirectPlayProfiles` entry lists the file's container and codecs; without a profile, as a browser.
 fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
-    let container = item.media.as_ref().and_then(|m| m["container"].as_str()).unwrap_or("");
+    let container = item.media.as_ref().and_then(|m| m.container.as_deref()).unwrap_or("");
     let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || l.split(',').any(|v| v.eq_ignore_ascii_case(value)));
     profiles.iter().any(|p| {
         p["Type"] == "Video" && lists(&p["Container"], container) && lists(&p["VideoCodec"], item.codec("Video")) && lists(&p["AudioCodec"], item.codec("Audio"))
@@ -165,20 +167,20 @@ async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<It
 pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-    let streams = item.media.as_ref().and_then(|m| m["streams"].as_array()).or_abort(404)?;
-    let stream = streams.iter().find(|s| s["type"] == "Subtitle" && s["index"] == index).or_abort(404)?;
-    let (path, index) = match stream["path"].as_str().filter(|_| stream["is_external"] == true) {
-        Some(external) if stream["uploaded"] == true => (crate::models::disk_file("local", external)?, None),
+    let streams = item.media.as_ref().map(|m| m.streams.as_slice()).or_abort(404)?;
+    let stream = streams.iter().find(|s| s.kind == "Subtitle" && s.index == Some(i64::from(index))).or_abort(404)?;
+    let (path, index) = match stream.path.as_deref().filter(|_| stream.is_external) {
+        Some(external) if stream.uploaded => (crate::models::disk_file("local", external)?, None),
         Some(external) => (crate::models::media_file(external)?, None),
         None => (item.local_path()?, Some(index)),
     };
     // ffmpeg reads the whole file to pull one track, minutes for a large remux: done once, then cached like images.
     let cache = laravel::storage::disk("local")?;
-    let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream["index"]);
+    let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream.index.unwrap_or_default());
     if !cache.exists(&key).await? {
         let texts: Vec<u32> = streams.iter()
-            .filter(|s| s["type"] == "Subtitle" && s["is_external"] != true && resources::TEXT_SUBTITLE_CODECS.contains(&s["codec"].as_str().unwrap_or_default()))
-            .filter_map(|s| s["index"].as_u64()).map(|i| i as u32).collect();
+            .filter(|s| s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
+            .filter_map(|s| s.index).map(|i| i as u32).collect();
         cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
     let mime = if format == "vtt" { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };

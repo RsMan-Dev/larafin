@@ -4,10 +4,9 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
-use serde_json::json;
 
 use crate::config::transcoding::Transcoding;
-use crate::models::Item;
+use crate::models::{Item, Trickplay};
 
 pub const WIDTH: i64 = 320;
 pub const TILES: i64 = 10;
@@ -24,9 +23,9 @@ impl GenerateTrickplay {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let Some(mut item) = Item::find(self.item_id).await? else { return Ok(()) };
         let mut media = item.media.clone().unwrap_or_default();
-        let video = media["streams"].as_array().into_iter().flatten().find(|s| s["type"] == "Video").cloned();
+        let video = media.streams.iter().find(|s| s.kind == "Video").cloned();
         let (Some(video), Some(runtime)) = (video, item.runtime_seconds.filter(|r| *r > 0)) else { return Ok(()) };
-        let (w, h) = (video["width"].as_i64().unwrap_or(16).max(1), video["height"].as_i64().unwrap_or(9));
+        let (w, h) = (video.width.unwrap_or(16).max(1), video.height.unwrap_or(9));
         let height = (WIDTH * h / w + 1) / 2 * 2;
         let dir = std::env::temp_dir().join(format!("larafin-trickplay-{}", laravel::str::uuid().simple()));
         std::fs::create_dir_all(&dir)?;
@@ -42,7 +41,7 @@ impl GenerateTrickplay {
             .collect();
         let result = Process::new(args).timeout(30.minutes()).run().await.and_then(|r| Ok(r.ensure_successful()?));
         let disk = laravel::storage::disk("local")?;
-        let (mut tiles, mut largest) = (0, 0);
+        let (mut tiles, mut largest) = (0i64, 0i64);
         while let Ok(bytes) = std::fs::read(dir.join(format!("{tiles}.jpg"))) {
             largest = largest.max(bytes.len() as i64);
             disk.put(&format!("trickplay/{}/{WIDTH}/{tiles}.jpg", item.id.simple()), bytes).await?;
@@ -52,7 +51,7 @@ impl GenerateTrickplay {
         result?;
         let count = (i64::from(runtime) * 1000 / INTERVAL_MS).max(1);
         let bandwidth = largest * 8 * 1000 / (INTERVAL_MS * TILES * TILES);
-        media["trickplay"] = json!({ "width": WIDTH, "height": height, "count": count, "tiles": tiles, "bandwidth": bandwidth });
+        media.trickplay = Some(Trickplay { width: WIDTH, height, count, tiles, bandwidth });
         update!(item { media: Some(media) }).await?;
         Ok(())
     }

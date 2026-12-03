@@ -13,6 +13,7 @@ use serde_json::{Map, Value, json};
 
 use crate::config::services::Jellyfin;
 use crate::jellyfin::auth::hash;
+use crate::models::{Chapter, Media, MediaStream};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
@@ -294,8 +295,8 @@ struct UserDataRow {
 struct Extra {
     images: HashMap<Uuid, Vec<Value>>,
     providers: HashMap<Uuid, Map<String, Value>>,
-    streams: HashMap<Uuid, Vec<Value>>,
-    chapters: HashMap<Uuid, Vec<Value>>,
+    streams: HashMap<Uuid, Vec<MediaStream>>,
+    chapters: HashMap<Uuid, Vec<Chapter>>,
 }
 
 async fn extra() -> laravel::Result<Extra> {
@@ -307,13 +308,13 @@ async fn extra() -> laravel::Result<Extra> {
     let streams = db::table("MediaStreamInfos").connection("jellyfin").order_by("StreamIndex").get::<StreamRow>().await?;
     let streams = group(streams.into_iter().map(|s| (s.ItemId, stream(s))));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
-    let chapters = group(chapters.into_iter().map(|c| (c.ItemId, json!({ "start_seconds": secs(c.StartPositionTicks), "name": c.Name }))));
+    let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name })));
     Ok(Extra { images, providers, streams, chapters })
 }
 
 /// Values of each key, in row order.
-fn group(rows: impl IntoIterator<Item = (Uuid, Value)>) -> HashMap<Uuid, Vec<Value>> {
-    let mut map: HashMap<Uuid, Vec<Value>> = HashMap::new();
+fn group<T>(rows: impl IntoIterator<Item = (Uuid, T)>) -> HashMap<Uuid, Vec<T>> {
+    let mut map: HashMap<Uuid, Vec<T>> = HashMap::new();
     for (id, value) in rows {
         map.entry(id).or_default().push(value);
     }
@@ -352,12 +353,13 @@ fn media_rel(path: &str) -> Option<&str> {
 }
 
 /// A stream as JSON: snake_case keys, nulls omitted, type written as its name.
-fn stream(mut s: StreamRow) -> Value {
+fn stream(mut s: StreamRow) -> MediaStream {
     s.Path = s.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let mut value = serde_json::to_value(&s).expect("plain fields serialize");
     value["type"] = json!(STREAM_TYPES.get(s.StreamType as usize));
     let fields = value.as_object().expect("struct serializes to an object");
-    Value::Object(fields.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (super::case::snake(k), v.clone())).collect())
+    let fields = fields.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (super::case::snake(k), v.clone())).collect();
+    serde_json::from_value(Value::Object(fields)).expect("stream fields match MediaStream")
 }
 
 fn secs(ticks: i64) -> f64 {
@@ -444,12 +446,11 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
     let library = library.map(|l| l.id);
     let child = matches!(kind, "Season" | "Episode");
     let container = path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(str::to_lowercase);
-    let media = matches!(kind, "Movie" | "Episode").then(|| {
-        json!({
-            "container": container,
-            "streams": x.streams.get(&b.Id).cloned().unwrap_or_default(),
-            "chapters": x.chapters.get(&b.Id).cloned().unwrap_or_default(),
-        })
+    let media = matches!(kind, "Movie" | "Episode").then(|| Media {
+        container,
+        streams: x.streams.get(&b.Id).cloned().unwrap_or_default(),
+        chapters: x.chapters.get(&b.Id).cloned().unwrap_or_default(),
+        ..Default::default()
     });
     let name = b.Name.clone().unwrap_or_default();
     let sort_name = b.SortName.clone().unwrap_or_else(|| name.clone());
