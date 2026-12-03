@@ -1,4 +1,4 @@
-use app::models::{Item, Library};
+use app::models::{Item, Library, User};
 use app::scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -50,5 +50,31 @@ async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
     assert_eq!(Item::query().filter(Item::kind.eq("Episode")).get().await?.len(), 1);
 
     std::fs::remove_dir_all(root())?;
+    Ok(())
+}
+
+fn queued_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("scan-queue-{}", std::process::id()))
+}
+
+/// A database queue, so `queue:work` runs the scan and fires its events; the sync driver fires none.
+fn queued_app() -> Application {
+    let root = queued_root();
+    std::fs::create_dir_all(root.join("movies")).unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", "/nonexistent/ffprobe"), ("QUEUE_CONNECTION", "database")]).create()
+}
+
+#[laravel::test(app = queued_app)]
+async fn a_library_refresh_logs_the_completed_scan(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": admin.name, "Pw": "password" })).await;
+    let t = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    app.post("/Library/Refresh").header("x-emby-token", &t).await.assert_no_content();
+    app.command("queue:work --stop-when-empty").await.assert_exit_code(0);
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=50").header("x-emby-token", &t).await.assert_ok().json();
+    assert!(log["Items"].as_array().unwrap().iter().any(|e| e["Type"] == "ScheduledTaskCompleted"), "{log}");
+    std::fs::remove_dir_all(queued_root())?;
     Ok(())
 }

@@ -221,7 +221,7 @@ pub fn routes(route: &mut Router) {
         route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
         route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
         route.get("/socket", crate::jellyfin::socket::open);
-        route.post("/sessions/viewing", remote::accepted);
+        route.post("/sessions/viewing", remote::now_viewing);
         route.post("/sessions/{id}/playing", remote::play);
         route.post("/sessions/{id}/playing/{command}", remote::playstate);
         route.post("/sessions/{id}/system/{command}", remote::named);
@@ -229,8 +229,8 @@ pub fn routes(route: &mut Router) {
         route.post("/sessions/{id}/command", remote::general);
         route.post("/sessions/{id}/message", remote::message);
         route.post("/sessions/{id}/viewing", remote::viewing);
-        route.post("/sessions/{id}/user/{user_id}", remote::accepted);
-        route.delete("/sessions/{id}/user/{user_id}", remote::accepted);
+        route.post("/sessions/{id}/user/{user_id}", remote::add_user);
+        route.delete("/sessions/{id}/user/{user_id}", remote::remove_user);
         route.get("/sync_play/list", syncplay::index);
         route.post("/sync_play/new", syncplay::create);
         route.post("/sync_play/join", syncplay::join);

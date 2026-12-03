@@ -198,3 +198,20 @@ async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> lara
     assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(2), Some("UserCreated")));
     Ok(())
 }
+
+#[laravel::test]
+async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    app.post("/Users/AuthenticateByName").json(json!({ "Username": "root", "Pw": "wrong" })).await.assert_unauthorized();
+    let t = token(&app, &admin).await;
+    let bob = app.post("/Users/New").header("x-emby-token", &t).json(json!({ "Name": "bob", "Password": "x" })).await.assert_ok().json();
+    app.delete(&format!("/Users/{}", bob["Id"].as_str().unwrap())).header("x-emby-token", &t).await.assert_no_content();
+    app.delete("/Devices?id=unknown").header("x-emby-token", &t).await.assert_no_content();
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=10").header("x-emby-token", &t).await.assert_ok().json();
+    let entries = log["Items"].as_array().unwrap();
+    assert!(entries.iter().all(|e| e["Type"] != "SessionEnded"));
+    let failed = entries.iter().find(|e| e["Type"] == "AuthenticationFailed").expect("refused sign-in logged");
+    assert_eq!((failed["Severity"].as_str(), failed["Name"].as_str().unwrap().starts_with("Authentication failed for root from")), (Some("Warning"), true));
+    assert_eq!(entries[0]["Type"], "UserDeleted");
+    Ok(())
+}

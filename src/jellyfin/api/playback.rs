@@ -143,7 +143,8 @@ pub async fn progress(Authenticated(user): Authenticated<User>, request: Request
 
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    save(&user, &request.parse()?, true).await?;
+    let item = save(&user, &request.parse()?, true).await?;
+    Activity::log("PlaybackStopped", format!("{} has finished playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
