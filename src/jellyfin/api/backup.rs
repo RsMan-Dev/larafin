@@ -9,6 +9,8 @@ use laravel::config::database::{Database, Source};
 use laravel::db;
 use laravel::prelude::*;
 use laravel::process::Process;
+use laravel::storage;
+use laravel::stream::TryStreamExt;
 use serde_json::{Value, json};
 
 use crate::jellyfin::pascal::Pascal;
@@ -42,20 +44,21 @@ fn target() -> laravel::Result<Target> {
     }
 }
 
-fn archive(name: &str) -> laravel::Result<PathBuf> {
+async fn archive(name: &str) -> laravel::Result<PathBuf> {
     let name = Path::new(name).file_name().and_then(|n| n.to_str()).filter(|n| n.ends_with(".tar.gz")).or_abort(404)?;
-    let path = disk_file("local", &format!("backups/{name}"))?;
-    path.is_file().then_some(path).or_abort(404)
+    let rel = format!("backups/{name}");
+    storage::disk("local")?.exists(&rel).await?.then_some(()).or_abort(404)?;
+    disk_file("local", &rel)
 }
 
 /// Whether every member of the archive reads back, which the manifest alone does not prove.
-fn readable(path: &Path) -> bool {
-    Command::new("tar").arg("-tzf").arg(path).stdout(std::process::Stdio::null()).status().is_ok_and(|s| s.success())
+async fn readable(path: &Path) -> bool {
+    Process::new(["tar".as_ref(), "-tzf".as_ref(), path.as_os_str()]).timeout(1.hours()).quietly().run().await.is_ok_and(|r| r.successful())
 }
 
-fn manifest_of(path: &Path) -> Option<Value> {
-    let out = Command::new("tar").arg("-xzOf").arg(path).arg("manifest.json").output().ok().filter(|o| o.status.success())?;
-    serde_json::from_slice(&out.stdout).ok()
+async fn manifest_of(path: &Path) -> Option<Value> {
+    let out = Process::new(["tar".as_ref(), "-xzOf".as_ref(), path.as_os_str(), "manifest.json".as_ref()]).timeout(1.hours()).run().await.ok().filter(|r| r.successful())?;
+    serde_json::from_slice(&out.output_bytes()).ok()
 }
 
 #[laravel::input]
@@ -82,26 +85,30 @@ pub async fn create(Authenticated(me): Authenticated<User>, request: Request) ->
     let chosen = json!({ "": true, "Metadata": options.metadata, "Trickplay": options.trickplay, "Subtitles": options.subtitles });
     let now = laravel::now();
     let name = format!("jellyfin-backup-{}.tar.gz", now.strftime("%Y%m%d%H%M%S"));
-    let root = disk_file("local", "")?;
-    let staging = root.join(format!(".backup-{}", laravel::str::uuid().simple()));
-    std::fs::create_dir_all(&staging)?;
-    std::fs::create_dir_all(root.join("backups"))?;
-    let result = build(&root, &staging, &name, &options, &chosen, &now.timestamp().to_string()).await;
-    let _ = std::fs::remove_dir_all(&staging);
+    let disk = storage::disk("local")?;
+    let staging = format!(".backup-{}", laravel::str::uuid().simple());
+    disk.make_directory(&staging).await?;
+    disk.make_directory("backups").await?;
+    let result = build(&staging, &name, &options, &chosen, &now.timestamp().to_string()).await;
+    let _ = disk.delete_directory(&staging).await;
     Ok(Json(result?))
 }
 
-async fn build(root: &Path, staging: &Path, name: &str, options: &Options, chosen: &Value, date: &str) -> laravel::Result<Value> {
+async fn build(staging: &str, name: &str, options: &Options, chosen: &Value, date: &str) -> laravel::Result<Value> {
+    let disk = storage::disk("local")?;
+    // tar, pg_dump and VACUUM INTO take real paths, so they get the disk's root joined in.
+    let root = disk_file("local", "")?;
+    let staged = root.join(staging);
     let mut members = vec!["manifest.json".to_owned()];
     if options.database {
         match target()? {
             Target::Sqlite(_) => {
-                let file = staging.join("database.sqlite").to_string_lossy().into_owned();
+                let file = staged.join("database.sqlite").to_string_lossy().into_owned();
                 db::query!("VACUUM INTO {file}").statement().await?;
                 members.push("database.sqlite".into());
             }
             Target::Postgres(url) => {
-                let file = staging.join("database.dump");
+                let file = staged.join("database.dump");
                 Process::new(["pg_dump".as_ref(), "-Fc".as_ref(), "-f".as_ref(), file.as_os_str(), format!("--dbname={url}").as_ref()]).timeout(1.hours()).run().await?.ensure_successful()?;
                 members.push("database.dump".into());
             }
@@ -110,10 +117,15 @@ async fn build(root: &Path, staging: &Path, name: &str, options: &Options, chose
     let manifest = Pascal(json!({ "server_version": crate::jellyfin::VERSION, "backup_engine_version": ENGINE_VERSION, "date_created": date, "path": name,
         "options": { "metadata": options.metadata, "trickplay": options.trickplay, "subtitles": options.subtitles, "database": options.database } }));
     let manifest = serde_json::to_value(&manifest)?;
-    std::fs::write(staging.join("manifest.json"), serde_json::to_vec(&manifest)?)?;
-    let folders: Vec<&str> = FOLDERS.iter().filter(|(dir, option)| chosen[option] == true && root.join(dir).is_dir()).map(|(dir, _)| *dir).collect();
+    disk.put(&format!("{staging}/manifest.json"), serde_json::to_vec(&manifest)?).await?;
+    let mut folders = Vec::new();
+    for (dir, option) in FOLDERS {
+        if chosen[option] == true && disk.directory_exists(dir).await? {
+            folders.push(dir);
+        }
+    }
     let out = root.join("backups").join(name);
-    let mut args: Vec<std::ffi::OsString> = vec!["tar".into(), "-czf".into(), out.into(), "-C".into(), staging.into()];
+    let mut args: Vec<std::ffi::OsString> = vec!["tar".into(), "-czf".into(), out.into(), "-C".into(), staged.into()];
     args.extend(members.into_iter().map(Into::into));
     if !folders.is_empty() {
         args.extend(["-C".into(), root.into()]);
@@ -126,7 +138,11 @@ async fn build(root: &Path, staging: &Path, name: &str, options: &Options, chose
 /// `GET /Backup`: the manifests of the archives, newest first.
 pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let mut list: Vec<Value> = std::fs::read_dir(disk_file("local", "backups")?).into_iter().flatten().flatten().filter_map(|e| manifest_of(&e.path())).collect();
+    let names: Vec<String> = storage::disk("local")?.files("backups").try_collect().await.unwrap_or_default();
+    let mut list = Vec::new();
+    for name in names {
+        list.extend(manifest_of(&disk_file("local", &name)?).await);
+    }
     list.sort_by(|a, b| b["DateCreated"].as_str().cmp(&a["DateCreated"].as_str()));
     Ok(Json(list))
 }
@@ -139,16 +155,16 @@ pub struct Archive {
 /// `GET /Backup/Manifest?path=`
 pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Archive>) -> laravel::Result<Json<Value>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(manifest_of(&archive(&q.path)?).or_abort(404)?))
+    Ok(Json(manifest_of(&archive(&q.path).await?).await.or_abort(404)?))
 }
 
 /// `POST /Backup/Restore` with `{ArchiveFileName}`: the server restarts and restores on its way.
 pub async fn restore(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let body: Value = request.parse()?;
-    let path = archive(body["ArchiveFileName"].as_str().unwrap_or_default())?;
-    let manifest = manifest_of(&path).or_abort(404)?;
-    readable(&path).then_some(()).or_abort(404)?;
+    let path = archive(body["ArchiveFileName"].as_str().unwrap_or_default()).await?;
+    let manifest = manifest_of(&path).await.or_abort(404)?;
+    readable(&path).await.then_some(()).or_abort(404)?;
     (manifest["BackupEngineVersion"] == ENGINE_VERSION).then_some(()).or_abort(400)?;
     *PENDING.lock().unwrap() = Some((path, disk_file("local", "")?, target()?));
     super::maintenance::RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -164,6 +180,7 @@ pub fn restore_pending() -> std::io::Result<()> {
 }
 
 /// Unpacks next to the local disk, then puts each folder and the database in place.
+// std::fs and Command stay: this runs after the server stopped, outside the runtime and the container.
 pub fn restore_into(archive: &Path, root: &Path, target: &Target) -> std::io::Result<()> {
     let staging = root.join(format!(".restore-{}", std::process::id()));
     std::fs::create_dir_all(&staging)?;
