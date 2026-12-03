@@ -97,6 +97,9 @@ pub fn routes(route: &mut Router) {
         route.get("/user_views", items::views);
         route.get("/users/{user_id}/views", items::views);
         route.get("/items", items::index);
+        route.get("/items/counts", browse::counts);
+        route.get("/channels", browse::empty_page);
+        route.get("/live_tv/channels", browse::empty_page);
         route.get("/users/{user_id}/items", items::index);
         route.get("/items/latest", items::latest);
         route.get("/users/{user_id}/items/latest", items::latest);

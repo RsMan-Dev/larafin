@@ -148,7 +148,17 @@ pub async fn studio(_: Authenticated<User>, Params(name): Params<String>, server
     Ok(Json(Pascal(studio_json(&name, &server.id))))
 }
 
-/// Media segments and intros: an empty page.
+/// `GET /items/counts`: what the server holds, by type; music, books and TV programs never exist here.
+pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+    let mut counts = json!({ "artist_count": 0, "program_count": 0, "trailer_count": 0, "song_count": 0, "album_count": 0, "music_video_count": 0, "book_count": 0 });
+    for (key, kind) in [("movie_count", "Movie"), ("series_count", "Series"), ("episode_count", "Episode"), ("box_set_count", "BoxSet")] {
+        counts[key] = json!(Item::query().filter(Item::kind.eq(kind)).count().await?);
+    }
+    counts["item_count"] = json!(Item::query().filter(Item::kind.is_in(["Movie", "Series", "Episode", "BoxSet"])).count().await?);
+    Ok(Json(Pascal(counts)))
+}
+
+/// Media segments, intros and channels: an empty page.
 pub async fn empty_page() -> Json<Pascal<Page>> {
     Json(Pascal(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }))
 }

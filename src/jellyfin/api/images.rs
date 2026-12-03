@@ -43,6 +43,8 @@ pub async fn serve(images: &Value, kind: &str, index: usize, query: ImageQuery) 
     let image = images.as_array().into_iter().flatten().filter(|i| i["type"] == kind).nth(index).or_abort(404)?;
     let (disk, path) = (image["disk"].as_str().or_abort(404)?, image["path"].as_str().or_abort(404)?);
     let original = storage::disk(disk)?;
+    // A file gone from the media share since the scan is a missing image, not a server fault.
+    original.exists(path).await?.then_some(()).or_abort(404)?;
     let size = image["width"].as_u64().zip(image["height"].as_u64());
     // Without a requested size, or without the stored size to fit it against, the file goes out untouched.
     let Some((w, h)) = size.and_then(|size| fit(size, &query)) else {

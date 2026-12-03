@@ -60,6 +60,10 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
         .assert_json_path("Genres.0", "Drama");
     app.get(format!("/Items/{}/ThemeMedia", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("ThemeVideosResult.TotalRecordCount", 0);
+    app.get("/Items/Counts").header("x-emby-token", &token).await.assert_ok().assert_json_path("MovieCount", 1).assert_json_path("SeriesCount", 1);
+    for path in ["/Channels", "/LiveTv/Channels"] {
+        app.get(path).header("x-emby-token", &token).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    }
     Ok(())
 }
 
