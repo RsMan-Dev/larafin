@@ -39,9 +39,8 @@ pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transco
 
 /// `GET /fallback_font/fonts`
 pub async fn fonts() -> laravel::Result<Json<Pascal<Vec<Value>>>> {
-    let dir = crate::models::disk_file("local", "fonts")?;
-    let list = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(super::maintenance::file_entry);
-    Ok(Json(Pascal(list.collect())))
+    let root = crate::models::disk_file("local", "")?;
+    Ok(Json(Pascal(super::maintenance::entries(&storage::disk("local")?, "fonts", &root).await)))
 }
 
 /// `GET /fallback_font/fonts/{name}`
