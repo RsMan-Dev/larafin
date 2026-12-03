@@ -12,7 +12,7 @@ async fn a_device_token_authenticates_later_requests(app: Application) -> larave
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
         .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.assert_ok().assert_json_path("User.Policy.IsAdministrator", false);
+    login.assert_ok().assert_json_path("User.Policy.IsAdministrator", false).assert_json_path("User.Id", user.id.simple().to_string().as_str());
     let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
     app.get("/Users/Me").header("x-emby-token", &token).await.assert_ok().assert_json_path("Name", user.name.as_str());
     app.get("/Users/Me").await.assert_unauthorized();

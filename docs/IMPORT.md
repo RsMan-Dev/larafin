@@ -17,7 +17,7 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
 - library_id : bibliothèque dont un chemin préfixe le chemin de l'item (aucune pour BoxSet).
 - parent_id = ParentId pour Season et Episode, null sinon ; series_id = SeriesId pour Season et Episode.
 - name, sort_name (repli Name), original_title, overview, tagline (`Tagline`), year (`ProductionYear`), index_number,
-  parent_index_number, runtime_ticks, community_rating, critic_rating, official_rating, size.
+  parent_index_number, runtime_seconds (`RunTimeTicks` / 10 000 000, arrondi), community_rating, critic_rating, official_rating, size.
 - path : Path sans `/media/` (null sinon). premiere_date, end_date : partie date. created_at = DateCreated
   (`2025-12-20 14:46:43.5205865`, fraction tronquée).
 - studios, tags : colonnes `Studios`, `Tags` séparées par `|` → tableau JSON, null si vide.
@@ -27,12 +27,12 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
   11 BoxRear, 12 Profile. Chemins : `/config/x`→(`jellyfin`, `x`) ; `%MetadataPath%/x`→(`jellyfin`, `metadata/x`) ;
   `%AppDataPath%/x`→(`jellyfin`, `data/x`) ; `/media/x`→(`media`, `x`) ; sinon image ignorée.
 - media (Movie, Episode) : `{container, streams, chapters}`. container = extension du fichier en minuscules. streams :
-  `MediaStreamInfos` par StreamIndex, clés PascalCase de Jellyfin, nulls omis : Index, Type écrit en nom (0→"Audio", 1→"Video",
+  `MediaStreamInfos` par StreamIndex, clés en snake_case (`is_default`, `bit_rate`…), nulls omis : Index, Type écrit en nom (0→"Audio", 1→"Video",
   2→"Subtitle", 3→"EmbeddedImage", 4→"Data", 5→"Lyric"), Codec, Language, Title, IsDefault, IsForced, IsExternal,
   IsHearingImpaired, Channels, ChannelLayout, BitRate, BitDepth, SampleRate, Width, Height, AverageFrameRate,
   RealFrameRate, Profile, Level, PixelFormat, ColorPrimaries, ColorSpace, ColorTransfer, AspectRatio, IsInterlaced,
-  Path (règle `/media/`). chapters : `Chapters` par ChapterIndex → `{StartPositionTicks, Name}`.
-  Décision : flux stockés dans la forme MediaStream de Jellyfin, servie et exportée telle quelle.
+  Path (règle `/media/`). chapters : `Chapters` par ChapterIndex → `{start_seconds, name}` (StartPositionTicks / 10 000 000, flottant).
+  Les noms de colonnes listés ci-dessus sont ceux de Jellyfin ; on les écrit en snake_case (`AverageFrameRate`→`average_frame_rate`).
 
 ## Genres, personnes
 - `ItemValues` Type=2 (Value) + `ItemValuesMap` → `genres` (id = ItemValueId) et `genre_item`, items importés seulement.
@@ -44,5 +44,5 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
 - users : Id, Username→name, Password copié brut (`$PBKDF2-SHA512$…`, re-haché par Laravel à la première connexion),
   last_login_at, last_activity_at. is_admin : ligne `Permissions` (UserId, Kind=0, Value=1) ; is_disabled : Kind=2.
 - devices : lignes à AccessToken non vide, utilisateur importé ; access_token = SHA-256 hex (`jellyfin::auth::hash`).
-- user_item : `UserData` sur items importés (played, play_count, position_ticks, is_favorite, last_played_at,
+- user_item : `UserData` sur items importés (played, play_count, position_seconds (`PlaybackPositionTicks` / 10 000 000, arrondi), is_favorite, last_played_at,
   audio_stream_index, subtitle_stream_index) ; doublon (UserId, ItemId) → LastPlayedDate la plus récente.

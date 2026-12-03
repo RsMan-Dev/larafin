@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
+use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, UserResource};
 use crate::jellyfin::{auth, password};
 use crate::models::{Device, User};
@@ -19,7 +20,7 @@ pub struct Credentials {
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
-pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<Value>> {
+pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let credentials: Credentials = request.parse()?;
     let mut user = User::first_where(User::name.eq(&credentials.username)).await?.or_abort(401)?;
     let imported = user.password.as_str().starts_with("$PBKDF2");
@@ -52,24 +53,24 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     })
     .await?;
 
-    Ok(Json(json!({
-        "User": UserResource::new(&user, &server.id),
-        "SessionInfo": { "UserId": user.id, "UserName": user.name, "DeviceId": field("DeviceId"),
-            "DeviceName": field("Device"), "Client": field("Client"), "ApplicationVersion": field("Version"), "ServerId": server.id },
-        "AccessToken": token,
-        "ServerId": server.id,
-    })))
+    Ok(Json(Pascal(json!({
+        "user": UserResource::new(&user, &server.id),
+        "session_info": { "user_id": user.id.simple().to_string(), "user_name": user.name, "device_id": field("DeviceId"),
+            "device_name": field("Device"), "client": field("Client"), "application_version": field("Version"), "server_id": server.id },
+        "access_token": token,
+        "server_id": server.id,
+    }))))
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> Json<Value> {
-    Json(json!(UserResource::new(&user, &server.id)))
+pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> Json<Pascal<Value>> {
+    Json(Pascal(json!(UserResource::new(&user, &server.id))))
 }
 
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Value>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let user = if id == me.id { me } else if me.is_admin { User::find(id).await?.or_abort(404)? } else { return Err(laravel::abort(403)) };
-    Ok(Json(json!(UserResource::new(&user, &server.id))))
+    Ok(Json(Pascal(json!(UserResource::new(&user, &server.id)))))
 }
 
 /// `GET /Users/Public`: Jellyfin lists visible users on the login screen; we hide them all.

@@ -43,7 +43,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.date("end_date").nullable();
             table.integer("index_number").nullable();
             table.integer("parent_index_number").nullable();
-            table.big_integer("runtime_ticks").nullable();
+            table.integer("runtime_seconds").nullable();
             table.double("community_rating").nullable();
             table.double("critic_rating").nullable();
             table.string("official_rating").nullable();
@@ -104,7 +104,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
             table.foreign_uuid("item_id").references("items").cascade_on_delete();
             table.boolean("played").default(false);
             table.integer("play_count").default(0);
-            table.big_integer("position_ticks").default(0);
+            table.integer("position_seconds").default(0);
             table.boolean("is_favorite").default(false);
             table.timestamp("last_played_at").nullable();
             table.integer("audio_stream_index").nullable();
