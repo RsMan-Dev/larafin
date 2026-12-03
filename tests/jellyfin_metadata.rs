@@ -1,4 +1,4 @@
-use app::models::{Item, User};
+use app::models::{Item, Person, User};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -86,6 +86,45 @@ async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> 
     http.assert_sent(|r| r.url().contains("tmdb.test/3/movie/348"));
     let shown = app.get(format!("/Items/{id}")).header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(shown["Name"], "Alien (Director's Cut)");
+    Ok(())
+}
+
+#[laravel::test(app = tmdb_app)]
+async fn a_failed_person_photo_keeps_the_person_without_image(app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "release_date": "1979-05-25", "overview": "In space.", "poster_path": null, "backdrop_path": null,
+            "credits": { "cast": [{ "name": "Sigourney Weaver", "character": "Ripley", "order": 0, "profile_path": "/s.jpg" }], "crew": [] } }))
+        .with("image.tmdb.org/t/p/original/s.jpg*", client::response().status(500))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("x-emby-token", &t).json(json!({ "ProviderIds": { "Tmdb": "348" } })).await.assert_no_content();
+    http.assert_sent(|r| r.url().contains("image.tmdb.org/t/p/original/s.jpg"));
+    assert!(Person::first_where(Person::name.eq("Sigourney Weaver")).await?.is_some_and(|p| p.images.is_none()));
+    Ok(())
+}
+
+#[laravel::test(app = tmdb_app)]
+async fn refresh_with_replace_all_metadata_keeps_existing_images(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let http = client::fake()
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "release_date": "1979-05-25", "overview": "In space.", "poster_path": "/p.jpg", "backdrop_path": "/b.jpg",
+            "credits": { "cast": [{ "name": "Sigourney Weaver", "character": "Ripley", "order": 0, "profile_path": "/s.jpg" }], "crew": [] } }))
+        .with("image.tmdb.org/t/p/original/b.jpg*", client::response().body(png()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    create!(Person { name: "Sigourney Weaver", images: Some(json!([{ "type": "Primary" }])) }).await?;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(json!({ "Tmdb": "348" })),
+        images: Some(json!([{ "type": "Primary", "disk": "local", "path": "images/uploads/old.png" }])) }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    http.assert_not_sent(|r| r.url().contains("/p.jpg") || r.url().contains("/s.jpg"));
+    http.assert_sent(|r| r.url().contains("/b.jpg"));
     Ok(())
 }
 

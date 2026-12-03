@@ -12,17 +12,19 @@ use crate::scan;
 
 /// Probes again the files of an item and of the episodes under it; trickplay and uploaded subtitles stay.
 /// With `replace_all_metadata`, the item's TMDB match is asked again first; a TMDB error only logs.
+/// `replace_all_images` re-downloads the TMDB images and photos; otherwise only the missing ones are fetched.
 #[derive(Queueable)]
 pub struct RefreshItem {
     pub item_id: Uuid,
     pub replace_all_metadata: bool,
+    pub replace_all_images: bool,
 }
 
 #[job]
 impl RefreshItem {
     async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
         if self.replace_all_metadata && tmdb.key.is_some() {
-            if let Err(e) = identify(self.item_id, &tmdb, &server).await {
+            if let Err(e) = identify(self.item_id, &tmdb, &server, self.replace_all_images).await {
                 tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
             }
         }
@@ -58,12 +60,12 @@ impl RefreshItem {
 }
 
 /// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.
-async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server) -> laravel::Result<()> {
+async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bool) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
     let Some(path) = metadata::path(&item.kind) else { return Ok(()) };
     let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p["Tmdb"].as_str()).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).map(str::to_owned) else {
         return Ok(());
     };
     let language = metadata::language(server).await?;
-    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, true).await
+    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, replace_all_images).await
 }

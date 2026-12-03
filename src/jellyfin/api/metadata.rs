@@ -7,6 +7,7 @@ use laravel::http::client;
 use laravel::model::create;
 use laravel::prelude::*;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
@@ -137,7 +138,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         .await?;
     let genres: Vec<String> = found["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str().map(str::to_owned)).collect();
     edit::sync_genres(item, &genres).await?;
-    people(item, &found).await?;
+    people(item, &found, replace_images).await?;
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
         let has = item.images.as_ref().and_then(Value::as_array).is_some_and(|l| l.iter().any(|i| i["type"] == kind));
         if let (Some(url), true) = (image(file, "original").as_str(), replace_images || !has) {
@@ -148,22 +149,30 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
 }
 
 /// Cast (30 first, by billing order) and the crew jobs we keep; they replace the item's people.
-async fn people(item: &Item, found: &Value) -> laravel::Result<()> {
+async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Result<()> {
     let mut cast: Vec<&Value> = found["credits"]["cast"].as_array().into_iter().flatten().collect();
     cast.sort_by_key(|c| c["order"].as_i64().unwrap_or(i64::MAX));
     let mut credits: Vec<(&Value, &'static str, Option<&str>)> = cast.into_iter().take(30).map(|c| (c, "Actor", c["character"].as_str())).collect();
     credits.extend(found["credits"]["crew"].as_array().into_iter().flatten().filter_map(|c| Some((c, crew_kind(c["job"].as_str()?)?, None))));
+    // One query for the known names, then the missing people are created once each.
+    let names: Vec<String> = credits.iter().filter_map(|(c, _, _)| c["name"].as_str().filter(|n| !n.is_empty()).map(str::to_owned)).collect();
+    let mut known: HashMap<String, Person> = Person::query().filter(Person::name.is_in(&names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
+    for name in &names {
+        if !known.contains_key(name) {
+            known.insert(name.clone(), create!(Person { name: name.clone() }).await?);
+        }
+    }
     let mut rows = Vec::new();
     for (position, (credit, kind, role)) in credits.into_iter().enumerate() {
         let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };
-        let mut person = match Person::first_where(Person::name.eq(name)).await? {
-            Some(person) => person,
-            None => create!(Person { name: name }).await?,
-        };
+        let Some(person) = known.get_mut(name) else { continue };
         let has = person.images.as_ref().and_then(Value::as_array).is_some_and(|l| !l.is_empty());
-        if let (Some(url), false) = (image(&credit["profile_path"], "original").as_str(), has) {
-            let entry = fetch_image(url, "Primary", &person.id.simple().to_string()).await?;
-            person.update().images(Some(json!([entry]))).await?;
+        if let (Some(url), true) = (image(&credit["profile_path"], "original").as_str(), replace_images || !has) {
+            // A photo that cannot be downloaded or read leaves the person without one; the log says why.
+            match fetch_image(url, "Primary", &person.id.simple().to_string()).await {
+                Ok(entry) => person.update().images(Some(json!([entry]))).await?,
+                Err(e) => tracing::warn!(person = name, error = ?e, "TMDB person photo skipped"),
+            }
         }
         rows.push(db::values! { item_id: item.id, person_id: person.id, kind: kind, role: role.map(str::to_owned), position: position as i32 });
     }
