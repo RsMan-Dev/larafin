@@ -1,7 +1,7 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, images, items, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, images, items, playback, shows, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -66,6 +66,9 @@ pub fn routes(route: &mut Router) {
         route.post("/sessions/playing/stopped", playback::stopped);
         route.post("/sessions/playing/ping", playback::ping);
         route.get("/users/{user_id}/items/resume", items::resume);
+        route.post("/collections", collections::store);
+        route.post("/collections/{id}/items", collections::add);
+        route.delete("/collections/{id}/items", collections::remove);
         route.post("/user_favorite_items/{id}", userdata::favorite);
         route.delete("/user_favorite_items/{id}", userdata::unfavorite);
         route.post("/users/{user_id}/favorite_items/{id}", userdata::favorite_for_user);

@@ -104,7 +104,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     let mut conds = Vec::new();
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
+        let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         conds.push(match (Library::find(id).await?.is_some(), recursive) {
+            _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
             (true, true) => Item::library_id.eq(id),
             (true, false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
             (false, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),

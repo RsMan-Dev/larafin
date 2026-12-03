@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use laravel::console::{Console, command};
-use laravel::db::{self, Values, values};
+use laravel::db::{self, Values, col, values};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -15,7 +15,7 @@ use crate::jellyfin::auth::hash;
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
-const TABLES: [&str; 9] = ["user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
+const TABLES: [&str; 10] = ["collection_item", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
 const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", "Data", "Lyric"];
 /// Suffixes of Jellyfin's type names that we import.
@@ -47,6 +47,8 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         .filter_map(|b| Some((b.Name.clone()?, b.Id)))
         .collect();
     let extra = extra().await?;
+    let by_path: HashMap<String, Uuid> = base.iter().filter_map(|b| Some((media_rel(b.Path.as_deref()?)?.to_owned(), b.Id))).collect();
+    let collection_rows = collections(&by_path).await?;
     let items: Vec<Item> = base.into_iter().filter_map(|b| item(b, &libraries, &extra)).collect();
 
     let ids: HashSet<Uuid> = items.iter().map(|i| i.id).collect();
@@ -74,6 +76,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         }
         write("libraries", library_rows).await?;
         write("items", item_rows).await?;
+        write("collection_item", collection_rows).await?;
         write("genres", genre_rows).await?;
         write("genre_item", genre_item_rows).await?;
         write("people", person_rows).await?;
@@ -385,6 +388,7 @@ struct Library {
     id: Uuid,
     name: String,
     paths: Vec<String>,
+    boxsets: bool,
 }
 
 async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Result<Vec<Library>> {
@@ -398,8 +402,9 @@ async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Result<Vec<Libr
             Err(e) => return Err(e.into()),
         };
         let paths = xml_paths(&xml);
-        if !paths.is_empty() {
-            libraries.push(Library { id: b.Id, name, paths });
+        let boxsets = xml.contains("%AppDataPath%/collections");
+        if !paths.is_empty() || boxsets {
+            libraries.push(Library { id: b.Id, name, paths, boxsets });
         }
     }
     Ok(libraries)
@@ -414,7 +419,7 @@ fn library(l: &Library, tvshows: bool) -> Values {
     values! {
         id: l.id,
         name: l.name.clone(),
-        kind: if tvshows { "tvshows" } else { "movies" },
+        kind: if l.boxsets { "boxsets" } else if tvshows { "tvshows" } else { "movies" },
         paths: json!(l.paths),
         created_at: now(),
         updated_at: now(),
@@ -432,6 +437,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
     let kind = KINDS.iter().find(|(suffix, _)| b.r#Type.ends_with(suffix))?.1;
     let path = b.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let library = path.as_deref().and_then(|p| libraries.iter().find(|l| l.paths.iter().any(|lp| Path::new(p).starts_with(lp))));
+    let library = if kind == "BoxSet" { libraries.iter().find(|l| l.boxsets) } else { library };
     let library = library.map(|l| l.id);
     let child = matches!(kind, "Season" | "Episode");
     let container = path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(str::to_lowercase);
@@ -475,6 +481,27 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         updated_at: now(),
     };
     Some(Item { id: b.Id, kind, library, values })
+}
+
+/// BoxSet members: Jellyfin lists them by file path in the item's `Data` JSON.
+async fn collections(by_path: &HashMap<String, Uuid>) -> laravel::Result<Vec<Values>> {
+    let sets: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("Movies.BoxSet")).get().await?;
+    let mut rows = Vec::new();
+    for set in sets {
+        let data: Value = set.Data.as_deref().and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default();
+        let members: HashSet<Uuid> = data["LinkedChildren"].as_array().into_iter().flatten()
+            .filter_map(|c| by_path.get(media_rel(c["Path"].as_str()?)?).copied())
+            .collect();
+        rows.extend(members.into_iter().map(|item| values! { collection_id: set.Id, item_id: item }));
+    }
+    Ok(rows)
+}
+
+#[allow(non_snake_case)]
+#[derive(db::FromRow)]
+struct DataRow {
+    Id: Uuid,
+    Data: Option<String>,
 }
 
 async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>, Vec<Values>)> {

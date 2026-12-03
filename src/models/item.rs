@@ -45,6 +45,9 @@ pub struct Item {
     pub genres: BelongsToMany<Genre>,
     #[belongs_to_many]
     pub people: BelongsToMany<Person, ItemPerson>,
+    /// A BoxSet's movies.
+    #[belongs_to_many(table = "collection_item", foreign_join_key = "collection_id", related_join_key = "item_id")]
+    pub members: BelongsToMany<Item>,
 }
 
 #[join_row]

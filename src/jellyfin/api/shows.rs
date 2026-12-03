@@ -80,24 +80,27 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     let mut shows: Vec<(Uuid, Timestamp)> = recent.into_iter().filter(|(series, _)| filters.series_id.is_none_or(|id| id == *series)).collect();
     shows.sort_by(|a, b| b.1.cmp(&a.1));
 
-    let limit = filters.limit.unwrap_or(20) as usize;
-    let mut next = Vec::new();
-    for (series, _) in shows {
-        if next.len() >= limit {
-            break;
-        }
-        // shortcut: one query per show, stopping at `limit`; batch these if the shows list grows.
-        let episodes = Item::query()
-            .filter(Item::series_id.eq(series) & Item::kind.eq("Episode") & Item::parent_index_number.gt(0))
-            .order_by(Item::parent_index_number)
-            .order_by(Item::index_number)
-            .get()
-            .await?;
-        let Some(last) = episodes.iter().rposition(|e| played.contains_key(&e.id)) else { continue };
-        if let Some(episode) = episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(&e.id)) {
-            next.push(episode);
-        }
+    let series_ids: Vec<Uuid> = shows.iter().map(|(id, _)| *id).collect();
+    let mut by_series: HashMap<Uuid, Vec<Item>> = HashMap::new();
+    for episode in Item::query()
+        .filter(Item::series_id.is_in(&series_ids) & Item::kind.eq("Episode") & Item::parent_index_number.gt(0))
+        .order_by(Item::parent_index_number)
+        .order_by(Item::index_number)
+        .get()
+        .await?
+    {
+        by_series.entry(episode.series_id.unwrap_or_default()).or_default().push(episode);
     }
+    let mut next: Vec<Item> = shows
+        .iter()
+        .filter_map(|(series, _)| {
+            let episodes = by_series.remove(series)?;
+            let last = episodes.iter().rposition(|e| played.contains_key(&e.id))?;
+            episodes.into_iter().skip(last + 1).find(|e| !played.contains_key(&e.id))
+        })
+        .collect();
+    let total_record_count = next.len() as u64;
+    next.truncate(filters.limit.unwrap_or(20) as usize);
     let items = listing::resources(&next, &user, &server.id).await?;
-    Ok(Json(Pascal(Page { total_record_count: items.len() as u64, start_index: 0, items })))
+    Ok(Json(Pascal(Page { total_record_count, start_index: 0, items })))
 }

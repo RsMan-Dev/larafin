@@ -1,4 +1,5 @@
 pub mod browse;
+pub mod collections;
 pub mod images;
 pub mod items;
 pub mod listing;

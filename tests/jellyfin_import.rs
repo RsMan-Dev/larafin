@@ -24,7 +24,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
 
     assert_eq!(
         (counts.libraries, counts.items, counts.genres, counts.people, counts.users, counts.devices, counts.user_items),
-        (1, 4, 1, 1, 1, 1, 1)
+        (1, 5, 1, 1, 1, 1, 1)
     );
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
@@ -36,6 +36,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert!(password.starts_with("$PBKDF2"));
     assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
+    assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
     Ok(())
 }

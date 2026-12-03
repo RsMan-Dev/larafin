@@ -1,0 +1,34 @@
+use app::models::{Item, Library, User};
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let library = create!(Library { name: "Collections", kind: "boxsets", paths: serde_json::json!([]) }).await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
+    let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let ids = format!("{},{}", heat.id.simple(), thief.id.simple());
+
+    app.post(format!("/collections?name=Mann&ids={ids}")).header("x-emby-token", &viewer_token).await.assert_forbidden();
+    let created = app.post(format!("/collections?name=Mann&ids={ids}")).header("x-emby-token", &admin_token).await;
+    let set = created.json()["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/items?parent_id={}", library.id.simple())).header("x-emby-token", &viewer_token).await
+        .assert_json_path("Items.0.Name", "Mann")
+        .assert_json_path("Items.0.ChildCount", 2);
+    app.delete(format!("/collections/{set}/items?ids={}", heat.id.simple())).header("x-emby-token", &admin_token).await.assert_no_content();
+    app.get(format!("/items?parent_id={set}")).header("x-emby-token", &viewer_token).await
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Thief");
+    Ok(())
+}

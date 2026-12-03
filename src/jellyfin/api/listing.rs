@@ -40,6 +40,16 @@ pub async fn resources(items: &[Item], user: &User, server_id: &str) -> laravel:
         .await?
         .into_iter()
         .map(|c| (c.parent_id, c.children as u64))
+        .chain(
+            db::table("collection_item")
+                .select(("collection_id", col("*").count().alias("children")))
+                .filter(col("collection_id").is_in(&ids))
+                .group_by(["collection_id"])
+                .get::<MemberCount>()
+                .await?
+                .into_iter()
+                .map(|c| (c.collection_id, c.children as u64)),
+        )
         .collect();
     let episodes = episode_counts(items, user).await?;
     Ok(items
@@ -92,6 +102,12 @@ struct Episode {
     id: Uuid,
     series_id: Option<Uuid>,
     parent_id: Option<Uuid>,
+}
+
+#[derive(db::FromRow)]
+struct MemberCount {
+    collection_id: Uuid,
+    children: i64,
 }
 
 #[derive(db::FromRow)]
