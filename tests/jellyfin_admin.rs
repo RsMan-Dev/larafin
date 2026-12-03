@@ -114,3 +114,22 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     app.post(&path).header("x-emby-token", &t).json(edit).await.assert_forbidden();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel::Result<()> {
+    laravel::storage::fake("local");
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let (path, t) = (format!("/Items/{}/Images", item.id.simple()), token(&app, &admin).await);
+    // A 1x1 PNG, base64 as jellyfin-web sends it.
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    app.post(&format!("{path}/Primary")).header("x-emby-token", &t).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(&format!("{path}/Primary")).header("x-emby-token", &t).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(&format!("{path}/..")).header("x-emby-token", &t).body(png).await.assert_status(400);
+    let list = app.get(&path).header("x-emby-token", &t).await.assert_ok().json();
+    assert_eq!((list.as_array().map(Vec::len), list[0]["Width"].as_i64()), (Some(1), Some(1)));
+    app.get(&format!("{path}/Primary")).await.assert_ok();
+    app.delete(&format!("{path}/Primary/0")).header("x-emby-token", &t).await.assert_no_content();
+    app.get(&path).header("x-emby-token", &t).await.assert_ok().assert_json_count(0);
+    Ok(())
+}

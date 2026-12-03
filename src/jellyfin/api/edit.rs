@@ -1,12 +1,15 @@
 //! The metadata editor of jellyfin-web: an admin edits one item; deleting stays off (`enable_content_deletion` is false), since files are not ours to remove.
 
+use base64::Engine;
+use laravel::axum::body::Bytes;
 use laravel::model::create;
 use laravel::prelude::*;
+use laravel::storage;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
 use crate::jellyfin::pascal::Pascal;
-use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, User};
 use crate::policies::AdminPolicy;
 
@@ -94,3 +97,56 @@ pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params
     Ok(Json(Pascal(json!({ "parental_rating_options": ratings, "countries": [], "cultures": [], "external_id_infos": [], "content_type_options": [] }))))
 }
 
+
+const KINDS: [&str; 7] = ["Primary", "Backdrop", "Banner", "Logo", "Thumb", "Art", "Disc"];
+
+fn images(item: &Item) -> Vec<Value> {
+    item.images.as_ref().and_then(Value::as_array).cloned().unwrap_or_default()
+}
+
+/// `GET /items/{id}/images`
+pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let mut seen = std::collections::HashMap::new();
+    Ok(Json(Pascal(images(&item).iter().map(|i| {
+        let index = seen.entry(i["type"].to_string()).or_insert(-1);
+        *index += 1;
+        json!({ "image_type": i["type"], "image_index": *index, "image_tag": resources::image_tag(i), "width": i["width"], "height": i["height"], "blur_hash": i["blurhash"] })
+    }).collect())))
+}
+
+/// `POST /items/{id}/images/{kind}`: the body is the picture in base64, as jellyfin-web sends it.
+/// It replaces the image of that kind, except backdrops, which pile up.
+pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, kind)): Params<(String, String)>, body: Bytes) -> laravel::Result<StatusCode> {
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(laravel::abort(400));
+    }
+    let mut item = editable(&user, &id).await?;
+    let text: Vec<u8> = body.iter().copied().filter(|b| !b.is_ascii_whitespace()).collect();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(text).map_err(|_| laravel::abort(400))?;
+    let format = image::guess_format(&bytes).map_err(|_| laravel::abort(400))?;
+    let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions().map_err(|_| laravel::abort(400))?;
+    let now = laravel::now().timestamp().as_second();
+    let path = format!("images/uploads/{}-{kind}-{now}.{}", item.id.simple(), format.extensions_str()[0]);
+    storage::disk("local")?.put(&path, bytes).await?;
+    let mut list = images(&item);
+    if kind != "Backdrop" {
+        list.retain(|i| i["type"] != kind.as_str());
+    }
+    list.push(json!({ "type": kind, "disk": "local", "path": path, "width": width, "height": height, "modified": now }));
+    item.update().images(Some(json!(list))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /items/{id}/images/{kind}/{index?}`: forgets the image; an uploaded file goes with it.
+pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, Option<usize>)>) -> laravel::Result<StatusCode> {
+    let mut item = editable(&user, &id).await?;
+    let mut list = images(&item);
+    let at = list.iter().enumerate().filter(|(_, i)| i["type"] == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
+    let gone = list.remove(at);
+    if let ("local", Some(path)) = (gone["disk"].as_str().unwrap_or_default(), gone["path"].as_str().filter(|p| p.starts_with("images/uploads/"))) {
+        storage::disk("local")?.delete(path).await?;
+    }
+    item.update().images(Some(json!(list))).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

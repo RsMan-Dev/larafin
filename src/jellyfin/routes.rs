@@ -102,6 +102,10 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}", items::show);
         route.post("/items/{id}", edit::update);
         route.get("/items/{id}/metadata_editor", edit::editor);
+        route.get("/items/{id}/images", edit::image_index);
+        route.post("/items/{id}/images/{kind}", edit::image_store);
+        route.delete("/items/{id}/images/{kind}/{index?}", edit::image_destroy);
+        route.get("/items/{id}/remote_images/providers", system::empty_list);
         route.get("/items/{id}/similar", browse::similar);
         route.get("/items/{id}/special_features", browse::empty_list);
         route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);
