@@ -89,7 +89,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         Ok(counts)
     })
     .await?;
-    db::query!("ANALYZE").statement().await?;
+    crate::scan::refresh_statistics().await?;
     Ok(counts)
 }
 
