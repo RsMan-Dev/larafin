@@ -226,6 +226,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     }
     let item = Item::query().with(Item::genres).with(Item::people).find_or_fail(id).await?;
     let mut resource = listing::resources(std::slice::from_ref(&item), &user, &server.id).await?.into_iter().next().or_abort(404)?;
+    resource["can_delete"] = json!(super::deletion::allowed(&user, &item));
     if item.media.is_some() {
         let source = resources::media_source(&item);
         resource["chapters"] = source["chapters"].clone();

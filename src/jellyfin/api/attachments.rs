@@ -4,7 +4,7 @@ use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::pascal::Pascal;
@@ -40,11 +40,7 @@ pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transco
 /// `GET /fallback_font/fonts`
 pub async fn fonts() -> laravel::Result<Json<Pascal<Vec<Value>>>> {
     let dir = crate::models::disk_file("local", "fonts")?;
-    let list = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|entry| {
-        let meta = entry.metadata().ok().filter(|m| m.is_file())?;
-        let date = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| laravel::time::Timestamp::try_from(t).ok()).map(|t| t.to_string());
-        Some(json!({ "name": entry.file_name().to_string_lossy(), "size": meta.len(), "date_created": date(meta.created()), "date_modified": date(meta.modified()) }))
-    });
+    let list = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(super::maintenance::file_entry);
     Ok(Json(Pascal(list.collect())))
 }
 

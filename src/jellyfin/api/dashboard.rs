@@ -2,7 +2,6 @@
 //! Settings we do not act on are stored on the local disk as sent and read back.
 
 use laravel::config::Section;
-use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
@@ -13,8 +12,7 @@ use crate::config::server::Server;
 use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::socket;
-use crate::jobs::{GenerateTrickplay, ScanLibrary};
-use crate::models::{Activity, Device, Item, Library, User};
+use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
@@ -132,10 +130,15 @@ fn device_dto(d: &Device, user: &str) -> Value {
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    let names = section("devices", &server).await?;
     let mut seen = std::collections::HashSet::new();
-    let items: Vec<Value> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| device_dto(d, u)).collect();
+    let items: Vec<Value> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| {
+        let mut dto = device_dto(d, u);
+        dto["custom_name"] = names[&d.device_id].clone();
+        dto
+    }).collect();
     Ok(Json(Pascal(json!({ "items": items, "total_record_count": items.len(), "start_index": 0 }))))
 }
 
@@ -147,61 +150,29 @@ pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query
     Ok(Json(Pascal(device_dto(&d, &user))))
 }
 
-/// `GET /Devices/Options?id=`: no custom names, the device's own is shown.
-pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<Pascal<Value>>> {
+/// `GET /Devices/Options?id=`
+pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!({ "device_id": q.id, "custom_name": null }))))
+    let id = q.id.or_abort(400)?;
+    let name = section("devices", &server).await?[&id].clone();
+    Ok(Json(Pascal(json!({ "device_id": id, "custom_name": name }))))
+}
+
+/// `POST /Devices/Options?id=` with `{CustomName}`.
+pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let id = q.id.or_abort(400)?;
+    let body: Value = request.parse()?;
+    let mut names = section("devices", &server).await?;
+    names[&id] = body["CustomName"].as_str().filter(|n| !n.trim().is_empty()).map_or(Value::Null, |n| json!(n.trim()));
+    save("devices", &names).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /Devices?id=`: signs the device out.
 pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     Device::query().filter(Device::device_id.eq(q.id.or_abort(400)?)).delete().await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// The one task we run: scanning every library, `Running` while scan jobs wait in the queue.
-async fn task(id: &str) -> laravel::Result<Value> {
-    let (name, key, job, description) = match id {
-        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files."),
-        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none."),
-        _ => return Err(laravel::abort(404)),
-    };
-    let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
-    Ok(json!({ "name": name, "state": if queued > 0 { "Running" } else { "Idle" }, "id": id, "key": key,
-        "category": "Library", "description": description, "is_hidden": false, "is_enabled": true, "triggers": [] }))
-}
-
-/// `GET /ScheduledTasks`
-pub async fn tasks(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(json!([task("scan").await?, task("trickplay").await?]))))
-}
-
-/// `GET /ScheduledTasks/{id}`
-pub async fn task_show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(task(&id).await?)))
-}
-
-/// `POST /ScheduledTasks/Running/{id}`
-pub async fn task_run(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    match id.as_str() {
-        "scan" => {
-            for library in Library::query().get().await? {
-                ScanLibrary { library_id: library.id }.dispatch().await?;
-            }
-        }
-        "trickplay" => {
-            for item in Item::query().filter(Item::runtime_seconds.gt(0)).get().await? {
-                if item.media.as_ref().is_some_and(|m| m.get("trickplay").is_none()) {
-                    GenerateTrickplay { item_id: item.id }.dispatch().await?;
-                }
-            }
-        }
-        _ => return Err(laravel::abort(404)),
-    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -228,12 +199,6 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
     }
     Ok(Json(Pascal(json!({ "program_data_folder": program, "web_folder": program, "image_cache_folder": program, "cache_folder": program,
         "log_folder": program, "internal_metadata_folder": program, "transcoding_temp_folder": program, "libraries": libraries }))))
-}
-
-/// `GET /System/Logs`: logs go to stderr, there are no log files to list.
-pub async fn logs(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Value>>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Vec::new()))
 }
 
 /// `GET /System/ActivityLog/Entries`

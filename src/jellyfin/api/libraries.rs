@@ -135,6 +135,25 @@ pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /Library/VirtualFolders/Paths/Update` with `{Name, PathInfo: {Path, NetworkPath}}`: there are no network paths, the path must be the library's.
+pub async fn update_path(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let body: Value = request.parse()?;
+    let library = by_name(body["Name"].as_str().unwrap_or_default()).await?;
+    let path = relative(body["PathInfo"]["Path"].as_str().or_abort(400)?)?;
+    paths(&library).contains(&path).then_some(StatusCode::NO_CONTENT).or_abort(404)
+}
+
+/// `POST /Library/{Media,Movies,Series}/{Added,Updated}`: another program changed files, scan every library.
+pub async fn changed(Authenticated(me): Authenticated<User>, Params((kind, change)): Params<(String, String)>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    if !["media", "movies", "series"].contains(&kind.as_str()) || !["added", "updated"].contains(&change.as_str()) {
+        return Err(laravel::abort(404));
+    }
+    super::tasks::start("scan").await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /Library/VirtualFolders/LibraryOptions` with `{Id, LibraryOptions}`: kept as sent, paths aside.
 pub async fn options(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;

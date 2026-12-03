@@ -1,0 +1,90 @@
+use app::jellyfin::api::tasks::due;
+use app::models::{Item, Library, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+fn media_app() -> Application {
+    let root = std::env::temp_dir().join(format!("maintenance-media-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("movies/Alien (1979)")).unwrap();
+    for file in ["alien.mkv", "alien.nfo", "alien-poster.jpg", "aliens.mkv"] {
+        std::fs::write(root.join("movies/Alien (1979)").join(file), b"x").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = media_app)]
+async fn deleting_items_follows_the_content_deletion_policy(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let viewer = User::factory().create().await?;
+    let deleter = create!(User { name: "del", password: "password", policy: json!({ "enable_content_deletion": true }) }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
+    let id = film.id.simple().to_string();
+    let (viewer, deleter) = (token(&app, &viewer).await, token(&app, &deleter).await);
+    app.get(format!("/Items/{id}")).header("x-emby-token", &viewer).await.assert_ok().assert_json_path("CanDelete", false);
+    app.get(format!("/Items/{id}")).header("x-emby-token", &deleter).await.assert_ok().assert_json_path("CanDelete", true);
+    app.delete(format!("/Items/{id}")).header("x-emby-token", &viewer).await.assert_forbidden();
+    app.delete(format!("/Items?ids={id}")).header("x-emby-token", &deleter).await.assert_no_content();
+    assert!(Item::find(film.id).await?.is_none());
+    let dir = std::env::temp_dir().join(format!("maintenance-media-{}/movies/Alien (1979)", std::process::id()));
+    let mut left: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(left, ["aliens.mkv"]);
+    Ok(())
+}
+
+#[laravel::test(app = media_app)]
+async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let daily = json!([{ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 }]);
+    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &t).json(json!([{ "Type": "Hourly" }])).await.assert_bad_request();
+    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &t).json(daily.clone()).await.assert_no_content();
+    app.get("/ScheduledTasks/scan").header("x-emby-token", &t).await.assert_ok().assert_json_path("Triggers.0.TimeOfDayTicks", 108_000_000_000_i64);
+    app.delete("/ScheduledTasks/Running/scan").header("x-emby-token", &t).await.assert_no_content();
+    app.delete("/ScheduledTasks/Running/nope").header("x-emby-token", &t).await.assert_not_found();
+
+    app.post("/Devices/Options?id=d1").header("x-emby-token", &t).json(json!({ "CustomName": "Salon" })).await.assert_no_content();
+    app.get("/Devices/Options?id=d1").header("x-emby-token", &t).await.assert_ok().assert_json_path("CustomName", "Salon");
+    app.get("/Devices").header("x-emby-token", &t).await.assert_ok().assert_json_path("Items.0.CustomName", "Salon");
+
+    app.get("/System/Logs").header("x-emby-token", &t).await.assert_ok();
+    app.get("/System/Logs/Log?name=../.env").header("x-emby-token", &t).await.assert_not_found();
+    app.post("/System/Restart").header("x-emby-token", &v).await.assert_forbidden();
+    app.post("/System/Shutdown").header("x-emby-token", &v).await.assert_forbidden();
+
+    create!(Library { name: "Films", kind: "movies", paths: json!(["movies"]) }).await?;
+    app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/movies" } })).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_not_found();
+    app.post("/Library/Movies/Added").header("x-emby-token", &t).await.assert_no_content();
+    app.post("/Library/Media/Removed").header("x-emby-token", &t).await.assert_not_found();
+    app.post("/Library/Series/Updated").header("x-emby-token", &v).await.assert_forbidden();
+    Ok(())
+}
+
+#[test]
+fn triggers_fire_at_their_time() {
+    let at = |s: &str| s.parse::<laravel::time::ZonedDateTime>().unwrap();
+    let monday_3am = at("2026-11-30T03:00:00+00:00[UTC]");
+    let daily = json!({ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 });
+    assert!(due(&daily, monday_3am.clone(), None));
+    assert!(!due(&daily, at("2026-11-30T03:01:00+00:00[UTC]"), None));
+    let weekly = json!({ "Type": "WeeklyTrigger", "DayOfWeek": "Monday", "TimeOfDayTicks": 108_000_000_000_i64 });
+    assert!(due(&weekly, monday_3am.clone(), None));
+    assert!(!due(&weekly, at("2026-12-01T03:00:00+00:00[UTC]"), None));
+    let hourly = json!({ "Type": "IntervalTrigger", "IntervalTicks": 36_000_000_000_i64 });
+    let now = monday_3am.timestamp().as_second();
+    assert!(due(&hourly, monday_3am.clone(), None));
+    assert!(!due(&hourly, monday_3am.clone(), Some(now - 1800)));
+    assert!(due(&hourly, monday_3am, Some(now - 3600)));
+}

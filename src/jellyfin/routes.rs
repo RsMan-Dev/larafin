@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, extras, images, items, libraries, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, deletion, edit, extras, images, items, libraries, maintenance, playback, attachments, password_reset, playlists, quick_connect, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
@@ -48,11 +48,17 @@ pub fn routes(route: &mut Router) {
         route.delete("/devices", dashboard::device_destroy);
         route.get("/devices/info", dashboard::device_info);
         route.get("/devices/options", dashboard::device_options);
-        route.get("/scheduled_tasks", dashboard::tasks);
-        route.get("/scheduled_tasks/{id}", dashboard::task_show);
-        route.post("/scheduled_tasks/running/{id}", dashboard::task_run);
+        route.post("/devices/options", dashboard::device_options_update);
+        route.get("/scheduled_tasks", tasks::index);
+        route.get("/scheduled_tasks/{id}", tasks::show);
+        route.post("/scheduled_tasks/running/{id}", tasks::run);
+        route.delete("/scheduled_tasks/running/{id}", tasks::stop);
+        route.post("/scheduled_tasks/{id}/triggers", tasks::triggers);
         route.get("/system/info/storage", dashboard::storage_info);
-        route.get("/system/logs", dashboard::logs);
+        route.get("/system/logs", maintenance::index);
+        route.get("/system/logs/log", maintenance::show);
+        route.post("/system/restart", maintenance::restart);
+        route.post("/system/shutdown", maintenance::shutdown);
         route.get("/system/activity_log/entries", dashboard::activity);
         route.get("/auth/providers", dashboard::auth_providers);
         route.get("/auth/password_reset_providers", dashboard::reset_providers);
@@ -73,6 +79,8 @@ pub fn routes(route: &mut Router) {
         route.post("/library/virtual_folders/name", libraries::rename);
         route.post("/library/virtual_folders/paths", libraries::add_path);
         route.delete("/library/virtual_folders/paths", libraries::remove_path);
+        route.post("/library/virtual_folders/paths/update", libraries::update_path);
+        route.post("/library/{kind}/{change}", libraries::changed);
         route.post("/library/virtual_folders/library_options", libraries::options);
         route.get("/libraries/available_options", libraries::available_options);
         route.get("/environment/directory_contents", libraries::contents);
@@ -122,6 +130,8 @@ pub fn routes(route: &mut Router) {
         route.get("/search/hints", browse::hints);
         route.get("/items/filters", browse::filters);
         route.get("/items/{id}", items::show);
+        route.delete("/items", deletion::destroy_many);
+        route.delete("/items/{id}", deletion::destroy);
         route.post("/items/{id}", edit::update);
         route.get("/items/{id}/metadata_editor", edit::editor);
         route.get("/items/{id}/images", edit::image_index);

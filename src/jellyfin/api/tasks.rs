@@ -1,0 +1,134 @@
+//! Scheduled tasks: library scan and trickplay, run by hand or by the triggers set in the dashboard.
+
+use laravel::config::Section;
+use laravel::db::{self, col};
+use laravel::prelude::*;
+use serde_json::{Value, json};
+
+use super::dashboard::{save, section};
+use crate::config::server::Server;
+use crate::jellyfin::pascal::Pascal;
+use crate::jobs::{GenerateTrickplay, ScanLibrary};
+use crate::models::{Item, Library, User};
+use crate::policies::AdminPolicy;
+
+const IDS: [&str; 2] = ["scan", "trickplay"];
+const TICKS_PER_SECOND: i64 = 10_000_000;
+
+fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str)> {
+    Ok(match id {
+        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files."),
+        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none."),
+        _ => return Err(laravel::abort(404)),
+    })
+}
+
+/// `Running` while the task's jobs wait in the queue.
+async fn task(id: &str, stored: &Value) -> laravel::Result<Value> {
+    let (name, key, job, description) = describe(id)?;
+    let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
+    let triggers = stored["triggers"][id].as_array().cloned().unwrap_or_default();
+    Ok(json!({ "name": name, "state": if queued > 0 { "Running" } else { "Idle" }, "id": id, "key": key,
+        "category": "Library", "description": description, "is_hidden": false, "is_enabled": true, "triggers": triggers }))
+}
+
+/// `GET /ScheduledTasks`
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let stored = section("tasks", &server).await?;
+    let mut list = Vec::new();
+    for id in IDS {
+        list.push(task(id, &stored).await?);
+    }
+    Ok(Json(Pascal(json!(list))))
+}
+
+/// `GET /ScheduledTasks/{id}`
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Pascal(task(&id, &section("tasks", &server).await?).await?)))
+}
+
+/// `POST /ScheduledTasks/Running/{id}`
+pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    start(&id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn start(id: &str) -> laravel::Result<()> {
+    match id {
+        "scan" => {
+            for library in Library::query().get().await? {
+                ScanLibrary { library_id: library.id }.dispatch().await?;
+            }
+        }
+        "trickplay" => {
+            for item in Item::query().filter(Item::runtime_seconds.gt(0)).get().await? {
+                if item.media.as_ref().is_some_and(|m| m.get("trickplay").is_none()) {
+                    GenerateTrickplay { item_id: item.id }.dispatch().await?;
+                }
+            }
+        }
+        _ => return Err(laravel::abort(404)),
+    }
+    Ok(())
+}
+
+/// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; one already started finishes.
+pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let (_, _, job, _) = describe(&id)?;
+    db::table("jobs").filter(col("payload").contains(job)).delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /ScheduledTasks/{id}/Triggers` with the whole list.
+pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    describe(&id)?;
+    let list: Value = request.json()?;
+    let valid = list.as_array().is_some_and(|l| l.iter().all(|t| ["DailyTrigger", "WeeklyTrigger", "IntervalTrigger", "StartupTrigger"].contains(&t["Type"].as_str().unwrap_or_default())));
+    if !valid {
+        return Err(laravel::abort(400));
+    }
+    let mut stored = section("tasks", &server).await?;
+    stored["triggers"][&id] = list;
+    save("tasks", &stored).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether a trigger fires at `minute` (server local time); intervals count from the last run.
+pub fn due(trigger: &Value, now: laravel::time::ZonedDateTime, last_run: Option<i64>) -> bool {
+    let minute_of_day = i64::from(now.hour()) * 60 + i64::from(now.minute());
+    let at = trigger["TimeOfDayTicks"].as_i64().unwrap_or(0) / TICKS_PER_SECOND / 60;
+    match trigger["Type"].as_str() {
+        Some("DailyTrigger") => minute_of_day == at,
+        Some("WeeklyTrigger") => minute_of_day == at && trigger["DayOfWeek"].as_str() == Some(&format!("{:?}", now.weekday())),
+        Some("IntervalTrigger") => {
+            let every = (trigger["IntervalTicks"].as_i64().unwrap_or(0) / TICKS_PER_SECOND).max(60);
+            last_run.is_none_or(|last| now.timestamp().as_second() - last >= every)
+        }
+        _ => false,
+    }
+}
+
+/// Run every minute by the scheduler.
+// shortcut: StartupTrigger is kept but never fires; fire it from the scheduler's start if someone asks.
+pub async fn run_due(server: Section<Server>) -> laravel::Result<()> {
+    let mut stored = section("tasks", &server).await?;
+    let now = laravel::now().with_time_zone(laravel::time::tz::TimeZone::system());
+    let mut ran = false;
+    for id in IDS {
+        let last = stored["last_run"][id].as_i64();
+        if stored["triggers"][id].as_array().into_iter().flatten().any(|t| due(t, now.clone(), last)) {
+            start(id).await?;
+            stored["last_run"][id] = json!(now.timestamp().as_second());
+            ran = true;
+        }
+    }
+    if ran {
+        save("tasks", &stored).await?;
+    }
+    Ok(())
+}

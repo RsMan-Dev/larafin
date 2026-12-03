@@ -1,4 +1,4 @@
-//! The metadata editor of jellyfin-web: an admin edits one item; deleting stays off (`enable_content_deletion` is false), since files are not ours to remove.
+//! The metadata editor of jellyfin-web: an admin edits one item.
 
 use laravel::axum::body::Bytes;
 use laravel::model::create;
