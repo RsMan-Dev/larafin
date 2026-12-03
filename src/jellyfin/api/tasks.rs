@@ -10,18 +10,19 @@ use serde_json::{Value, json};
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
-use crate::jobs::{GenerateTrickplay, ScanLibrary};
+use crate::jobs::{GenerateTrickplay, RefreshGuide, ScanLibrary};
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
 
-const IDS: [&str; 2] = ["scan", "trickplay"];
+const IDS: [&str; 3] = ["scan", "trickplay", "guide"];
 const TICKS_PER_SECOND: i64 = 10_000_000;
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str)> {
+fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str, &'static str)> {
     Ok(match id {
-        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files."),
-        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none."),
+        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files.", "Library"),
+        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none.", "Library"),
+        "guide" => ("Refresh Guide", "RefreshGuide", "RefreshGuide", "Downloads the channels of the tuners and the programmes of the listing providers.", "Live TV"),
         _ => return Err(laravel::abort(404)),
     })
 }
@@ -59,19 +60,20 @@ enum Shown {
 fn defaults(id: &str) -> &'static [Builtin] {
     match id {
         "scan" => &[Builtin::IntervalTrigger { interval_ticks: 432_000_000_000 }],
+        "guide" => &[Builtin::IntervalTrigger { interval_ticks: 864_000_000_000 }],
         _ => &[Builtin::DailyTrigger { time_of_day_ticks: 108_000_000_000 }],
     }
 }
 
 /// `Running` while the task's jobs wait in the queue.
 async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
-    let (name, key, job, description) = describe(id)?;
+    let (name, key, job, description, category) = describe(id)?;
     let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
     let triggers = match stored["triggers"][id].as_array() {
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(defaults(id)),
     };
-    Ok(ScheduledTask { name, state: if queued > 0 { "Running" } else { "Idle" }, id: id.to_owned(), key, category: "Library", description, is_hidden: false, is_enabled: true, triggers })
+    Ok(ScheduledTask { name, state: if queued > 0 { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, is_enabled: true, triggers })
 }
 
 /// `GET /ScheduledTasks`
@@ -112,6 +114,9 @@ pub async fn start(id: &str) -> laravel::Result<()> {
                 }
             }
         }
+        "guide" => {
+            RefreshGuide.dispatch().await?;
+        }
         _ => return Err(laravel::abort(404)),
     }
     Ok(())
@@ -120,7 +125,7 @@ pub async fn start(id: &str) -> laravel::Result<()> {
 /// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; one already started finishes.
 pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let (_, _, job, _) = describe(&id)?;
+    let (_, _, job, _, _) = describe(&id)?;
     db::table("jobs").filter(col("payload").contains(job)).delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }

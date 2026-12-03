@@ -1,0 +1,551 @@
+//! Live TV: the tuners and listing providers an admin sets up, the channels and programmes the guide refresh stores, and the streams.
+
+use std::collections::HashMap;
+
+use http::StatusCode;
+use laravel::config::Section;
+use laravel::db;
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::config::server::Server;
+use crate::jellyfin::api::browse::{Paged, Paging};
+use crate::jellyfin::api::playback;
+use crate::jellyfin::auth;
+use crate::jellyfin::case::snake;
+use crate::jellyfin::live_tv::hdhomerun;
+use crate::jellyfin::resources;
+use crate::models::{Channel, ListingProvider, Program, TunerHost, User};
+use crate::policies::AdminPolicy;
+
+/// A tuner as the dashboard sends and reads it; `Type` is `m3u` or `hdhomerun`.
+#[laravel::input]
+#[derive(Default, Serialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct TunerHostInfo {
+    pub id: String,
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub url: String,
+    pub friendly_name: Option<String>,
+    pub tuner_count: i32,
+}
+
+/// A listing provider as the dashboard sends and reads it; `Path` is a URL or a path on the media disk.
+#[laravel::input]
+#[derive(Default, Serialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct ListingsProviderInfo {
+    pub id: String,
+    #[serde(rename = "Type")]
+    pub kind: String,
+    pub path: String,
+}
+
+/// The `id` of a delete, or the `providerId` of a mapping list.
+#[laravel::query]
+pub struct Target {
+    id: Option<String>,
+    provider_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NameValue {
+    name: String,
+    value: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Mapping {
+    name: String,
+    provider_channel_name: String,
+    provider_channel_id: String,
+    id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MappingOptions {
+    tuner_channels: Vec<NameValue>,
+    provider_channels: Vec<NameValue>,
+    mappings: Vec<Mapping>,
+    provider_name: &'static str,
+}
+
+#[laravel::input]
+#[derive(Default)]
+#[serde(rename_all = "PascalCase")]
+pub struct MapChannel {
+    provider_id: String,
+    tuner_channel_id: String,
+    provider_channel_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Service {
+    name: &'static str,
+    status: &'static str,
+    is_visible: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LiveTvInfo {
+    services: Vec<Service>,
+    is_enabled: bool,
+    enabled_users: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GuideInfo {
+    start_date: Option<String>,
+    end_date: Option<String>,
+}
+
+/// A channel as a `TvChannel` item; `ImageTags` carries the logo's address as its tag.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ChannelResource {
+    name: String,
+    server_id: String,
+    id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    media_type: &'static str,
+    is_folder: bool,
+    channel_type: &'static str,
+    number: Option<String>,
+    channel_number: Option<String>,
+    image_tags: HashMap<&'static str, String>,
+    current_program: Option<ProgramResource>,
+}
+
+/// A programme as a `Program` item.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ProgramResource {
+    name: String,
+    server_id: String,
+    id: String,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    media_type: &'static str,
+    channel_id: String,
+    start_date: String,
+    end_date: String,
+    episode_title: Option<String>,
+    overview: Option<String>,
+    is_movie: bool,
+    is_series: bool,
+    is_news: bool,
+    is_sports: bool,
+    is_kids: bool,
+    genres: Vec<String>,
+}
+
+#[laravel::query]
+pub struct ProgramQuery {
+    channel_ids: Option<String>,
+    min_start_date: Option<String>,
+    max_start_date: Option<String>,
+    min_end_date: Option<String>,
+    max_end_date: Option<String>,
+    has_aired: Option<bool>,
+    is_airing: Option<bool>,
+    is_movie: Option<bool>,
+    is_series: Option<bool>,
+    is_news: Option<bool>,
+    is_sports: Option<bool>,
+    is_kids: Option<bool>,
+    start_index: Option<u64>,
+    limit: Option<u64>,
+}
+
+#[laravel::query]
+pub struct Limit {
+    limit: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaSource {
+    id: String,
+    name: String,
+    path: String,
+    protocol: &'static str,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    container: &'static str,
+    is_infinite_stream: bool,
+    supports_direct_play: bool,
+    supports_direct_stream: bool,
+    supports_transcoding: bool,
+    transcoding_url: String,
+    transcoding_sub_protocol: &'static str,
+    transcoding_container: &'static str,
+    live_stream_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LiveStreamResponse {
+    media_source: MediaSource,
+}
+
+#[laravel::input]
+#[derive(Default)]
+#[serde(rename_all = "PascalCase")]
+pub struct OpenStream {
+    item_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LivePlayback {
+    media_sources: Vec<MediaSource>,
+    play_session_id: String,
+}
+
+#[derive(Serialize)]
+pub struct Countries {}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct TunerType {
+    name: &'static str,
+    id: &'static str,
+}
+
+fn uuid(id: Option<&str>) -> laravel::Result<Uuid> {
+    id.and_then(resources::parse_id).or_abort(404)
+}
+
+/// `POST /live_tv/tuner_hosts`: an M3U playlist, or an HDHomeRun device whose tuner count it reports.
+pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<TunerHostInfo>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let info: TunerHostInfo = request.parse()?;
+    if !matches!(info.kind.as_str(), "m3u" | "hdhomerun") || info.url.is_empty() {
+        return Err(laravel::abort(400));
+    }
+    let tuner_count = if info.kind == "hdhomerun" { hdhomerun::tuner_count(&info.url).await? } else { info.tuner_count.max(1) };
+    let host = create!(TunerHost { kind: info.kind, url: info.url, friendly_name: info.friendly_name, tuner_count }).await?;
+    Ok(Json(TunerHostInfo { id: host.id.simple().to_string(), kind: host.kind, url: host.url, friendly_name: host.friendly_name, tuner_count: host.tuner_count }))
+}
+
+/// `DELETE /live_tv/tuner_hosts?id=`: its channels and their programmes go with it.
+pub async fn destroy_tuner_host(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    TunerHost::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /live_tv/tuner_hosts/types`
+pub async fn tuner_types(Authenticated(_): Authenticated<User>) -> Json<[TunerType; 2]> {
+    Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HDHomerun", id: "hdhomerun" }])
+}
+
+/// `GET /live_tv/tuners/discover`: no tuner is found on its own; the admin adds them by URL.
+pub async fn discover(Authenticated(_): Authenticated<User>) -> Json<Vec<TunerHostInfo>> {
+    Json(Vec::new())
+}
+
+/// `POST /live_tv/tuners/{id}/reset`: nothing is held per tuner, so there is nothing to reset.
+pub async fn reset_tuner(Authenticated(me): Authenticated<User>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /live_tv/listing_providers`: an XMLTV guide by URL or by path on the media disk.
+pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<ListingsProviderInfo>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let info: ListingsProviderInfo = request.parse()?;
+    if info.kind != "xmltv" || info.path.is_empty() || info.path.split('/').any(|s| s == "..") {
+        return Err(laravel::abort(400));
+    }
+    let provider = create!(ListingProvider { kind: info.kind, path: info.path, channels: db::Json(Vec::new()) }).await?;
+    Ok(Json(ListingsProviderInfo { id: provider.id.simple().to_string(), kind: provider.kind, path: provider.path }))
+}
+
+/// `DELETE /live_tv/listing_providers?id=`
+pub async fn destroy_listing_provider(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<StatusCode> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /live_tv/listing_providers/default`: no default provider is offered.
+pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> Json<ListingsProviderInfo> {
+    Json(ListingsProviderInfo::default())
+}
+
+/// `GET /live_tv/listing_providers/lineups`: lineups are SchedulesDirect's, which is not offered.
+pub async fn lineups(Authenticated(_): Authenticated<User>) -> Json<Vec<NameValue>> {
+    Json(Vec::new())
+}
+
+/// `GET /live_tv/listing_providers/schedules_direct/countries`
+pub async fn countries(Authenticated(_): Authenticated<User>) -> Json<Countries> {
+    Json(Countries {})
+}
+
+/// `GET /live_tv/channel_mapping_options?providerId=`: the tuner channels, the guide's channels and the pairs mapped so far.
+pub async fn channel_mapping_options(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<MappingOptions>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let provider = ListingProvider::find(uuid(q.provider_id.as_deref())?).await?.or_abort(404)?;
+    let channels = Channel::query().order_by(Channel::name).get().await?;
+    let guide_names: HashMap<&str, &str> = provider.channels.iter().map(|c| (c.id.as_str(), c.name.as_str())).collect();
+    Ok(Json(MappingOptions {
+        tuner_channels: channels.iter().map(|c| NameValue { name: c.name.clone(), value: c.id.simple().to_string() }).collect(),
+        provider_channels: provider.channels.iter().map(|c| NameValue { name: c.name.clone(), value: c.id.clone() }).collect(),
+        mappings: channels
+            .iter()
+            .filter_map(|c| {
+                let guide = c.guide_id.as_deref()?;
+                Some(Mapping { name: c.name.clone(), provider_channel_name: guide_names.get(guide).copied().unwrap_or_default().to_owned(), provider_channel_id: guide.to_owned(), id: c.id.simple().to_string() })
+            })
+            .collect(),
+        provider_name: "XmlTV",
+    }))
+}
+
+/// `POST /live_tv/channel_mappings`: pairs a tuner channel with a guide channel; the refresh then reads its programmes.
+pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<ChannelResource>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let body: MapChannel = request.parse()?;
+    ListingProvider::find(uuid(Some(&body.provider_id))?).await?.or_abort(404)?;
+    let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
+    update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
+    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id).await?.remove(0)))
+}
+
+/// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
+pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<LiveTvInfo>> {
+    let enabled_users = User::query().get().await?.iter().filter(|u| resources::policy(u).enable_live_tv_access).map(|u| u.id.simple().to_string()).collect();
+    Ok(Json(LiveTvInfo { services: vec![Service { name: "Default", status: "Ok", is_visible: true }], is_enabled: TunerHost::query().count().await? > 0, enabled_users }))
+}
+
+/// `GET /live_tv/guide_info`: the first start and the last end of the programmes.
+pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<GuideInfo>> {
+    let start = Program::query().order_by(Program::start_date).limit(1).get().await?.first().map(|p| p.start_date.to_string());
+    let end = Program::query().order_by(Program::end_date.desc()).limit(1).get().await?.first().map(|p| p.end_date.to_string());
+    Ok(Json(GuideInfo { start_date: start, end_date: end }))
+}
+
+/// `GET /live_tv/channels`: the channels by name, a page at a time.
+pub async fn channels(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<ChannelResource>>> {
+    let base = Channel::query();
+    let total_record_count = base.count().await?;
+    let start_index = page.start_index.unwrap_or(0);
+    let found = base.order_by(Channel::name).offset(start_index);
+    let channels = match page.limit {
+        Some(limit) => found.limit(limit),
+        None => found,
+    }
+    .get()
+    .await?;
+    let items = channel_resources(&channels, &server.id).await?;
+    Ok(Json(Paged { items, total_record_count, start_index }))
+}
+
+/// `GET /live_tv/channels/{id}`
+pub async fn channel(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ChannelResource>> {
+    let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
+    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id).await?.remove(0)))
+}
+
+/// `GET /live_tv/programs`: the programmes matching the filters, by start.
+pub async fn programs(Authenticated(_): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<ProgramResource>>> {
+    list(q, &server.id).await
+}
+
+/// `POST /live_tv/programs`: the same filters as the body, in Jellyfin's PascalCase; a list is read as a comma-separated one.
+pub async fn search_programs(Authenticated(_): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<Paged<ProgramResource>>> {
+    let body: Value = request.parse().unwrap_or_default();
+    let map = if let Value::Object(map) = body { map } else { Map::new() };
+    let fields = map
+        .into_iter()
+        .map(|(key, value)| {
+            let value = match value {
+                Value::Array(items) => Value::String(items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(",")),
+                value => value,
+            };
+            (snake(&key), value)
+        })
+        .collect();
+    let q = serde_json::from_value(Value::Object(fields)).map_err(|_| laravel::abort(400))?;
+    list(q, &server.id).await
+}
+
+async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Json<Paged<ProgramResource>>> {
+    let now = laravel::now().timestamp();
+    let mut base = Program::query();
+    if let Some(ids) = &q.channel_ids {
+        let ids: Vec<Uuid> = ids.split(',').filter_map(resources::parse_id).collect();
+        base = base.filter(Program::channel_id.is_in(&ids));
+    }
+    if let Some(at) = when(&q.min_start_date)? {
+        base = base.filter(Program::start_date.ge(at));
+    }
+    if let Some(at) = when(&q.max_start_date)? {
+        base = base.filter(Program::start_date.le(at));
+    }
+    if let Some(at) = when(&q.min_end_date)? {
+        base = base.filter(Program::end_date.ge(at));
+    }
+    if let Some(at) = when(&q.max_end_date)? {
+        base = base.filter(Program::end_date.le(at));
+    }
+    if q.has_aired == Some(true) {
+        base = base.filter(Program::end_date.le(now));
+    }
+    if q.is_airing == Some(true) {
+        base = base.filter(Program::start_date.le(now) & Program::end_date.gt(now));
+    }
+    for (flag, is) in [(q.is_movie, Program::is_movie), (q.is_series, Program::is_series), (q.is_news, Program::is_news), (q.is_sports, Program::is_sports), (q.is_kids, Program::is_kids)] {
+        if let Some(value) = flag {
+            base = base.filter(is.eq(value));
+        }
+    }
+    let total_record_count = base.count().await?;
+    let start_index = q.start_index.unwrap_or(0);
+    let found = base.order_by(Program::start_date).offset(start_index);
+    let programs = match q.limit {
+        Some(limit) => found.limit(limit),
+        None => found,
+    }
+    .get()
+    .await?;
+    Ok(Json(Paged { items: programs.iter().map(|p| program_resource(p, server_id)).collect(), total_record_count, start_index }))
+}
+
+/// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
+pub async fn recommended(Authenticated(_): Authenticated<User>, Query(q): Query<Limit>, server: Section<Server>) -> laravel::Result<Json<Paged<ProgramResource>>> {
+    let now = laravel::now().timestamp();
+    let found = Program::query().filter(Program::end_date.gt(now)).order_by(Program::start_date).limit(q.limit.unwrap_or(20)).get().await?;
+    Ok(Json(Paged { items: found.iter().map(|p| program_resource(p, &server.id)).collect(), total_record_count: found.len() as u64, start_index: 0 }))
+}
+
+/// `GET /live_tv/programs/{id}`
+pub async fn program(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ProgramResource>> {
+    let program = Program::find(uuid(Some(&id))?).await?.or_abort(404)?;
+    Ok(Json(program_resource(&program, &server.id)))
+}
+
+/// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.
+pub async fn open_stream(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<Json<LiveStreamResponse>> {
+    let body: OpenStream = request.parse()?;
+    let channel = Channel::find(uuid(body.item_id.as_deref())?).await?.or_abort(404)?;
+    let token = auth::token(&request).unwrap_or_default();
+    Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
+}
+
+/// `POST /live_streams/close`: streams hold no state, so closing one is only acknowledged.
+pub async fn close_stream(Authenticated(_): Authenticated<User>) -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+/// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, reached by a redirect.
+/// shortcut: the stream id is the channel id and the tuner is not proxied, so clients fetch it from the tuner directly.
+pub async fn stream_file(Authenticated(_): Authenticated<User>, Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
+    let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
+    Ok(Redirect::to(channel.stream_url))
+}
+
+/// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
+pub async fn playback_info(Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, request: Request) -> laravel::Result<Response> {
+    let channel = match resources::parse_id(&id) {
+        Some(id) => Channel::find(id).await?,
+        None => None,
+    };
+    let Some(channel) = channel else {
+        return Ok(playback::info(Params(id), Query(choice), request).await?.into_response());
+    };
+    let token = auth::token(&request).unwrap_or_default();
+    Ok(Json(LivePlayback { media_sources: vec![media_source(&channel, &token)], play_session_id: laravel::str::random(32) }).into_response())
+}
+
+fn media_source(channel: &Channel, token: &str) -> MediaSource {
+    let id = channel.id.simple().to_string();
+    MediaSource {
+        name: channel.name.clone(),
+        path: channel.stream_url.clone(),
+        protocol: "Http",
+        kind: "Default",
+        container: "ts",
+        is_infinite_stream: true,
+        supports_direct_play: false,
+        supports_direct_stream: false,
+        supports_transcoding: true,
+        transcoding_url: format!("/live_tv/live_stream_files/{id}/stream.ts?api_key={token}"),
+        transcoding_sub_protocol: "http",
+        transcoding_container: "ts",
+        live_stream_id: id.clone(),
+        id,
+    }
+}
+
+/// A query time as the client wrote it; an unreadable one is a bad request.
+fn when(text: &Option<String>) -> laravel::Result<Option<Timestamp>> {
+    text.as_deref().map(|t| t.parse::<Timestamp>().map_err(|_| laravel::abort(400))).transpose()
+}
+
+/// Channels with the programme on air now, in one query.
+async fn channel_resources(channels: &[Channel], server_id: &str) -> laravel::Result<Vec<ChannelResource>> {
+    if channels.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<Uuid> = channels.iter().map(|c| c.id).collect();
+    let now = laravel::now().timestamp();
+    let airing: HashMap<Uuid, Program> = Program::query()
+        .filter(Program::channel_id.is_in(&ids) & Program::start_date.le(now) & Program::end_date.gt(now))
+        .get()
+        .await?
+        .into_iter()
+        .map(|p| (p.channel_id, p))
+        .collect();
+    Ok(channels
+        .iter()
+        .map(|c| ChannelResource {
+            name: c.name.clone(),
+            server_id: server_id.to_owned(),
+            id: c.id.simple().to_string(),
+            kind: "TvChannel",
+            media_type: "Video",
+            is_folder: false,
+            channel_type: "TV",
+            number: c.number.clone(),
+            channel_number: c.number.clone(),
+            image_tags: c.logo.iter().map(|logo| ("Primary", logo.clone())).collect(),
+            current_program: airing.get(&c.id).map(|p| program_resource(p, server_id)),
+        })
+        .collect())
+}
+
+fn program_resource(p: &Program, server_id: &str) -> ProgramResource {
+    ProgramResource {
+        name: p.title.clone(),
+        server_id: server_id.to_owned(),
+        id: p.id.simple().to_string(),
+        kind: "Program",
+        media_type: "Video",
+        channel_id: p.channel_id.simple().to_string(),
+        start_date: p.start_date.to_string(),
+        end_date: p.end_date.to_string(),
+        episode_title: p.episode_title.clone(),
+        overview: p.overview.clone(),
+        is_movie: p.is_movie,
+        is_series: p.is_series,
+        is_news: p.is_news,
+        is_sports: p.is_sports,
+        is_kids: p.is_kids,
+        genres: p.categories.to_vec(),
+    }
+}

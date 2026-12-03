@@ -4,6 +4,8 @@ use std::path::Path;
 
 use laravel::time::civil::Date;
 
+use crate::xml::tree;
+
 /// The fields of a NFO file; a field it does not name stays None or empty.
 #[derive(Debug, Default, PartialEq)]
 pub struct Nfo {
@@ -47,7 +49,7 @@ fn parse(xml: &str) -> Nfo {
             "genre" => nfo.genres.extend(text),
             "studio" => nfo.studios.extend(text),
             "uniqueid" => {
-                let key = match node.kind.as_deref() {
+                let key = match node.attr("type") {
                     Some("tmdb") => "Tmdb",
                     Some("imdb") => "Imdb",
                     Some("tvdb") => "Tvdb",
@@ -65,54 +67,6 @@ fn parse(xml: &str) -> Nfo {
         }
     }
     nfo
-}
-
-/// An element: its name, its `type` attribute, its text and its child elements.
-struct Node {
-    name: String,
-    kind: Option<String>,
-    text: String,
-    kids: Vec<Node>,
-}
-
-impl Node {
-    fn new(tag: &str) -> Node {
-        let tag = tag.trim_end_matches('/');
-        let name = tag.split_whitespace().next().unwrap_or_default();
-        let kind = tag.split_once("type=\"").and_then(|(_, rest)| rest.split('"').next()).map(str::to_owned);
-        Node { name: name.to_owned(), kind, text: String::new(), kids: Vec::new() }
-    }
-}
-
-/// The root element of a document. Only what NFO files use: no namespaces, CDATA or attributes but `type`.
-fn tree(xml: &str) -> Option<Node> {
-    let mut stack: Vec<Node> = Vec::new();
-    let mut text = "";
-    for piece in xml.split('<').skip(1) {
-        let (tag, after) = piece.split_once('>')?;
-        let mut closed = None;
-        if tag.starts_with('/') {
-            let mut node = stack.pop()?;
-            node.text = unescape(text.trim());
-            closed = Some(node);
-        } else if tag.ends_with('/') {
-            closed = Some(Node::new(tag));
-        } else if !tag.starts_with(['?', '!']) {
-            stack.push(Node::new(tag));
-        }
-        if let Some(node) = closed {
-            match stack.last_mut() {
-                Some(parent) => parent.kids.push(node),
-                None => return Some(node),
-            }
-        }
-        text = after;
-    }
-    None
-}
-
-fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }
 
 fn some(text: &str) -> Option<String> {

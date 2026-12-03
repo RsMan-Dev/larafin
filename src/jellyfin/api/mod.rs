@@ -10,6 +10,7 @@ pub mod extras;
 pub mod images;
 pub mod items;
 pub mod libraries;
+pub mod live_tv;
 pub mod listing;
 pub mod music;
 pub mod maintenance;
