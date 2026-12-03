@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use crate::jellyfin::pascal::Verbatim;
 use crate::models::{Item, User, UserItem};
 
-const TICKS: i64 = 10_000_000;
+pub const TICKS: i64 = 10_000_000;
 
 /// Jellyfin sends ids with or without dashes, in any case.
 pub fn parse_id(id: &str) -> Option<Uuid> {

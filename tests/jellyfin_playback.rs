@@ -1,0 +1,54 @@
+use app::models::{Item, Library, User, UserItem};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }] });
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: media }).await?;
+    let token = token(&app, &user).await;
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
+        .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
+        .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let token = token(&app, &user).await;
+    let report = |seconds: i64| json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": seconds * 10_000_000 });
+    app.post("/sessions/playing/progress").header("x-emby-token", &token).json(report(30)).await.assert_no_content();
+    let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
+    assert_eq!(row.position_seconds, 30);
+    app.post("/sessions/playing/stopped").header("x-emby-token", &token).json(report(95)).await.assert_no_content();
+    let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
+    assert!(row.played);
+    assert_eq!(row.play_count, 1);
+    assert_eq!(row.position_seconds, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: json!(["/media/films"]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let token = token(&app, &user).await;
+    app.get(format!("/videos/{}/stream", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
+    app.get(format!("/Videos/{}/stream.mkv", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
+    Ok(())
+}
