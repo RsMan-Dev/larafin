@@ -206,10 +206,14 @@ pub async fn person(_: Authenticated<User>, Params(name): Params<String>, server
 pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = Item::query().find_or_fail(id).await?;
-    let own = db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(id));
+    // Episodes rarely carry genres: without any, the planner still read every item of the kind (5 ms).
+    let own: Vec<laravel::str::Uuid> = db::table("genre_item").filter(col("item_id").eq(id)).pluck("genre_id").await?;
+    if own.is_empty() {
+        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
+    }
     let shared = db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(own));
     let items = Item::query()
-        .filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::id.is_in(shared))
+        .filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & Item::id.is_in(shared))
         .order_by(db::random())
         .limit(page.limit.unwrap_or(12))
         .get()
