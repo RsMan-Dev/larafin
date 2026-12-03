@@ -20,6 +20,7 @@ pub fn routes(route: &mut Router) {
         route.get("/users/me", users::me);
         route.get("/system/info", system::info);
         route.get("/system/endpoint", system::endpoint);
+        route.post("/library/refresh", system::refresh_libraries);
         route.post("/sessions/capabilities", system::capabilities);
         route.post("/sessions/capabilities/full", system::capabilities);
         route.get("/localization/cultures", system::localization);

@@ -9,7 +9,9 @@ use crate::config::server::Server;
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
 use crate::jellyfin::pascal::{Pascal, Verbatim};
-use crate::models::{DisplayPreference, User};
+use crate::jobs::ScanLibrary;
+use crate::models::{DisplayPreference, Library, User};
+use crate::policies::AdminPolicy;
 
 fn public_fields(server: &Server) -> Map<String, Value> {
     json!({
@@ -134,5 +136,14 @@ pub async fn update_display_preferences(Authenticated(user): Authenticated<User>
         create!(DisplayPreference { value, .. }),
     )
     .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /Library/Refresh`: queues a scan of every library, for administrators.
+pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<StatusCode> {
+    user.authorize(AdminPolicy::manage, ()).await?;
+    for library in Library::query().get().await? {
+        ScanLibrary { library_id: library.id }.dispatch().await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }

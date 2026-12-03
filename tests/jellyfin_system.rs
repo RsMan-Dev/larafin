@@ -41,3 +41,13 @@ async fn display_preferences_default_then_store_and_read_back(app: Application) 
         .assert_json_path("CustomPrefs.homesection0", "resume");
     Ok(())
 }
+
+#[laravel::test]
+async fn only_an_admin_refreshes_the_libraries(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    app.post("/Library/Refresh").header("x-emby-token", &token).await.assert_forbidden();
+    laravel::model::update!(user { is_admin: true }).await?;
+    app.post("/Library/Refresh").header("x-emby-token", &token).await.assert_no_content();
+    Ok(())
+}
