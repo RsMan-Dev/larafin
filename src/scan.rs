@@ -19,6 +19,7 @@ use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, media_file};
 
+pub mod music;
 pub mod nfo;
 use nfo::{Nfo, read_nfo};
 
@@ -35,7 +36,7 @@ pub struct Counts {
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let mut counts = Counts::default();
-    if !matches!(library.kind.as_str(), "movies" | "tvshows") {
+    if !matches!(library.kind.as_str(), "movies" | "tvshows" | "music") {
         return Ok(counts);
     }
     let disk = storage::disk("media")?;
@@ -45,6 +46,10 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         let files: Vec<String> = disk.all_files(root).try_collect().await?;
         // Every file counts as present; only videos that are not extras become items.
         found.extend(files.into_iter().map(|f| (root, f)));
+    }
+    if library.kind == "music" {
+        let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+        return music::scan_music(library, ffprobe, &found, &mut items).await;
     }
 
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();

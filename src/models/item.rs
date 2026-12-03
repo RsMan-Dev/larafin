@@ -56,6 +56,9 @@ pub struct Item {
     /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
     #[default]
     pub primary_version_id: Option<Uuid>,
+    /// The artists of a track, or of an album (music libraries only).
+    #[default]
+    pub artists: Option<db::Json<Vec<String>>>,
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,

@@ -54,6 +54,46 @@ async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+fn music_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("scan-music-{}", std::process::id()))
+}
+
+/// Builds the app on a fresh music folder: one album with two tracks and its cover. Its own folder, so the tests run apart.
+fn music_app() -> Application {
+    let root = music_root();
+    let _ = std::fs::remove_dir_all(&root);
+    for file in ["music/Daft Punk/Discovery/01 - One More Time.mp3", "music/Daft Punk/Discovery/02 - Aerodynamic.mp3", "music/Daft Punk/Discovery/cover.jpg"] {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        std::fs::write(root.join(file), b"").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", "/nonexistent/ffprobe")]).create()
+}
+
+#[laravel::test(app = music_app)]
+async fn scans_music_into_artists_albums_and_tracks(_app: Application) -> laravel::Result<()> {
+    let music = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["music".to_owned()]) }).await?;
+
+    assert_eq!(scan(&music, "/nonexistent/ffprobe").await?.added, 2);
+    let artist = Item::query().filter(Item::kind.eq("MusicArtist")).first_or_fail().await?;
+    assert_eq!(artist.name, "Daft Punk");
+    let album = Item::query().filter(Item::kind.eq("MusicAlbum")).first_or_fail().await?;
+    assert_eq!((album.name.as_str(), album.parent_id), ("Discovery", Some(artist.id)));
+    let mut tracks = Item::query().filter(Item::kind.eq("Audio")).get().await?;
+    tracks.sort_by_key(|t| t.index_number);
+    assert_eq!(tracks.iter().map(|t| (t.parent_id, t.index_number, t.name.as_str())).collect::<Vec<_>>(), [(Some(album.id), Some(1), "One More Time"), (Some(album.id), Some(2), "Aerodynamic")]);
+
+    assert_eq!(scan(&music, "/nonexistent/ffprobe").await?.added, 0);
+
+    std::fs::remove_file(music_root().join("music/Daft Punk/Discovery/01 - One More Time.mp3"))?;
+    std::fs::remove_file(music_root().join("music/Daft Punk/Discovery/02 - Aerodynamic.mp3"))?;
+    assert_eq!(scan(&music, "/nonexistent/ffprobe").await?.removed, 2);
+    assert_eq!(Item::query().filter(Item::kind.eq("MusicAlbum")).get().await?.len(), 0);
+    assert_eq!(Item::query().filter(Item::kind.eq("MusicArtist")).get().await?.len(), 0);
+
+    std::fs::remove_dir_all(music_root())?;
+    Ok(())
+}
+
 fn queued_root() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("scan-queue-{}", std::process::id()))
 }
