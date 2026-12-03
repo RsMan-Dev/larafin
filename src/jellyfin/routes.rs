@@ -62,6 +62,9 @@ pub fn routes(route: &mut Router) {
         route.post("/items/{id}/playback_info", playback::info);
         route.get("/videos/{id}/stream", playback::stream);
         route.get("/videos/{id}/stream.{container}", playback::stream_as);
+        route.get("/videos/{id}/master.m3u8", playback::playlist);
+        route.get("/videos/{id}/main.m3u8", playback::playlist);
+        route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
         route.post("/sessions/playing", playback::start);
         route.post("/sessions/playing/progress", playback::progress);
         route.post("/sessions/playing/stopped", playback::stopped);

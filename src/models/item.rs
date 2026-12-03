@@ -1,4 +1,8 @@
 use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+
+use laravel::config::app::App;
+use laravel::config::filesystems::{DiskConfig, Filesystems};
 
 use laravel::model::{BelongsTo, BelongsToMany, join_row, model};
 use laravel::prelude::*;
@@ -104,6 +108,32 @@ impl Item {
             })
             .collect();
         Ok(next)
+    }
+
+    /// The file on this server, for tools such as ffmpeg that need a path.
+    pub fn local_path(&self) -> laravel::Result<PathBuf> {
+        let path = self.path.as_deref().filter(|p| !Path::new(p).components().any(|c| c == Component::ParentDir)).or_abort(404)?;
+        let config = laravel::config();
+        let Some(DiskConfig::Local(disk)) = config.section::<Filesystems>().disks.get("media") else {
+            return Err(laravel::abort(500));
+        };
+        Ok(config.section::<App>().base_path.join(&disk.root).join(path.trim_start_matches('/')))
+    }
+
+    /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
+    pub fn codec(&self, kind: &str) -> &str {
+        let streams = self.media.as_ref().and_then(|m| m["streams"].as_array());
+        streams.and_then(|s| s.iter().find(|s| s["type"] == kind)).and_then(|s| s["codec"].as_str()).unwrap_or("")
+    }
+
+    /// Whether a browser plays the file as stored: MP4 or WebM with codecs every browser decodes.
+    pub fn browser_playable(&self) -> bool {
+        let codec = |kind| self.codec(kind);
+        match self.media.as_ref().and_then(|m| m["container"].as_str()) {
+            Some("mp4" | "m4v") => codec("Video") == "h264" && matches!(codec("Audio"), "aac" | "mp3" | ""),
+            Some("webm") => matches!(codec("Video"), "vp8" | "vp9" | "av1") && matches!(codec("Audio"), "opus" | "vorbis" | ""),
+            _ => false,
+        }
     }
 
     /// The file as stored, with byte ranges for seeking.

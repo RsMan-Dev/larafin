@@ -51,6 +51,15 @@ export default function Player(props: PlayerProps) {
     };
 
     onMount(() => {
+        let hls: { destroy(): void } | undefined;
+        if (!props.stream.endsWith('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl')) video.src = props.stream;
+        else
+            void import('hls.js').then(({ default: Hls }) => {
+                const player = new Hls();
+                player.loadSource(props.stream);
+                player.attachMedia(video);
+                hls = player;
+            });
         const onMeta = () => {
             video.currentTime = props.position_seconds;
         };
@@ -66,6 +75,7 @@ export default function Player(props: PlayerProps) {
 
         onCleanup(() => {
             clearInterval(timer);
+            hls?.destroy();
             video.removeEventListener('loadedmetadata', onMeta);
             video.removeEventListener('pause', onPause);
             video.removeEventListener('ended', onEnded);
@@ -73,5 +83,5 @@ export default function Player(props: PlayerProps) {
         });
     });
 
-    return <video ref={video} src={props.stream} autoplay controls class="h-screen w-screen bg-black" />;
+    return <video ref={video} autoplay controls class="h-screen w-screen bg-black" />;
 }

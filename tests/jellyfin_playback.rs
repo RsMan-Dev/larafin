@@ -20,7 +20,15 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
-        .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty());
+        .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty())
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", false)
+        .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls");
+    let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).json(profile).await.assert_ok()
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
+    let playlist = app.get(format!("/Videos/{}/master.m3u8?api_key={token}", movie.id.simple())).await.assert_ok().text();
+    assert_eq!(playlist.matches("#EXTINF").count(), 17);
+    assert!(playlist.contains(&format!("hls1/main/16.ts?api_key={token}")));
     Ok(())
 }
 

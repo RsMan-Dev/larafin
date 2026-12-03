@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::{Auth, Authenticated};
+use laravel::config::Section;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
@@ -11,6 +12,8 @@ use laravel::validation::invalid;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::config::transcoding::Transcoding;
+use crate::hls;
 use crate::models::{Item, Library, Playback, User, UserItem};
 
 #[laravel::input]
@@ -206,7 +209,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
             .map(|e| e.id),
         _ => None,
     };
-    let stream = format!("/web/items/{id}/stream");
+    let stream = if item.browser_playable() { format!("/web/items/{id}/stream") } else { format!("/web/items/{id}/hls/main.m3u8") };
     Ok(inertia::render("Player", props! { item, stream, position_seconds, next }))
 }
 
@@ -218,6 +221,16 @@ pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Para
     let item = Item::find(id).await?.or_abort(404)?;
     UserItem::record(user.id, &item, Playback { seconds: Some(form.position_seconds), stopped: form.stopped, ..Default::default() }).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    let runtime = Item::find(id).await?.or_abort(404)?.runtime_seconds.or_abort(404)?;
+    Ok(hls::playlist(f64::from(runtime), |n| format!("/web/items/{id}/hls/{n}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let file = Item::find(id).await?.or_abort(404)?.local_path()?;
+    Ok(hls::segment(&transcoding.ffmpeg, &file, n).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// Movies, series and episodes whose name contains the query.

@@ -265,7 +265,7 @@ impl UserDataResource {
     }
 }
 
-/// Streams are stored in snake_case at import; we only direct-play the file.
+/// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
 pub fn media_source(item: &Item) -> Value {
     let media = item.media.clone().unwrap_or_default();
     json!({

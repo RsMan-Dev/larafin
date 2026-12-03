@@ -15,6 +15,8 @@ pub fn routes(route: &mut Router) {
         route.get("/web/items/{id}", web::item);
         route.get("/web/items/{id}/play", web::player);
         route.get("/web/items/{id}/stream", web::stream);
+        route.get("/web/items/{id}/hls/main.m3u8", web::playlist);
+        route.get("/web/items/{id}/hls/{n}", web::segment);
         route.post("/web/items/{id}/progress", web::progress);
         route.get("/web/search", web::search);
     });

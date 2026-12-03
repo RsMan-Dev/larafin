@@ -1,9 +1,13 @@
 //! Playback: the media source a client starts from, the file itself, and the position reports.
 
 use http::StatusCode;
+use laravel::config::Section;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+use crate::config::transcoding::Transcoding;
+use crate::hls;
+use crate::jellyfin::auth;
 use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources;
 use crate::models::{Item, Playback, User, UserItem};
@@ -17,14 +21,51 @@ pub struct Report {
     subtitle_stream_index: Option<i32>,
 }
 
-/// `GET|POST /items/{id}/playback_info`: the item's one file as a media source. The body is ignored.
-pub async fn info(Params(id): Params<String>) -> laravel::Result<Json<Pascal<Value>>> {
+/// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
+/// client's `DeviceProfile` cannot play it as stored.
+pub async fn info(Params(id): Params<String>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::find(id).await?.or_abort(404)?;
+    let body: Option<Value> = request.parse().ok();
+    let play_session_id = laravel::str::random(32);
     let mut source = resources::media_source(&item);
     source["required_http_headers"] = json!({});
     source["formats"] = json!([]);
-    Ok(Json(Pascal(json!({ "media_sources": [source], "play_session_id": laravel::str::random(32) }))))
+    if !direct_playable(body.as_ref().map(|b| &b["DeviceProfile"]), &item) {
+        let id = item.id.simple();
+        let token = auth::token(&request).unwrap_or_default();
+        source["supports_direct_play"] = json!(false);
+        source["supports_direct_stream"] = json!(false);
+        source["transcoding_url"] = json!(format!("/videos/{id}/master.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}&api_key={token}"));
+        source["transcoding_sub_protocol"] = json!("hls");
+        source["transcoding_container"] = json!("ts");
+    }
+    Ok(Json(Pascal(json!({ "media_sources": [source], "play_session_id": play_session_id }))))
+}
+
+/// Whether a `DirectPlayProfiles` entry lists the file's container and codecs; without a profile, as a browser.
+fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
+    let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
+    let container = item.media.as_ref().and_then(|m| m["container"].as_str()).unwrap_or("");
+    let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || l.split(',').any(|v| v.eq_ignore_ascii_case(value)));
+    profiles.iter().any(|p| {
+        p["Type"] == "Video" && lists(&p["Container"], container) && lists(&p["VideoCodec"], item.codec("Video")) && lists(&p["AudioCodec"], item.codec("Audio"))
+    })
+}
+
+/// `GET /videos/{id}/master.m3u8` and `main.m3u8`: segments keep the query, which carries the token.
+pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::Result<Response> {
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let runtime = f64::from(item.runtime_seconds.or_abort(404)?);
+    Ok(hls::playlist(runtime, |n| format!("hls1/main/{n}.ts?{query}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+/// `GET /videos/{id}/hls1/{playlist}/{n}.ts`
+pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, n).await?.with_header("content-type", "video/mp2t"))
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
