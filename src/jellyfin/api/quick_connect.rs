@@ -85,7 +85,8 @@ pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Que
     let secret: String = cache::get(&format!("quick-connect:code:{}", query.code)).await?.or_abort(404)?;
     let mut entry: Pending = cache::get(&format!("quick-connect:{secret}")).await?.or_abort(404)?;
     entry.user = Some(user);
-    cache::put(&format!("quick-connect:{secret}"), &entry, 10.minutes()).await?;
+    // The code keeps its first expiry, as in Jellyfin: approving it does not extend it.
+    cache::put(&format!("quick-connect:{secret}"), &entry, (600 - (now() - entry.added)).max(1).seconds()).await?;
     Ok(Json(true))
 }
 
