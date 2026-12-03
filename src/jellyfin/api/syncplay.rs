@@ -1,12 +1,10 @@
 //! `/sync_play/*`: each request acts on the caller's session group; the answer goes out on the sockets.
 
 use laravel::prelude::*;
-use serde_json::Value;
 
 use crate::jellyfin::auth;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::jellyfin::syncplay::{self, Entry, Group};
+use crate::jellyfin::syncplay::{self, Entry, Group, GroupInfo};
 use crate::models::User;
 
 /// The caller's session, if its policy lets it use SyncPlay; `create` asks for the right to make groups.
@@ -75,15 +73,15 @@ pub async fn leave(Authenticated(user): Authenticated<User>, request: Request) -
 }
 
 /// `GET /sync_play/list`
-pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn index(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Json<Vec<GroupInfo>>> {
     session(&user, &request, false).await?;
-    Ok(Json(Pascal(syncplay::list())))
+    Ok(Json(syncplay::list()))
 }
 
 /// `GET /sync_play/{id}`
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<GroupInfo>> {
     session(&user, &request, false).await?;
-    Ok(Json(Pascal(syncplay::find(parse_id(&id).or_abort(404)?).or_abort(404)?)))
+    Ok(Json(syncplay::find(parse_id(&id).or_abort(404)?).or_abort(404)?))
 }
 
 pub async fn pause(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {

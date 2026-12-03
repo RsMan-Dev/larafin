@@ -4,33 +4,40 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
-use laravel::axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::config::server::Server;
-use crate::jellyfin::pascal::Pascal;
 use crate::models::Device;
 
 /// Open sockets by session (device row) id, with their user.
 static OPEN: LazyLock<Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>> = LazyLock::new(Default::default);
 
-/// `data` is written in snake_case, like every other response, and goes out in PascalCase.
-fn message(kind: &str, data: Value) -> String {
-    let data = serde_json::to_value(Pascal(data)).unwrap_or_default();
-    json!({ "MessageType": kind, "MessageId": laravel::str::uuid().simple().to_string(), "Data": data }).to_string()
+/// The envelope of every message; `data` is a struct with PascalCase keys.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Message<T: Serialize> {
+    message_type: String,
+    message_id: String,
+    data: T,
+}
+
+fn message(kind: &str, data: impl Serialize) -> String {
+    serde_json::to_string(&Message { message_type: kind.to_owned(), message_id: laravel::str::uuid().simple().to_string(), data }).unwrap_or_default()
 }
 
 /// Sends to one session; false when it has no socket open.
-pub fn send(session: i64, kind: &str, data: Value) -> bool {
+pub fn send(session: i64, kind: &str, data: impl Serialize) -> bool {
     OPEN.lock().unwrap().get(&session).is_some_and(|(_, out)| out.send(message(kind, data)).is_ok())
 }
 
 /// Sends to every open session of a user.
-pub fn send_to_user(user: Uuid, kind: &str, data: Value) {
+pub fn send_to_user(user: Uuid, kind: &str, data: impl Serialize) {
     let text = message(kind, data);
     OPEN.lock().unwrap().values().filter(|(u, _)| *u == user).for_each(|(_, out)| drop(out.send(text.clone())));
 }
@@ -57,17 +64,17 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
     let (out, mut outbox) = unbounded_channel::<String>();
     OPEN.lock().unwrap().insert(device.id, (device.user_id, out.clone()));
     let mut sessions: Option<tokio::task::JoinHandle<()>> = None;
-    let _ = socket.send(Message::Text(message("ForceKeepAlive", json!(60)).into())).await;
+    let _ = socket.send(Frame::Text(message("ForceKeepAlive", 60).into())).await;
     loop {
         tokio::select! {
-            Some(text) = outbox.recv() => if socket.send(Message::Text(text.into())).await.is_err() { break },
+            Some(text) = outbox.recv() => if socket.send(Frame::Text(text.into())).await.is_err() { break },
             incoming = socket.recv() => {
-                let Some(Ok(Message::Text(text))) = incoming else {
+                let Some(Ok(Frame::Text(text))) = incoming else {
                     if matches!(incoming, Some(Ok(_))) { continue } else { break }
                 };
                 let Ok(msg) = serde_json::from_str::<Value>(&text) else { continue };
                 match msg["MessageType"].as_str() {
-                    Some("KeepAlive") => drop(out.send(message("KeepAlive", Value::Null))),
+                    Some("KeepAlive") => drop(out.send(message("KeepAlive", ()))),
                     Some("SessionsStart") => {
                         let every = msg["Data"].as_str().and_then(|d| d.split(',').nth(1)?.parse().ok()).unwrap_or(1500u64).max(500);
                         sessions.replace(laravel::task::spawn(push_sessions(device.user_id, out.clone(), every, server.clone()))).map(|t| t.abort());

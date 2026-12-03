@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
 use laravel::str::Uuid;
-use serde_json::{Value, json};
+use serde::Serialize;
 
 use crate::jellyfin::socket;
 
@@ -13,7 +13,8 @@ const TICKS_PER_MS: i64 = 10_000;
 /// How far ahead a group-wide unpause is scheduled, so every member gets it in time.
 const LEAD_MS: i64 = 500;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct Entry {
     pub item_id: String,
     pub playlist_item_id: String,
@@ -59,8 +60,59 @@ fn iso(ms: i64) -> String {
     laravel::time::Timestamp::from_millisecond(ms).map(|t| t.to_string()).unwrap_or_default()
 }
 
-fn update(session: i64, group: Uuid, kind: &str, data: Value) {
-    socket::send(session, "SyncPlayGroupUpdate", json!({ "group_id": group.simple().to_string(), "type": kind, "data": data }));
+/// The envelope of a group message: `Type` names the change, `Data` carries it.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct GroupUpdate<T: Serialize> {
+    group_id: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    data: T,
+}
+
+fn update(session: i64, group: Uuid, kind: &str, data: impl Serialize) {
+    socket::send(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: group.simple().to_string(), kind: kind.to_owned(), data });
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct GroupInfo {
+    group_id: String,
+    group_name: String,
+    state: &'static str,
+    participants: Vec<String>,
+    last_updated_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct QueueData {
+    reason: String,
+    last_update: String,
+    playlist: Vec<Entry>,
+    playing_item_index: i64,
+    start_position_ticks: i64,
+    is_playing: bool,
+    shuffle_mode: &'static str,
+    repeat_mode: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Command {
+    group_id: String,
+    playlist_item_id: Option<String>,
+    when: String,
+    position_ticks: i64,
+    command: String,
+    emitted_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct StateUpdate {
+    state: &'static str,
+    reason: String,
 }
 
 impl Group {
@@ -80,37 +132,34 @@ impl Group {
         self.playlist.get(self.index?)
     }
 
-    pub fn info(&self) -> Value {
-        json!({ "group_id": self.id.simple().to_string(), "group_name": self.name, "state": self.state,
-            "participants": self.members.values().collect::<Vec<_>>(), "last_updated_at": iso(self.updated) })
+    pub fn info(&self) -> GroupInfo {
+        GroupInfo { group_id: self.id.simple().to_string(), group_name: self.name.clone(), state: self.state, participants: self.members.values().cloned().collect(), last_updated_at: iso(self.updated) }
     }
 
-    fn to_all(&self, kind: &str, data: &Value) {
-        self.members.keys().for_each(|s| update(*s, self.id, kind, data.clone()));
+    fn to_all(&self, kind: &str, data: impl Serialize) {
+        self.members.keys().for_each(|s| update(*s, self.id, kind, &data));
     }
 
-    fn queue_data(&self, reason: &str) -> Value {
-        let playlist: Vec<Value> = self.playlist.iter().map(|e| json!({ "item_id": e.item_id, "playlist_item_id": e.playlist_item_id })).collect();
-        json!({ "reason": reason, "last_update": iso(self.updated), "playlist": playlist, "playing_item_index": self.index.map_or(-1, |i| i as i64),
-            "start_position_ticks": self.position(), "is_playing": self.state == "Playing" || (self.state == "Waiting" && self.resume),
-            "shuffle_mode": self.shuffle, "repeat_mode": self.repeat })
+    fn queue_data(&self, reason: &str) -> QueueData {
+        QueueData { reason: reason.to_owned(), last_update: iso(self.updated), playlist: self.playlist.clone(), playing_item_index: self.index.map_or(-1, |i| i as i64),
+            start_position_ticks: self.position(), is_playing: self.state == "Playing" || (self.state == "Waiting" && self.resume), shuffle_mode: self.shuffle, repeat_mode: self.repeat.clone() }
     }
 
     /// Sends the new queue to every member.
     pub fn queue_changed(&mut self, reason: &str) {
         self.updated = now_ms();
-        self.to_all("PlayQueue", &self.queue_data(reason));
+        self.to_all("PlayQueue", self.queue_data(reason));
     }
 
     fn command(&self, command: &str, when: i64) {
-        let data = json!({ "group_id": self.id.simple().to_string(), "playlist_item_id": self.current().map(|e| e.playlist_item_id.clone()),
-            "when": iso(when), "position_ticks": self.position, "command": command, "emitted_at": iso(now_ms()) });
-        self.members.keys().for_each(|s| { socket::send(*s, "SyncPlayCommand", data.clone()); });
+        let data = Command { group_id: self.id.simple().to_string(), playlist_item_id: self.current().map(|e| e.playlist_item_id.clone()),
+            when: iso(when), position_ticks: self.position, command: command.to_owned(), emitted_at: iso(now_ms()) };
+        self.members.keys().for_each(|s| { socket::send(*s, "SyncPlayCommand", &data); });
     }
 
     fn state_changed(&mut self, reason: &str) {
         self.updated = now_ms();
-        self.to_all("StateUpdate", &json!({ "state": self.state, "reason": reason }));
+        self.to_all("StateUpdate", StateUpdate { state: self.state, reason: reason.to_owned() });
     }
 
     /// Holds the group until every member is ready; `resume` plays it afterwards.
@@ -253,7 +302,7 @@ impl Group {
 pub fn with<T>(session: i64, change: impl FnOnce(&mut Group) -> T) -> Option<T> {
     let mut groups = GROUPS.lock().unwrap();
     let Some(group) = groups.member_of.get(&session).copied().and_then(|id| groups.by_id.get_mut(&id)) else {
-        socket::send(session, "SyncPlayGroupUpdate", json!({ "group_id": "", "type": "NotInGroup", "data": "" }));
+        socket::send(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: String::new(), kind: "NotInGroup".to_owned(), data: "" });
         return None;
     };
     Some(change(group))
@@ -279,9 +328,9 @@ pub fn join(session: i64, user: &str, id: Uuid) {
     }
     let mut groups = GROUPS.lock().unwrap();
     let Some(group) = groups.by_id.get_mut(&id) else {
-        return update(session, id, "GroupDoesNotExist", json!(""));
+        return update(session, id, "GroupDoesNotExist", "");
     };
-    group.to_all("UserJoined", &json!(user));
+    group.to_all("UserJoined", user);
     group.members.insert(session, user.to_owned());
     update(session, id, "GroupJoined", group.info());
     if !group.playlist.is_empty() {
@@ -299,8 +348,8 @@ pub fn leave(session: i64) {
     let Some(group) = groups.by_id.get_mut(&id) else { return };
     let name = group.members.remove(&session).unwrap_or_default();
     (group.ready.remove(&session), group.ignore_wait.remove(&session));
-    update(session, id, "GroupLeft", json!(id.simple().to_string()));
-    group.to_all("UserLeft", &json!(name));
+    update(session, id, "GroupLeft", id.simple().to_string());
+    group.to_all("UserLeft", name);
     if group.members.is_empty() {
         groups.by_id.remove(&id);
     } else {
@@ -308,10 +357,10 @@ pub fn leave(session: i64) {
     }
 }
 
-pub fn list() -> Vec<Value> {
+pub fn list() -> Vec<GroupInfo> {
     GROUPS.lock().unwrap().by_id.values().map(Group::info).collect()
 }
 
-pub fn find(id: Uuid) -> Option<Value> {
+pub fn find(id: Uuid) -> Option<GroupInfo> {
     GROUPS.lock().unwrap().by_id.get(&id).map(Group::info)
 }

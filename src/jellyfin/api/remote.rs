@@ -4,7 +4,7 @@ use laravel::cache;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::listing;
@@ -21,10 +21,60 @@ async fn target(me: &User, session: &str) -> laravel::Result<i64> {
     allowed.then_some(device.id).or_abort(403)
 }
 
-async fn command(me: &User, session: &str, kind: &str, mut data: Value) -> laravel::Result<StatusCode> {
+/// What a command carries to the session: its arguments, and who sent it.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Sent<T: Serialize> {
+    #[serde(flatten)]
+    args: T,
+    controlling_user_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct General<T: Serialize> {
+    name: String,
+    arguments: T,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Play {
+    play_command: String,
+    item_ids: Vec<String>,
+    start_position_ticks: Option<i64>,
+    media_source_id: Option<String>,
+    audio_stream_index: Option<i32>,
+    subtitle_stream_index: Option<i32>,
+    start_index: Option<i32>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Playstate {
+    command: String,
+    seek_position_ticks: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct DisplayMessage {
+    header: String,
+    text: String,
+    timeout_ms: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct DisplayContent {
+    item_id: Option<String>,
+    item_name: Option<String>,
+    item_type: Option<String>,
+}
+
+async fn command(me: &User, session: &str, kind: &str, args: impl Serialize) -> laravel::Result<StatusCode> {
     let session = target(me, session).await?;
-    data["controlling_user_id"] = json!(me.id.simple().to_string());
-    socket::send(session, kind, data);
+    socket::send(session, kind, Sent { args, controlling_user_id: me.id.simple().to_string() });
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -45,9 +95,9 @@ pub struct PlayQuery {
 
 /// `POST /sessions/{id}/playing`
 pub async fn play(Authenticated(me): Authenticated<User>, Params(session): Params<String>, Query(q): Query<PlayQuery>) -> laravel::Result<StatusCode> {
-    command(&me, &session, "Play", json!({ "play_command": q.play_command.unwrap_or_else(|| "PlayNow".into()), "item_ids": ids(q.item_ids.as_deref()),
-        "start_position_ticks": q.start_position_ticks, "media_source_id": q.media_source_id, "audio_stream_index": q.audio_stream_index,
-        "subtitle_stream_index": q.subtitle_stream_index, "start_index": q.start_index })).await
+    let args = Play { play_command: q.play_command.unwrap_or_else(|| "PlayNow".into()), item_ids: ids(q.item_ids.as_deref()), start_position_ticks: q.start_position_ticks,
+        media_source_id: q.media_source_id, audio_stream_index: q.audio_stream_index, subtitle_stream_index: q.subtitle_stream_index, start_index: q.start_index };
+    command(&me, &session, "Play", args).await
 }
 
 #[laravel::query]
@@ -57,12 +107,12 @@ pub struct SeekQuery {
 
 /// `POST /sessions/{id}/playing/{command}`: pause, unpause, stop, seek, next track…
 pub async fn playstate(Authenticated(me): Authenticated<User>, Params((session, name)): Params<(String, String)>, Query(q): Query<SeekQuery>) -> laravel::Result<StatusCode> {
-    command(&me, &session, "Playstate", json!({ "command": name, "seek_position_ticks": q.seek_position_ticks })).await
+    command(&me, &session, "Playstate", Playstate { command: name, seek_position_ticks: q.seek_position_ticks }).await
 }
 
 /// `POST /sessions/{id}/system/{command}` and `/command/{command}`: a general command without arguments.
 pub async fn named(Authenticated(me): Authenticated<User>, Params((session, name)): Params<(String, String)>) -> laravel::Result<StatusCode> {
-    command(&me, &session, "GeneralCommand", json!({ "name": name, "arguments": {} })).await
+    command(&me, &session, "GeneralCommand", General { name, arguments: Map::<String, Value>::new() }).await
 }
 
 #[laravel::input]
@@ -76,7 +126,7 @@ pub struct GeneralCommand {
 /// `POST /sessions/{id}/command`: PascalCase argument keys go out unchanged.
 pub async fn general(Authenticated(me): Authenticated<User>, Params(session): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     let input: GeneralCommand = request.parse()?;
-    command(&me, &session, "GeneralCommand", json!({ "name": input.name, "arguments": input.arguments })).await
+    command(&me, &session, "GeneralCommand", General { name: input.name, arguments: input.arguments }).await
 }
 
 #[laravel::input]
@@ -90,8 +140,8 @@ pub struct MessageInput {
 /// `POST /sessions/{id}/message`
 pub async fn message(Authenticated(me): Authenticated<User>, Params(session): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     let input: MessageInput = request.parse()?;
-    command(&me, &session, "GeneralCommand", json!({ "name": "DisplayMessage",
-        "arguments": { "header": input.header.unwrap_or_default(), "text": input.text, "timeout_ms": input.timeout_ms } })).await
+    let arguments = DisplayMessage { header: input.header.unwrap_or_default(), text: input.text, timeout_ms: input.timeout_ms };
+    command(&me, &session, "GeneralCommand", General { name: "DisplayMessage".into(), arguments }).await
 }
 
 #[laravel::query]
@@ -103,14 +153,17 @@ pub struct ViewingQuery {
 
 /// `POST /sessions/{id}/viewing`: asks the session to show an item.
 pub async fn viewing(Authenticated(me): Authenticated<User>, Params(session): Params<String>, Query(q): Query<ViewingQuery>) -> laravel::Result<StatusCode> {
-    command(&me, &session, "GeneralCommand", json!({ "name": "DisplayContent",
-        "arguments": { "item_id": q.item_id, "item_name": q.item_name, "item_type": q.item_type } })).await
+    let arguments = DisplayContent { item_id: q.item_id, item_name: q.item_name, item_type: q.item_type };
+    command(&me, &session, "GeneralCommand", General { name: "DisplayContent".into(), arguments }).await
 }
 
-/// A user added to a session, as the dashboard shows it.
+/// A user added to a session, as the dashboard shows it. Cached entries still carry the snake_case keys.
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
 pub struct SessionUser {
+    #[serde(alias = "user_id")]
     user_id: String,
+    #[serde(alias = "user_name")]
     user_name: String,
 }
 

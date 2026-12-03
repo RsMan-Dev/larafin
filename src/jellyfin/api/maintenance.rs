@@ -10,9 +10,8 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
-use serde_json::{Value, json};
+use serde::Serialize;
 
-use crate::jellyfin::pascal::Pascal;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -32,19 +31,28 @@ fn logs() -> laravel::Result<Disk> {
     Ok(storage::build(LocalDisk::new(folder()))?)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LogFile {
+    name: String,
+    size: u64,
+    date_created: Option<String>,
+    date_modified: Option<String>,
+}
+
 /// One file of a disk folder as Jellyfin lists log and font files; `root` is the disk's real path.
-async fn file_entry(disk: &Disk, rel: &str, root: &Path) -> Option<Value> {
+async fn file_entry(disk: &Disk, rel: &str, root: &Path) -> Option<LogFile> {
     let date = |t: Option<std::time::SystemTime>| t.and_then(|t| laravel::time::Timestamp::try_from(t).ok()).map(|t| t.to_string());
     // Disk does not expose the creation time, which Jellyfin lists.
     let created = std::fs::metadata(root.join(rel)).and_then(|m| m.created()).ok();
     let size = disk.size(rel).await.ok()?;
     let modified = disk.last_modified(rel).await.ok().flatten();
     let name = Path::new(rel).file_name()?.to_string_lossy().into_owned();
-    Some(json!({ "name": name, "size": size, "date_created": date(created), "date_modified": date(modified) }))
+    Some(LogFile { name, size, date_created: date(created), date_modified: date(modified) })
 }
 
 /// The files of a disk folder, as Jellyfin lists them.
-pub async fn entries(disk: &Disk, dir: &str, root: &Path) -> Vec<Value> {
+pub async fn entries(disk: &Disk, dir: &str, root: &Path) -> Vec<LogFile> {
     let names: Vec<String> = disk.files(dir).try_collect().await.unwrap_or_default();
     let mut list = Vec::new();
     for rel in names {
@@ -54,11 +62,11 @@ pub async fn entries(disk: &Disk, dir: &str, root: &Path) -> Vec<Value> {
 }
 
 /// `GET /System/Logs`: the files of the `daily` channel, newest first; none when logs go to stderr only.
-pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Vec<Value>>>> {
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<LogFile>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut list = entries(&logs()?, "", &folder()).await;
-    list.sort_by(|a, b| b["date_modified"].as_str().cmp(&a["date_modified"].as_str()));
-    Ok(Json(Pascal(list)))
+    list.sort_by(|a, b| b.date_modified.cmp(&a.date_modified));
+    Ok(Json(list))
 }
 
 #[laravel::query]

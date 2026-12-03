@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
-use crate::jellyfin::pascal::Pascal;
 use crate::jobs::{GenerateTrickplay, ScanLibrary};
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
@@ -26,30 +26,43 @@ fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static s
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ScheduledTask {
+    name: &'static str,
+    state: &'static str,
+    id: String,
+    key: &'static str,
+    category: &'static str,
+    description: &'static str,
+    is_hidden: bool,
+    is_enabled: bool,
+    triggers: Vec<Value>,
+}
+
 /// `Running` while the task's jobs wait in the queue.
-async fn task(id: &str, stored: &Value) -> laravel::Result<Value> {
+async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
     let (name, key, job, description) = describe(id)?;
     let queued = db::table("jobs").filter(col("payload").contains(job)).count().await?;
     let triggers = stored["triggers"][id].as_array().cloned().unwrap_or_default();
-    Ok(json!({ "name": name, "state": if queued > 0 { "Running" } else { "Idle" }, "id": id, "key": key,
-        "category": "Library", "description": description, "is_hidden": false, "is_enabled": true, "triggers": triggers }))
+    Ok(ScheduledTask { name, state: if queued > 0 { "Running" } else { "Idle" }, id: id.to_owned(), key, category: "Library", description, is_hidden: false, is_enabled: true, triggers })
 }
 
 /// `GET /ScheduledTasks`
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let stored = section("tasks", &server).await?;
     let mut list = Vec::new();
     for id in IDS {
         list.push(task(id, &stored).await?);
     }
-    Ok(Json(Pascal(json!(list))))
+    Ok(Json(list))
 }
 
 /// `GET /ScheduledTasks/{id}`
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ScheduledTask>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Pascal(task(&id, &section("tasks", &server).await?).await?)))
+    Ok(Json(task(&id, &section("tasks", &server).await?).await?))
 }
 
 /// `POST /ScheduledTasks/Running/{id}`

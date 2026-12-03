@@ -6,12 +6,13 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::auth;
-use crate::jellyfin::pascal::Pascal;
 use crate::jellyfin::socket;
+use crate::jellyfin::api::remote::SessionUser;
 use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
 
@@ -85,6 +86,27 @@ fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
     t.map(|t| t.to_string())
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Paged<T> {
+    items: Vec<T>,
+    total_record_count: u64,
+    start_index: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Capabilities {
+    playable_media_types: Vec<String>,
+    supported_commands: Vec<String>,
+    supports_media_control: bool,
+    supports_persistent_identifier: bool,
+}
+
+fn capabilities() -> Capabilities {
+    Capabilities { playable_media_types: Vec::new(), supported_commands: Vec::new(), supports_media_control: false, supports_persistent_identifier: true }
+}
+
 #[laravel::query]
 pub struct Recent {
     active_within_seconds: Option<i64>,
@@ -99,13 +121,49 @@ async fn devices() -> laravel::Result<Vec<(Device, String)>> {
     Ok(devices.into_iter().map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) }).collect())
 }
 
-/// `GET /Sessions`: one session per signed-in device; we keep no playback state for remote control.
-pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
-    Ok(Json(Pascal(session_list(&me, q.active_within_seconds, &server).await?)))
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PlayState {
+    can_seek: bool,
+    is_paused: bool,
+    is_muted: bool,
+    repeat_mode: &'static str,
+    playback_order: &'static str,
 }
 
-/// The sessions `me` may see, snake_case; the socket pushes the same list to the dashboard.
-pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Value> {
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Session {
+    id: String,
+    user_id: String,
+    user_name: String,
+    client: String,
+    device_name: String,
+    device_id: String,
+    application_version: String,
+    last_activity_date: Option<String>,
+    server_id: String,
+    is_active: bool,
+    supports_media_control: bool,
+    supports_remote_control: bool,
+    has_custom_device_name: bool,
+    play_state: PlayState,
+    capabilities: Capabilities,
+    now_viewing_item: Value,
+    additional_users: Vec<SessionUser>,
+    now_playing_queue: Vec<String>,
+    now_playing_queue_full_items: Vec<String>,
+    playable_media_types: Vec<String>,
+    supported_commands: Vec<String>,
+}
+
+/// `GET /Sessions`: one session per signed-in device; we keep no playback state for remote control.
+pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Vec<Session>>> {
+    Ok(Json(session_list(&me, q.active_within_seconds, &server).await?))
+}
+
+/// The sessions `me` may see; the socket pushes the same list to the dashboard.
+pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Vec<Session>> {
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
     let mut list = Vec::new();
@@ -114,51 +172,78 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         if !(admin || d.user_id == me.id) || !active {
             continue;
         }
-        list.push(json!({
-            "id": d.id.to_string(), "user_id": d.user_id.simple().to_string(), "user_name": user, "client": d.app_name, "device_name": d.device_name,
-            "device_id": d.device_id, "application_version": d.app_version, "last_activity_date": date(d.last_activity_at), "server_id": server.id,
-            "is_active": true, "supports_media_control": socket::connected(d.id), "supports_remote_control": socket::connected(d.id), "has_custom_device_name": false,
-            "play_state": { "can_seek": false, "is_paused": false, "is_muted": false, "repeat_mode": "RepeatNone", "playback_order": "Default" },
-            "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true },
-            "now_viewing_item": super::remote::now_viewing_of(d.id, me, server).await?, "additional_users": super::remote::additional_users_of(d.id).await?, "now_playing_queue": [], "now_playing_queue_full_items": [], "playable_media_types": [], "supported_commands": [],
-        }));
+        let now_viewing_item = super::remote::now_viewing_of(d.id, me, server).await?;
+        list.push(Session {
+            id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
+            device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), server_id: server.id.clone(),
+            is_active: true, supports_media_control: socket::connected(d.id), supports_remote_control: socket::connected(d.id), has_custom_device_name: false,
+            play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
+            capabilities: capabilities(), now_viewing_item, additional_users: super::remote::additional_users_of(d.id).await?,
+            now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(), playable_media_types: Vec::new(), supported_commands: Vec::new(),
+        });
     }
-    Ok(json!(list))
+    Ok(list)
 }
 
-fn device_dto(d: &Device, user: &str) -> Value {
-    json!({ "id": d.device_id, "name": d.device_name, "app_name": d.app_name, "app_version": d.app_version, "last_user_name": user,
-        "last_user_id": d.user_id.simple().to_string(), "date_last_activity": date(d.last_activity_at.or(Some(d.created_at))),
-        "capabilities": { "playable_media_types": [], "supported_commands": [], "supports_media_control": false, "supports_persistent_identifier": true } })
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DeviceDto {
+    id: String,
+    name: String,
+    app_name: String,
+    app_version: String,
+    last_user_name: String,
+    last_user_id: String,
+    date_last_activity: Option<String>,
+    capabilities: Capabilities,
+}
+
+fn device_dto(d: &Device, user: &str) -> DeviceDto {
+    DeviceDto { id: d.device_id.clone(), name: d.device_name.clone(), app_name: d.app_name.clone(), app_version: d.app_version.clone(), last_user_name: user.to_owned(),
+        last_user_id: d.user_id.simple().to_string(), date_last_activity: date(d.last_activity_at.or(Some(d.created_at))), capabilities: capabilities() }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DeviceEntry {
+    #[serde(flatten)]
+    dto: DeviceDto,
+    custom_name: Option<String>,
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<DeviceEntry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names = section("devices", &server).await?;
     let mut seen = std::collections::HashSet::new();
-    let items: Vec<Value> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| {
-        let mut dto = device_dto(d, u);
-        dto["custom_name"] = names[&d.device_id].clone();
-        dto
+    let items: Vec<DeviceEntry> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| DeviceEntry {
+        dto: device_dto(d, u),
+        custom_name: names[&d.device_id].as_str().map(str::to_owned),
     }).collect();
-    Ok(Json(Pascal(json!({ "items": items, "total_record_count": items.len(), "start_index": 0 }))))
+    Ok(Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }))
 }
 
 /// `GET /Devices/Info?id=`
-pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<DeviceDto>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     let (d, user) = devices().await?.into_iter().find(|(d, _)| d.device_id == id).or_abort(404)?;
-    Ok(Json(Pascal(device_dto(&d, &user))))
+    Ok(Json(device_dto(&d, &user)))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DeviceOptions {
+    device_id: String,
+    custom_name: Option<String>,
 }
 
 /// `GET /Devices/Options?id=`
-pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<DeviceOptions>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    let name = section("devices", &server).await?[&id].clone();
-    Ok(Json(Pascal(json!({ "device_id": id, "custom_name": name }))))
+    let custom_name = section("devices", &server).await?[&id].as_str().map(str::to_owned);
+    Ok(Json(DeviceOptions { device_id: id, custom_name }))
 }
 
 /// `POST /Devices/Options?id=` with `{CustomName}`.
@@ -183,6 +268,37 @@ pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Qu
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Folder {
+    path: String,
+    free_space: i64,
+    used_space: i64,
+    storage_type: Option<String>,
+    device_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LibraryStorage {
+    id: String,
+    name: String,
+    folders: Vec<Folder>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Storage {
+    program_data_folder: Folder,
+    web_folder: Folder,
+    image_cache_folder: Folder,
+    cache_folder: Folder,
+    log_folder: Folder,
+    internal_metadata_folder: Folder,
+    transcoding_temp_folder: Folder,
+    libraries: Vec<LibraryStorage>,
+}
+
 /// Free and used bytes of the filesystem holding `path`, by `df`.
 async fn space(path: &str) -> (i64, i64) {
     let out = Process::new(["df", "-B1", "--output=avail,used", path]).timeout(10.seconds()).run().await.ok().filter(|r| r.successful());
@@ -191,9 +307,9 @@ async fn space(path: &str) -> (i64, i64) {
 }
 
 /// `GET /System/Info/Storage`
-pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Storage>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let folder = |path: String, (free, used): (i64, i64)| json!({ "path": path, "free_space": free, "used_space": used, "storage_type": null, "device_id": null });
+    let folder = |path: String, (free, used): (i64, i64)| Folder { path, free_space: free, used_space: used, storage_type: None, device_id: None };
     let local = laravel::config().section::<laravel::config::app::App>().base_path.join("storage").to_string_lossy().into_owned();
     let program = folder(local.clone(), space(&local).await);
     let mut libraries = Vec::new();
@@ -202,10 +318,10 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
         for p in library.paths.as_array().into_iter().flatten().filter_map(Value::as_str) {
             folders.push(folder(format!("/media/{}", p.trim_matches('/')), space(&crate::models::media_file(p)?.to_string_lossy()).await));
         }
-        libraries.push(json!({ "id": library.id.simple().to_string(), "name": library.name, "folders": folders }));
+        libraries.push(LibraryStorage { id: library.id.simple().to_string(), name: library.name, folders });
     }
-    Ok(Json(Pascal(json!({ "program_data_folder": program, "web_folder": program, "image_cache_folder": program, "cache_folder": program,
-        "log_folder": program, "internal_metadata_folder": program, "transcoding_temp_folder": program, "libraries": libraries }))))
+    Ok(Json(Storage { program_data_folder: program.clone(), web_folder: program.clone(), image_cache_folder: program.clone(), cache_folder: program.clone(),
+        log_folder: program.clone(), internal_metadata_folder: program.clone(), transcoding_temp_folder: program, libraries }))
 }
 
 /// Jellyfin's severity for a logged kind; the rest are information.
@@ -217,8 +333,22 @@ fn severity(kind: &str) -> &'static str {
     }
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ActivityEntry {
+    id: i64,
+    name: String,
+    short_overview: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    date: String,
+    severity: &'static str,
+    user_id: Option<String>,
+    item_id: Option<String>,
+}
+
 /// `GET /System/ActivityLog/Entries`
-pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Paged<ActivityEntry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let query = match q.has_user_id {
         Some(true) => Activity::query().filter(Activity::user_id.is_not_null()),
@@ -227,9 +357,9 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     };
     let total = query.clone().count().await?;
     let rows = query.order_by(Activity::id.desc()).offset(q.start_index.unwrap_or(0)).limit(q.limit.unwrap_or(100).min(500)).get().await?;
-    let items: Vec<Value> = rows.iter().map(|a| json!({ "id": a.id, "name": a.name, "short_overview": a.name, "type": a.kind, "date": a.created_at.to_string(), "severity": severity(&a.kind),
-        "user_id": a.user_id.map(|u| u.simple().to_string()), "item_id": a.item_id.map(|i| i.simple().to_string()) })).collect();
-    Ok(Json(Pascal(json!({ "items": items, "total_record_count": total, "start_index": q.start_index.unwrap_or(0) }))))
+    let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.name.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
+        severity: severity(&a.kind), user_id: a.user_id.map(|u| u.simple().to_string()), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
+    Ok(Json(Paged { items, total_record_count: total, start_index: q.start_index.unwrap_or(0) }))
 }
 
 #[laravel::query]
@@ -239,19 +369,38 @@ pub struct ActivityQuery {
     has_user_id: Option<bool>,
 }
 
-/// `GET /Auth/Providers` and `/Auth/PasswordResetProviders`: Jellyfin's built-in ones, the only kind we have.
-pub async fn auth_providers(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!([{ "name": "Default", "id": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider" }])))
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AuthProvider {
+    name: &'static str,
+    id: &'static str,
 }
 
-pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!([{ "name": "Default", "id": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])))
+/// `GET /Auth/Providers` and `/Auth/PasswordResetProviders`: Jellyfin's built-in ones, the only kind we have.
+pub async fn auth_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<AuthProvider>> {
+    Json(vec![AuthProvider { name: "Default", id: "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider" }])
+}
+
+pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<AuthProvider>> {
+    Json(vec![AuthProvider { name: "Default", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct MetadataOptions {
+    item_type: &'static str,
+    disabled_metadata_savers: Vec<String>,
+    local_metadata_reader_order: Vec<String>,
+    disabled_metadata_fetchers: Vec<String>,
+    metadata_fetcher_order: Vec<String>,
+    disabled_image_fetchers: Vec<String>,
+    image_fetcher_order: Vec<String>,
 }
 
 /// `GET /System/Configuration/MetadataOptions/Default`: no fetchers or savers to order.
-pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<Pascal<Value>> {
-    Json(Pascal(json!({ "item_type": "", "disabled_metadata_savers": [], "local_metadata_reader_order": [], "disabled_metadata_fetchers": [],
-        "metadata_fetcher_order": [], "disabled_image_fetchers": [], "image_fetcher_order": [] })))
+pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<MetadataOptions> {
+    Json(MetadataOptions { item_type: "", disabled_metadata_savers: Vec::new(), local_metadata_reader_order: Vec::new(), disabled_metadata_fetchers: Vec::new(),
+        metadata_fetcher_order: Vec::new(), disabled_image_fetchers: Vec::new(), image_fetcher_order: Vec::new() })
 }
 
 /// `GET /Library/PhysicalPaths`
@@ -269,12 +418,22 @@ async fn keys() -> laravel::Result<Vec<Device>> {
     Device::query().filter(Device::api_key.is_not_null()).order_by(Device::created_at).get().await
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ApiKey {
+    id: i64,
+    access_token: Option<String>,
+    app_name: String,
+    date_created: String,
+    date_last_activity: Option<String>,
+}
+
 /// `GET /Auth/Keys`: each key acts as the admin who created it.
-pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Paged<ApiKey>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let items: Vec<Value> = keys().await?.iter().map(|d| json!({ "id": d.id, "access_token": d.api_key.as_deref(), "app_name": d.app_name,
-        "date_created": d.created_at.to_string(), "date_last_activity": d.last_activity_at.map(|t| t.to_string()) })).collect();
-    Ok(Json(Pascal(json!({ "items": items, "total_record_count": items.len(), "start_index": 0 }))))
+    let items: Vec<ApiKey> = keys().await?.iter().map(|d| ApiKey { id: d.id, access_token: d.api_key.as_deref().map(|k| k.to_string()), app_name: d.app_name.clone(),
+        date_created: d.created_at.to_string(), date_last_activity: d.last_activity_at.map(|t| t.to_string()) }).collect();
+    Ok(Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }))
 }
 
 /// `POST /Auth/Keys?app=`

@@ -1,7 +1,7 @@
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde_json::json;
+use serde::Serialize;
 
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
 use crate::jellyfin::socket;
@@ -29,10 +29,17 @@ fn respond(row: &UserItem, item: &Item) -> Json<UserDataResource> {
     Json(UserDataResource::new(Some(row), item))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct UserDataChanged {
+    user_id: String,
+    user_data_list: Vec<UserDataResource>,
+}
+
 /// Answers a change, and tells the user's other open clients about it.
 fn changed(user: &User, row: &UserItem, item: &Item) -> Json<UserDataResource> {
-    let data = json!(UserDataResource::new(Some(row), item));
-    socket::send_to_user(user.id, "UserDataChanged", json!({ "user_id": user.id.simple().to_string(), "user_data_list": [data] }));
+    let list = vec![UserDataResource::new(Some(row), item)];
+    socket::send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
     respond(row, item)
 }
 

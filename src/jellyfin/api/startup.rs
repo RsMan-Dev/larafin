@@ -3,11 +3,11 @@
 use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use crate::jellyfin::pascal::Pascal;
 use crate::models::User;
 
 const LANGUAGE: [&str; 3] = ["UICulture", "MetadataCountryCode", "PreferredMetadataLanguage"];
@@ -28,11 +28,19 @@ async fn open() -> laravel::Result<()> {
     Ok(())
 }
 
+#[derive(Serialize)]
+pub struct Language {
+    #[serde(rename = "UICulture")]
+    ui_culture: Value,
+    metadata_country_code: Value,
+    preferred_metadata_language: Value,
+}
+
 /// `GET /Startup/Configuration`
-pub async fn configuration(server: Section<Server>) -> laravel::Result<Json<Value>> {
+pub async fn configuration(server: Section<Server>) -> laravel::Result<Json<Language>> {
     open().await?;
     let system = dashboard::section("system", &server).await?;
-    Ok(Json(LANGUAGE.iter().map(|k| (k.to_string(), system[k].clone())).collect()))
+    Ok(Json(Language { ui_culture: system[LANGUAGE[0]].clone(), metadata_country_code: system[LANGUAGE[1]].clone(), preferred_metadata_language: system[LANGUAGE[2]].clone() }))
 }
 
 /// `POST /Startup/Configuration`: the three language fields, into the system settings.
@@ -47,10 +55,17 @@ pub async fn update_configuration(server: Section<Server>, request: Request) -> 
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct StartupUser {
+    name: &'static str,
+    password: &'static str,
+}
+
 /// `GET /Startup/User`: Jellyfin pre-creates a user; we create it on the POST, so the name is empty.
-pub async fn user() -> laravel::Result<Json<Pascal<Value>>> {
+pub async fn user() -> laravel::Result<Json<StartupUser>> {
     open().await?;
-    Ok(Json(Pascal(json!({ "name": "", "password": "" }))))
+    Ok(Json(StartupUser { name: "", password: "" }))
 }
 
 /// `POST /Startup/User`: the first account, an administrator.
