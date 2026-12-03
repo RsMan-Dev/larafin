@@ -8,6 +8,7 @@ pub mod libraries;
 pub mod listing;
 pub mod playback;
 pub mod shows;
+pub mod startup;
 pub mod system;
 pub mod userdata;
 pub mod users;

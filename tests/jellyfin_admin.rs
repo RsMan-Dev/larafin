@@ -133,3 +133,19 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     app.get(&path).header("x-emby-token", &t).await.assert_ok().assert_json_count(0);
     Ok(())
 }
+
+#[laravel::test]
+async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application) -> laravel::Result<()> {
+    laravel::storage::fake("local");
+    app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", false);
+    app.post("/Startup/Configuration").json(json!({ "UICulture": "fr-FR", "MetadataCountryCode": "FR" })).await.assert_no_content();
+    app.get("/Startup/Configuration").await.assert_ok().assert_json_path("UICulture", "fr-FR");
+    app.post("/Startup/User").json(json!({ "Name": "root", "Password": "password" })).await.assert_no_content();
+    app.post("/Startup/Complete").await.assert_no_content();
+    app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", true);
+    app.post("/Startup/User").json(json!({ "Name": "eve", "Password": "x" })).await.assert_forbidden();
+    let root = User::first_where(User::name.eq("root")).await?.unwrap();
+    assert!(root.is_admin);
+    token(&app, &root).await;
+    Ok(())
+}

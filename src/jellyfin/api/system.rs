@@ -28,8 +28,11 @@ fn public_fields(server: &Server) -> Map<String, Value> {
     .unwrap_or_default()
 }
 
-pub async fn public_info(server: Section<Server>) -> Json<Pascal<Map<String, Value>>> {
-    Json(Pascal(public_fields(&server)))
+/// The wizard runs until the first account exists.
+pub async fn public_info(server: Section<Server>) -> laravel::Result<Json<Pascal<Map<String, Value>>>> {
+    let mut fields = public_fields(&server);
+    fields.insert("startup_wizard_completed".into(), json!(User::query().count().await? > 0));
+    Ok(Json(Pascal(fields)))
 }
 
 pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Pascal<Map<String, Value>>> {

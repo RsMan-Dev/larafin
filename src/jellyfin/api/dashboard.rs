@@ -61,8 +61,13 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
     if !body.is_object() {
         return Err(laravel::abort(400));
     }
-    storage::disk("local")?.put(&file(key)?, serde_json::to_vec(&body)?).await?;
+    save(key, &body).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
+    storage::disk("local")?.put(&file(key)?, serde_json::to_vec(body)?).await?;
+    Ok(())
 }
 
 /// `POST /System/Configuration`

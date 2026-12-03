@@ -2,11 +2,18 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{browse, collections, dashboard, edit, images, items, libraries, playback, shows, system, userdata, users};
+use crate::jellyfin::api::{browse, collections, dashboard, edit, images, items, libraries, playback, shows, startup, system, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 
 pub fn routes(route: &mut Router) {
     route.get("/system/info/public", system::public_info);
+    route.get("/startup/configuration", startup::configuration);
+    route.post("/startup/configuration", startup::update_configuration);
+    route.get("/startup/user", startup::user);
+    route.get("/startup/first_user", startup::user);
+    route.post("/startup/user", startup::store_user);
+    route.post("/startup/remote_access", startup::done);
+    route.post("/startup/complete", startup::done);
     route.get("/system/ping", system::ping);
     route.post("/system/ping", system::ping);
     route.get("/branding/configuration", system::branding);
