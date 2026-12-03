@@ -8,6 +8,7 @@ pub mod jellyfin;
 pub mod listeners;
 pub mod models;
 pub mod routes;
+pub mod scan;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod testing;

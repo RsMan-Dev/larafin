@@ -112,12 +112,7 @@ impl Item {
 
     /// The file on this server, for tools such as ffmpeg that need a path.
     pub fn local_path(&self) -> laravel::Result<PathBuf> {
-        let path = self.path.as_deref().filter(|p| !Path::new(p).components().any(|c| c == Component::ParentDir)).or_abort(404)?;
-        let config = laravel::config();
-        let Some(DiskConfig::Local(disk)) = config.section::<Filesystems>().disks.get("media") else {
-            return Err(laravel::abort(500));
-        };
-        Ok(config.section::<App>().base_path.join(&disk.root).join(path.trim_start_matches('/')))
+        media_file(self.path.as_deref().or_abort(404)?)
     }
 
     /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
@@ -148,4 +143,14 @@ impl Item {
         };
         Ok(storage::disk("media")?.response(path)?.content_type(content_type).into_response())
     }
+}
+
+/// The file behind an item path on the `media` disk; a path with `..` is a 404.
+pub fn media_file(path: &str) -> laravel::Result<PathBuf> {
+    let path = Some(path).filter(|p| !Path::new(p).components().any(|c| c == Component::ParentDir)).or_abort(404)?;
+    let config = laravel::config();
+    let Some(DiskConfig::Local(disk)) = config.section::<Filesystems>().disks.get("media") else {
+        return Err(laravel::abort(500));
+    };
+    Ok(config.section::<App>().base_path.join(&disk.root).join(path.trim_start_matches('/')))
 }
