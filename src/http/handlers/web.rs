@@ -11,7 +11,7 @@ use laravel::validation::invalid;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
-use crate::models::{Item, Playback, User, UserItem};
+use crate::models::{Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -113,7 +113,8 @@ pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel
 
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
     let item = Item::find(id).await?.or_abort(404)?;
-    UserItem::record(user.id, &item, Playback { seconds: Some(form.position_seconds), stopped: form.stopped, ..Default::default() }).await?;
+    let event = if form.stopped { Event::Stop } else { Event::Progress };
+    UserItem::record(user.id, &item, Playback { seconds: Some(form.position_seconds), event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

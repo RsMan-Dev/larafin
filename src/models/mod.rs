@@ -45,5 +45,5 @@ pub use timer::Timer;
 pub use tuner_host::TunerHost;
 pub use user::{User, UserFactory};
 pub use user_configuration::UserConfiguration;
-pub use user_item::{Playback, UserItem};
+pub use user_item::{Event, Playback, Resume, UserItem};
 pub use user_policy::{AccessSchedule, UserPolicy};

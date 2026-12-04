@@ -344,7 +344,8 @@ async fn rewatching_an_earlier_episode_moves_resume_back_to_it(app: Application)
     app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Episode 3");
 
-    // A progress report on episode 1 puts the show's cursor back on it, at its new position.
+    // A progress report on episode 1 puts the show's cursor back on it, at its new position (without a runtime, Jellyfin marks it played).
+    Item::query().filter(Item::id.eq(episodes[0].id)).update().runtime_seconds(Some(3000)).await?;
     app.post(format!("/PlayingItems/{}/Progress?positionTicks=3000000000", episodes[0].id.simple())).header("authorization", auth(&token)).await.assert_no_content();
     app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Episode 1");

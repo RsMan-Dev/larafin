@@ -51,18 +51,20 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
 async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 1000 }).await?;
     let token = token(&app, &user).await;
     let report = |seconds: i64| json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": seconds * 10_000_000 });
-    app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(30)).await.assert_no_content();
+    // Jellyfin counts the play at the start, and keeps a position between 5 % and 90 % of the runtime.
+    app.post("/sessions/playing").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(0)).await.assert_no_content();
+    app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(300)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
-    assert_eq!(row.position_seconds, 30);
+    assert_eq!((row.position_seconds, row.play_count), (300, 1));
     let paused = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000, "IsPaused": true, "PlayMethod": "Transcode" });
     app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(paused).await.assert_no_content();
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("0.NowPlayingItem.Name", "Heat").assert_json_path("0.PlayState.PositionTicks", 300_000_000)
         .assert_json_path("0.PlayState.IsPaused", true).assert_json_path("0.PlayState.PlayMethod", "Transcode").assert_json_path("0.PlayState.RepeatMode", "RepeatNone");
-    app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(95)).await.assert_no_content();
+    app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(950)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert!(row.played);
     let session = app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();

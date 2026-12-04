@@ -18,7 +18,8 @@ use crate::jellyfin::device_profile::DeviceProfile;
 use crate::jellyfin::stream_decision::{self, Choice, Method};
 use crate::jellyfin::{resources, strings};
 use crate::models::UserConfiguration;
-use crate::models::{Activity, Item, Playback, User, UserItem};
+use crate::models::{Activity, Event, Item, Playback, Resume, User, UserItem};
+use crate::config::server::Server;
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -290,7 +291,7 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<
 /// `POST /sessions/playing`: the item started.
 pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let report: Report = request.parse()?;
-    let item = save(&user, &report, false).await?;
+    let item = save(&user, &report, Event::Start).await?;
     playing(&request, &item, report.state()).await?;
     log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -299,14 +300,14 @@ pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -
 /// `POST /sessions/playing/progress`: the position moved.
 pub async fn progress(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let report: Report = request.parse()?;
-    let item = save(&user, &report, false).await?;
+    let item = save(&user, &report, Event::Progress).await?;
     playing(&request, &item, report.state()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let item = save(&user, &request.parse()?, true).await?;
+    let item = save(&user, &request.parse()?, Event::Stop).await?;
     forget_playing(&request).await?;
     log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -360,13 +361,27 @@ pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bo
 }
 
 /// Stores a report on the user's row for the item.
-async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<Item> {
+async fn save(user: &User, report: &Report, event: Event) -> laravel::Result<Item> {
     let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
     // A hidden item would show its details to the user through `/Sessions`.
     super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
     let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
-    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, stopped }).await?;
+    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, event, resume: resume().await? }).await?;
     Ok(item)
+}
+
+/// The server's resume thresholds, Jellyfin's defaults for any not set.
+pub(crate) async fn resume() -> laravel::Result<Resume> {
+    let system = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
+    let d = Resume::default();
+    let n = |key: &str, fallback: i64| system[key].as_i64().unwrap_or(fallback);
+    Ok(Resume {
+        min_pct: n("MinResumePct", d.min_pct),
+        max_pct: n("MaxResumePct", d.max_pct),
+        min_duration_seconds: n("MinResumeDurationSeconds", d.min_duration_seconds),
+        min_audiobook_minutes: n("MinAudiobookResume", d.min_audiobook_minutes),
+        max_audiobook_minutes: n("MaxAudiobookResume", d.max_audiobook_minutes),
+    })
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.

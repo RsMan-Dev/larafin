@@ -32,26 +32,80 @@ pub struct Playback {
     pub seconds: Option<i64>,
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
-    pub stopped: bool,
+    pub event: Event,
+    pub resume: Resume,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Event {
+    Start,
+    #[default]
+    Progress,
+    Stop,
+}
+
+/// The server's resume thresholds (`MinResumePct`, `MaxResumePct`, `MinResumeDurationSeconds`, `MinAudiobookResume`, `MaxAudiobookResume`).
+#[derive(Clone, Copy)]
+pub struct Resume {
+    pub min_pct: i64,
+    pub max_pct: i64,
+    pub min_duration_seconds: i64,
+    pub min_audiobook_minutes: i64,
+    pub max_audiobook_minutes: i64,
+}
+
+impl Default for Resume {
+    fn default() -> Self {
+        Self { min_pct: 5, max_pct: 90, min_duration_seconds: 300, min_audiobook_minutes: 5, max_audiobook_minutes: 5 }
+    }
+}
+
+/// Jellyfin's `UserDataManager.UpdatePlayState`: the position kept, and whether the item was played to completion.
+fn play_state(kind: &str, position: i64, runtime: i64, resume: &Resume) -> (i64, bool) {
+    match kind {
+        _ if runtime <= 0 => (0, true),
+        _ if position <= 0 => (position, false),
+        "Book" => (position, false),
+        "AudioBook" if position < resume.min_audiobook_minutes * 60 => (0, false),
+        "AudioBook" if runtime - position < resume.max_audiobook_minutes * 60 || position >= runtime => (0, true),
+        "AudioBook" => (position, false),
+        _ if position * 100 < resume.min_pct * runtime => (0, false),
+        _ if position * 100 > resume.max_pct * runtime || position >= runtime - 1 => (0, true),
+        _ if runtime < resume.min_duration_seconds => (0, true),
+        _ => (position, false),
+    }
 }
 
 impl UserItem {
-    /// Stores a report on the user's row for the item, creating it on first report. Stopping past 90 %
-    /// marks it played and rewinds; stopping before 5 % forgets the position.
+    /// Stores a report on the user's row for the item, creating it on first report, as Jellyfin's `SessionManager`:
+    /// a start counts a play, a position goes through the resume thresholds, a stop without one counts as played.
     pub async fn record(user_id: Uuid, item: &crate::models::Item, report: Playback) -> laravel::Result<UserItem> {
         let mut row = match UserItem::first_where(UserItem::user_id.eq(user_id) & UserItem::item_id.eq(item.id)).await? {
             Some(row) => row,
             None => create!(UserItem { user_id: user_id, item_id: item.id }).await?,
         };
-        let mut seconds = report.seconds.unwrap_or(row.position_seconds as i64);
-        let runtime = item.runtime_seconds.unwrap_or(0) as i64;
-        let (mut played, mut play_count) = (row.played, row.play_count);
-        if report.stopped && runtime > 0 {
-            if seconds * 10 >= runtime * 9 {
-                (played, play_count, seconds) = (true, play_count + 1, 0);
-            } else if seconds * 20 < runtime {
-                seconds = 0;
+        let kind = item.kind.as_str();
+        let extra = matches!(item.extra_type.as_deref(), Some("Trailer" | "Sample" | "ThemeVideo"));
+        let resumable = !extra && matches!(kind, "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer" | "AudioBook" | "Book");
+        let has_played_status = !matches!(kind, "Photo" | "TvChannel" | "Program");
+        let (mut seconds, mut played, mut play_count) = (row.position_seconds as i64, row.played, row.play_count);
+        match (report.event, report.seconds) {
+            (Event::Start, _) => {
+                play_count += 1;
+                played |= has_played_status && !resumable;
             }
+            (_, Some(position)) => {
+                let (kept, completed) = play_state(kind, position, item.runtime_seconds.unwrap_or(0) as i64, &report.resume);
+                (seconds, played) = (kept, played || completed);
+            }
+            (Event::Stop, None) => (play_count, played, seconds) = (play_count + 1, true, 0),
+            (Event::Progress, None) => {}
+        }
+        if !has_played_status {
+            played = false;
+        }
+        if !resumable {
+            seconds = 0;
         }
         let audio = report.audio_stream_index.or(row.audio_stream_index);
         let subtitle = report.subtitle_stream_index.or(row.subtitle_stream_index);

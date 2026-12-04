@@ -17,7 +17,7 @@ use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::{self, ItemResource, NameId, UserDataResource, parse_id};
 use crate::jellyfin::{auth, strings};
-use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
+use crate::models::{Activity, Event, Genre, Item, Library, Playback, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -297,17 +297,17 @@ impl Playing {
     }
 }
 
-async fn record(user: &User, id: &str, query: &Playing, stopped: bool) -> laravel::Result<Item> {
+async fn record(user: &User, id: &str, query: &Playing, event: Event) -> laravel::Result<Item> {
     let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
     super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
     let seconds = query.position_ticks.map(|t| t / resources::TICKS);
-    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: query.audio_stream_index, subtitle_stream_index: query.subtitle_stream_index, stopped }).await?;
+    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: query.audio_stream_index, subtitle_stream_index: query.subtitle_stream_index, event, resume: super::playback::resume().await? }).await?;
     Ok(item)
 }
 
 /// `POST /playing_items/{id}`: the old protocol, with the report in the query string.
 pub async fn playing_start(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
-    let item = record(&user, &id, &query, false).await?;
+    let item = record(&user, &id, &query, Event::Start).await?;
     super::playback::playing(&request, &item, query.state()).await?;
     super::playback::log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -315,14 +315,14 @@ pub async fn playing_start(Authenticated(user): Authenticated<User>, Params(id):
 
 /// `POST /playing_items/{id}/progress`
 pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
-    let item = record(&user, &id, &query, false).await?;
+    let item = record(&user, &id, &query, Event::Progress).await?;
     super::playback::playing(&request, &item, query.state()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /playing_items/{id}`
 pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
-    let item = record(&user, &id, &query, true).await?;
+    let item = record(&user, &id, &query, Event::Stop).await?;
     super::playback::forget_playing(&request).await?;
     super::playback::log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
