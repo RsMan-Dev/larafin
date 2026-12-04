@@ -13,7 +13,7 @@ DATA = os.environ.get("FID_DATA", "/path/to/dir")
 REF_URL = os.environ.get("FID_REF_URL", "http://127.0.0.1:18096")
 LF_URL = os.environ.get("FID_LF_URL", "http://127.0.0.1:18877")
 SECRET_RE = re.compile(r"(api_key=|ApiKey=|Token=|AccessToken\"?:\s*\"?|postgres://)[^&\"\s,]*", re.I)
-GUID_RE = re.compile(r"\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b", re.I)
+GUID_RE = re.compile(r"\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}", re.I)  # no closing \b: a user data key glues a suffix to the series id
 
 
 def scrub(text):

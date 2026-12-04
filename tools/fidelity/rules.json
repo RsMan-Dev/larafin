@@ -211,5 +211,23 @@
   "path": "^\\$\\.(PluginRepositories\\[\\]|EnableSegmentDeletion)$",
   "class": "bruit",
   "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (repositories it added, segment deletion it enabled; the C# defaults are one repository and false)"
+ },
+ {
+  "route": "^(/users/\\{user_id\\})?/items/(root|\\{id\\}/ancestors)$|^client /Items/\\{ep\\}/Ancestors$",
+  "path": "^\\$(\\[\\])?\\.ImageBlurHashes$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its root folder has a Primary image; DtoService.cs:1143)"
+ },
+ {
+  "route": "^/years$",
+  "path": "^\\$\\.(TotalRecordCount|Items\\[\\]\\.(Name|UserData\\.Key))$",
+  "class": "attendu larafin",
+  "why": "Jellyfin debt: YearsController.GetYears counts items, not years, and keeps the items' order; larafin counts and sorts years"
+ },
+ {
+  "route": "^/items/filters$",
+  "path": "^\\$\\.Years\\[\\]$",
+  "class": "attendu larafin",
+  "why": "the 12.4 binary returns empty filters at the root, against its own QueryFiltersTests.cs:127-146; larafin follows the test"
  }
 ]
