@@ -1824,6 +1824,7 @@ dependencies = [
  "md-5",
  "mimalloc",
  "notify",
+ "percent-encoding",
  "ring",
  "serde",
  "serde_json",

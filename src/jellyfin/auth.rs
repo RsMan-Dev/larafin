@@ -102,8 +102,13 @@ pub fn field(header: &str, name: &str) -> Option<String> {
     let rest = header.strip_prefix("MediaBrowser ").or(header.strip_prefix("Emby "))?;
     rest.split(',').find_map(|part| {
         let (key, value) = part.trim().split_once('=')?;
-        key.eq_ignore_ascii_case(name).then(|| value.trim_matches('"').to_owned())
+        key.eq_ignore_ascii_case(name).then(|| url_decode(value.trim_matches('"')))
     })
+}
+
+/// Jellyfin reads each field through `WebUtility.UrlDecode`: `+` is a space, `%XX` a byte.
+pub fn url_decode(value: &str) -> String {
+    percent_encoding::percent_decode_str(&value.replace('+', " ")).decode_utf8_lossy().into_owned()
 }
 
 #[cfg(test)]
@@ -114,5 +119,8 @@ mod tests {
         assert_eq!(super::field(h, "Token").as_deref(), Some("t0k"));
         assert_eq!(super::field(h, "deviceid").as_deref(), Some("abc"));
         assert_eq!(super::field("Bearer x", "Token"), None);
+        let h = r#"MediaBrowser Client="Jellyfin%20for%20Android", Device="Pixel%2B7+Pro", Token="t""#;
+        assert_eq!(super::field(h, "Client").as_deref(), Some("Jellyfin for Android"));
+        assert_eq!(super::field(h, "Device").as_deref(), Some("Pixel+7 Pro"));
     }
 }
