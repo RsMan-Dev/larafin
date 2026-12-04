@@ -132,7 +132,7 @@ pub async fn home(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         .await?;
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&started)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let resume: Vec<Item> = started.iter().filter_map(|id| by_id.remove(id)).collect();
-    let mut next_up = Item::next_up(&user, None).await?;
+    let mut next_up = Item::next_up(&user, None, None, None).await?;
     next_up.truncate(16);
     let mut latest = Vec::new();
     for library in libraries.iter().filter(|l| l.kind != "boxsets") {
@@ -170,7 +170,7 @@ async fn playable(item: &Item, user: &User) -> laravel::Result<Option<Uuid>> {
         "Season" => item.series_id.or_abort(404)?,
         _ => return Ok(None),
     };
-    if let Some(next) = Item::next_up(user, Some(series)).await?.into_iter().next() {
+    if let Some(next) = Item::next_up(user, Some(series), None, None).await?.into_iter().next() {
         return Ok(Some(next.id));
     }
     let first = Item::query().filter(Item::series_id.eq(series) & Item::kind.eq("Episode") & Item::parent_index_number.gt(0));

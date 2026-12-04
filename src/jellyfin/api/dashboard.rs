@@ -127,17 +127,21 @@ pub struct Paged<T> {
     start_index: u64,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
+/// What a client reported it can do (`POST /Sessions/Capabilities`), kept per session.
+#[laravel::input]
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct Capabilities {
-    playable_media_types: Vec<String>,
-    supported_commands: Vec<String>,
-    supports_media_control: bool,
-    supports_persistent_identifier: bool,
+    pub playable_media_types: Vec<String>,
+    pub supported_commands: Vec<String>,
+    pub supports_media_control: bool,
+    pub supports_persistent_identifier: bool,
 }
 
-fn capabilities() -> Capabilities {
-    Capabilities { playable_media_types: Vec::new(), supported_commands: Vec::new(), supports_media_control: false, supports_persistent_identifier: true }
+impl Default for Capabilities {
+    fn default() -> Self {
+        Self { playable_media_types: Vec::new(), supported_commands: Vec::new(), supports_media_control: false, supports_persistent_identifier: true }
+    }
 }
 
 #[laravel::query]
@@ -205,15 +209,17 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         .filter(|(d, _)| (admin || d.user_id == me.id) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
-    let (viewing_ids, added) = super::remote::session_state(&ids).await?;
+    let (viewing_ids, added, reported) = super::remote::session_state(&ids).await?;
     let viewing = super::remote::now_viewing_of(&viewing_ids, me, server).await?;
-    Ok(visible.into_iter().zip(viewing).zip(added).map(|(((d, user), now_viewing_item), additional_users)| Session {
+    Ok(visible.into_iter().zip(viewing).zip(added).zip(reported).map(|((((d, user), now_viewing_item), additional_users), capabilities)| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
         device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in: resources::NEVER, server_id: server.id.clone(),
-        is_active: true, supports_media_control: socket::connected(d.id), supports_remote_control: socket::connected(d.id), has_custom_device_name: false,
+        // As Jellyfin: controllable when the client says so and its socket can carry the commands.
+        is_active: true, supports_media_control: capabilities.supports_media_control && socket::connected(d.id),
+        supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
         play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
-        capabilities: capabilities(), now_viewing_item, additional_users,
-        now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(), playable_media_types: Vec::new(), supported_commands: Vec::new(),
+        playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
+        capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(),
     }).collect())
 }
 
@@ -232,7 +238,7 @@ pub struct DeviceDto {
 
 fn device_dto(d: &Device, user: &str) -> DeviceDto {
     DeviceDto { id: d.device_id.clone(), name: d.device_name.clone(), app_name: d.app_name.clone(), app_version: d.app_version.clone(), last_user_name: user.to_owned(),
-        last_user_id: d.user_id.simple().to_string(), date_last_activity: date(d.last_activity_at.or(Some(d.created_at))), capabilities: capabilities() }
+        last_user_id: d.user_id.simple().to_string(), date_last_activity: date(d.last_activity_at.or(Some(d.created_at))), capabilities: Capabilities::default() }
 }
 
 #[derive(Serialize)]

@@ -124,6 +124,10 @@ pub struct ItemQuery {
     artists: Option<String>,
     audio_languages: Option<String>,
     subtitle_languages: Option<String>,
+    name_starts_with: Option<String>,
+    exclude_item_ids: Option<String>,
+    is_movie: Option<bool>,
+    is_series: Option<bool>,
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -256,6 +260,18 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(ids) = query.ids.as_deref() {
         conds.push(Item::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
     }
+    if let Some(ids) = query.exclude_item_ids.as_deref() {
+        conds.push(Item::id.is_not_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
+    }
+    if let Some(prefix) = query.name_starts_with.as_deref() {
+        conds.push(Item::sort_name.starts_with(prefix));
+    }
+    // As Jellyfin, these flags describe programmes: other items are neither, unless a movie query asks for movies.
+    let types = query.include_item_types.as_deref().unwrap_or("");
+    let movie_types = types.split(',').any(|t| t.trim() == "Movie" || t.trim() == "Trailer");
+    if query.is_series == Some(true) || (query.is_movie == Some(true) && !types.is_empty() && !movie_types) {
+        conds.push(Item::id.is_in(Vec::<Uuid>::new()));
+    }
     if let Some(list) = query.audio_languages.as_deref() {
         conds.push(with_languages("Audio", list).await?);
     }
@@ -347,7 +363,9 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
-    let column = match query.sort_by.as_deref() {
+    let first = query.sort_by.as_deref().and_then(|s| s.split(',').next());
+    let descending = query.sort_order.as_deref().and_then(|s| s.split(',').next()) == Some("Descending");
+    let column = match first {
         Some("DateCreated") => "created_at",
         Some("PremiereDate") => "premiere_date",
         Some("ProductionYear") => "year",
@@ -356,9 +374,13 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         _ => "sort_name",
     };
     let start_index = query.start_index.unwrap_or(0);
-    let items = if query.sort_by.as_deref() == Some("Random") {
+    let items = if first == Some("Random") {
         base.order_by(db::random())
-    } else if query.sort_order.as_deref() == Some("Descending") {
+    } else if first == Some("DatePlayed") {
+        // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.
+        let played = db::table("user_item").select([col("last_played_at").max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id));
+        base.order_by(if descending { played.desc() } else { played.asc() })
+    } else if descending {
         base.order_by(col(column).desc())
     } else {
         base.order_by(col(column).asc())

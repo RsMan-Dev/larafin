@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::server::Server;
+use crate::jellyfin::api::dashboard::Capabilities;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
@@ -174,14 +175,49 @@ fn key(session: i64, what: &str) -> String {
     format!("session:{session}:{what}")
 }
 
-/// What each of `sessions` shows (its item id, if any) and the users added to it, read from the cache in one query.
-pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid>>, Vec<Vec<SessionUser>>)> {
-    let keys: Vec<String> = sessions.iter().map(|s| key(*s, "viewing")).chain(sessions.iter().map(|s| key(*s, "users"))).collect();
+/// What each of `sessions` shows (its item id, if any), the users added to it and its capabilities, read from the cache in one query.
+pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid>>, Vec<Vec<SessionUser>>, Vec<Capabilities>)> {
+    let keys: Vec<String> = ["viewing", "users", "capabilities"].iter().flat_map(|what| sessions.iter().map(move |s| key(*s, what))).collect();
     let mut values: Vec<Option<Value>> = cache::many(keys).await?;
+    let reported = values.split_off(2 * sessions.len());
     let users = values.split_off(sessions.len());
     let viewing = values.into_iter().map(|v| v.map(serde_json::from_value::<Uuid>).transpose()).collect::<Result<_, serde_json::Error>>()?;
     let users = users.into_iter().map(|u| u.map(serde_json::from_value::<Vec<SessionUser>>).transpose().map(Option::unwrap_or_default)).collect::<Result<_, serde_json::Error>>()?;
-    Ok((viewing, users))
+    let reported = reported.into_iter().map(|c| c.map(serde_json::from_value::<Capabilities>).transpose().map(Option::unwrap_or_default)).collect::<Result<_, serde_json::Error>>()?;
+    Ok((viewing, users, reported))
+}
+
+#[laravel::query]
+pub struct CapabilitiesQuery {
+    playable_media_types: Option<String>,
+    supported_commands: Option<String>,
+    supports_media_control: Option<bool>,
+    supports_persistent_identifier: Option<bool>,
+}
+
+/// `POST /sessions/capabilities`: the caller's session reports its capabilities as comma lists.
+// shortcut: the `id` of another session is ignored, the caller's own is used; honour it if a client sends one.
+pub async fn capabilities(Authenticated(_): Authenticated<User>, Query(q): Query<CapabilitiesQuery>, request: Request) -> laravel::Result<StatusCode> {
+    let list = |text: Option<String>| text.map(|t| t.split(',').filter(|v| !v.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let reported = Capabilities {
+        playable_media_types: list(q.playable_media_types),
+        supported_commands: list(q.supported_commands),
+        supports_media_control: q.supports_media_control.unwrap_or(false),
+        supports_persistent_identifier: q.supports_persistent_identifier.unwrap_or(true),
+    };
+    remember(&request, reported).await
+}
+
+/// `POST /sessions/capabilities/full`: the same, as a `ClientCapabilitiesDto` body.
+pub async fn full_capabilities(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+    let reported: Capabilities = request.json()?;
+    remember(&request, reported).await
+}
+
+async fn remember(request: &Request, reported: Capabilities) -> laravel::Result<StatusCode> {
+    let session = auth::device(request).await?.id;
+    cache::put(&key(session, "capabilities"), reported, 30.days()).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// The item each session shows (`ids`), as `/Items` renders it for `me`; null when none.

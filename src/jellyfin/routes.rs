@@ -113,8 +113,8 @@ pub fn routes(route: &mut Router) {
         route.get("/environment/default_directory_browser", libraries::default_browser);
         route.get("/environment/parent_path", libraries::parent);
         route.post("/environment/validate_path", libraries::validate);
-        route.post("/sessions/capabilities", system::capabilities);
-        route.post("/sessions/capabilities/full", system::capabilities);
+        route.post("/sessions/capabilities", remote::capabilities);
+        route.post("/sessions/capabilities/full", remote::full_capabilities);
         route.get("/movies/recommendations", system::empty_list);
         route.get("/playback/bitrate_test", system::bitrate_test);
         route.get("/display_preferences/{id}", system::show_display_preferences);

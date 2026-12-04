@@ -28,6 +28,10 @@ pub struct StreamChoice {
     audio_stream_index: Option<u32>,
     subtitle_stream_index: Option<u32>,
     media_source_id: Option<String>,
+    enable_direct_play: Option<bool>,
+    enable_direct_stream: Option<bool>,
+    enable_transcoding: Option<bool>,
+    max_streaming_bitrate: Option<i64>,
 }
 
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
@@ -74,11 +78,22 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
             burn = burn.or(subtitle.filter(|&i| stream.index == Some(i64::from(i))));
         }
     }
-    if burn.is_some() || !direct_playable(body.map(|b| &b["DeviceProfile"]), item) {
-        let id = item.id.simple();
-        let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
+    // As Jellyfin: the body wins over the query, and a missing switch means enabled.
+    let enabled = |key: &str, query: Option<bool>| body.and_then(|b| b[key].as_bool()).or(query).unwrap_or(true);
+    let max_bitrate = body.and_then(|b| b["MaxStreamingBitrate"].as_i64()).or(choice.max_streaming_bitrate);
+    let transcode = enabled("EnableTranscoding", choice.enable_transcoding);
+    source.supports_direct_stream &= enabled("EnableDirectStream", choice.enable_direct_stream);
+    source.supports_transcoding = transcode;
+    let direct = enabled("EnableDirectPlay", choice.enable_direct_play)
+        && max_bitrate.is_none_or(|max| source.bitrate <= max)
+        && direct_playable(body.map(|b| &b["DeviceProfile"]), item);
+    if burn.is_some() || !direct {
         source.supports_direct_play = false;
         source.supports_direct_stream = false;
+    }
+    if (burn.is_some() || !direct) && transcode {
+        let id = item.id.simple();
+        let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
         let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
         source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&ApiKey={token}"));

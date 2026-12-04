@@ -1,4 +1,4 @@
-use app::models::{Item, Library, Stored, User};
+use app::models::{Item, Library, Stored, User, UserItem};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -52,5 +52,137 @@ async fn every_stream_sends_the_kotlin_required_flags(app: Application) -> larav
         }
     }
     assert_eq!(item["MediaStreams"][1]["IsInterlaced"], false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn playback_info_honours_the_client_play_methods_and_bitrate(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = films().await?;
+    let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 8000000 }, { "index": 1, "type": "Audio", "codec": "aac" }])).await?;
+    let token = token(&app, &user).await;
+    let url = format!("/Items/{}/PlaybackInfo", heat.id.simple());
+    let profile = json!({ "DirectPlayProfiles": [{ "Container": "mkv", "Type": "Video" }], "TranscodingProfiles": [] });
+
+    let direct = app.post(&url).header("x-emby-token", &token).json(json!({ "DeviceProfile": profile })).await.assert_ok().json();
+    assert_eq!(direct["MediaSources"][0]["SupportsDirectPlay"], true);
+    let hls_only = json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "EnableTranscoding": true, "DeviceProfile": profile });
+    let source = &app.post(&url).header("x-emby-token", &token).json(hls_only).await.assert_ok().json()["MediaSources"][0];
+    assert_eq!(source["SupportsDirectPlay"], false);
+    assert!(source["TranscodingUrl"].as_str().unwrap().contains(".m3u8"));
+    let capped = app.post(&url).header("x-emby-token", &token).json(json!({ "MaxStreamingBitrate": 2000000, "DeviceProfile": profile })).await.assert_ok().json();
+    assert!(capped["MediaSources"][0]["TranscodingUrl"].is_string());
+    let neither = app.post(&url).header("x-emby-token", &token).json(json!({ "EnableDirectPlay": false, "EnableTranscoding": false, "DeviceProfile": profile })).await.assert_ok().json();
+    assert!(neither["MediaSources"][0].get("TranscodingUrl").is_none_or(Value::is_null));
+    assert_eq!(neither["MediaSources"][0]["SupportsTranscoding"], false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let anime = create!(Library { name: "Anime", kind: "tvshows", paths: laravel::db::Json(vec!["/media/anime".into()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let old = "2020-01-01T00:00:00Z".parse::<laravel::time::Timestamp>()?;
+    for (library, title, played_at) in [(&anime, "Akira", laravel::now().timestamp()), (&shows, "Lost", old)] {
+        let series = create!(Item { library_id: library.id, kind: "Series", name: title, sort_name: title }).await?;
+        let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
+        let first = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "E1", sort_name: "E1", index_number: 1, parent_index_number: 1 }).await?;
+        create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("{title} E2"), sort_name: "E2", index_number: 2, parent_index_number: 1 }).await?;
+        create!(UserItem { user_id: user.id, item_id: first.id, played: true, last_played_at: played_at }).await?;
+    }
+
+    app.get("/Shows/NextUp").header("x-emby-token", &token).await.assert_ok().assert_json_count_at("Items", 2);
+    app.get(format!("/Shows/NextUp?parentId={}", shows.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Lost E2");
+    app.get("/Shows/NextUp?nextUpDateCutoff=2025-06-01T00:00:00").header("x-emby-token", &token).await.assert_ok()
+        .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Akira E2");
+    Ok(())
+}
+
+#[laravel::test]
+async fn items_filter_by_letter_exclusion_and_program_flags(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = films().await?;
+    let (lib, mut ids) = (library.id.simple(), Vec::new());
+    for name in ["Alien", "Blade Runner", "Brazil"] {
+        ids.push(film(&library, name, json!([])).await?.id.simple().to_string());
+    }
+    let list = |query: String| app.get(format!("/Items?parentId={lib}&recursive=true&includeItemTypes=Movie{query}")).header("x-emby-token", &token);
+
+    list("&nameStartsWith=b".into()).await.assert_ok().assert_json_count_at("Items", 2);
+    list(format!("&excludeItemIds={}", ids[1])).await.assert_ok().assert_json_count_at("Items", 2).assert_json_path("Items.1.Name", "Brazil");
+    // Like Jellyfin, these flags concern programmes: a movie query keeps its movies, a series flag keeps none.
+    list("&isMovie=true".into()).await.assert_ok().assert_json_count_at("Items", 3);
+    list("&isSeries=true".into()).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn items_sort_by_date_played(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = films().await?;
+    let mut films_made = Vec::new();
+    for name in ["Alien", "Brazil", "Casino"] {
+        films_made.push(film(&library, name, json!([])).await?);
+    }
+    let base = laravel::now().timestamp().as_second();
+    for (film, ago) in [(&films_made[0], 100), (&films_made[2], 200), (&films_made[1], 300)] {
+        let at = laravel::time::Timestamp::from_second(base - ago)?;
+        create!(UserItem { user_id: user.id, item_id: film.id, played: true, last_played_at: at }).await?;
+    }
+
+    app.get(format!("/Items?parentId={}&recursive=true&sortBy=DatePlayed&sortOrder=Descending", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Alien").assert_json_path("Items.1.Name", "Casino").assert_json_path("Items.2.Name", "Brazil");
+    Ok(())
+}
+
+#[laravel::test]
+async fn display_preferences_keep_null_custom_values(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let prefs = json!({ "Id": "usersettings", "SortBy": "SortName", "RememberIndexing": false, "PrimaryImageHeight": 250, "PrimaryImageWidth": 250,
+        "CustomPrefs": { "a": "1", "b": null }, "ScrollDirection": "Horizontal", "ShowBackdrop": true, "RememberSorting": false, "SortOrder": "Ascending", "ShowSidebar": false, "Client": "androidtv" });
+    app.post("/DisplayPreferences/usersettings?client=androidtv").header("x-emby-token", &token).json(prefs).await.assert_status(204);
+
+    let stored = app.get("/DisplayPreferences/usersettings?client=androidtv").header("x-emby-token", &token).await.assert_ok().json();
+    assert_eq!(stored["CustomPrefs"], json!({ "a": "1", "b": null }));
+    Ok(())
+}
+
+#[laravel::test]
+async fn search_hints_list_artists(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    create!(Item { kind: "Audio", name: "Heroes", sort_name: "Heroes", artists: laravel::db::Json(vec!["David Bowie".to_owned()]) }).await?;
+    create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+
+    let hints = app.get("/Search/Hints?searchTerm=He").header("x-emby-token", &token).await.assert_ok().json();
+    let hints = hints["SearchHints"].as_array().unwrap();
+    assert_eq!(hints.len(), 2);
+    assert_eq!(hints.iter().find(|h| h["Name"] == "Heroes").unwrap()["Artists"], json!(["David Bowie"]));
+    assert_eq!(hints.iter().find(|h| h["Name"] == "Heat").unwrap()["Artists"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+
+    app.post("/Sessions/Capabilities/Full").header("x-emby-token", &token)
+        .json(json!({ "PlayableMediaTypes": ["Video", "Audio"], "SupportedCommands": ["DisplayMessage", "SetVolume"], "SupportsMediaControl": true })).await.assert_status(204);
+    let session = &app.get("/Sessions").header("x-emby-token", &token).await.assert_ok().json()[0];
+    assert_eq!(session["SupportedCommands"], json!(["DisplayMessage", "SetVolume"]));
+    assert_eq!(session["PlayableMediaTypes"], json!(["Video", "Audio"]));
+    assert_eq!(session["Capabilities"]["SupportsMediaControl"], true);
+
+    app.post("/Sessions/Capabilities?playableMediaTypes=Audio&supportedCommands=Play,Pause").header("x-emby-token", &token).await.assert_status(204);
+    let session = &app.get("/Sessions").header("x-emby-token", &token).await.assert_ok().json()[0];
+    assert_eq!(session["SupportedCommands"], json!(["Play", "Pause"]));
+    assert_eq!(session["Capabilities"]["PlayableMediaTypes"], json!(["Audio"]));
     Ok(())
 }

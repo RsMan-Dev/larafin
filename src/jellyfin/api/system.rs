@@ -131,10 +131,6 @@ pub async fn css(server: Section<Server>) -> laravel::Result<impl IntoResponse> 
     Ok(([(http::header::CONTENT_TYPE, "text/css")], css))
 }
 
-pub async fn capabilities(Authenticated(_): Authenticated<User>) -> StatusCode {
-    StatusCode::NO_CONTENT
-}
-
 /// Lists we do not keep (cultures, countries, ratings, recommendations): empty.
 pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Vec<String>> {
     Json(Vec::new())
@@ -165,7 +161,7 @@ pub struct DisplayPrefs {
     scroll_direction: String,
     show_backdrop: bool,
     show_sidebar: bool,
-    custom_prefs: BTreeMap<String, String>,
+    custom_prefs: BTreeMap<String, Option<String>>,
 }
 
 impl Default for DisplayPrefs {

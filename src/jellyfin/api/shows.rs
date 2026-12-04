@@ -23,6 +23,8 @@ pub struct EpisodeFilters {
 pub struct NextUpFilters {
     series_id: Option<Uuid>,
     limit: Option<u64>,
+    parent_id: Option<Uuid>,
+    next_up_date_cutoff: Option<String>,
 }
 
 async fn series_or_404(id: &str) -> laravel::Result<Item> {
@@ -85,7 +87,9 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
 
 /// `GET /Shows/NextUp`: per show watched by the user, the first unplayed episode after the last played one.
 pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let mut next = Item::next_up(&user, filters.series_id).await?;
+    // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
+    let cutoff = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
+    let mut next = Item::next_up(&user, filters.series_id, filters.parent_id, cutoff).await?;
     let total_record_count = next.len() as u64;
     if let Some(limit) = filters.limit {
         next.truncate(limit as usize);

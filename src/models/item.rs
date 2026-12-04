@@ -83,11 +83,13 @@ impl laravel::search::Searchable for Item {}
 
 impl Item {
     /// Per show the user watched, most recent first: the first unplayed episode after the last played one.
-    pub async fn next_up(user: &User, series: Option<Uuid>) -> laravel::Result<Vec<Item>> {
+    /// `library` and `cutoff` keep the shows of one library and those watched since then, as Jellyfin.
+    pub async fn next_up(user: &User, series: Option<Uuid>, library: Option<Uuid>, cutoff: Option<Timestamp>) -> laravel::Result<Vec<Item>> {
         let history = || {
             db::table("user_item")
                 .join("items", col("items.id").eq(col("user_item.item_id")))
                 .filter(col("user_item.user_id").eq(user.id) & col("items.kind").eq("Episode"))
+                .when_some(library, |q, id| q.filter(col("items.library_id").eq(id)))
         };
         let sqlite = db::default_connection()?.driver() == db::Driver::Sqlite;
         // SQLite plans the per-show OR again at every call (STAT4) and loses more than the rows it spares: it reads the whole history.
@@ -132,6 +134,7 @@ impl Item {
         if sqlite {
             shows = recent.into_iter().filter(|(s, _)| series.is_none_or(|id| id == *s)).collect();
         }
+        shows.retain(|(_, at)| cutoff.is_none_or(|c| *at >= c));
         if shows.is_empty() {
             return Ok(Vec::new());
         }

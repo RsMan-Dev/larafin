@@ -264,6 +264,7 @@ pub struct SearchHint {
     primary_image_tag: Option<String>,
     series_name: Option<String>,
     run_time_ticks: Option<i64>,
+    artists: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -291,6 +292,7 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
             primary_image_tag: resources::image(item, "Primary", 0).map(resources::image_tag),
             series_name: None,
             run_time_ticks: item.runtime_seconds.map(resources::ticks),
+            artists: item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default(),
         })
         .collect();
     Ok(Json(SearchHints { search_hints, total_record_count }))
