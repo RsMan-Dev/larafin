@@ -68,11 +68,14 @@ const SERIES_XMLTV: &str = r#"<tv>
   <programme start="20990103180000 +0000" stop="20990103200000 +0000" channel="news.1"><title>Alien</title><sub-title>Cut</sub-title><category>Movie</category><category>Family</category></programme>
 </tv>"#;
 
+const NUMBERED: &str = "#EXTM3U\n#EXTINF:-1 tvg-chno=\"12\",Alpha\nhttps://tuner.test/a\n#EXTINF:-1 tvg-chno=\"3\",Zeta\nhttps://tuner.test/z\n#EXTINF:-1,Beta News\nhttps://tuner.test/b\n";
+
 #[laravel::test]
 async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Application) -> laravel::Result<()> {
     let _http = client::fake()
         .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
         .with("guide.test/xmltv.xml*", client::response().body(SERIES_XMLTV.as_bytes().to_vec()))
+        .with("tuner.test/numbered.m3u*", client::response().body(NUMBERED.as_bytes().to_vec()))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
@@ -82,6 +85,12 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
     app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
     guide::refresh().await?;
+
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/numbered.m3u" })).await.assert_ok();
+    guide::refresh().await?;
+    let channels = app.get("/LiveTv/Channels?StartIndex=1&Limit=10").header("authorization", &auth).await.assert_ok().json();
+    let names: Vec<&str> = channels["Items"].as_array().unwrap().iter().map(|c| c["Name"].as_str().unwrap()).collect();
+    assert_eq!((names, channels["TotalRecordCount"].as_u64()), (vec!["News One", "Sport One", "Zeta", "Alpha"], Some(5)), "unnumbered first, then by number");
 
     let list = |app: &Application| app.get("/LiveTv/Programs").header("authorization", &auth);
     let programs = list(&app).await.assert_ok().json();

@@ -415,19 +415,21 @@ pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Resul
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
 pub async fn channels(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<ChannelResource>>> {
-    let base = Channel::query();
-    let counted = base.clone();
+    let mut channels = Channel::query().get().await?;
+    channels.sort_by_cached_key(sort_name);
+    let total_record_count = channels.len() as u64;
     let start_index = page.start_index.unwrap_or(0);
-    let found = base.order_by(Channel::name).offset(start_index);
-    let channels = match page.limit {
-        Some(limit) => found.limit(limit),
-        None => found,
-    }
-    .get()
-    .await?;
-    let total_record_count = super::listing::total(&counted, start_index, page.limit, channels.len()).await?;
-    let items = channel_resources(&channels, &server.id).await?;
+    let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(page.limit.map_or(usize::MAX, |l| l as usize)).collect();
+    let items = channel_resources(&page, &server.id).await?;
     Ok(Json(Paged { items, total_record_count, start_index }))
+}
+
+/// LiveTvChannel.cs:108-116: channels without a number first, then by number, then by name.
+fn sort_name(channel: &Channel) -> String {
+    match channel.number.as_deref().and_then(|n| n.parse::<f64>().ok()) {
+        Some(n) => format!("{n:016.5}-{}", channel.name),
+        None => format!("{}-{}", channel.number.as_deref().unwrap_or_default(), channel.name),
+    }
 }
 
 /// `GET /live_tv/channels/{id}`

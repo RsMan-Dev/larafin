@@ -18,8 +18,16 @@ pub fn parse_m3u(text: &str) -> Vec<TunerChannel> {
             info = Some(rest);
         } else if !line.is_empty() && !line.starts_with('#') {
             let Some(rest) = info.take() else { continue };
-            let (attrs, name) = split_info(rest);
-            channels.push(TunerChannel { tvg_id: attr(attrs, "tvg-id"), name: name.to_owned(), number: attr(attrs, "tvg-chno"), logo: attr(attrs, "tvg-logo"), group: attr(attrs, "group-title"), url: line.to_owned() });
+            let (attrs, title) = split_info(rest);
+            let (prefix, name) = split_number(title);
+            channels.push(TunerChannel {
+                tvg_id: attr(attrs, "tvg-id").or_else(|| attr(attrs, "channel-id")),
+                name: Some(name).filter(|n| !n.is_empty()).map(str::to_owned).or_else(|| attr(attrs, "tvg-name")).or_else(|| attr(attrs, "tvg-id")).unwrap_or_default(),
+                number: number(attrs, prefix, line),
+                logo: attr(attrs, "tvg-logo").or_else(|| attr(attrs, "logo")),
+                group: attr(attrs, "group-title"),
+                url: line.to_owned(),
+            });
         }
     }
     channels
@@ -36,6 +44,27 @@ fn split_info(rest: &str) -> (&str, &str) {
         }
     }
     (rest, "")
+}
+
+/// SatIP names start with their number: `84. VOX` or `84.0 - VOX` is channel 84 named `VOX`.
+fn split_number(title: &str) -> (Option<&str>, &str) {
+    match title.split_once(' ') {
+        Some((head, rest)) if valid_number(head.trim_matches('.')) => (Some(head.trim_matches('.')), rest.trim_matches([' ', '-'])),
+        _ => (None, title),
+    }
+}
+
+/// M3uParser.cs:170-255: `tvg-chno`, else a numeric `tvg-id` or `channel-id`, else the name's number, else the stream's file name.
+fn number(attrs: &str, prefix: Option<&str>, url: &str) -> Option<String> {
+    let numeric = |key| attr(attrs, key).filter(|n| valid_number(n));
+    let from_ids = attr(attrs, "tvg-id").and_then(|_| numeric("tvg-id").or_else(|| numeric("channel-id")));
+    let stem = url.rsplit('/').next().map(|f| f.rsplit_once('.').map_or(f, |(stem, _)| stem));
+    numeric("tvg-chno").or(from_ids).or(prefix.map(str::to_owned)).or(stem.filter(|n| valid_number(n)).map(str::to_owned))
+}
+
+/// A number other than 0 and -1, which mean none.
+fn valid_number(text: &str) -> bool {
+    text != "0" && text != "-1" && text.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 /// The value of attribute `key` when it is set and not empty.
@@ -59,5 +88,15 @@ mod tests {
         assert_eq!(channels[0].logo.as_deref(), Some("http://img/n.png"));
         assert_eq!((channels[0].name.as_str(), channels[0].url.as_str()), ("News, One", "http://tuner/news"));
         assert_eq!((channels[1].tvg_id.clone(), channels[1].name.as_str()), (None, "Sports"));
+    }
+
+    #[test]
+    fn falls_back_as_jellyfin_for_numbers_names_and_logos() {
+        let text = "#EXTINF:0 channel-id=\"c9\" logo=\"http://img/v.png\",84. VOX\nhttp://t/a\n#EXTINF:-1 tvg-id=\"501\" tvg-name=\"Five\",\nhttp://t/b\n#EXTINF:-1,5 USA\nhttp://t/b\n#EXTINF:-1,Plain\nhttp://t/stream/12.ts\n";
+        let c = parse_m3u(text);
+        assert_eq!((c[0].name.as_str(), c[0].number.as_deref(), c[0].tvg_id.as_deref(), c[0].logo.as_deref()), ("VOX", Some("84"), Some("c9"), Some("http://img/v.png")));
+        assert_eq!((c[1].name.as_str(), c[1].number.as_deref()), ("Five", Some("501")));
+        assert_eq!((c[2].name.as_str(), c[2].number.as_deref()), ("USA", Some("5")));
+        assert_eq!((c[3].name.as_str(), c[3].number.as_deref()), ("Plain", Some("12")));
     }
 }
