@@ -168,7 +168,7 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     app.post("/Startup/User").json(json!({ "Name": "root", "Password": "password" })).await.assert_no_content();
     app.post("/Startup/Complete").await.assert_no_content();
     app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", true);
-    app.post("/Startup/User").json(json!({ "Name": "eve", "Password": "x" })).await.assert_forbidden();
+    app.post("/Startup/User").json(json!({ "Name": "eve", "Password": "x" })).await.assert_unauthorized();
     let root = User::first_where(User::name.eq("root")).await?.unwrap();
     assert!(root.is_admin);
     token(&app, &root).await;
@@ -236,7 +236,7 @@ async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Applica
     app.get("/Startup/Configuration").header("x-emby-token", &admin).await.assert_ok();
     app.get("/Startup/User").header("x-emby-token", &admin).await.assert_ok();
     app.get("/Startup/Configuration").header("x-emby-token", &viewer).await.assert_forbidden();
-    app.get("/Startup/User").await.assert_forbidden();
+    app.get("/Startup/User").await.assert_unauthorized();
     app.post("/Startup/User").header("x-emby-token", &viewer).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
     app.post("/Startup/User").header("x-emby-token", &admin).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
     // Jellyfin renames the first account rather than creating one.
