@@ -9,11 +9,12 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging};
-use crate::jellyfin::api::items::{ItemQuery, conditions};
+use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging, name_user_data};
+use crate::jellyfin::api::items::{ItemQuery, conditions, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::resources::{self, ItemResource, parse_id};
+use crate::jellyfin::name_id::name_id;
+use crate::jellyfin::resources::{self, ItemResource, UserDataResource, parse_id};
 use crate::jellyfin::{auth, strings};
 use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
@@ -21,18 +22,23 @@ use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 #[serde(rename_all = "PascalCase")]
 pub struct YearResource {
     name: String,
-    id: String,
     server_id: String,
+    id: String,
+    channel_id: Option<String>,
     #[serde(rename = "Type")]
     kind: &'static str,
-    production_year: i32,
-    is_folder: bool,
+    user_data: UserDataResource,
     image_tags: HashMap<&'static str, String>,
+    backdrop_image_tags: [String; 0],
+    image_blur_hashes: HashMap<&'static str, String>,
     location_type: &'static str,
+    media_type: &'static str,
 }
 
 pub(crate) fn year_resource(year: i32, server_id: &str) -> YearResource {
-    YearResource { name: year.to_string(), id: crate::jellyfin::auth::hash(&format!("year:{year}"))[..32].to_owned(), server_id: server_id.to_owned(), kind: "Year", production_year: year, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }
+    let (name, id) = (year.to_string(), name_id("Year", &year.to_string()).simple().to_string());
+    YearResource { user_data: name_user_data("Year", &name, &id, false), name, server_id: server_id.to_owned(), id, channel_id: None, kind: "Year",
+        image_tags: HashMap::new(), backdrop_image_tags: [], image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown" }
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
@@ -48,9 +54,18 @@ pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `GET /years/{year}`
-pub async fn year(_: Authenticated<User>, Params(year): Params<i32>, server: Section<Server>) -> laravel::Result<Json<YearResource>> {
-    Item::query().filter(Item::year.eq(year)).exists().await?.then_some(()).or_abort(404)?;
+pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params<i32>, server: Section<Server>) -> laravel::Result<Json<YearResource>> {
+    visible_years(&user).await?.contains(&year).then_some(()).or_abort(404)?;
     Ok(Json(year_resource(year, &server.id)))
+}
+
+/// The distinct years of the items `user` may see.
+pub(crate) async fn visible_years(user: &User) -> laravel::Result<Vec<i32>> {
+    let mut query = Item::query().filter(!Item::year.is_null());
+    if restricted(user) {
+        query = query.filter(super::items::visible(user).await?);
+    }
+    Ok(query.distinct().pluck(Item::year).await?.into_iter().flatten().collect())
 }
 
 /// `GET /items/suggestions`: unplayed matching items, at random.

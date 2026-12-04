@@ -38,6 +38,7 @@ pub struct View {
     image_tags: HashMap<&'static str, String>,
     backdrop_image_tags: Vec<String>,
     location_type: &'static str,
+    media_type: &'static str,
     date_created: String,
     sort_name: String,
     display_preferences_id: String,
@@ -87,6 +88,7 @@ pub enum Detail {
     Library(View),
     Person(PersonDetail),
     Item(ItemDetail),
+    Year(super::extras::YearResource),
 }
 
 /// What `GET /items` answers: the user's root folders when nothing is asked under a parent, else a page of items.
@@ -173,6 +175,7 @@ fn folder(id: String, name: &str, kind: &'static str, collection_type: &str, cre
         image_tags: HashMap::new(),
         backdrop_image_tags: Vec::new(),
         location_type: "FileSystem",
+        media_type: "Unknown",
         id,
     }
 }
@@ -610,6 +613,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                 let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
                 return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
             }
+            if id == user.id {
+                return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)));
+            }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.
                 let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
@@ -621,7 +627,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                     episode_count: of_kind("Episode").count().await?,
                 })));
             }
-            return Err(laravel::abort(404));
+            // A year's id is a hash of its name, so the years are matched one by one.
+            let year = super::extras::visible_years(&user).await?.into_iter().find(|y| crate::jellyfin::name_id::name_id("Year", &y.to_string()) == id);
+            return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, &server.id))));
         }
     };
     let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;

@@ -255,6 +255,11 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
     app.get(format!("/Items?ParentId={folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Playlist");
+    // The web client's list page reads the folder itself.
+    app.get(format!("/Items/{folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+        .assert_json_path("Type", "ManualPlaylistsFolder")
+        .assert_json_path("ChildCount", 1)
+        .assert_json_path("MediaType", "Unknown");
     Ok(())
 }
 
