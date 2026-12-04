@@ -31,6 +31,7 @@ async fn a_new_music_library_offers_the_music_providers_turned_on(app: Applicati
     assert_eq!(options["MetadataSavers"], json!([{ "Name": "Nfo", "DefaultEnabled": false }]));
     let movies = app.get("/Libraries/AvailableOptions?LibraryContentType=movies&IsNewLibrary=true").header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
     assert_eq!(movies["TypeOptions"][0]["MetadataFetchers"][1], json!({ "Name": "The Open Movie Database", "DefaultEnabled": false }));
+    assert_eq!(movies["TypeOptions"][0]["SimilarItemProviders"], json!([{ "Name": "TheMovieDb", "DefaultEnabled": false }, { "Name": "Local Genre/Tag", "DefaultEnabled": true }]));
     Ok(())
 }
 

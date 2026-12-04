@@ -89,8 +89,8 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 
     let heat = Item::query().filter(Item::name.eq("Heat (1995)")).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
-    assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
-    assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
+    assert_eq!(shown["PartCount"], 2);
+    assert!(shown["MediaSources"][0].get("PartCount").is_none() && shown["MediaSources"][0].get("AdditionalParts").is_none());
 
     let ran = Item::query().filter(Item::name.eq("Ran")).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", ran.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -103,8 +103,7 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 
     app.post(format!("/items/{}/refresh", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     let shown = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
-    assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
-    assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
+    assert_eq!(shown["PartCount"], 2);
     assert_eq!(shown["MediaSources"][0]["RunTimeTicks"], 1_200_000_000);
 
     std::fs::remove_dir_all(root("films"))?;
@@ -126,20 +125,20 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
     let pilot = episode(&app, &t, "Pilot").await?;
     assert_eq!(pilot["Name"], "Pilot");
     assert_eq!(source_names(&pilot), ["Pilot S01E02 - Pilot", "Pilot S01E02 - Pilot - 720p"]);
-    assert_eq!(episode(&app, &t, "Stack").await?["MediaSources"][0]["PartCount"], 1);
+    assert_eq!(episode(&app, &t, "Stack").await?["PartCount"], json!(null));
 
     // A second part of the stack and a second version of Ver arrive after the first scan.
     std::fs::write(root("shows").join("tv/Stack (2020)/Season 1/Stack S01E01 cd2.mkv"), "")?;
     std::fs::write(root("shows").join("tv/Ver (2020)/Season 1/Ver S01E01 - 720p.mkv"), "")?;
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 1);
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 0);
-    assert_eq!(episode(&app, &t, "Stack").await?["MediaSources"][0]["PartCount"], 2);
+    assert_eq!(episode(&app, &t, "Stack").await?["PartCount"], 2);
     assert_eq!(episode(&app, &t, "Ver").await?["MediaSourceCount"], 2);
 
     // A removed part updates the stack instead of removing it.
     std::fs::remove_file(root("shows").join("tv/Stack (2020)/Season 1/Stack S01E01 cd2.mkv"))?;
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 0);
-    assert_eq!(episode(&app, &t, "Stack").await?["MediaSources"][0]["PartCount"], 1);
+    assert_eq!(episode(&app, &t, "Stack").await?["PartCount"], json!(null));
 
     std::fs::remove_dir_all(root("shows"))?;
     Ok(())

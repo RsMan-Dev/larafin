@@ -451,7 +451,7 @@ impl ItemResource {
             media_sources: None,
             media_streams: None,
             chapters: None,
-            part_count: item.media.as_ref().map(|m| m.additional_parts.len()).filter(|&n| n > 0).map(|n| n + 1),
+            part_count: Some(glance.additional_parts.len()).filter(|&n| n > 0).map(|n| n + 1),
             can_download: shape.has("CanDownload").then_some(playable),
             play_access: shape.has("PlayAccess").then_some("Full"),
             display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),

@@ -107,6 +107,7 @@ pub struct TypeOptions {
     kind: &'static str,
     metadata_fetchers: Vec<Choice>,
     image_fetchers: Vec<Choice>,
+    similar_item_providers: Vec<Choice>,
     supported_image_types: &'static [&'static str],
     default_image_options: Vec<ImageOption>,
 }
@@ -122,6 +123,17 @@ pub struct AvailableOptions {
     type_options: Vec<TypeOptions>,
 }
 
+/// The similarity providers Jellyfin lists per type: the remote one first, then the local genre and tag match.
+fn similar_providers(kind: &str) -> Vec<Choice> {
+    let remote = match kind {
+        "Movie" | "Series" => Some("TheMovieDb"),
+        "MusicArtist" => Some("ListenBrainz"),
+        _ => None,
+    };
+    let local = matches!(kind, "Movie" | "Series" | "MusicArtist" | "MusicAlbum" | "Audio").then_some("Local Genre/Tag");
+    remote.map(|name| Choice { name, default_enabled: false }).into_iter().chain(local.map(|name| Choice { name, default_enabled: true })).collect()
+}
+
 /// `GET /Libraries/AvailableOptions?LibraryContentType=&IsNewLibrary=`
 pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q): Query<OptionsQuery>) -> laravel::Result<Json<AvailableOptions>> {
     me.authorize(AdminPolicy::manage, ()).await?;
@@ -133,6 +145,7 @@ pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q):
             kind: k.name,
             metadata_fetchers: k.metadata.iter().map(|&name| Choice { name, default_enabled: fetcher_on(name, k.name, new) }).collect(),
             image_fetchers: k.images.iter().map(|&name| Choice { name, default_enabled: image_fetcher_on(name, k.name, new) }).collect(),
+            similar_item_providers: similar_providers(k.name),
             supported_image_types: k.supported,
             default_image_options: k.defaults.iter().map(|&(kind, limit, min_width)| ImageOption { kind, limit, min_width }).collect(),
         })

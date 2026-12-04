@@ -151,6 +151,7 @@ pub struct Stored {
 pub struct Glance {
     pub container: Option<String>,
     pub format: Option<String>,
+    pub additional_parts: Vec<String>,
     pub streams: Vec<GlanceStream>,
     pub trickplay: Option<Trickplay>,
 }
@@ -171,6 +172,7 @@ impl Stored {
             _ => Glance {
                 container: self.container.clone(),
                 format: self.format.clone(),
+                additional_parts: self.additional_parts.clone(),
                 streams: self.streams.iter().map(|s| GlanceStream { kind: s.kind.clone(), width: s.width, height: s.height }).collect(),
                 trickplay: self.trickplay.clone(),
             },

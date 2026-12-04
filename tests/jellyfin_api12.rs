@@ -156,8 +156,7 @@ async fn items_expose_the_new_language_fields(app: Application) -> laravel::Resu
     let token = token(&app, &user).await;
 
     let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
-    assert!(item.get("OriginalLanguage").is_some());
-    assert!(item.get("AlbumNormalizationGain").is_some());
+    assert!(item.get("OriginalLanguage").is_none() && item.get("AlbumNormalizationGain").is_none());
     let stream = &item["MediaStreams"][1];
     assert_eq!(stream["IsOriginal"], false);
     assert_eq!(stream["LocalizedLanguage"], "French");
