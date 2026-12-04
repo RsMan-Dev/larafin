@@ -91,7 +91,9 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
         "DeleteCacheFiles" => delete_cache_files(progress).await,
         "CleanLogFiles" => {
             let days = section("system", &server).await?["LogFileRetentionDays"].as_u64().unwrap_or(3);
-            sweep(&maintenance::folder(), days * DAY, |_, _| true, progress).await
+            // The logger rotates its own `laravel.*` files, as Serilog its `log_*` ones Jellyfin leaves alone.
+            let unmanaged = |rel: &Path, dir: bool| dir || !rel.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("laravel."));
+            sweep(&maintenance::folder(), days * DAY, unmanaged, progress).await
         }
         "DeleteTranscodeFiles" => delete_transcode_files(progress).await,
         "OptimizeDatabaseTask" if !scan_running().await? => optimize_database().await,
