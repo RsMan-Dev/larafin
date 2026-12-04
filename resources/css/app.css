@@ -54,10 +54,14 @@ body {
 .page {
     min-height: 100vh;
 }
-:is(.focusable, .nav-link, .btn) {
+.focusable,
+.nav-link,
+.btn {
     outline: none;
 }
-:is(.focusable, .nav-link, .btn):focus {
+.focusable:focus,
+.nav-link:focus,
+.btn:focus {
     outline: 2px solid #fff;
     outline-offset: 2px;
 }

@@ -19,8 +19,8 @@ export default function Episodes(props: { item: BaseItem }) {
                     {(e) => (
                         <li>
                             <Link href={`/web/items/${e.Id}`} class="focusable flex gap-4 rounded-lg p-3 hover:bg-white/5" data-nav>
-                                <Show when={imageUrl(e, 'Thumb', 400)} fallback={<div class="aspect-video w-40 shrink-0 rounded bg-raised" />}>
-                                    {(src) => <img src={src()} alt="" loading="lazy" class="aspect-video w-40 shrink-0 rounded bg-raised object-cover" />}
+                                <Show when={imageUrl(e, 'Thumb', 400)} fallback={<div class="h-[5.625rem] w-40 shrink-0 rounded bg-raised" />}>
+                                    {(src) => <img src={src()} alt="" loading="lazy" class="h-[5.625rem] w-40 shrink-0 rounded bg-raised object-cover" />}
                                 </Show>
                                 <div class="min-w-0 flex-1">
                                     <p class="font-semibold">
