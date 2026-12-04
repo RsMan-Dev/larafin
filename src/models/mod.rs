@@ -33,7 +33,7 @@ pub use item::{Item, ItemPerson, disk_file, media_file};
 pub use library::Library;
 pub use listing_provider::ListingProvider;
 pub use name_favorite::NameFavorite;
-pub use media::{Chapter, Glance, Media, MediaStream, Stored, Trickplay};
+pub use media::{Chapter, Glance, Media, MediaStream, file_index, Stored, Trickplay};
 pub use person::Person;
 pub use playlist_entry::PlaylistEntry;
 pub use playlist_user::PlaylistUser;

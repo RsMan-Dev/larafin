@@ -245,3 +245,21 @@ mod tests {
         assert_eq!(serde_json::to_value(&lazy).unwrap()["container"], "mp4");
     }
 }
+
+/// The file's own track number of an API index: Jellyfin numbers the external files' tracks first.
+pub fn file_index(streams: &[MediaStream], index: i64) -> i64 {
+    index - streams.iter().filter(|s| s.is_external && s.index.is_some_and(|i| i < index)).count() as i64
+}
+
+#[cfg(test)]
+mod file_index_tests {
+    use super::*;
+
+    #[test]
+    fn external_tracks_numbered_first_are_skipped() {
+        let track = |index, is_external| MediaStream { index: Some(index), is_external, ..Default::default() };
+        let streams = [track(0, true), track(1, true), track(2, false), track(3, false)];
+        assert_eq!((file_index(&streams, 2), file_index(&streams, 3)), (0, 1));
+        assert_eq!(file_index(&[track(0, false), track(1, false)], 1), 1);
+    }
+}

@@ -124,8 +124,13 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
                 .map_or(!text(s), |m| m.eq_ignore_ascii_case("encode"))
         })
         .map(|s| {
+            let mut track = s.clone();
+            // The overlay maps the file's own track; a drawn text track keeps its API index for `rank`.
+            if !track.is_external {
+                track.index = track.index.map(|i| crate::models::file_index(streams, i));
+            }
             (
-                s.clone(),
+                track,
                 streams
                     .iter()
                     .filter(|t| t.kind == "Subtitle" && !t.is_external && t.index < s.index)
@@ -165,7 +170,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     let audio_map = audio
         .and_then(|a| a.index)
         .or(o.audio_stream_index)
-        .map_or("0:a:0?".to_owned(), |i| format!("0:{i}"));
+        .map_or("0:a:0?".to_owned(), |i| format!("0:{}", crate::models::file_index(streams, i)));
     let asked = o
         .max_audio_channels
         .or(o.audio_channels)

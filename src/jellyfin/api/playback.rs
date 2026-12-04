@@ -378,7 +378,7 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     let (path, index) = match stream.path.as_deref().filter(|_| stream.is_external) {
         Some(external) if stream.uploaded => (crate::models::disk_file("local", external)?, None),
         Some(external) => (crate::models::media_file(external)?, None),
-        None => (item.local_path()?, Some(ffmpeg_index(streams, i64::from(index)))),
+        None => (item.local_path()?, Some(crate::models::file_index(streams, i64::from(index)) as u32)),
     };
     // ffmpeg reads the whole file to pull one track, minutes for a large remux: done once, then cached like images.
     let cache = laravel::storage::disk("local")?;
@@ -386,17 +386,13 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     if !cache.exists(&key).await? {
         let texts: Vec<u32> = streams.iter()
             .filter(|s| s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
-            .filter_map(|s| s.index).map(|i| ffmpeg_index(streams, i)).collect();
+            .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
         cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
     let mime = if format == "vtt" { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };
     Ok(cache.get(&key).await?.with_header("content-type", mime))
 }
 
-/// The file's own track number of an API index: Jellyfin numbers the external files' tracks first.
-fn ffmpeg_index(streams: &[crate::models::MediaStream], index: i64) -> u32 {
-    (index - streams.iter().filter(|s| s.is_external && s.index.is_some_and(|i| i < index)).count() as i64) as u32
-}
 
 /// The same route with the start position, which we ignore: players seek within the whole track.
 pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
