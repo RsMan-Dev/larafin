@@ -159,6 +159,8 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     create_item(&shaped, ffprobe, &HashSet::new(), &mut items, series_root.unwrap_or(""), &[file], None, None).await
+}
+
 /// The season `number` of a series, created when missing.
 async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, number: i32) -> laravel::Result<Uuid> {
     if let Some(season) = items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)) {
