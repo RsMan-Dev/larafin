@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::config::services::Jellyfin;
 use crate::jellyfin::auth::hash;
-use crate::models::{Chapter, Image, Media, MediaStream};
+use crate::models::{Chapter, Image, Media, MediaStream, UserConfiguration, UserPolicy};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
@@ -256,6 +256,34 @@ struct UserRow {
     Password: Option<String>,
     LastLoginDate: Option<String>,
     LastActivityDate: Option<String>,
+    EnableUserPreferenceAccess: bool,
+    InvalidLoginAttemptCount: i64,
+    LoginAttemptsBeforeLockout: Option<i64>,
+    MaxActiveSessions: i64,
+    RemoteClientBitrateLimit: Option<i64>,
+    SyncPlayAccess: i64,
+    AuthenticationProviderId: String,
+    PasswordResetProviderId: String,
+    AudioLanguagePreference: Option<String>,
+    SubtitleLanguagePreference: Option<String>,
+    CastReceiverId: Option<String>,
+    SubtitleMode: i64,
+    PlayDefaultAudioTrack: bool,
+    DisplayCollectionsView: bool,
+    DisplayMissingEpisodes: bool,
+    EnableLocalPassword: bool,
+    HidePlayedInLatest: bool,
+    RememberAudioSelections: bool,
+    RememberSubtitleSelections: bool,
+    EnableNextEpisodeAutoPlay: bool,
+}
+
+#[allow(non_snake_case)]
+#[derive(db::FromRow)]
+struct PreferenceRow {
+    UserId: Option<Uuid>,
+    Kind: i64,
+    Value: String,
 }
 
 #[allow(non_snake_case)]
@@ -567,7 +595,9 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
 /// Users, their devices, and the set of imported user ids.
 async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)> {
     let perms: HashMap<(Uuid, i64), i64> =
-        db::table("Permissions").connection("jellyfin").filter(db::col("Kind").is_in([0, 2]) & db::col("UserId").is_not_null()).get::<PermissionRow>().await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
+        db::table("Permissions").connection("jellyfin").filter(db::col("UserId").is_not_null()).get::<PermissionRow>().await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
+    let prefs: HashMap<(Uuid, i64), String> =
+        db::table("Preferences").connection("jellyfin").filter(db::col("UserId").is_not_null()).get::<PreferenceRow>().await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
     let users: Vec<UserRow> = read("Users").await?;
     let user_ids: HashSet<Uuid> = users.iter().map(|u| u.Id).collect();
     let now = now();
@@ -575,12 +605,16 @@ async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)
         .into_iter()
         .map(|u| {
             let flag = |kind| perms.get(&(u.Id, kind)) == Some(&1);
+            let policy = policy(&u, |kind, default| perms.get(&(u.Id, kind)).map_or(default, |v| *v == 1), |kind| preference(prefs.get(&(u.Id, kind))));
+            let configuration = configuration(&u, |kind| preference(prefs.get(&(u.Id, kind))));
             values! {
                 id: u.Id,
                 name: u.Username,
                 password: u.Password.unwrap_or_default(),
                 is_admin: flag(0),
                 is_disabled: flag(2),
+                policy: db::Json(policy),
+                configuration: db::Json(configuration),
                 last_login_at: u.LastLoginDate.as_deref().and_then(instant),
                 last_activity_at: u.LastActivityDate.as_deref().and_then(instant),
                 created_at: now,
@@ -640,4 +674,82 @@ async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Resu
             }
         })
         .collect())
+}
+
+/// Jellyfin's `UserPolicy` of `u`, from its `Permissions` (by `PermissionKind`) and `Preferences` (by `PreferenceKind`) rows.
+fn policy(u: &UserRow, flag: impl Fn(i64, bool) -> bool, list: impl Fn(i64) -> Vec<String>) -> UserPolicy {
+    let d = UserPolicy::default();
+    UserPolicy {
+        is_administrator: flag(0, false),
+        is_hidden: flag(1, d.is_hidden),
+        is_disabled: flag(2, false),
+        enable_shared_device_control: flag(3, d.enable_shared_device_control),
+        enable_remote_access: flag(4, d.enable_remote_access),
+        enable_live_tv_management: flag(5, d.enable_live_tv_management),
+        enable_live_tv_access: flag(6, d.enable_live_tv_access),
+        enable_media_playback: flag(7, d.enable_media_playback),
+        enable_audio_playback_transcoding: flag(8, d.enable_audio_playback_transcoding),
+        enable_video_playback_transcoding: flag(9, d.enable_video_playback_transcoding),
+        enable_content_deletion: flag(10, d.enable_content_deletion),
+        enable_content_downloading: flag(11, d.enable_content_downloading),
+        enable_sync_transcoding: flag(12, d.enable_sync_transcoding),
+        enable_media_conversion: flag(13, d.enable_media_conversion),
+        enable_all_devices: flag(14, d.enable_all_devices),
+        enable_all_channels: flag(15, d.enable_all_channels),
+        enable_all_folders: flag(16, d.enable_all_folders),
+        enable_public_sharing: flag(17, d.enable_public_sharing),
+        enable_remote_control_of_other_users: flag(18, d.enable_remote_control_of_other_users),
+        enable_playback_remuxing: flag(19, d.enable_playback_remuxing),
+        force_remote_source_transcoding: flag(20, d.force_remote_source_transcoding),
+        enable_collection_management: flag(21, d.enable_collection_management),
+        enable_subtitle_management: flag(22, d.enable_subtitle_management),
+        enable_lyric_management: flag(23, d.enable_lyric_management),
+        blocked_tags: list(0),
+        blocked_channels: list(1),
+        blocked_media_folders: list(2),
+        enabled_devices: list(3),
+        enabled_channels: list(4),
+        enabled_folders: list(5),
+        enable_content_deletion_from_folders: list(6),
+        block_unrated_items: list(10),
+        allowed_tags: list(12),
+        enable_user_preference_access: u.EnableUserPreferenceAccess,
+        invalid_login_attempt_count: u.InvalidLoginAttemptCount,
+        login_attempts_before_lockout: u.LoginAttemptsBeforeLockout.unwrap_or(-1),
+        max_active_sessions: u.MaxActiveSessions,
+        remote_client_bitrate_limit: u.RemoteClientBitrateLimit.unwrap_or(0),
+        sync_play_access: ["CreateAndJoinGroups", "JoinGroups", "None"].get(u.SyncPlayAccess as usize).unwrap_or(&"CreateAndJoinGroups").to_string(),
+        authentication_provider_id: u.AuthenticationProviderId.clone(),
+        password_reset_provider_id: u.PasswordResetProviderId.clone(),
+        ..d
+    }
+}
+
+/// Jellyfin's `UserConfiguration` of `u`, from its columns and its `Preferences` rows.
+fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfiguration {
+    UserConfiguration {
+        play_default_audio_track: u.PlayDefaultAudioTrack,
+        subtitle_language_preference: u.SubtitleLanguagePreference.clone().unwrap_or_default(),
+        display_missing_episodes: u.DisplayMissingEpisodes,
+        grouped_folders: list(9),
+        subtitle_mode: ["Default", "Always", "OnlyForced", "None", "Smart"].get(u.SubtitleMode as usize).unwrap_or(&"Default").to_string(),
+        display_collections_view: u.DisplayCollectionsView,
+        enable_local_password: u.EnableLocalPassword,
+        ordered_views: list(11),
+        latest_items_excludes: list(7),
+        my_media_excludes: list(8),
+        hide_played_in_latest: u.HidePlayedInLatest,
+        remember_audio_selections: u.RememberAudioSelections,
+        remember_subtitle_selections: u.RememberSubtitleSelections,
+        enable_next_episode_auto_play: u.EnableNextEpisodeAutoPlay,
+        audio_language_preference: u.AudioLanguagePreference.clone(),
+        // Jellyfin falls back to its first receiver for an unknown id.
+        cast_receiver_id: u.CastReceiverId.clone().filter(|c| c == "6F511C87").unwrap_or_else(|| "F007D354".into()),
+        ..UserConfiguration::default()
+    }
+}
+
+/// A preference value as Jellyfin stores it: comma-separated, ids with dashes; the API sends ids without.
+fn preference(value: Option<&String>) -> Vec<String> {
+    value.map_or_else(Vec::new, |v| v.split(',').filter(|x| !x.is_empty()).map(|x| Uuid::parse_str(x).map_or_else(|_| x.to_string(), |id| id.simple().to_string())).collect())
 }

@@ -35,6 +35,9 @@ pub struct UserConfiguration {
     pub remember_subtitle_selections: bool,
     #[serde(alias = "enable_next_episode_auto_play")]
     pub enable_next_episode_auto_play: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_language_preference: Option<String>,
+    pub cast_receiver_id: String,
 }
 
 impl Default for UserConfiguration {
@@ -54,6 +57,8 @@ impl Default for UserConfiguration {
             remember_audio_selections: true,
             remember_subtitle_selections: true,
             enable_next_episode_auto_play: true,
+            audio_language_preference: None,
+            cast_receiver_id: "F007D354".into(),
         }
     }
 }
@@ -68,7 +73,7 @@ mod tests {
         let old: serde_json::Map<String, serde_json::Value> = serde_json::from_str(r#"{"play_default_audio_track": true, "subtitle_language_preference": "", "display_missing_episodes": false,
     "grouped_folders": [], "subtitle_mode": "Default", "display_collections_view": false, "enable_local_password": false, "ordered_views": [],
     "latest_items_excludes": [], "my_media_excludes": [], "hide_played_in_latest": true, "remember_audio_selections": true,
-    "remember_subtitle_selections": true, "enable_next_episode_auto_play": true}"#).unwrap();
+    "remember_subtitle_selections": true, "enable_next_episode_auto_play": true, "cast_receiver_id": ""}"#).unwrap();
         let mut expected: Vec<String> = old.keys().map(|k| k.split('_').map(|p| p[..1].to_uppercase() + &p[1..]).collect::<String>()).collect();
         let mut keys: Vec<String> = serde_json::to_value(UserConfiguration::default()).unwrap().as_object().unwrap().keys().cloned().collect();
         expected.sort();

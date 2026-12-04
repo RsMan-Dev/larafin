@@ -35,6 +35,11 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert!(media.streams[0].is_default, "stream keys are snake_case: {:?}", media.streams[0]);
     let password = db::table("users").value::<String>("password").await?.unwrap_or_default();
     assert!(password.starts_with("$PBKDF2"));
+    let policy: app::models::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
+    assert!(policy.enable_content_deletion && !policy.enable_all_folders && policy.blocked_tags.is_empty());
+    let configuration: app::models::UserConfiguration = db::table("users").value("configuration").await?.expect("the user has a configuration");
+    assert_eq!((configuration.audio_language_preference.as_deref(), configuration.subtitle_mode.as_str()), (Some("fra"), "Smart"));
+    assert_eq!(policy.enabled_folders, vec!["9d7ad6afe9afa2dab1a2f6e00ad28fa6".to_string()]);
     assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");

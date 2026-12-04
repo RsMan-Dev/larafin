@@ -8,8 +8,17 @@ CREATE TABLE "ItemValues" ("ItemValueId" TEXT NOT NULL, "Type" INTEGER NOT NULL,
 CREATE TABLE "ItemValuesMap" ("ItemId" TEXT NOT NULL, "ItemValueId" TEXT NOT NULL);
 CREATE TABLE "Peoples" ("Id" TEXT NOT NULL, "Name" TEXT NOT NULL, "PersonType" TEXT);
 CREATE TABLE "PeopleBaseItemMap" ("ItemId" TEXT NOT NULL, "PeopleId" TEXT NOT NULL, "Role" TEXT NOT NULL, "ListOrder" INTEGER);
-CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" TEXT, "LastLoginDate" TEXT, "LastActivityDate" TEXT);
+CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" TEXT, "LastLoginDate" TEXT, "LastActivityDate" TEXT,
+  "EnableUserPreferenceAccess" INTEGER NOT NULL DEFAULT 1, "InvalidLoginAttemptCount" INTEGER NOT NULL DEFAULT 0, "LoginAttemptsBeforeLockout" INTEGER, "MaxActiveSessions" INTEGER NOT NULL DEFAULT 0,
+  "RemoteClientBitrateLimit" INTEGER, "SyncPlayAccess" INTEGER NOT NULL DEFAULT 0,
+  "AudioLanguagePreference" TEXT DEFAULT 'fra', "SubtitleLanguagePreference" TEXT, "CastReceiverId" TEXT, "SubtitleMode" INTEGER NOT NULL DEFAULT 4,
+  "PlayDefaultAudioTrack" INTEGER NOT NULL DEFAULT 1, "DisplayCollectionsView" INTEGER NOT NULL DEFAULT 0, "DisplayMissingEpisodes" INTEGER NOT NULL DEFAULT 0,
+  "EnableLocalPassword" INTEGER NOT NULL DEFAULT 0, "HidePlayedInLatest" INTEGER NOT NULL DEFAULT 1, "RememberAudioSelections" INTEGER NOT NULL DEFAULT 1,
+  "RememberSubtitleSelections" INTEGER NOT NULL DEFAULT 1, "EnableNextEpisodeAutoPlay" INTEGER NOT NULL DEFAULT 1,
+  "AuthenticationProviderId" TEXT NOT NULL DEFAULT 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
+  "PasswordResetProviderId" TEXT NOT NULL DEFAULT 'Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider');
 CREATE TABLE "Permissions" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" INTEGER NOT NULL);
+CREATE TABLE "Preferences" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" TEXT NOT NULL);
 CREATE TABLE "Devices" ("UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
 CREATE TABLE "UserData" ("ItemId" TEXT NOT NULL, "UserId" TEXT NOT NULL, "CustomDataKey" TEXT NOT NULL DEFAULT '', "AudioStreamIndex" INTEGER, "IsFavorite" INTEGER NOT NULL, "LastPlayedDate" TEXT, "PlayCount" INTEGER NOT NULL, "PlaybackPositionTicks" INTEGER NOT NULL, "Played" INTEGER NOT NULL, "SubtitleStreamIndex" INTEGER);
 
@@ -51,7 +60,14 @@ INSERT INTO "Users" ("Id", "Username", "Password", "LastLoginDate", "LastActivit
 ('0d000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
 
 INSERT INTO "Permissions" ("UserId", "Kind", "Value") VALUES
-('0d000000-0000-0000-0000-000000000001', 0, 1);
+('0d000000-0000-0000-0000-000000000001', 0, 1),
+('0d000000-0000-0000-0000-000000000001', 10, 1),
+('0d000000-0000-0000-0000-000000000001', 16, 0),
+(NULL, 16, 1);
+
+INSERT INTO "Preferences" ("UserId", "Kind", "Value") VALUES
+('0d000000-0000-0000-0000-000000000001', 5, '9d7ad6af-e9af-a2da-b1a2-f6e00ad28fa6'),
+('0d000000-0000-0000-0000-000000000001', 0, '');
 
 INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "DeviceName", "DeviceId", "DateCreated", "DateLastActivity") VALUES
 ('0d000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', '2026-01-01 08:00:00', '2026-01-02 10:00:00');
