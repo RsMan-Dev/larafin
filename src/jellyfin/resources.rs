@@ -149,7 +149,8 @@ pub struct ItemResource {
     #[serde(serialize_with = "id")]
     pub id: Uuid,
     pub server_id: String,
-    /// Jellyfin sends this key as null whatever the request asks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub etag: Option<String>,
     pub channel_id: Option<String>,
     pub name: String,
     #[serde(rename = "Type")]
@@ -181,7 +182,6 @@ pub struct ItemResource {
     pub original_language: Option<String>,
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub normalization_gain: Option<f64>,
-    /// A track's album gain; sent as null when missing.
     #[serde(serialize_with = "opt_f32")]
     pub album_normalization_gain: Option<f64>,
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
@@ -333,8 +333,7 @@ fn artist_refs(names: &[String], artists: &HashMap<String, Uuid>) -> Vec<ArtistR
 }
 
 impl ItemResource {
-    /// `related` holds the series, seasons and albums of the items being listed; `artists` the ids of their artists by name.
-    /// `shape` decides which properties are filled, and so which image tags are computed.
+    /// `related` holds the series, seasons and albums listed with them, `artists` their artists' ids; `shape` the properties filled.
     pub fn new(item: &Item, user_data: Option<&UserItem>, related: &HashMap<Uuid, Item>, tags: &HashMap<Uuid, ParentTags>, artists: &HashMap<String, Uuid>, child_count: Option<u64>, server_id: &str, shape: &Shape) -> Self {
         let series = item.series_id.and_then(|id| related.get(&id));
         let series_tags = item.series_id.and_then(|id| tags.get(&id));
@@ -380,6 +379,7 @@ impl ItemResource {
         Self {
             id: item.id,
             server_id: server_id.to_owned(),
+            etag: shape.has("Etag").then(|| crate::jellyfin::name_id::etag(&item.updated_at.to_string())),
             channel_id: None,
             name: item.name.clone(),
             sort_name: shape.has("SortName").then(|| item.sort_name.clone()),
@@ -401,9 +401,9 @@ impl ItemResource {
             critic_rating: item.critic_rating,
             official_rating: item.official_rating.clone(),
             genres: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect()),
-            tags: shape.has("Tags").then(|| item.tags.as_deref().cloned()).flatten(),
+            tags: shape.has("Tags").then(|| item.tags.as_deref().cloned().unwrap_or_default()),
             studios: shape.has("Studios").then(|| item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect()),
-            provider_ids: shape.has("ProviderIds").then(|| item.provider_ids.as_deref().cloned()).flatten(),
+            provider_ids: shape.has("ProviderIds").then(|| item.provider_ids.as_deref().cloned().unwrap_or_default()),
             date_created: shape.has("DateCreated").then(|| item.created_at.to_string()),
             extra_type: item.extra_type.clone(),
             parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
@@ -426,7 +426,7 @@ impl ItemResource {
             image_tags: shape.images().then_some(image_tags),
             backdrop_image_tags: (backdrops > 0).then_some(backdrop_image_tags),
             image_blur_hashes: blur_hashes,
-            trickplay: shape.has("Trickplay").then(|| crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref())).flatten(),
+            trickplay: shape.has("Trickplay").then(|| crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref()).or_else(|| (playable && item.kind != "Audio").then(HashMap::new))).flatten(),
             primary_image_aspect_ratio: shape.has("PrimaryImageAspectRatio").then(|| image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))).flatten(),
             location_type: "FileSystem",
             media_type,

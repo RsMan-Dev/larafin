@@ -18,6 +18,7 @@ use serde_json::Value;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
+use crate::jellyfin::strings;
 use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Stored, media_file};
 
 pub mod extras;
@@ -175,7 +176,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
             Some(id) => id,
             None => {
-                let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
+                // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
+                let name = if number == 0 { "Specials".to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
                 let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number }).await?;
                 let id = season.id;
                 items.push(season);
@@ -189,8 +191,11 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
     let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
-    let source = if dir == root { base } else { dir.rsplit('/').next().unwrap_or(base) };
-    let (name, year) = title_and_year(source);
+    // Jellyfin's MovieResolver names a movie in its own folder by the folder as it is, year included; the year still parses.
+    let (name, year) = match dir.rsplit('/').next().filter(|_| dir != root) {
+        Some(folder) => (folder.to_owned(), title_and_year(folder).1),
+        None => title_and_year(base),
+    };
     let item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
     Ok(apply_nfo(item, nfo).await?.id)
 }

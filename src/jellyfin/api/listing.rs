@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::jellyfin::resources::{self, ItemResource, MediaSourceResource, ParentTags, UserDataResource, parent_tags};
 use crate::jellyfin::shape::Shape;
-use crate::models::{Item, User, UserItem};
+use crate::models::{Item, Library, User, UserItem};
 
 /// Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
 #[derive(Serialize)]
@@ -91,6 +91,9 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             }
         }
     }
+    // What sits at a library's top has its physical folder for parent, as Jellyfin's: one query reads the paths.
+    let tops = shape.has("ParentId") && items.iter().any(|i| i.parent_id.is_none() && i.library_id.is_some() && i.path.is_some());
+    let libraries = if tops { Library::query().get().await? } else { Vec::new() };
     let extras = if shape.has("SpecialFeatureCount") || shape.has("LocalTrailerCount") { extra_counts(&ids).await? } else { HashMap::new() };
     Ok(items
         .iter()
@@ -99,6 +102,9 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             resource.media_sources = sources.remove(&item.id);
+            if item.parent_id.is_none() && resource.parent_id.is_some() {
+                resource.parent_id = physical_parent(item, &libraries).or(resource.parent_id);
+            }
             if let Some(&(special, trailers)) = extras.get(&item.id) {
                 resource.special_feature_count = resource.special_feature_count.map(|_| special);
                 resource.local_trailer_count = resource.local_trailer_count.map(|_| trailers);
@@ -114,6 +120,13 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             resource
         })
         .collect())
+}
+
+/// The physical folder of the library path `item` lies under.
+fn physical_parent(item: &Item, libraries: &[Library]) -> Option<Uuid> {
+    let (library, path) = (item.library_id?, item.path.as_deref()?);
+    let under = |root: &&String| path.strip_prefix(root.trim_end_matches('/')).is_some_and(|rest| rest.starts_with('/'));
+    libraries.iter().find(|l| l.id == library)?.paths.iter().find(under).map(|root| crate::jellyfin::name_id::folder_id(root))
 }
 
 /// The user's data on these items, in one query.

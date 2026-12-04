@@ -25,31 +25,58 @@ pub struct ViewUserData {
     item_id: String,
 }
 
+/// A folder as Jellyfin's full `BaseItemDto`: a library, the user's root or playlists folder, a library's physical folder.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct View {
     id: String,
     name: String,
     server_id: String,
+    etag: String,
+    channel_id: Option<String>,
     #[serde(rename = "Type")]
     kind: &'static str,
-    collection_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    collection_type: Option<String>,
     is_folder: bool,
+    pub(crate) parent_id: Option<String>,
     image_tags: HashMap<&'static str, String>,
     backdrop_image_tags: Vec<String>,
+    image_blur_hashes: HashMap<&'static str, String>,
     location_type: &'static str,
     media_type: &'static str,
     date_created: String,
     sort_name: String,
     display_preferences_id: String,
-    child_count: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    child_count: Option<i64>,
     can_delete: bool,
     can_download: bool,
     enable_media_source_display: bool,
-    play_access: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    play_access: Option<&'static str>,
     local_trailer_count: u8,
     special_feature_count: u8,
-    user_data: ViewUserData,
+    lock_data: bool,
+    locked_fields: [&'static str; 0],
+    external_urls: [&'static str; 0],
+    genres: [&'static str; 0],
+    genre_items: [&'static str; 0],
+    people: [&'static str; 0],
+    remote_trailers: [&'static str; 0],
+    studios: [&'static str; 0],
+    taglines: [&'static str; 0],
+    tags: [&'static str; 0],
+    provider_ids: HashMap<&'static str, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_data: Option<ViewUserData>,
+}
+
+impl View {
+    /// `/Library/MediaFolders` has no user: no user data, play access nor child count.
+    fn without_user(self) -> Self {
+        Self { user_data: None, play_access: None, child_count: None, ..self }
+    }
 }
 
 /// The media part of an item's detail: its first version's chapters and streams, and every version.
@@ -58,7 +85,8 @@ pub struct View {
 pub struct MediaDetail {
     chapters: Vec<resources::ChapterResource>,
     media_streams: Vec<resources::MediaStreamResource>,
-    media_source_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media_source_count: Option<usize>,
     media_sources: Vec<resources::MediaSourceResource>,
 }
 
@@ -148,41 +176,64 @@ impl ItemQuery {
     }
 }
 
-/// A library as Jellyfin's `CollectionFolder`.
-fn view(library: &Library, children: i64, server_id: &str) -> View {
-    folder(library.id.simple().to_string(), &library.name, "CollectionFolder", &library.kind, library.created_at.to_string(), children, server_id)
+/// A library as Jellyfin's `CollectionFolder`, under the user's root.
+pub(crate) fn view(library: &Library, children: i64, server_id: &str) -> View {
+    let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(&library.kind), library.created_at.to_string(), children, server_id);
+    View { parent_id: Some(super::extras::root_id()), etag: crate::jellyfin::name_id::etag(&library.updated_at.to_string()), ..folder }
 }
 
-/// A folder of the user's root: a library, or the playlists folder.
-fn folder(id: String, name: &str, kind: &'static str, collection_type: &str, created_at: String, children: i64, server_id: &str) -> View {
+/// The physical folder of a library path, as Jellyfin's `Folder` an item's `ParentId` names.
+fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str) -> View {
+    let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or(path);
+    let folder = folder(crate::jellyfin::name_id::folder_id(path).simple().to_string(), name, "Folder", None, library.created_at.to_string(), children, server_id);
+    View { etag: crate::jellyfin::name_id::etag(&library.updated_at.to_string()), ..folder }
+}
+
+/// A folder of the user's root: a library, the playlists folder, or the root itself.
+pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
     View {
         date_created: created_at,
         sort_name: Item::sort_key(name),
         display_preferences_id: id.clone(),
-        child_count: children,
+        child_count: Some(children),
         can_delete: false,
         can_download: false,
         enable_media_source_display: true,
-        play_access: "Full",
+        play_access: Some("Full"),
         local_trailer_count: 0,
         special_feature_count: 0,
-        user_data: ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() },
+        user_data: Some(ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() }),
         name: name.to_owned(),
         server_id: server_id.to_owned(),
+        etag: crate::jellyfin::name_id::etag(&id),
+        channel_id: None,
         kind,
-        collection_type: collection_type.to_owned(),
+        collection_type: collection_type.map(str::to_owned),
         is_folder: true,
+        parent_id: None,
         image_tags: HashMap::new(),
         backdrop_image_tags: Vec::new(),
+        image_blur_hashes: HashMap::new(),
         location_type: "FileSystem",
         media_type: "Unknown",
+        lock_data: false,
+        locked_fields: [],
+        external_urls: [],
+        genres: [],
+        genre_items: [],
+        people: [],
+        remote_trailers: [],
+        studios: [],
+        taglines: [],
+        tags: [],
+        provider_ids: HashMap::new(),
         id,
     }
 }
 
 /// `GET /Library/MediaFolders`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
-    let items = library_views(&server.id, None).await?;
+    let items: Vec<View> = library_views(&server.id, None).await?.into_iter().map(View::without_user).collect();
     let total_record_count = items.len() as u64;
     Ok(Json(Paged { items, total_record_count, start_index: 0 }))
 }
@@ -215,7 +266,15 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
 async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
     let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user).await?).count().await?;
     let id = user.id.simple().to_string();
-    Ok(folder(id, "Playlists", "ManualPlaylistsFolder", "playlists", user.created_at.to_string(), children as i64, server_id))
+    Ok(View { parent_id: Some(super::extras::root_id()), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id) })
+}
+
+/// The library `id` names, by its own id or by the id of one of its physical folders (then with that path).
+pub(crate) async fn library_of(id: Uuid) -> laravel::Result<Option<(Library, Option<String>)>> {
+    Ok(Library::query().get().await?.into_iter().find_map(|l| {
+        let path = l.paths.iter().find(|p| crate::jellyfin::name_id::folder_id(p) == id).cloned();
+        (l.id == id || path.is_some()).then_some((l, path))
+    }))
 }
 
 /// The search term, unless blank.
@@ -248,17 +307,19 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
-        conds.push(match (Library::find(id).await?.is_some(), recursive) {
+        let library = library_of(id).await?.map(|(l, _)| l.id);
+        conds.push(match (library, recursive) {
             // The root's playlists folder carries the user's id.
             _ if id == user.id => Item::kind.eq("Playlist"),
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
             _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
             // Jellyfin lists under a library the collections holding one of its items.
-            (true, true) => Item::library_id.eq(id)
+            // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
+            (Some(id), true) => Item::library_id.eq(id)
                 | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)))),
-            (true, false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
-            (false, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
-            (false, false) => Item::parent_id.eq(id),
+            (Some(id), false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
+            (None, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
+            (None, false) => Item::parent_id.eq(id),
         });
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
@@ -613,9 +674,12 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         Some(item) if may_see(&user, &item).await? => item,
         Some(_) => return Err(laravel::abort(404)),
         None => {
-            if let Some(library) = Library::find(id).await?.filter(|l| library_allowed(&user, Some(l.id))) {
-                let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
-                return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
+            if let Some((library, path)) = library_of(id).await?.filter(|(l, _)| library_allowed(&user, Some(l.id))) {
+                let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await? as i64;
+                return Ok(Json(Detail::Library(match path {
+                    Some(path) => physical_folder(&library, &path, children, &server.id),
+                    None => view(&library, children, &server.id),
+                })));
             }
             if id == user.id {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)));
@@ -643,7 +707,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
         crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
         let first = resources::media_source(&versions[0], &culture);
-        Some(MediaDetail { chapters: first.chapters, media_streams: first.media_streams, media_source_count: sources.len(), media_sources: sources })
+        Some(MediaDetail { chapters: first.chapters, media_streams: first.media_streams, media_source_count: (sources.len() != 1).then_some(sources.len()), media_sources: sources })
     } else {
         None
     };

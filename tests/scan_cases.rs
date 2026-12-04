@@ -69,11 +69,25 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
     app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 3);
 
-    let alien = Item::query().filter(Item::name.eq("Alien") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    // A movie in its own folder is named by it, year included, as Jellyfin's resolver does; an NFO title wins.
+    let alien = Item::query().filter(Item::name.eq("Alien (1979)") & Item::primary_version_id.is_null()).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
+    assert_eq!((shown["SortName"].as_str(), shown["ProductionYear"].as_i64()), (Some("alien (0000001979)"), Some(1979)));
+    // Its parent is the library's physical folder, which lists it and has the library then the root for ancestors.
+    let folder = app::jellyfin::name_id::folder_id("movies").simple().to_string();
+    assert_eq!(shown["ParentId"], folder.as_str());
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    let page = app.get(format!("/Items?ParentId={folder}")).header("authorization", auth.as_str()).await.assert_ok().json();
+    assert_eq!(page["TotalRecordCount"], 3);
+    app.get(format!("/Items?ParentId={}", films.id.simple())).header("authorization", auth.as_str()).await.assert_ok().assert_json_path("TotalRecordCount", 3);
+    let detail = app.get(format!("/Items/{folder}")).header("authorization", auth.as_str()).await.assert_ok().json();
+    assert_eq!((detail["Type"].as_str(), detail["Name"].as_str()), (Some("Folder"), Some("movies")));
+    let up = app.get(format!("/Items/{}/Ancestors", alien.id.simple())).header("authorization", auth.as_str()).await.assert_ok().json();
+    assert_eq!((up[0]["Type"].as_str(), up[0]["ParentId"].as_str(), up[0]["Tags"].clone()), (Some("CollectionFolder"), up[1]["Id"].as_str(), json!([])));
+    assert_eq!((up[1]["Type"].as_str(), up[1]["SortName"].as_str()), (Some("UserRootFolder"), Some("media folders")));
 
-    let heat = Item::query().filter(Item::name.eq("Heat")).first_or_fail().await?;
+    let heat = Item::query().filter(Item::name.eq("Heat (1995)")).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
     assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
@@ -104,6 +118,7 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
 
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 6);
+    assert_eq!(Item::query().filter(Item::kind.eq("Season")).first_or_fail().await?.name, "Season 1");
     let show = episode(&app, &t, "Show").await?;
     assert_eq!(show["MediaSourceCount"], 2);
     assert_eq!(show["Name"], "Episode 1");
@@ -137,16 +152,16 @@ async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::R
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
-    let plain = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    let plain = Item::query().filter(Item::name.eq("Dune (2021)") & Item::primary_version_id.is_null()).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", plain.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(source_names(&shown), ["720p", "Dune (2021)"]);
     std::fs::remove_file(root("versions").join("movies/Dune (2021)/Dune (2021).mkv"))?;
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
 
     app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
-    let dune = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    let dune = Item::query().filter(Item::name.eq("Dune (2021)") & Item::primary_version_id.is_null()).first_or_fail().await?;
     let shown = app.get(format!("/Items/{}", dune.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
-    assert_eq!(shown["MediaSourceCount"], 1);
+    assert!(shown.get("MediaSourceCount").is_none(), "Jellyfin omits a count of one");
 
     std::fs::remove_dir_all(root("versions"))?;
     Ok(())

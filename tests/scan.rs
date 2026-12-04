@@ -26,8 +26,8 @@ async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec!["tv".to_owned()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
-    let movie = Item::query().filter(Item::kind.eq("Movie") & Item::name.eq("Alien")).first_or_fail().await?;
-    assert_eq!((movie.name.as_str(), movie.year), ("Alien", Some(1979)));
+    let movie = Item::query().filter(Item::kind.eq("Movie") & Item::name.eq("Alien (1979)")).first_or_fail().await?;
+    assert_eq!((movie.name.as_str(), movie.year), ("Alien (1979)", Some(1979)));
 
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 1);
     let series = Item::query().filter(Item::kind.eq("Series")).first_or_fail().await?;

@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging, name_user_data};
-use crate::jellyfin::api::items::{self, ItemQuery, conditions, restricted};
+use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
@@ -78,59 +78,28 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full()).await?, total_record_count, start_index: 0 }))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct RootFolder {
-    name: &'static str,
-    id: String,
-    server_id: String,
-    #[serde(rename = "Type")]
-    kind: &'static str,
-    is_folder: bool,
-    image_tags: HashMap<&'static str, String>,
-    location_type: &'static str,
-    child_count: u64,
+/// The id of the user's root folder, parent of the libraries.
+pub(crate) fn root_id() -> String {
+    auth::hash("root")[..32].to_owned()
 }
 
 /// `GET /items/root`: the user's root folder, parent of the library views.
-pub async fn root(_: Authenticated<User>, server: Section<Server>) -> Json<RootFolder> {
-    Json(root_folder(&server.id).await)
+pub async fn root(_: Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<View>> {
+    Ok(Json(root_folder(&server.id).await?))
 }
 
-async fn root_folder(server_id: &str) -> RootFolder {
-    RootFolder {
-        name: "Media Folders",
-        id: crate::jellyfin::auth::hash("root")[..32].to_owned(),
-        server_id: server_id.to_owned(),
-        kind: "UserRootFolder",
-        is_folder: true,
-        image_tags: HashMap::new(),
-        location_type: "FileSystem",
-        child_count: Library::query().count().await.unwrap_or(0),
-    }
+async fn root_folder(server_id: &str) -> laravel::Result<View> {
+    let first = Library::query().order_by(Library::created_at).first().await?;
+    let created = first.map(|l| l.created_at.to_string()).unwrap_or_default();
+    Ok(items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, Library::query().count().await? as i64, server_id))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct CollectionFolder {
-    name: String,
-    id: String,
-    server_id: String,
-    #[serde(rename = "Type")]
-    kind: &'static str,
-    collection_type: String,
-    is_folder: bool,
-    image_tags: HashMap<&'static str, String>,
-    location_type: &'static str,
-}
-
-/// An ancestor is an item resource, or the library it belongs to.
+/// An ancestor is an item resource, a library or the root folder.
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Ancestor {
     Item(ItemResource),
-    Folder(CollectionFolder),
-    Root(RootFolder),
+    Folder(View),
 }
 
 /// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
@@ -149,10 +118,11 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
     let mut out: Vec<Ancestor> = listing::resources(&parents, &user, &server.id, &Shape::full()).await?.into_iter().map(Ancestor::Item).collect();
     if let Some(library) = item.library_id.map(Library::find) {
         if let Some(library) = library.await? {
-            out.push(Ancestor::Folder(CollectionFolder { name: library.name, id: library.id.simple().to_string(), server_id: server.id.clone(), kind: "CollectionFolder", collection_type: library.kind, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }));
+            let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
+            out.push(Ancestor::Folder(items::view(&library, children as i64, &server.id)));
         }
     }
-    out.push(Ancestor::Root(root_folder(&server.id).await));
+    out.push(Ancestor::Folder(root_folder(&server.id).await?));
     Ok(Json(out))
 }
 

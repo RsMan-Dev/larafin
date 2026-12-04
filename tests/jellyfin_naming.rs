@@ -65,12 +65,12 @@ async fn movies_are_named_stacked_and_extras_skipped_as_jellyfin(_app: Applicati
 
     let film = Item::query().filter(Item::name.eq("Le Film")).first_or_fail().await?;
     assert_eq!(film.year, Some(2019));
-    let two = Item::query().filter(Item::name.eq("Two")).first_or_fail().await?;
+    let two = Item::query().filter(Item::name.eq("Two (2001)")).first_or_fail().await?;
     assert_eq!(
         two.media.as_ref().unwrap().additional_parts,
         ["movies/Two (2001)/Two (2001) part b.mkv"]
     );
-    assert_eq!(Item::query().filter(Item::name.eq("Dune")).count().await?, 1);
+    assert_eq!(Item::query().filter(Item::name.eq("Dune (2021)")).count().await?, 1);
 
     std::fs::remove_dir_all(root("films"))?;
     Ok(())

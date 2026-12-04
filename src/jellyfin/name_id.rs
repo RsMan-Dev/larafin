@@ -24,6 +24,16 @@ pub fn name_id(kind: &str, name: &str) -> Uuid {
     guid(&format!("{kind}{}", format!("metadata\\{dir}\\{letter}{folder}").to_lowercase()))
 }
 
+/// Jellyfin's id of a library's physical folder, `GetNewItemId(path, typeof(Folder))`, from the path as stored here.
+pub fn folder_id(path: &str) -> Uuid {
+    guid(&format!("MediaBrowser.Controller.Entities.Folder{}", path.trim_end_matches('/').to_lowercase()))
+}
+
+/// Jellyfin's `Etag`: its `GetMD5` of the item's last save, here its update time as text.
+pub fn etag(saved: &str) -> String {
+    guid(saved).simple().to_string()
+}
+
 /// `new Guid(MD5(UTF-16LE(text)))`.
 pub(crate) fn guid(text: &str) -> Uuid {
     let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
