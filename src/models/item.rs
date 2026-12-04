@@ -30,6 +30,7 @@ pub struct Item {
     pub sort_name: String,
     #[search]
     pub original_title: Option<String>,
+    pub original_language: Option<String>,
     pub overview: Option<String>,
     pub tagline: Option<String>,
     #[serde(skip)]

@@ -29,7 +29,7 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     let http = client::fake()
         .with("tmdb.test/3/search/movie*", json!({ "results": [{ "id": 348, "title": "Alien", "release_date": "1979-05-25", "poster_path": "/p.jpg", "overview": "In space." }] }))
         .with("tmdb.test/3/movie/348/images*", json!({ "posters": [{ "file_path": "/p.jpg", "width": 4, "height": 6, "iso_639_1": "en" }], "backdrops": [{ "file_path": "/b.jpg" }] }))
-        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "original_title": "Alien", "release_date": "1979-05-25", "overview": "In space.",
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "original_title": "Alien", "original_language": "en", "release_date": "1979-05-25", "overview": "In space.",
             "tagline": "No one can hear you scream.", "vote_average": 8.2, "runtime": 117, "genres": [{ "name": "Horror" }],
             "production_companies": [{ "name": "Brandywine" }], "external_ids": { "imdb_id": "tt0078748" }, "poster_path": "/p.jpg", "backdrop_path": null,
             "credits": { "cast": [{ "name": "Sigourney Weaver", "character": "Ripley", "order": 0, "profile_path": "/s.jpg" }], "crew": [{ "name": "Ridley Scott", "job": "Director" }, { "name": "Dan O'Bannon", "job": "Screenplay" }, { "name": "Gardner Fox", "job": "Gaffer" }] } }))
@@ -53,6 +53,7 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["Name"], "Alien");
     assert_eq!(shown["ProductionYear"], 1979);
+    assert_eq!(shown["OriginalLanguage"], "en");
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0078748");
     assert_eq!(shown["Genres"], json!(["Horror"]));
     let people = shown["People"].as_array().unwrap();

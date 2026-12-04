@@ -14,6 +14,7 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
         kind: "Series",
         name: "Severance",
         sort_name: "Severance",
+        original_language: "en",
     })
     .await?;
     let special_season = create!(Item {
@@ -73,10 +74,12 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
         .assert_json_path("Items.0.IndexNumber", 0)
         .assert_json_path("Items.1.IndexNumber", 1)
         .assert_json_path("Items.1.RecursiveItemCount", 3)
-        .assert_json_path("Items.1.UserData.UnplayedItemCount", 2);
+        .assert_json_path("Items.1.UserData.UnplayedItemCount", 2)
+        .assert_json_path("Items.1.OriginalLanguage", "en");
     app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
-        .assert_json_path("TotalRecordCount", 3);
+        .assert_json_path("TotalRecordCount", 3)
+        .assert_json_path("Items.0.OriginalLanguage", "en");
     app.get("/shows/next_up?limit=0").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_count_at("Items", 0);

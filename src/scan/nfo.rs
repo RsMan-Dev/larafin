@@ -11,6 +11,7 @@ use crate::xml::tree;
 pub struct Nfo {
     pub title: Option<String>,
     pub original_title: Option<String>,
+    pub original_language: Option<String>,
     pub sort_title: Option<String>,
     pub overview: Option<String>,
     pub tagline: Option<String>,
@@ -38,6 +39,7 @@ fn parse(xml: &str) -> Nfo {
         match node.name.as_str() {
             "title" => nfo.title = text,
             "originaltitle" => nfo.original_title = text,
+            "originallanguage" => nfo.original_language = text,
             "sorttitle" => nfo.sort_title = text,
             "plot" => nfo.overview = text,
             "tagline" => nfo.tagline = text,
@@ -82,6 +84,7 @@ mod tests {
         let xml = r#"<?xml version="1.0"?>
 <movie>
   <title>Alien</title>
+  <originallanguage>en</originallanguage>
   <year>1979</year>
   <premiered>1979-06-22</premiered>
   <runtime>117 min</runtime>
@@ -96,6 +99,7 @@ mod tests {
 </movie>"#;
         let nfo = parse(xml);
         assert_eq!(nfo.title.as_deref(), Some("Alien"));
+        assert_eq!(nfo.original_language.as_deref(), Some("en"));
         assert_eq!((nfo.year, nfo.runtime_minutes), (Some(1979), Some(117)));
         assert_eq!(nfo.premiere, "1979-06-22".parse().ok());
         assert_eq!(nfo.overview.as_deref(), Some("A crew & a cat"));

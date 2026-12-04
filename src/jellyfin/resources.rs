@@ -177,7 +177,7 @@ pub struct ItemResource {
     pub run_time_ticks: Option<i64>,
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub community_rating: Option<f64>,
-    /// Not stored here, so null as Jellyfin sends it when the item has none.
+    /// Episodes and seasons take their show's, as Jellyfin does.
     pub original_language: Option<String>,
     /// Not stored here (no album loudness), so null as Jellyfin sends it when missing.
     pub album_normalization_gain: Option<f32>,
@@ -390,7 +390,7 @@ impl ItemResource {
             parent_index_number: item.parent_index_number,
             run_time_ticks: item.runtime_seconds.map(ticks),
             community_rating: item.community_rating,
-            original_language: None,
+            original_language: match item.kind.as_str() { "Episode" | "Season" => series.and_then(|s| s.original_language.clone()), _ => item.original_language.clone() },
             album_normalization_gain: None,
             critic_rating: item.critic_rating,
             official_rating: item.official_rating.clone(),

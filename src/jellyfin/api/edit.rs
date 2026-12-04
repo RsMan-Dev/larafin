@@ -26,6 +26,7 @@ pub struct ItemInput {
     name: Option<String>,
     forced_sort_name: Option<String>,
     original_title: Option<String>,
+    original_language: Option<String>,
     overview: Option<String>,
     #[serde(default)]
     taglines: Vec<String>,
@@ -71,6 +72,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .name(name)
         .sort_name(sort_name)
         .original_title(blank(input.original_title))
+        .original_language(blank(input.original_language))
         .overview(blank(input.overview))
         .tagline(input.taglines.into_iter().next())
         .year(input.production_year)

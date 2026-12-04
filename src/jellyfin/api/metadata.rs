@@ -178,6 +178,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         .sort_name(name.to_lowercase())
         .name(name)
         .original_title(found.get("original_title").or(found.get("original_name")).and_then(Value::as_str).map(str::to_owned))
+        .original_language(found["original_language"].as_str().filter(|l| !l.is_empty()).map(str::to_owned))
         .overview(found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned))
         .tagline(found["tagline"].as_str().filter(|t| !t.is_empty()).map(str::to_owned))
         .year(year(&date))
