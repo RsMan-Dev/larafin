@@ -8,7 +8,6 @@
         "QuickConnectAvailable": false,
         "EnableMetrics": false,
         "EnableFolderView": false,
-        "EnableGroupingIntoCollections": false,
         "EnableGroupingMoviesIntoCollections": false,
         "EnableGroupingShowsIntoCollections": false,
         "DisableLiveTvChannelUserDataName": true,

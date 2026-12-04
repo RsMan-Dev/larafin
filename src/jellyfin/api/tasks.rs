@@ -37,7 +37,6 @@ pub struct ScheduledTask {
     category: &'static str,
     description: &'static str,
     is_hidden: bool,
-    is_enabled: bool,
     triggers: Shown,
 }
 
@@ -79,7 +78,7 @@ async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(defaults(id)),
     };
-    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, is_enabled: true, triggers })
+    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, triggers })
 }
 
 /// `GET /ScheduledTasks`

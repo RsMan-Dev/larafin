@@ -179,6 +179,7 @@ async fn the_sdk_required_fields_are_always_sent(app: Application) -> laravel::R
     let sessions = app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(sessions[0].get("LastPlaybackCheckIn").is_some());
     assert_eq!(sessions[0]["LastPlaybackCheckIn"], "0001-01-01T00:00:00.0000000Z");
+    assert!(sessions[0].get("NowPlayingQueueFullItems").is_none(), "removed in 12.4");
 
     let info = app.get(format!("/items/{}/playback_info", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(info["MediaSources"][0]["MediaStreams"][1]["IsOriginal"], false);
@@ -190,6 +191,7 @@ async fn the_sdk_required_fields_are_always_sent(app: Application) -> laravel::R
     for key in ["CacheSize", "DisableLiveTvChannelUserDataName", "EnableCaseSensitiveItemIds", "EnableGroupingMoviesIntoCollections", "EnableGroupingShowsIntoCollections", "EnableNormalizedItemByNameIds", "ImageExtractionTimeoutMs", "IsPortAuthorized", "SkipDeserializationForBasicTypes"] {
         assert!(config.get(key).is_some(), "ServerConfiguration lacks {key}");
     }
+    assert!(config.get("EnableGroupingIntoCollections").is_none(), "renamed in 12.4");
     Ok(())
 }
 

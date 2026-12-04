@@ -191,7 +191,6 @@ pub struct Session {
     now_viewing_item: Option<ItemResource>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<String>,
-    now_playing_queue_full_items: Vec<String>,
     playable_media_types: Vec<String>,
     supported_commands: Vec<String>,
 }
@@ -222,7 +221,7 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
         play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
-        capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(), now_playing_queue_full_items: Vec::new(),
+        capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(),
     }).collect())
 }
 
