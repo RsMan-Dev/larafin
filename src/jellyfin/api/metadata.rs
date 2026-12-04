@@ -1,5 +1,7 @@
-//! Identification against TheMovieDb: remote search, apply a match, remote images.
+//! Identification against TheMovieDb: remote search, apply a match, external ids and remote images.
 //! Without `TMDB_API_KEY` every search is empty, as Jellyfin with its provider disabled.
+
+use std::cmp::Reverse;
 
 use laravel::config::Section;
 use laravel::db;
@@ -13,13 +15,17 @@ use std::collections::HashMap;
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::api::{dashboard, edit};
+use crate::jellyfin::api::{dashboard, edit, music_providers};
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Image, Item, Person, User};
 use crate::policies::AdminPolicy;
 
 const PROVIDER: &str = "TheMovieDb";
+const OMDB: &str = "The Open Movie Database";
+const AUDIODB: &str = "TheAudioDB";
 const IMAGES: &str = "https://image.tmdb.org/t/p/";
+/// The image hosts a remote picture may come from; the URL comes from the client.
+const HOSTS: [&str; 4] = [IMAGES, "https://www.theaudiodb.com/", "https://r2.theaudiodb.com/", "https://m.media-amazon.com/"];
 
 /// The TMDB collection behind a Jellyfin kind, as `BoxSet` or as the router spells it, `box_set`.
 pub(crate) fn path(kind: &str) -> Option<&'static str> {
@@ -59,11 +65,8 @@ pub(crate) fn year(date: &Value) -> Option<i32> {
     date.as_str()?.get(..4)?.parse().ok()
 }
 
-async fn tmdb_item(user: &User, id: &str) -> laravel::Result<(Item, &'static str)> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
-    let path = path(&item.kind).filter(|p| *p != "person").or_abort(400)?;
-    Ok((item, path))
+async fn by_id(id: &str) -> laravel::Result<Item> {
+    Ok(Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?)
 }
 
 /// A TMDB match's details, cast and images written to the item; shared by `apply` and the refresh job.
@@ -174,9 +177,9 @@ async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Resul
     edit::add_image(item, entry).await
 }
 
-/// Stores a TMDB image under `name`; only TMDB's image host is trusted, the URL comes from the client.
+/// Stores a remote picture under `name`; only the providers' image hosts are trusted, the URL comes from the client.
 async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Image> {
-    if !url.starts_with(IMAGES) || url.contains("..") {
+    if !HOSTS.iter().any(|host| url.starts_with(host)) || url.contains("..") {
         return Err(laravel::abort(400));
     }
     let response = client::get(url).await.map_err(|_| laravel::abort(502))?;
@@ -188,26 +191,52 @@ async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Image
 
 /// `GET /items/{id}/external_id_infos`
 pub async fn external_ids(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<ExternalIdInfo>>> {
-    let (item, _) = tmdb_item(&user, &id).await?;
-    Ok(Json(infos(&item.kind)))
+    user.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(infos(&by_id(&id).await?.kind)))
 }
 
-/// One external id a client may look up: its provider name, key and the kind of item.
+/// One external id a client may look up: its provider name, key and the item type it applies to.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ExternalIdInfo {
     name: &'static str,
     key: &'static str,
-    #[serde(rename = "Type")]
-    kind: String,
+    #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
+    kind: Option<&'static str>,
 }
 
+/// The external ids Jellyfin offers per kind of item, in its order; a kind without any gets none.
 pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
-    let mut out = vec![ExternalIdInfo { name: PROVIDER, key: "Tmdb", kind: kind.to_owned() }];
-    if kind != "BoxSet" {
-        out.push(ExternalIdInfo { name: "IMDb", key: "Imdb", kind: kind.to_owned() });
-    }
-    out
+    let list: &[(&str, &str, Option<&str>)] = match kind {
+        "Movie" => &[("IMDb", "Imdb", None), ("TheMovieDb", "Tmdb", Some("Movie")), ("TheMovieDb", "TmdbCollection", Some("BoxSet"))],
+        "Trailer" => &[("IMDb", "Imdb", None), ("TheMovieDb", "TmdbCollection", Some("BoxSet"))],
+        "MusicVideo" => &[("IMDb", "Imdb", None), ("IMVDb", "IMVDb", None), ("TheMovieDb", "TmdbCollection", Some("BoxSet"))],
+        "Series" => &[("IMDb", "Imdb", None), ("TheMovieDb", "Tmdb", Some("Series")), ("Zap2It", "Zap2It", None)],
+        "Season" => &[("TheMovieDb", "Tmdb", Some("Season"))],
+        "Episode" => &[("IMDb", "Imdb", None), ("TheMovieDb", "Tmdb", Some("Episode"))],
+        "Person" => &[("Comic Vine", "ComicVine", Some("Person")), ("IMDb", "Imdb", Some("Person")), ("TheMovieDb", "Tmdb", Some("Person"))],
+        "MusicArtist" => &[("MusicBrainz", "MusicBrainzArtist", Some("Artist")), ("TheAudioDB", "AudioDbArtist", Some("Artist"))],
+        "MusicAlbum" => &[
+            ("MusicBrainz", "MusicBrainzAlbum", Some("Album")),
+            ("MusicBrainz", "MusicBrainzArtist", Some("OtherArtist")),
+            ("MusicBrainz", "MusicBrainzReleaseGroup", Some("ReleaseGroup")),
+            ("TheAudioDB", "AudioDbAlbum", None),
+            ("TheAudioDB", "AudioDbArtist", Some("OtherArtist")),
+        ],
+        "Audio" => &[
+            ("MusicBrainz", "MusicBrainzAlbumArtist", Some("AlbumArtist")),
+            ("MusicBrainz", "MusicBrainzAlbum", Some("Album")),
+            ("MusicBrainz", "MusicBrainzArtist", Some("OtherArtist")),
+            ("MusicBrainz", "MusicBrainzRecording", Some("Recording")),
+            ("MusicBrainz", "MusicBrainzReleaseGroup", Some("ReleaseGroup")),
+            ("MusicBrainz", "MusicBrainzTrack", Some("Track")),
+            ("TheAudioDB", "AudioDbAlbum", Some("Album")),
+            ("TheAudioDB", "AudioDbArtist", Some("OtherArtist")),
+        ],
+        "Book" => &[("Comic Vine", "ComicVine", None), ("Google Books", "GoogleBooks", None), ("ISBN", "ISBN", None)],
+        _ => &[],
+    };
+    list.iter().map(|&(name, key, applies)| ExternalIdInfo { name, key, kind: applies }).collect()
 }
 
 #[laravel::query]
@@ -215,30 +244,117 @@ pub struct ImageQuery {
     r#type: Option<String>,
     start_index: Option<usize>,
     limit: Option<usize>,
+    provider_name: Option<String>,
+    include_all_languages: Option<bool>,
 }
 
-/// `GET /items/{id}/remote_images`: posters, backdrops and logos TMDB holds for the item's match.
-pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>) -> laravel::Result<Json<RemoteImages>> {
-    let (item, path) = tmdb_item(&user, &id).await?;
-    let tmdb_id = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| i.chars().all(|c| c.is_ascii_digit()));
-    let (Some(tmdb_id), Some(_)) = (tmdb_id, tmdb.key.as_ref()) else {
-        return Ok(Json(RemoteImages { images: vec![], total_record_count: 0, providers: vec![] }));
-    };
-    let found = fetch(&tmdb, &format!("{path}/{tmdb_id}/images"), &[]).await?;
+/// `GET /items/{id}/remote_images`: the pictures of the item's providers, filtered, sorted and paged.
+pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<Json<RemoteImages>> {
+    let item = by_id(&id).await?;
+    let preferred = language(&server).await?;
+    let kind = q.r#type.as_deref();
+    let providers = provider_list(&item.kind);
     let mut list = Vec::new();
-    for (field, kind) in [("posters", "Primary"), ("backdrops", "Backdrop"), ("logos", "Logo")] {
-        if q.r#type.as_deref().is_some_and(|t| t != kind) {
-            continue;
-        }
-        for i in found[field].as_array().into_iter().flatten() {
-            list.push(RemoteImage { provider_name: PROVIDER, url: image(&i["file_path"], "original"), thumbnail_url: image(&i["file_path"], "w300"),
-                width: i["width"].as_i64(), height: i["height"].as_i64(), community_rating: i["vote_average"].as_f64(), vote_count: i["vote_count"].as_i64(),
-                language: i["iso_639_1"].as_str().map(str::to_owned), kind, rating_type: "Score" });
+    for provider in providers.iter().filter(|p| supports(p, kind) && q.provider_name.as_deref().is_none_or(|n| n.eq_ignore_ascii_case(p.name))) {
+        match provider_images(provider.name, &item, &tmdb, &preferred).await {
+            Ok(found) => list.extend(found),
+            Err(e) => tracing::warn!(provider = provider.name, error = ?e, "remote images skipped"),
         }
     }
+    let all = q.include_all_languages == Some(true);
+    list.retain(|i| {
+        let language = i.language.as_deref().unwrap_or_default();
+        kind.is_none_or(|t| i.kind == t) && (all || language.is_empty() || language.eq_ignore_ascii_case(&preferred) || language.eq_ignore_ascii_case("en"))
+    });
+    list.sort_by_key(|i| {
+        let rating = (i.community_rating.unwrap_or(0.0) * 10.0).round() as i64;
+        (Reverse(language_rank(i.language.as_deref().unwrap_or_default(), &preferred)), Reverse(rating), Reverse(i.vote_count.unwrap_or(0)))
+    });
     let total = list.len();
     let images = list.into_iter().skip(q.start_index.unwrap_or(0)).take(q.limit.unwrap_or(usize::MAX)).collect();
-    Ok(Json(RemoteImages { images, total_record_count: total, providers: vec![PROVIDER] }))
+    let providers = providers.iter().filter(|p| supports(p, kind)).map(|p| p.name).collect();
+    Ok(Json(RemoteImages { images, total_record_count: total, providers }))
+}
+
+fn supports(provider: &Provider, kind: Option<&str>) -> bool {
+    kind.is_none_or(|t| provider.supported_images.iter().any(|s| *s == t))
+}
+
+/// Sorts a picture in the metadata language first, then English, then the ones without language.
+fn language_rank(language: &str, preferred: &str) -> u8 {
+    if language.eq_ignore_ascii_case(preferred) {
+        4
+    } else if language.eq_ignore_ascii_case("en") {
+        3
+    } else if language.is_empty() {
+        2
+    } else {
+        0
+    }
+}
+
+/// The pictures one provider has for the item; a provider that fails is logged by the caller and gives none.
+async fn provider_images(name: &str, item: &Item, tmdb: &Tmdb, preferred: &str) -> laravel::Result<Vec<RemoteImage>> {
+    match name {
+        PROVIDER => tmdb_images(item, tmdb, preferred).await,
+        OMDB => omdb_images(item).await,
+        _ => audiodb_images(item).await,
+    }
+}
+
+/// TMDb's pictures of a movie, trailer, series, collection or person; seasons and episodes have none here.
+async fn tmdb_images(item: &Item, tmdb: &Tmdb, preferred: &str) -> laravel::Result<Vec<RemoteImage>> {
+    let Some(path) = path(&item.kind) else { return Ok(vec![]) };
+    let ids = item.provider_ids.as_deref();
+    let mut id = ids.and_then(|p| p.get("Tmdb")).cloned();
+    if let (None, Some(imdb), "movie") = (&id, ids.and_then(|p| p.get("Imdb")), path) {
+        let found = fetch(tmdb, &format!("find/{imdb}"), &[("external_source", "imdb_id".into())]).await?;
+        id = found["movie_results"][0]["id"].as_i64().map(|i| i.to_string());
+    }
+    let Some(id) = id.filter(|i| i.chars().all(|c| c.is_ascii_digit())) else { return Ok(vec![]) };
+    let found = fetch(tmdb, &format!("{path}/{id}/images"), &[]).await?;
+    let mut list = Vec::new();
+    for (field, origin) in [("posters", "Primary"), ("backdrops", "Backdrop"), ("logos", "Logo"), ("stills", "Primary"), ("profiles", "Primary")] {
+        for i in found[field].as_array().into_iter().flatten() {
+            let language = image_language(i["iso_639_1"].as_str().unwrap_or_default(), i["iso_3166_1"].as_str().unwrap_or_default(), preferred);
+            let kind = if origin == "Backdrop" && !language.is_empty() { "Thumb" } else { origin };
+            let size = if origin == "Backdrop" { "w780" } else { "w500" };
+            list.push(RemoteImage { thumbnail_url: image(&i["file_path"], size), height: i["height"].as_i64(), width: i["width"].as_i64(), community_rating: i["vote_average"].as_f64(),
+                vote_count: i["vote_count"].as_i64(), language: Some(language), ..RemoteImage::new(PROVIDER, image(&i["file_path"], "original"), kind) });
+        }
+    }
+    Ok(list)
+}
+
+/// Jellyfin's TMDb image language: the image's own, or the request's when the image has the request's region or language.
+fn image_language(lang: &str, region: &str, request: &str) -> String {
+    if lang.is_empty() || lang.eq_ignore_ascii_case("xx") {
+        return String::new();
+    }
+    let parts: Vec<&str> = request.split('-').collect();
+    if parts.len() != 2 || !parts[0].eq_ignore_ascii_case(lang) {
+        return lang.to_owned();
+    }
+    let wanted = parts[1];
+    let same_region = if wanted == "419" { !region.eq_ignore_ascii_case("ES") } else { wanted.eq_ignore_ascii_case("CH") || region.eq_ignore_ascii_case(wanted) };
+    if region.is_empty() || same_region { request.to_owned() } else { format!("{lang}-{}", region.to_ascii_uppercase()) }
+}
+
+/// The Open Movie Database poster of the item's IMDb id, when it has one.
+async fn omdb_images(item: &Item) -> laravel::Result<Vec<RemoteImage>> {
+    let Some(imdb) = item.provider_ids.as_deref().and_then(|p| p.get("Imdb")).filter(|i| i.chars().all(|c| c.is_ascii_alphanumeric())) else { return Ok(vec![]) };
+    let response = client::get(format!("https://www.omdbapi.com?apikey=2c9d9507&plot=full&r=json&i={imdb}")).await.map_err(|_| laravel::abort(502))?;
+    if !response.successful() {
+        return Err(laravel::abort(502));
+    }
+    let found = response.json::<Value>().map_err(|_| laravel::abort(502))?;
+    Ok(found["Poster"].as_str().filter(|p| !p.is_empty() && *p != "N/A").map(|p| RemoteImage::new(OMDB, Some(p.to_owned()), "Primary")).into_iter().collect())
+}
+
+/// TheAudioDB's pictures of a music artist or album, from its MusicBrainz id.
+async fn audiodb_images(item: &Item) -> laravel::Result<Vec<RemoteImage>> {
+    let ids = item.provider_ids.as_deref().cloned().unwrap_or_default();
+    Ok(music_providers::images(&item.kind, &ids).await?.into_iter().map(|(kind, url)| RemoteImage::new(AUDIODB, Some(url), kind)).collect())
 }
 
 #[derive(Serialize)]
@@ -253,16 +369,30 @@ pub struct RemoteImages {
 #[serde(rename_all = "PascalCase")]
 pub struct RemoteImage {
     provider_name: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     thumbnail_url: Option<String>,
-    width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     height: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     community_rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     vote_count: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     language: Option<String>,
     #[serde(rename = "Type")]
     kind: &'static str,
     rating_type: &'static str,
+}
+
+impl RemoteImage {
+    /// A picture with no size, language or vote: the providers' own fields are set on top of it.
+    fn new(provider_name: &'static str, url: Option<String>, kind: &'static str) -> Self {
+        Self { provider_name, url, thumbnail_url: None, height: None, width: None, community_rating: None, vote_count: None, language: None, kind, rating_type: "Score" }
+    }
 }
 
 #[laravel::query]
@@ -273,7 +403,8 @@ pub struct Download {
 
 /// `POST /items/{id}/remote_images/download?type=&imageUrl=`
 pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<Download>) -> laravel::Result<StatusCode> {
-    let (mut item, _) = tmdb_item(&user, &id).await?;
+    user.authorize(AdminPolicy::manage, ()).await?;
+    let mut item = by_id(&id).await?;
     if !["Primary", "Backdrop", "Logo", "Thumb", "Banner", "Art", "Disc"].contains(&q.r#type.as_str()) {
         return Err(laravel::abort(400));
     }
@@ -281,10 +412,24 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /items/{id}/remote_images/providers`
-pub async fn providers(tmdb: Section<Tmdb>) -> Json<Vec<Provider>> {
-    let list = if tmdb.key.is_some() { vec![Provider { name: PROVIDER, supported_images: &["Primary", "Backdrop", "Logo"] }] } else { vec![] };
-    Json(list)
+/// `GET /items/{id}/remote_images/providers`: the providers of the item's kind, configured or not.
+pub async fn providers(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<Provider>>> {
+    Ok(Json(provider_list(&by_id(&id).await?.kind)))
+}
+
+/// The providers Jellyfin has for each kind of item, with the image types each one supports.
+fn provider_list(kind: &str) -> Vec<Provider> {
+    let list: &[(&str, &[&str])] = match kind {
+        "Movie" | "Trailer" => &[(PROVIDER, &["Primary", "Backdrop", "Logo", "Thumb"]), (OMDB, &["Primary"])],
+        "Series" => &[(PROVIDER, &["Primary", "Backdrop", "Logo", "Thumb"])],
+        "Season" | "Person" => &[(PROVIDER, &["Primary"])],
+        "Episode" => &[(PROVIDER, &["Primary"]), (OMDB, &["Primary"])],
+        "BoxSet" => &[(PROVIDER, &["Primary", "Backdrop", "Thumb"])],
+        "MusicArtist" => &[(AUDIODB, &["Primary", "Logo", "Banner", "Backdrop"])],
+        "MusicAlbum" => &[(AUDIODB, &["Primary", "Disc"])],
+        _ => &[],
+    };
+    list.iter().map(|&(name, supported_images)| Provider { name, supported_images }).collect()
 }
 
 #[derive(Serialize)]
@@ -293,4 +438,3 @@ pub struct Provider {
     name: &'static str,
     supported_images: &'static [&'static str],
 }
-

@@ -68,7 +68,7 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     assert_eq!(images["TotalRecordCount"], 1);
     app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=https://image.tmdb.org/t/p/original/b.jpg")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=http://127.0.0.1/x.jpg")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
-    app.get(format!("/Items/{id}/ExternalIdInfos")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "Tmdb");
+    app.get(format!("/Items/{id}/ExternalIdInfos")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "Imdb");
     app.get(format!("/Items/{id}/RemoteImages/Providers")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
     Ok(())
 }

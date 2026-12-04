@@ -16,6 +16,9 @@ use crate::models::{Item, Library};
 /// The key Jellyfin ships for TheAudioDB (`AudioDbArtistProvider.ApiKey`).
 const AUDIODB: &str = "https://www.theaudiodb.com/api/v1/json/195003";
 const MUSICBRAINZ: &str = "https://musicbrainz.org/ws/2";
+/// The TheAudioDB picture fields of an artist and of an album, with the image type each one is.
+const ARTIST_PICTURES: &[(&str, &str)] = &[("Primary", "strArtistThumb"), ("Logo", "strArtistLogo"), ("Banner", "strArtistBanner"), ("Backdrop", "strArtistFanart"), ("Backdrop", "strArtistFanart2"), ("Backdrop", "strArtistFanart3")];
+const ALBUM_PICTURES: &[(&str, &str)] = &[("Primary", "strAlbumThumb"), ("Disc", "strAlbumCDart")];
 
 /// A TheAudioDB record: every field is text or null, read by name.
 #[derive(Deserialize)]
@@ -127,11 +130,7 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
         item.update().provider_ids(Some(db::Json(ids))).await?;
         return Ok(());
     };
-    let (prefix, year, images): (&str, &str, &[(&str, &str)]) = if artist {
-        ("strBiography", "intFormedYear", &[("Primary", "strArtistThumb"), ("Logo", "strArtistLogo"), ("Banner", "strArtistBanner"), ("Backdrop", "strArtistFanart"), ("Backdrop", "strArtistFanart2"), ("Backdrop", "strArtistFanart3")])
-    } else {
-        ("strDescription", "intYearReleased", &[("Primary", "strAlbumThumb"), ("Disc", "strAlbumCDart")])
-    };
+    let (prefix, year, images): (&str, &str, &[(&str, &str)]) = if artist { ("strBiography", "intFormedYear", ARTIST_PICTURES) } else { ("strDescription", "intYearReleased", ALBUM_PICTURES) };
     for (key, field) in [("AudioDbArtist", "idArtist"), ("AudioDbAlbum", "idAlbum"), ("MusicBrainzArtist", "strMusicBrainzID"), ("MusicBrainzAlbumArtist", "strMusicBrainzArtistID")] {
         // An album's strMusicBrainzID is its release group, already the key it was found by.
         if let Some(v) = found.text(field).filter(|_| artist || field != "strMusicBrainzID") {
@@ -217,6 +216,18 @@ pub(crate) async fn search_musicbrainz_album(ids: &BTreeMap<String, String>, nam
         None => format!("\"{name}\" AND artist:\"{album_artist}\"c"),
     };
     musicbrainz_search("release", &query, "releases").await
+}
+
+/// The TheAudioDB pictures of a music artist (by its MusicBrainz id) or album (by its release group), as (type, url).
+pub(crate) async fn images(kind: &str, ids: &BTreeMap<String, String>) -> laravel::Result<Vec<(&'static str, String)>> {
+    let (key, path, pictures) = match kind {
+        "MusicArtist" => ("MusicBrainzArtist", "artist-mb.php", ARTIST_PICTURES),
+        "MusicAlbum" => ("MusicBrainzReleaseGroup", "album-mb.php", ALBUM_PICTURES),
+        _ => return Ok(vec![]),
+    };
+    let Some(id) = ids.get(key) else { return Ok(vec![]) };
+    let Some(found) = first(&format!("{AUDIODB}/{path}"), &[("i", id.as_str())]).await? else { return Ok(vec![]) };
+    Ok(pictures.iter().filter_map(|&(kind, field)| Some((kind, found.text(field)?.to_owned()))).collect())
 }
 
 /// The TheAudioDB artists of a music artist: by its id, else by its MusicBrainz id, else by name.
