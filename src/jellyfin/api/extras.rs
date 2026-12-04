@@ -14,7 +14,7 @@ use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
+use crate::models::{Genre, Item, Library, Playback, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -243,9 +243,9 @@ async fn record(user: &User, id: &str, query: Playing, stopped: bool) -> laravel
 }
 
 /// `POST /playing_items/{id}`: the old protocol, with the report in the query string.
-pub async fn playing_start(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>) -> laravel::Result<StatusCode> {
+pub async fn playing_start(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
     let item = record(&user, &id, query, false).await?;
-    Activity::log("VideoPlayback", format!("{} is playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
+    super::playback::log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -256,8 +256,8 @@ pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(i
 }
 
 /// `DELETE /playing_items/{id}`
-pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>) -> laravel::Result<StatusCode> {
+pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
     let item = record(&user, &id, query, true).await?;
-    Activity::log("PlaybackStopped", format!("{} has finished playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
+    super::playback::log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }

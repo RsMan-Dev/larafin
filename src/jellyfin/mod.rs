@@ -13,6 +13,7 @@ pub mod resources;
 pub mod routes;
 pub mod shape;
 pub mod socket;
+pub mod strings;
 pub mod syncplay;
 
 /// Version reported to clients; they gate features on it.

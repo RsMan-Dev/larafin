@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
+use crate::jellyfin::strings;
 use crate::jobs::{GenerateTrickplay, RefreshGuide, ScanLibrary};
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
@@ -20,9 +21,10 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 
 fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str, &'static str)> {
     Ok(match id {
-        "scan" => ("Scan Media Library", "RefreshLibrary", "ScanLibrary", "Scans the library folders for new and removed files.", "Library"),
-        "trickplay" => ("Generate Trickplay Images", "RefreshTrickplayImages", "GenerateTrickplay", "Makes the seek thumbnails of videos that have none.", "Library"),
-        "guide" => ("Refresh Guide", "RefreshGuide", "RefreshGuide", "Downloads the channels of the tuners and the programmes of the listing providers.", "Live TV"),
+        "scan" => ("TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", "TaskRefreshLibraryDescription", "TasksLibraryCategory"),
+        "trickplay" => ("TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", "TaskRefreshTrickplayImagesDescription", "TasksLibraryCategory"),
+        // Jellyfin leaves the guide task untranslated; an unknown key reads as itself.
+        "guide" => ("Refresh Guide", "RefreshGuide", "RefreshGuide", "Downloads channel information from live tv services.", "Live TV"),
         _ => return Err(laravel::abort(404)),
     })
 }
@@ -30,12 +32,12 @@ fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static s
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ScheduledTask {
-    name: &'static str,
+    name: String,
     state: &'static str,
     id: String,
     key: &'static str,
-    category: &'static str,
-    description: &'static str,
+    category: String,
+    description: String,
     is_hidden: bool,
     triggers: Shown,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -49,7 +51,7 @@ struct LastResult {
     start_time_utc: String,
     end_time_utc: String,
     status: &'static str,
-    name: &'static str,
+    name: String,
     key: &'static str,
     id: String,
 }
@@ -87,6 +89,7 @@ async fn queued_payloads() -> laravel::Result<Vec<String>> {
 /// `Running` while the task's jobs wait in the queue.
 async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
     let (name, key, job, description, category) = describe(id)?;
+    let (name, description, category) = (strings::server(name, &[]).await?, strings::server(description, &[]).await?, strings::server(category, &[]).await?);
     let queued = queued_payloads().await?.iter().any(|payload| payload.contains(job));
     let triggers = match stored["triggers"][id].as_array() {
         Some(list) => Shown::Saved(list.clone()),
@@ -96,7 +99,7 @@ async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
         start_time_utc: at.to_string(),
         end_time_utc: at.to_string(),
         status: "Completed",
-        name,
+        name: name.clone(),
         key,
         id: id.to_owned(),
     });

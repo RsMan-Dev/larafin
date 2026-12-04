@@ -307,9 +307,9 @@ pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query
 pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    if Device::first_where(Device::device_id.eq(id.clone())).await?.is_some() {
-        Device::query().filter(Device::device_id.eq(id.clone())).delete().await?;
-        Activity::log("SessionEnded", format!("Session {id} was signed out by {}", me.name), Some(me.id), None).await?;
+    for device in Device::query().filter(Device::device_id.eq(id.clone())).get().await? {
+        Device::query().filter(Device::id.eq(device.id)).delete().await?;
+        super::users::session_ended(&device, None).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -373,13 +373,9 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
 /// The kinds Jellyfin logs above information.
 const ALERTS: [&str; 3] = ["AuthenticationFailed", "UserLockedOut", "ScheduledTaskFailed"];
 
-/// Jellyfin's severity for a logged kind; the rest are information.
+/// Jellyfin logs its alerts as errors, the rest as information.
 fn severity(kind: &str) -> &'static str {
-    match kind {
-        "AuthenticationFailed" | "UserLockedOut" => "Warning",
-        "ScheduledTaskFailed" => "Error",
-        _ => "Information",
-    }
+    if ALERTS.contains(&kind) { "Error" } else { "Information" }
 }
 
 #[derive(Serialize)]
@@ -387,17 +383,18 @@ fn severity(kind: &str) -> &'static str {
 pub struct ActivityEntry {
     id: i64,
     name: String,
-    overview: Option<String>,
-    short_overview: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    short_overview: Option<String>,
     #[serde(rename = "Type")]
     kind: String,
     date: String,
     severity: &'static str,
     user_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     item_id: Option<String>,
 }
 
-/// `GET /System/ActivityLog/Entries`: Jellyfin's filters; text ones match as `%x%`, and nothing is stored as overview, so that filter finds none.
+/// `GET /System/ActivityLog/Entries`: Jellyfin's filters; text ones match as `%x%`; no overview is stored, so that filter finds none.
 pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Paged<ActivityEntry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut query = Activity::query();
@@ -410,9 +407,8 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     if let Some(name) = q.name.as_deref().filter(|s| !s.is_empty()) {
         query = query.filter(Activity::name.contains(name));
     }
-    // The short overview is the name, as it is sent.
     if let Some(text) = q.short_overview.as_deref().filter(|s| !s.is_empty()) {
-        query = query.filter(Activity::name.contains(text));
+        query = query.filter(Activity::short_overview.contains(text));
     }
     if q.overview.as_deref().is_some_and(|s| !s.is_empty()) {
         query = query.filter(Activity::id.is_in(Vec::<i64>::new()));
@@ -436,7 +432,8 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     let orders: Vec<&str> = q.sort_order.as_deref().unwrap_or_default().split(',').collect();
     for (i, field) in q.sort_by.as_deref().unwrap_or_default().split(',').enumerate() {
         let column = match field {
-            "Name" | "ShortOverview" => "name",
+            "Name" => "name",
+            "ShortOverview" => "short_overview",
             "Type" => "kind",
             "DateCreated" => "created_at",
             _ => continue,
@@ -446,7 +443,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     }
     let start = q.start_index.unwrap_or(0);
     let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.unwrap_or(100).min(500)).get().await?;
-    let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), overview: None, short_overview: a.name.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
+    let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.short_overview.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
         severity: severity(&a.kind), user_id: a.user_id.unwrap_or_default().simple().to_string(), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
     Ok(Json(Paged { items, total_record_count: total, start_index: start }))
 }

@@ -202,7 +202,22 @@ async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> lara
     let t = token(&app, &admin).await;
     app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
     let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=1&hasUserId=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
-    assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(2), Some("UserCreated")));
+    assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(3), Some("UserCreated")));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_activity_log_speaks_the_server_culture(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
+    let t = token(&app, &admin).await;
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=2").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let started = log["Items"].as_array().unwrap().iter().find(|e| e["Type"] == "SessionStarted").expect("sign-in logged");
+    assert_eq!(started["Name"], "root s'est connecté depuis Box");
+    assert!(started["ShortOverview"].as_str().unwrap().starts_with("Adresse IP : "), "{started}");
+    assert!(started.get("ItemId").is_none() && started.get("Overview").is_none());
     Ok(())
 }
 
@@ -218,7 +233,8 @@ async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Applicat
     let entries = log["Items"].as_array().unwrap();
     assert!(entries.iter().all(|e| e["Type"] != "SessionEnded"));
     let failed = entries.iter().find(|e| e["Type"] == "AuthenticationFailed").expect("refused sign-in logged");
-    assert_eq!((failed["Severity"].as_str(), failed["Name"].as_str().unwrap().starts_with("Authentication failed for root from")), (Some("Warning"), true));
+    assert_eq!((failed["Severity"].as_str(), failed["Name"].as_str()), (Some("Error"), Some("Failed login attempt from root")));
+    assert!(failed["ShortOverview"].as_str().unwrap().starts_with("IP address: "), "{failed}");
     assert!(failed["UserId"].is_string(), "{failed}");
     assert_eq!(entries[0]["Type"], "UserDeleted");
     Ok(())

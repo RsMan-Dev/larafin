@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::jellyfin::auth;
-use crate::jellyfin::resources;
+use crate::jellyfin::{resources, strings};
 use crate::models::{Activity, Item, Playback, User, UserItem};
 
 #[laravel::input]
@@ -158,7 +158,7 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<
 /// `POST /sessions/playing`: the item started.
 pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let item = save(&user, &request.parse()?, false).await?;
-    Activity::log("VideoPlayback", format!("{} is playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
+    log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -171,13 +171,41 @@ pub async fn progress(Authenticated(user): Authenticated<User>, request: Request
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let item = save(&user, &request.parse()?, true).await?;
-    Activity::log("PlaybackStopped", format!("{} has finished playing {}", user.name, item.name), Some(user.id), Some(item.id)).await?;
+    log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /sessions/playing/ping`: keeps the session alive; nothing to store.
 pub async fn ping() -> StatusCode {
     StatusCode::NO_CONTENT
+}
+
+/// Jellyfin's start or stop line: the series or first artist before the name, then the device of the request.
+pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bool) -> laravel::Result<()> {
+    let media = match item.kind.as_str() {
+        "Audio" => "Audio",
+        "Movie" | "Episode" => "Video",
+        _ => "",
+    };
+    // Jellyfin logs other starts as "Playback" and drops their stops.
+    let kind = match (media, stopped) {
+        ("", true) => return Ok(()),
+        ("", false) => "Playback".to_owned(),
+        (media, true) => format!("{media}PlaybackStopped"),
+        (media, false) => format!("{media}Playback"),
+    };
+    let mut name = item.name.clone();
+    if let Some(series) = item.series_id.filter(|_| item.kind == "Episode") {
+        if let Some(series) = Item::find(series).await? {
+            name = format!("{} - {name}", series.name);
+        }
+    }
+    if let Some(artist) = item.artists.as_ref().and_then(|a| a.first()) {
+        name = format!("{artist} - {name}");
+    }
+    let device = auth::device(request).await?.device_name;
+    let key = if stopped { "UserStoppedPlayingItemWithValues" } else { "UserStartedPlayingItemWithValues" };
+    Activity::log(&kind, strings::server(key, &[&user.name, &name, &device]).await?, None, Some(user.id), Some(item.id)).await
 }
 
 /// Stores a report on the user's row for the item.

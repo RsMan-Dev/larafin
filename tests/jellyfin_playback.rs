@@ -50,7 +50,8 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(95)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert!(row.played);
-    assert_eq!(Activity::query().filter(Activity::kind.eq("PlaybackStopped")).count().await?, 1);
+    let stopped = Activity::query().filter(Activity::kind.eq("VideoPlaybackStopped")).get().await?;
+    assert_eq!(stopped.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} has finished playing Heat on Box", user.name)]);
     assert_eq!(row.play_count, 1);
     assert_eq!(row.position_seconds, 0);
     Ok(())

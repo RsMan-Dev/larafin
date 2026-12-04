@@ -117,7 +117,7 @@ async fn the_activity_log_filters_by_text_and_sorts(app: Application) -> laravel
         .assert_json_path("TotalRecordCount", 2);
     app.get("/System/ActivityLog/Entries?type=PlaybackStart&username=").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get("/System/ActivityLog/Entries?severity=Warning").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?severity=Error").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
     app.get("/System/ActivityLog/Entries?sortBy=Name&sortOrder=Ascending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Annie Dare is online from Box");

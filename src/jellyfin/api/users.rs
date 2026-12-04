@@ -2,13 +2,13 @@ use laravel::config::Section;
 use laravel::hash;
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::resources::{self, UserResource};
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
+use crate::jellyfin::strings;
 use crate::models::{Activity, Device, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
 
@@ -26,11 +26,11 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     let credentials: Credentials = request.parse()?;
     let pw = credentials.pw.unwrap_or_default();
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
-        return refused(None, &credentials.username, &request).await;
+        return refused(&credentials.username, &request).await;
     };
     user.upgrade_imported_password(&pw).await?;
     if !hash::check(&pw, &user.password).await || user.is_disabled {
-        return refused(Some(user.id), &user.name, &request).await;
+        return refused(&user.name, &request).await;
     }
     if hash::needs_rehash(&user.password) {
         update!(user { password: &pw, last_login_at: laravel::now() }).await?;
@@ -40,9 +40,10 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
     sign_in(&user, &request, &server).await
 }
 
-/// Logs a refused sign-in with the address it came from, then refuses it.
-async fn refused<T>(user: Option<Uuid>, name: &str, request: &Request) -> laravel::Result<T> {
-    Activity::log("AuthenticationFailed", format!("Authentication failed for {name} from {}", request.ip()), user, None).await?;
+/// Logs a refused sign-in with the address it came from, then refuses it; Jellyfin ties it to no user.
+async fn refused<T>(name: &str, request: &Request) -> laravel::Result<T> {
+    let name_line = strings::server("FailedLoginAttemptWithUserName", &[name]).await?;
+    Activity::log("AuthenticationFailed", name_line, Some(address(request).await?), None, None).await?;
     Err(laravel::abort(401))
 }
 
@@ -54,7 +55,9 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     if [field("Client"), field("DeviceId"), field("Device"), field("Version")].iter().any(String::is_empty) {
         return Err(laravel::abort(400));
     }
-    let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version")).await?;
+    let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version"), &request.ip().to_string()).await?;
+    let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
+    Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
 
     Ok(Json(SignIn {
         user: UserResource::new(user, &server.id),
@@ -82,7 +85,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
 }
 
 /// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
-pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str) -> laravel::Result<(Device, String)> {
+pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str, ip: &str) -> laravel::Result<(Device, String)> {
     let token = laravel::str::random(32);
     Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(device_id)).delete().await?;
     let device = create!(Device {
@@ -95,7 +98,8 @@ pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str,
         last_activity_at: laravel::now(),
     })
     .await?;
-    Activity::log("SessionStarted", format!("{} is online from {device_name}", user.name), Some(user.id), None).await?;
+    let name = strings::server("UserOnlineFromDevice", &[&user.name, device_name]).await?;
+    Activity::log("SessionStarted", name, Some(strings::server("LabelIpAddressValue", &[ip]).await?), Some(user.id), None).await?;
     Ok((device, token))
 }
 
@@ -172,7 +176,7 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
         }
     }
     update!(user { password: &change.new_pw }).await?;
-    Activity::log("UserPasswordChanged", format!("{} changed their password", user.name), Some(user.id), None).await?;
+    Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -180,8 +184,23 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
 pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
     let device = auth::device(&request).await?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
-    Activity::log("SessionEnded", format!("{} signed out", device.device_name), Some(device.user_id), None).await?;
+    session_ended(&device, Some(&request.ip().to_string())).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Jellyfin's "{user} has disconnected from {device}" line, with the address it came from.
+pub(crate) async fn session_ended(device: &Device, ip: Option<&str>) -> laravel::Result<()> {
+    let user = User::find(device.user_id).await?.map(|u| u.name).unwrap_or_default();
+    let name = strings::server("UserOfflineFromDevice", &[&user, &device.device_name]).await?;
+    let address = match ip {
+        Some(ip) => Some(strings::server("LabelIpAddressValue", &[ip]).await?),
+        None => None,
+    };
+    Activity::log("SessionEnded", name, address, Some(device.user_id), None).await
+}
+
+async fn address(request: &Request) -> laravel::Result<String> {
+    strings::server("LabelIpAddressValue", &[&request.ip().to_string()]).await
 }
 
 /// `GET /Users`: every user for an admin, otherwise only oneself.
@@ -207,7 +226,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
         return Err(laravel::abort(400));
     }
     let user = create!(User { name: name, password: &new.password }).await?;
-    Activity::log("UserCreated", format!("User {} has been created", user.name), Some(me.id), None).await?;
+    Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(Json(UserResource::new(&user, &server.id)))
 }
 
@@ -220,7 +239,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
     }
     let user = User::find(id).await?.or_abort(404)?;
     User::query().filter(User::id.eq(id)).delete().await?;
-    Activity::log("UserDeleted", format!("User {} has been deleted", user.name), Some(me.id), None).await?;
+    Activity::log("UserDeleted", strings::server("UserDeletedWithName", &[&user.name]).await?, None, None, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -273,7 +292,6 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
         return Err(laravel::abort(403));
     }
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
-    Activity::log("UserPolicyUpdated", format!("Policy of {} has been updated", user.name), Some(user.id), None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

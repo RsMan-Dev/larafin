@@ -27,7 +27,7 @@ pub async fn of(request: &Request) -> laravel::Result<Option<Api>> {
         Some(token) => token,
         None => {
             let device = format!("larafin-web-{}", laravel::str::random(16));
-            let (_, token) = issue_token(&user, &device, "Navigateur", "larafin web", env!("CARGO_PKG_VERSION")).await?;
+            let (_, token) = issue_token(&user, &device, "Navigateur", "larafin web", env!("CARGO_PKG_VERSION"), &request.ip().to_string()).await?;
             session.put(TOKEN, &token);
             token
         }

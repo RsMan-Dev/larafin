@@ -1,6 +1,7 @@
 use laravel::event::{Event, listener};
-use laravel::queue::events::{JobFailed, JobOutcome, JobProcessed};
+use laravel::queue::events::JobFailed;
 
+use crate::jellyfin::strings;
 use crate::models::Activity;
 
 /// The job behind the scheduled task "Scan Media Library": one per library scan, not per trickplay item.
@@ -9,17 +10,10 @@ fn scheduled(job: &str) -> bool {
 }
 
 #[listener]
-pub async fn log_task_completed(event: Event<JobProcessed>) -> laravel::Result<()> {
-    if scheduled(&event.job.name) && event.outcome == JobOutcome::Succeeded {
-        Activity::log("ScheduledTaskCompleted", "Scan Media Library completed".to_owned(), None, None).await?;
-    }
-    Ok(())
-}
-
-#[listener]
 pub async fn log_task_failed(event: Event<JobFailed>) -> laravel::Result<()> {
     if scheduled(&event.job.name) {
-        Activity::log("ScheduledTaskFailed", format!("Scan Media Library failed: {}", event.error), None, None).await?;
+        let task = strings::server("TaskRefreshLibrary", &[]).await?;
+        Activity::log("ScheduledTaskFailed", strings::server("ScheduledTaskFailedWithName", &[&task]).await?, None, None, None).await?;
     }
     Ok(())
 }
