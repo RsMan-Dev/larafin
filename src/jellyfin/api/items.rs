@@ -103,6 +103,7 @@ pub struct ItemQuery {
     pub(crate) include_item_types: Option<String>,
     pub(crate) search_term: Option<String>,
     genres: Option<String>,
+    tags: Option<String>,
     ids: Option<String>,
     studios: Option<String>,
     studio_ids: Option<String>,
@@ -272,6 +273,10 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
+    }
+    // Jellyfin matches the item's own tags by CleanValue, not those it inherits.
+    if let Some(tags) = query.tags.as_deref() {
+        conds.push(tags.split('|').map(|t| Item::clean_tags.json_contains(Item::clean_value(t))).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
     if let Some(ids) = query.studio_ids.as_deref() {

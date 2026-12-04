@@ -78,6 +78,8 @@ async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Resu
     let (mut user, library, mut movie, ..) = seed().await?;
     laravel::model::update!(movie { tags: Some(laravel::db::Json(vec!["horreur".into()])) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", tags: Some(laravel::db::Json(vec!["Hôrreur".into()])) }).await?;
+    let free = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true&tags=HORREUR!|Western").header("authorization", &free).await.assert_ok().assert_json_count_at("Items", 2);
     let policy = app::models::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
