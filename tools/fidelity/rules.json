@@ -42,42 +42,6 @@
   "why": "request trace id / opaque hash"
  },
  {
-  "route": ".",
-  "path": "\\.(Version|ServerVersion)$",
-  "class": "attendu 12.4",
-  "why": "larafin reports 12.4.0, the reference is 10.11.11"
- },
- {
-  "route": ".",
-  "path": "\\.(OriginalLanguage|AlbumNormalizationGain|IsOriginal|LocalizedLanguage|LocalizedOriginal)$",
-  "class": "attendu 12.4",
-  "why": "fields added in 12.4 (apidiff: BaseItemDto, MediaStream)"
- },
- {
-  "route": ".",
-  "path": "\\.NowPlayingQueueFullItems$",
-  "class": "attendu 12.4",
-  "why": "removed from SessionInfoDto in 12.4"
- },
- {
-  "route": ".",
-  "path": "\\.(HasPassword|HasConfiguredPassword)$",
-  "class": "attendu 12.4",
-  "why": "12.4 UserManager.GetUserDto no longer fills them (default true)"
- },
- {
-  "route": ".",
-  "path": "\\.(EnableAutomaticPortMapping|HlsAudioSeekStrategy|SubtitleExtractionTimeoutMinutes|SimilarItemProviders|SimilarItemProviderOrder|EnableLegacyAuthorization)$",
-  "class": "attendu 12.4",
-  "why": "configuration keys changed in 12.4 (apidiff)"
- },
- {
-  "route": ".",
-  "path": "\\.(AudioLanguages|SubtitleLanguages)$",
-  "class": "attendu 12.4",
-  "why": "QueryFilters gained language lists in 12.4"
- },
- {
   "route": "(?i)system/info|/system/configuration",
   "path": "\\.(LocalAddress|OperatingSystem|OperatingSystemDisplayName|ServerName|Id|WebPath|ProgramDataPath|CachePath|LogPath|ItemsByNamePath|InternalMetadataPath|TranscodingTempPath|EncoderLocation|SystemArchitecture|PackageName|StartupWizardCompleted|CanSelfRestart|CastReceiverApplications)$",
   "class": "bruit",
@@ -101,5 +65,72 @@
   "path": "\\.(PrimaryImageAspectRatio|ImageTags|BlurHash)",
   "class": "bruit",
   "why": "images generated differently"
+ },
+ {
+  "route": "(?i)^(client )?/(items|shows|users/\\{user_id\\}/items|user_items)",
+  "path": "\\.Key$",
+  "value": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\d*$",
+  "class": "bruit",
+  "why": "UserData.Key is the item's own id (+ index), and every server has its own item ids"
+ },
+ {
+  "route": "^/get_utc_time$",
+  "path": "\\.(RequestReceptionTime|ResponseTransmissionTime)$",
+  "class": "bruit",
+  "why": "server clocks, read at different moments"
+ },
+ {
+  "route": "^/live_tv/guide_info$",
+  "path": "\\.(StartDate|EndDate)$",
+  "class": "bruit",
+  "why": "guide window computed from the clock at request time"
+ },
+ {
+  "route": "^/system/activity_log/entries$",
+  "path": "^\\$(\\.Items\\[\\]|\\.TotalRecordCount)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (activity log history)"
+ },
+ {
+  "route": "^/devices$",
+  "path": "^\\$(\\.Items\\[\\]|\\.TotalRecordCount)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its other devices)"
+ },
+ {
+  "route": "^/users$",
+  "path": "^\\$\\[\\]$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its other users)"
+ },
+ {
+  "route": "^/library/(media_folders|physical_paths)$",
+  "path": "^\\$(\\[\\]|\\.Items\\[\\]|\\.TotalRecordCount)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its other libraries)"
+ },
+ {
+  "route": "^/library/virtual_folders$",
+  "path": "^\\$\\[\\]\\.(Name|ItemId|PrimaryImageItemId|CollectionType)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's: the lists are paired by index, so a bench library meets one of the owner's"
+ },
+ {
+  "route": "^/startup/first_user$",
+  "path": "^\\$\\.Name$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (the first user is the owner's account)"
+ },
+ {
+  "route": "^/system/info$",
+  "path": "^\\$\\.WebSocketPortNumber$",
+  "class": "bruit",
+  "why": "published port of each container (8096 vs 8000)"
+ },
+ {
+  "route": "^/system/endpoint$",
+  "path": "^\\$\\.IsLocal$",
+  "class": "bruit",
+  "why": "depends on the client address as each server sees it (docker bridge vs loopback)"
  }
 ]

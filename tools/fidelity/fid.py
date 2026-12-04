@@ -188,7 +188,7 @@ def load_rules(path=os.path.join(os.path.dirname(__file__), "rules.json")):
 
 
 def classify(rules, route, path, a=None, b=None):
-    """'attendu 12.4' | 'attendu larafin' | 'bruit' | 'ecart', with the reason of the matching rule.
+    """'attendu larafin' | 'bruit' | 'ecart', with the reason of the matching rule.
     A rule with "value" only matches when the ref or lf value matches that regex.
     A rule with "tol" only matches two numbers within that relative distance (5 % of ffprobe drift, not 384 kb/s vs 7 Mb/s)."""
     for r_route, r_path, cls, why, tol, r_val in rules:

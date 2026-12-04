@@ -16,11 +16,11 @@ from fid import REF_URL, Server, scrub, servers
 from setup import secret_file
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CLASSES = ["ecart", "attendu 12.4", "attendu larafin", "bruit"]
+CLASSES = ["ecart", "attendu larafin", "bruit"]
 # names any Jellyfin may use: kept, they say nothing about the instance
 GENERIC = {"collections", "films", "movies", "series", "shows", "music", "musique", "playlists", "android", "web",
            "reads", "streams", "actions", "report", "fidelity", "admin"}
-LABEL = {"ecart": "vrai écart", "attendu 12.4": "attendu 12.4", "attendu larafin": "attendu (choix larafin)", "bruit": "bruit"}
+LABEL = {"ecart": "vrai écart", "attendu larafin": "attendu (choix larafin)", "bruit": "bruit"}
 
 
 def cell(v, n=60):
