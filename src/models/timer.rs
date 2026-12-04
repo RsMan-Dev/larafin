@@ -15,6 +15,10 @@ pub struct Timer {
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
     pub status: String,
+    #[default]
+    pub priority: i32,
+    #[default]
+    pub keep_until: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

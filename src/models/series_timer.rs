@@ -1,11 +1,12 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::model::{create, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use laravel::time::tz::TimeZone;
 
-use crate::models::{Program, Timer};
+use crate::models::{Item, Program, Timer};
 
 /// A rule that books a timer for every programme to come with the title `name`; `keep_up_to` is how many of its recordings are kept (0 keeps all).
 #[model(table = "series_timers")]
@@ -19,8 +20,27 @@ pub struct SeriesTimer {
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
     pub keep_up_to: i32,
+    #[default]
+    pub record_any_time: bool,
+    #[default]
+    pub skip_episodes_in_library: bool,
+    #[default]
+    pub keep_until: String,
+    #[default]
+    pub priority: i32,
+    pub start_date: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// Whether two instants start at the same time of day in `zone`, five minutes apart at most.
+fn near_time_of_day(a: Timestamp, b: Timestamp, zone: &TimeZone) -> bool {
+    let of_day = |t: Timestamp| {
+        let z = t.to_zoned_datetime(zone.clone());
+        i64::from(z.hour()) * 3600 + i64::from(z.minute()) * 60 + i64::from(z.second())
+    };
+    let gap = (of_day(a) - of_day(b)).rem_euclid(86_400);
+    gap.min(86_400 - gap) <= 300
 }
 
 impl SeriesTimer {
@@ -31,15 +51,27 @@ impl SeriesTimer {
         if let (false, Some(channel)) = (self.record_any_channel, self.channel_id) {
             query = query.filter(Program::channel_id.eq(channel));
         }
-        let zone = laravel::time::tz::TimeZone::system();
+        let zone = TimeZone::system();
         let on_day = |p: &Program| self.days.is_empty() || self.days.contains(&format!("{:?}", p.start_date.to_zoned_datetime(zone.clone()).weekday()));
+        let at_time = |p: &Program| match self.start_date {
+            Some(start) if !self.record_any_time => near_time_of_day(p.start_date, start, &zone),
+            _ => true,
+        };
         // DefaultLiveTvService.cs:644-669: a "new episodes only" rule skips the repeats.
-        let wanted = |p: &Program| on_day(p) && !(self.record_new_only && p.is_repeat);
-        let programs: Vec<Program> = query.get().await?.into_iter().filter(wanted).collect();
+        let wanted = |p: &Program| on_day(p) && at_time(p) && !(self.record_new_only && p.is_repeat);
+        let mut programs: Vec<Program> = query.get().await?.into_iter().filter(wanted).collect();
+        if self.skip_episodes_in_library {
+            let titles: Vec<String> = programs.iter().map(|p| p.title.clone()).collect();
+            let series: HashMap<Uuid, String> = Item::query().filter(Item::kind.eq("Series") & Item::name.is_in(titles)).get().await?.into_iter().map(|s| (s.id, s.name)).collect();
+            let ids: Vec<Uuid> = series.keys().copied().collect();
+            let episodes = Item::query().filter(Item::kind.eq("Episode") & Item::series_id.is_in(ids)).get().await?;
+            let in_library: HashSet<(String, i32, i32)> = episodes.iter().filter_map(|e| Some((series.get(&e.series_id?)?.clone(), e.parent_index_number?, e.index_number?))).collect();
+            programs.retain(|p| !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e))));
+        }
         let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
         let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {
-            create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned() }).await?;
+            create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?;
         }
         Ok(())
     }

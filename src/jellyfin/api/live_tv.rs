@@ -169,6 +169,12 @@ pub struct ProgramResource {
     #[serde(skip_serializing_if = "not")]
     is_premiere: bool,
     genres: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) timer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) series_timer_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) status: Option<String>,
 }
 
 /// Jellyfin leaves the programme flags out when they are false.
@@ -592,7 +598,7 @@ fn media_source(channel: &Channel, token: &str) -> MediaSource {
 }
 
 /// A short tag for a logo address; `images::item` serves the logo for it.
-fn logo_tag(logo: &str) -> String {
+pub(crate) fn logo_tag(logo: &str) -> String {
     hex::encode(&Sha256::digest(logo)[..8])
 }
 
@@ -633,7 +639,7 @@ async fn channel_resources(channels: &[Channel], server_id: &str) -> laravel::Re
         .collect())
 }
 
-fn program_resource(p: &Program, server_id: &str) -> ProgramResource {
+pub(crate) fn program_resource(p: &Program, server_id: &str) -> ProgramResource {
     ProgramResource {
         name: p.title.clone(),
         server_id: server_id.to_owned(),
@@ -658,5 +664,8 @@ fn program_resource(p: &Program, server_id: &str) -> ProgramResource {
         is_live: p.is_live,
         is_premiere: p.is_premiere,
         genres: p.categories.to_vec(),
+        timer_id: None,
+        series_timer_id: None,
+        status: None,
     }
 }
