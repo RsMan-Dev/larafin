@@ -7,6 +7,7 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     let user = User::factory().create().await?;
     app.get("/web").await.assert_redirect_to("/web/login");
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "wrong")]).await.assert_guest();
+    app.post("/web/login").form([("name", user.name.as_str()), ("password", "")]).await.assert_guest();
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "password")]).await.assert_redirect_to("/web").assert_authenticated_as(&user);
 
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
@@ -25,5 +26,13 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     create!(Item { library_id: library.id, kind: "Movie", name: "Le Diable s'habille en Prada", sort_name: "diable", original_title: Some("The Devil Wears Prada".to_string()) }).await?;
     app.get("/web/search?q=devil").acting_as(&user).await.assert_inertia().component("Search").equals("results.0.name", "Le Diable s'habille en Prada");
     assert_eq!(UserItem::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_user_without_password_signs_in_from_another_site_frame(app: Application) -> laravel::Result<()> {
+    let user = User::factory().state(|u, _| u.password("")).create().await?;
+    app.get("/web/login").await.assert_ok().assert_header_missing("x-frame-options");
+    app.post("/web/login").form([("name", user.name.as_str()), ("password", "")]).await.assert_redirect_to("/web").assert_authenticated_as(&user);
     Ok(())
 }

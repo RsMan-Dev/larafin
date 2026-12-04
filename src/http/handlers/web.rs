@@ -21,8 +21,8 @@ use crate::models::{Image, Item, Library, Playback, User, UserItem};
 pub struct Login {
     #[validate(required)]
     name: String,
-    #[validate(required)]
-    password: Password,
+    // Like Jellyfin, a user may have no password.
+    password: Option<Password>,
 }
 
 #[laravel::input]
@@ -99,10 +99,11 @@ pub async fn show_login() -> Page {
 
 /// Imported Jellyfin hashes are upgraded first, so `validate` sees a Laravel hash.
 pub async fn login(auth: Auth<User>, form: Valid<Login>) -> laravel::Result<Redirect> {
+    let password = form.password.clone().unwrap_or_else(|| "".into());
     if let Some(mut user) = User::first_where(User::name.eq(&form.name)).await? {
-        user.upgrade_imported_password(form.password.as_str()).await?;
+        user.upgrade_imported_password(password.as_str()).await?;
     }
-    let Some(user) = auth.validate(&form.name, &form.password).await?.filter(|u| !u.is_disabled) else {
+    let Some(user) = auth.validate(&form.name, &password).await?.filter(|u| !u.is_disabled) else {
         invalid!(name => "Nom ou mot de passe incorrect.");
     };
     auth.login(&user).await?;

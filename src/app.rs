@@ -26,6 +26,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::case::rewrite)));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             middleware.trust_hosts(["*"]);
+            // Like Jellyfin, no X-Frame-Options: the webOS app shows the web pages inside its own frame.
+            middleware.remove::<laravel::http::middleware::SecurityHeaders>();
             middleware.append(crate::jellyfin::resources::content_language);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
