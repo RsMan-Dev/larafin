@@ -613,7 +613,8 @@ pub struct MediaSourceResource {
     pub supports_transcoding: bool,
     pub video_type: &'static str,
     pub transcoding_sub_protocol: String,
-    pub bitrate: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<i64>,
     pub e_tag: String,
     pub gen_pts_input: bool,
     pub has_segments: bool,
@@ -665,6 +666,13 @@ pub struct ChapterResource {
 pub const NEVER: &str = "0001-01-01T00:00:00.0000000Z";
 
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
+/// The probed container bitrate; for items probed before it was kept, size over runtime, else the tracks' sum.
+fn container_bitrate(item: &Item, media: &Media) -> Option<i64> {
+    let average = item.size.zip(item.runtime_seconds).filter(|(_, r)| *r > 0).map(|(size, runtime)| size * 8 / i64::from(runtime));
+    let sum = media.streams.iter().filter(|s| !s.is_external).filter_map(|s| s.bit_rate).sum::<i64>();
+    media.bitrate.or(average).or((sum > 0).then_some(sum)).filter(|&b| b > 0)
+}
+
 pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
     let media = item.media.clone().unwrap_or_default();
     let streams = &media.streams;
@@ -684,7 +692,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         supports_transcoding: true,
         video_type: "VideoFile",
         transcoding_sub_protocol: "http".into(),
-        bitrate: streams.iter().filter_map(|s| s.bit_rate).sum(),
+        bitrate: container_bitrate(item, &media),
         e_tag: item.id.simple().to_string(),
         gen_pts_input: false,
         has_segments: false,

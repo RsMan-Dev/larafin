@@ -13,6 +13,9 @@ use serde_json::value::RawValue;
 #[serde(default)]
 pub struct Media {
     pub container: Option<String>,
+    /// The container's bitrate in bit/s, as Jellyfin's probe reads it; None for files probed before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bitrate: Option<i64>,
     pub streams: Vec<MediaStream>,
     pub chapters: Vec<Chapter>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

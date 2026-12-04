@@ -127,3 +127,17 @@ async fn the_bitrate_limit_is_shared_between_video_and_audio(app: Application) -
     assert!(url.ends_with("&allowAudioStreamCopy=false"), "{url}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> laravel::Result<()> {
+    let aac = json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "is_default": true });
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let media = json!({ "container": "mp4", "bitrate": 12_000_000, "streams": [h264_high(), aac] });
+    let item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let over = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 10_000_000 })).await;
+    assert_eq!((over["Bitrate"].as_i64(), over["SupportsDirectPlay"].as_bool()), (Some(12_000_000), Some(false)));
+    assert!(transcoding_url(&over).ends_with("&TranscodeReasons=ContainerBitrateExceedsLimit"), "{over}");
+    let under = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 15_000_000 })).await;
+    assert_eq!(under["SupportsDirectPlay"], true);
+    Ok(())
+}

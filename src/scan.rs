@@ -401,7 +401,61 @@ pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) 
         .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
         .collect();
     let runtime = text::<f64>(&probe["format"]["duration"]).map(|d| d.round() as i32);
-    (Media { container: Some(container.to_owned()), streams, chapters, ..Default::default() }, runtime)
+    let mut media = Media { container: Some(container.to_owned()), streams, chapters, ..Default::default() };
+    fill_bitrates(probe, &mut media);
+    (media, runtime)
+}
+
+/// Jellyfin's `ProbeResultNormalizer`: missing track bitrates estimated, then the container's, else the tracks' sum.
+fn fill_bitrates(probe: &Value, media: &mut Media) {
+    let format = text::<i32>(&probe["format"]["bit_rate"]).map(i64::from);
+    let audio_file = !probe["streams"].as_array().into_iter().flatten().any(|s| s["codec_type"] == "video" && s["disposition"]["attached_pic"] != 1);
+    let streams = &mut media.streams;
+    for s in streams.iter_mut().filter(|s| s.kind == "Audio" && s.bit_rate.is_none()) {
+        s.bit_rate = if audio_file { format } else { estimated_audio_bitrate(s) };
+    }
+    let videos: Vec<usize> = (0..streams.len()).filter(|&i| streams[i].kind == "Video").collect();
+    if let (Some(total), false, [video]) = (format, audio_file, videos.as_slice()) {
+        let others = || streams.iter().filter(|s| s.kind != "Video" && !s.is_external);
+        if streams[*video].bit_rate.is_none() && others().filter(|s| s.kind == "Audio").all(|s| s.bit_rate.is_some()) {
+            let rest = total - others().filter_map(|s| s.bit_rate).sum::<i64>();
+            streams[*video].bit_rate = (rest > 0).then_some(rest);
+        }
+    }
+    media.bitrate = format.or_else(|| Some(streams.iter().filter(|s| !s.is_external).filter_map(|s| s.bit_rate).sum()).filter(|&b| b > 0));
+}
+
+/// Jellyfin's `GetEstimatedAudioBitrate`: a typical bitrate for an audio track ffprobe gave none for.
+fn estimated_audio_bitrate(s: &MediaStream) -> Option<i64> {
+    let channels = s.channels.filter(|&c| c >= 1)?;
+    let multi = channels > 2;
+    let pick = |many: i64, few: i64| Some(if multi { many } else { few });
+    match s.codec.as_deref()?.to_lowercase().as_str() {
+        "aac" | "mp3" | "mp2" => pick(320_000, 192_000),
+        "ac3" | "eac3" => pick(640_000, 192_000),
+        "dts" | "dca" if s.profile.as_deref().is_some_and(|p| p.to_lowercase().contains("hd ma")) => Some(channels * 700_000),
+        "dts" | "dca" => pick(1_509_000, 768_000),
+        "opus" => pick(256_000, 128_000),
+        "vorbis" => pick(320_000, 160_000),
+        "wmav1" | "wmav2" | "wmapro" => pick(384_000, 192_000),
+        "flac" | "alac" => Some(channels * 480_000),
+        "truehd" | "mlp" => Some(channels * 700_000),
+        _ => None,
+    }
+}
+
+/// A track's bitrate: ffprobe's, else for audio and video the Matroska `BPS` tag, else `NUMBER_OF_BYTES` over `DURATION`.
+fn stream_bitrate(s: &Value) -> Option<i64> {
+    let tag = |name: &str| s["tags"][format!("{name}-eng")].as_str().or(s["tags"][name].as_str()).map(str::to_owned);
+    let from_tags = || {
+        let bps = tag("BPS").and_then(|b| b.parse::<i64>().ok()).filter(|&b| b > 0);
+        bps.or_else(|| {
+            let seconds = tag("DURATION")?.split(':').try_fold(0.0, |acc, part| part.parse::<f64>().ok().map(|n| acc * 60.0 + n))?;
+            let bytes = tag("NUMBER_OF_BYTES")?.parse::<i64>().ok()?;
+            Some((bytes as f64 * 8.0 / seconds) as i64).filter(|&b| seconds >= 1.0 && b > 0)
+        })
+    };
+    text::<i64>(&s["bit_rate"]).filter(|&b| b > 0).or_else(|| matches!(s["codec_type"].as_str(), Some("audio" | "video")).then(from_tags).flatten())
 }
 
 fn stream(s: &Value) -> MediaStream {
@@ -433,7 +487,7 @@ fn stream(s: &Value) -> MediaStream {
         uploaded: false,
         channels: s["channels"].as_i64(),
         channel_layout: string(&s["channel_layout"]),
-        bit_rate: text(&s["bit_rate"]).or_else(|| text(&s["tags"]["BPS"])).or_else(|| text(&s["tags"]["BPS-eng"])),
+        bit_rate: stream_bitrate(s),
         bit_depth: bit_depth(s, kind),
         sample_rate: text(&s["sample_rate"]),
         width: s["width"].as_i64(),
@@ -603,6 +657,20 @@ mod tests {
         assert_eq!(media.streams[1].language.as_deref(), Some("fre"));
         assert_eq!(media.chapters[0].start_seconds, 0.0);
         assert_eq!(media.chapters[0].name.as_deref(), Some("Intro"));
+        assert_eq!(media.bitrate, Some(640_000), "no format bitrate: the sum of the tracks, the eac3 one estimated");
+    }
+
+    #[test]
+    fn bitrates_are_filled_as_jellyfin_does() {
+        let video = json!({ "codec_type": "video", "codec_name": "h264" });
+        let eac3 = json!({ "codec_type": "audio", "codec_name": "eac3", "channels": 6 });
+        let srt = json!({ "codec_type": "subtitle", "codec_name": "subrip", "tags": { "BPS-eng": "90" } });
+        let (media, _) = media_from_probe(&json!({ "streams": [video, eac3, srt], "format": { "bit_rate": "8000000" } }), "mkv");
+        let rates: Vec<_> = media.streams.iter().map(|s| s.bit_rate).collect();
+        assert_eq!((media.bitrate, rates), (Some(8_000_000), vec![Some(7_360_000), Some(640_000), None]));
+        let tagged = json!({ "codec_type": "video", "tags": { "NUMBER_OF_BYTES-eng": "1000000", "DURATION-eng": "00:00:08.000000000" } });
+        let (media, _) = media_from_probe(&json!({ "streams": [tagged] }), "mkv");
+        assert_eq!((media.streams[0].bit_rate, media.bitrate), (Some(1_000_000), Some(1_000_000)));
     }
 
     #[test]

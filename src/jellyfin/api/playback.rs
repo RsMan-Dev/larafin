@@ -140,7 +140,7 @@ fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &
     source.supports_direct_stream &= enabled("EnableDirectStream", choice.enable_direct_stream);
     source.supports_transcoding = transcode;
     let direct = enabled("EnableDirectPlay", choice.enable_direct_play)
-        && max_bitrate.is_none_or(|max| source.bitrate <= max)
+        && max_bitrate.is_none_or(|max| source.bitrate.unwrap_or(40_000_000) <= max)
         && direct_playable(body.map(|b| &b["DeviceProfile"]), item);
     if burn.is_some() || !direct {
         source.supports_direct_play = false;

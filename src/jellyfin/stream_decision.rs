@@ -374,7 +374,7 @@ pub fn decide(source: &mut MediaSourceResource, c: &Choice) -> Plan {
     let candidates = candidates(source, audio.as_ref(), c);
     let video = source.media_streams.iter().find(|s| s.kind == "Video").cloned();
     let max = c.max_bitrate.filter(|&m| m > 0).unwrap_or(i64::from(i32::MAX));
-    let exceeded = (if source.bitrate > 0 { source.bitrate } else { 40_000_000 }) > max;
+    let exceeded = source.bitrate.unwrap_or(40_000_000) > max;
     let (dp_ok, ds_ok) = (c.enable_direct_play && !exceeded, c.enable_direct_stream && !exceeded);
     let mut reasons = if exceeded { dp::CONTAINER_BITRATE_EXCEEDS_LIMIT } else { 0 };
     let mut chosen = None;
