@@ -41,7 +41,7 @@ pub struct View {
     collection_type: Option<String>,
     is_folder: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) parent_id: Option<String>,
+    pub(crate) parent_id: Option<Option<String>>, // Some(None): the root, whose empty parent Guid Jellyfin writes as null
     image_tags: HashMap<&'static str, String>,
     backdrop_image_tags: Vec<String>,
     image_blur_hashes: HashMap<&'static str, String>,
@@ -248,7 +248,7 @@ impl ItemQuery {
 /// A library as Jellyfin's `CollectionFolder`, under the user's root.
 pub(crate) fn view(library: &Library, children: i64, server_id: &str) -> View {
     let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(library.kind.as_str()).filter(|k| !k.is_empty()), library.created_at.to_string(), children, server_id);
-    View { parent_id: Some(super::extras::root_id()), etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
+    View { parent_id: Some(Some(super::extras::root_id())), etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
 }
 
 /// The physical folder of a library path, as Jellyfin's `Folder` an item's `ParentId` names.
@@ -348,7 +348,7 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
 async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
     let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user).await?).count().await?;
     let id = user.id.simple().to_string();
-    Ok(View { parent_id: Some(super::extras::root_id()), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id) })
+    Ok(View { parent_id: Some(Some(super::extras::root_id())), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id) })
 }
 
 /// The library `id` names, by its own id or by the id of one of its physical folders (then with that path).

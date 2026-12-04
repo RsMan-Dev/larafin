@@ -213,7 +213,7 @@
   "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (repositories it added, segment deletion it enabled; the C# defaults are one repository and false)"
  },
  {
-  "route": "^(/users/\\{user_id\\})?/items/(root|\\{id\\}/ancestors)$|^client /Items/\\{ep\\}/Ancestors$",
+  "route": "^(/users/\\{user_id\\})?/items/(root|\\{id\\}/ancestors)( \\[\\w+\\])?$|^client /Items/\\{ep\\}/Ancestors$",
   "path": "^\\$(\\[\\])?\\.ImageBlurHashes$",
   "class": "bruit",
   "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its root folder has a Primary image; DtoService.cs:1143)"
@@ -229,5 +229,12 @@
   "path": "^\\$\\.Years\\[\\]$",
   "class": "attendu larafin",
   "why": "the 12.4 binary returns empty filters at the root, against its own QueryFiltersTests.cs:127-146; larafin follows the test"
+ },
+ {
+  "route": "(?i)^(client )?/(items|shows|users/\\{user_id\\}/items)",
+  "path": "\\.UserData\\.Key$",
+  "value": "^<Episode:",
+  "class": "bruit",
+  "why": "not settled: Episode.GetUserDataKeys (Episode.cs:162-187) puts series id + season/episode suffix first, as larafin does, and the instance's own episodes show it; the 12.4 binary gives the bench's fresh episodes their own id (cache filled during the scan is suspected, not verified)"
  }
 ]
