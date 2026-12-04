@@ -101,6 +101,16 @@ fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &
     source.formats = Some(Vec::new());
     let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
     let subtitle = chosen("SubtitleStreamIndex", choice.subtitle_stream_index);
+    // As Jellyfin's MediaInfoHelper: with a MediaSourceId, the tracks asked for become the source's defaults,
+    // which clients read back to tick their menus.
+    if choice.media_source_id.is_some() || body.is_some_and(|b| b["MediaSourceId"].is_string()) {
+        if let Some(i) = chosen("AudioStreamIndex", choice.audio_stream_index) {
+            source.default_audio_stream_index = i64::from(i);
+        }
+        if let Some(i) = subtitle {
+            source.default_subtitle_stream_index = i64::from(i);
+        }
+    }
     let mut burn = None;
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
         if stream.is_text_subtitle_stream {

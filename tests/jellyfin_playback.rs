@@ -14,7 +14,7 @@ async fn token(app: &Application, user: &User) -> String {
 async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }] });
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }, { "index": 4, "type": "Audio" }] });
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let token = token(&app, &user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -28,6 +28,12 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     app.post(format!("/items/{}/playback_info?AudioStreamIndex=1&SubtitleStreamIndex=3", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaStreams.3.DeliveryMethod", "Encode")
         .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("&AudioStreamIndex=1&SubtitleStreamIndex=3&"));
+    // The tracks asked for with a MediaSourceId come back as defaults: Android TV ticks its menu from them.
+    let asked = json!({ "MediaSourceId": movie.id.simple().to_string(), "AudioStreamIndex": 4, "SubtitleStreamIndex": 3 });
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(asked).await.assert_ok()
+        .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 4)
+        .assert_json_path("MediaSources.0.DefaultSubtitleStreamIndex", 3)
+        .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("&AudioStreamIndex=4&"));
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
