@@ -421,7 +421,7 @@ impl ItemResource {
             primary_image_aspect_ratio: shape.has("PrimaryImageAspectRatio").then(|| image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))).flatten(),
             location_type: "FileSystem",
             media_type,
-            user_data: shape.user_data().then(|| UserDataResource::new(user_data, item, series)),
+            user_data: shape.user_data().then(|| UserDataResource::new(user_data, item, series.or(album))),
             genre_items: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| NameId { name: g.name.clone(), id: g.id.simple().to_string() }).collect()),
             width: video.and_then(|v| v.width).filter(|_| shape.has("Width")),
             height: video.and_then(|v| v.height).filter(|_| shape.has("Height")),
@@ -511,14 +511,52 @@ impl UserDataResource {
     }
 }
 
+/// The item a data key is built from: the series of a season or episode, the album of a track.
+pub async fn key_parent(item: &Item) -> laravel::Result<Option<Item>> {
+    let id = match item.kind.as_str() {
+        "Episode" | "Season" => item.series_id,
+        "Audio" => item.parent_id,
+        _ => None,
+    };
+    match id {
+        Some(id) => Item::find(id).await,
+        None => Ok(None),
+    }
+}
+
 /// Jellyfin 12.4's first user data key (`GetUserDataKeys()[0]`): a movie's TMDb or IMDb id, a series' custom, TVDB
-/// or IMDb id, a season or an episode its series' key with `SSS` or `SSSEEE`, otherwise the hyphenated id.
-/// shortcut: audio, artists, people and extras keep the id, and a row saved under an older key is not looked up; upgrade if a client reads them.
-pub fn data_key(item: &Item, series: Option<&Item>) -> String {
+/// or IMDb id, a season or an episode its series' key with `SSS` or `SSSEEE`, a track `Artist-Album-DDDD-TTTTName`,
+/// an album its MusicBrainz release group or album id or `Artist-Name`, a music artist `Artist-Musicbrainz-id` or
+/// `Artist-Name`, otherwise the hyphenated id. `parent` is the series of a season or episode, the album of a track.
+/// shortcut: people and extras (not items here) keep the id, and a row saved under an older key is not looked up; upgrade if a client reads them.
+pub fn data_key(item: &Item, parent: Option<&Item>) -> String {
     let provider = |item: &Item, names: &[&str]| names.iter().find_map(|n| item.provider_ids.as_ref().and_then(|p| p.get(*n)).filter(|v| !v.is_empty()).cloned());
     let own = || item.id.hyphenated().to_string();
     let series_key = |s: &Item| provider(s, &["Custom", "Tvdb", "Imdb"]).unwrap_or_else(|| s.id.hyphenated().to_string());
-    match (item.kind.as_str(), series) {
+    let first_artist = |a: &Item| a.artists.as_ref().and_then(|a| a.first()).filter(|a| !a.is_empty()).cloned();
+    match (item.kind.as_str(), parent) {
+        ("MusicArtist", _) => match provider(item, &["MusicBrainzArtist"]) {
+            Some(id) => format!("Artist-Musicbrainz-{id}"),
+            None => format!("Artist-{}", Item::remove_diacritics(&item.name)),
+        },
+        ("MusicAlbum", _) => match (provider(item, &["MusicBrainzReleaseGroup"]), provider(item, &["MusicBrainzAlbum"]), first_artist(item)) {
+            (Some(id), ..) => format!("MusicAlbum-MusicBrainzReleaseGroup-{id}"),
+            (None, Some(id), _) => format!("MusicAlbum-Musicbrainz-{id}"),
+            (None, None, Some(artist)) => format!("{artist}-{}", item.name),
+            _ => own(),
+        },
+        ("Audio", _) => {
+            let track = item.index_number.map_or(String::new(), |n| format!("{n:04}"));
+            let track = item.parent_index_number.map_or(track.clone(), |d| format!("{d:04}-{track}"));
+            let mut key = format!("{track}{}", item.name);
+            if let Some(album) = parent.filter(|a| !a.name.is_empty()) {
+                key = format!("{}-{key}", album.name);
+                if let Some(artist) = first_artist(album) {
+                    key = format!("{artist}-{key}");
+                }
+            }
+            key
+        }
         ("Movie" | "Video" | "MusicVideo" | "Trailer", _) => provider(item, &["Tmdb", "Imdb"]).unwrap_or_else(own),
         ("Series", _) => series_key(item),
         ("Season", Some(s)) => format!("{}{:03}", series_key(s), item.index_number.unwrap_or(0)),

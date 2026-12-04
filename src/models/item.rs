@@ -113,9 +113,13 @@ impl Hooks for Item {
 impl Item {
     /// Lowercase with Latin diacritics removed, as Jellyfin's `RemoveDiacritics().ToLowerInvariant()`; other scripts stay as they are.
     pub fn search_key(text: &str) -> String {
+        Self::remove_diacritics(text.trim()).to_lowercase()
+    }
+
+    /// Latin diacritics removed, case kept: Jellyfin's `RemoveDiacritics()`.
+    pub fn remove_diacritics(text: &str) -> String {
         let latin = |c: &char| ('\u{c0}'..='\u{24f}').contains(c) || ('\u{1e00}'..='\u{1eff}').contains(c);
-        let folded: String = text.trim().chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect();
-        folded.to_lowercase()
+        text.chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect()
     }
 
     /// Jellyfin's `GetCleanValue`: no diacritics, lowercase, anything but letters and digits a space, spaces collapsed.

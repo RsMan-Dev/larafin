@@ -8,7 +8,8 @@ use laravel::db::{self, col, values};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::UserItem;
+use super::resources::{data_key, key_parent};
+use crate::models::{Item, UserItem};
 
 const TICKS: i64 = 10_000_000;
 
@@ -52,7 +53,12 @@ pub async fn run() -> laravel::Result<Counts> {
         if rows.update(state()).await? > 0 {
             counts.updated += 1;
         } else {
-            let new = state().set("ItemId", item.as_str()).set("UserId", user.as_str()).set("CustomDataKey", row.item_id.hyphenated().to_string());
+            let key = match (row.data_key.clone(), Item::find(row.item_id).await?) {
+                (Some(key), _) => key,
+                (None, Some(found)) => data_key(&found, key_parent(&found).await?.as_ref()),
+                (None, None) => row.item_id.hyphenated().to_string(),
+            };
+            let new = state().set("ItemId", item.as_str()).set("UserId", user.as_str()).set("CustomDataKey", key);
             jellyfin("UserData").insert(new).await?;
             counts.inserted += 1;
         }

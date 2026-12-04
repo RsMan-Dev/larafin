@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::api::listing;
-use crate::jellyfin::resources::{self, UserDataResource, parse_id};
+use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Item, User, UserItem};
 
@@ -26,14 +26,6 @@ async fn user_item(user: &User, item_id: Uuid) -> laravel::Result<UserItem> {
     UserItem::first_or_create(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item_id), create!(UserItem { user_id: user.id, item_id, .. })).await
 }
 
-/// The series an episode or season takes its user data key from.
-async fn series_of(item: &Item) -> laravel::Result<Option<Item>> {
-    match item.series_id.filter(|_| matches!(item.kind.as_str(), "Episode" | "Season")) {
-        Some(id) => Item::find(id).await,
-        None => Ok(None),
-    }
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct UserDataChanged {
@@ -43,7 +35,7 @@ struct UserDataChanged {
 
 /// Answers a change, and tells the user's other open clients about it.
 async fn changed(user: &User, row: &UserItem, item: &Item) -> laravel::Result<Json<UserDataResource>> {
-    let data = UserDataResource::new(Some(row), item, series_of(item).await?.as_ref());
+    let data = UserDataResource::new(Some(row), item, key_parent(item).await?.as_ref());
     let list = vec![data.clone()];
     socket::send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
     Ok(Json(data))
@@ -127,7 +119,7 @@ pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Param
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id, &user).await?;
-    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item, series_of(&item).await?.as_ref());
+    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item, key_parent(&item).await?.as_ref());
     listing::folder_data(&mut data, &item, &user).await?;
     Ok(Json(data))
 }

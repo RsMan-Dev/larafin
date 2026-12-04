@@ -191,3 +191,23 @@ async fn user_data_keys_follow_provider_ids_as_jellyfin(app: Application) -> lar
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn music_user_data_keys_follow_jellyfin(app: Application) -> laravel::Result<()> {
+    let (user, library, ..) = seed().await?;
+    let ids = |pairs: &[(&str, &str)]| Some(db::Json(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()));
+    let by = |name: &str| Some(db::Json(vec![name.to_owned()]));
+    let mut artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Björk", sort_name: "bjork" }).await?;
+    let mut album = create!(Item { library_id: library.id, parent_id: artist.id, kind: "MusicAlbum", name: "Debut", sort_name: "debut", artists: by("Björk") }).await?;
+    let track = create!(Item { library_id: library.id, parent_id: album.id, kind: "Audio", name: "Human Behaviour", sort_name: "human", index_number: 2, parent_index_number: 1, artists: by("Björk") }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let key = |id: laravel::str::Uuid| app.get(format!("/UserItems/{}/UserData", id.simple())).header("authorization", &auth);
+    key(artist.id).await.assert_ok().assert_json_path("Key", "Artist-Bjork");
+    key(album.id).await.assert_ok().assert_json_path("Key", "Björk-Debut");
+    key(track.id).await.assert_ok().assert_json_path("Key", "Björk-Debut-0001-0002Human Behaviour");
+    update!(artist { provider_ids: ids(&[("MusicBrainzArtist", "ab-12")]) }).await?;
+    update!(album { provider_ids: ids(&[("MusicBrainzAlbum", "al-1"), ("MusicBrainzReleaseGroup", "rg-1")]) }).await?;
+    key(artist.id).await.assert_ok().assert_json_path("Key", "Artist-Musicbrainz-ab-12");
+    key(album.id).await.assert_ok().assert_json_path("Key", "MusicAlbum-MusicBrainzReleaseGroup-rg-1");
+    Ok(())
+}
