@@ -30,8 +30,8 @@ export default function Activity() {
 
     return (
         <AdminLayout section="activity" title="Activité">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
-                <div class="flex gap-2">
+            <div class="flex flex-wrap items-center justify-between">
+                <div class="mr-4 mb-4 flex space-x-2">
                     <For each={FILTERS}>
                         {([label], i) => (
                             <button
@@ -46,7 +46,7 @@ export default function Activity() {
                         )}
                     </For>
                 </div>
-                <div class="flex items-center gap-4 text-sm text-muted">
+                <div class="mb-4 flex items-center space-x-4 text-sm text-muted">
                     <span>
                         {total() ? start() + 1 : 0}-{Math.min(start() + PAGE, total())} sur {total()}
                     </span>

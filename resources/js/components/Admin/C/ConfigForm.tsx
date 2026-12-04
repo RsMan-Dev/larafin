@@ -68,7 +68,7 @@ function Fields(props: Props & { value: Obj }) {
         const kind = f.kind ?? 'text';
         if (kind === 'bool') {
             return (
-                <label class="flex items-center gap-3 py-1">
+                <label class="flex items-center space-x-3 py-1">
                     <input type="checkbox" class="h-5 w-5 accent-accent" checked={!!v()} onChange={(e) => set(f.key, e.currentTarget.checked)} />
                     {f.label}
                 </label>
@@ -103,12 +103,12 @@ function Fields(props: Props & { value: Obj }) {
             <For each={props.fields}>
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
-            <div class="flex flex-wrap items-center gap-4">
-                <button type="submit" disabled={busy()} class="focusable rounded bg-accent px-5 py-2 font-medium text-white disabled:opacity-50" data-nav>
+            <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
+                <button type="submit" disabled={busy()} class="focusable mb-4 rounded bg-accent px-5 py-2 font-medium text-white disabled:opacity-50" data-nav>
                     Sauvegarder
                 </button>
                 <Show when={error()}>
-                    <p role="alert" class="rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error()}</p>
+                    <p role="alert" class="mb-4 rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error()}</p>
                 </Show>
             </div>
             <Show when={saved()}>

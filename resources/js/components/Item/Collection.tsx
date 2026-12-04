@@ -45,7 +45,7 @@ export function Tracks(props: { id: string }) {
                 <For each={tracks()}>
                     {(t) => (
                         <li>
-                            <Link href={`/web/items/${t.Id}`} class="focusable flex justify-between gap-4 px-3 py-2" data-nav>
+                            <Link href={`/web/items/${t.Id}`} class="focusable flex justify-between space-x-4 px-3 py-2" data-nav>
                                 <span>
                                     {t.IndexNumber}. {t.Name}
                                 </span>

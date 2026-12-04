@@ -71,7 +71,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
         }
     };
     return (
-        <form class="flex flex-col gap-6" onSubmit={submit}>
+        <form class="flex flex-col space-y-6" onSubmit={submit}>
             <Show when={error()}>
                 <Alert message={error()} />
             </Show>
@@ -92,7 +92,7 @@ export function Heading(props: { children: JSX.Element }) {
 
 export function Select(props: { label: string; value: string; options: [string, string][]; help?: string; onChange: (v: string) => void }) {
     return (
-        <label class="flex flex-col gap-2 text-sm text-soft">
+        <label class="flex flex-col space-y-2 text-sm text-soft">
             {props.label}
             <select
                 class="focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]"
@@ -112,8 +112,8 @@ export function Select(props: { label: string; value: string; options: [string, 
 
 export function Check(props: { label: string; checked: boolean; help?: string; onChange: (v: boolean) => void }) {
     return (
-        <label class="flex flex-col gap-1 text-sm text-soft">
-            <span class="flex items-center gap-3">
+        <label class="flex flex-col space-y-1 text-sm text-soft">
+            <span class="flex items-center space-x-3">
                 <input
                     type="checkbox"
                     class="focusable h-5 w-5 accent-accent"

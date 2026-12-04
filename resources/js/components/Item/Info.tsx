@@ -12,7 +12,7 @@ const BOX = 'overflow-hidden rounded-[0.5rem] border border-line bg-panel/85';
 function Picker(props: { label: string; list: Stream[]; none?: boolean }) {
     return (
         <Show when={props.list.length > 0}>
-            <label class="flex items-center gap-[1rem] py-[0.4rem]">
+            <label class="flex items-center space-x-[1rem] py-[0.4rem]">
                 <span class="w-[6rem] shrink-0 font-semibold text-soft">{props.label}</span>
                 {/* Jellyfin shows a picker only when there is a choice */}
                 <Show
@@ -72,14 +72,14 @@ export default function Info(props: { item: BaseItem }) {
                 </div>
             </Show>
             <Show when={props.item.ExternalUrls?.length}>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
                     <For each={props.item.ExternalUrls}>
                         {(l) => (
                             <a
                                 href={l.Url}
                                 target="_blank"
                                 rel="noopener"
-                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft"
+                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft mb-2"
                                 data-nav
                             >
                                 {l.Name}
@@ -93,7 +93,7 @@ export default function Info(props: { item: BaseItem }) {
                     <div class={`${BOX} text-sm`}>
                         <For each={rows()}>
                             {([label, list]) => (
-                                <div class="flex justify-between gap-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
+                                <div class="flex justify-between space-x-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
                                     <span class="font-semibold text-soft">{label}</span>
                                     <span class="text-right text-muted">
                                         <For each={list}>

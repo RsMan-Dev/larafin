@@ -51,7 +51,7 @@ function NewUser() {
     };
 
     return (
-        <form onSubmit={create} class="flex max-w-md flex-col gap-4">
+        <form onSubmit={create} class="flex max-w-md flex-col space-y-4">
             <Banner error={error()} />
             <Input label="Nom" value={name()} onInput={(v) => setName(v)} />
             <Input label="Mot de passe" type="password" value={password()} onInput={(v) => setPassword(v)} />
@@ -73,7 +73,7 @@ function Profile(props: { user: AdminUser; policy: Policy; set: SetPolicy; save:
         <Input label={label} type="number" value={props.policy[key]} onInput={(v) => props.set(key, Number(v))} />
     );
     return (
-        <div class="flex max-w-2xl flex-col gap-3">
+        <div class="flex max-w-2xl flex-col space-y-3">
             <Input label="Nom" value={name()} onInput={(v) => setName(v)} />
             <Check label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator} onChange={(v) => props.set('IsAdministrator', v)} />
             <Check label="Désactiver cet utilisateur" checked={props.policy.IsDisabled} onChange={(v) => props.set('IsDisabled', v)} />
@@ -104,7 +104,7 @@ function Access(props: { policy: Policy; set: SetPolicy; save: () => void }) {
         props.set(key, on ? [...list, id] : list.filter((v) => v !== id));
     };
     return (
-        <div class="flex max-w-2xl flex-col gap-3">
+        <div class="flex max-w-2xl flex-col space-y-3">
             <Check label="Activer tous les dossiers multimédias" checked={props.policy.EnableAllFolders} onChange={(v) => props.set('EnableAllFolders', v)} />
             <For each={data()?.[0].Items}>
                 {(folder) => (
@@ -142,8 +142,8 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
         props.set('AccessSchedules', [...props.policy.AccessSchedules, next]);
     };
     return (
-        <div class="flex max-w-2xl flex-col gap-4">
-            <label class="flex flex-col gap-2 text-sm text-muted">
+        <div class="flex max-w-2xl flex-col space-y-4">
+            <label class="flex flex-col space-y-2 text-sm text-muted">
                 Classification maximale
                 <select
                     data-nav
@@ -163,7 +163,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
             <h3 class="mt-2 text-lg">Plages horaires</h3>
             <For each={props.policy.AccessSchedules}>
                 {(s, i) => (
-                    <div class="flex items-center gap-3 text-sm">
+                    <div class="flex items-center space-x-3 text-sm">
                         <span class="flex-1">{`${s.DayOfWeek} de ${s.StartHour} h à ${s.EndHour} h`}</span>
                         <button
                             type="button"
@@ -177,8 +177,8 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                     </div>
                 )}
             </For>
-            <div class="flex flex-wrap items-end gap-3">
-                <label class="flex flex-col gap-2 text-sm text-muted">
+            <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
+                <label class="flex flex-col space-y-2 text-sm text-muted">
                     Jour
                     <select data-nav class="focusable rounded-md bg-raised px-3 py-2 text-[#e6e9ef]" value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
                         <For each={DAYS}>{(d) => <option value={d}>{d}</option>}</For>
@@ -206,11 +206,11 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
         send(pw());
     };
     return (
-        <div class="flex max-w-md flex-col gap-3">
+        <div class="flex max-w-md flex-col space-y-3">
             <Banner error={error()} />
             <Input label="Nouveau mot de passe" type="password" value={pw()} onInput={(v) => setPw(v)} />
             <Input label="Confirmation" type="password" value={confirm()} onInput={(v) => setConfirm(v)} />
-            <div class="flex gap-2">
+            <div class="flex space-x-2">
                 <Save onClick={put} />
                 <button type="button" data-nav class="focusable mt-4 rounded-full bg-white/10 px-6 py-2" onClick={() => send('')}>
                     Vider le mot de passe
@@ -239,7 +239,7 @@ function Form(props: { user: AdminUser }) {
     return (
         <>
             <Banner error={error()} />
-            <nav class="mb-6 flex gap-2 overflow-x-auto">
+            <nav class="mb-6 flex space-x-2 overflow-x-auto">
                 <For each={TABS}>
                     {([key, label]) => (
                         <button

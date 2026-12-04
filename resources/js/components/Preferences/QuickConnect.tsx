@@ -20,13 +20,13 @@ export default function QuickConnect() {
         }
     };
     return (
-        <form class="flex flex-col gap-6" onSubmit={submit}>
+        <form class="flex flex-col space-y-6" onSubmit={submit}>
             <Heading>Connexion rapide</Heading>
             <p class="text-soft">
                 Pour utiliser la connexion rapide, appuyez sur le bouton 'Connexion rapide' de l'appareil à connecter et entrez le
                 code affiché ci-dessous.
             </p>
-            <label class="flex flex-col gap-2 text-sm text-soft">
+            <label class="flex flex-col space-y-2 text-sm text-soft">
                 Code de connexion rapide
                 <input
                     class="focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]"

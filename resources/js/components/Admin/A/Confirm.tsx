@@ -21,7 +21,7 @@ export default function Confirm(props: { title: string; text: string; action: st
             >
                 <h2 class="text-lg font-semibold">{props.title}</h2>
                 <p class="mt-2 text-soft">{props.text}</p>
-                <div class="mt-6 flex justify-end gap-2">
+                <div class="mt-6 flex justify-end space-x-2">
                     <button type="button" class="focusable rounded-full bg-raised px-4 py-2 text-sm" data-nav onClick={props.onClose}>
                         Annuler
                     </button>

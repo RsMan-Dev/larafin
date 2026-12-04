@@ -59,15 +59,15 @@ export default function Libraries() {
                 </Show>
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" class="focusable rounded bg-accent px-4 py-2 font-medium text-white" data-nav onClick={() => setDialog({ kind: 'add' })}>
+                        <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                            <button type="button" class="focusable mb-2 rounded bg-accent px-4 py-2 font-medium text-white" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
-                            <button type="button" class="focusable rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
+                            <button type="button" class="focusable mb-2 rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
                                 Actualiser toutes les médiathèques
                             </button>
                         </div>
-                        <div class="flex flex-wrap gap-4">
+                        <div class="flex flex-wrap -ml-4 -mb-4 *:ml-4 *:mb-4">
                             <For each={list()}>{(folder) => <LibraryCard folder={folder} open={setDialog} act={act} />}</For>
                         </div>
                     </div>

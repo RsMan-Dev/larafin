@@ -14,7 +14,7 @@ const VIEWS: [string, string, string][] = [
 ];
 const button = 'focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10 disabled:opacity-40';
 const panel = 'absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto rounded-lg bg-panel p-2 shadow-xl';
-const option = 'focusable flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
+const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';
 
 /** The main grid of a library tab: toolbar, paged cards or list, and the alphabet. */
@@ -72,19 +72,19 @@ export default function Browse(props: {
 
     return (
         <>
-            <div class="mb-4 flex flex-wrap items-center gap-1 text-sm">
-                <span class="mr-2 text-soft">
+            <div class="mb-3 flex flex-wrap items-center -ml-1 *:ml-1 text-sm">
+                <span class="mb-1 mr-2 text-soft">
                     {from()}-{to()} de {data().TotalRecordCount}
                 </span>
-                <button type="button" class={button} data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
+                <button type="button" class={`${button} mb-1`} data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
                     <Icon name="chevron_left" />
                 </button>
-                <button type="button" class={button} data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
+                <button type="button" class={`${button} mb-1`} data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
                     <Icon name="chevron_right" />
                 </button>
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} class="focusable ml-2 flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} class="focusable mb-1 ml-2 flex items-center space-x-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
                             <Icon name="play_arrow" size={20} />
                             <span class="max-md:hidden">Lire tout</span>
                         </Link>
@@ -93,7 +93,7 @@ export default function Browse(props: {
                 <button type="button" class={button} data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
                     <Icon name="shuffle" />
                 </button>
-                <div class="ml-auto flex items-center gap-1">
+                <div class="ml-auto flex items-center space-x-1">
                     <div class="relative">
                         <button type="button" class={button} data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
@@ -155,7 +155,7 @@ export default function Browse(props: {
                     </For>
                 </div>
             </div>
-            <div class="flex gap-4">
+            <div class="flex space-x-4">
                 <div class="min-w-0 flex-1">
                     <Show
                         when={mode() === 'list'}
@@ -169,7 +169,7 @@ export default function Browse(props: {
                             <For each={data().Items}>
                                 {(item) => (
                                     <li>
-                                        <Link href={itemHref(item)} class="focusable flex items-center gap-4 rounded-lg px-3 py-2 text-sm hover:bg-white/5" data-nav>
+                                        <Link href={itemHref(item)} class="focusable flex items-center space-x-4 rounded-lg px-3 py-2 text-sm hover:bg-white/5" data-nav>
                                             <span class="min-w-0 flex-1 truncate">{item.Name}</span>
                                             <span class="hidden text-muted md:block">{yearLine(item)}</span>
                                             <span class="w-20 text-right text-muted">{formatRuntime(item.RunTimeTicks)}</span>

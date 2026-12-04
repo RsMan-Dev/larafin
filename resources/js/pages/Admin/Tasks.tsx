@@ -59,7 +59,7 @@ export default function Tasks() {
                             <ul class="grid divide-y divide-line rounded-lg bg-raised">
                                 <For each={items}>
                                     {(task) => (
-                                        <li class="flex items-center gap-4 px-4 py-3">
+                                        <li class="flex items-center space-x-4 px-4 py-3">
                                             <button type="button" class="focusable min-w-0 flex-1 text-left" data-nav onClick={() => setOpenId(task.Id)}>
                                                 <span class="block truncate">{task.Name}</span>
                                                 <span class="block truncate text-sm text-muted">{task.Description}</span>
@@ -97,7 +97,7 @@ export default function Tasks() {
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
                                     {(t, i) => (
-                                        <li class="flex items-center justify-between gap-2 text-sm">
+                                        <li class="flex items-center justify-between space-x-2 text-sm">
                                             <span>{label(t)}</span>
                                             <button
                                                 type="button"

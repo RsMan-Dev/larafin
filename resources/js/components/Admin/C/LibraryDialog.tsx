@@ -108,7 +108,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
             <ul class="grid gap-2 text-sm">
                 <For each={props.locations}>
                     {(p) => (
-                        <li class="flex items-center justify-between gap-2">
+                        <li class="flex items-center justify-between space-x-2">
                             <span class="truncate">{p}</span>
                             <button type="button" class="focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10" data-nav aria-label={`Retirer ${p}`} onClick={() => props.done(api('/Library/VirtualFolders/Paths', { method: 'DELETE', query: { name: props.name, path: p } }))}>
                                 <Icon name="delete" />
@@ -117,7 +117,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                     )}
                 </For>
             </ul>
-            <form class="flex gap-2" onSubmit={add}>
+            <form class="flex space-x-2" onSubmit={add}>
                 <input class={`${input} min-w-0 flex-1`} required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
                 <button type="submit" class={button} data-nav>Ajouter</button>
             </form>

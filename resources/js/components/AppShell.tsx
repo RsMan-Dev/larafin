@@ -37,7 +37,7 @@ const loadViews = () =>
         },
     ));
 
-const entry = 'focusable relative flex items-center gap-4 rounded-lg px-4 py-2.5 text-sm text-soft';
+const entry = 'focusable relative flex items-center rounded-lg px-4 py-2.5 text-sm text-soft';
 
 function Entry(props: { href: string; icon: string; label: string }) {
     const here = () => location.pathname === props.href;
@@ -51,7 +51,7 @@ function Entry(props: { href: string; icon: string; label: string }) {
             <Show when={here()}>
                 <span class="absolute inset-y-1 left-0 w-1 rounded bg-accent" />
             </Show>
-            <Icon name={props.icon} class="text-muted" />
+            <Icon name={props.icon} class="mr-4 text-muted" />
             {props.label}
         </Link>
     );
@@ -64,13 +64,13 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
                 {(tab) => (
                     <Link
                         href={tab.href}
-                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center gap-2.5 rounded-2xl px-5 ${
+                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center rounded-2xl px-5 ${
                             tab.current ? 'bg-soft text-black' : 'bg-ink/85 text-soft'
                         }`}
                         data-nav
                         aria-current={tab.current ? 'page' : undefined}
                     >
-                        <Show when={tab.icon}>{(icon) => <Icon name={icon()} size={20} />}</Show>
+                        <Show when={tab.icon}>{(icon) => <Icon name={icon()} size={20} class="mr-2.5" />}</Show>
                         {tab.label}
                     </Link>
                 )}
@@ -111,7 +111,7 @@ export default function AppShell(props: {
                 style={{ background: props.transparent ? 'transparent' : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)' }}
             >
                 <div class="flex h-[5rem] items-center px-4">
-                    <div class="flex items-center gap-1">
+                    <div class="flex items-center space-x-1">
                         <Show when={props.back}>
                             <button type="button" class={iconButton} data-nav aria-label="Retour" onClick={() => history.back()}>
                                 <Icon name="arrow_back" />
@@ -134,8 +134,8 @@ export default function AppShell(props: {
                             <h1 class="ml-2 truncate text-[1.17rem] font-normal">{props.title}</h1>
                         </Show>
                     </div>
-                    <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center gap-2 md:flex" />
-                    <div class="ml-auto flex items-center gap-1">
+                    <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
+                    <div class="ml-auto flex items-center space-x-1">
                         <Link href="/web/search" class={iconButton} data-nav aria-label="Recherche">
                             <Icon name="search" />
                         </Link>
@@ -193,7 +193,7 @@ export default function AppShell(props: {
                             router.post('/web/logout');
                         }}
                     >
-                        <Icon name="logout" class="text-muted" />
+                        <Icon name="logout" class="mr-4 text-muted" />
                         Se déconnecter
                     </button>
                 </aside>

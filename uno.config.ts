@@ -18,6 +18,10 @@ export default defineConfig({
                 ]),
             );
 
+        // grid `gap` arrived in Chromium 66: keep the `grid-gap` alias in front of it
+        const g = u.entries.findIndex(([k]) => k === 'gap' || k === 'column-gap' || k === 'row-gap');
+        if (g >= 0) u.entries.splice(g, 0, [`grid-${u.entries[g][0]}`, u.entries[g][1]]);
+
         // old Android WebViews (Chrome < 65) drop space-separated rgb(); write the comma form
         for (const e of u.entries)
             if (typeof e[1] === 'string')

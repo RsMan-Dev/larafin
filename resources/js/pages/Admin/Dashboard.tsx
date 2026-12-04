@@ -15,7 +15,7 @@ type Info = {
 type Task = { Id: string; Name: string; State: string };
 type Pending = { path: string; title: string; text: string; action: string; done: string };
 
-const button = 'focusable flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium';
+const button = 'focusable flex items-center rounded-full px-4 py-2 text-sm font-medium';
 
 export default function Dashboard() {
     const [info] = createResource(() => api<Info>('/System/Info'));
@@ -52,14 +52,14 @@ export default function Dashboard() {
                             </dl>
                         )}
                     </Show>
-                    <div class="mt-4 flex flex-wrap gap-2">
-                        <button type="button" class={`${button} bg-accent text-white`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
-                            <Icon name="refresh" size={18} />
+                    <div class="mt-4 flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                        <button type="button" class={`${button} mb-2 bg-accent text-white`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                            <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>
                         <button
                             type="button"
-                            class={`${button} bg-red-600 text-white`}
+                            class={`${button} mb-2 bg-red-600 text-white`}
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -71,12 +71,12 @@ export default function Dashboard() {
                                 })
                             }
                         >
-                            <Icon name="restart_alt" size={18} />
+                            <Icon name="restart_alt" size={18} class="mr-2" />
                             Redémarrer
                         </button>
                         <button
                             type="button"
-                            class={`${button} bg-red-600 text-white`}
+                            class={`${button} mb-2 bg-red-600 text-white`}
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -88,7 +88,7 @@ export default function Dashboard() {
                                 })
                             }
                         >
-                            <Icon name="power_settings_new" size={18} />
+                            <Icon name="power_settings_new" size={18} class="mr-2" />
                             Arrêter
                         </button>
                     </div>
@@ -104,7 +104,7 @@ export default function Dashboard() {
                     <ul class="grid gap-4">
                         <For each={activity()?.Items}>
                             {(e) => (
-                                <li class="flex items-start gap-3">
+                                <li class="flex items-start space-x-3">
                                     <Icon name={SEVERITY_ICON[e.Severity] ?? 'notifications'} class="text-accent" />
                                     <div class="min-w-0">
                                         <p>{e.Name}</p>

@@ -78,7 +78,7 @@ export default function Hero(props: {
                 <Show when={it().OriginalTitle && it().OriginalTitle !== it().Name}>
                     <p class="text-muted">{it().OriginalTitle}</p>
                 </Show>
-                <p class="mt-3 flex flex-wrap items-center justify-center gap-x-[0.5rem] text-soft">
+                <p class="mt-3 flex flex-wrap items-center justify-center -ml-[0.5rem] *:ml-[0.5rem] text-soft">
                     <span>
                         {it().Type === 'Episode' && it().PremiereDate
                             ? new Date(it().PremiereDate!).toLocaleDateString('fr-FR')
@@ -96,8 +96,8 @@ export default function Hero(props: {
                     </Show>
                     <Show when={it().CommunityRating}>
                         {(r) => (
-                            <span class="flex items-center gap-1">
-                                <Icon name="star" size={18} class="text-[#f2b01e]" />
+                            <span class="flex items-center">
+                                <Icon name="star" size={18} class="mr-1 text-[#f2b01e]" />
                                 {r().toFixed(1)}
                             </span>
                         )}
@@ -110,10 +110,10 @@ export default function Hero(props: {
                 <div class="mt-6 flex flex-wrap items-center justify-center">
                     <Link
                         href={`/web/items/${it().Id}/play`}
-                        class="focusable flex h-[3rem] items-center gap-2 rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
+                        class="focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
                         data-nav
                     >
-                        <Icon name="play_arrow" />
+                        <Icon name="play_arrow" class="mr-2" />
                         {started() ? 'Reprendre' : 'Lire'}
                     </Link>
                     <Show when={it().RemoteTrailers?.[0]}>
@@ -163,7 +163,7 @@ export default function Hero(props: {
             <Show when={it().Taglines?.[0]}>{(t) => <p class="mt-8 italic text-muted">{t()}</p>}</Show>
             <Show when={it().Overview}>
                 {(o) => (
-                    <div class="mt-8 flex items-end gap-2">
+                    <div class="mt-8 flex items-end space-x-2">
                         <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>
                         <button
                             type="button"

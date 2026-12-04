@@ -16,7 +16,7 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
             <div class="grid h-36 place-items-center bg-white/5">
                 <Icon name="person" size={64} class="text-muted" />
             </div>
-            <div class="flex items-start gap-2 p-3">
+            <div class="flex items-start space-x-2 p-3">
                 <div class="min-w-0 flex-1">
                     <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="focusable block truncate rounded font-medium">
                         {props.user.Name}

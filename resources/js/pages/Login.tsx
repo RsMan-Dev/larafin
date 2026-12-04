@@ -66,7 +66,7 @@ export default function Login() {
     };
 
     return (
-        <main class="page flex flex-col items-center justify-center gap-8 px-4 py-10">
+        <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
             <img src={banner} alt="larafin" class="h-7 w-auto" />
             <Show when={error()}>
                 <p role="alert" class="w-full max-w-sm rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
@@ -74,13 +74,13 @@ export default function Login() {
                 </p>
             </Show>
             <Show when={users()?.length}>
-                <section aria-label="Utilisateurs" class="flex flex-wrap justify-center gap-6">
+                <section aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
                         {(u) => (
                             <button
                                 type="button"
                                 data-nav
-                                class="focusable flex w-24 flex-col items-center gap-2 rounded-xl p-2 text-sm text-soft"
+                                class="focusable mb-6 flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
                                 onClick={() => pick(u.Name)}
                             >
                                 <span class="flex size-20 items-center justify-center rounded-full bg-raised text-2xl font-semibold text-white">
@@ -93,7 +93,7 @@ export default function Login() {
                 </section>
             </Show>
             <form
-                class="surface flex w-full max-w-sm flex-col gap-5 p-8 shadow-2xl shadow-black/50"
+                class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
                     await signIn(form.data.name, form.data.password).catch(() => undefined);
@@ -101,7 +101,7 @@ export default function Login() {
                 }}
             >
                 <h1 class="text-xl font-semibold">Connexion</h1>
-                <label class="flex flex-col gap-2">
+                <label class="flex flex-col space-y-2">
                     <span class="label">Utilisateur</span>
                     <input
                         type="text"
@@ -113,7 +113,7 @@ export default function Login() {
                         <span class="text-sm text-red-400">{form.errors.name}</span>
                     </Show>
                 </label>
-                <label class="flex flex-col gap-2">
+                <label class="flex flex-col space-y-2">
                     <span class="label">Mot de passe</span>
                     <input
                         type="password"
@@ -126,7 +126,7 @@ export default function Login() {
                         <span class="text-sm text-red-400">{form.errors.password}</span>
                     </Show>
                 </label>
-                <label class="flex items-center gap-2 text-sm text-soft">
+                <label class="flex items-center space-x-2 text-sm text-soft">
                     <input
                         type="checkbox"
                         checked={form.data.remember}
@@ -160,7 +160,7 @@ export default function Login() {
             </Show>
             <Show when={quick()}>
                 {(s) => (
-                    <section class="surface flex w-full max-w-sm flex-col items-center gap-3 p-6 text-center">
+                    <section class="surface flex w-full max-w-sm flex-col items-center space-y-3 p-6 text-center">
                         <p class="label">Code de connexion rapide</p>
                         <p class="text-5xl font-bold tracking-widest text-accent">{s().Code}</p>
                         <Show when={!approved()} fallback={<p class="text-soft">Code approuvé, connexion…</p>}>

@@ -57,7 +57,7 @@ export default function Devices() {
             <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <For each={devices()?.Items}>
                     {(d) => (
-                        <li class="flex flex-col gap-2 rounded-lg bg-raised p-4">
+                        <li class="flex flex-col space-y-2 rounded-lg bg-raised p-4">
                             <p class="font-medium">{d.CustomName || d.Name}</p>
                             <p class="text-sm text-muted">
                                 {d.AppName} {d.AppVersion}
@@ -69,7 +69,7 @@ export default function Devices() {
                             <Show
                                 when={renaming()?.id === d.Id}
                                 fallback={
-                                    <div class="mt-auto flex gap-2 pt-2">
+                                    <div class="mt-auto flex space-x-2 pt-2">
                                         <button
                                             type="button"
                                             class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm"
@@ -92,22 +92,22 @@ export default function Devices() {
                                 }
                             >
                                 <form
-                                    class="mt-auto flex flex-wrap gap-2 pt-2"
+                                    class="mt-auto flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2 pt-2"
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         void save(d.Id, renaming()?.value.trim() ?? '');
                                     }}
                                 >
-                                    <label class="sr-only" for={`device-${d.Id}`}>
+                                    <label class="sr-only mb-2" for={`device-${d.Id}`}>
                                         Nom de l'appareil
                                     </label>
                                     <input
                                         id={`device-${d.Id}`}
-                                        class="min-w-0 flex-1 rounded-lg bg-panel px-3 py-2"
+                                        class="mb-2 min-w-0 flex-1 rounded-lg bg-panel px-3 py-2"
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="focusable rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white" data-nav>
+                                    <button type="submit" class="focusable mb-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white" data-nav>
                                         Enregistrer
                                     </button>
                                     <button type="button" class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm" data-nav onClick={() => setRenaming(null)}>

@@ -31,7 +31,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
             </Show>
             <nav
                 aria-label="Administration"
-                class={`fixed top-14 bottom-0 left-0 z-40 w-60 max-w-[85vw] flex-col gap-1 overflow-y-auto bg-panel p-2 md:flex ${open() ? 'flex' : 'hidden'}`}
+                class={`fixed top-14 bottom-0 left-0 z-40 w-60 max-w-[85vw] flex-col space-y-1 overflow-y-auto bg-panel p-2 md:flex ${open() ? 'flex' : 'hidden'}`}
                 onClick={(e) => {
                     if ((e.target as Element).closest('a')) setOpen(false);
                 }}
@@ -40,11 +40,11 @@ export default function AdminLayout(props: { section: string; title: string; chi
                     {([key, href, label, icon]) => (
                         <Link
                             href={href}
-                            class={`focusable flex items-center gap-4 rounded-lg px-4 py-2.5 text-sm ${props.section === key ? 'bg-white/10 text-white' : 'text-soft'}`}
+                            class={`focusable flex items-center rounded-lg px-4 py-2.5 text-sm ${props.section === key ? 'bg-white/10 text-white' : 'text-soft'}`}
                             data-nav
                             aria-current={props.section === key ? 'page' : undefined}
                         >
-                            <Icon name={icon} class="text-muted" />
+                            <Icon name={icon} class="mr-4 text-muted" />
                             {label}
                         </Link>
                     )}
@@ -53,12 +53,12 @@ export default function AdminLayout(props: { section: string; title: string; chi
             <div class="md:ml-60">
                 <button
                     type="button"
-                    class="focusable mb-4 flex items-center gap-2 rounded-full bg-raised px-4 py-2 text-sm md:hidden"
+                    class="focusable mb-4 flex items-center rounded-full bg-raised px-4 py-2 text-sm md:hidden"
                     data-nav
                     aria-expanded={open()}
                     onClick={() => setOpen(!open())}
                 >
-                    <Icon name="menu" size={20} />
+                    <Icon name="menu" size={20} class="mr-2" />
                     Sections
                 </button>
                 <h1 class="mb-6 text-2xl font-light">{props.title}</h1>

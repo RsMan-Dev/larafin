@@ -70,7 +70,7 @@ function Suggestions() {
     return (
         <section>
             <h2 class="mb-4 text-[1.4rem] font-semibold">Suggestions</h2>
-            <ul class="flex flex-col gap-3 text-lg">
+            <ul class="flex flex-col space-y-3 text-lg">
                 <For each={items() ?? []}>
                     {(item) => (
                         <li>

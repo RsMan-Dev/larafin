@@ -47,7 +47,7 @@ export default function Keys() {
     return (
         <AdminLayout section="keys" title="Clés d'API">
             <Banner error={error() ?? (keys.error ? message(keys.error) : null)} />
-            <div class="mb-6 flex items-center gap-4">
+            <div class="mb-6 flex items-center space-x-4">
                 <button
                     type="button"
                     data-nav
@@ -59,7 +59,7 @@ export default function Keys() {
                     <Icon name="add" />
                 </button>
                 <Show when={adding()}>
-                    <form onSubmit={create} class="flex flex-wrap items-end gap-3">
+                    <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                         <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
                         <button type="submit" data-nav class="focusable rounded-full bg-accent px-5 py-2 font-medium text-white">
                             Créer

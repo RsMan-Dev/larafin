@@ -15,7 +15,7 @@ export default function Cast(props: { people: Person[] }) {
                 <div class="pt-[0.75rem] pb-[0.3rem]">
                     <h2 class="text-[1.5rem] font-semibold">Distribution & équipe</h2>
                 </div>
-                <div class="scroller flex gap-[0.75rem] overflow-x-auto py-[0.375rem]">
+                <div class="scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem]">
                     <For each={props.people}>
                         {(p) => (
                             <Link href={`/web/items/${p.Id}`} class="focusable flex w-[11.5rem] shrink-0 flex-col max-md:w-[6.75rem]" data-nav>

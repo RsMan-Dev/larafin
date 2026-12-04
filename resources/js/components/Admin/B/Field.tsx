@@ -12,7 +12,7 @@ export function Input(props: {
     onInput: (value: string) => void;
 }) {
     return (
-        <label class="flex flex-col gap-2 text-sm text-muted">
+        <label class="flex flex-col space-y-2 text-sm text-muted">
             {props.label}
             <input
                 type={props.type ?? 'text'}
@@ -29,7 +29,7 @@ export function Input(props: {
 
 export function Check(props: { label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
     return (
-        <label class="flex items-center gap-3 py-1">
+        <label class="flex items-center space-x-3 py-1">
             <input
                 type="checkbox"
                 data-nav
@@ -53,7 +53,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
         setText('');
     };
     return (
-        <label class="flex flex-col gap-2 text-sm text-muted">
+        <label class="flex flex-col space-y-2 text-sm text-muted">
             {props.label}
             <input
                 type="text"
@@ -63,14 +63,14 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
                 onInput={(e) => setText(e.currentTarget.value)}
                 onKeyDown={add}
             />
-            <span class="flex flex-wrap gap-2">
+            <span class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
                 <For each={props.values}>
                     {(tag) => (
                         <button
                             type="button"
                             data-nav
                             aria-label={`Retirer ${tag}`}
-                            class="focusable rounded-full bg-white/10 px-3 py-1 text-sm text-soft"
+                            class="focusable mb-2 rounded-full bg-white/10 px-3 py-1 text-sm text-soft"
                             onClick={() => props.onChange(props.values.filter((v) => v !== tag))}
                         >
                             {tag} ×

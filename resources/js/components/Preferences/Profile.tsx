@@ -62,14 +62,14 @@ function Avatar(props: { tag?: string; token: string }) {
     return (
         <Form onSave={upload}>
             <Heading>Avatar</Heading>
-            <div class="flex items-center gap-6">
+            <div class="flex items-center space-x-6">
                 <Show
                     when={tag()}
                     fallback={<Icon name="person" size={48} class="grid h-24 w-24 place-items-center rounded-full bg-raised text-muted" />}
                 >
                     <img src={`/Users/${userId()}/Images/Primary?tag=${tag()}`} alt="" loading="lazy" class="h-24 w-24 rounded-full object-cover" />
                 </Show>
-                <div class="flex flex-col gap-3">
+                <div class="flex flex-col space-y-3">
                     <input
                         type="file"
                         accept="image/*"
@@ -105,11 +105,11 @@ function Password() {
             }}
         >
             <Heading>Mot de passe</Heading>
-            <label class="flex flex-col gap-2 text-sm text-soft">
+            <label class="flex flex-col space-y-2 text-sm text-soft">
                 Mot de passe actuel
                 <input type="password" autocomplete="current-password" class={input} data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
             </label>
-            <label class="flex flex-col gap-2 text-sm text-soft">
+            <label class="flex flex-col space-y-2 text-sm text-soft">
                 Nouveau mot de passe
                 <input type="password" autocomplete="new-password" class={input} data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>

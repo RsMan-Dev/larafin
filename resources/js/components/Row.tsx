@@ -38,14 +38,14 @@ export default function Row(props: {
                     <h2 class="text-[1.5rem] font-semibold">
                         <Show when={props.href} fallback={props.title}>
                             {(href) => (
-                                <Link href={href()} class="focusable inline-flex items-center gap-2 rounded" data-nav>
+                                <Link href={href()} class="focusable inline-flex items-center space-x-2 rounded" data-nav>
                                     {props.title}
                                     <Icon name="arrow_circle_right" size={22} class="text-muted" />
                                 </Link>
                             )}
                         </Show>
                     </h2>
-                    <div class="hidden gap-2 md:flex">
+                    <div class="hidden space-x-2 md:flex">
                         <button type="button" class={chevron} data-nav aria-label="Précédent" disabled={atStart()} onClick={() => step(-1)}>
                             <Icon name="chevron_left" />
                         </button>
@@ -60,7 +60,7 @@ export default function Row(props: {
                         update();
                     }}
                     onScroll={onScroll}
-                    class="scroller flex snap-x snap-proximity gap-[0.75rem] overflow-x-auto py-[0.375rem] [&>*]:snap-start"
+                    class="scroller flex snap-x snap-proximity space-x-[0.75rem] overflow-x-auto py-[0.375rem] [&>*]:snap-start"
                 >
                     <For each={props.items}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}

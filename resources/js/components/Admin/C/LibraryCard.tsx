@@ -18,7 +18,7 @@ export default function LibraryCard(props: {
     const pick = (d: Dialog) => props.open(d);
     return (
         <article class="grid w-72 content-between gap-3 rounded-lg bg-raised p-4">
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start justify-between space-x-2">
                 <div class="min-w-0">
                     <h2 class="truncate font-medium">{props.folder.Name}</h2>
                     <p class="text-sm text-muted">{KINDS[props.folder.CollectionType] ?? 'Autre'}</p>

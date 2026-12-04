@@ -33,7 +33,7 @@ export default function Logs() {
                                 <li>
                                     <button
                                         type="button"
-                                        class={`focusable flex w-full items-center justify-between gap-4 rounded-lg px-4 py-2.5 text-left text-sm ${name() === f.Name ? 'bg-white/10 text-white' : 'text-soft'}`}
+                                        class={`focusable flex w-full items-center justify-between space-x-4 rounded-lg px-4 py-2.5 text-left text-sm ${name() === f.Name ? 'bg-white/10 text-white' : 'text-soft'}`}
                                         data-nav
                                         aria-pressed={name() === f.Name}
                                         onClick={() => setName(f.Name)}
