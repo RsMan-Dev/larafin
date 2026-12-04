@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -15,6 +15,10 @@ pub fn routes(route: &mut Router) {
     route.post("/startup/user", startup::store_user);
     route.post("/startup/remote_access", startup::done);
     route.post("/startup/complete", startup::done);
+    route.get("/localization/cultures", localization::cultures);
+    route.get("/localization/countries", localization::countries);
+    route.get("/localization/parental_ratings", localization::parental_ratings);
+    route.get("/localization/options", localization::options);
     route.get("/health", system::health);
     route.get("/system/ping", system::ping);
     route.post("/system/ping", system::ping);
@@ -98,10 +102,6 @@ pub fn routes(route: &mut Router) {
         route.post("/environment/validate_path", libraries::validate);
         route.post("/sessions/capabilities", system::capabilities);
         route.post("/sessions/capabilities/full", system::capabilities);
-        route.get("/localization/cultures", system::empty_list);
-        route.get("/localization/countries", system::empty_list);
-        route.get("/localization/parental_ratings", system::empty_list);
-        route.get("/localization/options", system::empty_list);
         route.get("/movies/recommendations", system::empty_list);
         route.get("/playback/bitrate_test", system::bitrate_test);
         route.get("/display_preferences/{id}", system::show_display_preferences);

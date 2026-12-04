@@ -82,6 +82,7 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
     storage::disk("local")?.put(&file(key)?, serde_json::to_vec(body)?).await?;
     if key.eq_ignore_ascii_case("system") {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
+        cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
     }
     Ok(())
 }

@@ -12,6 +12,7 @@ pub mod items;
 pub mod libraries;
 pub mod live_tv;
 pub mod listing;
+pub mod localization;
 pub mod music;
 pub mod maintenance;
 pub mod metadata;
