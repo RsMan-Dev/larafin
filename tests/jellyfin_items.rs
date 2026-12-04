@@ -108,6 +108,28 @@ async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: App
 }
 
 #[laravel::test]
+async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, mut movie, _series, _episode) = seed().await?;
+    laravel::model::update!(movie { official_rating: Some("TV-MA".to_string()) }).await?;
+    let hidden = create!(Item { kind: "BoxSet", name: "Adults", sort_name: "Adults" }).await?;
+    hidden.members().attach(vec![movie.id]).await?;
+    let empty = create!(Item { kind: "BoxSet", name: "Empty", sort_name: "Empty" }).await?;
+    let playlist = create!(Item { kind: "Playlist", name: "Mix", sort_name: "Mix", open_access: true }).await?;
+    create!(app::models::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
+    let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.Id", empty.id.simple().to_string().as_str());
+    app.get(format!("/items/{}", hidden.id.simple())).header("authorization", &auth).await.assert_not_found();
+    laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
+    app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;

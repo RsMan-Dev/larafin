@@ -353,7 +353,8 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
         Some((false, enabled)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
     }
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
-    if let Some(blocked) = inherits_tag(&policy.blocked_tags) {
+    let blocked = inherits_tag(&policy.blocked_tags);
+    if let Some(blocked) = blocked.clone() {
         cond = cond & !blocked;
     }
     if let Some(allowed) = inherits_tag(&policy.allowed_tags) {
@@ -361,9 +362,28 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
         cond = cond & (allowed | (Item::kind.eq("Playlist") & own()));
     }
     if let Some(rating) = rating_rule(policy).await? {
+        if policy.max_parental_rating.is_some() {
+            let allowed = match blocked {
+                Some(blocked) => rating.clone() & !blocked,
+                None => rating.clone(),
+            };
+            cond = cond & with_allowed_member(allowed);
+        }
         cond = cond & rating;
     }
     Ok(cond)
+}
+
+/// BoxSet and Playlist `IsVisible` under a maximum rating: hidden when they have members and none passes `allowed`.
+fn with_allowed_member(allowed: Condition) -> Condition {
+    let ok = || Item::query().filter(allowed.clone()).select_column(Item::id);
+    let boxsets = Item::kind.ne("BoxSet")
+        | Item::id.is_not_in(db::table("collection_item").select(["collection_id"]))
+        | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(ok())));
+    let playlists = Item::kind.ne("Playlist")
+        | Item::id.is_not_in(PlaylistEntry::query().select_column(PlaylistEntry::playlist_id))
+        | Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::item_id.is_in(ok())).select_column(PlaylistEntry::playlist_id));
+    boxsets & playlists
 }
 
 /// Kinds each `UnratedItem` covers, as Jellyfin's `GetBlockUnratedType`.
@@ -377,7 +397,6 @@ const UNRATED_KINDS: [(&str, &[&str]); 5] = [
 
 /// Hides items rated above the user's maximum, and unrated ones of the blocked kinds, as Jellyfin's `SetUser`.
 /// An item without rating takes its parent's, up to two levels, as `OfficialRatingForComparison`.
-// shortcut: a collection or playlist whose members are all hidden stays listed; Jellyfin hides it.
 async fn rating_rule(policy: &crate::models::UserPolicy) -> laravel::Result<Option<Condition>> {
     let kinds: Vec<String> = UNRATED_KINDS.iter().filter(|(t, _)| policy.block_unrated_items.iter().any(|b| b.eq_ignore_ascii_case(t))).flat_map(|(_, k)| k.iter().map(|k| k.to_string())).collect();
     if policy.max_parental_rating.is_none() && kinds.is_empty() {
