@@ -1,6 +1,7 @@
 //! Live TV timers, series timers and recordings: what the admin books, and what the recorder wrote.
 
 use http::StatusCode;
+use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -9,10 +10,14 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
+use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, Paging};
+use crate::jellyfin::api::items;
+use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
-use crate::jellyfin::resources;
-use crate::models::{Channel, Program, Recording, SeriesTimer, Timer, User};
+use crate::jellyfin::resources::{self, ItemResource};
+use crate::jellyfin::shape::Shape;
+use crate::models::{Channel, Genre, Item, Program, Recording, SeriesTimer, Timer, User};
 use crate::policies::AdminPolicy;
 
 /// A timer as the dashboard sends and reads it; the dates are RFC 3339 text.
@@ -48,21 +53,6 @@ pub struct SeriesTimerInfo {
     pub keep_up_to: i32,
 }
 
-/// A recording as an item of the library.
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct RecordingInfo {
-    id: String,
-    name: String,
-    #[serde(rename = "Type")]
-    kind: &'static str,
-    media_type: &'static str,
-    channel_id: Option<String>,
-    start_date: String,
-    end_date: String,
-    status: String,
-}
-
 /// A folder or a series of recordings, as a minimal `BaseItemDto`.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -87,9 +77,11 @@ pub struct TimerQuery {
 
 #[laravel::query]
 pub struct RecordingQuery {
-    channel_id: Option<String>,
-    series_timer_id: Option<String>,
     is_in_progress: Option<bool>,
+    is_movie: Option<bool>,
+    is_series: Option<bool>,
+    is_kids: Option<bool>,
+    is_sports: Option<bool>,
     start_index: Option<u64>,
     limit: Option<u64>,
 }
@@ -129,19 +121,6 @@ fn series_info(s: &SeriesTimer) -> SeriesTimerInfo {
         pre_padding_seconds: s.pre_padding_seconds,
         post_padding_seconds: s.post_padding_seconds,
         keep_up_to: s.keep_up_to,
-    }
-}
-
-fn recording_info(r: &Recording) -> RecordingInfo {
-    RecordingInfo {
-        id: r.id.simple().to_string(),
-        name: r.name.clone(),
-        kind: "Recording",
-        media_type: "Video",
-        channel_id: r.channel_id.map(|c| c.simple().to_string()),
-        start_date: r.start_date.to_string(),
-        end_date: r.end_date.to_string(),
-        status: r.status.clone(),
     }
 }
 
@@ -285,76 +264,83 @@ pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /live_tv/recordings`: the recordings by start, filtered by channel, series and whether they are in progress.
-pub async fn recordings(Authenticated(_): Authenticated<User>, Query(q): Query<RecordingQuery>) -> laravel::Result<Json<Paged<RecordingInfo>>> {
-    let mut base = Recording::query();
-    if let Some(id) = q.channel_id.as_deref().and_then(resources::parse_id) {
-        base = base.filter(Recording::channel_id.eq(id));
+/// The items of the recordings libraries the user may open.
+async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
+    let libraries = Options::load().await?.ensure_libraries().await?;
+    let ids: Vec<Uuid> = libraries.iter().filter(|l| items::library_allowed(user, Some(l.id))).map(|l| l.id).collect();
+    Ok(Item::query().filter(Item::library_id.is_in(ids) & Item::kind.is_in(["Movie", "Episode", "Video"])))
+}
+
+/// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
+pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<ItemResource>>> {
+    let mut base = recorded(&user).await?;
+    for (asked, kind) in [(q.is_movie, "Movie"), (q.is_series, "Episode")] {
+        match asked {
+            Some(true) => base = base.filter(Item::kind.eq(kind)),
+            Some(false) => base = base.filter(Item::kind.ne(kind)),
+            None => {}
+        }
     }
-    if let Some(id) = q.series_timer_id.as_deref().and_then(resources::parse_id) {
-        base = base.filter(Recording::series_timer_id.eq(id));
+    for (asked, genres) in [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])] {
+        if asked == Some(true) {
+            base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres.to_vec())));
+        }
     }
-    match q.is_in_progress {
-        Some(true) => base = base.filter(Recording::status.eq("InProgress")),
-        Some(false) => base = base.filter(Recording::status.eq("Completed")),
-        None => {}
+    if q.is_in_progress == Some(true) {
+        base = base.filter(Item::path.is_in(Recording::query().filter(Recording::status.eq("InProgress")).select_column(Recording::path)));
     }
     let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
-    let found = base.order_by(Recording::start_date).offset(start_index);
-    let recordings = match q.limit {
+    let found = base.order_by(Item::created_at.desc()).offset(start_index);
+    let found = match q.limit {
         Some(limit) => found.limit(limit),
         None => found,
     }
     .get()
     .await?;
-    let total_record_count = super::listing::total(&counted, start_index, q.limit, recordings.len()).await?;
-    Ok(Json(Paged { items: recordings.iter().map(recording_info).collect(), total_record_count, start_index }))
+    let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
+    let items = super::listing::resources(&found, &user, &server.id, &shape).await?;
+    Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
-/// `GET /live_tv/recordings/{id}`
-pub async fn recording(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<RecordingInfo>> {
-    let recording = Recording::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(recording_info(&recording)))
+/// `GET /live_tv/recordings/{id}`: a recording is an item.
+pub async fn recording(user: Authenticated<User>, id: Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<items::Detail>> {
+    items::show(user, id, server, request).await
 }
 
-/// `DELETE /live_tv/recordings/{id}`: the file on the media disk goes with the recording.
+/// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.
 pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let recording = Recording::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    recorder::remove(recording).await?;
+    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    if let Some(recording) = Recording::first_where(Recording::path.eq(item.path.clone().unwrap_or_default())).await? {
+        if let Some(timer_id) = recording.timer_id {
+            recorder::stop(timer_id).await?;
+        }
+        recording.delete().await?;
+    }
+    super::deletion::remove(item).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /live_tv/recordings/folders`: one folder, when there is any recording.
-pub async fn folders(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Paged<BaseItem>>> {
-    let any = Recording::query().count().await? > 0;
-    let folder = BaseItem { id: Uuid::nil().simple().to_string(), name: "Recordings".to_owned(), kind: "Folder", media_type: "Unknown", is_folder: true };
-    let items = if any { vec![folder] } else { Vec::new() };
-    Ok(Json(Paged { total_record_count: items.len() as u64, items, start_index: 0 }))
+/// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
+pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<items::View>>> {
+    let mut out = Vec::new();
+    for library in Options::load().await?.ensure_libraries().await?.iter().filter(|l| items::library_allowed(&user, Some(l.id))) {
+        let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
+        out.push(items::view(library, children as i64, &server.id));
+    }
+    Ok(Json(Paged { total_record_count: out.len() as u64, items: out, start_index: 0 }))
 }
 
-/// `GET /live_tv/recordings/groups`: recordings are not grouped, so there are none.
+/// `GET /live_tv/recordings/groups` and `/series`: obsolete in Jellyfin, always empty.
 pub async fn groups(Authenticated(_): Authenticated<User>) -> Json<Paged<BaseItem>> {
     Json(Paged { items: Vec::new(), total_record_count: 0, start_index: 0 })
 }
 
-/// `GET /live_tv/recordings/series`: one item per series timer that has recordings.
-pub async fn series(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Paged<BaseItem>>> {
-    let items: Vec<BaseItem> = SeriesTimer::query()
-        .filter(SeriesTimer::id.is_in(Recording::query().select_column(Recording::series_timer_id)))
-        .order_by(SeriesTimer::name)
-        .get()
-        .await?
-        .into_iter()
-        .map(|series| BaseItem { id: series.id.simple().to_string(), name: series.name, kind: "Series", media_type: "Video", is_folder: true })
-        .collect();
-    Ok(Json(Paged { total_record_count: items.len() as u64, items, start_index: 0 }))
-}
-
-/// `GET /live_tv/live_recordings/{id}/stream`: the file as it is so far, as MPEG-TS.
+/// `GET /live_tv/live_recordings/{id}/stream`: the file of the timer's recording as it is so far, as MPEG-TS.
 pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
-    let recording = Recording::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let timer_id = resources::parse_id(&id).or_abort(404)?;
+    let recording = Recording::first_where(Recording::timer_id.eq(timer_id) & Recording::status.eq("InProgress")).await?.or_abort(404)?;
     let bytes = storage::disk("media")?.get(&recording.path).await?;
     Ok(bytes.to_vec().with_header("content-type", "video/mp2t").into_response())
 }

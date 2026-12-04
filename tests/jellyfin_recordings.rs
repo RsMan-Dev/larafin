@@ -11,7 +11,10 @@ use serde_json::json;
 
 /// A fake ffmpeg that writes its last argument, the output file, and nothing else.
 fn fake_app() -> Application {
-    let dir = std::env::temp_dir().join("larafin-recordings-test");
+    // One folder per test: the tests run at the same time.
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("larafin-recordings-test-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join("ffmpeg");
@@ -79,10 +82,8 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
 
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
-    let start = Timestamp::from_second(0)?;
-    create!(app::models::Recording { timer_id: None, series_timer_id: Some(id.parse::<laravel::str::Uuid>()?), channel_id: Some(channel.id), name: "Evening".to_owned(), episode_title: None, overview: None, path: "recordings/e.ts".to_owned(), start_date: start, end_date: start, status: "Completed".to_owned() }).await?;
-    app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", id.as_str());
+    // Obsolete in Jellyfin: always empty.
+    app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     app.delete(format!("/LiveTv/SeriesTimers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(Timer::query().filter(Timer::status.eq("Cancelled")).count().await?, 2);
     Ok(())
@@ -100,26 +101,74 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     recorder::tick().await?;
     let recordings = app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(recordings["TotalRecordCount"], 1, "{recordings}");
+    assert_eq!(recordings["Items"][0]["Type"], "Movie", "{recordings}");
     let id = recordings["Items"][0]["Id"].as_str().unwrap().to_owned();
-    let mut completed = false;
-    for _ in 0..200 {
-        recorder::tick().await?;
-        completed = app.get(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json()["Status"] == "Completed";
-        if completed {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-    assert!(completed, "the fake ffmpeg never finished");
+    app.get("/LiveTv/Recordings?IsInProgress=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    finish_recording().await?;
+    app.get("/LiveTv/Recordings?IsInProgress=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Name", "News One");
 
     let folders = app.get("/LiveTv/Recordings/Folders").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_ok().json();
     assert_eq!(folders["TotalRecordCount"], 1, "{folders}");
-    assert_eq!(folders["Items"].as_array().unwrap().len(), 1, "{folders}");
-    let dir = std::env::temp_dir().join("larafin-recordings-test/recordings");
-    assert_eq!(std::fs::read_dir(&dir)?.count(), 1);
+    assert_eq!(folders["Items"][0]["Name"], "Recordings", "{folders}");
+    assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
+    let dir = app::models::disk_file("media", "recordings")?;
+    assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 1);
     app.delete(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(std::fs::read_dir(&dir)?.count(), 0);
     app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+/// Ticks the recorder until the fake ffmpeg has exited and no timer is recording.
+async fn finish_recording() -> laravel::Result<()> {
+    for _ in 0..200 {
+        recorder::tick().await?;
+        if Timer::query().filter(Timer::status.eq("InProgress")).count().await? == 0 {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the fake ffmpeg never finished");
+}
+
+#[laravel::test(app = fake_app)]
+async fn an_episode_is_recorded_in_its_series_folder_with_subfolders(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/System/Configuration/livetv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "EnableRecordingSubfolders": true })).await.assert_no_content();
+    let channel = channel(&[]).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
+    let program = create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: Some("Pilot".to_owned()), overview: Some("First".to_owned()), start_date: start, end_date: end, categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1), episode_number: Some(2) }).await?;
+    create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Evening".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    recorder::tick().await?;
+    finish_recording().await?;
+
+    let file = app::models::disk_file("media", "recordings/Series/Evening/Season 1/Evening S01E02 Pilot.ts")?;
+    assert!(file.is_file(), "{}", file.display());
+    let recordings = app.get("/LiveTv/Recordings?IsSeries=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(recordings["TotalRecordCount"], 1, "{recordings}");
+    assert_eq!(recordings["Items"][0]["Type"], "Episode", "{recordings}");
+    assert_eq!(recordings["Items"][0]["Name"], "Pilot", "{recordings}");
+    assert_eq!(recordings["Items"][0]["SeriesName"], "Evening", "{recordings}");
+    app.get("/LiveTv/Recordings?IsMovie=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_live_tv_view_shows_once_a_tuner_exists_for_users_with_access(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let views = |app: &Application| app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", t));
+    assert_eq!(views(&app).await.assert_ok().json()["TotalRecordCount"], 0);
+    channel(&[]).await?;
+    let found = views(&app).await.assert_ok().json();
+    assert_eq!(found["Items"][0]["CollectionType"], "livetv", "{found}");
+    assert_eq!(found["Items"][0]["Name"], "Live TV", "{found}");
+    let id = found["Items"][0]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("CollectionType", "livetv");
     Ok(())
 }
 

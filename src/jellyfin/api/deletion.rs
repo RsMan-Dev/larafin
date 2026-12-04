@@ -55,7 +55,7 @@ pub async fn destroy(user: Authenticated<User>, Params(id): Params<String>) -> l
 
 /// The item, everything under it, and their files: a series' folder, or a video with the files named after it.
 /// A video whose folder holds nothing else takes the folder with it, but never a library's root.
-async fn remove(item: Item) -> laravel::Result<()> {
+pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
     let mut all = vec![item];
     let mut frontier = vec![all[0].id];
     while !frontier.is_empty() {

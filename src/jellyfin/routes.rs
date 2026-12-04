@@ -261,7 +261,7 @@ pub fn routes(route: &mut Router) {
         route.get("/live_tv/recordings", recordings::recordings);
         route.get("/live_tv/recordings/folders", recordings::folders);
         route.get("/live_tv/recordings/groups", recordings::groups);
-        route.get("/live_tv/recordings/series", recordings::series);
+        route.get("/live_tv/recordings/series", recordings::groups);
         route.get("/live_tv/recordings/{id}", recordings::recording);
         route.delete("/live_tv/recordings/{id}", recordings::destroy_recording);
         route.get("/audio/{id}/universal", audio::universal);

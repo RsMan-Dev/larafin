@@ -96,6 +96,9 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
         return Err(laravel::abort(400));
     }
     save(key, &body).await?;
+    if key.eq_ignore_ascii_case("livetv") {
+        crate::jellyfin::live_tv::options::Options::load().await?.ensure_libraries().await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -16,7 +16,7 @@ use crate::policies::AdminPolicy;
 const ROOT: &str = "/media";
 
 /// `/media/a/b` as `a/b`; anything outside the media disk is refused.
-fn relative(path: &str) -> laravel::Result<String> {
+pub(crate) fn relative(path: &str) -> laravel::Result<String> {
     let path = path.trim_end_matches('/');
     let rest = if path == ROOT { "" } else { path.strip_prefix("/media/").or_abort(400)? };
     if rest.split('/').any(|s| s == "..") {
@@ -25,7 +25,7 @@ fn relative(path: &str) -> laravel::Result<String> {
     Ok(rest.to_owned())
 }
 
-fn shown(path: &str) -> String {
+pub(crate) fn shown(path: &str) -> String {
     if path.is_empty() { ROOT.to_owned() } else { format!("{ROOT}/{path}") }
 }
 
@@ -142,6 +142,7 @@ fn defaults() -> Value {
 pub struct VirtualFolder {
     name: String,
     locations: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
     collection_type: String,
     library_options: Value,
     item_id: String,

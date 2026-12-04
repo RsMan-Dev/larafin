@@ -142,11 +142,20 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
 }
 
 /// Rewrites a stack's item for the parts now on disk: the first is its file, the others its `additional_parts`.
-async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
+pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
     let (media, runtime, size) = media_of(ffprobe, files).await?;
     update!(item { path: Some(files[0].to_owned()), media: Some(Stored::from(media)), runtime_seconds: runtime, size: Some(size) }).await?;
     Ok(())
+}
+
+/// Adds a recording being written as an item of its recordings library: with `series_root` (the folder holding its
+/// series folder) an episode under its series and season, else a movie named after its folder.
+pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_root: Option<&str>) -> laravel::Result<Uuid> {
+    let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+    let mut shaped = library.clone();
+    shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
+    create_item(&shaped, ffprobe, &HashSet::new(), &mut items, series_root.unwrap_or(""), &[file], None, None).await
 }
 
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its

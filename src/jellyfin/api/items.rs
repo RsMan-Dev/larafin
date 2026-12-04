@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::{Paged, PersonResource, favorite_names, person
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, User, UserItem};
+use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, TunerHost, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -240,9 +240,20 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>
 
 /// `GET /UserViews`: one entry per library the user may open.
 pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
-    let items = library_views(&server.id, Some(&user)).await?;
+    let mut items = library_views(&server.id, Some(&user)).await?;
+    if let Some(live) = live_tv_view(&user, &server.id).await? {
+        items.insert(items.partition_point(|v| v.sort_name < live.sort_name), live);
+    }
     let total_record_count = items.len() as u64;
     Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+}
+
+/// Jellyfin's internal Live TV folder: a view for the users with Live TV access, once a tuner exists.
+async fn live_tv_view(user: &User, server_id: &str) -> laravel::Result<Option<View>> {
+    let first = TunerHost::query().order_by(TunerHost::created_at).first().await?;
+    let Some(tuner) = first.filter(|_| resources::policy(user).enable_live_tv_access) else { return Ok(None) };
+    let id = crate::jellyfin::name_id::name_id("UserView", "livetv").simple().to_string();
+    Ok(Some(folder(id, "Live TV", "UserView", Some("livetv"), tuner.created_at.to_string(), 0, server_id)))
 }
 
 /// One `CollectionFolder` per library, by name.
@@ -683,6 +694,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             }
             if id == user.id {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)));
+            }
+            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.id == id.simple().to_string()) {
+                return Ok(Json(Detail::Library(live)));
             }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.

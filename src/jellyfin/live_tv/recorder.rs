@@ -8,10 +8,12 @@ use laravel::process::{Process, RunningProcess};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
-use laravel::time::{Dates, Timestamp};
+use laravel::time::Timestamp;
 
 use crate::config::transcoding::Transcoding;
-use crate::models::{Channel, Program, Recording, SeriesTimer, Timer, disk_file};
+use crate::jellyfin::live_tv::options::{Options, Show};
+use crate::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, disk_file};
+use crate::scan;
 
 /// The ffmpeg process of each timer that is recording, by timer id.
 static RUNNING: LazyLock<Mutex<HashMap<Uuid, RunningProcess>>> = LazyLock::new(Default::default);
@@ -54,11 +56,14 @@ pub async fn remove(recording: Recording) -> laravel::Result<()> {
     if media.exists(&recording.path).await? {
         media.delete(&recording.path).await?;
     }
+    let items = Item::query().filter(Item::path.eq(recording.path.clone())).pluck(Item::id).await?;
+    Item::destroy(items).await?;
     recording.delete().await?;
     Ok(())
 }
 
 /// Starts ffmpeg for `timer` at `now`, or marks the timer `Error` when it has no channel or its end has passed.
+/// The file goes where the Live TV options say, and is an item of its recordings library from its first second.
 async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
     let seconds = timer.end_date.as_second() + i64::from(timer.post_padding_seconds) - now.as_second();
     let channel = Channel::find(timer.channel_id).await?;
@@ -66,23 +71,64 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
         update!(timer { status: "Error".to_owned() }).await?;
         return Ok(());
     };
-    let path = format!("recordings/{} {}.ts", file_name(&timer.name), now.format("%Y-%m-%d %H-%M-%S"));
-    std::fs::create_dir_all(disk_file("media", "recordings")?)?;
-    let file = disk_file("media", &path)?.display().to_string();
-    let ffmpeg = laravel::config().section::<Transcoding>().ffmpeg.clone();
-    let seconds = seconds.to_string();
-    let args = [ffmpeg.as_str(), "-nostdin", "-v", "error", "-i", channel.stream_url.as_str(), "-c", "copy", "-t", seconds.as_str(), file.as_str()];
-    let Ok(process) = Process::new(args).forever().start() else {
-        update!(timer { status: "Error".to_owned() }).await?;
-        return Ok(());
-    };
     let program = match timer.program_id {
         Some(id) => Program::find(id).await?,
         None => None,
     };
-    create!(Recording { timer_id: Some(timer.id), series_timer_id: timer.series_timer_id, channel_id: Some(channel.id), name: timer.name.clone(), episode_title: program.as_ref().and_then(|p| p.episode_title.clone()), overview: program.as_ref().and_then(|p| p.overview.clone()), path, start_date: timer.start_date, end_date: timer.end_date, status: "InProgress".to_owned() }).await?;
+    let p = program.as_ref();
+    let show = Show {
+        name: &timer.name,
+        episode_title: p.and_then(|p| p.episode_title.as_deref()),
+        season: p.and_then(|p| p.season_number),
+        episode: p.and_then(|p| p.episode_number),
+        year: p.and_then(|p| p.production_year),
+        series: p.is_some_and(|p| p.is_series),
+        movie: p.is_some_and(|p| p.is_movie),
+        kids: p.is_some_and(|p| p.is_kids),
+        sports: p.is_some_and(|p| p.is_sports),
+        start: timer.start_date,
+    };
+    let options = Options::load().await?;
+    let path = options.recording_path(&show);
+    let file = disk_file("media", &path)?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    // An empty file first, so the item exists while ffmpeg writes over it.
+    std::fs::File::create(&file)?;
+    let file = file.display().to_string();
+    let ffmpeg = laravel::config().section::<Transcoding>().ffmpeg.clone();
+    let seconds = seconds.to_string();
+    let args = [ffmpeg.as_str(), "-nostdin", "-y", "-v", "error", "-i", channel.stream_url.as_str(), "-c", "copy", "-t", seconds.as_str(), file.as_str()];
+    let Ok(process) = Process::new(args).forever().start() else {
+        update!(timer { status: "Error".to_owned() }).await?;
+        return Ok(());
+    };
+    add_item(&options, &path, &show, p.and_then(|p| p.overview.clone())).await?;
+    create!(Recording { timer_id: Some(timer.id), series_timer_id: timer.series_timer_id, channel_id: Some(channel.id), name: timer.name.clone(), episode_title: show.episode_title.map(str::to_owned), overview: p.and_then(|p| p.overview.clone()), path, start_date: timer.start_date, end_date: timer.end_date, status: "InProgress".to_owned() }).await?;
     update!(timer { status: "InProgress".to_owned() }).await?;
     RUNNING.lock().unwrap().insert(timer.id, process);
+    Ok(())
+}
+
+/// The item of a recording in the recordings library holding its folder: an episode named after the episode, or a movie.
+async fn add_item(options: &Options, path: &str, show: &Show<'_>, overview: Option<String>) -> laravel::Result<()> {
+    let libraries = options.ensure_libraries().await?;
+    let Some(library) = libraries.iter().find(|l| l.paths.iter().any(|p| path.starts_with(&format!("{p}/")))) else {
+        return Ok(());
+    };
+    let parent = |p: &str| p.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_owned());
+    // The series folder holds the season folder, when there is one, which holds the file.
+    let series_root = show.series.then(|| {
+        let dir = parent(path);
+        parent(&if show.season.is_some() { parent(&dir) } else { dir })
+    });
+    let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
+    let id = scan::add_recording(library, &ffprobe, path, series_root.as_deref()).await?;
+    let mut item = Item::find(id).await?.or_abort(500)?;
+    let name = if show.series { show.episode_title.unwrap_or(show.name).to_owned() } else { item.name.clone() };
+    let sort_name = Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number);
+    update!(item { name: name, sort_name: sort_name, overview: overview }).await?;
     Ok(())
 }
 
@@ -115,6 +161,10 @@ async fn conclude(timer_id: Uuid, ok: bool) -> laravel::Result<()> {
     update!(timer { status: "Completed".to_owned() }).await?;
     let mut recording = recording;
     update!(recording { status: "Completed".to_owned() }).await?;
+    if let Some(item) = Item::first_where(Item::path.eq(recording.path.clone())).await? {
+        let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
+        scan::refresh_stack(&ffprobe, item.id, &[recording.path.as_str()]).await?;
+    }
     if let Some(series) = recording.series_timer_id {
         if let Some(series) = SeriesTimer::find(series).await? {
             keep_latest(&series).await?;
@@ -135,7 +185,3 @@ async fn keep_latest(series: &SeriesTimer) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The name as a file name: letters, digits, spaces and dashes kept, anything else becomes `_`.
-fn file_name(name: &str) -> String {
-    name.chars().map(|c| if c.is_alphanumeric() || " -".contains(c) { c } else { '_' }).collect()
-}
