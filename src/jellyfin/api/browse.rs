@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::items::{ItemQuery, by_relevance, conditions, find_visible, restricted, searched, visible};
+use crate::jellyfin::api::items::{ItemQuery, by_score, conditions, find_visible, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, UserDataResource, parse_id};
@@ -407,8 +407,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
         base = base.filter(credited(col("item_id").is_in(Item::query().filter(visible(&user).await?).select_column(Item::id))));
     }
     if let Some(term) = page.search_term.as_deref() {
-        // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        base = base.filter(Person::id.is_in(Person::search(term).keys().await?));
+        base = base.filter(Person::search_name.contains(Item::search_key(term)));
     }
     if let Some(prefix) = page.name_starts_with.as_deref().filter(|p| !p.is_empty()) {
         base = base.filter(Person::name.starts_with(prefix));
@@ -613,32 +612,40 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
     let key = Item::search_key(term);
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let limit = page.limit.unwrap_or(20);
-    let items = by_relevance(base.clone(), term).limit(limit).get().await?;
-    let mut found = listing::total(&base, 0, Some(limit), items.len()).await?;
+    // Jellyfin breaks score ties by id, then keeps the first `limit` candidates of all kinds and counts only those.
+    let items = by_score(base.clone(), term).order_by(Item::id).limit(limit).get().await?;
     let series_ids: Vec<Uuid> = items.iter().filter_map(|i| i.series_id).filter(|id| items.iter().all(|i| i.id != *id)).collect();
     let mut series: HashMap<Uuid, String> = items.iter().map(|i| (i.id, i.name.clone())).collect();
     if !series_ids.is_empty() {
         series.extend(db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?);
     }
-    let mut hints: Vec<(u8, SearchHint)> = items.iter().map(|i| (score(&i.name, &key), SearchHint::of(i, i.series_id.and_then(|id| series.get(&id).cloned())))).collect();
+    let mut hints: Vec<(u8, String, SearchHint)> = items.iter().map(|i| (score(&i.name, &key), i.id.simple().to_string(), SearchHint::of(i, i.series_id.and_then(|id| series.get(&id).cloned())))).collect();
     let mut named = Vec::new();
     if wants(&query, "Person") {
-        for p in Person::search(term).limit(limit).get().await? {
-            named.push((score(&p.name, &key), SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag))));
+        let people = Person::query()
+            .filter(Person::search_name.contains(&key))
+            .order_by(db::expr(Person::search_name.eq(key.as_str())).desc())
+            .order_by(db::expr(Person::search_name.starts_with(&key)).desc())
+            .order_by(db::expr(Person::search_name.contains(format!("{key} "))).desc())
+            .order_by(Person::id)
+            .limit(limit).get().await?;
+        for p in people {
+            named.push((score(&p.name, &key), p.id.simple().to_string(), SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag))));
         }
     }
     if wants(&query, "Genre") {
-        named.extend(Genre::search(term).limit(limit).get().await?.iter().map(|g| (score(&g.name, &key), SearchHint::named(g.id.simple().to_string(), &g.name, "Genre", None))));
+        let genres = Genre::query().get().await?.into_iter().filter(|g| Item::search_key(&g.name).contains(&key));
+        named.extend(genres.map(|g| (score(&g.name, &key), g.id.simple().to_string(), SearchHint::named(g.id.simple().to_string(), &g.name, "Genre", None))));
     }
     if wants(&query, "Studio") {
         let studios = all_studio_names().await?;
-        named.extend(studios.iter().filter(|n| Item::search_key(n).contains(&key)).take(limit as usize).map(|n| (score(n, &key), SearchHint::named(resources::studio_id(n), n, "Studio", None))));
+        named.extend(studios.iter().filter(|n| Item::search_key(n).contains(&key)).map(|n| (score(n, &key), resources::studio_id(n), SearchHint::named(resources::studio_id(n), n, "Studio", None))));
     }
-    found += named.len() as u64;
     hints.extend(named);
-    // A stable sort keeps the items' own order (relevance, then sort name) within a score.
-    hints.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-    let search_hints = hints.into_iter().take(limit as usize).map(|(_, hint)| hint).collect();
+    hints.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    hints.truncate(limit as usize);
+    let found = hints.len() as u64;
+    let search_hints = hints.into_iter().map(|(_, _, hint)| hint).collect();
     Ok(Json(SearchHints { search_hints, total_record_count: found }))
 }
 

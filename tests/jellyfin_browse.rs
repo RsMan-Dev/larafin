@@ -154,6 +154,8 @@ async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> lara
         assert_eq!(items["Items"][i]["Name"], *name);
         assert_eq!(hints["SearchHints"][i]["Name"], *name);
     }
+    // Like Jellyfin, the hints count only the candidates kept.
+    app.get("/Search/Hints?searchTerm=heat&Limit=2").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
 
@@ -162,7 +164,9 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     let (user, library, _, series, episode) = seed().await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Studio Film", sort_name: "Studio Film", studios: db::Json(vec!["Warner Bros".to_owned()]) }).await?;
     create!(Person { name: "Goodman Actor" }).await?;
+    create!(Person { name: "Zoé Néel" }).await?;
     create!(Genre { name: "Goodness" }).await?;
+    create!(Genre { name: "Comédie" }).await?;
     let token = token(&app, &user).await;
     let hints = app.get("/Search/Hints?searchTerm=good").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
     let found = hints["SearchHints"].as_array().unwrap().clone();
@@ -173,6 +177,10 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     assert_eq!(ep["Series"], "Severance");
     assert_eq!((ep["IndexNumber"].as_i64(), ep["ParentIndexNumber"].as_i64(), ep["MediaType"].as_str(), ep["IsFolder"].as_bool()), (Some(1), Some(1), Some("Video"), Some(false)));
     assert_eq!(ep["Id"], episode.id.simple().to_string());
+    // Like Jellyfin's clean names, a search ignores the accents of people and genres.
+    for (term, name) in [("zoe%20neel", "Zoé Néel"), ("comedie", "Comédie")] {
+        app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("SearchHints.0.Name", name);
+    }
     let studios = app.get("/Search/Hints?searchTerm=warner").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
     assert!(studios["SearchHints"].as_array().unwrap().iter().any(|h| h["Type"] == "Studio" && h["Name"] == "Warner Bros"));
     let _ = series;

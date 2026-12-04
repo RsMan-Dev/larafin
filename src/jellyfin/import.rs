@@ -637,7 +637,7 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
             let item = item_of(row);
             let images = item.and_then(|(pid, _)| x.images.get(&pid)).cloned().map(db::Json);
             let name = item.map_or(row, |(_, name)| name);
-            values! { id: person_of(*id), name: name.clone(), sort_name: row.to_ascii_lowercase(), images: images }
+            values! { id: person_of(*id), name: name.clone(), sort_name: row.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name), images: images }
         })
         .collect();
     let mut seen = HashSet::new();

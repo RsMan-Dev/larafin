@@ -245,7 +245,7 @@ async fn attach_cast(item: &Item, actors: &[(String, Option<String>)]) -> larave
     let known: Vec<String> = Person::query().filter(Person::name.is_in(names.clone())).pluck(Person::name).await?;
     let missing: Vec<&str> = names.iter().copied().filter(|n| !known.iter().any(|k| k == n)).collect();
     if !missing.is_empty() {
-        Person::insert(missing.iter().map(|name| row!(Person { id: name_id("Person", name), name: name.to_string(), sort_name: name.to_ascii_lowercase() }))).await?;
+        Person::insert(missing.iter().map(|name| row!(Person { id: name_id("Person", name), name: name.to_string(), sort_name: name.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name) }))).await?;
         // A bulk insert fires no model event: an external search engine learns of the new people here.
         laravel::search::sync(Person::query().filter(Person::name.is_in(missing))).await?;
     }

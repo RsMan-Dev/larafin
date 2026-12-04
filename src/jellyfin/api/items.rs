@@ -219,12 +219,16 @@ pub(crate) fn searched(query: &ItemQuery) -> Option<&str> {
 
 /// Orders matches as Jellyfin scores a search: exact name, name prefix, word prefix, then the rest, each by sort name.
 pub(crate) fn by_relevance(items: db::Builder<Item>, term: &str) -> db::Builder<Item> {
+    by_score(items, term).order_by(Item::sort_name)
+}
+
+/// Exact names first, then prefixes, then word prefixes, then the rest: the tiers of Jellyfin's search score.
+pub(crate) fn by_score(items: db::Builder<Item>, term: &str) -> db::Builder<Item> {
     let key = Item::search_key(term);
     items
         .order_by(db::expr(Item::search_name.eq(key.as_str())).desc())
         .order_by(db::expr(Item::search_name.starts_with(&key)).desc())
         .order_by(db::expr(Item::search_name.contains(format!("{key} "))).desc())
-        .order_by(Item::sort_name)
 }
 
 /// The user's filters as conditions on items, one per clause.
