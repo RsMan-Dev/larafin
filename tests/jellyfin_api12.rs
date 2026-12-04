@@ -309,3 +309,28 @@ async fn movie_suggestions_follow_what_was_watched(app: Application) -> laravel:
         .assert_json_path("1.Items.0.Name", "Collateral");
     Ok(())
 }
+
+#[laravel::test]
+async fn lists_carry_each_video_default_tracks(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec![]) }).await?;
+    let show = create!(Item { library_id: library.id, kind: "Series", name: "Show", sort_name: "show", original_language: Some(String::from("fr")) }).await?;
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" },
+        { "index": 1, "type": "Audio", "language": "eng", "is_default": true }, { "index": 2, "type": "Audio", "language": "fre" }] });
+    let mut episodes = Vec::new();
+    for name in ["a", "b"] {
+        let media = Some(serde_json::from_value::<Stored>(media.clone()).unwrap());
+        episodes.push(create!(Item { library_id: library.id, kind: "Episode", name: name, sort_name: name, series_id: show.id, parent_id: show.id, media: media }).await?);
+    }
+    create!(UserItem { user_id: user.id, item_id: episodes[1].id, audio_stream_index: 1 }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.post("/Users/Configuration").header("authorization", &auth)
+        .json(json!({ "AudioLanguagePreference": "OriginalLanguage", "PlayDefaultAudioTrack": false, "RememberAudioSelections": true })).await.assert_status(204);
+    // The series' original language picks the first episode's track; the second keeps the one chosen while watching.
+    for query in ["", "&EnableUserData=false"] {
+        let listed = app.get(format!("/Items?Recursive=true&IncludeItemTypes=Episode&Fields=MediaSources{query}")).header("authorization", &auth).await.assert_ok().json();
+        let audio: Vec<i64> = (0..2).map(|i| listed["Items"][i]["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().unwrap()).collect();
+        assert_eq!(audio, [2, 1], "{query}");
+    }
+    Ok(())
+}

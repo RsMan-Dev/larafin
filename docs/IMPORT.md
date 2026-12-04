@@ -18,6 +18,7 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
 - parent_id = ParentId pour Season et Episode, null sinon ; series_id = SeriesId pour Season et Episode.
 - name, sort_name (repli Name), original_title, overview, tagline (`Tagline`), year (`ProductionYear`), index_number,
   parent_index_number, runtime_seconds (`RunTimeTicks` / 10 000 000, arrondi), community_rating, critic_rating, official_rating, size.
+- original_language : `OriginalLanguage` (colonne de Jellyfin 12, absente en 10.11 : null).
 - path : Path sans `/media/` (null sinon). premiere_date, end_date : partie date. created_at = DateCreated
   (`2025-12-20 14:46:43.5205865`, fraction tronquée).
 - studios, tags : colonnes `Studios`, `Tags` séparées par `|` → tableau JSON, null si vide.
@@ -31,7 +32,7 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
   2→"Subtitle", 3→"EmbeddedImage", 4→"Data", 5→"Lyric"), Codec, Language, Title, IsDefault, IsForced, IsExternal,
   IsHearingImpaired, Channels, ChannelLayout, BitRate, BitDepth, SampleRate, Width, Height, AverageFrameRate,
   RealFrameRate, Profile, Level, PixelFormat, ColorPrimaries, ColorSpace, ColorTransfer, AspectRatio, IsInterlaced,
-  Path (règle `/media/`). chapters : `Chapters` par ChapterIndex → `{start_seconds, name}` (StartPositionTicks / 10 000 000, flottant).
+  Path (règle `/media/`), IsOriginal (Jellyfin 12 seulement). chapters : `Chapters` par ChapterIndex → `{start_seconds, name}` (StartPositionTicks / 10 000 000, flottant).
   Les noms de colonnes listés ci-dessus sont ceux de Jellyfin ; on les écrit en snake_case (`AverageFrameRate`→`average_frame_rate`).
 
 ## Genres, personnes

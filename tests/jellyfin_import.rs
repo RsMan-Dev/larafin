@@ -6,7 +6,15 @@ use laravel::testing::prelude::*;
 
 /// Builds the app with a fresh SQLite file as the `jellyfin` connection; the fixture is loaded by the test.
 fn jellyfin_app() -> Application {
-    let path = std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id()));
+    app_on("jellyfin-import")
+}
+
+fn jellyfin12_app() -> Application {
+    app_on("jellyfin12-import")
+}
+
+fn app_on(name: &str) -> Application {
+    let path = std::env::temp_dir().join(format!("{name}-{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let url = format!("sqlite://{}?mode=rwc", path.display());
     app::testing::configure().with_envs([("JELLYFIN_DATABASE_URL", url.as_str())]).create()
@@ -61,5 +69,26 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(app::jellyfin::export::run().await?.inserted, 1);
     assert_eq!(data.value::<bool>("Played").await?, Some(true));
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
+    Ok(())
+}
+
+#[laravel::test(app = jellyfin12_app)]
+async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> laravel::Result<()> {
+    // Jellyfin 12 adds OriginalLanguage and IsOriginal to the 10.11 tables of the fixture.
+    db::connection("jellyfin")?.query(concat!(
+        include_str!("fixtures/jellyfin.sql"),
+        r#"ALTER TABLE "BaseItems" ADD COLUMN "OriginalLanguage" TEXT; ALTER TABLE "MediaStreamInfos" ADD COLUMN "IsOriginal" INTEGER NOT NULL DEFAULT 0;"#,
+        r#"UPDATE "BaseItems" SET "OriginalLanguage" = 'en' WHERE "Name" = 'Alien'; UPDATE "MediaStreamInfos" SET "IsOriginal" = 1;"#,
+    )).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin12-import-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config).await?;
+    std::fs::remove_dir_all(&config)?;
+    let movie = db::table("items").filter(col("kind").eq("Movie"));
+    assert_eq!(movie.clone().value::<String>("original_language").await?.as_deref(), Some("en"));
+    let media: app::models::Media = movie.value("media").await?.expect("the film has media");
+    assert!(media.streams[0].is_original);
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
     Ok(())
 }

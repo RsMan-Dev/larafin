@@ -52,6 +52,10 @@ pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
             out[k] = v.clone();
         }
     }
+    if key.eq_ignore_ascii_case("system") {
+        // Jellyfin sets it at every start (ApplicationHost.FindParts); we never move ports while running.
+        out["IsPortAuthorized"] = json!(true);
+    }
     Ok(out)
 }
 

@@ -11,15 +11,26 @@ pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceResour
         return Ok(());
     }
     let data = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
-    let original = match (item.kind.as_str(), item.series_id) {
-        ("Episode" | "Season", Some(series)) => Item::find(series).await?.and_then(|s| s.original_language),
-        _ => item.original_language.clone(),
+    let series = match (item.kind.as_str(), item.series_id) {
+        ("Episode" | "Season", Some(series)) => Item::find(series).await?,
+        _ => None,
     };
-    let config = user.configuration.clone().unwrap_or_default();
-    for source in sources {
-        choose(source, &config, data.as_ref(), original.as_deref());
-    }
+    with(item, &user.configuration.clone().unwrap_or_default(), data.as_ref(), series.as_ref(), sources);
     Ok(())
+}
+
+/// `for_user` with the user's data on the item and its series already loaded, as a list loads them for the page.
+pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, series: Option<&Item>, sources: &mut [MediaSourceResource]) {
+    if matches!(item.kind.as_str(), "Audio" | "AudioBook") {
+        return;
+    }
+    let original = match item.kind.as_str() {
+        "Episode" | "Season" => series.and_then(|s| s.original_language.as_deref()),
+        _ => item.original_language.as_deref(),
+    };
+    for source in sources {
+        choose(source, config, data, original);
+    }
 }
 
 /// Sets a video source's default audio and subtitle tracks for this user; -1 still means none.

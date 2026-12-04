@@ -80,8 +80,9 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MinResumePct", 5);
-    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7 })).await.assert_no_content();
-    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7);
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7, "IsPortAuthorized": false })).await.assert_no_content();
+    // Jellyfin authorizes its port again at every start, so a stored false never shows.
+    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true);
     app.post("/System/Configuration/branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}" })).await.assert_no_content();
     app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
     app.post("/System/Configuration/..").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({})).await.assert_not_found();

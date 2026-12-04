@@ -48,19 +48,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
     // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
     related_ids.sort_unstable();
     related_ids.dedup();
-    let data: HashMap<Uuid, UserItem> = if !shape.user_data() {
-        HashMap::new()
-    } else {
-        UserItem::query()
-            .filter(UserItem::user_id.eq(user.id))
-            // A long list is a bigger IN than the user's whole history, and past 32766 ids SQLite refuses it.
-            .when(ids.len() <= 1000, |q| q.filter(UserItem::item_id.is_in(&ids)))
-            .get()
-            .await?
-            .into_iter()
-            .map(|d| (d.item_id, d))
-            .collect()
-    };
+    let data: HashMap<Uuid, UserItem> = if shape.user_data() { user_data(user, &ids).await? } else { HashMap::new() };
     // A season listed with its series, or ancestors, already hold the rows they name.
     let listed: HashSet<Uuid> = ids.iter().copied().collect();
     let (known, missing): (Vec<Uuid>, Vec<Uuid>) = related_ids.into_iter().partition(|id| listed.contains(id));
@@ -91,6 +79,18 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
     };
     let episodes = if shape.user_data() || shape.has("RecursiveItemCount") { episode_counts(items, user).await? } else { HashMap::new() };
     let mut sources = if shape.has("MediaSources") { media_sources(items).await? } else { HashMap::new() };
+    if !sources.is_empty() {
+        // The default tracks need each video's user data: lists without UserData load it for the page's videos only.
+        let videos: Vec<Uuid> = sources.keys().copied().collect();
+        let loaded = if shape.user_data() { HashMap::new() } else { user_data(user, &videos).await? };
+        let config = user.configuration.clone().unwrap_or_default();
+        for item in items {
+            if let Some(list) = sources.get_mut(&item.id) {
+                let data = if shape.user_data() { data.get(&item.id) } else { loaded.get(&item.id) };
+                crate::jellyfin::tracks::with(item, &config, data, item.series_id.and_then(|id| related.get(&id)), list);
+            }
+        }
+    }
     Ok(items
         .iter()
         .map(|item| {
@@ -108,6 +108,19 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             }
             resource
         })
+        .collect())
+}
+
+/// The user's data on these items, in one query.
+async fn user_data(user: &User, ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, UserItem>> {
+    Ok(UserItem::query()
+        .filter(UserItem::user_id.eq(user.id))
+        // A long list is a bigger IN than the user's whole history, and past 32766 ids SQLite refuses it.
+        .when(ids.len() <= 1000, |q| q.filter(UserItem::item_id.is_in(ids)))
+        .get()
+        .await?
+        .into_iter()
+        .map(|d| (d.item_id, d))
         .collect())
 }
 

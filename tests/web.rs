@@ -34,5 +34,13 @@ async fn a_user_without_password_signs_in_from_another_site_frame(app: Applicati
     let user = User::factory().state(|u, _| u.password("")).create().await?;
     app.get("/web/login").await.assert_ok().assert_header_missing("x-frame-options");
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "")]).await.assert_redirect_to("/web").assert_authenticated_as(&user);
+    // Chrome sends no Lax cookie in another site's frame: over HTTPS, a framed browser's cookies are cross-site.
+    let framed = app.get("/web/login").header("x-forwarded-proto", "https").header("sec-fetch-dest", "iframe").header("sec-fetch-site", "cross-site").await;
+    let cookies: Vec<&str> = framed.headers().get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).collect();
+    assert!(cookies.len() >= 2 && cookies.iter().all(|c| c.ends_with("SameSite=None; Secure")), "{cookies:?}");
+    let later = app.get("/web/login").header("x-forwarded-proto", "https").header("cookie", "larafin_framed=1").await;
+    assert!(later.headers().get_all("set-cookie").iter().all(|v| v.to_str().unwrap_or_default().ends_with("SameSite=None; Secure")));
+    let top = app.get("/web/login").header("x-forwarded-proto", "https").await;
+    assert!(top.headers().get_all("set-cookie").iter().all(|v| v.to_str().unwrap_or_default().contains("SameSite=Lax")));
     Ok(())
 }

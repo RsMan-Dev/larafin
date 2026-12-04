@@ -341,6 +341,8 @@ struct Extra {
     chapters: HashMap<Uuid, Vec<Chapter>>,
     /// Series status (`Continuing`, `Ended`) that Jellyfin keeps in the item's `Data` JSON.
     statuses: HashMap<Uuid, String>,
+    /// `OriginalLanguage`, a Jellyfin 12 column: empty when importing from 10.11.
+    languages: HashMap<Uuid, String>,
 }
 
 async fn extra() -> laravel::Result<Extra> {
@@ -349,15 +351,30 @@ async fn extra() -> laravel::Result<Extra> {
     for r in read::<ProviderRow>("BaseItemProviders").await? {
         providers.entry(r.ItemId).or_default().insert(r.ProviderId, r.ProviderValue);
     }
+    let jellyfin = db::connection("jellyfin")?;
+    let originals: HashSet<(Uuid, i64)> = if jellyfin.schema().has_column("MediaStreamInfos", "IsOriginal").await? {
+        db::table("MediaStreamInfos").connection("jellyfin").select(["ItemId", "StreamIndex"]).filter(col("IsOriginal").eq(true)).get().await?.into_iter().collect()
+    } else {
+        HashSet::new()
+    };
+    let languages = if jellyfin.schema().has_column("BaseItems", "OriginalLanguage").await? {
+        let rows: Vec<(Uuid, String)> = db::table("BaseItems").connection("jellyfin").select(["Id", "OriginalLanguage"]).filter(col("OriginalLanguage").is_not_null()).get().await?;
+        rows.into_iter().collect()
+    } else {
+        HashMap::new()
+    };
     let streams = db::table("MediaStreamInfos").connection("jellyfin").order_by("StreamIndex").get::<StreamRow>().await?;
-    let streams = group(streams.into_iter().map(|s| (s.ItemId, stream(s))));
+    let streams = group(streams.into_iter().map(|s| {
+        let original = originals.contains(&(s.ItemId, s.StreamIndex));
+        (s.ItemId, MediaStream { is_original: original, ..stream(s) })
+    }));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
     let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name })));
     let series: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("TV.Series")).get().await?;
     let statuses = series.into_iter()
         .filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?["Status"].as_str()?.to_owned())))
         .collect();
-    Ok(Extra { images, providers, streams, chapters, statuses })
+    Ok(Extra { images, providers, streams, chapters, statuses, languages })
 }
 
 /// Values of each key, in row order.
@@ -513,6 +530,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         name: name,
         sort_name: sort_name,
         original_title: b.OriginalTitle,
+        original_language: x.languages.get(&b.Id).cloned(),
         overview: b.Overview,
         tagline: b.Tagline,
         path: path,

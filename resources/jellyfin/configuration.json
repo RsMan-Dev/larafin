@@ -14,7 +14,7 @@
         "EnableCaseSensitiveItemIds": true,
         "EnableNormalizedItemByNameIds": true,
         "ImageExtractionTimeoutMs": 0,
-        "IsPortAuthorized": false,
+        "IsPortAuthorized": true,
         "SkipDeserializationForBasicTypes": true,
         "DisplaySpecialsWithinSeasons": true,
         "EnableExternalContentInSuggestions": true,
