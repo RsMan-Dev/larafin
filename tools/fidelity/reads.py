@@ -85,6 +85,9 @@ def scope(name, body, m, device):
         return body
     if name == "/library/virtual_folders":
         return [v for v in body if str(v.get("Name", "")).startswith("Fid")]
+    if name == "/scheduled_tasks":
+        # task ids are opaque per server (the MD5 of a .NET type name there): tasks pair by their Key
+        return [dict(t, Id=t.get("Key")) for t in body]
     if name in ("/sessions", "client /Sessions"):
         # session ids are opaque per server (a GUID there, a row id here): the bench's own session pairs by that placeholder
         return [dict(x, Id="<session>") for x in body if x.get("UserId", "").replace("-", "") == m.user_id.replace("-", "")
