@@ -414,6 +414,7 @@ fn stream(s: &Value) -> MediaStream {
         mime_type: string(&s["tags"]["mimetype"]),
         is_default: flag("default"),
         is_forced: flag("forced"),
+        is_original: flag("original"),
         is_external: false,
         is_hearing_impaired: Some(flag("hearing_impaired")),
         uploaded: false,
@@ -576,7 +577,7 @@ mod tests {
         let probe = json!({
             "streams": [
                 { "index": 0, "codec_type": "video", "codec_name": "hevc", "width": 1920, "height": 1080, "avg_frame_rate": "24000/1001", "disposition": { "default": 1 } },
-                { "index": 1, "codec_type": "audio", "codec_name": "eac3", "channels": 6, "tags": { "language": "fre" }, "disposition": { "default": 1 } }
+                { "index": 1, "codec_type": "audio", "codec_name": "eac3", "channels": 6, "tags": { "language": "fre" }, "disposition": { "default": 1, "original": 1 } }
             ],
             "chapters": [{ "start_time": "0.000000", "tags": { "title": "Intro" } }],
             "format": { "duration": "7020.4" }
@@ -587,7 +588,7 @@ mod tests {
         assert_eq!(media.streams[0].codec.as_deref(), Some("hevc"));
         assert!((media.streams[0].average_frame_rate.unwrap() - 23.976).abs() < 0.001);
         assert_eq!(media.streams[1].kind, "Audio");
-        assert!(media.streams[1].is_default);
+        assert!(media.streams[1].is_default && media.streams[1].is_original && !media.streams[0].is_original);
         assert_eq!(media.streams[1].language.as_deref(), Some("fre"));
         assert_eq!(media.chapters[0].start_seconds, 0.0);
         assert_eq!(media.chapters[0].name.as_deref(), Some("Intro"));

@@ -41,6 +41,9 @@ pub struct MediaStream {
     pub mime_type: Option<String>,
     pub is_default: bool,
     pub is_forced: bool,
+    /// ffprobe's `original` disposition: the track in the language the film was made in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_original: bool,
     pub is_external: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_hearing_impaired: Option<bool>,

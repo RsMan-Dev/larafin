@@ -860,7 +860,7 @@ impl MediaStreamResource {
             }
             _ => {
                 let base = s.title.clone().unwrap_or_else(|| format!("{upper} {}", s.channel_layout.as_deref().unwrap_or_default()).trim().to_owned());
-                let flags = [s.is_default, s.is_forced].into_iter().zip(["Default", "Forced"]).filter(|(on, _)| *on).map(|(_, f)| f);
+                let flags = [s.is_default, s.is_forced, s.is_original].into_iter().zip(["Default", "Forced", "Original"]).filter(|(on, _)| *on).map(|(_, f)| f);
                 [base].into_iter().chain(s.language.as_deref().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
             }
         };
@@ -919,7 +919,7 @@ impl MediaStreamResource {
             localized_hearing_impaired: subtitle.then(|| labels.map(|l| l[2])).flatten(),
             localized_forced: subtitle.then(|| labels.map(|l| l[3])).flatten(),
             localized_undefined: subtitle.then(|| labels.map(|l| l[4])).flatten(),
-            is_original: false,
+            is_original: s.is_original,
             localized_language: s.language.as_deref().filter(|_| matches!(s.kind.as_str(), "Audio" | "Subtitle")).filter(|c| !c.is_empty()).map(|code| language_name(code, culture)),
             localized_original: (s.kind == "Audio").then(|| "Original".to_owned()),
             delivery_method: None,
