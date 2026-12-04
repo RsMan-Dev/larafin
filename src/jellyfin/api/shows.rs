@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use laravel::config::Section;
 use laravel::db::{self, col};
@@ -52,32 +52,28 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
         (None, Some(n)) => seasons.iter().filter(|s| s.1 == Some(n)).take(1).map(|s| (s.0, s.1)).collect(),
         (None, None) => seasons.iter().map(|s| (s.0, s.1)).collect(),
     };
-    // Tuple of five columns: the model query selects one column or whole rows.
-    let keys: Vec<(Uuid, Option<Uuid>, Option<i32>, Option<i32>, String)> = db::table("items")
-        .select(["id", "parent_id", "parent_index_number", "index_number", "sort_name"])
-        .filter(col("series_id").eq(series.id) & col("kind").eq("Episode"))
-        .get()
-        .await?;
-    let mut ordered: Vec<Uuid> = Vec::new();
+    let all = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode")).get().await?;
+    let mut ordered: Vec<usize> = Vec::new();
     for (season, index) in walk {
         let zero = index == Some(0);
         // Unnumbered episodes also belong to the unnumbered season, which Jellyfin shows as virtual.
-        let mut members: Vec<_> = keys.iter().filter(|k| k.1 == Some(season) || k.2 == index).collect();
+        let mut members: Vec<usize> = (0..all.len()).filter(|&i| all[i].parent_id == Some(season) || all[i].parent_index_number == index).collect();
         // Season 0 sorts by name; other seasons by aired order (specials first, unnumbered last), as Jellyfin does.
-        members.sort_by_cached_key(|k| {
-            let rank = if zero { (0, 0) } else if k.2 == Some(0) { (0, i64::from(k.3.unwrap_or(0))) } else { (1, i64::from(k.2.unwrap_or(-1)) * 1000 + i64::from(k.3.unwrap_or(-1))) };
-            (rank, k.4.clone(), k.0)
+        members.sort_by(|&a, &b| {
+            let key = |e: &Item| if zero { (0, 0) } else if e.parent_index_number == Some(0) { (0, i64::from(e.index_number.unwrap_or(0))) } else { (1, i64::from(e.parent_index_number.unwrap_or(-1)) * 1000 + i64::from(e.index_number.unwrap_or(-1))) };
+            let (x, y) = (&all[a], &all[b]);
+            key(x).cmp(&key(y)).then_with(|| x.sort_name.cmp(&y.sort_name)).then(x.id.cmp(&y.id))
         });
-        ordered.extend(members.iter().map(|k| k.0));
+        ordered.extend(members);
     }
     // Jellyfin reverses, drops repeats and reverses back: an episode stays at its last listing.
     let mut seen = HashSet::new();
-    let mut order: Vec<Uuid> = ordered.into_iter().rev().filter(|id| seen.insert(*id)).collect();
+    let mut order: Vec<usize> = ordered.into_iter().rev().filter(|i| seen.insert(*i)).collect();
     order.reverse();
     let start = filters.start_index.unwrap_or(0) as usize;
-    let page: Vec<Uuid> = order.iter().skip(start).take(filters.limit.map_or(usize::MAX, |l| l as usize)).copied().collect();
-    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let episodes: Vec<Item> = page.iter().filter_map(|id| loaded.remove(id)).collect();
+    let page: Vec<usize> = order.iter().skip(start).take(filters.limit.map_or(usize::MAX, |l| l as usize)).copied().collect();
+    let mut all: Vec<Option<Item>> = all.into_iter().map(Some).collect();
+    let episodes: Vec<Item> = page.iter().filter_map(|&i| all[i].take()).collect();
     let total_record_count = if shape.total() { order.len() } else { start + episodes.len() } as u64;
     let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
