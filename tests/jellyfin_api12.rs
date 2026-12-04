@@ -25,15 +25,15 @@ async fn an_item_lists_the_collections_holding_it(app: Application) -> laravel::
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
     let token = token(&app, &admin).await;
-    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("x-emby-token", &token).await.assert_ok();
-    app.post(format!("/collections?name=Other&ids={}", thief.id.simple())).header("x-emby-token", &token).await.assert_ok();
+    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
+    app.post(format!("/collections?name=Other&ids={}", thief.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
 
     app.get(format!("/Items/{}/Collections", heat.id.simple())).await.assert_status(401);
-    app.get(format!("/Items/{}/Collections", heat.id.simple())).header("x-emby-token", &token).await
+    app.get(format!("/Items/{}/Collections", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Mann");
-    app.get(format!("/Items/{}/Collections", "00000000000000000000000000000001")).header("x-emby-token", &token).await.assert_status(404);
+    app.get(format!("/Items/{}/Collections", "00000000000000000000000000000001")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
 }
 
@@ -44,12 +44,12 @@ async fn persons_filter_by_letter_case_insensitively(app: Application) -> larave
     create!(Person { name: "Al Pacino" }).await?;
     create!(Person { name: "Michael Mann" }).await?;
 
-    app.get("/Persons?nameStartsWith=al").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Persons?nameStartsWith=al").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Al Pacino");
-    app.get("/Persons?nameLessThan=b").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Persons?nameLessThan=b").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
-    app.get("/Persons?nameStartsWithOrGreater=b").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Persons?nameStartsWithOrGreater=b").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Michael Mann");
     Ok(())
@@ -61,15 +61,15 @@ async fn a_playlist_item_is_inserted_at_its_position(app: Application) -> larave
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
     let token = token(&app, &owner).await;
-    let created = app.post("/playlists").header("x-emby-token", &token).json(json!({ "Name": "Friday", "Ids": [heat.id.simple().to_string()] })).await;
+    let created = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "Friday", "Ids": [heat.id.simple().to_string()] })).await;
     let list = created.json()["Id"].as_str().unwrap().to_owned();
 
-    app.post(format!("/Playlists/{list}/Items?ids={}&position=0", thief.id.simple())).header("x-emby-token", &token).await.assert_no_content();
-    app.get(format!("/Playlists/{list}/Items")).header("x-emby-token", &token).await
+    app.post(format!("/Playlists/{list}/Items?ids={}&position=0", thief.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("TotalRecordCount", 2)
         .assert_json_path("Items.0.Name", "Thief");
-    app.post(format!("/Playlists/{list}/Items?ids={}&position=99", heat.id.simple())).header("x-emby-token", &token).await.assert_no_content();
-    app.get(format!("/Playlists/{list}/Items")).header("x-emby-token", &token).await
+    app.post(format!("/Playlists/{list}/Items?ids={}&position=99", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("TotalRecordCount", 3)
         .assert_json_path("Items.2.Name", "Heat");
     Ok(())
@@ -84,15 +84,15 @@ async fn the_activity_log_filters_by_text_and_sorts(app: Application) -> laravel
     create!(Activity { name: "Login failed", kind: "AuthenticationFailed", user_id: None, item_id: None }).await?;
     let token = token(&app, &admin).await;
 
-    app.get("/System/ActivityLog/Entries?name=played").header("x-emby-token", &token).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?name=played").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get("/System/ActivityLog/Entries?type=PlaybackStart&username=").header("x-emby-token", &token).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?type=PlaybackStart&username=").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get("/System/ActivityLog/Entries?severity=Warning").header("x-emby-token", &token).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?severity=Warning").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
-    app.get("/System/ActivityLog/Entries?sortBy=Name&sortOrder=Ascending").header("x-emby-token", &token).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?sortBy=Name&sortOrder=Ascending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Annie Dare is online from Box");
-    app.get("/System/ActivityLog/Entries?sortBy=Name&sortOrder=Descending").header("x-emby-token", &token).await.assert_ok()
+    app.get("/System/ActivityLog/Entries?sortBy=Name&sortOrder=Descending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Thief was played");
     Ok(())
 }
@@ -106,14 +106,14 @@ async fn items_filter_by_exact_audio_and_subtitle_languages(app: Application) ->
     film(&library, "Collateral", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "und" }])).await?;
     let token = token(&app, &user).await;
 
-    app.get("/Items?audioLanguages=fre&recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items?audioLanguages=fre&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
-    app.get("/Items?audioLanguages=fr&recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items?audioLanguages=fr&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 0);
-    app.get("/Items?subtitleLanguages=eng&recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items?subtitleLanguages=eng&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
-    app.get("/Items/Filters2?recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items/Filters2?recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("AudioLanguages.0.Value", "eng");
     Ok(())
 }
@@ -125,7 +125,7 @@ async fn items_expose_the_new_language_fields(app: Application) -> laravel::Resu
     let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "fre" }])).await?;
     let token = token(&app, &user).await;
 
-    let item = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &token).await.assert_ok().json();
+    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(item.get("OriginalLanguage").is_some());
     assert!(item.get("AlbumNormalizationGain").is_some());
     let stream = &item["MediaStreams"][1];
@@ -147,17 +147,17 @@ async fn the_sdk_required_fields_are_always_sent(app: Application) -> laravel::R
     }
     let token = login["AccessToken"].as_str().unwrap().to_owned();
 
-    let sessions = app.get("/Sessions").header("x-emby-token", &token).await.assert_ok().json();
+    let sessions = app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(sessions[0].get("LastPlaybackCheckIn").is_some());
     assert_eq!(sessions[0]["LastPlaybackCheckIn"], "0001-01-01T00:00:00.0000000Z");
 
-    let info = app.get(format!("/items/{}/playback_info", heat.id.simple())).header("x-emby-token", &token).await.assert_ok().json();
+    let info = app.get(format!("/items/{}/playback_info", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(info["MediaSources"][0]["MediaStreams"][1]["IsOriginal"], false);
 
-    let item = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &token).await.assert_ok().json();
+    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(item["MediaStreams"][1]["IsOriginal"], false);
 
-    let config = app.get("/System/Configuration").header("x-emby-token", &token).await.assert_ok().json();
+    let config = app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     for key in ["CacheSize", "DisableLiveTvChannelUserDataName", "EnableCaseSensitiveItemIds", "EnableGroupingMoviesIntoCollections", "EnableGroupingShowsIntoCollections", "EnableNormalizedItemByNameIds", "ImageExtractionTimeoutMs", "IsPortAuthorized", "SkipDeserializationForBasicTypes"] {
         assert!(config.get(key).is_some(), "ServerConfiguration lacks {key}");
     }

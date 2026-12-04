@@ -35,12 +35,12 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
         { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" }] });
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, path: "film.mkv", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
-    app.get(format!("/Videos/{id}/hls1/main/0.ts?api_key={token}")).await.assert_ok();
-    app.get(format!("/Videos/{id}/hls1/main/0.ts?api_key={token}")).await.assert_ok();
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?ApiKey={token}")).await.assert_ok();
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?ApiKey={token}")).await.assert_ok();
     assert_eq!(calls("mpegts"), 1);
-    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?api_key={token}")).await.assert_ok();
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={token}")).await.assert_ok();
     assert_eq!(calls("webvtt"), 1);
-    app.get(format!("/Videos/{id}/{id}/Subtitles/3/0/Stream.vtt?api_key={token}")).await.assert_ok();
+    app.get(format!("/Videos/{id}/{id}/Subtitles/3/0/Stream.vtt?ApiKey={token}")).await.assert_ok();
     assert_eq!(calls("webvtt"), 1);
     assert_eq!(calls("mpegts"), 1);
     Ok(())

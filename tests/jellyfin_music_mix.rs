@@ -30,7 +30,7 @@ async fn seed() -> laravel::Result<(User, Item, Item)> {
 async fn instant_mix_of_a_track_puts_the_seed_first_and_shares_its_genre(app: Application) -> laravel::Result<()> {
     let (user, _, first) = seed().await?;
     let token = token(&app, &user).await;
-    let mix = app.get(format!("/Songs/{}/InstantMix", first.id.simple())).header("x-emby-token", &token).await;
+    let mix = app.get(format!("/Songs/{}/InstantMix", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     mix.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "Opening").assert_json_path("Items.1.Name", "Pulse");
     Ok(())
 }
@@ -39,10 +39,10 @@ async fn instant_mix_of_a_track_puts_the_seed_first_and_shares_its_genre(app: Ap
 async fn instant_mix_of_an_album_and_of_a_genre(app: Application) -> laravel::Result<()> {
     let (user, album, _) = seed().await?;
     let token = token(&app, &user).await;
-    app.get(format!("/Albums/{}/InstantMix", album.id.simple())).header("x-emby-token", &token).await.assert_ok().assert_json_path("TotalRecordCount", 3);
-    app.get("/MusicGenres/Jazz/InstantMix").header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Albums/{}/InstantMix", album.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("TotalRecordCount", 3);
+    app.get("/MusicGenres/Jazz/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Blue Note");
-    app.get("/MusicGenres/InstantMix").header("x-emby-token", &token).await.assert_status(400);
+    app.get("/MusicGenres/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_status(400);
     Ok(())
 }
 
@@ -54,12 +54,12 @@ async fn lyrics_are_uploaded_by_admins_read_and_deleted(app: Application) -> lar
     let admin_token = token(&app, &admin).await;
     let token = token(&app, &user).await;
     let path = format!("/Audio/{}/Lyrics", first.id.simple());
-    app.post(format!("{path}?fileName=x.lrc")).header("x-emby-token", &admin_token).body("[00:12.50]Hello").await.assert_ok();
-    app.get(&path).header("x-emby-token", &token).await.assert_ok().assert_json_path("Lyrics.0.Start", 125_000_000);
-    app.post(format!("{path}?fileName=x.lrc")).header("x-emby-token", &token).body("[00:12.50]Hello").await.assert_status(403);
-    app.delete(&path).header("x-emby-token", &admin_token).await.assert_status(204);
-    app.get(&path).header("x-emby-token", &token).await.assert_status(404);
-    let remote = app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("x-emby-token", &token).await;
+    app.post(format!("{path}?fileName=x.lrc")).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).body("[00:12.50]Hello").await.assert_ok();
+    app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Lyrics.0.Start", 125_000_000);
+    app.post(format!("{path}?fileName=x.lrc")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).body("[00:12.50]Hello").await.assert_status(403);
+    app.delete(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_status(204);
+    app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
+    let remote = app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     assert!(remote.json().as_array().is_some_and(|a| a.is_empty()));
     Ok(())
 }

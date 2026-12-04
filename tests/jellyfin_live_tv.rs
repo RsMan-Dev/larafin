@@ -28,35 +28,35 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
 
-    app.post("/LiveTv/TunerHosts").header("x-emby-token", &v).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_forbidden();
-    let tuner = app.post("/LiveTv/TunerHosts").header("x-emby-token", &t).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok().json();
-    app.post("/LiveTv/ListingProviders").header("x-emby-token", &t).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+    app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_forbidden();
+    let tuner = app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok().json();
+    app.post("/LiveTv/ListingProviders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
     guide::refresh().await?;
     http.assert_sent(|r| r.url().contains("lineup.m3u"));
 
-    let channels = app.get("/LiveTv/Channels").header("x-emby-token", &t).await.assert_ok().json();
+    let channels = app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(channels["TotalRecordCount"], 2, "{channels}");
     assert_eq!(channels["Items"][0]["Name"], "News One", "{channels}");
     let news = channels["Items"][0]["Id"].as_str().unwrap().to_owned();
     let tag = channels["Items"][0]["ImageTags"]["Primary"].as_str().unwrap().to_owned();
     assert!(!tag.contains("http"), "{channels}");
     app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
-    app.get("/LiveTv/Tuners/Discvover").header("x-emby-token", &t).await.assert_ok();
+    app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
 
-    let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("x-emby-token", &t).await.assert_ok().json();
+    let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(programs["TotalRecordCount"], 1, "{programs}");
     assert_eq!(programs["Items"][0]["Name"], "Evening");
     assert_eq!(programs["Items"][0]["Genres"], json!(["News"]));
     assert_eq!(programs["Items"][0]["IsNews"], true);
 
-    let info = app.get("/LiveTv/Info").header("x-emby-token", &t).await.assert_ok().json();
+    let info = app.get("/LiveTv/Info").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(info["IsEnabled"], true, "{info}");
     assert_eq!(info["Services"][0]["HasUpdateAvailable"], false, "{info}");
 
-    let playback = app.get(format!("/Items/{news}/PlaybackInfo")).header("x-emby-token", &t).await.assert_ok().json();
+    let playback = app.get(format!("/Items/{news}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(playback["MediaSources"][0]["Id"], news, "{playback}");
     assert_eq!(playback["MediaSources"][0]["SupportsTranscoding"], true);
-    app.delete(format!("/LiveTv/TunerHosts?id={}", tuner["Id"].as_str().unwrap())).header("x-emby-token", &t).await.assert_no_content();
-    app.get("/LiveTv/Channels").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.delete(format!("/LiveTv/TunerHosts?id={}", tuner["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }

@@ -30,30 +30,30 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv", media: Some(video(3840)) }).await?;
     let (s, l) = (small.id.simple().to_string(), large.id.simple().to_string());
 
-    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("x-emby-token", &v).await.assert_forbidden();
-    app.post(format!("/Videos/MergeVersions?ids={s}")).header("x-emby-token", &t).await.assert_bad_request();
-    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", l.as_str());
-    let shown = app.get(format!("/Items/{l}")).header("x-emby-token", &t).await.assert_ok().json();
+    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
+    app.post(format!("/Videos/MergeVersions?ids={s}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", l.as_str());
+    let shown = app.get(format!("/Items/{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!(shown["MediaSources"][1]["Id"], s.as_str());
-    let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("x-emby-token", &t).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
+    let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
-    assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&api_key={t}")).await.assert_ok().text(), "small");
-    app.request(http::Method::HEAD, format!("/Videos/{s}/stream?api_key={t}")).await.assert_ok();
-    app.get(format!("/Items/{s}/CriticReviews")).header("x-emby-token", &t).await.assert_status(404);
-    app.get("/Channels/Features").header("x-emby-token", &t).await.assert_ok();
-    app.get(format!("/Items/{s}/RemoteSearch/Subtitles/fre")).header("x-emby-token", &t).await.assert_ok();
-    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &v).await.assert_forbidden();
-    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("x-emby-token", &t).await.assert_no_content();
-    app.post(format!("/Items/{s}/Refresh")).header("x-emby-token", &v).await.assert_forbidden();
-    app.post(format!("/Items/{s}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small");
+    app.request(http::Method::HEAD, format!("/Videos/{s}/stream?ApiKey={t}")).await.assert_ok();
+    app.get(format!("/Items/{s}/CriticReviews")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_status(404);
+    app.get("/Channels/Features").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
+    app.get(format!("/Items/{s}/RemoteSearch/Subtitles/fre")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
+    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
+    app.post(format!("/Items/{s}/ContentType?contentType=movies")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post(format!("/Items/{s}/Refresh")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
+    app.post(format!("/Items/{s}/Refresh?ReplaceAllMetadata=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(Item::find(small.id).await?.unwrap().media.unwrap().streams[0].width, Some(1280));
-    app.get(format!("/Videos/{s}/AdditionalParts")).header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get(format!("/Videos/{s}/AdditionalParts")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
 
-    app.delete(format!("/Videos/{s}/AlternateSources")).header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 2);
-    app.delete("/Videos/0123456789abcdef0123456789abcdef/AlternateSources").header("x-emby-token", &t).await.assert_not_found();
+    app.delete(format!("/Videos/{s}/AlternateSources")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    app.delete("/Videos/0123456789abcdef0123456789abcdef/AlternateSources").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
     std::fs::remove_dir_all(std::env::temp_dir().join(format!("versions-media-{}", std::process::id())))?;
     Ok(())
 }

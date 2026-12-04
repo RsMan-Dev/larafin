@@ -25,18 +25,18 @@ async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -
     let media = json!({ "container": "mp3", "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
     let song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
-    assert_eq!(app.get(format!("/Audio/{id}/stream?api_key={token}")).await.assert_ok().text(), "ID3 test audio");
-    app.get(format!("/Audio/{id}/stream.mp3?api_key={token}")).header("range", "bytes=0-2").await.assert_status(206);
-    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&api_key={token}")).await.assert_ok().text(), "ID3 test audio");
-    app.get(format!("/Audio/{id}/universal?Container=opus&TranscodingProtocol=hls&api_key={token}")).await.assert_redirect_contains(&format!("/audio/{id}/main.m3u8"));
-    let playlist = app.get(format!("/Audio/{id}/main.m3u8?api_key={token}")).await.assert_ok().text();
+    assert_eq!(app.get(format!("/Audio/{id}/stream?ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
+    app.get(format!("/Audio/{id}/stream.mp3?ApiKey={token}")).header("range", "bytes=0-2").await.assert_status(206);
+    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
+    app.get(format!("/Audio/{id}/universal?Container=opus&TranscodingProtocol=hls&ApiKey={token}")).await.assert_redirect_contains(&format!("/audio/{id}/main.m3u8"));
+    let playlist = app.get(format!("/Audio/{id}/main.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert_eq!(playlist.matches("#EXTINF").count(), 3);
-    assert!(playlist.contains(&format!("hls1/main/2.ts?api_key={token}")));
-    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+    assert!(playlist.contains(&format!("hls1/main/2.ts?ApiKey={token}")));
+    app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.Container", "mp3")
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Audio", "Container": "flac" }] } });
-    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).json(profile).await.assert_ok()
+    app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(profile).await.assert_ok()
         .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.starts_with(&format!("/audio/{id}/main.m3u8?")));
     Ok(())
 }

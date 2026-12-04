@@ -14,20 +14,20 @@ async fn token(app: &Application, user: &User) -> String {
 async fn an_admin_manages_users_like_the_jellyfin_dashboard(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let token = token(&app, &admin).await;
-    let bob = app.post("/Users/New").header("x-emby-token", &token).json(json!({ "Name": "bob", "Password": "secret" })).await;
+    let bob = app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "bob", "Password": "secret" })).await;
     let id = bob.assert_ok().json()["Id"].as_str().unwrap().to_owned();
-    app.get("/Users").header("x-emby-token", &token).await.assert_ok().assert_json_path("1.Name", "root");
-    app.post(format!("/Users/{id}/Policy")).header("x-emby-token", &token)
+    app.get("/Users").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("1.Name", "root");
+    app.post(format!("/Users/{id}/Policy")).header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(json!({ "IsAdministrator": true, "IsDisabled": false, "EnableContentDeletion": true })).await.assert_no_content();
-    app.post(format!("/Users?userId={id}")).header("x-emby-token", &token).json(json!({ "Name": "robert" })).await.assert_no_content();
-    app.post(format!("/Users/Configuration?userId={id}")).header("x-emby-token", &token).json(json!({ "SubtitleMode": "Always" })).await.assert_no_content();
-    app.get(format!("/Users/{id}")).header("x-emby-token", &token).await.assert_ok().assert_json_path("Name", "robert")
+    app.post(format!("/Users?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "robert" })).await.assert_no_content();
+    app.post(format!("/Users/Configuration?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "SubtitleMode": "Always" })).await.assert_no_content();
+    app.get(format!("/Users/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Name", "robert")
         .assert_json_path("Policy.IsAdministrator", true).assert_json_path("Policy.EnableContentDeletion", true)
         .assert_json_path("Configuration.SubtitleMode", "Always");
     let own = admin.id.simple().to_string();
-    app.post(format!("/Users/{own}/Policy")).header("x-emby-token", &token).json(json!({ "IsAdministrator": false })).await.assert_forbidden();
-    app.delete(format!("/Users/{own}")).header("x-emby-token", &token).await.assert_forbidden();
-    app.delete(format!("/Users/{id}")).header("x-emby-token", &token).await.assert_no_content();
+    app.post(format!("/Users/{own}/Policy")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "IsAdministrator": false })).await.assert_forbidden();
+    app.delete(format!("/Users/{own}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
+    app.delete(format!("/Users/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert!(User::first_where(User::name.eq("robert")).await?.is_none());
     Ok(())
 }
@@ -37,8 +37,8 @@ async fn a_plain_user_sees_only_themselves_and_cannot_create(app: Application) -
     create!(User { name: "root", password: "password", is_admin: true }).await?;
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    app.get("/Users").header("x-emby-token", &token).await.assert_ok().assert_json_count(1);
-    app.post("/Users/New").header("x-emby-token", &token).json(json!({ "Name": "eve" })).await.assert_forbidden();
+    app.get("/Users").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_count(1);
+    app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "eve" })).await.assert_forbidden();
     Ok(())
 }
 
@@ -54,22 +54,22 @@ fn media_app() -> Application {
 async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    app.get("/Environment/DirectoryContents?path=/media&includeFiles=false").header("x-emby-token", &t).await.assert_ok()
+    app.get("/Environment/DirectoryContents?path=/media&includeFiles=false").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
         .assert_json_path("0.Path", "/media/movies").assert_json_path("1.Name", "tv");
-    app.get("/Environment/ParentPath?path=/media/movies").header("x-emby-token", &t).await.assert_ok().assert_json(json!("/media"));
-    app.post("/Environment/ValidatePath").header("x-emby-token", &t).json(json!({ "Path": "/media/nope" })).await.assert_not_found();
-    app.get("/Environment/DirectoryContents?path=/media/../etc").header("x-emby-token", &t).await.assert_bad_request();
-    app.post("/Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false").header("x-emby-token", &t)
+    app.get("/Environment/ParentPath?path=/media/movies").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json(json!("/media"));
+    app.post("/Environment/ValidatePath").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Path": "/media/nope" })).await.assert_not_found();
+    app.get("/Environment/DirectoryContents?path=/media/../etc").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.post("/Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{}\"", t))
         .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }] } })).await.assert_no_content();
-    app.post("/Library/VirtualFolders/Paths").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();
-    app.delete("/Library/VirtualFolders/Paths?name=Films&path=/media/tv").header("x-emby-token", &t).await.assert_no_content();
-    app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "Cinéma")
+    app.post("/Library/VirtualFolders/Paths").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();
+    app.delete("/Library/VirtualFolders/Paths?name=Films&path=/media/tv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "Cinéma")
         .assert_json_path("0.Locations", json!(["/media/movies"])).assert_json_path("0.CollectionType", "movies")
         .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies")
         .assert_json_path("0.LibraryOptions.SeasonZeroDisplayName", "Specials").assert_json_path("0.LibraryOptions.CustomTagDelimiters.3", "\\");
-    app.delete("/Library/VirtualFolders?name=Cinéma").header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_json_count(0);
+    app.delete("/Library/VirtualFolders?name=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_json_count(0);
     Ok(())
 }
 
@@ -78,22 +78,22 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    app.get("/System/Configuration").header("x-emby-token", &t).await.assert_ok().assert_json_path("MinResumePct", 5);
-    app.post("/System/Configuration").header("x-emby-token", &t).json(json!({ "MinResumePct": 7 })).await.assert_no_content();
-    app.get("/System/Configuration").header("x-emby-token", &t).await.assert_json_path("MinResumePct", 7);
-    app.post("/System/Configuration/branding").header("x-emby-token", &t).json(json!({ "CustomCss": "body{}" })).await.assert_no_content();
+    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MinResumePct", 5);
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7 })).await.assert_no_content();
+    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7);
+    app.post("/System/Configuration/branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}" })).await.assert_no_content();
     app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
-    app.post("/System/Configuration/..").header("x-emby-token", &t).json(json!({})).await.assert_not_found();
-    app.get("/Sessions?activeWithinSeconds=960").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.UserName", "root");
-    app.get("/Devices").header("x-emby-token", &t).await.assert_ok().assert_json_path("Items.0.Id", "d1");
-    app.get("/ScheduledTasks").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary");
-    app.post("/ScheduledTasks/Running/scan").header("x-emby-token", &t).await.assert_no_content();
-    app.get("/System/Info/Storage").header("x-emby-token", &t).await.assert_ok();
+    app.post("/System/Configuration/..").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({})).await.assert_not_found();
+    app.get("/Sessions?activeWithinSeconds=960").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.UserName", "root");
+    app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1");
+    app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary");
+    app.post("/ScheduledTasks/Running/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/System/Info/Storage").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
     for path in ["/Plugins", "/Packages", "/Repositories", "/web/ConfigurationPages", "/Auth/Keys", "/Auth/Providers", "/System/Configuration/MetadataOptions/Default"] {
-        app.get(path).header("x-emby-token", &t).await.assert_ok();
+        app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
     }
-    app.delete("/Devices?id=d1").header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Sessions").header("x-emby-token", &t).await.assert_unauthorized();
+    app.delete("/Devices?id=d1").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_unauthorized();
     Ok(())
 }
 
@@ -103,16 +103,16 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let path = format!("/Items/{}", item.id.simple());
     let t = token(&app, &admin).await;
-    app.get(&format!("{path}/MetadataEditor")).header("x-emby-token", &t).await.assert_ok();
+    app.get(&format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
     let edit = json!({ "Name": "Alien, le 8e passager", "ProductionYear": 1979, "PremiereDate": "1979-05-25T00:00:00.0000000Z",
         "Genres": ["Horreur", "SF"], "Studios": [{ "Name": "Brandywine" }], "Taglines": ["Dans l'espace…"] });
-    app.post(&path).header("x-emby-token", &t).json(edit.clone()).await.assert_no_content();
-    let shown = app.get(&path).header("x-emby-token", &t).await.assert_ok().json();
+    app.post(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(edit.clone()).await.assert_no_content();
+    let shown = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!((shown["Name"].as_str(), shown["ProductionYear"].as_i64(), shown["Genres"].as_array().map(Vec::len)), (Some("Alien, le 8e passager"), Some(1979), Some(2)));
     assert_eq!(shown["Studios"][0]["Name"], "Brandywine");
     let user = User::factory().create().await?;
     let t = token(&app, &user).await;
-    app.post(&path).header("x-emby-token", &t).json(edit).await.assert_forbidden();
+    app.post(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(edit).await.assert_forbidden();
     Ok(())
 }
 
@@ -124,40 +124,40 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     let (path, t) = (format!("/Items/{}/Images", item.id.simple()), token(&app, &admin).await);
     // A 1x1 PNG, base64 as jellyfin-web sends it.
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    app.post(&format!("{path}/Primary")).header("x-emby-token", &t).header("content-type", "image/png").body(png).await.assert_no_content();
-    app.post(&format!("{path}/Primary")).header("x-emby-token", &t).header("content-type", "image/png").body(png).await.assert_no_content();
-    app.post(&format!("{path}/..")).header("x-emby-token", &t).body(png).await.assert_status(400);
-    let list = app.get(&path).header("x-emby-token", &t).await.assert_ok().json();
+    app.post(&format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(&format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(&format!("{path}/..")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_status(400);
+    let list = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!((list.as_array().map(Vec::len), list[0]["Width"].as_i64()), (Some(1), Some(1)));
     assert!(list[0]["Size"].as_u64() > Some(0), "{list}");
     app.get(&format!("{path}/Primary")).await.assert_ok();
-    app.delete(&format!("{path}/Primary/0")).header("x-emby-token", &t).await.assert_no_content();
-    app.get(&path).header("x-emby-token", &t).await.assert_ok().assert_json_count(0);
+    app.delete(&format!("{path}/Primary/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(0);
 
     for kind in ["Backdrop", "Backdrop"] {
-        app.post(&format!("{path}/{kind}/0")).header("x-emby-token", &t).body(png).await.assert_no_content();
+        app.post(&format!("{path}/{kind}/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     }
-    let before = app.get(&path).header("x-emby-token", &t).await.json();
-    app.post(&format!("{path}/Backdrop/1/Index?newIndex=0")).header("x-emby-token", &t).await.assert_no_content();
-    let after = app.get(&path).header("x-emby-token", &t).await.json();
+    let before = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
+    app.post(&format!("{path}/Backdrop/1/Index?newIndex=0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    let after = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
     assert_eq!(after[0]["ImageTag"], before[1]["ImageTag"]);
     app.get(&format!("{path}/Backdrop/0/tag/Jpg/100/100/0/0")).await.assert_ok();
     app.get(&format!("/Genres/Drama/Images/Primary")).await.assert_not_found();
 
     let users = format!("/UserImage?userId={}", admin.id.simple());
     app.get(&users).await.assert_not_found();
-    app.post(&users).header("x-emby-token", &t).body(png).await.assert_no_content();
+    app.post(&users).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     app.get(&users).await.assert_ok();
-    let me = app.get("/Users/Me").header("x-emby-token", &t).await.json();
+    let me = app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
     assert!(me["PrimaryImageTag"].is_string());
-    app.delete(&users).header("x-emby-token", &t).await.assert_no_content();
+    app.delete(&users).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get(&users).await.assert_not_found();
 
     app.get("/Branding/Splashscreen").await.assert_not_found();
-    app.post("/Branding/Splashscreen").header("x-emby-token", &t).body(png).await.assert_no_content();
+    app.post("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     app.get("/Branding/Splashscreen").await.assert_ok();
-    app.delete("/Branding/Splashscreen").header("x-emby-token", &t).await.assert_no_content();
-    app.post("/Branding/Splashscreen").header("x-emby-token", &token(&app, &User::factory().create().await?).await).body(png).await.assert_forbidden();
+    app.delete("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", token(&app, &User::factory().create().await?).await)).body(png).await.assert_forbidden();
     Ok(())
 }
 
@@ -181,13 +181,13 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
 async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    app.post("/Auth/Keys?app=Sonarr").header("x-emby-token", &t).await.assert_no_content();
-    let keys = app.get("/Auth/Keys").header("x-emby-token", &t).await.assert_ok().json();
+    app.post("/Auth/Keys?app=Sonarr").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    let keys = app.get("/Auth/Keys").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let key = keys["Items"][0]["AccessToken"].as_str().unwrap().to_owned();
     assert_eq!(keys["Items"][0]["AppName"], "Sonarr");
-    app.get("/Devices").header("x-emby-token", &key).await.assert_ok().assert_json_path("TotalRecordCount", 1);
-    app.delete(&format!("/Auth/Keys/{key}")).header("x-emby-token", &t).await.assert_no_content();
-    app.get("/Users/Me").header("x-emby-token", &key).await.assert_unauthorized();
+    app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", key)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    app.delete(&format!("/Auth/Keys/{key}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{}\"", key)).await.assert_unauthorized();
     Ok(())
 }
 
@@ -195,8 +195,8 @@ async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> 
 async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    app.post("/Users/New").header("x-emby-token", &t).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
-    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=1&hasUserId=true").header("x-emby-token", &t).await.assert_ok().json();
+    app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=1&hasUserId=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(2), Some("UserCreated")));
     Ok(())
 }
@@ -206,10 +206,10 @@ async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Applicat
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     app.post("/Users/AuthenticateByName").json(json!({ "Username": "root", "Pw": "wrong" })).await.assert_unauthorized();
     let t = token(&app, &admin).await;
-    let bob = app.post("/Users/New").header("x-emby-token", &t).json(json!({ "Name": "bob", "Password": "x" })).await.assert_ok().json();
-    app.delete(&format!("/Users/{}", bob["Id"].as_str().unwrap())).header("x-emby-token", &t).await.assert_no_content();
-    app.delete("/Devices?id=unknown").header("x-emby-token", &t).await.assert_no_content();
-    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=10").header("x-emby-token", &t).await.assert_ok().json();
+    let bob = app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_ok().json();
+    app.delete(&format!("/Users/{}", bob["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.delete("/Devices?id=unknown").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=10").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let entries = log["Items"].as_array().unwrap();
     assert!(entries.iter().all(|e| e["Type"] != "SessionEnded"));
     let failed = entries.iter().find(|e| e["Type"] == "AuthenticationFailed").expect("refused sign-in logged");
@@ -225,9 +225,9 @@ async fn a_plain_user_views_only_themselves(app: Application) -> laravel::Result
     let user = User::factory().create().await?;
     let other = User::factory().create().await?;
     let (admin_token, token) = (token(&app, &admin).await, token(&app, &user).await);
-    app.get(format!("/Users/{}", other.id.simple())).header("x-emby-token", &token).await.assert_forbidden();
-    app.get(format!("/Users/{}", user.id.simple())).header("x-emby-token", &token).await.assert_ok();
-    app.get(format!("/Users/{}", other.id.simple())).header("x-emby-token", &admin_token).await.assert_ok();
+    app.get(format!("/Users/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
+    app.get(format!("/Users/{}", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
+    app.get(format!("/Users/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok();
     Ok(())
 }
 
@@ -236,12 +236,12 @@ async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Applica
     create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
     let viewer = token(&app, &User::factory().create().await?).await;
-    app.get("/Startup/Configuration").header("x-emby-token", &admin).await.assert_ok();
-    app.get("/Startup/User").header("x-emby-token", &admin).await.assert_ok();
-    app.get("/Startup/Configuration").header("x-emby-token", &viewer).await.assert_forbidden();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).await.assert_ok();
+    app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).await.assert_ok();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &viewer)).await.assert_forbidden();
     app.get("/Startup/User").await.assert_unauthorized();
-    app.post("/Startup/User").header("x-emby-token", &viewer).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
-    app.post("/Startup/User").header("x-emby-token", &admin).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
+    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &viewer)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
+    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
     // Jellyfin renames the first account rather than creating one.
     assert_eq!(User::query().count().await?, 2);
     assert!(User::first_where(User::name.eq("carol")).await?.unwrap().is_admin);

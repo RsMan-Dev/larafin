@@ -16,7 +16,7 @@ async fn system_info_is_public_only_in_its_public_form(app: Application) -> lara
     assert!(public["Id"].is_string());
     app.get("/System/Info").await.assert_status(401);
     let token = token(&app, &user).await;
-    let info = app.get("/System/Info").header("x-emby-token", &token).await.assert_ok().json();
+    let info = app.get("/System/Info").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(info["OperatingSystemDisplayName"].is_string());
     Ok(())
 }
@@ -32,11 +32,11 @@ async fn branding_and_quick_connect_are_open(app: Application) -> laravel::Resul
 async fn display_preferences_default_then_store_and_read_back(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    app.get("/DisplayPreferences/home").header("x-emby-token", &token).await.assert_ok()
+    app.get("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SortBy", "SortName");
-    app.post("/DisplayPreferences/home").header("x-emby-token", &token)
+    app.post("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(serde_json::json!({ "SortBy": "DateCreated", "CustomPrefs": { "homesection0": "resume" } })).await.assert_no_content();
-    app.get("/DisplayPreferences/home").header("x-emby-token", &token).await.assert_ok()
+    app.get("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SortBy", "DateCreated")
         .assert_json_path("CustomPrefs.homesection0", "resume");
     Ok(())
@@ -46,9 +46,9 @@ async fn display_preferences_default_then_store_and_read_back(app: Application) 
 async fn only_an_admin_refreshes_the_libraries(app: Application) -> laravel::Result<()> {
     let mut user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    app.post("/Library/Refresh").header("x-emby-token", &token).await.assert_forbidden();
+    app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
     laravel::model::update!(user { is_admin: true }).await?;
-    app.post("/Library/Refresh").header("x-emby-token", &token).await.assert_no_content();
+    app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     Ok(())
 }
 

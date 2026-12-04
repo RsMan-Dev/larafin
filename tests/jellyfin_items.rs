@@ -25,11 +25,11 @@ async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
 async fn user_views_lists_each_library_once(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/user_views").header("x-emby-token", &token).await.assert_ok()
+    app.get("/user_views").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.CollectionType", "movies")
         .assert_json_path("Items.0.Id", library.id.simple().to_string().as_str());
-    app.get(format!("/items/{}", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "CollectionFolder")
         .assert_json_path("ChildCount", 2);
     Ok(())
@@ -39,28 +39,28 @@ async fn user_views_lists_each_library_once(app: Application) -> laravel::Result
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/items?include_item_types=Movie&recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/items?include_item_types=Movie&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
-    app.get(format!("/items?parent_id={}", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items?parent_id={}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Season");
-    app.get(format!("/users/{}/items?parent_id={}", user.id.simple(), library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/users/{}/items?parent_id={}", user.id.simple(), library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get(format!("/items?parent_id={}&recursive=true", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items?parent_id={}&recursive=true", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 4);
     // A full page counts the rest; a short page or one past the end still gives the whole total.
     for (page, items) in [("limit=2", 2), ("limit=10&startIndex=1", 3), ("startIndex=9", 0)] {
-        app.get(format!("/items?parent_id={}&recursive=true&{page}", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        app.get(format!("/items?parent_id={}&recursive=true&{page}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
             .assert_json_path("TotalRecordCount", 4)
             .assert_json_count_at("Items", items);
     }
-    app.get(format!("/items?parent_id={}&recursive=true", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items?parent_id={}&recursive=true", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get(format!("/items?parent_id={}&recursive=true&MediaTypes=Video&ExcludeItemTypes=Movie", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items?parent_id={}&recursive=true&MediaTypes=Video&ExcludeItemTypes=Movie", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Episode");
-    app.get("/user_items/resume?mediaTypes=Audio").header("x-emby-token", &token).await.assert_ok()
+    app.get("/user_items/resume?mediaTypes=Audio").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
@@ -71,22 +71,22 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
     let (mann, pacino) = (create!(Person { name: "Michael Mann" }).await?, create!(Person { name: "Al Pacino" }).await?);
     movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" })), (&pacino, joined!(ItemPerson { kind: "Actor", role: "Hanna" }))]).await?;
     let token = token(&app, &user).await;
-    app.get(format!("/items/{}", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "Movie")
         .assert_json_path("Id", movie.id.simple().to_string().as_str())
         .assert_json_path("RunTimeTicks", 5400_i64 * 10_000_000)
         .assert_json_path("People.0.Name", "Al Pacino")
         .assert_json_path("People.0.Role", "Hanna");
-    app.get(format!("/items/{}", pacino.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", pacino.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "Person")
         .assert_json_path("MovieCount", 1);
-    app.get(format!("/items?PersonIds={}&Recursive=true", pacino.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items?PersonIds={}&Recursive=true", pacino.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
-    app.get(format!("/items/{}", episode.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SeasonName", "Season 1")
         .assert_json_path("VideoType", "VideoFile");
-    app.get(format!("/items/{}", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("ChildCount", 1);
     Ok(())
 }
@@ -96,16 +96,16 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
     let (user, library, _, _, episode) = seed().await?;
     create!(UserItem { user_id: user.id, item_id: episode.id, position_seconds: 60, played: true }).await?;
     let token = token(&app, &user).await;
-    let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("x-emby-token", &token).await;
+    let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     latest.assert_ok();
     assert_eq!(latest.json().as_array().map(Vec::len), Some(2));
     create!(Item { library_id: library.id, parent_id: episode.parent_id, series_id: episode.series_id, kind: "Episode", name: "Half Loop", sort_name: "Half Loop" }).await?;
-    let grouped = app.get("/items/latest").header("x-emby-token", &token).await.json();
+    let grouped = app.get("/items/latest").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     let kinds: Vec<&str> = grouped.as_array().unwrap().iter().filter_map(|i| i["Type"].as_str()).collect();
     assert!(kinds.len() == 2 && kinds.contains(&"Series"), "{kinds:?}");
-    let flat = app.get("/items/latest?GroupItems=false").header("x-emby-token", &token).await.json();
+    let flat = app.get("/items/latest?GroupItems=false").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(flat.as_array().map(Vec::len), Some(3));
-    app.get("/user_items/resume").header("x-emby-token", &token).await.assert_ok()
+    app.get("/user_items/resume").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
@@ -116,7 +116,7 @@ async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::
     let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", overview: "A crew wakes up." }).await?;
     let token = token(&app, &user).await;
     let films = format!("/items?parent_id={}&include_item_types=Movie", library.id.simple());
-    app.get(&films).header("x-emby-token", &token).await.assert_ok()
+    app.get(&films).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Alien")
         .assert_json_missing_path("Items.0.Overview")
         .assert_json_missing_path("Items.0.DateCreated")
@@ -124,15 +124,15 @@ async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::
         .assert_json_missing_path("Items.0.SeriesName")
         .assert_json_path("Items.0.ChannelId", serde_json::Value::Null)
         .assert_json_path("Items.0.ImageTags", serde_json::json!({}));
-    app.get(format!("{films}&Fields=Overview,Genres")).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("{films}&Fields=Overview,Genres")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Overview", "A crew wakes up.")
         .assert_json_count_at("Items.0.Genres", 0);
-    app.get(format!("{films}&EnableImages=false")).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("{films}&EnableImages=false")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_missing_path("Items.0.ImageTags");
-    app.get(format!("{films}&EnableUserData=false")).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("{films}&EnableUserData=false")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_missing_path("Items.0.UserData")
         .assert_json_path("Items.0.Name", "Alien");
-    app.get(format!("/items/{}", alien.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Overview", "A crew wakes up.")
         .assert_json_count_at("People", 0)
         .assert_json_path("DateCreated", serde_json::Value::String(alien.created_at.to_string()));
@@ -144,16 +144,16 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
     let (user, ..) = seed().await?;
     create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let token = token(&app, &user).await;
-    app.get("/Items").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 3)
         .assert_json_path("TotalRecordCount", 3)
         .assert_json_path("Items.0.CollectionType", "movies")
         .assert_json_path("Items.1.CollectionType", "tvshows")
         .assert_json_path("Items.2.Type", "ManualPlaylistsFolder")
         .assert_json_path("Items.2.CollectionType", "playlists");
-    app.post("/playlists").header("x-emby-token", &token).json(serde_json::json!({ "Name": "Friday" })).await;
-    let folder = app.get("/Items").header("x-emby-token", &token).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();
-    app.get(format!("/Items?ParentId={folder}")).header("x-emby-token", &token).await.assert_ok()
+    app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(serde_json::json!({ "Name": "Friday" })).await;
+    let folder = app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items?ParentId={folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Playlist");
     Ok(())

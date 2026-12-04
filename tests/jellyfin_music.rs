@@ -28,14 +28,14 @@ async fn seed() -> laravel::Result<(User, Item, Item)> {
 async fn artists_and_album_artists_list_the_artist(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/Artists").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Artists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Daft Punk");
-    app.get("/Artists/AlbumArtists").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Artists/AlbumArtists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
-    app.get("/Artists/Daft%20Punk").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Artists/Daft%20Punk").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "MusicArtist");
-    app.get("/Artists/Nobody").header("x-emby-token", &token).await.assert_status(404);
-    app.get("/MusicGenres").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Artists/Nobody").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
+    app.get("/MusicGenres").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Electronic").assert_json_path("Items.0.Type", "MusicGenre");
     Ok(())
 }
@@ -44,13 +44,13 @@ async fn artists_and_album_artists_list_the_artist(app: Application) -> laravel:
 async fn tracks_carry_their_album_and_artists(app: Application) -> laravel::Result<()> {
     let (user, artist, album) = seed().await?;
     let token = token(&app, &user).await;
-    app.get(format!("/Items?IncludeItemTypes=Audio&AlbumIds={}&Recursive=true", album.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items?IncludeItemTypes=Audio&AlbumIds={}&Recursive=true", album.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Album", "Discovery")
         .assert_json_path("Items.0.AlbumId", album.id.simple().to_string()).assert_json_path("Items.0.Artists.0", "Daft Punk")
         .assert_json_path("Items.0.ArtistItems.0.Id", artist.id.simple().to_string()).assert_json_path("Items.0.MediaType", "Audio");
-    app.get(format!("/Items?ArtistIds={}&IncludeItemTypes=MusicAlbum&Recursive=true", artist.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items?ArtistIds={}&IncludeItemTypes=MusicAlbum&Recursive=true", artist.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Discovery");
-    app.get("/Items/Counts").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items/Counts").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SongCount", 2).assert_json_path("AlbumCount", 1).assert_json_path("ArtistCount", 1);
     Ok(())
 }

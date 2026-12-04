@@ -44,7 +44,7 @@ pub async fn info(Params(id): Params<String>, Query(choice): Query<StreamChoice>
     let item = Item::find(id).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
     let play_session_id = laravel::str::random(32);
-    let token = auth::token(&request).unwrap_or_default();
+    let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.as_ref().and_then(|b| b["MediaSourceId"].as_str().map(str::to_owned)));
     let mut sources = Vec::new();
@@ -67,7 +67,7 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
         if stream.is_text_subtitle_stream {
             stream.delivery_method = Some("External");
-            stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?api_key={token}", item.id.simple(), item.id.simple(), stream.index.unwrap_or_default()));
+            stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?ApiKey={token}", item.id.simple(), item.id.simple(), stream.index.unwrap_or_default()));
         } else {
             // Image subtitles (PGS, DVD) cannot be sent apart: they are drawn into the HLS video.
             stream.delivery_method = Some("Encode");
@@ -81,7 +81,7 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
         source.supports_direct_stream = false;
         let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
-        source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&api_key={token}"));
+        source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&ApiKey={token}"));
         source.transcoding_sub_protocol = "hls";
         source.transcoding_container = Some("ts");
     }

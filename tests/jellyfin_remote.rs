@@ -15,7 +15,7 @@ async fn sessions_take_commands_from_their_owner_only(app: Application) -> larav
     let (me, other) = (User::factory().create().await?, User::factory().create().await?);
     let (token, mine) = session(&app, &me, "a").await;
     let (_, theirs) = session(&app, &other, "b").await;
-    let post = |path: String| app.post(path).header("x-emby-token", &token);
+    let post = |path: String| app.post(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     post(format!("/Sessions/{mine}/Playing/Pause")).await.assert_no_content();
     post(format!("/Sessions/{mine}/Playing?itemIds=0123456789abcdef0123456789abcdef")).await.assert_no_content();
@@ -33,15 +33,15 @@ async fn a_session_shows_its_item_and_its_added_users(app: Application) -> larav
     let (token, mine) = session(&app, &me, "a").await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
-    let list = |app: &Application| app.get("/Sessions").header("x-emby-token", &token);
+    let list = |app: &Application| app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
-    app.post(format!("/Sessions/Viewing?itemId={}", movie.id.simple())).header("x-emby-token", &token).await.assert_no_content();
+    app.post(format!("/Sessions/Viewing?itemId={}", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     list(&app).await.assert_ok().assert_json_path("0.NowViewingItem.Name", "Heat");
 
-    app.post(format!("/Sessions/{mine}/User/{}", other.id.simple())).header("x-emby-token", &token).await.assert_no_content();
+    app.post(format!("/Sessions/{mine}/User/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(list(&app).await.assert_ok().json()[0]["AdditionalUsers"][0]["UserName"], other.name);
 
-    app.delete(&format!("/Sessions/{mine}/User/{}", other.id.simple())).header("x-emby-token", &token).await.assert_no_content();
+    app.delete(&format!("/Sessions/{mine}/User/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(list(&app).await.assert_ok().json()[0]["AdditionalUsers"], json!([]));
     Ok(())
 }

@@ -464,7 +464,7 @@ pub async fn program(Authenticated(_): Authenticated<User>, Params(id): Params<S
 pub async fn open_stream(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<Json<LiveStreamResponse>> {
     let body: OpenStream = request.parse()?;
     let channel = Channel::find(uuid(body.item_id.as_deref())?).await?.or_abort(404)?;
-    let token = auth::token(&request).unwrap_or_default();
+    let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
 }
 
@@ -489,7 +489,7 @@ pub async fn playback_info(Params(id): Params<String>, Query(choice): Query<play
     let Some(channel) = channel else {
         return Ok(playback::info(Params(id), Query(choice), request).await?.into_response());
     };
-    let token = auth::token(&request).unwrap_or_default();
+    let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LivePlayback { media_sources: vec![media_source(&channel, &token)], play_session_id: laravel::str::random(32) }).into_response())
 }
 
@@ -505,7 +505,7 @@ fn media_source(channel: &Channel, token: &str) -> MediaSource {
         supports_direct_play: false,
         supports_direct_stream: false,
         supports_transcoding: true,
-        transcoding_url: format!("/live_tv/live_stream_files/{id}/stream.ts?api_key={token}"),
+        transcoding_url: format!("/live_tv/live_stream_files/{id}/stream.ts?ApiKey={token}"),
         transcoding_sub_protocol: "http",
         transcoding_container: "ts",
         live_stream_id: id.clone(),

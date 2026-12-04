@@ -39,7 +39,7 @@ async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Appli
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/Heat (1995)/heat.mkv" }).await?;
     let deleter = token(&app, &deleter).await;
-    app.delete(format!("/Items?ids={}", film.id.simple())).header("x-emby-token", &deleter).await.assert_no_content();
+    app.delete(format!("/Items?ids={}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
     assert!(Item::find(film.id).await?.is_none());
     let root = std::env::temp_dir().join(format!("maintenance-lone-{}", std::process::id()));
     assert!(!root.join("movies/Heat (1995)").exists());
@@ -52,7 +52,7 @@ async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application)
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin = token(&app, &admin).await;
-    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &admin).json(json!([{ "Type": "StartupTrigger" }])).await.assert_no_content();
+    app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!([{ "Type": "StartupTrigger" }])).await.assert_no_content();
     let config = laravel::config();
     assert!(section("tasks", &config.section::<Server>()).await?["last_run"]["scan"].is_null());
     app.tick("startup-tasks").await?;
@@ -69,10 +69,10 @@ async fn deleting_items_follows_the_content_deletion_policy(app: Application) ->
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
     let id = film.id.simple().to_string();
     let (viewer, deleter) = (token(&app, &viewer).await, token(&app, &deleter).await);
-    app.get(format!("/Items/{id}")).header("x-emby-token", &viewer).await.assert_ok().assert_json_path("CanDelete", false);
-    app.get(format!("/Items/{id}")).header("x-emby-token", &deleter).await.assert_ok().assert_json_path("CanDelete", true);
-    app.delete(format!("/Items/{id}")).header("x-emby-token", &viewer).await.assert_forbidden();
-    app.delete(format!("/Items?ids={id}")).header("x-emby-token", &deleter).await.assert_no_content();
+    app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_ok().assert_json_path("CanDelete", false);
+    app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_ok().assert_json_path("CanDelete", true);
+    app.delete(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_forbidden();
+    app.delete(format!("/Items?ids={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
     assert!(Item::find(film.id).await?.is_none());
     let dir = std::env::temp_dir().join(format!("maintenance-media-{}/movies/Alien (1979)", std::process::id()));
     let mut left: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
@@ -88,27 +88,27 @@ async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> larav
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
     let daily = json!([{ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 }]);
-    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &t).json(json!([{ "Type": "Hourly" }])).await.assert_bad_request();
-    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &t).json(daily.clone()).await.assert_no_content();
-    app.get("/ScheduledTasks/scan").header("x-emby-token", &t).await.assert_ok().assert_json_path("Triggers.0.TimeOfDayTicks", 108_000_000_000_i64);
-    app.delete("/ScheduledTasks/Running/scan").header("x-emby-token", &t).await.assert_no_content();
-    app.delete("/ScheduledTasks/Running/nope").header("x-emby-token", &t).await.assert_not_found();
+    app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!([{ "Type": "Hourly" }])).await.assert_bad_request();
+    app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(daily.clone()).await.assert_no_content();
+    app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Triggers.0.TimeOfDayTicks", 108_000_000_000_i64);
+    app.delete("/ScheduledTasks/Running/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.delete("/ScheduledTasks/Running/nope").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
 
-    app.post("/Devices/Options?id=d1").header("x-emby-token", &t).json(json!({ "CustomName": "Salon" })).await.assert_no_content();
-    app.get("/Devices/Options?id=d1").header("x-emby-token", &t).await.assert_ok().assert_json_path("CustomName", "Salon");
-    app.get("/Devices").header("x-emby-token", &t).await.assert_ok().assert_json_path("Items.0.CustomName", "Salon");
+    app.post("/Devices/Options?id=d1").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomName": "Salon" })).await.assert_no_content();
+    app.get("/Devices/Options?id=d1").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("CustomName", "Salon");
+    app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.CustomName", "Salon");
 
-    app.get("/System/Logs").header("x-emby-token", &t).await.assert_ok();
-    app.get("/System/Logs/Log?name=../.env").header("x-emby-token", &t).await.assert_not_found();
-    app.post("/System/Restart").header("x-emby-token", &v).await.assert_forbidden();
-    app.post("/System/Shutdown").header("x-emby-token", &v).await.assert_forbidden();
+    app.get("/System/Logs").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
+    app.get("/System/Logs/Log?name=../.env").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
+    app.post("/System/Restart").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
+    app.post("/System/Shutdown").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
 
     create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
-    app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/movies" } })).await.assert_no_content();
-    app.post("/Library/VirtualFolders/Paths/Update").header("x-emby-token", &t).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_not_found();
-    app.post("/Library/Movies/Added").header("x-emby-token", &t).await.assert_no_content();
-    app.post("/Library/Media/Removed").header("x-emby-token", &t).await.assert_not_found();
-    app.post("/Library/Series/Updated").header("x-emby-token", &v).await.assert_forbidden();
+    app.post("/Library/VirtualFolders/Paths/Update").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/movies" } })).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Paths/Update").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_not_found();
+    app.post("/Library/Movies/Added").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post("/Library/Media/Removed").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
+    app.post("/Library/Series/Updated").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
     Ok(())
 }
 
@@ -134,11 +134,11 @@ async fn scan_runs_every_twelve_hours_until_the_admin_saves_triggers(app: Applic
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin = token(&app, &admin).await;
-    let task = app.get("/ScheduledTasks/scan").header("x-emby-token", &admin).await.assert_ok().json();
+    let task = app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().json();
     assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
     assert_eq!(task["Triggers"][0]["IntervalTicks"], 432_000_000_000_i64);
-    app.post("/ScheduledTasks/scan/Triggers").header("x-emby-token", &admin).json(json!([])).await.assert_no_content();
-    let saved = app.get("/ScheduledTasks/scan").header("x-emby-token", &admin).await.assert_ok().json();
+    app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!([])).await.assert_no_content();
+    let saved = app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().json();
     assert!(saved["Triggers"].as_array().unwrap().is_empty());
     Ok(())
 }

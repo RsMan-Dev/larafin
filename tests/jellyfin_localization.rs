@@ -10,7 +10,7 @@ async fn token(app: &Application, user: &User) -> String {
 }
 
 async fn list(app: &Application, path: &str, token: &str) -> Vec<Value> {
-    app.get(path).header("x-emby-token", token).await.assert_ok().json().as_array().unwrap().clone()
+    app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json().as_array().unwrap().clone()
 }
 
 fn find<'a>(list: &'a [Value], key: &str, value: &str) -> &'a Value {
@@ -56,7 +56,7 @@ async fn parental_ratings_follow_the_metadata_country(app: Application) -> larav
     assert_eq!(us.first().unwrap()["Name"], "Unrated");
 
     laravel::model::update!(user { is_admin: true }).await?;
-    app.post("/System/Configuration").header("x-emby-token", &token)
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &token))
         .json(json!({ "MetadataCountryCode": "FR" })).await.assert_no_content();
     let fr = list(&app, "/Localization/ParentalRatings", &token).await;
     let all_public = find(&fr, "Name", "Tous Publics");

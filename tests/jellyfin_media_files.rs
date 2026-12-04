@@ -23,15 +23,15 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     let (id, token, other) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &viewer).await);
     let srt = "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n";
     let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode(srt) });
-    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &other).json(body.clone()).await.assert_forbidden();
-    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &token).json(body).await.assert_no_content();
-    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+    app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", other)).json(body.clone()).await.assert_forbidden();
+    app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(body).await.assert_no_content();
+    app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaStreams.1.IsExternal", true)
         .assert_json_path("MediaSources.0.MediaStreams.1.Language", "fre");
-    let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?api_key={token}")).await.assert_ok().text();
-    assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?api_key={token}")));
-    app.delete(format!("/Videos/{id}/Subtitles/0")).header("x-emby-token", &token).await.assert_not_found();
-    app.delete(format!("/Videos/{id}/Subtitles/1")).header("x-emby-token", &token).await.assert_no_content();
+    let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?ApiKey={token}")).await.assert_ok().text();
+    assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?ApiKey={token}")));
+    app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
+    app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap().streams.len(), 1);
     Ok(())
 }
@@ -43,21 +43,21 @@ async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Resu
         "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "EmbeddedImage", "codec": "ttf", "file_name": "a.ttf", "mime_type": "font/ttf" }] });
     let film = movie(media).await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
-    app.get(format!("/Items/{id}")).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path(&format!("Trickplay.{id}.320.ThumbnailCount"), 25)
         .assert_json_path(&format!("Trickplay.{id}.320.TileWidth"), 10);
-    let tiles = app.get(format!("/Videos/{id}/Trickplay/320/tiles.m3u8?api_key={token}")).await.assert_ok().text();
+    let tiles = app.get(format!("/Videos/{id}/Trickplay/320/tiles.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(tiles.contains("#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=10x10,DURATION=10"), "{tiles}");
-    assert!(tiles.contains(&format!("0.jpg?api_key={token}")));
-    app.get(format!("/Videos/{id}/Trickplay/640/tiles.m3u8?api_key={token}")).await.assert_not_found();
-    app.post(format!("/items/{id}/playback_info")).header("x-emby-token", &token).await.assert_ok()
+    assert!(tiles.contains(&format!("0.jpg?ApiKey={token}")));
+    app.get(format!("/Videos/{id}/Trickplay/640/tiles.m3u8?ApiKey={token}")).await.assert_not_found();
+    app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaAttachments.0.FileName", "a.ttf")
         .assert_json_path_where::<Vec<serde_json::Value>>("MediaSources.0.MediaStreams", |s| s.len() == 1);
-    app.get(format!("/Videos/{id}/live.m3u8?api_key={token}")).await.assert_ok();
-    let legacy = app.get(format!("/Videos/{id}/hls/x/stream.m3u8?api_key={token}")).await.assert_ok().text();
-    assert!(legacy.contains(&format!("\n0.ts?api_key={token}")));
-    app.delete("/Videos/ActiveEncodings").header("x-emby-token", &token).await.assert_no_content();
-    app.get("/FallbackFont/Fonts").header("x-emby-token", &token).await.assert_ok();
+    app.get(format!("/Videos/{id}/live.m3u8?ApiKey={token}")).await.assert_ok();
+    let legacy = app.get(format!("/Videos/{id}/hls/x/stream.m3u8?ApiKey={token}")).await.assert_ok().text();
+    assert!(legacy.contains(&format!("\n0.ts?ApiKey={token}")));
+    app.delete("/Videos/ActiveEncodings").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.get("/FallbackFont/Fonts").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     Ok(())
 }
 
@@ -68,7 +68,7 @@ async fn only_an_admin_or_an_allowed_user_manages_subtitles(app: Application) ->
     let film = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;
     let (id, admin_token, viewer_token) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &viewer).await);
     let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode("1\n") });
-    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &viewer_token).json(body.clone()).await.assert_forbidden();
-    app.post(format!("/Videos/{id}/Subtitles")).header("x-emby-token", &admin_token).json(body).await.assert_no_content();
+    app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer_token)).json(body.clone()).await.assert_forbidden();
+    app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).json(body).await.assert_no_content();
     Ok(())
 }

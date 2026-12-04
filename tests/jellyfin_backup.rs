@@ -32,22 +32,22 @@ async fn a_backup_archive_is_listed_and_restores_its_folders(app: Application) -
     }
     assert!(disk_file("local", "")?.starts_with(root()));
 
-    app.post("/Backup/Create").header("x-emby-token", &v).json(json!({})).await.assert_forbidden();
-    let made = app.post("/Backup/Create").header("x-emby-token", &t).json(json!({ "Trickplay": true, "Database": false })).await.assert_ok().json();
+    app.post("/Backup/Create").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(json!({})).await.assert_forbidden();
+    let made = app.post("/Backup/Create").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Trickplay": true, "Database": false })).await.assert_ok().json();
     let name = made["Path"].as_str().unwrap().to_owned();
     assert_eq!(made["Options"], json!({ "Metadata": false, "Trickplay": true, "Subtitles": false, "Database": false }));
-    app.get("/Backup").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Path", name.as_str());
-    app.get(format!("/Backup/Manifest?path={name}")).header("x-emby-token", &t).await.assert_ok().assert_json_path("ServerVersion", app::jellyfin::VERSION);
-    app.get("/Backup/Manifest?path=../database.sqlite").header("x-emby-token", &t).await.assert_not_found();
-    app.post("/Backup/Restore").header("x-emby-token", &t).json(json!({ "ArchiveFileName": "nope.tar.gz" })).await.assert_not_found();
+    app.get("/Backup").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Path", name.as_str());
+    app.get(format!("/Backup/Manifest?path={name}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("ServerVersion", app::jellyfin::VERSION);
+    app.get("/Backup/Manifest?path=../database.sqlite").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
+    app.post("/Backup/Restore").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ArchiveFileName": "nope.tar.gz" })).await.assert_not_found();
     std::fs::write(disk_file("local", "backups/broken.tar.gz")?, b"not a tar")?;
-    app.post("/Backup/Restore").header("x-emby-token", &t).json(json!({ "ArchiveFileName": "broken.tar.gz" })).await.assert_not_found();
+    app.post("/Backup/Restore").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ArchiveFileName": "broken.tar.gz" })).await.assert_not_found();
     let newer = std::env::temp_dir().join(format!("backup-newer-{}", std::process::id()));
     std::fs::create_dir_all(&newer)?;
     std::fs::write(newer.join("manifest.json"), br#"{"BackupEngineVersion":"2"}"#)?;
     let packed = std::process::Command::new("tar").arg("-czf").arg(disk_file("local", "backups/newer.tar.gz")?).arg("-C").arg(&newer).arg("manifest.json").status()?;
     assert!(packed.success());
-    app.post("/Backup/Restore").header("x-emby-token", &t).json(json!({ "ArchiveFileName": "newer.tar.gz" })).await.assert_bad_request();
+    app.post("/Backup/Restore").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ArchiveFileName": "newer.tar.gz" })).await.assert_bad_request();
     std::fs::remove_dir_all(&newer)?;
 
     let root = std::env::temp_dir().join(format!("backup-restore-{}", std::process::id()));

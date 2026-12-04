@@ -20,11 +20,11 @@ async fn startup_is_open_to_an_admin_only_once_a_user_exists(app: Application) -
     let mut user = User::factory().create().await?;
     app.get("/Startup/Configuration").await.assert_status(401);
     let token = login(&app, &user).await;
-    app.get("/Startup/Configuration").header("x-emby-token", &token).await.assert_forbidden();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
     laravel::model::update!(user { is_admin: true }).await?;
     let token = login(&app, &user).await;
-    app.get("/Startup/Configuration").header("x-emby-token", &token).await.assert_ok();
-    app.get("/Startup/User").header("x-emby-token", &token).await.assert_ok();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
+    app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     Ok(())
 }
 
@@ -32,7 +32,7 @@ async fn startup_is_open_to_an_admin_only_once_a_user_exists(app: Application) -
 async fn timer_defaults_without_a_program_are_the_series_defaults(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    app.get("/LiveTv/Timers/Defaults").header("x-emby-token", &token).await.assert_ok()
+    app.get("/LiveTv/Timers/Defaults").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("RecordNewOnly", true)
         .assert_json_path("PrePaddingSeconds", 0)
         .assert_json_count_at("Days", 7);
@@ -43,8 +43,8 @@ async fn timer_defaults_without_a_program_are_the_series_defaults(app: Applicati
 async fn the_user_root_folder_is_the_root_folder(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    let root = app.get("/Items/Root").header("x-emby-token", &token).await.assert_ok().json();
-    let user_root = app.get(format!("/Users/{}/Items/Root", user.id)).header("x-emby-token", &token).await.assert_ok().json();
+    let root = app.get("/Items/Root").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    let user_root = app.get(format!("/Users/{}/Items/Root", user.id)).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(root, user_root);
     Ok(())
 }
@@ -53,8 +53,8 @@ async fn the_user_root_folder_is_the_root_folder(app: Application) -> laravel::R
 async fn instant_mix_without_an_id_is_400_and_of_an_unknown_id_404(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    app.get("/Artists/InstantMix").header("x-emby-token", &token).await.assert_bad_request();
-    app.get("/Songs/00000000000000000000000000000001/InstantMix").header("x-emby-token", &token).await.assert_status(404);
+    app.get("/Artists/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
+    app.get("/Songs/00000000000000000000000000000001/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
 }
 
@@ -62,7 +62,7 @@ async fn instant_mix_without_an_id_is_400_and_of_an_unknown_id_404(app: Applicat
 async fn an_unknown_fallback_font_is_200_with_no_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    let font = app.get("/FallbackFont/Fonts/missing.ttf").header("x-emby-token", &token).await;
+    let font = app.get("/FallbackFont/Fonts/missing.ttf").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     font.assert_ok();
     assert!(font.text().is_empty());
     Ok(())
@@ -72,8 +72,8 @@ async fn an_unknown_fallback_font_is_200_with_no_body(app: Application) -> larav
 async fn similar_artists_and_albums_of_an_unknown_id_are_404(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    app.get("/Artists/00000000000000000000000000000001/Similar").header("x-emby-token", &token).await.assert_status(404);
-    app.get("/Albums/00000000000000000000000000000001/Similar").header("x-emby-token", &token).await.assert_status(404);
+    app.get("/Artists/00000000000000000000000000000001/Similar").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
+    app.get("/Albums/00000000000000000000000000000001/Similar").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
 }
 
@@ -81,7 +81,7 @@ async fn similar_artists_and_albums_of_an_unknown_id_are_404(app: Application) -
 async fn an_api_error_is_a_problem_details_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    let body = app.get("/Songs/00000000000000000000000000000001/InstantMix").header("x-emby-token", &token).await.assert_status(404).json();
+    let body = app.get("/Songs/00000000000000000000000000000001/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404).json();
     assert_eq!(body["title"], "Not Found");
     assert_eq!(body["status"], 404);
     assert!(body["type"].as_str().unwrap().ends_with("section-15.5.5"));
@@ -103,7 +103,7 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
     for path in ["/Environment/NetworkShares", "/Items/00000000000000000000000000000001/CriticReviews", "/Tmdb/ClientConfiguration"] {
-        let response = app.get(path).header("x-emby-token", &token).await;
+        let response = app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
         response.assert_status(404);
         assert!(response.text().is_empty(), "{path}");
     }
@@ -114,7 +114,7 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
 async fn a_failed_validation_is_a_400_listing_the_fields(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    let body = app.post("/Playlists").header("x-emby-token", &token).json(serde_json::json!({ "Ids": 5 })).await.assert_status(400).json();
+    let body = app.post("/Playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(serde_json::json!({ "Ids": 5 })).await.assert_status(400).json();
     assert_eq!(body["title"], "One or more validation errors occurred.");
     assert!(body["errors"].as_object().is_some_and(|e| !e.is_empty()), "{body}");
     // /web keeps the framework's validation response, not the ProblemDetails.

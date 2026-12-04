@@ -42,15 +42,15 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     let id = movie.id.simple().to_string();
     let query = json!({ "SearchInfo": { "Name": "Alien", "Year": 1979 }, "ItemId": id });
 
-    app.post("/Items/RemoteSearch/Movie").header("x-emby-token", &v).json(query.clone()).await.assert_forbidden();
-    let found = app.post("/Items/RemoteSearch/Movie").header("x-emby-token", &t).json(query).await.assert_ok().json();
+    app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(query.clone()).await.assert_forbidden();
+    let found = app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(query).await.assert_ok().json();
     assert_eq!(found[0]["ProviderIds"]["Tmdb"], "348", "{found}");
     assert_eq!(found[0]["ProductionYear"], 1979);
     assert_eq!(found[0]["ImageUrl"], "https://image.tmdb.org/t/p/w500/p.jpg");
     http.assert_sent(|r| r.url().contains("query=Alien") && r.url().contains("year=1979") && r.url().contains("api_key=k"));
 
-    app.post(format!("/Items/RemoteSearch/Apply/{id}?ReplaceAllImages=true")).header("x-emby-token", &t).json(found[0].clone()).await.assert_no_content();
-    let shown = app.get(format!("/Items/{id}")).header("x-emby-token", &t).await.assert_ok().json();
+    app.post(format!("/Items/RemoteSearch/Apply/{id}?ReplaceAllImages=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(found[0].clone()).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["Name"], "Alien");
     assert_eq!(shown["ProductionYear"], 1979);
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0078748");
@@ -63,12 +63,12 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     assert!(shown["ImageTags"]["Primary"].is_string());
     app.get(format!("/Items/{id}/Images/Primary")).await.assert_ok();
 
-    let images = app.get(format!("/Items/{id}/RemoteImages?type=Primary")).header("x-emby-token", &t).await.assert_ok().json();
+    let images = app.get(format!("/Items/{id}/RemoteImages?type=Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(images["TotalRecordCount"], 1);
-    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=https://image.tmdb.org/t/p/original/b.jpg")).header("x-emby-token", &t).await.assert_no_content();
-    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=http://127.0.0.1/x.jpg")).header("x-emby-token", &t).await.assert_bad_request();
-    app.get(format!("/Items/{id}/ExternalIdInfos")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "Tmdb");
-    app.get(format!("/Items/{id}/RemoteImages/Providers")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
+    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=https://image.tmdb.org/t/p/original/b.jpg")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=http://127.0.0.1/x.jpg")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.get(format!("/Items/{id}/ExternalIdInfos")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "Tmdb");
+    app.get(format!("/Items/{id}/RemoteImages/Providers")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
     Ok(())
 }
 
@@ -82,11 +82,11 @@ async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> 
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
 
-    app.post(format!("/Items/{id}/Refresh")).header("x-emby-token", &t).await.assert_no_content();
+    app.post(format!("/Items/{id}/Refresh")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     http.assert_nothing_sent();
-    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     http.assert_sent(|r| r.url().contains("tmdb.test/3/movie/348"));
-    let shown = app.get(format!("/Items/{id}")).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["Name"], "Alien (Director's Cut)");
     Ok(())
 }
@@ -103,7 +103,7 @@ async fn a_failed_person_photo_keeps_the_person_without_image(app: Application) 
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let id = movie.id.simple().to_string();
 
-    app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("x-emby-token", &t).json(json!({ "ProviderIds": { "Tmdb": "348" } })).await.assert_no_content();
+    app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ProviderIds": { "Tmdb": "348" } })).await.assert_no_content();
     http.assert_sent(|r| r.url().contains("image.tmdb.org/t/p/original/s.jpg"));
     assert!(Person::first_where(Person::name.eq("Sigourney Weaver")).await?.is_some_and(|p| p.images.is_none()));
     Ok(())
@@ -125,7 +125,7 @@ async fn refresh_with_replace_all_metadata_keeps_existing_images(app: Applicatio
         images: Some(db::Json(vec![old])) }).await?;
     let id = movie.id.simple().to_string();
 
-    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("x-emby-token", &t).await.assert_no_content();
+    app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     http.assert_not_sent(|r| r.url().contains("/p.jpg") || r.url().contains("/s.jpg"));
     http.assert_sent(|r| r.url().contains("/b.jpg"));
     Ok(())
@@ -137,7 +137,7 @@ async fn without_a_key_searches_are_empty(app: Application) -> laravel::Result<(
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let query = json!({ "SearchInfo": { "Name": "Alien" } });
-    app.post("/Items/RemoteSearch/Series").header("x-emby-token", &t).json(query).await.assert_ok().assert_json_path("", json!([]));
+    app.post("/Items/RemoteSearch/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(query).await.assert_ok().assert_json_path("", json!([]));
     http.assert_nothing_sent();
     Ok(())
 }

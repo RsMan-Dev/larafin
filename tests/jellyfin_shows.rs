@@ -67,20 +67,20 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
     .await?;
 
     let show = series.id.simple().to_string();
-    app.get(&format!("/shows/{show}/seasons?Fields=RecursiveItemCount")).header("x-emby-token", &token).await
+    app.get(&format!("/shows/{show}/seasons?Fields=RecursiveItemCount")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 2)
         .assert_json_path("Items.0.IndexNumber", 0)
         .assert_json_path("Items.1.IndexNumber", 1)
         .assert_json_path("Items.1.RecursiveItemCount", 3)
         .assert_json_path("Items.1.UserData.UnplayedItemCount", 2);
-    app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("x-emby-token", &token).await
+    app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 3);
-    app.get("/shows/next_up?limit=0").header("x-emby-token", &token).await
+    app.get("/shows/next_up?limit=0").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_count_at("Items", 0);
-    app.get("/shows/next_up").header("x-emby-token", &token).await
+    app.get("/shows/next_up").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("Items.0.IndexNumber", 2)
         .assert_json_path("Items.0.SeriesName", "Severance");
@@ -124,7 +124,7 @@ async fn next_up_resumes_an_episode_started_but_not_finished(app: Application) -
     })
     .await?;
 
-    app.get("/shows/next_up").header("x-emby-token", &token).await
+    app.get("/shows/next_up").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Episode 1")
@@ -174,7 +174,7 @@ async fn next_up_picks_the_begun_episode_when_numbers_are_missing(app: Applicati
     }
     create!(UserItem { user_id: user.id, item_id: begun.id, played: false, play_count: 1, last_played_at: laravel::now() }).await?;
 
-    app.get("/shows/next_up").header("x-emby-token", &token).await
+    app.get("/shows/next_up").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("Items.0.Name", "Episode 8")
         .assert_json_path("Items.0.SeriesName", "Cyberpunk: Edgerunners");
@@ -191,9 +191,9 @@ async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Res
     let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
 
-    app.post(format!("/items/{}", series.id.simple())).header("x-emby-token", &token)
+    app.post(format!("/items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(json!({ "Name": "Severance", "Status": "Ended" })).await.assert_no_content();
-    app.get(format!("/items/{}", series.id.simple())).header("x-emby-token", &token).await
+    app.get(format!("/items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("Status", "Ended");
     Ok(())
 }
@@ -216,7 +216,7 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
     create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season Unknown", sort_name: "season unknown" }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
-    app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "S1E1")
         .assert_json_path("Items.1.Name", "S1E2")
         .assert_json_path("Items.2.Name", "S2E1")
@@ -241,10 +241,10 @@ async fn next_up_without_a_limit_lists_every_show(app: Application) -> laravel::
         create!(UserItem { user_id: user.id, item_id: first.id, played: false, position_seconds: 600, last_played_at: laravel::now() }).await?;
     }
 
-    app.get("/Shows/NextUp").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Shows/NextUp").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 25)
         .assert_json_path("TotalRecordCount", 25);
-    app.get("/Shows/NextUp?Limit=5").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Shows/NextUp?Limit=5").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 5);
     Ok(())
 }

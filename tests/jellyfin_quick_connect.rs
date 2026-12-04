@@ -14,7 +14,7 @@ async fn a_code_approved_by_a_user_signs_the_new_client_in(app: Application) -> 
     let started = app.post("/QuickConnect/Initiate").header("authorization", AUTH).await.assert_ok().json();
     let (secret, code) = (started["Secret"].as_str().unwrap().to_owned(), started["Code"].as_str().unwrap().to_owned());
     app.post("/Users/AuthenticateWithQuickConnect").json(json!({ "Secret": secret })).await.assert_unauthorized();
-    app.post(format!("/QuickConnect/Authorize?code={code}")).header("x-emby-token", &token).await.assert_ok();
+    app.post(format!("/QuickConnect/Authorize?code={code}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     app.get(format!("/QuickConnect/Connect?secret={secret}")).await.assert_ok().assert_json_path("Authenticated", true);
     let signed = app.post("/Users/AuthenticateWithQuickConnect").header("authorization", AUTH).json(json!({ "Secret": secret })).await.assert_ok().json();
     assert_eq!(signed["User"]["Name"], user.name.as_str());

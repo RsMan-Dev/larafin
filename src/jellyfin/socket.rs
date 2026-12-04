@@ -46,7 +46,7 @@ pub fn connected(session: i64) -> bool {
     OPEN.lock().unwrap().contains_key(&session)
 }
 
-/// `GET /socket?api_key=`: the token may also come in the usual headers.
+/// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
 pub async fn open(server: Section<Server>, upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
     let device = crate::jellyfin::auth::device(&request).await?;
     // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the database.

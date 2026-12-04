@@ -49,7 +49,7 @@ fn dune_app() -> Application {
 async fn episode(app: &Application, t: &str, name: &str) -> laravel::Result<serde_json::Value> {
     let series = Item::query().filter(Item::name.eq(name) & Item::kind.eq("Series")).first_or_fail().await?;
     let ep = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode") & Item::primary_version_id.is_null()).first_or_fail().await?;
-    Ok(app.get(format!("/Items/{}", ep.id.simple())).header("x-emby-token", t).await.assert_ok().json())
+    Ok(app.get(format!("/Items/{}", ep.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json())
 }
 
 /// The names of the MediaSources of an item JSON, sorted.
@@ -67,19 +67,19 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 4);
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
-    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 3);
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 3);
 
     let alien = Item::query().filter(Item::name.eq("Alien") & Item::primary_version_id.is_null()).first_or_fail().await?;
-    let shown = app.get(format!("/Items/{}", alien.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
 
     let heat = Item::query().filter(Item::name.eq("Heat")).first_or_fail().await?;
-    let shown = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
     assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
 
     let ran = Item::query().filter(Item::name.eq("Ran")).first_or_fail().await?;
-    let shown = app.get(format!("/Items/{}", ran.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{}", ran.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["ProductionYear"], 1985);
     assert_eq!(shown["Genres"], json!(["Drama"]));
     assert_eq!(shown["ProviderIds"]["Imdb"], "tt0089881");
@@ -87,8 +87,8 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
     assert_eq!(shown["People"][0]["Role"], "Hidetora");
     assert_eq!((shown["People"][1]["Name"].as_str(), shown["People"][1]["Role"].as_str()), (Some("Akira Terao"), Some("Taro")));
 
-    app.post(format!("/items/{}/refresh", heat.id.simple())).header("x-emby-token", &t).await.assert_no_content();
-    let shown = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    app.post(format!("/items/{}/refresh", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    let shown = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSources"][0]["PartCount"], 2);
     assert_eq!(shown["MediaSources"][0]["AdditionalParts"], json!(["movies/Heat (1995)/Heat cd2.mkv"]));
     assert_eq!(shown["MediaSources"][0]["RunTimeTicks"], 1_200_000_000);
@@ -138,14 +138,14 @@ async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::R
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
     let plain = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
-    let shown = app.get(format!("/Items/{}", plain.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{}", plain.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(source_names(&shown), ["720p", "Dune (2021)"]);
     std::fs::remove_file(root("versions").join("movies/Dune (2021)/Dune (2021).mkv"))?;
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
 
-    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("x-emby-token", &t).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
     let dune = Item::query().filter(Item::name.eq("Dune") & Item::primary_version_id.is_null()).first_or_fail().await?;
-    let shown = app.get(format!("/Items/{}", dune.id.simple())).header("x-emby-token", &t).await.assert_ok().json();
+    let shown = app.get(format!("/Items/{}", dune.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 1);
 
     std::fs::remove_dir_all(root("versions"))?;

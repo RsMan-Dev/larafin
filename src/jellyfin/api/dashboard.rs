@@ -54,6 +54,23 @@ pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
     Ok(out)
 }
 
+const LEGACY_KEY: &str = "jellyfin.legacy_authorization";
+
+/// `EnableLegacyAuthorization` as stored; false unless the operator turned it on (Jellyfin 12 default).
+pub async fn legacy_authorization() -> laravel::Result<bool> {
+    laravel::cache::store("memory")?
+        .remember(LEGACY_KEY, 1.days(), || async {
+            let disk = storage::disk("local")?;
+            let file = file("system")?;
+            if !disk.exists(&file).await? {
+                return Ok(false);
+            }
+            let stored: Value = disk.json(&file).await?;
+            Ok(stored["EnableLegacyAuthorization"].as_bool().unwrap_or(false))
+        })
+        .await
+}
+
 /// `GET /System/Configuration`: keys are Jellyfin's, sent as stored.
 // Value: a dashboard section, sent as stored (see `section`).
 pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Value>> {
@@ -83,6 +100,7 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
     if key.eq_ignore_ascii_case("system") {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
         cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
+        cache::store("memory")?.forget(LEGACY_KEY).await?;
     }
     Ok(())
 }

@@ -112,9 +112,9 @@ async fn a_library_refresh_logs_the_completed_scan(app: Application) -> laravel:
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": admin.name, "Pw": "password" })).await;
     let t = login.json()["AccessToken"].as_str().unwrap().to_owned();
-    app.post("/Library/Refresh").header("x-emby-token", &t).await.assert_no_content();
+    app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.command("queue:work --stop-when-empty").await.assert_exit_code(0);
-    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=50").header("x-emby-token", &t).await.assert_ok().json();
+    let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=50").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(log["Items"].as_array().unwrap().iter().any(|e| e["Type"] == "ScheduledTaskCompleted"), "{log}");
     std::fs::remove_dir_all(queued_root())?;
     Ok(())

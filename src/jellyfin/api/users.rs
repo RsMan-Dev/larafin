@@ -16,22 +16,23 @@ use crate::policies::AdminPolicy;
 pub struct Credentials {
     username: String,
     #[serde(default)]
-    pw: String,
+    pw: Option<String>,
 }
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
 pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<SignIn>> {
     let credentials: Credentials = request.parse()?;
+    let pw = credentials.pw.unwrap_or_default();
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
         return refused(None, &credentials.username, &request).await;
     };
-    user.upgrade_imported_password(&credentials.pw).await?;
-    if !hash::check(&credentials.pw, &user.password).await || user.is_disabled {
+    user.upgrade_imported_password(&pw).await?;
+    if !hash::check(&pw, &user.password).await || user.is_disabled {
         return refused(Some(user.id), &user.name, &request).await;
     }
     if hash::needs_rehash(&user.password) {
-        update!(user { password: &credentials.pw, last_login_at: laravel::now() }).await?;
+        update!(user { password: &pw, last_login_at: laravel::now() }).await?;
     } else {
         update!(user { last_login_at: laravel::now() }).await?;
     }
@@ -46,8 +47,12 @@ async fn refused<T>(user: Option<Uuid>, name: &str, request: &Request) -> larave
 
 /// Issues a device token to `user` for the client named in the request's headers.
 pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Json<SignIn>> {
-    let header = request.header("authorization").or(request.header("x-emby-authorization")).unwrap_or_default();
+    let header = auth::auth_header(request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
+    // Jellyfin 12 refuses a sign-in whose client fields are missing, as a legacy-only header leaves them.
+    if [field("Client"), field("DeviceId"), field("Device"), field("Version")].iter().any(String::is_empty) {
+        return Err(laravel::abort(400));
+    }
     let token = laravel::str::random(32);
     Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(field("DeviceId"))).delete().await?;
     let device = create!(Device {

@@ -15,4 +15,4 @@ pub mod socket;
 pub mod syncplay;
 
 /// Version reported to clients; they gate features on it.
-pub const VERSION: &str = "10.11.11";
+pub const VERSION: &str = "12.4.0";

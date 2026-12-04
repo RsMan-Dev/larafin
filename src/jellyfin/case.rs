@@ -44,7 +44,10 @@ impl Tree {
         let mut tree = Tree { nodes: vec![Node::default()], keys: HashMap::new() };
         for line in templates.lines().filter(|l| !l.starts_with('#')) {
             if let Some(key) = line.strip_prefix('?') {
-                tree.keys.insert(canon(key), snake(key));
+                // Auth keys stay as sent: `ApiKey` and the legacy `api_key` must stay told apart.
+                if canon(key) != "apikey" {
+                    tree.keys.insert(canon(key), snake(key));
+                }
                 continue;
             }
             let mut at = 0;

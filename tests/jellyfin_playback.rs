@@ -17,23 +17,23 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }] });
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let token = token(&app, &user).await;
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
         .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty())
         .assert_json_path("MediaSources.0.SupportsDirectPlay", false)
         .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls")
         .assert_json_path("MediaSources.0.MediaStreams.2.DeliveryMethod", "External")
-        .assert_json_path_where::<String>("MediaSources.0.MediaStreams.2.DeliveryUrl", |url| url.contains("/Subtitles/2/0/Stream.vtt?api_key="));
-    app.post(format!("/items/{}/playback_info?AudioStreamIndex=1&SubtitleStreamIndex=3", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+        .assert_json_path_where::<String>("MediaSources.0.MediaStreams.2.DeliveryUrl", |url| url.contains("/Subtitles/2/0/Stream.vtt?ApiKey="));
+    app.post(format!("/items/{}/playback_info?AudioStreamIndex=1&SubtitleStreamIndex=3", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaStreams.3.DeliveryMethod", "Encode")
         .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("&AudioStreamIndex=1&SubtitleStreamIndex=3&"));
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).json(profile).await.assert_ok()
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
-    let playlist = app.get(format!("/Videos/{}/master.m3u8?api_key={token}", movie.id.simple())).await.assert_ok().text();
+    let playlist = app.get(format!("/Videos/{}/master.m3u8?ApiKey={token}", movie.id.simple())).await.assert_ok().text();
     assert_eq!(playlist.matches("#EXTINF").count(), 17);
-    assert!(playlist.contains(&format!("hls1/main/16.ts?api_key={token}")));
+    assert!(playlist.contains(&format!("hls1/main/16.ts?ApiKey={token}")));
     Ok(())
 }
 
@@ -44,10 +44,10 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let token = token(&app, &user).await;
     let report = |seconds: i64| json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": seconds * 10_000_000 });
-    app.post("/sessions/playing/progress").header("x-emby-token", &token).json(report(30)).await.assert_no_content();
+    app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(30)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert_eq!(row.position_seconds, 30);
-    app.post("/sessions/playing/stopped").header("x-emby-token", &token).json(report(95)).await.assert_no_content();
+    app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(95)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert!(row.played);
     assert_eq!(Activity::query().filter(Activity::kind.eq("PlaybackStopped")).count().await?, 1);
@@ -62,8 +62,8 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let token = token(&app, &user).await;
-    app.get(format!("/videos/{}/stream", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
-    app.get(format!("/Videos/{}/stream.mkv", movie.id.simple())).header("x-emby-token", &token).await.assert_status(404);
+    app.get(format!("/videos/{}/stream", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
+    app.get(format!("/Videos/{}/stream.mkv", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
 }
 
@@ -88,15 +88,15 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
     let token = token(&app, &admin).await;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
         media: Some(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default");
     // The culture is cached; saving the section must replace it.
-    app.post("/System/Configuration").header("x-emby-token", &token).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
 
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - Français - Default");
     // Like Jellyfin 12, the request's Accept-Language wins over the server's culture.
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).header("accept-language", "en-US,fr;q=0.8").await
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).header("accept-language", "en-US,fr;q=0.8").await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default")
         .assert_header("content-language", "en-US");
     Ok(())

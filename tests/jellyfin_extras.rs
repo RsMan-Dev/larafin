@@ -18,7 +18,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "season 1", index_number: 1 }).await?;
     let episode = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "good news", runtime_seconds: 3000 }).await?;
     let token = token(&app, &user).await;
-    let get = |path: String| app.get(path).header("x-emby-token", &token);
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     get("/Years?Recursive=true".into()).await.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "2022");
     get("/Years/1995".into()).await.assert_ok().assert_json_path("Type", "Year");
@@ -29,8 +29,8 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     get("/GetUtcTime".into()).await.assert_ok();
     get(format!("/Movies/{}/Similar", series.id.simple())).await.assert_ok();
 
-    app.post(format!("/UserItems/{}/Rating?likes=true", episode.id.simple())).header("x-emby-token", &token).await.assert_ok().assert_json_path("Likes", true);
-    app.post(format!("/PlayingItems/{}/Progress?positionTicks=6000000000", episode.id.simple())).header("x-emby-token", &token).await.assert_no_content();
+    app.post(format!("/UserItems/{}/Rating?likes=true", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Likes", true);
+    app.post(format!("/PlayingItems/{}/Progress?positionTicks=6000000000", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(episode.id)).await?.unwrap();
     assert_eq!((row.position_seconds, row.likes), (600, Some(true)));
     Ok(())

@@ -5,6 +5,7 @@ use laravel::container::singleton;
 use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
+use crate::jellyfin::api::dashboard;
 use crate::models::{Device, User};
 
 #[singleton]
@@ -14,7 +15,7 @@ impl RequestGuard for DeviceTokens {
     type User = User;
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
-        let Some(token) = token(request) else { return Ok(None) };
+        let Some(token) = token(request, dashboard::legacy_authorization().await?) else { return Ok(None) };
         let Some(mut device) = device_of(hash(&token)).await? else { return Ok(None) };
         let user_id = device.user_id;
         // The dashboard's sessions list reads this; once a minute is precise enough and spares a write per request.
@@ -32,7 +33,7 @@ impl RequestGuard for DeviceTokens {
 
 /// The device row (the session) the request's token belongs to.
 pub async fn device(request: &Request) -> laravel::Result<Device> {
-    let token = token(request).or_abort(401)?;
+    let token = token(request, dashboard::legacy_authorization().await?).or_abort(401)?;
     device_of(hash(&token)).await?.or_abort(401)
 }
 
@@ -46,14 +47,30 @@ pub fn hash(token: &str) -> String {
     hex::encode(Sha256::digest(token))
 }
 
-/// Token from `Authorization`/`X-Emby-Authorization` (`MediaBrowser Token="…"`), the legacy
-/// token headers, or the `api_key` query key (the case layer folds `ApiKey` into it).
-pub fn token(request: &Request) -> Option<String> {
-    let header = ["authorization", "x-emby-authorization"].iter().filter_map(|h| request.header(*h)).find_map(|h| field(h, "Token"));
+/// Token as Jellyfin 12 reads it: `MediaBrowser Token="…"`, then the `ApiKey` query key. The
+/// legacy places (`X-Emby-*` headers, `Emby` scheme, `api_key` query) count only when `legacy`.
+pub fn token(request: &Request, legacy: bool) -> Option<String> {
+    let header = auth_header(request, legacy).and_then(|h| field(h, "Token"));
     header
-        .or_else(|| request.header("x-emby-token").or(request.header("x-mediabrowser-token")).map(str::to_owned))
-        .or_else(|| request.uri().query()?.split('&').find_map(|kv| kv.strip_prefix("api_key=")).map(str::to_owned))
+        .or_else(|| legacy.then(|| request.header("x-emby-token").or(request.header("x-mediabrowser-token")).map(str::to_owned)).flatten())
+        .or_else(|| query(request, "ApiKey"))
+        .or_else(|| legacy.then(|| query(request, "api_key")).flatten())
         .filter(|t| !t.is_empty())
+}
+
+/// The header carrying the client's `MediaBrowser` fields: `Authorization`, or `X-Emby-Authorization`
+/// when legacy and `Authorization` is empty. The `Emby` scheme is refused unless legacy.
+pub fn auth_header(request: &Request, legacy: bool) -> Option<&str> {
+    let header = request.header("authorization").filter(|h| !h.is_empty()).or_else(|| legacy.then(|| request.header("x-emby-authorization")).flatten())?;
+    (legacy || header.starts_with("MediaBrowser ")).then_some(header)
+}
+
+/// A query key, matched without case as ASP.NET does (`ApiKey`, `apikey`).
+fn query(request: &Request, key: &str) -> Option<String> {
+    request.uri().query()?.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        k.eq_ignore_ascii_case(key).then(|| v.to_owned())
+    })
 }
 
 /// Reads one field of a `MediaBrowser Client="…", Device="…", Token="…"` header.

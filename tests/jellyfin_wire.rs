@@ -61,7 +61,7 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, played: true }).await?;
 
     let (uid, fid, sid) = (user.id.simple(), film.id.simple(), series.id.simple());
-    let listing = app.get(format!("/Users/{uid}/Items?Recursive=true&Fields=RecursiveItemCount,IsHD")).header("x-emby-token", &t).await.assert_ok().json();
+    let listing = app.get(format!("/Users/{uid}/Items?Recursive=true&Fields=RecursiveItemCount,IsHD")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&listing, "listing");
     let items = listing["Items"].as_array().unwrap();
     let show = items.iter().find(|i| i["Name"] == "Severance").unwrap();
@@ -72,14 +72,14 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     let movie = items.iter().find(|i| i["Name"] == "Heat").unwrap();
     assert_eq!(movie["IsHD"], true);
 
-    let one = app.get(format!("/Items/{fid}")).header("x-emby-token", &t).await.assert_ok().json();
+    let one = app.get(format!("/Items/{fid}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&one, "item");
 
-    let episodes = app.get(format!("/Shows/{sid}/Episodes")).header("x-emby-token", &t).await.assert_ok().json();
+    let episodes = app.get(format!("/Shows/{sid}/Episodes")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&episodes, "episodes");
     assert_eq!(episodes["Items"].as_array().unwrap().len(), 3);
 
-    let info = app.post(format!("/Items/{fid}/PlaybackInfo")).header("x-emby-token", &t).await.assert_ok().json();
+    let info = app.post(format!("/Items/{fid}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&info, "playback");
     Ok(())
 }

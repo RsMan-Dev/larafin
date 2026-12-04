@@ -35,9 +35,9 @@ async fn genres_and_similar_follow_the_shared_genre(app: Application) -> laravel
     second.genres().attach(&drama).await?;
     third.genres().attach(&comedy).await?;
     let token = token(&app, &user).await;
-    app.get("/Genres").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Genres").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
-    app.get(format!("/Items/{}/Similar", first.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items/{}/Similar", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 1);
     Ok(())
 }
@@ -46,9 +46,9 @@ async fn genres_and_similar_follow_the_shared_genre(app: Application) -> laravel
 async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/Search/Hints?searchTerm=hea").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Search/Hints?searchTerm=hea").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SearchHints.0.Name", "Heat");
-    app.get("/Search/Hints").header("x-emby-token", &token).await.assert_status(400);
+    app.get("/Search/Hints").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(400);
     Ok(())
 }
 
@@ -61,9 +61,9 @@ async fn search_term_matches_items_and_persons_through_the_search_index(app: App
     create!(Person { name: "Charlie Chaplin" }).await?;
     create!(Person { name: "Sigourney Weaver" }).await?;
     let token = token(&app, &user).await;
-    app.get("/Items?SearchTerm=lie&Recursive=true").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Items?SearchTerm=lie&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Alien");
-    app.get("/Persons?SearchTerm=lie").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Persons?SearchTerm=lie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Charlie Chaplin");
     Ok(())
 }
@@ -74,13 +74,13 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
     let drama = create!(Genre { name: "Drama" }).await?;
     movie.genres().attach(&drama).await?;
     let token = token(&app, &user).await;
-    app.get(format!("/Items/Filters?parentId={}", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items/Filters?parentId={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Genres.0", "Drama");
-    app.get(format!("/Items/{}/ThemeMedia", movie.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items/{}/ThemeMedia", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("ThemeVideosResult.TotalRecordCount", 0);
-    app.get("/Items/Counts").header("x-emby-token", &token).await.assert_ok().assert_json_path("MovieCount", 1).assert_json_path("SeriesCount", 1);
+    app.get("/Items/Counts").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("MovieCount", 1).assert_json_path("SeriesCount", 1);
     for path in ["/Channels", "/LiveTv/Channels"] {
-        app.get(path).header("x-emby-token", &token).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+        app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     }
     Ok(())
 }
@@ -91,11 +91,11 @@ async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::R
     update!(movie { studios: db::Json(vec!["Warner Bros.".to_owned()]) }).await?;
     update!(series { studios: db::Json(vec!["Apple TV+".to_owned(), "Warner Bros.".to_owned()]) }).await?;
     let token = token(&app, &user).await;
-    let studios = app.get("/Studios").header("x-emby-token", &token).await;
+    let studios = app.get("/Studios").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
     let warner = studios.json()["Items"][1]["Id"].as_str().unwrap().to_owned();
-    app.get(format!("/Items?StudioIds={warner}&Recursive=true")).header("x-emby-token", &token).await.assert_json_path("TotalRecordCount", 2);
-    app.get("/Items?Studios=Apple%20TV%2B&Fields=Studios&Recursive=true").header("x-emby-token", &token).await
+    app.get(format!("/Items?StudioIds={warner}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_json_path("TotalRecordCount", 2);
+    app.get("/Items?Studios=Apple%20TV%2B&Fields=Studios&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Studios.0.Id", studios.json()["Items"][0]["Id"].clone());
     Ok(())
