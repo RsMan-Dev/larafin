@@ -407,9 +407,9 @@ fn rated_as(ratings: &[String]) -> Condition {
 }
 
 /// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.
-// shortcut: tags match as written, Jellyfin ignores case and accents; a SQL lower() over JSON would differ per driver.
+/// Matched on `clean_tags`, as Jellyfin's `CleanValue`: case, accents and punctuation do not count.
 fn inherits_tag(tags: &[String]) -> Option<Condition> {
-    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::tags.json_contains(t.as_str())).reduce(|a, b| a | b)?;
+    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::clean_tags.json_contains(Item::clean_value(t))).reduce(|a, b| a | b)?;
     let ids = || Item::query().filter(tagged.clone()).select_column(Item::id);
     let grandparents = Item::query().filter(Item::parent_id.is_in(ids())).select_column(Item::id);
     // The null guards keep the negation true for an item without series or parent.

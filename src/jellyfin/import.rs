@@ -493,6 +493,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
     });
     let name = b.Name.clone().unwrap_or_default();
     let sort_name = b.SortName.clone().unwrap_or_else(|| name.clone());
+    let tags = list(b.Tags);
     let values = values! {
         id: b.Id,
         library_id: library,
@@ -518,7 +519,8 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         status: x.statuses.get(&b.Id).cloned(),
         size: b.Size,
         studios: list(b.Studios).map(db::Json),
-        tags: list(b.Tags).map(db::Json),
+        clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
+        tags: tags.map(db::Json),
         provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
         images: x.images.get(&b.Id).cloned().map(db::Json),
         media: media,

@@ -47,6 +47,9 @@ pub struct Item {
     pub size: Option<i64>,
     pub studios: Option<db::Json<Vec<String>>>,
     pub tags: Option<db::Json<Vec<String>>>,
+    /// `tags` through `clean_value`, kept by the hooks: what blocked and allowed tags are matched against.
+    #[serde(skip)]
+    pub clean_tags: Option<db::Json<Vec<String>>>,
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
@@ -90,12 +93,18 @@ impl Hooks for Item {
         if let Some(key) = item.get(Item::name).map(|name| Item::search_key(&name)) {
             item.set(Item::search_name, key);
         }
+        if let Some(Some(tags)) = item.get(Item::tags) {
+            item.set(Item::clean_tags, Some(Item::clean_tags_of(&tags)));
+        }
         Ok(())
     }
 
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
         if changes.has(Item::name) {
             self.search_name = Item::search_key(&self.name);
+        }
+        if changes.has(Item::tags) {
+            self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags));
         }
         Ok(())
     }
@@ -107,6 +116,17 @@ impl Item {
         let latin = |c: &char| ('\u{c0}'..='\u{24f}').contains(c) || ('\u{1e00}'..='\u{1eff}').contains(c);
         let folded: String = text.trim().chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect();
         folded.to_lowercase()
+    }
+
+    /// Jellyfin's `GetCleanValue`: no diacritics, lowercase, anything but letters and digits a space, spaces collapsed.
+    pub fn clean_value(text: &str) -> String {
+        let key: String = Item::search_key(text).chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+        key.split_whitespace().collect::<Vec<_>>().join(" ")
+    }
+
+    /// `tags` as `clean_value` reads them.
+    pub fn clean_tags_of(tags: &[String]) -> db::Json<Vec<String>> {
+        db::Json(tags.iter().map(|t| Item::clean_value(t)).collect())
     }
 
     /// Per show the user watched, most recent first: the first unplayed episode after the last played one.

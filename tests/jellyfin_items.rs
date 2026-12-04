@@ -74,6 +74,18 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
 }
 
 #[laravel::test]
+async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Result<()> {
+    let (mut user, library, mut movie, ..) = seed().await?;
+    laravel::model::update!(movie { tags: Some(laravel::db::Json(vec!["horreur".into()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", tags: Some(laravel::db::Json(vec!["Hôrreur".into()])) }).await?;
+    let policy = app::models::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}
+
+#[laravel::test]
 async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: Application) -> laravel::Result<()> {
     let (mut user, _library, mut movie, mut series, episode) = seed().await?;
     laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
