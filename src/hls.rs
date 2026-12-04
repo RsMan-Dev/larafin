@@ -25,6 +25,8 @@ pub use master::master_playlist;
 pub const SEGMENT_SECONDS: u32 = 3;
 
 const HARDWARE_FAILED: &str = "hls.hardware-failed";
+/// A cached segment is read back whole: 3 s of a copied 4K remux pass the 8 MiB of `Disk::get`.
+const CACHED_SEGMENT_LIMIT: u64 = 512 * 1024 * 1024;
 
 /// Containers ffmpeg seeks by an index to the asked key frame; in MPEG-TS it lands further, so that video is encoded.
 const COPY_CONTAINERS: [&str; 5] = ["mkv", "mp4", "m4v", "mov", "webm"];
@@ -532,7 +534,7 @@ pub async fn segment(
         format!("hls-cache/{}/{}/{n}.{ext}", item.id.simple(), hex::encode(&shape[..8]))
     };
     if cache.exists(&key(&plan, n)).await? {
-        return Ok((cache.get(&key(&plan, n)).await?.to_vec(), mime));
+        return Ok((cache.get_with_limit(&key(&plan, n), CACHED_SEGMENT_LIMIT).await?.to_vec(), mime));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
     let cut = cuts
@@ -723,7 +725,7 @@ pub async fn audio_segment(ffmpeg: &str, file: &Path, item: Uuid, n: u32, format
     let cache = storage::disk("local")?;
     let key = format!("hls-cache/{}/audio-{SEGMENT_SECONDS}s/{n}.{format}", item.simple());
     if cache.exists(&key).await? {
-        return Ok(cache.get(&key).await?.to_vec());
+        return Ok(cache.get_with_limit(&key, CACHED_SEGMENT_LIMIT).await?.to_vec());
     }
     let bytes = encode_audio(ffmpeg, file, format, Some(n)).await?;
     cache.put(&key, bytes.clone()).await?;

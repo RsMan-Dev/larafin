@@ -108,7 +108,7 @@ export default function AppShell(props: {
         <div class="min-h-screen text-soft">
             <header
                 class="fixed inset-x-0 top-0 z-40"
-                style={{ background: props.transparent ? 'transparent' : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)' }}
+                style={{ background: props.transparent ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)' : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)' }}
             >
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">

@@ -3,7 +3,7 @@ use std::io::Cursor;
 use app::jellyfin::resources::image_tag;
 use app::models::{Image, Item, Person};
 use laravel::db;
-use image::{ImageFormat, Rgb, RgbImage};
+use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use laravel::model::create;
 use laravel::storage;
 use laravel::testing::prelude::*;
@@ -58,5 +58,23 @@ async fn a_requested_width_is_fitted_cached_and_served(app: Application) -> lara
     let fitted = image::load_from_memory(&cached)?;
     assert_eq!((fitted.width(), fitted.height()), (10, 5));
     assert_eq!(response.text(), String::from_utf8_lossy(&cached).into_owned());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let local = storage::fake("local")?;
+    let mut bytes = Cursor::new(Vec::new());
+    RgbaImage::from_pixel(40, 20, Rgba([255, 255, 255, 0])).write_to(&mut bytes, ImageFormat::Png)?;
+    storage::disk("jellyfin")?.put("data/logo.png", bytes.into_inner()).await?;
+    let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/logo.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
+    let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(db::Json(vec![logo])) }).await?;
+    let key = format!("images/{}-10x5-90.png", image_tag(&item.images.as_ref().unwrap()[0]));
+    for _ in 0..2 {
+        let response = app.get(&format!("/Items/{}/Images/Logo?maxWidth=10", item.id.simple())).await;
+        response.assert_ok().assert_header_contains("content-type", "image/png");
+    }
+    assert_eq!(image::load_from_memory(&local.get(&key).await?)?.to_rgba8().get_pixel(0, 0)[3], 0);
     Ok(())
 }

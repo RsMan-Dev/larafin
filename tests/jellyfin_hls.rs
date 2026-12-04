@@ -313,3 +313,14 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
     assert!(encoded[0].contains("w='min(iw,1280)':h='min(ih,ih)'") && encoded[0].contains("-maxrate 3000000"), "{encoded:?}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_cached_segment_larger_than_eight_mebibytes_is_served_again(_app: Application) -> laravel::Result<()> {
+    let local = laravel::storage::fake("local")?;
+    let item = laravel::str::Uuid::parse_str("0b000000-0000-0000-0000-000000000009").unwrap();
+    let big = vec![7u8; 9 * 1024 * 1024];
+    local.put(&format!("hls-cache/{}/audio-{}s/0.aac", item.simple(), app::hls::SEGMENT_SECONDS), big.clone()).await?;
+    let served = app::hls::audio_segment("ffmpeg", std::path::Path::new("/nonexistent"), item, 0, "aac").await?;
+    assert_eq!(served.len(), big.len());
+    Ok(())
+}

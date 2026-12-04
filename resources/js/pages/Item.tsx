@@ -81,7 +81,7 @@ function Detail(props: { id: string }) {
                                 <img
                                     src={src()}
                                     alt=""
-                                    class="absolute inset-x-[-3.3vw] top-0 h-[59vh] object-cover"
+                                    class="absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
                                     style={{ 'mask-image': 'linear-gradient(to bottom, #000 50%, transparent)' }}
                                 />
                             )}

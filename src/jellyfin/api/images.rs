@@ -2,6 +2,7 @@
 
 use http::{HeaderValue, header};
 use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use base64::Engine;
 use laravel::config::Section;
@@ -183,12 +184,19 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     };
     let quality = query.quality.clamp(1, 100) as u8;
     let cache = storage::disk("local")?;
-    let key = format!("images/{}-{w}x{h}-{quality}.jpg", resources::image_tag(image));
-    if !cache.exists(&key).await? {
+    let stem = format!("images/{}-{w}x{h}-{quality}", resources::image_tag(image));
+    let (png, jpg) = (format!("{stem}.png"), format!("{stem}.jpg"));
+    let key = if cache.exists(&png).await? {
+        png
+    } else if cache.exists(&jpg).await? {
+        jpg
+    } else {
         let bytes = original.get(path).await?;
-        let jpeg = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality)).await??;
-        cache.put(&key, jpeg).await?;
-    }
+        let (out, alpha) = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality)).await??;
+        let key = if alpha { png } else { jpg };
+        cache.put(&key, out).await?;
+        key
+    };
     serve_file(&cache, &key)
 }
 
@@ -203,12 +211,16 @@ fn fit((w0, h0): (u64, u64), query: &ImageQuery) -> Option<(u32, u32)> {
     Some(((w0 as f64 * scale).round().max(1.0) as u32, (h0 as f64 * scale).round().max(1.0) as u32))
 }
 
-/// Decodes and shrinks on a blocking thread, then encodes a JPEG (which has no alpha).
-fn encode(bytes: &[u8], w: u32, h: u32, quality: u8) -> image::ImageResult<Vec<u8>> {
-    let rgb = image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle).into_rgb8();
+/// Decodes and shrinks on a blocking thread; a transparent image (a logo) stays PNG, the rest goes out as JPEG.
+fn encode(bytes: &[u8], w: u32, h: u32, quality: u8) -> image::ImageResult<(Vec<u8>, bool)> {
+    let img = image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle);
     let mut out = Vec::new();
-    rgb.write_with_encoder(JpegEncoder::new_with_quality(&mut out, quality))?;
-    Ok(out)
+    if img.color().has_alpha() {
+        img.into_rgba8().write_with_encoder(PngEncoder::new(&mut out))?;
+        return Ok((out, true));
+    }
+    img.into_rgb8().write_with_encoder(JpegEncoder::new_with_quality(&mut out, quality))?;
+    Ok((out, false))
 }
 
 fn serve_file(disk: &Disk, path: &str) -> laravel::Result<Response> {
