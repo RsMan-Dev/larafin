@@ -609,14 +609,15 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
         }
     };
-    let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let base = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c));
     let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
     let found = match (grouped, kind.as_deref()) {
-        (true, Some("tvshows")) => latest_shows(&user, base, limit).await?,
+        (true, Some("tvshows")) => latest_shows(&user, &conds, limit).await?,
         (true, Some("movies" | "music")) => newest(base, limit).await?,
         (true, None) => {
-            let mut all = newest(base.clone().filter(Item::series_id.is_null()), limit).await?;
-            all.extend(latest_shows(&user, base, limit).await?);
+            // Jellyfin's `SeriesName == null`; written on the kind so SQLite walks the created_at index, not every series_id null.
+            let mut all = newest(base.clone().filter(Item::kind.ne("Episode") | Item::series_id.is_null()), limit).await?;
+            all.extend(latest_shows(&user, &conds, limit).await?);
             all.sort_by(|a, b| (b.created_at, b.id).cmp(&(a.created_at, a.id)));
             all
         }
@@ -656,12 +657,6 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
 }
 
 #[derive(db::FromRow)]
-struct NewestEpisode {
-    series_id: Uuid,
-    newest: Timestamp,
-}
-
-#[derive(db::FromRow)]
 struct Added {
     id: Uuid,
     series_id: Uuid,
@@ -685,25 +680,39 @@ async fn count(kind: &str, owner: &str, ids: Vec<Uuid>) -> laravel::Result<HashM
 /// newest: one shows as itself, several of one season as the season (the series if it has one season, or if they are
 /// the whole season), several seasons as the series. A container the user may not see falls back to the episode.
 /// shortcut: Jellyfin groups by series name, so two shows of one name merge there; group by name if a client relies on it.
-async fn latest_shows(user: &User, base: db::Builder<Item>, limit: usize) -> laravel::Result<Vec<Item>> {
-    let matching = base.filter(Item::series_id.is_not_null()).select_column(Item::id);
-    let top: Vec<NewestEpisode> = db::table("items")
-        .select(("series_id", col("created_at").max().alias("newest")))
-        .filter(col("id").is_in(matching.clone()))
-        .group_by(["series_id"])
-        .order_by(col("newest").desc())
-        .limit(limit as u64)
-        .get()
-        .await?;
-    let Some(oldest) = top.iter().map(|t| t.newest).min() else { return Ok(Vec::new()) };
+async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel::Result<Vec<Item>> {
+    // The conditions go on the table itself: `id in (subquery)` makes SQLite scan every item.
+    let matching = || conds.iter().cloned().fold(db::table("items").filter(col("series_id").is_not_null()), |q, c| q.filter(c));
+    // Newest first through the created_at index, until `limit` series are found and their day is behind.
+    const PAGE: usize = 500;
     let day_before = |t: Timestamp| Timestamp::from_second(t.as_second() - 86_400);
-    let added: Vec<Added> = db::table("items")
-        .select(["id", "series_id", "parent_id", "created_at"])
-        .filter(col("id").is_in(matching) & col("series_id").is_in(top.iter().map(|t| t.series_id).collect::<Vec<_>>()) & col("created_at").ge(day_before(oldest)?))
-        .order_by(col("created_at").desc())
-        .order_by(col("id").desc())
-        .get()
-        .await?;
+    let (mut added, mut series, mut cutoff, mut offset): (Vec<Added>, Vec<Uuid>, Option<Timestamp>, u64) = (Vec::new(), Vec::new(), None, 0);
+    'scan: loop {
+        let page: Vec<Added> = matching().select(["id", "series_id", "parent_id", "created_at"]).order_by(col("created_at").desc()).order_by(col("id").desc()).offset(offset).limit(PAGE as u64).get().await?;
+        let last = page.len() < PAGE;
+        offset += PAGE as u64;
+        for e in page {
+            if cutoff.is_some_and(|c| e.created_at < c) {
+                break 'scan;
+            }
+            if !series.contains(&e.series_id) {
+                if series.len() == limit {
+                    continue;
+                }
+                series.push(e.series_id);
+                if series.len() == limit {
+                    cutoff = Some(day_before(e.created_at)?);
+                }
+            }
+            added.push(e);
+        }
+        if last {
+            break;
+        }
+    }
+    if added.is_empty() {
+        return Ok(Vec::new());
+    }
     // Per series: its newest episode, the date of it, and the seasons of the episodes added within a day of it.
     let mut shows: Vec<(Uuid, Uuid, Timestamp, Vec<Uuid>, usize)> = Vec::new();
     for e in &added {
