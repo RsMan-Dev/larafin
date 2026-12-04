@@ -104,7 +104,7 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     assert_eq!((film["IsMovie"].as_bool(), film["IsKids"].as_bool(), film["IsSeries"].as_bool(), film["EpisodeTitle"].as_str()), (Some(true), Some(true), None, None), "{film}");
 
     let body = json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": true, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
-    app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_ok();
+    app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "only the new episode is booked: {timers}");
     assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");

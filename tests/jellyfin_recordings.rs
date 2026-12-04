@@ -54,7 +54,7 @@ async fn an_admin_books_and_cancels_a_timer(app: Application) -> laravel::Result
 
     let body = json!({ "ChannelId": channel, "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 60, "PostPaddingSeconds": 120 });
     app.post("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(body.clone()).await.assert_forbidden();
-    app.post("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_ok();
+    app.post("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
     assert_eq!(timers["Items"][0]["Status"], "New", "{timers}");
@@ -72,12 +72,12 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let t = token(&app, &admin).await;
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-02T18:00:00Z"), ("Morning", "2099-01-01T06:00:00Z")]).await?;
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
-    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_ok();
+    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 2, "{timers}");
     assert!(timers["Items"].as_array().unwrap().iter().all(|t| t["Name"] == "Evening"), "{timers}");
 
-    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_ok();
+    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
     app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
 
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -192,7 +192,7 @@ async fn a_series_timer_books_only_its_days(app: Application) -> laravel::Result
     let t = token(&app, &admin).await;
     let channel = channel(&[("Late", "2099-01-01T12:00:00Z"), ("Late", "2099-01-02T12:00:00Z")]).await?;
     let body = json!({ "Name": "Late", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": ["Friday"], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
-    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_ok();
+    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
     assert_eq!(timers["Items"][0]["StartDate"], "2099-01-02T12:00:00Z", "{timers}");
@@ -231,7 +231,8 @@ async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -
     create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "Old".to_owned(), start_date: "2099-01-02T18:00:00Z".parse::<Timestamp>()?, end_date: "2099-01-02T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "Completed".to_owned() }).await?;
     let body = json!({ "ChannelId": channel.id.simple().to_string(), "ProgramId": program.id.simple().to_string(), "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 0, "PostPaddingSeconds": 0 });
 
-    let timer = app.post("/LiveTv/Timers").header("authorization", &t).json(body.clone()).await.assert_ok().json();
+    app.post("/LiveTv/Timers").header("authorization", &t).json(body.clone()).await.assert_no_content();
+    let timer = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json()["Items"][0].clone();
     assert_eq!(timer["Type"], "Timer", "{timer}");
     assert_eq!(timer["ChannelName"], "News One", "{timer}");
     assert_eq!(timer["RunTimeTicks"], 36000000000i64, "{timer}");
@@ -244,11 +245,13 @@ async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -
     app.get("/LiveTv/Timers?IsActive=true").header("authorization", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
 
     app.delete(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_no_content();
-    let again = app.post("/LiveTv/Timers").header("authorization", &t).json(body).await.assert_ok().json();
+    app.post("/LiveTv/Timers").header("authorization", &t).json(body).await.assert_no_content();
+    let again = app.get(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_ok().json();
     assert_eq!(again["Id"], timer["Id"], "{again}");
     assert_eq!(again["Status"], "New", "{again}");
     let edit = json!({ "ChannelId": channel.id.simple().to_string(), "Name": "Renamed", "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 90, "PostPaddingSeconds": 0 });
-    let edited = app.post(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).json(edit).await.assert_ok().json();
+    app.post(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).json(edit).await.assert_no_content();
+    let edited = app.get(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_ok().json();
     assert_eq!((edited["Name"].as_str(), edited["PrePaddingSeconds"].as_i64()), (Some("Evening"), Some(90)), "only the paddings change: {edited}");
     Ok(())
 }
@@ -272,7 +275,7 @@ async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> 
     let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-01T06:00:00Z")]).await?;
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordAnyTime": false, "RecordNewOnly": false, "SkipEpisodesInLibrary": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "StartDate": "2099-01-01T18:00:00Z" });
-    app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_ok();
+    app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
     assert_eq!(timers["Items"][0]["StartDate"], "2099-01-01T18:00:00Z", "{timers}");
