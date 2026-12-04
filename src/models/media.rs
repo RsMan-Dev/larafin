@@ -13,6 +13,9 @@ use serde_json::value::RawValue;
 #[serde(default)]
 pub struct Media {
     pub container: Option<String>,
+    /// ffprobe's format name as Jellyfin's `Container` sends it ("mkv,webm", "mov,mp4,m4a,3gp,3g2,mj2"); None before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// The container's bitrate in bit/s, as Jellyfin's probe reads it; None for files probed before it was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<i64>,
@@ -147,6 +150,7 @@ pub struct Stored {
 #[serde(default)]
 pub struct Glance {
     pub container: Option<String>,
+    pub format: Option<String>,
     pub streams: Vec<GlanceStream>,
     pub trickplay: Option<Trickplay>,
 }
@@ -166,6 +170,7 @@ impl Stored {
             (None, Some(raw)) => serde_json::from_str(raw.get()).unwrap_or_default(),
             _ => Glance {
                 container: self.container.clone(),
+                format: self.format.clone(),
                 streams: self.streams.iter().map(|s| GlanceStream { kind: s.kind.clone(), width: s.width, height: s.height }).collect(),
                 trickplay: self.trickplay.clone(),
             },

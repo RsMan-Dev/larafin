@@ -78,6 +78,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         child_counts(&folders, items.iter().any(|i| i.kind == "BoxSet")).await?
     };
     let episodes = if shape.user_data() || shape.has("RecursiveItemCount") { episode_counts(items, user).await? } else { HashMap::new() };
+    let culture = if shape.has("MediaStreams") { resources::server_culture().await? } else { String::new() };
     let mut sources = if shape.has("MediaSources") { media_sources(items).await? } else { HashMap::new() };
     if !sources.is_empty() {
         // The default tracks need each video's user data: lists without UserData load it for the page's videos only.
@@ -103,6 +104,14 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             resource.media_sources = sources.remove(&item.id);
+            if shape.has("Chapters") {
+                resource.chapters = Some(item.media.as_ref().map_or_else(Vec::new, |m| resources::chapters(m)));
+            }
+            if let (true, Some(media)) = (shape.has("MediaStreams"), item.media.as_ref()) {
+                // The item's own source, whose streams carry the user's subtitle scores.
+                let own = resource.media_sources.iter().flatten().find(|s| s.id == item.id.simple().to_string());
+                resource.media_streams = Some(own.map_or_else(|| resources::media_streams(media, &culture), |s| s.media_streams.clone()));
+            }
             // Jellyfin dates only a series' newest episode; its other folders keep the never-set date.
             if !leaf(item) && shape.has("DateLastMediaAdded") {
                 resource.date_last_media_added = Some(added.get(&item.id).map_or_else(|| resources::NEVER.to_owned(), ToString::to_string));

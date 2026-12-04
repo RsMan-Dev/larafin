@@ -80,12 +80,10 @@ impl View {
     }
 }
 
-/// The media part of an item's detail: its first version's chapters and streams, and every version.
+/// The media part of an item's detail: every version.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaDetail {
-    chapters: Vec<resources::ChapterResource>,
-    media_streams: Vec<resources::MediaStreamResource>,
     #[serde(skip_serializing_if = "Option::is_none")]
     media_source_count: Option<usize>,
     media_sources: Vec<resources::MediaSourceResource>,
@@ -727,14 +725,15 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         }
     };
     let deletable = super::deletion::can_delete(&user, &item).await?;
-    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
-    let media = if item.media.is_some() {
+    let mut resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
+    let media = if let Some(media) = &item.media {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
         let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
         crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
-        let first = resources::media_source(&versions[0], &culture);
-        Some(MediaDetail { chapters: first.chapters, media_streams: first.media_streams, media_source_count: (sources.len() != 1).then_some(sources.len()), media_sources: sources })
+        let own = item.id.simple().to_string();
+        resource.media_streams = Some(sources.iter().find(|s| s.id == own).map_or_else(|| resources::media_streams(media, &culture), |s| s.media_streams.clone()));
+        Some(MediaDetail { media_source_count: (sources.len() != 1).then_some(sources.len()), media_sources: sources })
     } else {
         None
     };

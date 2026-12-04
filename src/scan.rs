@@ -435,6 +435,9 @@ pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<V
     };
     if video && *FIRST_VFRAME.get_or_init(check).await {
         flags.extend(["-show_frames", "-only_first_vframe"]);
+    } else if video {
+        // A stock ffprobe opens the decoder, and so reports `refs` (RefFrames), only once frames are requested.
+        flags.extend(["-show_frames", "-read_intervals", "%+#1"]);
     }
     let args: Vec<&OsStr> = std::iter::once(ffprobe).chain(flags).map(OsStr::new).chain([file.as_os_str()]).collect();
     let result = Process::new(args).timeout(2.minutes()).run().await?.ensure_successful()?;
@@ -454,9 +457,28 @@ pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) 
         .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
         .collect();
     let runtime = text::<f64>(&probe["format"]["duration"]).map(|d| d.round() as i32);
-    let mut media = Media { container: Some(container.to_owned()), streams, chapters, ..Default::default() };
+    let format = normalize_format(probe["format"]["format_name"].as_str().unwrap_or_default(), &streams);
+    let mut media = Media { container: Some(container.to_owned()), format, streams, chapters, ..Default::default() };
     fill_bitrates(probe, &mut media);
     (media, runtime)
+}
+
+/// Jellyfin's `NormalizeFormat`: ffprobe's format name with mpegvideo, mpegts and matroska renamed, and webm kept
+/// only when every track is one WebM holds.
+fn normalize_format(format: &str, streams: &[MediaStream]) -> Option<String> {
+    let webm = streams.iter().filter(|s| s.file_name.is_none()).all(|s| match (s.kind.as_str(), s.codec.as_deref().unwrap_or_default()) {
+        ("Video", codec) => ["av1", "vp8", "vp9"].contains(&codec),
+        ("Audio", codec) => ["opus", "vorbis"].contains(&codec),
+        _ => false,
+    });
+    let names: Vec<&str> = format.split(',').filter_map(|name| match name.to_ascii_lowercase().as_str() {
+        "mpegvideo" => Some("mpeg"),
+        "mpegts" => Some("ts"),
+        "matroska" => Some("mkv"),
+        "webm" => webm.then_some("webm"),
+        _ => Some(name),
+    }).collect();
+    Some(names.join(",")).filter(|n| !n.is_empty())
 }
 
 /// Jellyfin's `ProbeResultNormalizer`: missing track bitrates estimated, then the container's, else the tracks' sum.
@@ -559,7 +581,7 @@ fn stream(s: &Value) -> MediaStream {
         color_primaries: string(&s["color_primaries"]),
         color_space: string(&s["color_space"]),
         color_transfer: string(&s["color_transfer"]),
-        aspect_ratio: aspect_ratio(s),
+        aspect_ratio: aspect_ratio(s).filter(|_| kind == "Video"),
         ref_frames: s["refs"].as_i64(),
         time_base: string(&s["time_base"]),
         is_interlaced: Some(s["field_order"].as_str().is_some_and(|f| f != "progressive")),

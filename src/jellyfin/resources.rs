@@ -181,10 +181,11 @@ pub struct ItemResource {
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub community_rating: Option<f64>,
     /// Episodes and seasons take their show's, as Jellyfin does.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub original_language: Option<String>,
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub normalization_gain: Option<f64>,
-    #[serde(serialize_with = "opt_f32")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub album_normalization_gain: Option<f64>,
     #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub critic_rating: Option<f64>,
@@ -264,6 +265,12 @@ pub struct ItemResource {
     pub can_delete: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub media_sources: Option<Vec<MediaSourceResource>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_streams: Option<Vec<MediaStreamResource>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chapters: Option<Vec<ChapterResource>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part_count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_download: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -421,7 +428,7 @@ impl ItemResource {
             parent_backdrop_image_tags: (!parent_backdrops.is_empty()).then(|| parent_backdrops.to_vec()),
             parent_logo_item_id,
             parent_logo_image_tag: parent_logo,
-            container: glance.container.clone(),
+            container: glance.format.clone().or_else(|| glance.container.clone()),
             has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
             video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
@@ -442,6 +449,9 @@ impl ItemResource {
             is_hd: video.filter(|_| shape.has("IsHD")).map(|v| v.width.unwrap_or(0) >= 1260),
             can_delete: None,
             media_sources: None,
+            media_streams: None,
+            chapters: None,
+            part_count: item.media.as_ref().map(|m| m.additional_parts.len()).filter(|&n| n > 0).map(|n| n + 1),
             can_download: shape.has("CanDownload").then_some(playable),
             play_access: shape.has("PlayAccess").then_some("Full"),
             display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),
@@ -600,8 +610,6 @@ fn source_name(item: &Item) -> String {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaSourceResource {
-    pub part_count: usize,
-    pub additional_parts: Vec<String>,
     pub protocol: &'static str,
     pub id: String,
     #[serde(rename = "Type")]
@@ -635,8 +643,6 @@ pub struct MediaSourceResource {
     pub default_subtitle_stream_index: Option<i64>,
     pub media_streams: Vec<MediaStreamResource>,
     pub media_attachments: Vec<MediaAttachmentResource>,
-    pub chapters: Vec<ChapterResource>,
-    /// Set by playback only, which adds these keys to the sources it returns.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub required_http_headers: Option<HashMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -680,12 +686,10 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
     let media = item.media.clone().unwrap_or_default();
     let streams = &media.streams;
     MediaSourceResource {
-        part_count: media.additional_parts.len() + 1,
-        additional_parts: media.additional_parts.clone(),
         protocol: "File",
         id: item.id.simple().to_string(),
         kind: "Default",
-        container: media.container.clone(),
+        container: media.format.clone().or_else(|| media.container.clone()),
         size: item.size,
         name: source_name(item),
         is_remote: false,
@@ -710,14 +714,22 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         use_most_compatible_transcoding_profile: false,
         default_audio_stream_index: default_stream(&media, "Audio"),
         default_subtitle_stream_index: Some(default_stream(&media, "Subtitle")),
-        media_streams: streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect(),
+        media_streams: media_streams(&media, culture),
         media_attachments: streams.iter().filter(|s| s.file_name.is_some()).map(|s| attachment(s, item.id)).collect(),
-        chapters: media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64, image_date_modified: NEVER }).collect(),
-        required_http_headers: None,
-        formats: None,
+        required_http_headers: Some(HashMap::new()),
+        formats: Some(Vec::new()),
         transcoding_url: None,
         transcoding_container: None,
     }
+}
+
+/// The tracks of a file other than its attachments, labelled in `culture`.
+pub fn media_streams(media: &Media, culture: &str) -> Vec<MediaStreamResource> {
+    media.streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect()
+}
+
+pub fn chapters(media: &Media) -> Vec<ChapterResource> {
+    media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64, image_date_modified: NEVER }).collect()
 }
 
 fn attachment(s: &MediaStream, id: Uuid) -> MediaAttachmentResource {

@@ -67,8 +67,8 @@ pub struct MediaStreamResource {
     pub is_interlaced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    #[serde(rename = "IsAVC")]
-    pub is_avc: bool,
+    #[serde(rename = "IsAVC", skip_serializing_if = "Option::is_none")]
+    pub is_avc: Option<bool>,
     pub display_title: String,
     pub is_text_subtitle_stream: bool,
     pub supports_external_stream: bool,
@@ -203,12 +203,12 @@ impl MediaStreamResource {
             color_primaries: s.color_primaries.clone(),
             color_space: s.color_space.clone(),
             color_transfer: s.color_transfer.clone(),
-            aspect_ratio: s.aspect_ratio.clone(),
+            aspect_ratio: s.aspect_ratio.clone().filter(|_| video),
             ref_frames: s.ref_frames,
             time_base: s.time_base.clone(),
             is_interlaced: s.is_interlaced.unwrap_or(false),
             path: s.path.clone(),
-            is_avc: s.codec.as_deref() == Some("h264"),
+            is_avc: video.then(|| s.codec.as_deref() == Some("h264")),
             display_title: String::new(),
             is_text_subtitle_stream: text,
             // Jellyfin's StreamSupportsExternalStream: external files, text, PGS and VobSub tracks.
