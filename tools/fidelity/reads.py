@@ -79,6 +79,19 @@ def fill(url, m):
     return re.sub(r"\{(\w+)\}", lambda x: names.get(x.group(1)) or "missing", url)
 
 
+def scope(name, body, m, device):
+    """Keep what the bench made: the reference instance also carries its owner's libraries and other runs' sessions."""
+    if not isinstance(body, list):
+        return body
+    if name == "/library/virtual_folders":
+        return [v for v in body if str(v.get("Name", "")).startswith("Fid")]
+    if name in ("/sessions", "client /Sessions"):
+        # session ids are opaque per server (a GUID there, a row id here): the bench's own session pairs by that placeholder
+        return [dict(x, Id="<session>") for x in body if x.get("UserId", "").replace("-", "") == m.user_id.replace("-", "")
+                and x.get("DeviceId") == f"fid-{device}"]
+    return body
+
+
 def main(src):
     ref, lf = servers("reads")
     maps = {s.name: IdMap(s) for s in (ref, lf)}
@@ -89,6 +102,7 @@ def main(src):
         side = {}
         for s in (ref, lf):
             st, hdr, body = s.get(fill(tpl, maps[s.name]))
+            body = scope(name, body, maps[s.name], s.device)
             side[s.name] = (st, normalize(body, maps[s.name]) if isinstance(body, (dict, list)) and st and st < 300 else None)
         (sa, ja), (sb, jb) = side["ref"], side["lf"]
         gaps = {}
