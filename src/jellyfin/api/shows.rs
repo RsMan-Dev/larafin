@@ -47,12 +47,16 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let mut seasons: Vec<(Uuid, Option<i32>, String)> = db::table("items").select(["id", "index_number", "sort_name"]).filter(col("parent_id").eq(series.id) & col("kind").eq("Season")).get().await?;
     seasons.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0)));
     // Like the controller: `seasonId` wins, `season` is the first season with that number, an unknown one has no episodes.
-    let walk: Vec<(Uuid, Option<i32>)> = match (filters.season_id, filters.season) {
+    let mut walk: Vec<(Uuid, Option<i32>)> = match (filters.season_id, filters.season) {
         (Some(id), _) => seasons.iter().filter(|s| s.0 == id).map(|s| (s.0, s.1)).collect(),
         (None, Some(n)) => seasons.iter().filter(|s| s.1 == Some(n)).take(1).map(|s| (s.0, s.1)).collect(),
         (None, None) => seasons.iter().map(|s| (s.0, s.1)).collect(),
     };
     let all = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode")).get().await?;
+    // Jellyfin files a seasonless episode in a virtual "Season Unknown", listed last; ours stay under the series.
+    if filters.season_id.is_none() && filters.season.is_none() && all.iter().any(|e| e.parent_id == Some(series.id)) {
+        walk.push((series.id, None));
+    }
     let mut ordered: Vec<usize> = Vec::new();
     for (season, index) in walk {
         let zero = index == Some(0);
