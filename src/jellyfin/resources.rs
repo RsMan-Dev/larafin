@@ -221,6 +221,8 @@ pub struct ItemResource {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub series_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_studio: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub series_primary_image_tag: Option<String>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub season_id: Option<Uuid>,
@@ -430,6 +432,7 @@ impl ItemResource {
             parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
             series_id: item.series_id,
             series_name: series.map(|s| s.name.clone()),
+            series_studio: series.filter(|_| shape.has("SeriesStudio")).map(|s| s.studios.iter().flat_map(|v| v.iter()).next().cloned().unwrap_or_default()),
             series_primary_image_tag: series_tags.and_then(|t| t.primary.clone()),
             season_id: season.map(|s| s.id),
             season_name: season.map(|s| s.name.clone()),
@@ -773,6 +776,7 @@ pub struct UserResource {
     pub policy: UserPolicy,
     pub enable_auto_login: bool,
     pub has_configured_easy_password: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_image_tag: Option<String>,
 }
 

@@ -128,6 +128,6 @@ pub async fn authenticate(server: Section<Server>, request: Request) -> laravel:
     let mut user = User::find(entry.user.or_abort(401)?).await?.filter(|u| !u.is_disabled).or_abort(401)?;
     cache::forget(&format!("quick-connect:{}", input.secret)).await?;
     cache::forget(&format!("quick-connect:code:{}", entry.code)).await?;
-    laravel::model::update!(user { last_login_at: laravel::now() }).await?;
+    laravel::model::update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     sign_in(&user, &request, &server).await
 }

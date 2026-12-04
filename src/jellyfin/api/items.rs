@@ -55,6 +55,8 @@ pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     display_preferences_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    chapters: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     child_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     can_delete: Option<bool>,
@@ -97,7 +99,7 @@ pub struct View {
 impl View {
     /// `/Library/MediaFolders` has no user: no user data, play access nor child count.
     fn without_user(self) -> Self {
-        Self { user_data: None, play_access: None, child_count: None, ..self }
+        Self { user_data: None, play_access: None, child_count: None, date_last_media_added: None, ..self }
     }
 
     /// What `Fields` asks for, as `DtoService` gates a folder's properties; the others are left out.
@@ -107,6 +109,7 @@ impl View {
         view.etag = view.etag.filter(|_| has("Etag"));
         view.date_created = view.date_created.filter(|_| has("DateCreated"));
         view.date_last_media_added = view.date_last_media_added.filter(|_| has("DateLastMediaAdded"));
+        view.chapters = view.chapters.filter(|_| has("Chapters"));
         view.sort_name = view.sort_name.filter(|_| has("SortName"));
         view.display_preferences_id = view.display_preferences_id.filter(|_| has("DisplayPreferencesId"));
         view.child_count = view.child_count.filter(|_| has("ChildCount"));
@@ -261,6 +264,7 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
         date_last_media_added: Some(resources::NEVER),
         sort_name: Some(Item::sort_key(name)),
         display_preferences_id: Some(id.clone()),
+        chapters: Some([]),
         child_count: Some(children),
         can_delete: Some(false),
         can_download: Some(false),

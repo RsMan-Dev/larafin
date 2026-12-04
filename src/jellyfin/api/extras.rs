@@ -209,6 +209,9 @@ pub async fn theme_videos(Authenticated(user): Authenticated<User>, Params(id): 
     Ok(Json(theme_page(&user, &id, "ThemeVideo", query.inherit_from_parent(), &server.id).await?))
 }
 
+/// Jellyfin's id of the AggregateFolder root, the top of every item's parents.
+const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
+
 /// The item's extras of one theme type, else with `inherit` those of its nearest parent having some, as
 /// `LibraryController.GetThemeSongs`; the owner is where the walk stopped.
 pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<OwnedPage> {
@@ -222,7 +225,9 @@ pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit:
         };
         let Some(parent) = parent else {
             let items = listing::resources(&themes, user, server_id, &Shape::full()).await?;
-            return Ok(OwnedPage { total_record_count: items.len() as u64, items, start_index: 0, owner_id: owner.id.simple().to_string() });
+            // Jellyfin's walk ends on the AggregateFolder root when no ancestor has themes.
+            let owner_id = if inherit && items.is_empty() { AGGREGATE_ROOT_ID.to_owned() } else { owner.id.simple().to_string() };
+            return Ok(OwnedPage { total_record_count: items.len() as u64, items, start_index: 0, owner_id });
         };
         owner = parent;
     }

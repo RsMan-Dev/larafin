@@ -141,6 +141,8 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
         .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", episode.id.simple().to_string());
     get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", episode.id.simple())).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2).assert_json_path("OwnerId", series.id.simple().to_string());
+    get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", movie.id.simple())).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", "f27caa37e5142225cceded48f6553502");
     get(format!("/Items/{}/ThemeMedia", series.id.simple())).await.assert_ok()
         .assert_json_path("ThemeVideosResult.Items.0.ExtraType", "ThemeVideo").assert_json_path("ThemeSongsResult.TotalRecordCount", 2)
         .assert_json_path("SoundtrackSongsResult.OwnerId", "00000000000000000000000000000000");

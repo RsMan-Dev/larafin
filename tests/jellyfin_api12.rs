@@ -32,6 +32,7 @@ async fn an_item_lists_the_collections_holding_it(app: Application) -> laravel::
     app.get(format!("/Items/{}/Collections", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("StartIndex", 0)
         .assert_json_path("Items.0.Name", "Mann");
     app.get(format!("/Items/{}/Collections", "00000000000000000000000000000001")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
@@ -331,5 +332,62 @@ async fn lists_carry_each_video_default_tracks(app: Application) -> laravel::Res
         let audio: Vec<i64> = (0..2).map(|i| listed["Items"][i]["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().unwrap()).collect();
         assert_eq!(audio, [2, 1], "{query}");
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn seasons_and_episodes_send_an_empty_series_studio(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let series = create!(Item { kind: "Series", name: "Show", sort_name: "Show" }).await?;
+    let season = create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
+    for item in [&season, &series] {
+        let shown = app.get(format!("/Items/{}", item.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+        assert_eq!(shown.get("SeriesStudio").and_then(|v| v.as_str()), (item.kind == "Season").then_some(""));
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let get = |path: &str| app.get(path.to_owned()).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let genre = get("/Genres/Drama").await.assert_ok().json();
+    assert_eq!((&genre["Chapters"], &genre["UserData"]["Key"]), (&json!([]), &json!("Genre-Drama")));
+    let music = get("/MusicGenres/Rock").await.assert_ok().json();
+    assert_eq!(music["UserData"]["Key"], "MusicGenre-Rock");
+    let artist = get("/Artists/Nobody").await.assert_ok().json();
+    assert_eq!(artist["UserData"]["Key"], "Artist-Nobody");
+    assert_eq!(get("/Years/2001").await.assert_ok().json()["Chapters"], json!([]));
+    assert_eq!(get("/Items/root").await.assert_ok().json()["Chapters"], json!([]));
+    let folders = get("/Library/MediaFolders").await.assert_ok().json();
+    assert!(folders.get("Items").is_some());
+    let views = get("/UserViews").await.assert_ok().json();
+    assert!(views["Items"].as_array().unwrap().iter().all(|v| v["Chapters"] == json!([])));
+    // Like Jellyfin, a roots listing sends DateLastMediaAdded and Chapters only when the fields are asked for.
+    let roots = get("/Items").await.assert_ok().json();
+    assert!(roots["Items"].as_array().unwrap().iter().all(|v| v.get("DateLastMediaAdded").is_none() && v.get("Chapters").is_none()));
+    Ok(())
+}
+
+#[laravel::test]
+async fn users_omit_a_missing_image_tag_and_record_the_login_activity(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let _ = token(&app, &user).await;
+    let me = User::find(user.id).await?.unwrap();
+    assert!(me.last_activity_at.is_some());
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let shown = app.get(format!("/Users/{}", user.id.simple())).header("authorization", auth).await.assert_ok().json();
+    assert!(shown.get("PrimaryImageTag").is_none());
+    assert!(shown["LastActivityDate"].is_string());
+    Ok(())
+}
+
+#[laravel::test]
+async fn display_preferences_answer_the_guid_of_their_id(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/DisplayPreferences/usersettings?client=emby").header("authorization", &auth).await.assert_ok().assert_json_path("Id", "3ce5b65d-e116-d731-65d1-efc4a30ec35c");
     Ok(())
 }

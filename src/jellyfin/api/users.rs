@@ -33,9 +33,9 @@ pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> 
         return refused(&user.name, &request).await;
     }
     if hash::needs_rehash(&user.password) {
-        update!(user { password: &pw, last_login_at: laravel::now() }).await?;
+        update!(user { password: &pw, last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     } else {
-        update!(user { last_login_at: laravel::now() }).await?;
+        update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     }
     sign_in(&user, &request, &server).await
 }

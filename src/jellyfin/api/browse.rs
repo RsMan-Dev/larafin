@@ -69,12 +69,14 @@ pub struct GenreResource {
     image_blur_hashes: HashMap<&'static str, HashMap<String, String>>,
     location_type: &'static str,
     media_type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_data: Option<UserDataResource>,
     #[serde(flatten)]
     counts: NameCounts,
 }
 
 fn genre_resource(id: Uuid, name: &str, server_id: &str) -> GenreResource {
-    GenreResource { name: name.to_owned(), id: id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", counts: NameCounts::default() }
+    GenreResource { name: name.to_owned(), id: id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", user_data: None, counts: NameCounts::default() }
 }
 
 #[derive(Serialize)]
@@ -308,6 +310,7 @@ pub struct NameDetail<T> {
     can_delete: bool,
     can_download: bool,
     sort_name: String,
+    chapters: Vec<String>,
     external_urls: Vec<String>,
     enable_media_source_display: bool,
     provider_ids: HashMap<String, String>,
@@ -332,7 +335,7 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
     let first: Option<laravel::time::Timestamp> = db::table("items").min("created_at").await?;
     let date_created = first.map_or_else(|| resources::NEVER.to_owned(), |d| d.to_string());
     Ok(NameDetail { resource, etag: crate::jellyfin::name_id::etag(&format!("{name}{date_created}")), date_created, can_delete: false, can_download: false,
-        sort_name: Item::sort_key(name), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
+        sort_name: Item::sort_key(name), chapters: Vec::new(), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
         people: Vec::new(), studios: Vec::new(), genre_items: Vec::new(), genres: Vec::new(), remote_trailers: Vec::new(), taglines: Vec::new(), tags: Vec::new(),
         locked_fields: Vec::new(), local_trailer_count: 0, special_feature_count: 0, play_access: "Full", lock_data: false })
 }
@@ -363,10 +366,17 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
 }
 
 /// `GET /genres/{name}`: one genre with its counts; an unknown name is a genre without items, as Jellyfin makes one.
-pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
+pub async fn genre(auth: Authenticated<User>, name: Params<String>, query: Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
+    genre_of("Genre", auth, name, query, server).await
+}
+
+/// A genre answering as `kind` ("Genre" or "MusicGenre"), keyed `kind-name` like Jellyfin keys it.
+async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
     let id = Genre::query().filter(Genre::name.eq(&name)).first().await?.map_or_else(|| crate::jellyfin::name_id::name_id("Genre", &name), |g| g.id);
     let tally = genre_counts(&user, &query, &[id]).await?;
-    let resource = GenreResource { counts: NameCounts::of(Some(&tally), &id.simple().to_string()), ..genre_resource(id, &name, &server.id) };
+    let id_text = id.simple().to_string();
+    let favorite = favorite_names(&user).await?.contains(&id_text);
+    let resource = GenreResource { kind, user_data: Some(name_user_data(kind, &name, &id_text, favorite)), counts: NameCounts::of(Some(&tally), &id_text), ..genre_resource(id, &name, &server.id) };
     Ok(Json(name_detail(resource, &name).await?))
 }
 
@@ -379,10 +389,8 @@ pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<Ite
 }
 
 /// `GET /music_genres/{name}`: one genre as `MusicGenre`.
-pub async fn music_genre(auth: Authenticated<User>, Params(name): Params<String>, query: Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
-    let Json(mut genre) = genre(auth, Params(name), query, server).await?;
-    genre.resource.kind = "MusicGenre";
-    Ok(Json(genre))
+pub async fn music_genre(auth: Authenticated<User>, name: Params<String>, query: Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
+    genre_of("MusicGenre", auth, name, query, server).await
 }
 
 /// `GET /artists`: the music artists by name.
@@ -421,7 +429,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: &Shape,
 pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let Some(item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
-        let resource = GenreResource { kind: "MusicArtist", counts: NameCounts::of(Some(&Tally::new()), ""), ..genre_resource(id, &name, &server.id) };
+        let resource = GenreResource { kind: "MusicArtist", user_data: Some(name_user_data("Artist", &name, &id.simple().to_string(), false)), counts: NameCounts::of(Some(&Tally::new()), ""), ..genre_resource(id, &name, &server.id) };
         return Ok(Json(name_detail(resource, &name).await?).into_response());
     };
     let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id, &Shape::full()).await?;

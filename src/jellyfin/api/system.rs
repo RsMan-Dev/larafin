@@ -204,7 +204,8 @@ pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, 
     let saved = stored.is_some();
     let mut prefs: DisplayPrefs = stored.and_then(|s| serde_json::from_value(s.value).ok()).unwrap_or_default();
     custom_defaults(&mut prefs.custom_prefs, saved);
-    prefs.id = id;
+    // Jellyfin answers the Guid of the id: itself when it is one, else the MD5 of the text.
+    prefs.id = crate::jellyfin::resources::parse_id(&id).unwrap_or_else(|| crate::jellyfin::name_id::guid(&id)).to_string();
     prefs.client = client;
     Ok(Json(prefs))
 }

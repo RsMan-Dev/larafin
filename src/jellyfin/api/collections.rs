@@ -68,13 +68,13 @@ pub struct Holding {
     limit: Option<u64>,
 }
 
-/// The collections holding an item, by sort name, as Jellyfin's; `StartIndex` is null when not asked.
+/// The collections holding an item, by sort name, as Jellyfin's; `StartIndex` is 0 when not asked, as `QueryResult` makes it.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Holders {
     items: Vec<ItemResource>,
     total_record_count: u64,
-    start_index: Option<u64>,
+    start_index: u64,
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
@@ -93,5 +93,5 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     .get()
     .await?;
     let items = listing::resources(&sets, &user, &server.id, &shape).await?;
-    Ok(Json(Holders { items, total_record_count, start_index: query.start_index }))
+    Ok(Json(Holders { items, total_record_count, start_index: query.start_index.unwrap_or(0) }))
 }
