@@ -132,5 +132,48 @@
   "path": "^\\$\\.IsLocal$",
   "class": "bruit",
   "why": "depends on the client address as each server sees it (docker bridge vs loopback)"
+ },
+ {
+  "route": "^/library/virtual_folders$",
+  "path": "^\\$\\[\\]$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its other libraries)"
+ },
+ {
+  "route": "(?i)^(client )?/(users/\\{(uid|user_id)\\}/)?items/(root|\\{(id|ep)\\}/ancestors)",
+  "path": "^\\$(\\[\\])?\\.ChildCount$",
+  "value": "^6$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (the root folder also counts its 4 other libraries)"
+ },
+ {
+  "route": "^/auth/keys$",
+  "path": "^\\$(\\.Items\\[\\]|\\.TotalRecordCount)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its API keys)"
+ },
+ {
+  "route": "^/branding/configuration$",
+  "path": "^\\$\\.CustomCss$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its theme)"
+ },
+ {
+  "route": "^/devices$",
+  "path": "^\\$\\.Items\\[\\]\\.Name$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its other devices, listed first)"
+ },
+ {
+  "route": "^/startup/user$",
+  "path": "^\\$\\.Name$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its administrator)"
+ },
+ {
+  "route": "^/system/configuration",
+  "path": "^\\$\\.(CacheSize|EncoderAppPathDisplay)$",
+  "class": "bruit",
+  "why": "host or instance specific (CacheSize defaults to 100 per CPU core; ffmpeg install path)"
  }
 ]
