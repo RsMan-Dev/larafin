@@ -14,7 +14,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 
 use crate::jellyfin::resources;
-use crate::models::{Channel, Image, Item, Person, User};
+use crate::models::{Channel, Image, Item, Person, Program, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
@@ -43,9 +43,13 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
     serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
 }
 
-/// A channel's logo: redirected when it is a web address, else read from the media disk.
+/// A channel's logo or a programme's guide icon: redirected when it is a web address, else read from the media disk.
 async fn channel_logo(id: Uuid, kind: &str) -> laravel::Result<Response> {
-    let logo = Channel::find(id).await?.and_then(|c| c.logo).filter(|_| kind == "Primary").or_abort(404)?;
+    let logo = match Channel::find(id).await? {
+        Some(channel) => channel.logo,
+        None => Program::find(id).await?.and_then(|p| p.image_url),
+    };
+    let logo = logo.filter(|_| kind == "Primary").or_abort(404)?;
     if logo.starts_with("http://") || logo.starts_with("https://") {
         return Ok(Redirect::to(logo).into_response());
     }

@@ -71,9 +71,9 @@ async fn sync_programs(programs: &[GuideProgram]) -> laravel::Result<()> {
     Ok(())
 }
 
-const UPDATED: [&str; 16] = [
+const UPDATED: [&str; 17] = [
     "title", "episode_title", "overview", "end_date", "categories", "is_movie", "is_series", "is_news", "is_sports", "is_kids",
-    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere",
+    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere", "image_url",
 ];
 
 /// A guide programme as Jellyfin's XMLTV provider reads it (XmlTvListingsProvider.cs:262-330): a film has no episode,
@@ -101,6 +101,7 @@ fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
         is_repeat: p.is_repeat,
         is_live: p.is_live,
         is_premiere: p.is_premiere,
+        image_url: p.icon.clone(),
     }
 }
 

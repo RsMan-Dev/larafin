@@ -30,6 +30,8 @@ pub struct Program {
     pub is_live: bool,
     #[default]
     pub is_premiere: bool,
+    /// The guide's `<icon src>`: a web address, or a path on the media disk.
+    pub image_url: Option<String>,
 
     #[belongs_to]
     pub channel: BelongsTo<Channel>,

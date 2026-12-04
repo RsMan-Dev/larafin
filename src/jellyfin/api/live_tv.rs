@@ -1,6 +1,6 @@
 //! Live TV: the tuners and listing providers an admin sets up, the channels and programmes the guide refresh stores, and the streams.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use http::StatusCode;
 use laravel::config::Section;
@@ -14,12 +14,14 @@ use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
-use crate::jellyfin::api::browse::{Paged, Paging};
+use crate::jellyfin::api::browse::{Paged, Paging, name_user_data};
 use crate::jellyfin::api::playback;
 use crate::jellyfin::auth;
 use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources;
-use crate::models::{Channel, ListingProvider, Program, TunerHost, User};
+use crate::jellyfin::resources::UserDataResource;
+use crate::jobs::RefreshGuide;
+use crate::models::{Channel, ListingProvider, NameFavorite, Program, TunerHost, User};
 use crate::policies::AdminPolicy;
 
 /// A tuner as the dashboard sends and reads it; `Type` is `m3u` or `hdhomerun`.
@@ -128,6 +130,8 @@ pub struct ChannelResource {
     channel_number: Option<String>,
     image_tags: HashMap<&'static str, String>,
     current_program: Option<ProgramResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_data: Option<UserDataResource>,
 }
 
 /// A programme as a `Program` item.
@@ -169,6 +173,7 @@ pub struct ProgramResource {
     #[serde(skip_serializing_if = "not")]
     is_premiere: bool,
     genres: Vec<String>,
+    image_tags: HashMap<&'static str, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) timer_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -300,6 +305,13 @@ pub struct TunerType {
     id: &'static str,
 }
 
+/// Jellyfin queues a guide refresh when a tuner or a listing provider is added or removed; a failed refresh does not undo the change.
+async fn refresh_guide() {
+    if let Err(error) = RefreshGuide.dispatch().await {
+        tracing::warn!(?error, "guide refresh failed");
+    }
+}
+
 fn uuid(id: Option<&str>) -> laravel::Result<Uuid> {
     id.and_then(resources::parse_id).or_abort(404)
 }
@@ -311,8 +323,9 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, request: R
     if !matches!(info.kind.as_str(), "m3u" | "hdhomerun") || info.url.is_empty() {
         return Err(laravel::abort(400));
     }
-    let tuner_count = if info.kind == "hdhomerun" { hdhomerun::tuner_count(&info.url).await? } else { info.tuner_count.max(1) };
+    let tuner_count = if info.kind == "hdhomerun" { hdhomerun::tuner_count(&info.url).await? } else { info.tuner_count.max(0) };
     let host = create!(TunerHost { kind: info.kind, url: info.url, friendly_name: info.friendly_name, tuner_count }).await?;
+    refresh_guide().await;
     Ok(Json(TunerHostInfo { id: host.id.simple().to_string(), kind: host.kind, url: host.url, friendly_name: host.friendly_name, tuner_count: host.tuner_count }))
 }
 
@@ -320,6 +333,7 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, request: R
 pub async fn destroy_tuner_host(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     TunerHost::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
+    refresh_guide().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -347,6 +361,7 @@ pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, requ
         return Err(laravel::abort(400));
     }
     let provider = create!(ListingProvider { kind: info.kind, path: info.path, channels: db::Json(Vec::new()) }).await?;
+    refresh_guide().await;
     Ok(Json(ListingsProviderInfo { id: provider.id.simple().to_string(), kind: provider.kind, path: provider.path }))
 }
 
@@ -354,6 +369,7 @@ pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, requ
 pub async fn destroy_listing_provider(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
+    refresh_guide().await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -399,7 +415,7 @@ pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section
     ListingProvider::find(uuid(Some(&body.provider_id))?).await?.or_abort(404)?;
     let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
     update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
-    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id).await?.remove(0)))
+    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id, None).await?.remove(0)))
 }
 
 /// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
@@ -420,13 +436,17 @@ pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Resul
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
-pub async fn channels(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<ChannelResource>>> {
+pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<ChannelResource>>> {
     let mut channels = Channel::query().get().await?;
+    if let Some(wanted) = q.is_favorite {
+        let favorites = favorites(&me).await?;
+        channels.retain(|c| favorites.contains(&c.id.simple().to_string()) == wanted);
+    }
     channels.sort_by_cached_key(sort_name);
     let total_record_count = channels.len() as u64;
     let start_index = page.start_index.unwrap_or(0);
     let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(page.limit.map_or(usize::MAX, |l| l as usize)).collect();
-    let items = channel_resources(&page, &server.id).await?;
+    let items = channel_resources(&page, &server.id, Some(&me)).await?;
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
@@ -438,10 +458,15 @@ fn sort_name(channel: &Channel) -> String {
     }
 }
 
+#[laravel::query]
+pub struct ChannelQuery {
+    is_favorite: Option<bool>,
+}
+
 /// `GET /live_tv/channels/{id}`
-pub async fn channel(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ChannelResource>> {
+pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ChannelResource>> {
     let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
-    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id).await?.remove(0)))
+    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id, Some(&me)).await?.remove(0)))
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
@@ -608,10 +633,19 @@ fn when(text: &Option<String>) -> laravel::Result<Option<Timestamp>> {
 }
 
 /// Channels with the programme on air now, in one query.
-async fn channel_resources(channels: &[Channel], server_id: &str) -> laravel::Result<Vec<ChannelResource>> {
+/// The channel ids the user marked favorite: a channel has no item row, so its favorite is a `name_favorites` row.
+async fn favorites(user: &User) -> laravel::Result<HashSet<String>> {
+    Ok(NameFavorite::query().filter(NameFavorite::user_id.eq(user.id)).pluck(NameFavorite::name_id).await?.into_iter().collect())
+}
+
+async fn channel_resources(channels: &[Channel], server_id: &str, user: Option<&User>) -> laravel::Result<Vec<ChannelResource>> {
     if channels.is_empty() {
         return Ok(Vec::new());
     }
+    let favorites = match user {
+        Some(user) => Some(favorites(user).await?),
+        None => None,
+    };
     let ids: Vec<Uuid> = channels.iter().map(|c| c.id).collect();
     let now = laravel::now().timestamp();
     let airing: HashMap<Uuid, Program> = Program::query()
@@ -635,6 +669,10 @@ async fn channel_resources(channels: &[Channel], server_id: &str) -> laravel::Re
             channel_number: c.number.clone(),
             image_tags: c.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect(),
             current_program: airing.get(&c.id).map(|p| program_resource(p, server_id)),
+            user_data: favorites.as_ref().map(|f| {
+                let id = c.id.simple().to_string();
+                name_user_data("TvChannel", &c.name, &id, f.contains(&id))
+            }),
         })
         .collect())
 }
@@ -664,6 +702,7 @@ pub(crate) fn program_resource(p: &Program, server_id: &str) -> ProgramResource 
         is_live: p.is_live,
         is_premiere: p.is_premiere,
         genres: p.categories.to_vec(),
+        image_tags: p.image_url.iter().map(|url| ("Primary", logo_tag(url))).collect(),
         timer_id: None,
         series_timer_id: None,
         status: None,

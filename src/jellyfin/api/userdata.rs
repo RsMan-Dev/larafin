@@ -9,7 +9,7 @@ use crate::jellyfin::api::items::find_visible;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
 use crate::jellyfin::socket;
-use crate::models::{Genre, Item, NameFavorite, Person, SeriesProgress, User, UserItem};
+use crate::models::{Channel, Genre, Item, NameFavorite, Person, SeriesProgress, User, UserItem};
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -29,7 +29,7 @@ async fn find_item(id: &str, user: &User) -> laravel::Result<Item> {
     visible_item(id, user).await?.or_abort(404)
 }
 
-/// The person, genre or studio at `id` as its kind and name, or none. A studio's id is the hash of its name.
+/// The person, genre, Live TV channel or studio at `id` as its kind and name, or none. A studio's id is the hash of its name.
 // shortcut: a music genre shares its row with the genre of that name and answers as `Genre-`; split them if a client reads the MusicGenre key.
 async fn named(id: &str) -> laravel::Result<Option<(&'static str, String)>> {
     let Some(uuid) = parse_id(id) else { return Ok(None) };
@@ -38,6 +38,9 @@ async fn named(id: &str) -> laravel::Result<Option<(&'static str, String)>> {
     }
     if let Some(genre) = Genre::find(uuid).await? {
         return Ok(Some(("Genre", genre.name)));
+    }
+    if let Some(channel) = Channel::find(uuid).await? {
+        return Ok(Some(("TvChannel", channel.name)));
     }
     Ok(all_studio_names().await?.into_iter().find(|name| resources::studio_id(name) == id).map(|name| ("Studio", name)))
 }

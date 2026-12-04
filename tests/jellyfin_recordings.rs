@@ -275,3 +275,32 @@ async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> 
     assert_eq!(timers["Items"][0]["StartDate"], "2099-01-01T18:00:00Z", "{timers}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_favorite_channel_is_marked_and_filtered(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let id = channel(&[]).await?.id.simple().to_string();
+    app.post(format!("/UserFavoriteItems/{id}")).header("authorization", &t).await.assert_ok().assert_json_path("IsFavorite", true);
+    let favorites = app.get("/LiveTv/Channels?IsFavorite=true").header("authorization", &t).await.assert_ok().json();
+    assert_eq!(favorites["TotalRecordCount"], 1, "{favorites}");
+    assert_eq!(favorites["Items"][0]["UserData"]["IsFavorite"], true, "{favorites}");
+    app.get("/LiveTv/Channels?IsFavorite=false").header("authorization", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_tuner_records_no_more_channels_than_it_has_tuners(_app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let first = channel(&[]).await?;
+    let second = create!(Channel { tuner_host_id: first.tuner_host_id, stream_url: "https://tuner.test/stream/2".to_owned(), tvg_id: None, guide_id: None, name: "Sport One".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    for (channel, name) in [(&first, "News One"), (&second, "Sport One")] {
+        create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: name.to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    }
+    recorder::tick().await?;
+    let mut statuses: Vec<String> = Timer::query().pluck(Timer::status).await?;
+    statuses.sort();
+    assert_eq!(statuses, ["InProgress", "New"]);
+    finish_recording().await
+}

@@ -12,7 +12,7 @@ use laravel::time::Timestamp;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::live_tv::options::{Options, Show};
-use crate::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, disk_file};
+use crate::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, disk_file};
 use crate::scan;
 
 /// The ffmpeg process of each timer that is recording, by timer id.
@@ -62,6 +62,18 @@ pub async fn remove(recording: Recording) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Jellyfin's simultaneous stream limit: a tuner already recording `tuner_count` channels takes no more (0 is no limit).
+// shortcut: live viewers do not hold a tuner here; count the HLS encodes too if a tuner refuses a second stream.
+async fn tuner_full(channel: &Channel) -> laravel::Result<bool> {
+    let Some(host) = TunerHost::find(channel.tuner_host_id).await? else { return Ok(false) };
+    if host.tuner_count <= 0 {
+        return Ok(false);
+    }
+    let channels = Channel::query().filter(Channel::tuner_host_id.eq(host.id)).select_column(Channel::id);
+    let running = Recording::query().filter(Recording::status.eq("InProgress") & Recording::channel_id.is_in(channels)).count().await?;
+    Ok(running >= host.tuner_count as u64)
+}
+
 /// Starts ffmpeg for `timer` at `now`, or marks the timer `Error` when it has no channel or its end has passed.
 /// The file goes where the Live TV options say, and is an item of its recordings library from its first second.
 async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
@@ -71,6 +83,10 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
         update!(timer { status: "Error".to_owned() }).await?;
         return Ok(());
     };
+    // Jellyfin retries a timer whose tuner is full until its end; ours stays `New` and is tried again next tick.
+    if tuner_full(&channel).await? {
+        return Ok(());
+    }
     let program = match timer.program_id {
         Some(id) => Program::find(id).await?,
         None => None,

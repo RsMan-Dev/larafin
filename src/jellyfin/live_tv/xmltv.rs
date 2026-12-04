@@ -29,6 +29,7 @@ pub struct GuideProgram {
     pub is_repeat: bool,
     pub is_live: bool,
     pub is_premiere: bool,
+    pub icon: Option<String>,
 }
 
 impl GuideProgram {
@@ -75,6 +76,7 @@ fn guide_program(node: &Node) -> Option<GuideProgram> {
         is_repeat: has("previously-shown") && !has("new"),
         is_live: has("live"),
         is_premiere: has("premiere"),
+        icon: node.kids.iter().find(|k| k.name == "icon").and_then(|k| k.attr("src")).filter(|s| !s.is_empty()).map(str::to_owned),
     })
 }
 
