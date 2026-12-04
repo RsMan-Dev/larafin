@@ -6,7 +6,7 @@ use laravel::db;
 use laravel::time::ToSpan;
 use laravel::str::Uuid;
 use serde::{Serialize, Serializer};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
@@ -93,7 +93,9 @@ pub async fn server_culture() -> laravel::Result<String> {
 
 /// Changes when the file changes, so clients can cache images by it. The key is the JSON text of its fields, as it was hashed before.
 pub fn image_tag(image: &Image) -> String {
-    let key = format!("{}{}{}", json!(image.disk), json!(image.path), json!(image.modified));
+    let mut key = Vec::with_capacity(image.disk.len() + image.path.len() + 24);
+    // Writing two strings and a number into a Vec cannot fail.
+    let _ = serde_json::to_writer(&mut key, &image.disk).and(serde_json::to_writer(&mut key, &image.path)).and(serde_json::to_writer(&mut key, &image.modified));
     hex::encode(&Sha256::digest(key)[..16])
 }
 
@@ -973,4 +975,14 @@ impl UserResource {
 pub async fn content_language(request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {
     let culture = culture(&request).await.unwrap_or_else(|_| "en-US".to_owned());
     next.run(request).await.with_header("content-language", culture)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn image_tags_keep_their_value() {
+        let image = crate::models::Image { disk: "local".into(), path: "a/b.jpg".into(), modified: Some(42), ..Default::default() };
+        let old = format!("{}{}{}", serde_json::json!(image.disk), serde_json::json!(image.path), serde_json::json!(image.modified));
+        assert_eq!(super::image_tag(&image), hex::encode(&<sha2::Sha256 as sha2::Digest>::digest(old)[..16]));
+    }
 }
