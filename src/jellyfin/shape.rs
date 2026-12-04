@@ -11,17 +11,21 @@ pub struct Shape {
     enable_image_types: Option<String>,
     enable_user_data: Option<bool>,
     enable_total_record_count: Option<bool>,
+    /// `fields` split once: `has` runs about thirty times per item of a listing.
+    #[serde(skip)]
+    parsed: std::sync::OnceLock<Vec<String>>,
 }
 
 impl Shape {
     /// `DtoOptions()`: every gated property, with images, user data and the total.
     pub fn full() -> Self {
-        Self { fields: Some(ALL.to_owned()), enable_images: None, image_type_limit: None, enable_image_types: None, enable_user_data: None, enable_total_record_count: None }
+        Self { fields: Some(ALL.to_owned()), enable_images: None, image_type_limit: None, enable_image_types: None, enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
     /// Whether the client asked for `field` in `Fields` (a comma list, any case).
     pub fn has(&self, field: &str) -> bool {
-        self.fields.as_deref().is_some_and(|fields| fields.split(',').any(|f| f.trim().eq_ignore_ascii_case(field)))
+        let fields = self.parsed.get_or_init(|| self.fields.as_deref().unwrap_or_default().split(',').map(|f| f.trim().to_owned()).collect());
+        fields.iter().any(|f| f.eq_ignore_ascii_case(field))
     }
 
     /// Images per type: 0 without images or outside a non-empty `EnableImageTypes`, else `ImageTypeLimit`.
@@ -51,7 +55,7 @@ mod tests {
     use super::Shape;
 
     fn shape(fields: Option<&str>, images: Option<bool>, limit: Option<usize>, types: Option<&str>) -> Shape {
-        Shape { fields: fields.map(String::from), enable_images: images, image_type_limit: limit, enable_image_types: types.map(String::from), enable_user_data: None, enable_total_record_count: None }
+        Shape { fields: fields.map(String::from), enable_images: images, image_type_limit: limit, enable_image_types: types.map(String::from), enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
     #[test]
