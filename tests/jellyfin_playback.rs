@@ -40,7 +40,7 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     // A copied video is cut on the key frames of a file this test has not got.
     let playlist = app.get(format!("/Videos/{}/master.m3u8?AllowVideoStreamCopy=false&ApiKey={token}", movie.id.simple())).await.assert_ok().text();
     assert_eq!(playlist.matches("#EXTINF").count(), 17);
-    assert!(playlist.contains("hls1/main/16.ts?") && playlist.contains(&format!("&ApiKey={token}")), "{playlist}");
+    assert!(playlist.contains(&format!("hls1/main/16.ts?AllowVideoStreamCopy=false&ApiKey={token}")), "{playlist}");
     Ok(())
 }
 

@@ -242,15 +242,19 @@ fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
 /// `GET /videos/{id}/master.m3u8` and `main.m3u8`: segments keep the query, which carries the token.
 pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let query = request.uri().query().unwrap_or_default().to_owned();
+    let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
 pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let query = request.uri().query().unwrap_or_default().to_owned();
+    let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+fn client_query(request: &Request) -> String {
+    request.extension::<crate::jellyfin::case::ClientQuery>().map_or_else(|| request.uri().query().unwrap_or_default().to_owned(), |q| q.0.clone())
 }
 
 /// `DELETE /videos/active_encodings`: segments are encoded per request, nothing keeps running to stop.

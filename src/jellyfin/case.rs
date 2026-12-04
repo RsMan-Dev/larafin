@@ -11,7 +11,15 @@ use http::uri::{PathAndQuery, Uri};
 
 static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../resources/jellyfin/routes.txt")));
 
+/// The query as the client sent it, before its keys became snake_case: HLS playlists hand it back.
+#[derive(Clone)]
+pub struct ClientQuery(pub String);
+
 pub fn rewrite<B>(mut request: Request<B>) -> Request<B> {
+    if request.uri().path().ends_with(".m3u8") {
+        let sent = ClientQuery(request.uri().query().unwrap_or_default().to_owned());
+        request.extensions_mut().insert(sent);
+    }
     let uri = request.uri();
     let legacy = legacy(request.method(), uri.path(), uri.query().unwrap_or(""));
     let (path, query) = legacy.as_ref().map_or((uri.path(), uri.query().unwrap_or("")), |(p, q)| (p.as_str(), q.as_str()));
