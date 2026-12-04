@@ -86,6 +86,10 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
     app.post("/System/Configuration/..").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({})).await.assert_not_found();
     app.get("/Sessions?activeWithinSeconds=960").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.UserName", "root");
+    // As Jellyfin's in-memory sessions, a device last seen before the server started is not listed.
+    let old = "2020-01-01T00:00:00Z".parse::<laravel::time::Timestamp>()?;
+    create!(app::models::Device { user_id: admin.id, access_token: "old", device_id: "tv", device_name: "TV", app_name: "a", app_version: "1", last_activity_at: Some(old) }).await?;
+    app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(1);
     app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1");
     app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary");
     app.post("/ScheduledTasks/Running/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();

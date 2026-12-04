@@ -100,6 +100,7 @@ async fn reconcile(watches: &mut Watches, tx: &UnboundedSender<Uuid>) -> laravel
 
 /// The first tick of the server starts the monitor; later ticks do nothing.
 pub async fn start() -> laravel::Result<()> {
+    std::sync::LazyLock::force(&crate::jellyfin::api::dashboard::BOOTED);
     if STARTED.swap(true, Ordering::SeqCst) {
         return Ok(());
     }

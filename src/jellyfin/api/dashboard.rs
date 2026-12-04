@@ -201,12 +201,15 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
     Ok(Json(session_list(&me, q.active_within_seconds, &server).await?))
 }
 
-/// The sessions `me` may see; the socket pushes the same list to the dashboard.
+/// When this process started serving; forced by the first server tick.
+pub static BOOTED: std::sync::LazyLock<i64> = std::sync::LazyLock::new(|| laravel::now().timestamp().as_second());
+
+/// The sessions `me` may see, as Jellyfin's in-memory list: devices active since the server started.
 pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Vec<Session>> {
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
     let visible: Vec<(Device, String)> = devices().await?.into_iter()
-        .filter(|(d, _)| (admin || d.user_id == me.id) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
+        .filter(|(d, _)| (admin || d.user_id == me.id) && d.last_activity_at.is_some_and(|t| t.as_second() >= *BOOTED) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
     let (viewing_ids, added, reported) = super::remote::session_state(&ids).await?;
