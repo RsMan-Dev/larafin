@@ -210,7 +210,7 @@ pub fn routes(route: &mut Router) {
         for prefix in ["/movies", "/shows", "/trailers", "/artists", "/albums"] {
             route.get(&format!("{prefix}/{{id}}/similar"), browse::similar);
         }
-        route.get("/trailers", browse::empty_page);
+        route.get("/trailers", items::trailers);
         route.get("/years", extras::years);
         route.get("/years/{year}", extras::year);
         route.post("/client_log/document", extras::client_log);

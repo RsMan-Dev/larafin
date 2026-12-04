@@ -415,8 +415,10 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(with_languages("Subtitle", list).await?);
     }
     let mut flags: Vec<&str> = query.filters.as_deref().unwrap_or_default().split(',').collect();
-    if query.is_favorite == Some(true) {
-        flags.push("IsFavorite");
+    match query.is_favorite {
+        Some(true) => flags.push("IsFavorite"),
+        Some(false) => conds.push(!user_item(user, UserItem::is_favorite.eq(true))),
+        None => {}
     }
     if let Some(played) = query.is_played {
         flags.push(if played { "IsPlayed" } else { "IsUnplayed" });
@@ -625,6 +627,12 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 }
 
 /// `GET /items`: a filtered, sorted page of items.
+/// TrailersController: the items listing restricted to trailers.
+pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
+    query.include_item_types = Some("Trailer".into());
+    index(user, Query(query), shape, server).await
+}
+
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
     // Like Jellyfin, no parent, ids or recursion: the user's root folders, whatever the other filters.
     if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() {

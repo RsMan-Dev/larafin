@@ -73,8 +73,8 @@ pub struct GenreResource {
     counts: NameCounts,
 }
 
-fn genre_resource(genre: &Genre, server_id: &str) -> GenreResource {
-    GenreResource { name: genre.name.clone(), id: genre.id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", counts: NameCounts::default() }
+fn genre_resource(id: Uuid, name: &str, server_id: &str) -> GenreResource {
+    GenreResource { name: name.to_owned(), id: id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", counts: NameCounts::default() }
 }
 
 #[derive(Serialize)]
@@ -166,7 +166,7 @@ pub(crate) fn tagging(matching: db::Builder<Item>, query: &ItemQuery) -> db::Con
 }
 
 /// Item counts by element Id, then by kind: genres, studios and persons.
-type Tally = HashMap<String, HashMap<String, u64>>;
+pub(crate) type Tally = HashMap<String, HashMap<String, u64>>;
 
 /// Jellyfin's `ItemCounts` of a genre, studio or person; every field is absent unless asked for.
 #[derive(Serialize, Default)]
@@ -297,6 +297,46 @@ pub(crate) async fn person_counts(user: &User, ids: &[Uuid]) -> laravel::Result<
     Ok(tally)
 }
 
+/// Jellyfin's full `BaseItemDto` of a genre, studio, year or artist known only by name: placeholders around the resource.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NameDetail<T> {
+    #[serde(flatten)]
+    resource: T,
+    etag: String,
+    date_created: String,
+    can_delete: bool,
+    can_download: bool,
+    sort_name: String,
+    external_urls: Vec<String>,
+    enable_media_source_display: bool,
+    provider_ids: HashMap<String, String>,
+    parent_id: Option<String>,
+    people: Vec<String>,
+    studios: Vec<String>,
+    genre_items: Vec<String>,
+    genres: Vec<String>,
+    remote_trailers: Vec<String>,
+    taglines: Vec<String>,
+    tags: Vec<String>,
+    locked_fields: Vec<String>,
+    local_trailer_count: u32,
+    special_feature_count: u32,
+    play_access: &'static str,
+    lock_data: bool,
+}
+
+/// `resource` as Jellyfin's `CreateItemByName` item named `name`, which exists for any name once asked for.
+pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<NameDetail<T>> {
+    // Jellyfin dates a name by its metadata folder, made during the first scan: the oldest item here.
+    let first: Option<laravel::time::Timestamp> = db::table("items").min("created_at").await?;
+    let date_created = first.map_or_else(|| resources::NEVER.to_owned(), |d| d.to_string());
+    Ok(NameDetail { resource, etag: crate::jellyfin::name_id::etag(&format!("{name}{date_created}")), date_created, can_delete: false, can_download: false,
+        sort_name: Item::sort_key(name), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
+        people: Vec::new(), studios: Vec::new(), genre_items: Vec::new(), genres: Vec::new(), remote_trailers: Vec::new(), taglines: Vec::new(), tags: Vec::new(),
+        locked_fields: Vec::new(), local_trailer_count: 0, special_feature_count: 0, play_access: "Full", lock_data: false })
+}
+
 /// `GET /genres`: genres with at least one item matching the filters, by name.
 pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<GenreResource>>> {
     let (favorite, query) = query.take_favorite();
@@ -318,14 +358,16 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
     let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, genres.len()).await?;
     let ids: Vec<Uuid> = genres.iter().map(|g| g.id).collect();
     let tally = if counts_asked(&query, &shape) { Some(genre_counts(&user, &query, &ids).await?) } else { None };
-    let items = genres.iter().map(|g| GenreResource { counts: NameCounts::of(tally.as_ref(), &g.id.simple().to_string()), ..genre_resource(g, &server.id) }).collect();
+    let items = genres.iter().map(|g| GenreResource { counts: NameCounts::of(tally.as_ref(), &g.id.simple().to_string()), ..genre_resource(g.id, &g.name, &server.id) }).collect();
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
 
-/// `GET /genres/{name}`: one genre, or 404.
-pub async fn genre(_: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<GenreResource>> {
-    let genre = Genre::query().filter(Genre::name.eq(name)).first_or_fail().await?;
-    Ok(Json(genre_resource(&genre, &server.id)))
+/// `GET /genres/{name}`: one genre with its counts; an unknown name is a genre without items, as Jellyfin makes one.
+pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
+    let id = Genre::query().filter(Genre::name.eq(&name)).first().await?.map_or_else(|| crate::jellyfin::name_id::name_id("Genre", &name), |g| g.id);
+    let tally = genre_counts(&user, &query, &[id]).await?;
+    let resource = GenreResource { counts: NameCounts::of(Some(&tally), &id.simple().to_string()), ..genre_resource(id, &name, &server.id) };
+    Ok(Json(name_detail(resource, &name).await?))
 }
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
@@ -336,10 +378,10 @@ pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<Ite
     Ok(Json(paged))
 }
 
-/// `GET /music_genres/{name}`: one genre as `MusicGenre`, or 404.
-pub async fn music_genre(auth: Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<GenreResource>> {
-    let Json(mut genre) = genre(auth, Params(name), server).await?;
-    genre.kind = "MusicGenre";
+/// `GET /music_genres/{name}`: one genre as `MusicGenre`.
+pub async fn music_genre(auth: Authenticated<User>, Params(name): Params<String>, query: Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<GenreResource>>> {
+    let Json(mut genre) = genre(auth, Params(name), query, server).await?;
+    genre.resource.kind = "MusicGenre";
     Ok(Json(genre))
 }
 
@@ -375,11 +417,15 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: &Shape,
     Ok(Json(Page { items, total_record_count, start_index }))
 }
 
-/// `GET /artists/{name}`: one music artist, or 404.
-pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<ItemResource>> {
-    let item = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(name)).first_or_fail().await?;
+/// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
+pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
+    let Some(item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
+        let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
+        let resource = GenreResource { kind: "MusicArtist", counts: NameCounts::of(Some(&Tally::new()), ""), ..genre_resource(id, &name, &server.id) };
+        return Ok(Json(name_detail(resource, &name).await?).into_response());
+    };
     let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id, &Shape::full()).await?;
-    Ok(Json(resources.into_iter().next().or_abort(404)?))
+    Ok(Json(resources.into_iter().next().or_abort(404)?).into_response())
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
@@ -522,17 +568,28 @@ pub struct SearchHint {
     name: String,
     #[serde(rename = "Type")]
     kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     production_year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     parent_index_number: Option<i32>,
     media_type: &'static str,
-    is_folder: bool,
+    // Jellyfin sets it only for folders.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    is_folder: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     primary_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     thumb_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     backdrop_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     series: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     run_time_ticks: Option<i64>,
     artists: Vec<String>,
+    channel_id: Option<String>,
 }
 
 impl SearchHint {
@@ -547,13 +604,14 @@ impl SearchHint {
             index_number: None,
             parent_index_number: None,
             media_type: "Unknown",
-            is_folder: false,
+            is_folder: None,
             primary_image_tag,
             thumb_image_tag: None,
             backdrop_image_tag: None,
             series: None,
             run_time_ticks: None,
             artists: Vec::new(),
+            channel_id: None,
         }
     }
 
@@ -568,7 +626,7 @@ impl SearchHint {
             "Movie" | "Episode" | "Video" | "Trailer" => "Video",
             _ => "Unknown",
         };
-        hint.is_folder = !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer");
+        hint.is_folder = (!matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer")).then_some(true);
         hint.thumb_image_tag = tag("Thumb");
         hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");
@@ -703,13 +761,13 @@ pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Que
     Ok(Json(Paged { items, total_record_count: names.len() as u64, start_index }))
 }
 
-/// `GET /studios/{name}`: one studio, or 404.
-pub async fn studio(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Json<StudioResource>> {
-    // The distinct names come from an index; a JSON search reads every row to answer an unknown name.
-    studio_names(vec![Item::primary_version_id.is_null()]).await?.contains(&name).then_some(()).or_abort(404)?;
+/// `GET /studios/{name}`: one studio with its counts; an unknown name is a studio without items, as Jellyfin makes one.
+pub async fn studio(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<StudioResource>>> {
     let resource = studio_resource(&name, &server.id);
     let favorite = favorite_names(&user).await?.contains(&resource.id);
-    Ok(Json(StudioResource { user_data: Some(name_user_data("Studio", &name, &resource.id, favorite)), ..resource }))
+    let tally = studio_counts(&user, &query, std::slice::from_ref(&name)).await?;
+    let resource = StudioResource { counts: NameCounts::of(Some(&tally), &resource.id), user_data: Some(name_user_data("Studio", &name, &resource.id, favorite)), ..resource };
+    Ok(Json(name_detail(resource, &name).await?))
 }
 
 #[derive(Serialize, Default)]
@@ -722,6 +780,7 @@ pub struct Counts {
     album_count: u64,
     music_video_count: u64,
     book_count: u64,
+    audio_book_count: u64,
     movie_count: u64,
     series_count: u64,
     episode_count: u64,
@@ -729,12 +788,11 @@ pub struct Counts {
     item_count: u64,
 }
 
-/// `GET /items/counts`: what the server holds, by type; books and TV programs never exist here.
-pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
+/// `GET /items/counts`: the items the user sees (with `isFavorite`, only their favorites or the others), by type.
+pub async fn counts(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Counts>> {
     // The grouped count: the model query has no group_by or aggregate select.
-    let rows = db::table("items")
+    let rows = conditions(&user, &query).await?.into_iter().fold(db::table("items"), |q, c| q.filter(c))
         .select(("kind", col("*").count().alias("total")))
-        .filter(col("kind").is_in(["Movie", "Series", "Episode", "BoxSet", "Audio", "MusicAlbum", "MusicArtist"]))
         .group_by(["kind"])
         .get::<KindCount>()
         .await?;
@@ -747,6 +805,9 @@ pub async fn counts(_: Authenticated<User>) -> laravel::Result<Json<Counts>> {
         artist_count: of("MusicArtist"),
         song_count: of("Audio"),
         album_count: of("MusicAlbum"),
+        trailer_count: of("Trailer"),
+        music_video_count: of("MusicVideo"),
+        // Jellyfin sums every type, folders included.
         item_count: rows.iter().map(|r| r.total as u64).sum(),
         ..Default::default()
     }))

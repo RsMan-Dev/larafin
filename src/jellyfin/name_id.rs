@@ -7,7 +7,7 @@ use md5::{Digest, Md5};
 /// Jellyfin's `GetItemByNameFolderName` budget, in UTF-8 bytes.
 const MAX_FOLDER_BYTES: usize = 128;
 
-/// `kind` is `Person`, `Genre`, `MusicGenre`, `Studio` or `Year`.
+/// `kind` is `Person`, `Genre`, `MusicGenre`, `Studio`, `Year` or `MusicArtist` (one without an item here).
 // shortcut: assumes Jellyfin's default layout (metadata under the program data folder), the only one seen; a server
 // with a custom metadata path hashed absolute paths, and its ids would need importing instead.
 pub fn name_id(kind: &str, name: &str) -> Uuid {
@@ -16,6 +16,7 @@ pub fn name_id(kind: &str, name: &str) -> Uuid {
         "MusicGenre" => ("MediaBrowser.Controller.Entities.Audio.MusicGenre", "MusicGenre"),
         "Studio" => ("MediaBrowser.Controller.Entities.Studio", "Studio"),
         "Year" => ("MediaBrowser.Controller.Entities.Year", "Year"),
+        "MusicArtist" => ("MediaBrowser.Controller.Entities.Audio.MusicArtist", "artists"),
         _ => ("MediaBrowser.Controller.Entities.Genre", "Genre"),
     };
     let folder = folder(name);

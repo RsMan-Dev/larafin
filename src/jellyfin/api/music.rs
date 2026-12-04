@@ -65,8 +65,9 @@ pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Qu
 
 /// `GET /music_genres/{name}/instant_mix`.
 pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let genre = Genre::query().filter(Genre::name.eq(name)).first_or_fail().await?;
-    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), &shape).await
+    // An unknown name mixes nothing, as Jellyfin's empty genre.
+    let genres = Genre::query().filter(Genre::name.eq(name)).pluck(Genre::id).await?;
+    mix(&user, &server.id, None, genres, query.limit.unwrap_or(200), &shape).await
 }
 
 /// `GET /music_genres/instant_mix?id=`.

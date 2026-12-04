@@ -34,7 +34,8 @@ async fn artists_and_album_artists_list_the_artist(app: Application) -> laravel:
         .assert_json_path("TotalRecordCount", 1);
     app.get("/Artists/Daft%20Punk").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "MusicArtist");
-    app.get("/Artists/Nobody").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
+    // Jellyfin makes an artist for any name asked.
+    app.get("/Artists/Nobody").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Type", "MusicArtist").assert_json_path("SongCount", 0);
     app.get("/MusicGenres").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Electronic").assert_json_path("Items.0.Type", "MusicGenre");
     Ok(())

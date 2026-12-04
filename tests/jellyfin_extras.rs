@@ -23,12 +23,13 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     get("/Years?Recursive=true".into()).await.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "2022");
     get("/Years?SortBy=SortName&SortOrder=Ascending".into()).await.assert_ok().assert_json_path("Items.0.Name", "1995");
     get("/Years?SortBy=SortName".into()).await.assert_ok().assert_json_path("Items.0.Name", "1995");
-    get("/Years/1995".into()).await.assert_ok().assert_json_path("Type", "Year");
+    get("/Years/1995".into()).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("MovieCount", 1).assert_json_path("ChildCount", 1).assert_json_path("SortName", "0000001995");
     // Jellyfin's ids and placeholder fields for a year.
-    get("/Years/1966".into()).await.assert_not_found();
+    // Jellyfin makes any year above zero when asked.
+    get("/Years/1966".into()).await.assert_ok().assert_json_path("ChildCount", 0);
+    get("/Years/0".into()).await.assert_status(400);
     let year = get("/Years?SortBy=SortName".into()).await.json()["Items"][0].clone();
     assert_eq!((year["MediaType"].as_str(), year["UserData"]["Key"].as_str(), year.get("IsFolder")), (Some("Unknown"), Some("Year-1995"), None));
-    get("/Years/1800".into()).await.assert_not_found();
     let id = year["Id"].as_str().unwrap().to_owned();
     get(format!("/Items/{id}")).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();

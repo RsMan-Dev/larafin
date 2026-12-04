@@ -175,7 +175,7 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     assert_eq!(kind("Genre")["Name"], "Goodness");
     let ep = kind("Episode");
     assert_eq!(ep["Series"], "Severance");
-    assert_eq!((ep["IndexNumber"].as_i64(), ep["ParentIndexNumber"].as_i64(), ep["MediaType"].as_str(), ep["IsFolder"].as_bool()), (Some(1), Some(1), Some("Video"), Some(false)));
+    assert_eq!((ep["IndexNumber"].as_i64(), ep["ParentIndexNumber"].as_i64(), ep["MediaType"].as_str(), ep["IsFolder"].as_bool()), (Some(1), Some(1), Some("Video"), None));
     assert_eq!(ep["Id"], episode.id.simple().to_string());
     // Like Jellyfin's clean names, a search ignores the accents of people and genres.
     for (term, name) in [("zoe%20neel", "Zoé Néel"), ("comedie", "Comédie")] {

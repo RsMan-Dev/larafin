@@ -34,12 +34,14 @@ pub struct YearResource {
     image_blur_hashes: HashMap<&'static str, String>,
     location_type: &'static str,
     media_type: &'static str,
+    #[serde(flatten)]
+    counts: browse::NameCounts,
 }
 
 pub(crate) fn year_resource(year: i32, server_id: &str) -> YearResource {
     let (name, id) = (year.to_string(), name_id("Year", &year.to_string()).simple().to_string());
     YearResource { user_data: name_user_data("Year", &name, &id, false), name, server_id: server_id.to_owned(), id, channel_id: None, kind: "Year",
-        image_tags: HashMap::new(), backdrop_image_tags: [], image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown" }
+        image_tags: HashMap::new(), backdrop_image_tags: [], image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", counts: browse::NameCounts::default() }
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
@@ -54,10 +56,19 @@ pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query
     Ok(Json(Paged { items, total_record_count: years.len() as u64, start_index: start as u64 }))
 }
 
-/// `GET /years/{year}`
-pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params<i32>, server: Section<Server>) -> laravel::Result<Json<YearResource>> {
-    visible_years(&user).await?.contains(&year).then_some(()).or_abort(404)?;
-    Ok(Json(year_resource(year, &server.id)))
+/// `GET /years/{year}`: any year above zero, as Jellyfin makes one when asked, with the counts of its items.
+pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params<i32>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<browse::NameDetail<YearResource>>> {
+    if year <= 0 {
+        return Err(laravel::abort(400));
+    }
+    let related = ["Audio", "Episode", "Movie", "LiveTvProgram", "MusicAlbum", "MusicArtist", "MusicVideo", "Series", "Trailer"];
+    let rows = conditions(&user, &query).await?.into_iter().fold(laravel::db::table("items"), |q, c| q.filter(c))
+        .filter(laravel::db::col("year").eq(year) & laravel::db::col("kind").is_in(related))
+        .group_by(["kind"]).select(("kind", laravel::db::col("*").count().alias("total"))).get::<(String, i64)>().await?;
+    let resource = year_resource(year, &server.id);
+    let tally = HashMap::from([(resource.id.clone(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
+    let resource = YearResource { counts: browse::NameCounts::of(Some(&tally), &resource.id), ..resource };
+    Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 
 /// The distinct years of the items `user` may see.
