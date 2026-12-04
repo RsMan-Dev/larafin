@@ -1,4 +1,5 @@
-//! Scheduled tasks: Jellyfin's list; larafin runs the library scan, trickplay and the guide, the others start and do nothing.
+//! Scheduled tasks: Jellyfin's list. The library scan, trickplay and the guide queue their own jobs; every other task
+//! runs as one `RunTask` job (see `task_work`), which keeps its progress and outcome.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -11,7 +12,8 @@ use serde_json::{Value, json};
 use super::dashboard::{save, section};
 use crate::config::server::Server;
 use crate::jellyfin::strings;
-use crate::jobs::{GenerateTrickplay, RefreshGuide, ScanLibrary};
+use crate::jellyfin::task_work::{self, Outcome};
+use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, ScanLibrary};
 use crate::models::{Item, Library, TunerHost, User};
 use crate::policies::AdminPolicy;
 
@@ -19,7 +21,7 @@ const TICKS_PER_SECOND: i64 = 10_000_000;
 const HOUR: i64 = 36_000_000_000;
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-/// One of Jellyfin's tasks; `job` names the queued job larafin runs for it, empty when larafin does nothing.
+/// One of Jellyfin's tasks; `job` names the queued job larafin runs for it.
 struct Spec {
     id: &'static str,
     name: &'static str,
@@ -41,30 +43,30 @@ const STARTUP_AND_DAY: &[Builtin] = &[Builtin::StartupTrigger, Builtin::Interval
 
 /// Jellyfin's tasks, in its order; the description key is the name key followed by `Description`.
 const TASKS: [Spec; 20] = [
-    spec("AudioNormalization", "TaskAudioNormalization", "AudioNormalization", "", LIBRARY, DAY),
-    spec("RefreshChapterImages", "TaskRefreshChapterImages", "RefreshChapterImages", "", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 2 * HOUR, max_runtime_ticks: Some(4 * HOUR) }]),
-    spec("CleanActivityLog", "TaskCleanActivityLog", "CleanActivityLog", "", MAINTENANCE, &[]),
-    spec("CleanupUserDataTask", "CleanupUserDataTask", "CleanupUserDataTask", "", MAINTENANCE, &[]),
-    spec("DeleteCacheFiles", "TaskCleanCache", "DeleteCacheFiles", "", MAINTENANCE, DAY),
-    spec("CleanLogFiles", "TaskCleanLogs", "CleanLogFiles", "", MAINTENANCE, DAY),
-    spec("DeleteTranscodeFiles", "TaskCleanTranscode", "DeleteTranscodeFiles", "", MAINTENANCE, STARTUP_AND_DAY),
-    spec("TaskExtractMediaSegments", "TaskExtractMediaSegments", "TaskExtractMediaSegments", "", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
-    spec("OptimizeDatabaseTask", "TaskOptimizeDatabase", "OptimizeDatabaseTask", "", MAINTENANCE, &[Builtin::IntervalTrigger { interval_ticks: 6 * HOUR }]),
-    spec("RefreshPeople", "TaskRefreshPeople", "RefreshPeople", "", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }]),
-    spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "", "TasksApplicationCategory", STARTUP_AND_DAY),
+    spec("AudioNormalization", "TaskAudioNormalization", "AudioNormalization", "RunTask", LIBRARY, DAY),
+    spec("RefreshChapterImages", "TaskRefreshChapterImages", "RefreshChapterImages", "RunTask", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 2 * HOUR, max_runtime_ticks: Some(4 * HOUR) }]),
+    spec("CleanActivityLog", "TaskCleanActivityLog", "CleanActivityLog", "RunTask", MAINTENANCE, &[]),
+    spec("CleanupUserDataTask", "CleanupUserDataTask", "CleanupUserDataTask", "RunTask", MAINTENANCE, &[]),
+    spec("DeleteCacheFiles", "TaskCleanCache", "DeleteCacheFiles", "RunTask", MAINTENANCE, DAY),
+    spec("CleanLogFiles", "TaskCleanLogs", "CleanLogFiles", "RunTask", MAINTENANCE, DAY),
+    spec("DeleteTranscodeFiles", "TaskCleanTranscode", "DeleteTranscodeFiles", "RunTask", MAINTENANCE, STARTUP_AND_DAY),
+    spec("TaskExtractMediaSegments", "TaskExtractMediaSegments", "TaskExtractMediaSegments", "RunTask", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
+    spec("OptimizeDatabaseTask", "TaskOptimizeDatabase", "OptimizeDatabaseTask", "RunTask", MAINTENANCE, &[Builtin::IntervalTrigger { interval_ticks: 6 * HOUR }]),
+    spec("RefreshPeople", "TaskRefreshPeople", "RefreshPeople", "RunTask", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }]),
+    spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "RunTask", "TasksApplicationCategory", STARTUP_AND_DAY),
     spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
-    spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "", LIBRARY, &[]),
+    spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "RunTask", LIBRARY, &[]),
     // Jellyfin leaves the guide and TMDb tasks untranslated; an unknown key reads as itself.
     Spec { description: "Downloads channel information from live tv services.", ..spec("guide", "Refresh Guide", "RefreshGuide", "RefreshGuide", "Live TV", DAY) },
-    spec("RefreshInternetChannels", "TaskRefreshChannels", "RefreshInternetChannels", "", "TasksChannelsCategory", DAY),
-    spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "", LIBRARY, DAY),
+    spec("RefreshInternetChannels", "TaskRefreshChannels", "RefreshInternetChannels", "RunTask", "TasksChannelsCategory", DAY),
+    spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "RunTask", LIBRARY, DAY),
     Spec {
         description: "Checks TheMovieDb for newly announced episodes and creates virtual entries for unaired and missing episodes, according to the TMDb plugin settings. When both options are disabled, removes any virtual entries previously created.",
-        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "", "Library", &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }])
+        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "RunTask", "Library", &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }])
     },
     spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
-    spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "", MAINTENANCE, &[]),
-    spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "", LIBRARY, DAY),
+    spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "RunTask", MAINTENANCE, &[]),
+    spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "RunTask", LIBRARY, DAY),
 ];
 
 fn describe(id: &str) -> laravel::Result<&'static Spec> {
@@ -83,16 +85,17 @@ pub struct ScheduledTask {
     is_hidden: bool,
     triggers: Shown,
     #[serde(skip_serializing_if = "Option::is_none")]
+    current_progress_percentage: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     last_execution_result: Option<LastResult>,
 }
 
-/// The last start; we do not follow the job to its end, so both times are the start.
+/// The last run: a `RunTask` task's own outcome; for the tasks that queue jobs, the last start, as both times.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct LastResult {
-    start_time_utc: String,
-    end_time_utc: String,
-    status: &'static str,
+    #[serde(flatten)]
+    outcome: Outcome,
     name: String,
     key: &'static str,
     id: String,
@@ -125,7 +128,12 @@ async fn queued_payloads() -> laravel::Result<Vec<String>> {
     Ok(db::table("jobs").pluck("payload").await?)
 }
 
-/// `Running` while the task's jobs wait in the queue.
+/// Whether a payload is one of the task's jobs; `RunTask` payloads also carry the task id.
+fn of_task(payload: &str, id: &str, job: &str) -> bool {
+    payload.contains(job) && (job != "RunTask" || payload.contains(&format!("\"{id}\"")))
+}
+
+/// `Running` while the task's jobs wait in the queue or its `RunTask` works; `Cancelling` once stopped meanwhile.
 async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<ScheduledTask> {
     let &Spec { name, key, job, description, category, triggers, .. } = describe(id)?;
     let description = match description {
@@ -134,7 +142,13 @@ async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<Sche
         text => text.to_owned(),
     };
     let (name, category) = (strings::server(name, &[]).await?, strings::server(category, &[]).await?);
-    let queued = !job.is_empty() && queued_payloads().await?.iter().any(|payload| payload.contains(job));
+    let progress: Option<f64> = laravel::cache::get(&task_work::progress_key(id)).await?;
+    let queued = progress.is_some() || queued_payloads().await?.iter().any(|payload| of_task(payload, id, job));
+    let state = match queued {
+        false => "Idle",
+        true if laravel::cache::get::<bool>(&task_work::cancel_key(id)).await?.is_some() => "Cancelling",
+        true => "Running",
+    };
     // Jellyfin hides the guide without a tuner and the channels without a channel plugin, which larafin never has.
     let is_hidden = match id {
         "guide" => TunerHost::query().count().await? == 0,
@@ -145,15 +159,18 @@ async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<Sche
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(triggers),
     };
-    let last_execution_result = stored["last_run"][id].as_i64().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| LastResult {
-        start_time_utc: at.to_string(),
-        end_time_utc: at.to_string(),
-        status: "Completed",
-        name: name.clone(),
-        key,
-        id: id.to_owned(),
-    });
-    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden, triggers, last_execution_result })
+    let outcome = match job {
+        "RunTask" => laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await?,
+        _ => stored["last_run"][id].as_i64().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
+            start_time_utc: at.to_string(),
+            end_time_utc: at.to_string(),
+            status: "Completed".to_owned(),
+            error_message: None,
+        }),
+    };
+    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key, id: id.to_owned() });
+    let current_progress_percentage = progress.filter(|_| queued);
+    Ok(ScheduledTask { name, state, id: id.to_owned(), key, category, description, is_hidden, triggers, current_progress_percentage, last_execution_result })
 }
 
 #[laravel::query]
@@ -193,7 +210,7 @@ pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<Stri
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Starts the task's jobs; the tasks larafin has no work for do nothing.
+/// Starts the task's jobs; a `RunTask` task already queued or running is left alone, as Jellyfin does.
 pub async fn start(id: &str) -> laravel::Result<()> {
     match describe(id)?.id {
         "scan" => {
@@ -211,19 +228,30 @@ pub async fn start(id: &str) -> laravel::Result<()> {
         "guide" => {
             RefreshGuide.dispatch().await?;
         }
-        _ => {}
+        id => {
+            let payloads: Vec<String> = db::table("jobs").pluck("payload").await?;
+            let busy = laravel::cache::get::<f64>(&task_work::progress_key(id)).await?.is_some() || payloads.iter().any(|p| of_task(p, id, "RunTask"));
+            if !busy {
+                RunTask { id: id.to_owned() }.dispatch().await?;
+            }
+        }
     }
     Ok(())
 }
 
-/// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; one already started finishes.
+/// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; a running `RunTask` stops at its next
+/// progress report, other started jobs finish.
 pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let job = describe(&id)?.job;
-    if job.is_empty() {
-        return Ok(StatusCode::NO_CONTENT);
+    if job == "RunTask" {
+        if laravel::cache::get::<f64>(&task_work::progress_key(&id)).await?.is_some() {
+            laravel::cache::put(&task_work::cancel_key(&id), true, 1.days()).await?;
+        }
+        db::table("jobs").filter(col("payload").contains(job) & col("payload").contains(format!("\"{id}\""))).delete().await?;
+    } else {
+        db::table("jobs").filter(col("payload").contains(job)).delete().await?;
     }
-    db::table("jobs").filter(col("payload").contains(job)).delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -396,6 +396,12 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
     if !plan.copy_video {
         return Ok(equal_cuts(f64::from(item.runtime_seconds.or_abort(404)?), plan.segment_ms as f64 / 1000.0));
     }
+    let key = keyframes(ffprobe, item).await?;
+    Ok(keyframe_cuts(&String::from_utf8_lossy(&storage::disk("local")?.get(&key).await?), plan.segment_ms as f64 / 1000.0))
+}
+
+/// Reads the key frames of `item`'s file with ffprobe once per file size and date; returns their cache key.
+pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<String> {
     let file = item.local_path()?;
     let cache = storage::disk("local")?;
     let key = format!("hls-cache/{}/keyframes-{}.csv", item.id.simple(), stamp(&file));
@@ -427,7 +433,7 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
             )
             .await?;
     }
-    Ok(keyframe_cuts(&String::from_utf8_lossy(&cache.get(&key).await?), plan.segment_ms as f64 / 1000.0))
+    Ok(key)
 }
 
 fn stamp(file: &Path) -> String {

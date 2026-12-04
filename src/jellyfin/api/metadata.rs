@@ -240,6 +240,18 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     Ok(())
 }
 
+/// A TMDB photo for a person who has none, by its TMDB id or else the first name match; false when TMDB has none.
+pub(crate) async fn person_photo(person: &mut Person, tmdb: &Tmdb) -> laravel::Result<bool> {
+    let found = match person.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty()) {
+        Some(id) => fetch(tmdb, &format!("person/{id}"), &[]).await?,
+        None => fetch(tmdb, "search/person", &[("query", person.name.clone())]).await?["results"][0].clone(),
+    };
+    let Some(url) = image(&found["profile_path"], "original") else { return Ok(false) };
+    let entry = fetch_image(&url, "Primary", &person.id.simple().to_string()).await?;
+    person.update().images(Some(db::Json(vec![entry]))).await?;
+    Ok(true)
+}
+
 /// The Jellyfin kind of a TMDB crew job; the other jobs are not imported.
 fn crew_kind(job: &str) -> Option<&'static str> {
     Some(match job {

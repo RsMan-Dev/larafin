@@ -22,7 +22,7 @@ pub fn restarting() -> bool {
     RESTART.load(Ordering::SeqCst)
 }
 
-fn folder() -> std::path::PathBuf {
+pub(crate) fn folder() -> std::path::PathBuf {
     let config = laravel::config();
     config.section::<App>().base_path.join(&config.section::<Logging>().path)
 }

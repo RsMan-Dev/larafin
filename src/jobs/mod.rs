@@ -1,9 +1,11 @@
 pub mod refresh_guide;
 pub mod refresh_item;
+pub mod run_task;
 pub mod scan_library;
 pub mod trickplay;
 
 pub use refresh_guide::RefreshGuide;
 pub use refresh_item::RefreshItem;
+pub use run_task::RunTask;
 pub use scan_library::ScanLibrary;
 pub use trickplay::GenerateTrickplay;
