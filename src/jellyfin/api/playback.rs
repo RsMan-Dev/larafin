@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use http::StatusCode;
+use laravel::cache;
 use laravel::config::Section;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -10,6 +11,8 @@ use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
+use crate::jellyfin::api::dashboard::PlayState;
+use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
 use crate::jellyfin::{resources, strings};
 use crate::models::{Activity, Item, Playback, User, UserItem};
@@ -19,8 +22,38 @@ use crate::models::{Activity, Item, Playback, User, UserItem};
 pub struct Report {
     item_id: String,
     position_ticks: Option<i64>,
+    can_seek: Option<bool>,
+    is_paused: Option<bool>,
+    is_muted: Option<bool>,
+    volume_level: Option<i32>,
     audio_stream_index: Option<i32>,
     subtitle_stream_index: Option<i32>,
+    media_source_id: Option<String>,
+    play_method: Option<String>,
+    repeat_mode: Option<String>,
+    playback_order: Option<String>,
+    live_stream_id: Option<String>,
+}
+
+impl Report {
+    /// The `PlayerStateInfo` a session shows, from the report's fields (request input cannot flatten).
+    fn state(&self) -> PlayState {
+        let default = PlayState::default();
+        PlayState {
+            position_ticks: self.position_ticks,
+            can_seek: self.can_seek.unwrap_or_default(),
+            is_paused: self.is_paused.unwrap_or_default(),
+            is_muted: self.is_muted.unwrap_or_default(),
+            volume_level: self.volume_level,
+            audio_stream_index: self.audio_stream_index,
+            subtitle_stream_index: self.subtitle_stream_index,
+            media_source_id: self.media_source_id.clone(),
+            play_method: self.play_method.clone(),
+            repeat_mode: self.repeat_mode.clone().unwrap_or(default.repeat_mode),
+            playback_order: self.playback_order.clone().unwrap_or(default.playback_order),
+            live_stream_id: self.live_stream_id.clone(),
+        }
+    }
 }
 
 #[laravel::query]
@@ -159,22 +192,41 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<
 
 /// `POST /sessions/playing`: the item started.
 pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let item = save(&user, &request.parse()?, false).await?;
+    let report: Report = request.parse()?;
+    let item = save(&user, &report, false).await?;
+    playing(&request, &item, report.state()).await?;
     log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /sessions/playing/progress`: the position moved.
 pub async fn progress(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    save(&user, &request.parse()?, false).await?;
+    let report: Report = request.parse()?;
+    let item = save(&user, &report, false).await?;
+    playing(&request, &item, report.state()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let item = save(&user, &request.parse()?, true).await?;
+    forget_playing(&request).await?;
     log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Keeps what the caller's session plays for `/Sessions`; Jellyfin stops a playback silent for 5 minutes.
+pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) -> laravel::Result<()> {
+    let session = auth::device(request).await?.id;
+    let now = Playing { item: item.id, state, checked_in: laravel::now().timestamp().to_string() };
+    cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
+    Ok(())
+}
+
+/// The caller's session plays nothing anymore.
+pub(crate) async fn forget_playing(request: &Request) -> laravel::Result<()> {
+    cache::forget(&remote::key(auth::device(request).await?.id, "playing")).await?;
+    Ok(())
 }
 
 /// `POST /sessions/playing/ping`: keeps the session alive; nothing to store.
@@ -213,6 +265,8 @@ pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bo
 /// Stores a report on the user's row for the item.
 async fn save(user: &User, report: &Report, stopped: bool) -> laravel::Result<Item> {
     let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
+    // A hidden item would show its details to the user through `/Sessions`.
+    super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
     let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
     UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, stopped }).await?;
     Ok(item)

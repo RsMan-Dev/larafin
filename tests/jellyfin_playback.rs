@@ -47,9 +47,16 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(30)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert_eq!(row.position_seconds, 30);
+    let paused = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000, "IsPaused": true, "PlayMethod": "Transcode" });
+    app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(paused).await.assert_no_content();
+    app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("0.NowPlayingItem.Name", "Heat").assert_json_path("0.PlayState.PositionTicks", 300_000_000)
+        .assert_json_path("0.PlayState.IsPaused", true).assert_json_path("0.PlayState.PlayMethod", "Transcode").assert_json_path("0.PlayState.RepeatMode", "RepeatNone");
     app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(95)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert!(row.played);
+    let session = app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    assert!(session[0].get("NowPlayingItem").is_none() && session[0]["PlayState"].get("PositionTicks").is_none());
     let stopped = Activity::query().filter(Activity::kind.eq("VideoPlaybackStopped")).get().await?;
     assert_eq!(stopped.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} has finished playing Heat on Box", user.name)]);
     assert_eq!(row.play_count, 1);
@@ -130,5 +137,23 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     // The track switched to during playback is remembered.
     app.post("/Sessions/Playing/Progress").header("authorization", auth.clone()).json(json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "AudioStreamIndex": 2 })).await;
     assert_eq!(indices(info().await.assert_ok().json()).0, 2);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_report_on_a_hidden_item_is_refused(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let report = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000 });
+    app.post("/sessions/playing").header("authorization", &auth).json(report).await.assert_not_found();
+    app.post(format!("/playing_items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
+    let session = app.get("/Sessions").header("authorization", &auth).await.assert_ok().json();
+    assert!(session[0].get("NowPlayingItem").is_none());
+    assert!(UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.is_none());
     Ok(())
 }

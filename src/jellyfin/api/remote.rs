@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::server::Server;
-use crate::jellyfin::api::dashboard::Capabilities;
+use crate::jellyfin::api::dashboard::{Capabilities, PlayState};
 use crate::jellyfin::api::listing;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
@@ -171,20 +171,29 @@ pub struct SessionUser {
     user_name: String,
 }
 
-fn key(session: i64, what: &str) -> String {
+pub(crate) fn key(session: i64, what: &str) -> String {
     format!("session:{session}:{what}")
 }
 
-/// What each of `sessions` shows (its item id, if any), the users added to it and its capabilities, read from the cache in one query.
-pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid>>, Vec<Vec<SessionUser>>, Vec<Capabilities>)> {
-    let keys: Vec<String> = ["viewing", "users", "capabilities"].iter().flat_map(|what| sessions.iter().map(move |s| key(*s, what))).collect();
+/// What a session plays, as its last report left it.
+#[derive(Serialize, Deserialize)]
+pub struct Playing {
+    pub item: Uuid,
+    pub state: PlayState,
+    pub checked_in: String,
+}
+
+/// What each of `sessions` shows (its item id, if any), the users added to it, its capabilities and what it plays, read from the cache in one query.
+pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid>>, Vec<Vec<SessionUser>>, Vec<Capabilities>, Vec<Option<Playing>>)> {
+    let keys: Vec<String> = ["viewing", "users", "capabilities", "playing"].iter().flat_map(|what| sessions.iter().map(move |s| key(*s, what))).collect();
     let mut values: Vec<Option<Value>> = cache::many(keys).await?;
+    let playing = values.split_off(3 * sessions.len()).into_iter().map(|p| p.and_then(|p| serde_json::from_value(p).ok())).collect();
     let reported = values.split_off(2 * sessions.len());
     let users = values.split_off(sessions.len());
     let viewing = values.into_iter().map(|v| v.map(serde_json::from_value::<Uuid>).transpose()).collect::<Result<_, serde_json::Error>>()?;
     let users = users.into_iter().map(|u| u.map(serde_json::from_value::<Vec<SessionUser>>).transpose().map(Option::unwrap_or_default)).collect::<Result<_, serde_json::Error>>()?;
     let reported = reported.into_iter().map(|c| c.map(serde_json::from_value::<Capabilities>).transpose().map(Option::unwrap_or_default)).collect::<Result<_, serde_json::Error>>()?;
-    Ok((viewing, users, reported))
+    Ok((viewing, users, reported, playing))
 }
 
 #[laravel::query]

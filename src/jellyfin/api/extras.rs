@@ -277,10 +277,24 @@ pub struct Playing {
     position_ticks: Option<i64>,
     audio_stream_index: Option<i32>,
     subtitle_stream_index: Option<i32>,
+    media_source_id: Option<String>,
+    play_method: Option<String>,
+    is_paused: Option<bool>,
+    is_muted: Option<bool>,
+    volume_level: Option<i32>,
 }
 
-async fn record(user: &User, id: &str, query: Playing, stopped: bool) -> laravel::Result<Item> {
+impl Playing {
+    fn state(self) -> super::dashboard::PlayState {
+        super::dashboard::PlayState { position_ticks: self.position_ticks, audio_stream_index: self.audio_stream_index, subtitle_stream_index: self.subtitle_stream_index,
+            media_source_id: self.media_source_id, play_method: self.play_method, is_paused: self.is_paused.unwrap_or(false), is_muted: self.is_muted.unwrap_or(false),
+            volume_level: self.volume_level, can_seek: true, ..Default::default() }
+    }
+}
+
+async fn record(user: &User, id: &str, query: &Playing, stopped: bool) -> laravel::Result<Item> {
     let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
+    super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
     let seconds = query.position_ticks.map(|t| t / resources::TICKS);
     UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: query.audio_stream_index, subtitle_stream_index: query.subtitle_stream_index, stopped }).await?;
     Ok(item)
@@ -288,20 +302,23 @@ async fn record(user: &User, id: &str, query: Playing, stopped: bool) -> laravel
 
 /// `POST /playing_items/{id}`: the old protocol, with the report in the query string.
 pub async fn playing_start(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
-    let item = record(&user, &id, query, false).await?;
+    let item = record(&user, &id, &query, false).await?;
+    super::playback::playing(&request, &item, query.state()).await?;
     super::playback::log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /playing_items/{id}/progress`
-pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>) -> laravel::Result<StatusCode> {
-    record(&user, &id, query, false).await?;
+pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
+    let item = record(&user, &id, &query, false).await?;
+    super::playback::playing(&request, &item, query.state()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /playing_items/{id}`
 pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<StatusCode> {
-    let item = record(&user, &id, query, true).await?;
+    let item = record(&user, &id, &query, true).await?;
+    super::playback::forget_playing(&request).await?;
     super::playback::log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }

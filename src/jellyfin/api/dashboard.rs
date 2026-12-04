@@ -10,7 +10,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
@@ -159,14 +159,36 @@ async fn devices() -> laravel::Result<Vec<(Device, String)>> {
     Ok(devices.into_iter().map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) }).collect())
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
+/// Jellyfin's `PlayerStateInfo`: what a playback report says, and what `/Sessions` shows of it.
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "PascalCase", default)]
 pub struct PlayState {
-    can_seek: bool,
-    is_paused: bool,
-    is_muted: bool,
-    repeat_mode: &'static str,
-    playback_order: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position_ticks: Option<i64>,
+    pub can_seek: bool,
+    pub is_paused: bool,
+    pub is_muted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volume_level: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_stream_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_stream_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_source_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub play_method: Option<String>,
+    pub repeat_mode: String,
+    pub playback_order: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_stream_id: Option<String>,
+}
+
+impl Default for PlayState {
+    fn default() -> Self {
+        Self { position_ticks: None, can_seek: false, is_paused: false, is_muted: false, volume_level: None, audio_stream_index: None, subtitle_stream_index: None,
+            media_source_id: None, play_method: None, repeat_mode: "RepeatNone".to_owned(), playback_order: "Default".to_owned(), live_stream_id: None }
+    }
 }
 
 #[derive(Serialize)]
@@ -180,7 +202,7 @@ pub struct Session {
     device_id: String,
     application_version: String,
     last_activity_date: Option<String>,
-    last_playback_check_in: &'static str,
+    last_playback_check_in: String,
     server_id: String,
     is_active: bool,
     supports_media_control: bool,
@@ -188,6 +210,9 @@ pub struct Session {
     has_custom_device_name: bool,
     play_state: PlayState,
     capabilities: Capabilities,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    now_playing_item: Option<ItemResource>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     now_viewing_item: Option<ItemResource>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<String>,
@@ -211,15 +236,19 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         .filter(|(d, _)| (admin || d.user_id == me.id) && d.last_activity_at.is_some_and(|t| t.as_second() >= *BOOTED) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
-    let (viewing_ids, added, reported) = super::remote::session_state(&ids).await?;
-    let viewing = super::remote::now_viewing_of(&viewing_ids, me, server).await?;
-    Ok(visible.into_iter().zip(viewing).zip(added).zip(reported).map(|((((d, user), now_viewing_item), additional_users), capabilities)| Session {
+    let (mut shown_ids, added, reported, mut playing) = super::remote::session_state(&ids).await?;
+    shown_ids.extend(playing.iter().map(|p| p.as_ref().map(|p| p.item)));
+    // One query renders both the viewed and the played items.
+    let mut viewing = super::remote::now_viewing_of(&shown_ids, me, server).await?;
+    let now_playing = viewing.split_off(ids.len());
+    let states = playing.iter_mut().map(|p| p.take().map(|p| (p.state, p.checked_in)).unwrap_or_else(|| (PlayState::default(), resources::NEVER.to_owned())));
+    Ok(visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in)))| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
-        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in: resources::NEVER, server_id: server.id.clone(),
+        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server.id.clone(),
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
         is_active: true, supports_media_control: capabilities.supports_media_control && socket::connected(d.id),
         supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
-        play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
+        play_state, now_playing_item,
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
         capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(),
     }).collect())
