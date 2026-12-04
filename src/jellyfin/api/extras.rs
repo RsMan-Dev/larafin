@@ -14,7 +14,8 @@ use crate::jellyfin::api::items::{ItemQuery, conditions};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Genre, Item, Library, Playback, User, UserItem};
+use crate::jellyfin::{auth, strings};
+use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -139,17 +140,37 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
     Ok(Json(out))
 }
 
-/// `GET /items/{id}/download`: the file itself, if the user's policy allows downloads.
-pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+/// `GET /items/{id}/download`: the stored file as an attachment, for users allowed to download.
+pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Response> {
     if !resources::policy(&user).enable_content_downloading {
         return Err(laravel::abort(403));
     }
-    file(Authenticated(user), Params(id)).await
+    let item = visible(&user, &id).await?;
+    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio") {
+        return Err(laravel::abort(400));
+    }
+    let device = auth::device(&request).await?;
+    let name = strings::server("UserDownloadingItemWithValues", &[&user.name, &item.name]).await?;
+    let overview = strings::server("AppDeviceValues", &[&device.app_name, &device.device_name]).await?;
+    Activity::log("UserDownloadingContent", name, Some(overview), Some(user.id), Some(item.id)).await?;
+    let file = item.path.as_deref().and_then(|p| p.rsplit('/').next()).unwrap_or_default().replace('"', "");
+    let encoded: String = file.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    let ascii: String = file.chars().map(|c| if c.is_ascii() && !c.is_ascii_control() { c } else { '_' }).collect();
+    Ok(item.stream()?.with_header("content-disposition", format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{encoded}")))
 }
 
 /// `GET /items/{id}/file`
-pub async fn file(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
-    Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?.stream()
+pub async fn file(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+    visible(&user, &id).await?.stream()
+}
+
+/// The item, if this user may see it; Jellyfin answers 404 for one hidden by policy or parental rating.
+pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
+    let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
+    if !super::items::may_see(user, &item).await? {
+        return Err(laravel::abort(404));
+    }
+    Ok(item)
 }
 
 /// `GET /items/{id}/theme_songs` and `theme_videos`: none.

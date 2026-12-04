@@ -150,8 +150,8 @@ pub struct ImageInfo {
 }
 
 /// `GET /items/{id}/images`
-pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<ImageInfo>>> {
-    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+pub async fn image_index(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<ImageInfo>>> {
+    let item = super::extras::visible(&user, &id).await?;
     let mut seen = std::collections::HashMap::new();
     let list = images(&item);
     let mut infos = Vec::with_capacity(list.len());

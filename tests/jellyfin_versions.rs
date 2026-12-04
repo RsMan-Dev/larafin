@@ -41,6 +41,21 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
     assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small");
     app.request(http::Method::HEAD, format!("/Videos/{s}/stream?ApiKey={t}")).await.assert_ok();
+    let file = app.get(format!("/Items/{s}/Download?ApiKey={v}")).await.assert_ok()
+        .assert_header("content-disposition", "attachment; filename=\"alien - 720p.mkv\"; filename*=UTF-8''alien%20-%20720p.mkv").text();
+    assert_eq!(file, "small");
+    let logged = app::models::Activity::query().filter(app::models::Activity::kind.eq("UserDownloadingContent")).get().await?;
+    assert_eq!(logged.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} is downloading Alien 720p", viewer.name)]);
+    app.get(format!("/Items/{}/Download?ApiKey={v}", library.id.simple())).await.assert_not_found();
+    app.post(format!("/Users/{}/Policy", viewer.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t))
+        .json(json!({ "EnableAllFolders": false, "EnabledFolders": [] })).await.assert_no_content();
+    app.get(format!("/Items/{s}/Download?ApiKey={v}")).await.assert_not_found();
+    app.get(format!("/Items/{s}/File?ApiKey={v}")).await.assert_not_found();
+    app.get(format!("/Items/{s}/Images?ApiKey={v}")).await.assert_not_found();
+    app.get(format!("/Videos/{s}/AdditionalParts?ApiKey={v}")).await.assert_not_found();
+    app.post(format!("/Users/{}/Policy", viewer.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t))
+        .json(json!({ "EnableContentDownloading": false })).await.assert_no_content();
+    app.get(format!("/Items/{s}/Download?ApiKey={v}")).await.assert_forbidden();
     app.get(format!("/Items/{s}/CriticReviews")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_status(404);
     app.get("/Channels/Features").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
     app.get(format!("/Items/{s}/RemoteSearch/Subtitles/fre")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();

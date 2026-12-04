@@ -116,8 +116,8 @@ async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>
 }
 
 /// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, or 404.
-pub async fn lyrics(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<LyricDto>> {
-    let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<LyricDto>> {
+    let item = super::extras::visible(&user, &id).await?;
     let text = text_of(&item).await?.or_abort(404)?;
     Ok(Json(parse_lrc(&text)))
 }

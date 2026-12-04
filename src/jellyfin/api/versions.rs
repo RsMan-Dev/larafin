@@ -67,8 +67,8 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
 
 /// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
 /// shortcut: the parts have no Id and no runtime of their own, upgrade when a client needs them.
-pub async fn parts(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PartsResource>> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PartsResource>> {
+    let item = super::extras::visible(&user, &id).await?;
     let paths = item.media.as_ref().map_or(&[][..], |m| m.additional_parts.as_slice());
     let items = paths.iter().map(|p| PartResource { name: p.rsplit('/').next().map(str::to_owned), path: p.clone(), kind: "Video" }).collect();
     Ok(Json(PartsResource { items, total_record_count: paths.len(), start_index: 0 }))
