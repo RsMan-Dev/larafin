@@ -1,5 +1,17 @@
 [
  {
+  "route": "^/trailers$",
+  "path": "^\\$status$",
+  "class": "attendu larafin",
+  "why": "Jellyfin 12.4 answers 500 from an unhandled exception in TrailersController; larafin answers the empty listing (commit 47dd5e6)"
+ },
+ {
+  "route": "^/live_tv/channel_mapping_options$",
+  "path": "^\\$status$",
+  "class": "attendu larafin",
+  "why": "Jellyfin 12.4 answers 500 from an unhandled exception without a provider; larafin answers 404 (commit 47dd5e6)"
+ },
+ {
   "route": ".",
   "path": "^\\$status$",
   "class": "ecart"
@@ -175,5 +187,29 @@
   "path": "^\\$\\.(CacheSize|EncoderAppPathDisplay)$",
   "class": "bruit",
   "why": "host or instance specific (CacheSize defaults to 100 per CPU core; ffmpeg install path)"
+ },
+ {
+  "route": "^/live_tv/listing_providers/schedules_direct/countries$",
+  "path": ".*",
+  "class": "attendu larafin",
+  "why": "the C# proxies the SchedulesDirect web service, which needs an account; larafin does not call it"
+ },
+ {
+  "route": "^/live_tv/timers/defaults$",
+  "path": "^\\$\\.Parent\\w+$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its library's images)"
+ },
+ {
+  "route": "^/startup/configuration$",
+  "path": "^\\$\\.ServerName$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (its name)"
+ },
+ {
+  "route": "^/system/configuration",
+  "path": "^\\$\\.(PluginRepositories\\[\\]|EnableSegmentDeletion)$",
+  "class": "bruit",
+  "why": "the reference instance is the owner's real Jellyfin, with libraries, users, devices and history besides the bench's (repositories it added, segment deletion it enabled; the C# defaults are one repository and false)"
  }
 ]
