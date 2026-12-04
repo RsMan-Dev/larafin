@@ -191,8 +191,8 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/intros", browse::empty_page);
         route.get("/users/{user_id}/items/{id}/intros", browse::empty_page);
         route.get("/items/{id}/theme_media", browse::theme_media);
-        route.get("/items/{id}/theme_songs", extras::themes);
-        route.get("/items/{id}/theme_videos", extras::themes);
+        route.get("/items/{id}/theme_songs", extras::theme_songs);
+        route.get("/items/{id}/theme_videos", extras::theme_videos);
         route.get("/items/{id}/ancestors", extras::ancestors);
         route.get("/items/{id}/download", extras::download);
         route.get("/items/{id}/file", extras::file);

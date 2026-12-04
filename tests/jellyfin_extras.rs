@@ -90,3 +90,78 @@ async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()
     std::fs::remove_dir_all(media_root())?;
     Ok(())
 }
+
+fn themes_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("themes-{}", std::process::id()))
+}
+
+/// A show with theme songs and videos and season extras, and a movie with a numbered trailer.
+fn themes_app() -> Application {
+    let root = themes_root();
+    let _ = std::fs::remove_dir_all(&root);
+    let files = [
+        "tv/Show/Season 1/Show S01E01.mkv",
+        "tv/Show/Season 1/Show S01E01-sample.mkv",
+        "tv/Show/Season 1/extras/making.mkv",
+        "tv/Show/theme.mp3",
+        "tv/Show/theme-music/Opening.flac",
+        "tv/Show/backdrops/loop.mkv",
+        "movies/Up (2009)/Up (2009).mkv",
+        "movies/Up (2009)/Up (2009)-trailer2.mkv",
+    ];
+    for file in files {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        std::fs::write(root.join(file), b"").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", "/nonexistent/ffprobe")]).create()
+}
+
+#[laravel::test(app = themes_app)]
+async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
+    app::scan::scan(&films, "/nonexistent/ffprobe").await?;
+    let find = |kind: &'static str| Item::query().filter(Item::kind.eq(kind)).first_or_fail();
+    let (series, season, episode, movie) = (find("Series").await?, find("Season").await?, find("Episode").await?, find("Movie").await?);
+    let token = token(&app, &user).await;
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+
+    // Theme songs belong to the series, sorted by name; an episode inherits them only when asked.
+    let songs = get(format!("/Items/{}/ThemeSongs", series.id.simple())).await.assert_ok().json();
+    let names: Vec<&str> = songs["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Opening", "Theme Song"]);
+    assert_eq!((songs["Items"][1]["ExtraType"].as_str(), songs["Items"][1]["MediaType"].as_str()), (Some("ThemeSong"), Some("Audio")));
+    get(format!("/Items/{}/ThemeSongs", episode.id.simple())).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", episode.id.simple().to_string());
+    get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", episode.id.simple())).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 2).assert_json_path("OwnerId", series.id.simple().to_string());
+    get(format!("/Items/{}/ThemeMedia", series.id.simple())).await.assert_ok()
+        .assert_json_path("ThemeVideosResult.Items.0.ExtraType", "ThemeVideo").assert_json_path("ThemeSongsResult.TotalRecordCount", 2)
+        .assert_json_path("SoundtrackSongsResult.OwnerId", "00000000000000000000000000000000");
+
+    // Season extras go to the season, never the episode; a sample loses its suffix.
+    let mut owned: Vec<String> = Item::query().filter(Item::owner_id.eq(season.id)).get().await?.into_iter().map(|i| i.name).collect();
+    owned.sort();
+    assert_eq!(owned, ["Show S01E01", "making"]);
+    assert_eq!(Item::query().filter(Item::owner_id.eq(episode.id)).count().await?, 0);
+
+    // Extras stay out of searches but a query by ids reaches them.
+    let theme = Item::query().filter(Item::extra_type.eq("ThemeSong") & Item::name.eq("Theme Song")).first_or_fail().await?;
+    get("/Items?Recursive=true&IncludeItemTypes=Audio".into()).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    get(format!("/Items?Ids={}", theme.id.simple())).await.assert_ok().assert_json_path("Items.0.ExtraType", "ThemeSong");
+
+    // A new trailer sorting first takes the plain name; the other is renumbered.
+    let trailer_names = || async {
+        let mut names: Vec<(String, String)> = Item::query().filter(Item::owner_id.eq(movie.id)).get().await.unwrap().into_iter().map(|i| (i.path.unwrap(), i.name)).collect();
+        names.sort();
+        names.into_iter().map(|(_, n)| n).collect::<Vec<_>>()
+    };
+    assert_eq!(trailer_names().await, ["Trailer"]);
+    std::fs::write(themes_root().join("movies/Up (2009)/Up (2009)-trailer1.mkv"), b"")?;
+    app::scan::scan(&films, "/nonexistent/ffprobe").await?;
+    assert_eq!(trailer_names().await, ["Trailer", "Trailer 2"]);
+    std::fs::remove_dir_all(themes_root())?;
+    Ok(())
+}

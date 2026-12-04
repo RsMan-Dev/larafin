@@ -33,8 +33,15 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
 
     assert_eq!(
         (counts.libraries, counts.items, counts.genres, counts.people, counts.users, counts.devices, counts.user_items),
-        (1, 5, 1, 2, 1, 1, 1)
+        (1, 7, 1, 2, 1, 1, 1)
     );
+    // Extras keep their owner and type; a video owned by nothing is not imported.
+    let extras = || db::table("items").filter(col("owner_id").is_not_null()).order_by("name");
+    let kinds: Vec<String> = extras().pluck("kind").await?;
+    let types: Vec<String> = extras().pluck("extra_type").await?;
+    let owners: Vec<Uuid> = extras().pluck("owner_id").await?;
+    assert_eq!((kinds, types), (vec!["Trailer".to_string(), "Audio".into()], vec!["Trailer".to_string(), "ThemeSong".into()]));
+    assert_eq!(owners[0], Uuid::parse_str("0a000000-0000-0000-0000-000000000002").unwrap());
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
     let images: db::Json<Vec<app::models::Image>> = movie.clone().value("images").await?.expect("the film has an image");

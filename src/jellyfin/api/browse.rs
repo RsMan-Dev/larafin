@@ -776,9 +776,11 @@ pub struct ThemeMedia {
     soundtrack_songs_result: OwnedPage,
 }
 
-/// `GET /items/{id}/theme_media`: no theme songs or videos.
-pub async fn theme_media(Params(id): Params<String>) -> laravel::Result<Json<ThemeMedia>> {
-    let owner_id = parse_id(&id).or_abort(404)?.simple().to_string();
-    let empty = || OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: owner_id.clone() };
-    Ok(Json(ThemeMedia { theme_videos_result: empty(), theme_songs_result: empty(), soundtrack_songs_result: empty() }))
+/// `GET /items/{id}/theme_media`: the theme videos and songs; soundtracks are not kept, as in Jellyfin.
+pub async fn theme_media(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<super::extras::ThemeQuery>, server: Section<Server>) -> laravel::Result<Json<ThemeMedia>> {
+    let inherit = query.inherit_from_parent();
+    let theme_videos_result = super::extras::theme_page(&user, &id, "ThemeVideo", inherit, &server.id).await?;
+    let theme_songs_result = super::extras::theme_page(&user, &id, "ThemeSong", inherit, &server.id).await?;
+    let soundtrack_songs_result = OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: Uuid::nil().simple().to_string() };
+    Ok(Json(ThemeMedia { theme_videos_result, theme_songs_result, soundtrack_songs_result }))
 }

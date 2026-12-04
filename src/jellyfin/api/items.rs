@@ -239,7 +239,11 @@ pub(crate) fn by_score(items: db::Builder<Item>, term: &str) -> db::Builder<Item
 
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    let mut conds = vec![Item::primary_version_id.is_null(), Item::owner_id.is_null(), visible(user).await?];
+    let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
+    // As Jellyfin, extras have no top parent so only a query by ids reaches them.
+    if query.ids.is_none() {
+        conds.push(Item::owner_id.is_null());
+    }
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
@@ -550,8 +554,8 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 
 /// `GET /items`: a filtered, sorted page of items.
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
-    // Like Jellyfin, no parent and no recursion: the user's root folders, whatever the filters.
-    if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) {
+    // Like Jellyfin, no parent, ids or recursion: the user's root folders, whatever the other filters.
+    if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() {
         let mut items = library_views(&server.id, Some(&user)).await?;
         items.push(playlists_folder(&user, &server.id).await?);
         let total_record_count = items.len() as u64;

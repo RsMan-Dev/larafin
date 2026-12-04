@@ -189,10 +189,44 @@ pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
     Ok(item)
 }
 
-/// `GET /items/{id}/theme_songs` and `theme_videos`: none.
-pub async fn themes(Params(id): Params<String>) -> laravel::Result<Json<OwnedPage>> {
-    let owner_id = parse_id(&id).or_abort(404)?.simple().to_string();
-    Ok(Json(OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id }))
+#[laravel::query]
+pub struct ThemeQuery {
+    inherit_from_parent: Option<bool>,
+}
+
+impl ThemeQuery {
+    pub(crate) fn inherit_from_parent(&self) -> bool {
+        self.inherit_from_parent.unwrap_or_default()
+    }
+}
+
+/// `GET /items/{id}/theme_songs`
+pub async fn theme_songs(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Json<OwnedPage>> {
+    Ok(Json(theme_page(&user, &id, "ThemeSong", query.inherit_from_parent(), &server.id).await?))
+}
+
+/// `GET /items/{id}/theme_videos`
+pub async fn theme_videos(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Json<OwnedPage>> {
+    Ok(Json(theme_page(&user, &id, "ThemeVideo", query.inherit_from_parent(), &server.id).await?))
+}
+
+/// The item's extras of one theme type, else with `inherit` those of its nearest parent having some, as
+/// `LibraryController.GetThemeSongs`; the owner is where the walk stopped.
+pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<OwnedPage> {
+    let mut owner = visible(user, id).await?;
+    loop {
+        let themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+        // shortcut: the walk stops below the library, which never owns extras here.
+        let parent = match owner.parent_id {
+            Some(parent) if inherit && themes.is_empty() => Item::find(parent).await?,
+            _ => None,
+        };
+        let Some(parent) = parent else {
+            let items = listing::resources(&themes, user, server_id, &Shape::full()).await?;
+            return Ok(OwnedPage { total_record_count: items.len() as u64, items, start_index: 0, owner_id: owner.id.simple().to_string() });
+        };
+        owner = parent;
+    }
 }
 
 #[derive(Serialize)]

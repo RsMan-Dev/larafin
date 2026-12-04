@@ -27,10 +27,14 @@ const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", 
 const NAME_KINDS: [(&str, &str); 4] = [("Entities.Person", "Person"), ("Entities.Studio", "Studio"), ("Entities.Genre", "Genre"), ("Audio.MusicGenre", "MusicGenre")];
 /// Suffixes of Jellyfin's type names that we import.
 const KINDS: [(&str, &str); 5] = [("Movies.Movie", "Movie"), ("TV.Series", "Series"), ("TV.Season", "Season"), ("TV.Episode", "Episode"), ("Movies.BoxSet", "BoxSet")];
-const BASE_COLUMNS: [&str; 23] = [
+/// Suffixes of the type names an extra can have, kept only with an owner.
+const EXTRA_KINDS: [(&str, &str); 3] = [("Entities.Trailer", "Trailer"), ("Entities.Video", "Video"), ("Audio.Audio", "Audio")];
+/// Jellyfin's `BaseItemExtraType`, by value.
+const EXTRA_TYPES: [&str; 12] = ["Unknown", "Clip", "Trailer", "BehindTheScenes", "DeletedScene", "Interview", "Scene", "Sample", "ThemeSong", "ThemeVideo", "Featurette", "Short"];
+const BASE_COLUMNS: [&str; 25] = [
     "Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate",
     "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags",
-    "ParentId", "SeriesId", "DateCreated",
+    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType",
 ];
 
 #[derive(Debug)]
@@ -156,6 +160,8 @@ struct Base {
     ParentId: Option<Uuid>,
     SeriesId: Option<Uuid>,
     DateCreated: Option<String>,
+    OwnerId: Option<Uuid>,
+    ExtraType: Option<i64>,
 }
 
 #[allow(non_snake_case)]
@@ -504,14 +510,16 @@ struct Item {
 }
 
 fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
-    let kind = KINDS.iter().find(|(suffix, _)| b.r#Type.ends_with(suffix))?.1;
+    let extra_type = b.OwnerId.and(b.ExtraType).and_then(|t| EXTRA_TYPES.get(usize::try_from(t).ok()?)).copied();
+    let extra_kinds = extra_type.map_or(&[][..], |_| &EXTRA_KINDS[..]);
+    let kind = KINDS.iter().chain(extra_kinds).find(|(suffix, _)| b.r#Type.ends_with(suffix))?.1;
     let path = b.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let library = path.as_deref().and_then(|p| libraries.iter().find(|l| l.paths.iter().any(|lp| Path::new(p).starts_with(lp))));
     let library = if kind == "BoxSet" { libraries.iter().find(|l| l.boxsets) } else { library };
     let library = library.map(|l| l.id);
     let child = matches!(kind, "Season" | "Episode");
     let container = path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(str::to_lowercase);
-    let media = matches!(kind, "Movie" | "Episode").then(|| Media {
+    let media = matches!(kind, "Movie" | "Episode" | "Trailer" | "Video" | "Audio").then(|| Media {
         container,
         streams: x.streams.get(&b.Id).cloned().unwrap_or_default(),
         chapters: x.chapters.get(&b.Id).cloned().unwrap_or_default(),
@@ -525,6 +533,8 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         library_id: library,
         parent_id: if child { b.ParentId } else { None },
         series_id: if child { b.SeriesId } else { None },
+        owner_id: extra_type.and(b.OwnerId),
+        extra_type: extra_type,
         kind: kind,
         search_name: crate::models::Item::search_key(&name),
         name: name,

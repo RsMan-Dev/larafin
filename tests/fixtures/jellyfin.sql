@@ -1,5 +1,5 @@
 -- Minimal Jellyfin 10.11 schema: only the tables and columns jellyfin:import reads.
-CREATE TABLE "BaseItems" ("Id" TEXT NOT NULL, "Type" TEXT NOT NULL, "Name" TEXT, "SortName" TEXT, "OriginalTitle" TEXT, "Overview" TEXT, "Tagline" TEXT, "Path" TEXT, "ProductionYear" INTEGER, "PremiereDate" TEXT, "EndDate" TEXT, "IndexNumber" INTEGER, "ParentIndexNumber" INTEGER, "RunTimeTicks" INTEGER, "CommunityRating" REAL, "CriticRating" REAL, "OfficialRating" TEXT, "Size" INTEGER, "Studios" TEXT, "Tags" TEXT, "ParentId" TEXT, "SeriesId" TEXT, "DateCreated" TEXT, "Data" TEXT);
+CREATE TABLE "BaseItems" ("Id" TEXT NOT NULL, "Type" TEXT NOT NULL, "Name" TEXT, "SortName" TEXT, "OriginalTitle" TEXT, "Overview" TEXT, "Tagline" TEXT, "Path" TEXT, "ProductionYear" INTEGER, "PremiereDate" TEXT, "EndDate" TEXT, "IndexNumber" INTEGER, "ParentIndexNumber" INTEGER, "RunTimeTicks" INTEGER, "CommunityRating" REAL, "CriticRating" REAL, "OfficialRating" TEXT, "Size" INTEGER, "Studios" TEXT, "Tags" TEXT, "ParentId" TEXT, "SeriesId" TEXT, "DateCreated" TEXT, "Data" TEXT, "OwnerId" TEXT, "ExtraType" INTEGER);
 CREATE TABLE "BaseItemImageInfos" ("ItemId" TEXT NOT NULL, "ImageType" INTEGER NOT NULL, "Path" TEXT NOT NULL, "Blurhash" BLOB, "Width" INTEGER NOT NULL, "Height" INTEGER NOT NULL, "DateModified" TEXT);
 CREATE TABLE "BaseItemProviders" ("ItemId" TEXT NOT NULL, "ProviderId" TEXT NOT NULL, "ProviderValue" TEXT NOT NULL);
 CREATE TABLE "MediaStreamInfos" ("ItemId" TEXT NOT NULL, "StreamIndex" INTEGER NOT NULL, "StreamType" INTEGER NOT NULL, "Codec" TEXT, "Language" TEXT, "Title" TEXT, "IsDefault" INTEGER NOT NULL, "IsForced" INTEGER NOT NULL, "IsExternal" INTEGER NOT NULL, "IsHearingImpaired" INTEGER, "Channels" INTEGER, "ChannelLayout" TEXT, "BitRate" INTEGER, "BitDepth" INTEGER, "SampleRate" INTEGER, "Width" INTEGER, "Height" INTEGER, "AverageFrameRate" REAL, "RealFrameRate" REAL, "Profile" TEXT, "Level" REAL, "PixelFormat" TEXT, "ColorPrimaries" TEXT, "ColorSpace" TEXT, "ColorTransfer" TEXT, "AspectRatio" TEXT, "IsInterlaced" INTEGER, "Path" TEXT, "RefFrames" INTEGER, "TimeBase" TEXT);
@@ -33,6 +33,11 @@ INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "Data") VALUE
 ('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}'),
 ('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL),
 ('0e000000-0000-0000-0000-000000000002', 'MediaBrowser.Controller.Entities.Person', 'Lance Henriksen', 'Lance Henriksen', NULL, NULL);
+
+INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "OwnerId", "ExtraType") VALUES
+('0a000000-0000-0000-0000-000000000007', 'MediaBrowser.Controller.Entities.Trailer', 'Trailer', 'Trailer', '/media/movies/Alien-trailer.mkv', '0a000000-0000-0000-0000-000000000002', 2),
+('0a000000-0000-0000-0000-000000000008', 'MediaBrowser.Controller.Entities.Audio.Audio', 'theme', 'theme', '/media/movies/Show/theme.mp3', '0a000000-0000-0000-0000-000000000003', 8),
+('0a000000-0000-0000-0000-000000000009', 'MediaBrowser.Controller.Entities.Video', 'Loose', 'Loose', '/media/movies/Loose.mkv', NULL, NULL);
 
 INSERT INTO "BaseItemImageInfos" ("ItemId", "ImageType", "Path", "Blurhash", "Width", "Height", "DateModified") VALUES
 ('0a000000-0000-0000-0000-000000000002', 0, '%MetadataPath%/movies/alien.jpg', CAST('LKO2?U%2Tw=w' AS BLOB), 1000, 1500, '2025-12-20 14:46:43');
