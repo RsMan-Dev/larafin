@@ -92,7 +92,7 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     create!(app::models::Device { user_id: admin.id, access_token: "old", device_id: "tv", device_name: "TV", app_name: "a", app_version: "1", last_activity_at: Some(old) }).await?;
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(1);
     app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1");
-    app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Key", "RefreshLibrary").assert_json_missing_path("0.IsEnabled");
+    app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("11.Key", "RefreshLibrary").assert_json_missing_path("0.IsEnabled");
     app.post("/ScheduledTasks/Running/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/System/Info/Storage").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
     for path in ["/Plugins", "/Packages", "/Repositories", "/web/ConfigurationPages", "/Auth/Keys", "/Auth/Providers", "/System/Configuration/MetadataOptions/Default"] {

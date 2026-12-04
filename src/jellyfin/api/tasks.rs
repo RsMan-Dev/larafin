@@ -1,4 +1,4 @@
-//! Scheduled tasks: library scan and trickplay, run by hand or by the triggers set in the dashboard.
+//! Scheduled tasks: Jellyfin's list; larafin runs the library scan, trickplay and the guide, the others start and do nothing.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -12,21 +12,63 @@ use super::dashboard::{save, section};
 use crate::config::server::Server;
 use crate::jellyfin::strings;
 use crate::jobs::{GenerateTrickplay, RefreshGuide, ScanLibrary};
-use crate::models::{Item, Library, User};
+use crate::models::{Item, Library, TunerHost, User};
 use crate::policies::AdminPolicy;
 
-const IDS: [&str; 3] = ["scan", "trickplay", "guide"];
 const TICKS_PER_SECOND: i64 = 10_000_000;
+const HOUR: i64 = 36_000_000_000;
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-fn describe(id: &str) -> laravel::Result<(&'static str, &'static str, &'static str, &'static str, &'static str)> {
-    Ok(match id {
-        "scan" => ("TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", "TaskRefreshLibraryDescription", "TasksLibraryCategory"),
-        "trickplay" => ("TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", "TaskRefreshTrickplayImagesDescription", "TasksLibraryCategory"),
-        // Jellyfin leaves the guide task untranslated; an unknown key reads as itself.
-        "guide" => ("Refresh Guide", "RefreshGuide", "RefreshGuide", "Downloads channel information from live tv services.", "Live TV"),
-        _ => return Err(laravel::abort(404)),
-    })
+/// One of Jellyfin's tasks; `job` names the queued job larafin runs for it, empty when larafin does nothing.
+struct Spec {
+    id: &'static str,
+    name: &'static str,
+    key: &'static str,
+    job: &'static str,
+    description: &'static str,
+    category: &'static str,
+    triggers: &'static [Builtin],
+}
+
+const fn spec(id: &'static str, name: &'static str, key: &'static str, job: &'static str, category: &'static str, triggers: &'static [Builtin]) -> Spec {
+    Spec { id, name, key, job, description: "", category, triggers }
+}
+
+const LIBRARY: &str = "TasksLibraryCategory";
+const MAINTENANCE: &str = "TasksMaintenanceCategory";
+const DAY: &[Builtin] = &[Builtin::IntervalTrigger { interval_ticks: 24 * HOUR }];
+const STARTUP_AND_DAY: &[Builtin] = &[Builtin::StartupTrigger, Builtin::IntervalTrigger { interval_ticks: 24 * HOUR }];
+
+/// Jellyfin's tasks, in its order; the description key is the name key followed by `Description`.
+const TASKS: [Spec; 20] = [
+    spec("AudioNormalization", "TaskAudioNormalization", "AudioNormalization", "", LIBRARY, DAY),
+    spec("RefreshChapterImages", "TaskRefreshChapterImages", "RefreshChapterImages", "", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 2 * HOUR, max_runtime_ticks: Some(4 * HOUR) }]),
+    spec("CleanActivityLog", "TaskCleanActivityLog", "CleanActivityLog", "", MAINTENANCE, &[]),
+    spec("CleanupUserDataTask", "CleanupUserDataTask", "CleanupUserDataTask", "", MAINTENANCE, &[]),
+    spec("DeleteCacheFiles", "TaskCleanCache", "DeleteCacheFiles", "", MAINTENANCE, DAY),
+    spec("CleanLogFiles", "TaskCleanLogs", "CleanLogFiles", "", MAINTENANCE, DAY),
+    spec("DeleteTranscodeFiles", "TaskCleanTranscode", "DeleteTranscodeFiles", "", MAINTENANCE, STARTUP_AND_DAY),
+    spec("TaskExtractMediaSegments", "TaskExtractMediaSegments", "TaskExtractMediaSegments", "", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
+    spec("OptimizeDatabaseTask", "TaskOptimizeDatabase", "OptimizeDatabaseTask", "", MAINTENANCE, &[Builtin::IntervalTrigger { interval_ticks: 6 * HOUR }]),
+    spec("RefreshPeople", "TaskRefreshPeople", "RefreshPeople", "", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }]),
+    spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "", "TasksApplicationCategory", STARTUP_AND_DAY),
+    spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
+    spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "", LIBRARY, &[]),
+    // Jellyfin leaves the guide and TMDb tasks untranslated; an unknown key reads as itself.
+    Spec { description: "Downloads channel information from live tv services.", ..spec("guide", "Refresh Guide", "RefreshGuide", "RefreshGuide", "Live TV", DAY) },
+    spec("RefreshInternetChannels", "TaskRefreshChannels", "RefreshInternetChannels", "", "TasksChannelsCategory", DAY),
+    spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "", LIBRARY, DAY),
+    Spec {
+        description: "Checks TheMovieDb for newly announced episodes and creates virtual entries for unaired and missing episodes, according to the TMDb plugin settings. When both options are disabled, removes any virtual entries previously created.",
+        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "", "Library", &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }])
+    },
+    spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
+    spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "", MAINTENANCE, &[]),
+    spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "", LIBRARY, DAY),
+];
+
+fn describe(id: &str) -> laravel::Result<&'static Spec> {
+    TASKS.iter().find(|t| t.id == id).or_abort(404)
 }
 
 #[derive(Serialize)]
@@ -61,7 +103,12 @@ struct LastResult {
 #[serde(tag = "Type", rename_all_fields = "PascalCase")]
 enum Builtin {
     IntervalTrigger { interval_ticks: i64 },
-    DailyTrigger { time_of_day_ticks: i64 },
+    DailyTrigger {
+        time_of_day_ticks: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_runtime_ticks: Option<i64>,
+    },
+    StartupTrigger,
 }
 
 /// Jellyfin's triggers until the admin saves a list for the task; a saved empty list stays empty.
@@ -72,14 +119,6 @@ enum Shown {
     Default(&'static [Builtin]),
 }
 
-fn defaults(id: &str) -> &'static [Builtin] {
-    match id {
-        "scan" => &[Builtin::IntervalTrigger { interval_ticks: 432_000_000_000 }],
-        "guide" => &[Builtin::IntervalTrigger { interval_ticks: 864_000_000_000 }],
-        _ => &[Builtin::DailyTrigger { time_of_day_ticks: 108_000_000_000 }],
-    }
-}
-
 /// The payloads of the queued jobs, read once per request: a task is `Running` when its job appears in one.
 #[laravel::once]
 async fn queued_payloads() -> laravel::Result<Vec<String>> {
@@ -87,13 +126,24 @@ async fn queued_payloads() -> laravel::Result<Vec<String>> {
 }
 
 /// `Running` while the task's jobs wait in the queue.
-async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
-    let (name, key, job, description, category) = describe(id)?;
-    let (name, description, category) = (strings::server(name, &[]).await?, strings::server(description, &[]).await?, strings::server(category, &[]).await?);
-    let queued = queued_payloads().await?.iter().any(|payload| payload.contains(job));
+async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<ScheduledTask> {
+    let &Spec { name, key, job, description, category, triggers, .. } = describe(id)?;
+    let description = match description {
+        "" if name == "TaskCleanLogs" => strings::server("TaskCleanLogsDescription", &[&section("system", server).await?["LogFileRetentionDays"].to_string()]).await?,
+        "" => strings::server(&format!("{name}Description"), &[]).await?,
+        text => text.to_owned(),
+    };
+    let (name, category) = (strings::server(name, &[]).await?, strings::server(category, &[]).await?);
+    let queued = !job.is_empty() && queued_payloads().await?.iter().any(|payload| payload.contains(job));
+    // Jellyfin hides the guide without a tuner and the channels without a channel plugin, which larafin never has.
+    let is_hidden = match id {
+        "guide" => TunerHost::query().count().await? == 0,
+        "RefreshInternetChannels" => true,
+        _ => false,
+    };
     let triggers = match stored["triggers"][id].as_array() {
         Some(list) => Shown::Saved(list.clone()),
-        None => Shown::Default(defaults(id)),
+        None => Shown::Default(triggers),
     };
     let last_execution_result = stored["last_run"][id].as_i64().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| LastResult {
         start_time_utc: at.to_string(),
@@ -103,16 +153,26 @@ async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
         key,
         id: id.to_owned(),
     });
-    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, triggers, last_execution_result })
+    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden, triggers, last_execution_result })
+}
+
+#[laravel::query]
+pub struct Filter {
+    is_hidden: Option<bool>,
+    is_enabled: Option<bool>,
 }
 
 /// `GET /ScheduledTasks`
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<Filter>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let stored = section("tasks", &server).await?;
     let mut list = Vec::new();
-    for id in IDS {
-        list.push(task(id, &stored).await?);
+    for spec in &TASKS {
+        let task = task(spec.id, &stored, &server).await?;
+        // Every task is enabled, as in Jellyfin.
+        if filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled != Some(false) {
+            list.push(task);
+        }
     }
     Ok(Json(list))
 }
@@ -120,7 +180,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Serve
 /// `GET /ScheduledTasks/{id}`
 pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ScheduledTask>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(task(&id, &section("tasks", &server).await?).await?))
+    Ok(Json(task(&id, &section("tasks", &server).await?, &server).await?))
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
@@ -133,8 +193,9 @@ pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<Stri
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Starts the task's jobs; the tasks larafin has no work for do nothing.
 pub async fn start(id: &str) -> laravel::Result<()> {
-    match id {
+    match describe(id)?.id {
         "scan" => {
             for library in Library::query().get().await? {
                 ScanLibrary { library_id: library.id }.dispatch().await?;
@@ -150,7 +211,7 @@ pub async fn start(id: &str) -> laravel::Result<()> {
         "guide" => {
             RefreshGuide.dispatch().await?;
         }
-        _ => return Err(laravel::abort(404)),
+        _ => {}
     }
     Ok(())
 }
@@ -158,7 +219,10 @@ pub async fn start(id: &str) -> laravel::Result<()> {
 /// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; one already started finishes.
 pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let (_, _, job, _, _) = describe(&id)?;
+    let job = describe(&id)?.job;
+    if job.is_empty() {
+        return Ok(StatusCode::NO_CONTENT);
+    }
     db::table("jobs").filter(col("payload").contains(job)).delete().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -194,10 +258,12 @@ pub fn due(trigger: &Value, now: laravel::time::ZonedDateTime, last_run: Option<
 }
 
 /// The same rules as `due`, for the built-in triggers.
-fn due_builtin(trigger: &Builtin, now: &laravel::time::ZonedDateTime, last_run: Option<i64>) -> bool {
+fn due_builtin(trigger: &Builtin, now: &laravel::time::ZonedDateTime, last_run: Option<i64>, boot: bool) -> bool {
     match *trigger {
+        Builtin::StartupTrigger => boot,
+        _ if boot => false,
         Builtin::IntervalTrigger { interval_ticks } => last_run.is_none_or(|last| now.timestamp().as_second() - last >= interval_ticks / TICKS_PER_SECOND),
-        Builtin::DailyTrigger { time_of_day_ticks } => i64::from(now.hour()) * 60 + i64::from(now.minute()) == time_of_day_ticks / TICKS_PER_SECOND / 60,
+        Builtin::DailyTrigger { time_of_day_ticks, .. } => i64::from(now.hour()) * 60 + i64::from(now.minute()) == time_of_day_ticks / TICKS_PER_SECOND / 60,
     }
 }
 
@@ -219,11 +285,11 @@ async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
     let mut stored = section("tasks", server).await?;
     let now = laravel::now().with_time_zone(laravel::time::tz::TimeZone::system());
     let mut ran = false;
-    for id in IDS {
+    for &Spec { id, triggers, .. } in &TASKS {
         let last = stored["last_run"][id].as_i64();
         let fires = match stored["triggers"][id].as_array() {
             Some(list) => list.iter().any(|t| if boot { t["Type"].as_str() == Some("StartupTrigger") } else { due(t, now.clone(), last) }),
-            None => !boot && defaults(id).iter().any(|t| due_builtin(t, &now, last)),
+            None => triggers.iter().any(|t| due_builtin(t, &now, last, boot)),
         };
         if fires {
             start(id).await?;
