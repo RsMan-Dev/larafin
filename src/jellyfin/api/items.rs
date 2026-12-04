@@ -458,10 +458,12 @@ fn with_album_artist(names: &[String]) -> Condition {
 pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
     let own = || Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
     let mut cond = Item::kind.ne("Playlist") | Item::open_access.eq(true) | own();
-    match library_rule(user) {
-        None => {}
-        Some((true, blocked)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_not_in(blocked)),
-        Some((false, enabled)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
+    if let Some((blocked, ids)) = library_rule(user) {
+        let in_library = || if blocked { Item::library_id.is_null() | Item::library_id.is_not_in(ids.clone()) } else { Item::library_id.is_null() | Item::library_id.is_in(ids.clone()) };
+        // A BoxSet lives in the collections library: as Jellyfin, it shows when empty or when a member's library is open to the user.
+        let members = db::table("collection_item").select(["collection_id"]);
+        let boxset = Item::id.is_not_in(members.clone()) | Item::id.is_in(members.filter(col("item_id").is_in(Item::query().filter(in_library()).select_column(Item::id))));
+        cond = cond & ((Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & boxset));
     }
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
     let blocked = inherits_tag(&policy.blocked_tags);

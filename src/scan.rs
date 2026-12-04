@@ -233,7 +233,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
         let season = season_of(library, items, series, number).await?;
-        let name = name.unwrap_or_else(|| episode_name(base, numbers));
+        let name = name.unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
@@ -339,18 +339,6 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
         }
     }
     ((0, file.to_owned()), 0)
-}
-
-/// The name of an episode file without a NFO: the text after a plain "S01E02" marker, "Episode 2" when nothing
-/// follows it, else the whole file name as Jellyfin shows it ("Show - 02 [1080p]" keeps its name).
-fn episode_name(base: &str, numbers: Option<(Option<i32>, i32)>) -> String {
-    match (numbers, episode(base)) {
-        (Some((_, e)), Some((_, _, rest))) => match rest.trim_matches([' ', '-', '.']) {
-            "" => format!("Episode {e}"),
-            rest => rest.to_owned(),
-        },
-        _ => base.to_owned(),
-    }
 }
 
 /// The names of the versions of one episode, primary first. The words all of them share name the episode, else
@@ -709,11 +697,6 @@ mod tests {
 
     #[test]
     fn episode_names_without_nfo() {
-        let name = |file: &str| episode_name(stem_of(file), episode_of(file));
-        assert_eq!(name("tv/Show/Show - S01E02 - Pilot.mkv"), "Pilot");
-        assert_eq!(name("tv/Show/Show S01E02.mkv"), "Episode 2");
-        assert_eq!(name("tv/Show/Season 1/[Group] Show - 02 [1080p].mkv"), "[Group] Show - 02 [1080p]");
-        assert_eq!(name("tv/Show/Season 7/Show - S07 E08 - Title.mkv"), "Show - S07 E08 - Title");
         let files = [(0, "tv", "tv/Show/Season 1/Show - 03 [720p].mkv"), (1, "tv", "tv/Show/Season 1/Show - 03 [1080p].mkv")];
         assert_eq!(version_names(&files), ["Episode 3", "Episode 3"]);
     }

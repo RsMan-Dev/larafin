@@ -97,15 +97,15 @@ def up():
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             f.write(login(base, password))
     ref, lf = (Server(n, b, secret(f"{n}.token")) for n, b in (("ref", REF_URL), ("lf", LF_URL)))
+    # same culture on both sides, before the first scan: season names are fixed when the scan creates them
+    _, _, rc = ref.get("/System/Configuration")
+    _, _, lc = lf.get("/System/Configuration")
+    lf.post("/System/Configuration", dict(lc, **{k: rc[k] for k in ("UICulture", "MetadataCountryCode", "PreferredMetadataLanguage")}))
     lf_libs = add_libs(lf, "/media")  # larafin shows its MEDIA_ROOT as /media
     # same folder restriction as the reference user, or Policy.EnableAllFolders/EnabledFolders differ on every user route
     _, _, me = lf.get("/Users/Me")
     st, _, _ = lf.post(f"/Users/{me['Id']}/Policy", dict(me["Policy"], EnableAllFolders=False, EnabledFolders=lf_libs))
     assert st in (200, 204), f"lf policy: HTTP {st}"
-    # same culture on both sides, or every Localized* string differs
-    _, _, rc = ref.get("/System/Configuration")
-    _, _, lc = lf.get("/System/Configuration")
-    lf.post("/System/Configuration", dict(lc, **{k: rc[k] for k in ("UICulture", "MetadataCountryCode", "PreferredMetadataLanguage")}))
     for srv in (ref, lf):  # files regenerated since the last run (actions.py deletes one)
         srv.post("/Library/Refresh")
     wait_scan(ref)

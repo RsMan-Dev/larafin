@@ -35,7 +35,7 @@ async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
     let season = Item::query().filter(Item::kind.eq("Season")).first_or_fail().await?;
     assert_eq!(season.index_number, Some(1));
     let episode = Item::query().filter(Item::kind.eq("Episode")).first_or_fail().await?;
-    assert_eq!((episode.name.as_str(), episode.index_number), ("Pilot", Some(2)));
+    assert_eq!((episode.name.as_str(), episode.index_number), ("Show - S01E02 - Pilot", Some(2)));
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 0);
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 0);

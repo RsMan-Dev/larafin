@@ -36,11 +36,11 @@ async fn reads_follow_jellyfin_12_4(app: Application) -> laravel::Result<()> {
     assert!(added.as_str().is_some_and(|d| d != never), "{added}");
     get(format!("/Items/{}", season.id.simple())).await.assert_ok().assert_json_path("DateLastMediaAdded", never);
     get("/UserViews".into()).await.assert_ok().assert_json_path("Items.0.DateLastMediaAdded", never);
-    // Counts cover every visible type, trailers included, and isFavorite.
-    get("/Items/Counts".into()).await.assert_ok().assert_json_path("MovieCount", 1).assert_json_path("TrailerCount", 1).assert_json_path("ItemCount", 5);
+    // Counts cover every visible type, trailers and the library folder included, and isFavorite.
+    get("/Items/Counts".into()).await.assert_ok().assert_json_path("MovieCount", 1).assert_json_path("TrailerCount", 1).assert_json_path("ItemCount", 6);
     create!(UserItem { user_id: user.id, item_id: movie.id, is_favorite: true }).await?;
     get("/Items/Counts?isFavorite=true".into()).await.assert_ok().assert_json_path("ItemCount", 1);
-    get("/Items/Counts?isFavorite=false".into()).await.assert_ok().assert_json_path("ItemCount", 4).assert_json_path("MovieCount", 0);
+    get("/Items/Counts?isFavorite=false".into()).await.assert_ok().assert_json_path("ItemCount", 5).assert_json_path("MovieCount", 0);
     // Search hints leave out what is null, and IsFolder unless true.
     let hint = get("/Search/Hints?searchTerm=heat".into()).await.assert_ok().json()["SearchHints"][0].clone();
     assert_eq!((hint.get("IsFolder"), hint.get("IndexNumber"), hint.get("ChannelId")), (None, None, Some(&serde_json::Value::Null)));

@@ -12,7 +12,7 @@ use crate::jellyfin::api::items::{ItemQuery, by_score, conditions, find_visible,
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, UserDataResource, parse_id};
-use crate::models::{Genre, Item, NameFavorite, Person, User};
+use crate::models::{Genre, Item, Library, NameFavorite, Person, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
@@ -780,7 +780,6 @@ pub struct Counts {
     album_count: u64,
     music_video_count: u64,
     book_count: u64,
-    audio_book_count: u64,
     movie_count: u64,
     series_count: u64,
     episode_count: u64,
@@ -796,6 +795,7 @@ pub async fn counts(Authenticated(user): Authenticated<User>, Query(query): Quer
         .group_by(["kind"])
         .get::<KindCount>()
         .await?;
+    let libraries = if query.take_favorite().0 == Some(true) { 0 } else { Library::query().get().await?.iter().filter(|l| super::items::library_allowed(&user, Some(l.id))).count() as u64 };
     let of = |kind: &str| rows.iter().find(|r| r.kind == kind).map_or(0, |r| r.total as u64);
     Ok(Json(Counts {
         movie_count: of("Movie"),
@@ -807,8 +807,8 @@ pub async fn counts(Authenticated(user): Authenticated<User>, Query(query): Quer
         album_count: of("MusicAlbum"),
         trailer_count: of("Trailer"),
         music_video_count: of("MusicVideo"),
-        // Jellyfin sums every type, folders included.
-        item_count: rows.iter().map(|r| r.total as u64).sum(),
+        // Jellyfin sums every type, folders included: the user's library folders are items of their own.
+        item_count: rows.iter().map(|r| r.total as u64).sum::<u64>() + libraries,
         ..Default::default()
     }))
 }

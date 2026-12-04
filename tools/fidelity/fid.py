@@ -100,6 +100,12 @@ class IdMap:
             self.add(it["Id"], item_key(it))
             for ms in it.get("MediaSources") or []:
                 self.add(ms["Id"], item_key(it))
+        # the physical library folders: the reference lists them in a recursive query, larafin only resolves them by id
+        for pid in {it["ParentId"] for it in items.get("Items", []) if it.get("ParentId")}:
+            if pid.replace("-", "").lower() not in self.ids:
+                st, _, folder = srv.get(f"/Items/{pid}?userId={self.user_id}")
+                if st == 200 and folder.get("Type") == "Folder":
+                    self.add(pid, item_key(folder))
         self.by_key = {k: i for i, k in self.ids.items()}
 
     def add(self, i, key):

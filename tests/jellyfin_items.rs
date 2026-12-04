@@ -55,6 +55,30 @@ async fn a_user_limited_to_other_folders_sees_none_of_the_library(app: Applicati
 }
 
 #[laravel::test]
+async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app: Application) -> laravel::Result<()> {
+    let (mut user, library, movie, ..) = seed().await?;
+    let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let boxes = create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?;
+    let mine = create!(Item { library_id: boxes.id, kind: "BoxSet", name: "Mine", sort_name: "Mine" }).await?;
+    let foreign = create!(Item { library_id: other.id, kind: "Movie", name: "Elsewhere", sort_name: "Elsewhere" }).await?;
+    let theirs = create!(Item { library_id: boxes.id, kind: "BoxSet", name: "Theirs", sort_name: "Theirs" }).await?;
+    mine.members().attach(vec![movie.id]).await?;
+    theirs.members().attach(vec![foreign.id]).await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![library.id.simple().to_string()], enable_collection_management: true, ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_ok();
+    app.get(format!("/items/{}", theirs.id.simple())).header("authorization", &auth).await.assert_not_found();
+    // The movie, the series, its season and episode, the collection, and the one library folder.
+    app.get("/items/counts").header("authorization", &auth).await.assert_ok()
+        .assert_json_path("BoxSetCount", 1)
+        .assert_json_path("ItemCount", 6)
+        .assert_json_missing_path("AudioBookCount");
+    app.delete(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_no_content();
+    Ok(())
+}
+
+#[laravel::test]
 async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> laravel::Result<()> {
     let (mut user, _library, movie, mut series, episode) = seed().await?;
     laravel::model::update!(series { tags: Some(laravel::db::Json(vec!["adult".into()])) }).await?;
