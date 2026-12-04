@@ -1,16 +1,17 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, User};
+use crate::models::{Item, SeriesProgress, User};
 
 #[laravel::query]
 pub struct EpisodeFilters {
@@ -26,6 +27,8 @@ pub struct NextUpFilters {
     limit: Option<u64>,
     parent_id: Option<Uuid>,
     next_up_date_cutoff: Option<String>,
+    start_index: Option<u64>,
+    enable_total_record_count: Option<bool>,
 }
 
 async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
@@ -90,22 +93,35 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
 }
 
-/// `GET /Shows/NextUp`: per show watched by the user, the first unplayed episode after the last played one.
+/// `GET /Shows/NextUp`: per show whose last episode was finished, the next unplayed one, most recent first.
 pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
-    let cutoff = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
-    let mut next = Item::next_up(&user, filters.series_id, filters.parent_id, cutoff).await?;
+    let cutoff: Option<Timestamp> = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
+    let mut cursors = SeriesProgress::query().filter(SeriesProgress::user_id.eq(user.id) & SeriesProgress::up_next.eq(true));
+    if let Some(series) = filters.series_id {
+        cursors = cursors.filter(SeriesProgress::series_id.eq(series));
+    }
+    if let Some(at) = cutoff {
+        cursors = cursors.filter(SeriesProgress::last_played_at.ge(at));
+    }
+    if let Some(parent) = filters.parent_id {
+        cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(Item::library_id.eq(parent)).select_column(Item::id)));
+    }
     if items::restricted(&user) {
-        let ids: Vec<Uuid> = next.iter().map(|e| e.id).collect();
-        let shown: Vec<Uuid> = Item::query().filter(Item::id.is_in(ids) & items::visible(&user).await?).pluck(Item::id).await?;
-        next.retain(|e| shown.contains(&e.id));
+        cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(items::visible(&user).await?).select_column(Item::id)));
     }
-    let total_record_count = next.len() as u64;
-    if let Some(limit) = filters.limit {
-        next.truncate(limit as usize);
+    let start = filters.start_index.unwrap_or(0);
+    let total_record_count = if filters.enable_total_record_count == Some(false) { 0 } else { cursors.count().await? };
+    let mut page = cursors.order_by(SeriesProgress::last_played_at.desc()).offset(start);
+    // Like Jellyfin, no limit or a limit of 0 lists every show.
+    if let Some(limit) = filters.limit.filter(|limit| *limit > 0) {
+        page = page.limit(limit);
     }
-    let items = listing::resources(&next, &user, &server.id, &shape).await?;
-    Ok(Json(Page { total_record_count, start_index: 0, items }))
+    let ids: Vec<Uuid> = page.get().await?.iter().map(|row| row.episode_id).collect();
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
+    let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
+    Ok(Json(Page { items, total_record_count, start_index: start }))
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.

@@ -9,7 +9,7 @@ use crate::jellyfin::api::items::find_visible;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
 use crate::jellyfin::socket;
-use crate::models::{Genre, Item, NameFavorite, Person, User, UserItem};
+use crate::models::{Genre, Item, NameFavorite, Person, SeriesProgress, User, UserItem};
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -85,14 +85,40 @@ async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<U
     changed(&user, &row, &item).await
 }
 
-async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(id, user).await?;
-    let mut row = user_item(user, item.id).await?;
+/// Marks the user's row for the item played (one more play, back to the start) or unplayed.
+async fn mark(user: &User, item_id: Uuid, on: bool) -> laravel::Result<UserItem> {
+    let mut row = user_item(user, item_id).await?;
     if on {
         update!(row { played: true, play_count += 1, position_seconds: 0, last_played_at: laravel::now() }).await?;
     } else {
         update!(row { played: false, position_seconds: 0 }).await?;
     }
+    Ok(row)
+}
+
+/// Moves the user's cursor in the show of an episode, a season or a series.
+async fn follow(user: &User, item: &Item) -> laravel::Result<()> {
+    match (item.kind.as_str(), item.series_id) {
+        ("Series", _) => SeriesProgress::sync(user.id, item.id).await?,
+        (_, Some(series)) => SeriesProgress::sync(user.id, series).await?,
+        _ => {}
+    }
+    Ok(())
+}
+
+async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
+    let item = find_item(id, user).await?;
+    let row = mark(user, item.id, on).await?;
+    // Like Jellyfin's MarkPlayed on a folder, the episodes it holds follow.
+    let episodes = match item.kind.as_str() {
+        "Series" => Item::query().filter(Item::series_id.eq(item.id) & Item::kind.eq("Episode")).get().await?,
+        "Season" => Item::query().filter(Item::parent_id.eq(item.id) & Item::kind.eq("Episode")).get().await?,
+        _ => Vec::new(),
+    };
+    for episode in &episodes {
+        mark(user, episode.id, on).await?;
+    }
+    follow(user, &item).await?;
     changed(&user, &row, &item).await
 }
 
@@ -189,6 +215,7 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
         update = update.position_seconds((ticks / resources::TICKS).clamp(0, i64::from(i32::MAX)) as i32);
     }
     update.await?;
+    follow(&user, &item).await?;
     changed(&user, &user_item(&user, item.id).await?, &item).await
 }
 

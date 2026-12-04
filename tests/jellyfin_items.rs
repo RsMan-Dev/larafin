@@ -1,4 +1,4 @@
-use app::models::{Item, ItemPerson, Library, Person, User, UserItem};
+use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, User, UserItem};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 
@@ -202,8 +202,10 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
     assert!(kinds.len() == 2 && kinds.contains(&("Series", 2)), "{kinds:?}");
     let flat = app.get("/items/latest?GroupItems=false").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(flat.as_array().map(Vec::len), Some(3));
+    // The show is finished: its episode leaves Resume, the movie stays.
+    SeriesProgress::rebuild().await?;
     app.get("/user_items/resume").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 2);
+        .assert_json_path("TotalRecordCount", 1);
     Ok(())
 }
 

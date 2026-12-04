@@ -1,4 +1,4 @@
-use app::models::{Item, Library, Stored, User, UserItem};
+use app::models::{Item, Library, SeriesProgress, Stored, User, UserItem};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -92,6 +92,7 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
         create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("{title} E2"), sort_name: "E2", index_number: 2, parent_index_number: 1 }).await?;
         create!(UserItem { user_id: user.id, item_id: first.id, played: true, last_played_at: played_at }).await?;
     }
+    SeriesProgress::rebuild().await?;
 
     app.get("/Shows/NextUp").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_count_at("Items", 2);
     app.get(format!("/Shows/NextUp?parentId={}", shows.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()

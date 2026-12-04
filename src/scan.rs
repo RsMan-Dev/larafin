@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
-use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, Stored, media_file};
+use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Stored, media_file};
 
 pub mod music;
 pub mod nfo;
@@ -82,6 +82,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         prune(library, "Season").await?;
         prune(library, "Series").await?;
     }
+    SeriesProgress::rebuild().await?;
     refresh_statistics().await?;
     Ok(counts)
 }

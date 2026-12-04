@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::{Paged, PersonResource, favorite_names, person
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, User, UserItem};
+use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -813,27 +813,45 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
     Ok(picks.into_iter().filter_map(|p| loaded.remove(&p.0)).take(limit).collect())
 }
 
-/// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
+/// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
 pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page>> {
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
         return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
     }
-    let mut data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
-    if restricted(&user) {
-        data = data.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
+    let types = |list: Option<&str>| -> Vec<String> { list.unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect() };
+    let (include, exclude) = (types(query.include_item_types.as_deref()), types(query.exclude_item_types.as_deref()));
+    let keeps = |kind: &str| (include.is_empty() || include.iter().any(|t| t == kind)) && !exclude.iter().any(|t| t == kind);
+    let limited = restricted(&user);
+    let mut found: Vec<(Option<Timestamp>, Uuid)> = Vec::new();
+    if keeps("Episode") {
+        let mut cursors = SeriesProgress::query().filter(SeriesProgress::user_id.eq(user.id));
+        if limited {
+            cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
+        }
+        found.extend(cursors.get().await?.into_iter().map(|row| (Some(row.last_played_at), row.episode_id)));
     }
-    let rows = match query.limit {
-        Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
-        None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,
-    };
-    let total_record_count = listing::total_for(&shape, &data, 0, query.limit, rows.len()).await?;
-    let ids: Vec<Uuid> = rows.iter().map(|row| row.item_id).collect();
-    let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let items: Vec<Item> = ids.iter().filter_map(|id| by_id.remove(id)).collect();
+    let mut others = Item::query().filter(Item::kind.ne("Episode"));
+    if !include.is_empty() {
+        others = others.filter(Item::kind.is_in(&include));
+    }
+    if !exclude.is_empty() {
+        others = others.filter(!Item::kind.is_in(&exclude));
+    }
+    if limited {
+        others = others.filter(visible(&user).await?);
+    }
+    let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0) & UserItem::item_id.is_in(others.select_column(Item::id)));
+    found.extend(data.get().await?.into_iter().map(|row| (row.last_played_at, row.item_id)));
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    let start = query.start_index.unwrap_or(0) as usize;
+    let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
+    let total_record_count = if shape.total() { found.len() } else { start + page.len() } as u64;
+    let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let items: Vec<Item> = page.iter().filter_map(|id| by_id.remove(id)).collect();
     let items = listing::resources(&items, &user, &server.id, &shape).await?;
-    Ok(Json(Page { items, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
 }
 
 #[derive(db::FromRow)]

@@ -2,6 +2,8 @@ use laravel::model::{create, model, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use crate::models::SeriesProgress;
+
 #[model(table = "user_item")]
 pub struct UserItem {
     pub id: i64,
@@ -54,6 +56,9 @@ impl UserItem {
         let audio = report.audio_stream_index.or(row.audio_stream_index);
         let subtitle = report.subtitle_stream_index.or(row.subtitle_stream_index);
         update!(row { position_seconds: seconds as i32, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
+        if let ("Episode", Some(series)) = (item.kind.as_str(), item.series_id) {
+            SeriesProgress::sync(user_id, series).await?;
+        }
         Ok(row)
     }
 }

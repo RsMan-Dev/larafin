@@ -16,7 +16,7 @@ use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::studio_id;
-use crate::models::{Chapter, Image, Media, MediaStream, UserConfiguration, UserPolicy};
+use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, UserConfiguration, UserPolicy};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
@@ -97,6 +97,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         Ok(counts)
     })
     .await?;
+    SeriesProgress::rebuild().await?;
     crate::scan::refresh_statistics().await?;
     Ok(counts)
 }
