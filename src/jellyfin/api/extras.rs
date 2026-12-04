@@ -37,7 +37,10 @@ pub(crate) fn year_resource(year: i32, server_id: &str) -> YearResource {
 /// `GET /years`: the distinct years of the matching items, newest first.
 pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<YearResource>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year.desc()).pluck(Item::year).await?.into_iter().flatten().collect();
+    // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
+    let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
+    let order = if ascending { Item::year.asc() } else { Item::year.desc() };
+    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(order).pluck(Item::year).await?.into_iter().flatten().collect();
     let start = page.start_index.unwrap_or(0) as usize;
     let items = years.iter().skip(start).take(page.limit.map_or(usize::MAX, |l| l as usize)).map(|y| year_resource(*y, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count: years.len() as u64, start_index: start as u64 }))

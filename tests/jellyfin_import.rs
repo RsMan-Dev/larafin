@@ -1,6 +1,7 @@
 use app::jellyfin::auth::hash;
 use app::jellyfin::import::run;
 use laravel::db::{self, col};
+use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
 /// Builds the app with a fresh SQLite file as the `jellyfin` connection; the fixture is loaded by the test.
@@ -45,6 +46,9 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
     assert_eq!(db::table("user_item").value::<String>("data_key").await?.as_deref(), Some("949"));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
+    // Two credit rows of one name in any case make one person, under the id of Jellyfin's Person item.
+    let people: Vec<Uuid> = db::table("item_person").pluck("person_id").await?;
+    assert_eq!(people, vec![Uuid::parse_str("0e000000-0000-0000-0000-000000000001").unwrap(); 2]);
 
     db::table("user_item").update(db::values! { position_seconds: 600, played: true }).await?;
     let exported = app::jellyfin::export::run().await?;

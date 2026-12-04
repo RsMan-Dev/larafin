@@ -12,7 +12,7 @@ use crate::jellyfin::api::items::{ItemQuery, by_relevance, conditions, find_visi
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
-use crate::models::{Genre, Item, Person, User};
+use crate::models::{Genre, Item, Person, User, UserItem};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
@@ -24,6 +24,16 @@ pub struct Paging {
     name_less_than: Option<String>,
     name_starts_with_or_greater: Option<String>,
     parent_id: Option<String>,
+}
+
+/// The credit filters of `/persons`.
+#[laravel::query]
+pub struct PersonFilter {
+    person_types: Option<String>,
+    exclude_person_types: Option<String>,
+    appears_in_item_id: Option<String>,
+    is_favorite: Option<bool>,
+    filters: Option<String>,
 }
 
 /// Jellyfin's paged list of typed resources: `{Items, TotalRecordCount, StartIndex}`.
@@ -189,8 +199,27 @@ pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Para
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
+pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<PersonResource>>> {
     let mut base = Person::query();
+    let credited = |c: db::Condition| Person::id.is_in(db::table("item_person").select(["person_id"]).filter(c));
+    let list = |s: &Option<String>| s.as_deref().unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let (types, excluded) = (list(&filter.person_types), list(&filter.exclude_person_types));
+    if !types.is_empty() {
+        base = base.filter(credited(col("kind").is_in(types)));
+    }
+    if !excluded.is_empty() {
+        base = base.filter(credited(col("kind").is_not_in(excluded)));
+    }
+    if let Some(item) = filter.appears_in_item_id.as_deref().and_then(parse_id) {
+        base = base.filter(credited(col("item_id").eq(item)));
+    }
+    let favorite = filter.is_favorite.or(filter.filters.as_deref().unwrap_or_default().split(',').any(|f| f == "IsFavorite").then_some(true));
+    if let Some(favorite) = favorite {
+        base = base.filter(Person::id.is_in(UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::is_favorite.eq(favorite)).select_column(UserItem::item_id)));
+    }
+    if restricted(&user) {
+        base = base.filter(credited(col("item_id").is_in(Item::query().filter(visible(&user).await?).select_column(Item::id))));
+    }
     if let Some(term) = page.search_term.as_deref() {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
         base = base.filter(Person::id.is_in(Person::search(term).keys().await?));
@@ -207,9 +236,9 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, Query(s
         let ids = Person::query().get().await?.into_iter().filter(|p| p.name.to_lowercase() >= bound).map(|p| p.id).collect::<Vec<_>>();
         base = base.filter(Person::id.is_in(ids));
     }
-    // shortcut: the people of the item's direct children and series, Jellyfin takes every descendant.
+    // shortcut: the people of the item's direct children, series and library, Jellyfin takes every descendant.
     if let Some(parent) = page.parent_id.as_deref().and_then(parse_id) {
-        let under = Item::query().filter(Item::parent_id.eq(parent) | Item::series_id.eq(parent)).select_column(Item::id);
+        let under = Item::query().filter(Item::parent_id.eq(parent) | Item::series_id.eq(parent) | Item::library_id.eq(parent)).select_column(Item::id);
         base = base.filter(Person::id.is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").is_in(under))));
     }
     let counted = base.clone();

@@ -571,21 +571,33 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
         .into_iter()
         .filter(|m| ids.contains(&m.ItemId) && peoples.contains_key(&m.PeopleId))
         .collect();
-    let used: HashSet<Uuid> = maps.iter().map(|m| m.PeopleId).collect();
-    let people = used
-        .iter()
+    // Jellyfin keeps a row per name and credit type; /Persons hands back one per lowercased name, the lowest row's, under
+    // the id of the Person item of that name.
+    let mut lowest: HashMap<String, Uuid> = HashMap::new();
+    for id in maps.iter().map(|m| m.PeopleId) {
+        let row = lowest.entry(peoples[&id].Name.to_lowercase()).or_insert(id);
+        *row = (*row).min(id);
+    }
+    let person_of = |row: Uuid| {
+        let first = &peoples[&lowest[&peoples[&row].Name.to_lowercase()]];
+        persons.get(&first.Name).copied().unwrap_or(first.Id)
+    };
+    let people = lowest
+        .values()
         .map(|id| {
-            let p = &peoples[id];
-            let images = persons.get(&p.Name).and_then(|pid| x.images.get(pid)).cloned().map(db::Json);
-            values! { id: *id, name: p.Name.clone(), images: images }
+            let name = &peoples[id].Name;
+            let images = persons.get(name).and_then(|pid| x.images.get(pid)).cloned().map(db::Json);
+            values! { id: person_of(*id), name: name.clone(), images: images }
         })
         .collect();
+    let mut seen = HashSet::new();
     let links = maps
         .iter()
+        .filter(|m| seen.insert((m.ItemId, person_of(m.PeopleId), peoples[&m.PeopleId].PersonType.clone(), m.Role.clone())))
         .map(|m| {
             values! {
                 item_id: m.ItemId,
-                person_id: m.PeopleId,
+                person_id: person_of(m.PeopleId),
                 kind: peoples[&m.PeopleId].PersonType.clone().unwrap_or_default(),
                 role: m.Role.clone(),
                 position: m.ListOrder.unwrap_or(0) as i32,

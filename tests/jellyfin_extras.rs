@@ -21,6 +21,8 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     get("/Years?Recursive=true".into()).await.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "2022");
+    get("/Years?SortBy=SortName&SortOrder=Ascending".into()).await.assert_ok().assert_json_path("Items.0.Name", "1995");
+    get("/Years?SortBy=SortName".into()).await.assert_ok().assert_json_path("Items.0.Name", "1995");
     get("/Years/1995".into()).await.assert_ok().assert_json_path("Type", "Year");
     get("/Years/1800".into()).await.assert_not_found();
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();

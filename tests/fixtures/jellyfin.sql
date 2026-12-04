@@ -30,7 +30,8 @@ INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Ove
 ('0a000000-0000-0000-0000-000000000005', 'MediaBrowser.Controller.Entities.TV.Episode', 'Pilot', 'Pilot', NULL, NULL, NULL, '/media/movies/Show/Season 1/S01E01.mkv', NULL, NULL, NULL, 1, 1, 27000000000, NULL, NULL, NULL, NULL, NULL, NULL, '0a000000-0000-0000-0000-000000000004', '0a000000-0000-0000-0000-000000000003', '2025-12-20 14:46:43.5205865');
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "Data") VALUES
-('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}');
+('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}'),
+('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL);
 
 INSERT INTO "BaseItemImageInfos" ("ItemId", "ImageType", "Path", "Blurhash", "Width", "Height", "DateModified") VALUES
 ('0a000000-0000-0000-0000-000000000002', 0, '%MetadataPath%/movies/alien.jpg', CAST('LKO2?U%2Tw=w' AS BLOB), 1000, 1500, '2025-12-20 14:46:43');
@@ -51,10 +52,12 @@ INSERT INTO "ItemValuesMap" ("ItemId", "ItemValueId") VALUES
 ('0a000000-0000-0000-0000-000000000002', '0b000000-0000-0000-0000-000000000001');
 
 INSERT INTO "Peoples" ("Id", "Name", "PersonType") VALUES
-('0c000000-0000-0000-0000-000000000001', 'Sigourney Weaver', 'Actor');
+('0c000000-0000-0000-0000-000000000001', 'Sigourney Weaver', 'Actor'),
+('0c000000-0000-0000-0000-000000000002', 'sigourney weaver', 'GuestStar');
 
 INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALUES
-('0a000000-0000-0000-0000-000000000002', '0c000000-0000-0000-0000-000000000001', 'Ripley', 0);
+('0a000000-0000-0000-0000-000000000002', '0c000000-0000-0000-0000-000000000001', 'Ripley', 0),
+('0a000000-0000-0000-0000-000000000005', '0c000000-0000-0000-0000-000000000002', 'Herself', 1);
 
 INSERT INTO "Users" ("Id", "Username", "Password", "LastLoginDate", "LastActivityDate") VALUES
 ('0d000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');

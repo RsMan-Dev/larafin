@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
-use app::models::{Activity, Item, Library, Person, Stored, User, UserItem};
+use app::models::{Activity, Item, ItemPerson, Library, Person, Stored, User, UserItem};
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -52,6 +52,33 @@ async fn persons_filter_by_letter_case_insensitively(app: Application) -> larave
     app.get("/Persons?nameStartsWithOrGreater=b").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Michael Mann");
+    Ok(())
+}
+
+#[laravel::test]
+async fn persons_filter_by_credit_type_and_item(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien" }).await?;
+    let pacino = create!(Person { name: "Al Pacino" }).await?;
+    let mann = create!(Person { name: "Michael Mann" }).await?;
+    let weaver = create!(Person { name: "Sigourney Weaver" }).await?;
+    heat.people().attach([(&pacino, joined!(ItemPerson { kind: "Actor" })), (&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    alien.people().attach([(&weaver, joined!(ItemPerson { kind: "Actor" }))]).await?;
+    let names = |url: String| {
+        let app = &app;
+        let token = &token;
+        async move {
+            let page = app.get(url).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
+            page["Items"].as_array().unwrap().iter().map(|p| p["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(names("/Persons?personTypes=Director".into()).await, ["Michael Mann"]);
+    assert_eq!(names("/Persons?excludePersonTypes=Director".into()).await, ["Al Pacino", "Sigourney Weaver"]);
+    assert_eq!(names(format!("/Persons?appearsInItemId={}", heat.id.simple())).await, ["Al Pacino", "Michael Mann"]);
+    assert_eq!(names(format!("/Persons?parentId={}", library.id.simple())).await.len(), 3);
     Ok(())
 }
 
