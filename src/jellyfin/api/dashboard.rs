@@ -95,6 +95,15 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
     if !body.is_object() {
         return Err(laravel::abort(400));
     }
+    if key.eq_ignore_ascii_case("branding") {
+        // Jellyfin's UpdateBrandingConfiguration takes only these three and keeps the rest, the splash screen file.
+        let mut stored = section("branding", &laravel::config().section::<Server>()).await?;
+        for name in ["LoginDisclaimer", "CustomCss", "SplashscreenEnabled"] {
+            stored[name] = body.get(name).cloned().unwrap_or(if name == "SplashscreenEnabled" { Value::Bool(false) } else { Value::Null });
+        }
+        save(key, &stored).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     save(key, &body).await?;
     if key.eq_ignore_ascii_case("livetv") {
         crate::jellyfin::live_tv::options::Options::load().await?.ensure_libraries().await?;

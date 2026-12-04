@@ -38,6 +38,7 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
 
 #[laravel::test]
 async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let media = json!({ "container": "mkv", "trickplay": { "width": 320, "height": 180, "count": 25, "tiles": 1, "bandwidth": 800 },
         "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "EmbeddedImage", "codec": "ttf", "file_name": "a.ttf", "mime_type": "font/ttf" }] });
@@ -50,6 +51,9 @@ async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Resu
     assert!(tiles.contains("#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=10x10,DURATION=10"), "{tiles}");
     assert!(tiles.contains(&format!("0.jpg?ApiKey={token}")));
     app.get(format!("/Videos/{id}/Trickplay/640/tiles.m3u8?ApiKey={token}")).await.assert_not_found();
+    laravel::storage::disk("local")?.put(&format!("trickplay/{id}/320/0.jpg"), b"jpeg".to_vec()).await?;
+    app.get(format!("/Videos/{id}/Trickplay/320/0.jpg?ApiKey={token}")).await.assert_ok().assert_header("content-type", "image/jpeg").assert_see("jpeg");
+    app.get(format!("/Videos/{id}/Trickplay/320/1.jpg?ApiKey={token}")).await.assert_not_found();
     app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaAttachments.0.FileName", "a.ttf")
         .assert_json_path_where::<Vec<serde_json::Value>>("MediaSources.0.MediaStreams", |s| s.len() == 1);

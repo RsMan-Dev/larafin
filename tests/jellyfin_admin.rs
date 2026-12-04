@@ -83,8 +83,13 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7, "IsPortAuthorized": false })).await.assert_no_content();
     // Jellyfin authorizes its port again at every start, so a stored false never shows.
     app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true);
-    app.post("/System/Configuration/branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}" })).await.assert_no_content();
+    // Jellyfin's UpdateBrandingConfiguration takes three keys and keeps the stored splash screen file.
+    app::jellyfin::api::dashboard::save("branding", &json!({ "SplashscreenLocation": "splash.png", "LoginDisclaimer": "old" })).await?;
+    app.post("/System/Configuration/Branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}", "SplashscreenLocation": "x", "Other": 1 })).await.assert_no_content();
     app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
+    let branding = app.get("/System/Configuration/branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!((&branding["SplashscreenLocation"], &branding["LoginDisclaimer"], &branding["SplashscreenEnabled"]), (&json!("splash.png"), &json!(null), &json!(false)), "{branding}");
+    assert!(branding.get("Other").is_none(), "{branding}");
     app.post("/System/Configuration/..").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({})).await.assert_not_found();
     app.get("/Sessions?activeWithinSeconds=960").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.UserName", "root");
     // As Jellyfin's in-memory sessions, a device last seen before the server started is not listed.

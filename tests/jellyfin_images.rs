@@ -36,6 +36,12 @@ async fn an_image_without_a_size_is_served_as_stored(app: Application) -> larave
     assert_eq!(response.text(), String::from_utf8_lossy(&png()?).into_owned());
     let person = create!(Person { name: "Cover", images: item.images.clone() }).await?;
     app.get(&format!("/Items/{}/Images/Primary", person.id.simple())).await.assert_ok();
+    // HEAD answers with the headers of GET and no body, on items and on the name images alike.
+    let head = app.request(http::Method::HEAD, format!("/Items/{}/Images/Primary", item.id.simple())).await;
+    head.assert_ok().assert_header_contains("content-type", "image/png");
+    assert!(head.text().is_empty());
+    let genre = app.get("/Genres/Drama/Images/Primary").await.status();
+    assert_eq!(app.request(http::Method::HEAD, "/Genres/Drama/Images/Primary").await.status(), genre);
     Ok(())
 }
 
