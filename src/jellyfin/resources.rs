@@ -198,6 +198,8 @@ pub struct ItemResource {
     pub provider_ids: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_created: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra_type: Option<String>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<Uuid>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
@@ -366,10 +368,10 @@ impl ItemResource {
                 image_tags.entry(kind.to_owned()).or_insert(tag);
             }
         }
-        let playable = matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+        let playable = matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer");
         let media_type = match item.kind.as_str() {
             "Audio" => "Audio",
-            "Movie" | "Episode" => "Video",
+            "Movie" | "Episode" | "Video" | "Trailer" => "Video",
             _ => "Unknown",
         };
         let parent_backdrop_item_id = series.filter(|_| !parent_backdrops.is_empty()).map(|s| s.id);
@@ -403,6 +405,7 @@ impl ItemResource {
             studios: shape.has("Studios").then(|| item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect()),
             provider_ids: shape.has("ProviderIds").then(|| item.provider_ids.as_deref().cloned()).flatten(),
             date_created: shape.has("DateCreated").then(|| item.created_at.to_string()),
+            extra_type: item.extra_type.clone(),
             parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
             series_id: item.series_id,
             series_name: series.map(|s| s.name.clone()),

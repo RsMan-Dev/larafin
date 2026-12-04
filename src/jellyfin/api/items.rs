@@ -201,7 +201,7 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
     // The grouped count: the model query has no group_by or aggregate select.
     let counts: HashMap<Uuid, i64> = db::table("items")
         .select(("library_id", col("*").count().alias("children")))
-        .filter(col("parent_id").is_null() & !col("library_id").is_null())
+        .filter(col("parent_id").is_null() & col("owner_id").is_null() & !col("library_id").is_null())
         .group_by(["library_id"])
         .get::<LibraryCount>()
         .await?
@@ -239,7 +239,7 @@ pub(crate) fn by_score(items: db::Builder<Item>, term: &str) -> db::Builder<Item
 
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
+    let mut conds = vec![Item::primary_version_id.is_null(), Item::owner_id.is_null(), visible(user).await?];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
@@ -610,7 +610,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         Some(_) => return Err(laravel::abort(404)),
         None => {
             if let Some(library) = Library::find(id).await?.filter(|l| library_allowed(&user, Some(l.id))) {
-                let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
+                let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
                 return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
             }
             if id == user.id {

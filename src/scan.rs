@@ -20,6 +20,7 @@ use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Stored, media_file};
 
+pub mod extras;
 pub mod music;
 pub mod naming;
 pub mod nfo;
@@ -55,7 +56,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
     let tv = library.kind == "tvshows";
     // A show file must sit in a series folder, not at the library root.
-    let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
+    let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
     counts.added = add_items(library, ffprobe, &listed, &videos, &mut items).await?;
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
@@ -80,6 +81,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         prune(library, "Season").await?;
         prune(library, "Series").await?;
     }
+    extras::scan_extras(library, ffprobe, &found).await?;
     SeriesProgress::rebuild().await?;
     refresh_statistics().await?;
     Ok(counts)

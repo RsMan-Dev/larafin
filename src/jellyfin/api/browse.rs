@@ -565,10 +565,10 @@ impl SearchHint {
         hint.parent_index_number = item.parent_index_number;
         hint.media_type = match item.kind.as_str() {
             "Audio" => "Audio",
-            "Movie" | "Episode" => "Video",
+            "Movie" | "Episode" | "Video" | "Trailer" => "Video",
             _ => "Unknown",
         };
-        hint.is_folder = !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+        hint.is_folder = !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer");
         hint.thumb_image_tag = tag("Thumb");
         hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");

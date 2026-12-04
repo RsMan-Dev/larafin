@@ -69,6 +69,12 @@ pub struct Item {
     /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
     #[default]
     pub normalization_gain: Option<f64>,
+    /// The movie, episode or series an extra (trailer, featurette…) belongs to; extras stay out of listings.
+    #[default]
+    pub owner_id: Option<Uuid>,
+    /// Jellyfin's `ExtraType` of an extra: `Trailer`, `Featurette`, `Unknown`…
+    #[default]
+    pub extra_type: Option<String>,
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,

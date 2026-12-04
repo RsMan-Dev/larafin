@@ -70,7 +70,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.is_in(names)).get().await?.into_iter().map(|a| (a.name, a.id)).collect()
     };
     // Only folders get a child count: a long show's episodes made two queries of 1118 parameters that found nothing.
-    let leaf = |item: &Item| matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+    let leaf = |item: &Item| matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer");
     let folders: Vec<Uuid> = items.iter().filter(|i| !leaf(i)).map(|i| i.id).collect();
     let counts: HashMap<Uuid, u64> = if folders.is_empty() || !(shape.has("ChildCount") || shape.has("RecursiveItemCount")) {
         HashMap::new()
@@ -91,6 +91,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             }
         }
     }
+    let extras = if shape.has("SpecialFeatureCount") || shape.has("LocalTrailerCount") { extra_counts(&ids).await? } else { HashMap::new() };
     Ok(items
         .iter()
         .map(|item| {
@@ -98,6 +99,10 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             resource.media_sources = sources.remove(&item.id);
+            if let Some(&(special, trailers)) = extras.get(&item.id) {
+                resource.special_feature_count = resource.special_feature_count.map(|_| special);
+                resource.local_trailer_count = resource.local_trailer_count.map(|_| trailers);
+            }
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
                 if shape.has("RecursiveItemCount") {
                     resource.recursive_item_count = Some(total);
@@ -122,6 +127,23 @@ async fn user_data(user: &User, ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, U
         .into_iter()
         .map(|d| (d.item_id, d))
         .collect())
+}
+
+/// The special features and local trailers of each item, as Jellyfin's `SpecialFeatureCount` and `LocalTrailerCount`.
+async fn extra_counts(ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, (u8, u8)>> {
+    // Extras are few: past 1000 ids every one is read rather than an IN SQLite may refuse.
+    let extras = Item::query().filter(Item::owner_id.is_not_null()).when(ids.len() <= 1000, |q| q.filter(Item::owner_id.is_in(ids))).get().await?;
+    let mut counts: HashMap<Uuid, (u8, u8)> = HashMap::new();
+    for extra in extras {
+        let (Some(owner), Some(kind)) = (extra.owner_id, extra.extra_type.as_deref()) else { continue };
+        let entry = counts.entry(owner).or_default();
+        if kind == "Trailer" {
+            entry.1 = entry.1.saturating_add(1);
+        } else if crate::scan::extras::DISPLAYED.contains(&kind) {
+            entry.0 = entry.0.saturating_add(1);
+        }
+    }
+    Ok(counts)
 }
 
 /// Every version of each item that has media, as `versions::of` orders them; one query for the alternates of the page.

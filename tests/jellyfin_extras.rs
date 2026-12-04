@@ -43,3 +43,50 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     assert_eq!((row.position_seconds, row.likes), (600, Some(true)));
     Ok(())
 }
+
+fn media_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("extras-{}", std::process::id()))
+}
+
+/// A movie folder with a trailer by suffix, one in a `Trailers` folder and a featurette.
+fn extras_app() -> Application {
+    let root = media_root();
+    let _ = std::fs::remove_dir_all(&root);
+    for file in ["movies/Alien (1979)/Alien.mkv", "movies/Alien (1979)/Alien-trailer.mkv", "movies/Alien (1979)/Trailers/teaser.mp4", "movies/Alien (1979)/Featurettes/Making of.mkv"] {
+        std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+        std::fs::write(root.join(file), b"").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap()), ("FFPROBE", "/nonexistent/ffprobe")]).create()
+}
+
+#[laravel::test(app = extras_app)]
+async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
+    assert_eq!(app::scan::scan(&films, "/nonexistent/ffprobe").await?.added, 1);
+    let movie = Item::query().filter(Item::kind.eq("Movie")).first_or_fail().await?;
+    let token = token(&app, &user).await;
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let id = movie.id.simple();
+
+    // Extras stay out of listings.
+    get(format!("/Items?Recursive=true&ParentId={}", films.id.simple())).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    get(format!("/Items/{id}")).await.assert_ok().assert_json_path("SpecialFeatureCount", 1).assert_json_path("LocalTrailerCount", 2);
+    let trailers = get(format!("/Items/{id}/LocalTrailers")).await.assert_ok().json();
+    let names: Vec<&str> = trailers.as_array().unwrap().iter().map(|t| t["Name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["teaser", "Trailer"]);
+    assert_eq!((trailers[1]["Type"].as_str(), trailers[1]["ExtraType"].as_str(), trailers[1]["MediaType"].as_str()), (Some("Trailer"), Some("Trailer"), Some("Video")));
+    get(format!("/Users/{}/Items/{id}/SpecialFeatures", user.id.simple())).await.assert_ok()
+        .assert_json_path("0.Name", "Making of").assert_json_path("0.ExtraType", "Featurette").assert_json_path("0.Type", "Video");
+    let options = get("/UserViews/GroupingOptions".into()).await.assert_ok().json();
+    assert_eq!(options, serde_json::json!([{ "Name": "Films", "Id": films.id.simple().to_string() }]));
+
+    // A vanished extra goes at the next scan; the movie stays.
+    std::fs::remove_file(media_root().join("movies/Alien (1979)/Alien-trailer.mkv"))?;
+    assert_eq!(app::scan::scan(&films, "/nonexistent/ffprobe").await?.removed, 0);
+    get(format!("/Items/{id}/LocalTrailers")).await.assert_ok().assert_json_path("0.Name", "teaser");
+    assert_eq!(Item::query().filter(Item::owner_id.eq(movie.id)).count().await?, 2);
+    std::fs::remove_dir_all(media_root())?;
+    Ok(())
+}

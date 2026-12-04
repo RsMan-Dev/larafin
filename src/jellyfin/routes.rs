@@ -184,10 +184,10 @@ pub fn routes(route: &mut Router) {
         route.post("/items/remote_search/{kind}", metadata::search);
         route.get("/items/{id}/similar", browse::similar);
         route.get("/items/{id}/collections", collections::of_item);
-        route.get("/items/{id}/special_features", browse::empty_list);
-        route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);
-        route.get("/items/{id}/local_trailers", browse::empty_list);
-        route.get("/users/{user_id}/items/{id}/local_trailers", browse::empty_list);
+        route.get("/items/{id}/special_features", extras::special_features);
+        route.get("/users/{user_id}/items/{id}/special_features", extras::special_features_for_user);
+        route.get("/items/{id}/local_trailers", extras::local_trailers);
+        route.get("/users/{user_id}/items/{id}/local_trailers", extras::local_trailers_for_user);
         route.get("/items/{id}/intros", browse::empty_page);
         route.get("/users/{user_id}/items/{id}/intros", browse::empty_page);
         route.get("/items/{id}/theme_media", browse::theme_media);
@@ -200,7 +200,8 @@ pub fn routes(route: &mut Router) {
         route.get("/users/{user_id}/items/root", extras::root);
         route.get("/items/suggestions", extras::suggestions);
         route.get("/items/filters2", extras::filters2);
-        route.get("/user_views/grouping_options", browse::empty_list);
+        route.get("/user_views/grouping_options", extras::grouping_options);
+        route.get("/users/{user_id}/grouping_options", extras::grouping_options);
         for prefix in ["/movies", "/shows", "/trailers", "/artists", "/albums"] {
             route.get(&format!("{prefix}/{{id}}/similar"), browse::similar);
         }

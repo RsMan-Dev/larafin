@@ -1,20 +1,21 @@
-//! Small Jellyfin routes: years, ancestors, downloads, the legacy playing reports, the clock and client logs.
+//! Small Jellyfin routes: years, ancestors, downloads, special features and local trailers, the legacy playing reports, the clock and client logs.
 
 use std::collections::HashMap;
 use laravel::str::Uuid;
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
+use laravel::db::Condition;
 use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging, name_user_data};
-use crate::jellyfin::api::items::{ItemQuery, conditions, restricted};
+use crate::jellyfin::api::items::{self, ItemQuery, conditions, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::resources::{self, ItemResource, UserDataResource, parse_id};
+use crate::jellyfin::resources::{self, ItemResource, NameId, UserDataResource, parse_id};
 use crate::jellyfin::{auth, strings};
 use crate::models::{Activity, Genre, Item, Library, Playback, User, UserItem};
 
@@ -161,7 +162,7 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
         return Err(laravel::abort(403));
     }
     let item = visible(&user, &id).await?;
-    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio") {
+    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer") {
         return Err(laravel::abort(400));
     }
     let device = auth::device(&request).await?;
@@ -321,4 +322,43 @@ pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id
     super::playback::forget_playing(&request).await?;
     super::playback::log(&user, &item, &request, true).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /items/{id}/special_features`: the owner's extras shown as special features, by sort name.
+pub async fn special_features(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+    owned(&user, &id, Item::extra_type.is_in(crate::scan::extras::DISPLAYED), &server.id).await
+}
+
+/// `GET /users/{user_id}/items/{id}/special_features`
+pub async fn special_features_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+    special_features(user, Params(id), server).await
+}
+
+/// `GET /items/{id}/local_trailers`: the owner's trailer files, by sort name.
+pub async fn local_trailers(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+    owned(&user, &id, Item::extra_type.eq("Trailer"), &server.id).await
+}
+
+/// `GET /users/{user_id}/items/{id}/local_trailers`
+pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+    local_trailers(user, Params(id), server).await
+}
+
+/// The extras of a visible item matching `kind`, with every field as Jellyfin's `new DtoOptions()`.
+async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Json<Vec<ItemResource>>> {
+    let owner = visible(user, id).await?;
+    let extras = Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+    Ok(Json(listing::resources(&extras, user, server_id, &Shape::full()).await?))
+}
+
+/// `GET /user_views/grouping_options`: the user's movie and show libraries, by name.
+pub async fn grouping_options(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<NameId>>> {
+    let libraries = Library::query().order_by(Library::name).get().await?;
+    Ok(Json(
+        libraries
+            .into_iter()
+            .filter(|l| matches!(l.kind.as_str(), "movies" | "tvshows") && items::library_allowed(&user, Some(l.id)))
+            .map(|l| NameId { name: l.name, id: l.id.simple().to_string() })
+            .collect(),
+    ))
 }

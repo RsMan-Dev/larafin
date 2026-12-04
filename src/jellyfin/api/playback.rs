@@ -248,7 +248,7 @@ pub async fn ping() -> StatusCode {
 pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bool) -> laravel::Result<()> {
     let media = match item.kind.as_str() {
         "Audio" => "Audio",
-        "Movie" | "Episode" => "Video",
+        "Movie" | "Episode" | "Video" | "Trailer" => "Video",
         _ => "",
     };
     // Jellyfin logs other starts as "Playback" and drops their stops.
