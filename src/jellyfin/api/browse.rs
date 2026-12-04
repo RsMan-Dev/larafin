@@ -634,8 +634,8 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
         }
     }
     if wants(&query, "Genre") {
-        let genres = Genre::query().get().await?.into_iter().filter(|g| Item::search_key(&g.name).contains(&key));
-        named.extend(genres.map(|g| (score(&g.name, &key), g.id.simple().to_string(), SearchHint::named(g.id.simple().to_string(), &g.name, "Genre", None))));
+        let genres = all_genres().await?;
+        named.extend(genres.iter().filter(|(_, name)| Item::search_key(name).contains(&key)).map(|(id, name)| (score(name, &key), id.simple().to_string(), SearchHint::named(id.simple().to_string(), name, "Genre", None))));
     }
     if wants(&query, "Studio") {
         let studios = all_studio_names().await?;
@@ -677,6 +677,12 @@ pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<s
 // shortcut: a studio added by a scan shows up to a minute late, forget the key on scan if that matters.
 pub(crate) async fn all_studio_names() -> laravel::Result<std::collections::BTreeSet<String>> {
     laravel::cache::store("memory")?.remember("jellyfin.studio_names", 1.minutes(), || studio_names(Vec::new())).await
+}
+
+/// Every genre by id and name, for search hints: Genre has no search key column, so the match runs here.
+// shortcut: a genre added by a scan shows up to a minute late, as studios do.
+async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
+    laravel::cache::store("memory")?.remember("jellyfin.genres", 1.minutes(), || async { Ok(Genre::query().get().await?.into_iter().map(|g| (g.id, g.name)).collect()) }).await
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
