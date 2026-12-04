@@ -14,7 +14,7 @@ use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
 use crate::jellyfin::shape::Shape;
 pub use crate::jellyfin::media_stream::MediaStreamResource;
-pub(crate) use crate::jellyfin::media_stream::{language_name, LANGUAGES};
+pub(crate) use crate::jellyfin::media_stream::LANGUAGES;
 use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserConfiguration, UserItem, UserPolicy};
 
 pub const TICKS: i64 = 10_000_000;

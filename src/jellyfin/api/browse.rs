@@ -720,9 +720,21 @@ pub struct Filters {
 pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let genres: Vec<String> = Genre::query().filter(tagging(matching.clone(), &query)).order_by(Genre::name).pluck(Genre::name).await?;
-    let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null()).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
-    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().collect();
-    Ok(Json(Filters { genres, tags: Vec::new(), official_ratings: ratings, years }))
+    let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null() & !Item::official_rating.eq("")).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
+    let tag_lists: Vec<Option<db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).distinct().pluck(Item::tags).await?;
+    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
+    Ok(Json(Filters { genres, tags: distinct_tags(&tag_lists), official_ratings: ratings, years }))
+}
+
+/// Jellyfin groups tags by clean value and shows the smallest spelling of each, sorted.
+pub(crate) fn distinct_tags(lists: &[Option<db::Json<Vec<String>>>]) -> Vec<String> {
+    let mut tags = std::collections::BTreeMap::<String, String>::new();
+    for tag in lists.iter().flatten().flat_map(|list| list.iter()) {
+        tags.entry(Item::clean_value(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
+    }
+    let mut tags: Vec<String> = tags.into_values().collect();
+    tags.sort_unstable();
+    tags
 }
 
 /// Distinct studio names of the items matching `query`, sorted.

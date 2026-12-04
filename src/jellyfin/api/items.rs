@@ -32,7 +32,8 @@ pub struct View {
     id: String,
     name: String,
     server_id: String,
-    etag: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    etag: Option<String>,
     channel_id: Option<String>,
     #[serde(rename = "Type")]
     kind: &'static str,
@@ -45,30 +46,50 @@ pub struct View {
     image_blur_hashes: HashMap<&'static str, String>,
     location_type: &'static str,
     media_type: &'static str,
-    date_created: String,
-    date_last_media_added: &'static str,
-    sort_name: String,
-    display_preferences_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    date_created: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    date_last_media_added: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sort_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_preferences_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     child_count: Option<i64>,
-    can_delete: bool,
-    can_download: bool,
-    enable_media_source_display: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_delete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    can_download: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enable_media_source_display: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     play_access: Option<&'static str>,
-    local_trailer_count: u8,
-    special_feature_count: u8,
-    lock_data: bool,
-    locked_fields: [&'static str; 0],
-    external_urls: [&'static str; 0],
-    genres: [&'static str; 0],
-    genre_items: [&'static str; 0],
-    people: [&'static str; 0],
-    remote_trailers: [&'static str; 0],
-    studios: [&'static str; 0],
-    taglines: [&'static str; 0],
-    tags: [&'static str; 0],
-    provider_ids: HashMap<&'static str, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_trailer_count: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    special_feature_count: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lock_data: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    locked_fields: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_urls: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    genres: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    genre_items: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    people: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remote_trailers: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    studios: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taglines: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider_ids: Option<HashMap<&'static str, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     user_data: Option<ViewUserData>,
 }
@@ -77,6 +98,35 @@ impl View {
     /// `/Library/MediaFolders` has no user: no user data, play access nor child count.
     fn without_user(self) -> Self {
         Self { user_data: None, play_access: None, child_count: None, ..self }
+    }
+
+    /// What `Fields` asks for, as `DtoService` gates a folder's properties; the others are left out.
+    fn shaped(self, shape: &Shape) -> Self {
+        let has = |field: &str| shape.has(field);
+        let mut view = self;
+        view.etag = view.etag.filter(|_| has("Etag"));
+        view.date_created = view.date_created.filter(|_| has("DateCreated"));
+        view.date_last_media_added = view.date_last_media_added.filter(|_| has("DateLastMediaAdded"));
+        view.sort_name = view.sort_name.filter(|_| has("SortName"));
+        view.display_preferences_id = view.display_preferences_id.filter(|_| has("DisplayPreferencesId"));
+        view.child_count = view.child_count.filter(|_| has("ChildCount"));
+        view.can_delete = view.can_delete.filter(|_| has("CanDelete"));
+        view.can_download = view.can_download.filter(|_| has("CanDownload"));
+        view.enable_media_source_display = view.enable_media_source_display.filter(|_| has("EnableMediaSourceDisplay"));
+        view.play_access = view.play_access.filter(|_| has("PlayAccess"));
+        view.parent_id = view.parent_id.filter(|_| has("ParentId"));
+        view.local_trailer_count = view.local_trailer_count.filter(|_| has("LocalTrailerCount"));
+        view.special_feature_count = view.special_feature_count.filter(|_| has("SpecialFeatureCount"));
+        (view.lock_data, view.locked_fields) = (view.lock_data.filter(|_| has("Settings")), view.locked_fields.filter(|_| has("Settings")));
+        view.external_urls = view.external_urls.filter(|_| has("ExternalUrls"));
+        (view.genres, view.genre_items) = (view.genres.filter(|_| has("Genres")), view.genre_items.filter(|_| has("Genres")));
+        view.people = view.people.filter(|_| has("People"));
+        view.remote_trailers = view.remote_trailers.filter(|_| has("RemoteTrailers"));
+        view.studios = view.studios.filter(|_| has("Studios"));
+        view.taglines = view.taglines.filter(|_| has("Taglines"));
+        view.tags = view.tags.filter(|_| has("Tags"));
+        view.provider_ids = view.provider_ids.filter(|_| has("ProviderIds"));
+        view
     }
 }
 
@@ -127,7 +177,7 @@ pub enum Listing {
 }
 
 #[laravel::query]
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ItemQuery {
     pub(crate) parent_id: Option<String>,
     pub(crate) include_item_types: Option<String>,
@@ -166,6 +216,22 @@ pub struct ItemQuery {
 }
 
 impl ItemQuery {
+    /// A query narrowed to item types and media types only.
+    pub(crate) fn of_kinds(include_item_types: Option<String>, media_types: Option<String>) -> Self {
+        Self { include_item_types, media_types, ..Self::default() }
+    }
+
+    /// Whether the query narrows the result, as `InternalItemsQuery.HasFilters`; only the criteria this server reads.
+    fn has_filters(&self) -> bool {
+        let some = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.is_empty());
+        [&self.search_term, &self.include_item_types, &self.exclude_item_types, &self.genres, &self.tags, &self.studios, &self.studio_ids, &self.person_ids, &self.artist_ids,
+            &self.album_artist_ids, &self.contributing_artist_ids, &self.album_ids, &self.artists, &self.audio_languages, &self.subtitle_languages, &self.years,
+            &self.exclude_item_ids, &self.media_types, &self.filters]
+            .into_iter()
+            .any(some)
+            || self.is_favorite.is_some() || self.is_played.is_some() || self.is_movie.is_some() || self.is_series.is_some()
+    }
+
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
     /// studio, not on the items they carry, so `conditions` must not see it.
     pub(crate) fn take_favorite(&self) -> (Option<bool>, Self) {
@@ -178,34 +244,34 @@ impl ItemQuery {
 /// A library as Jellyfin's `CollectionFolder`, under the user's root.
 pub(crate) fn view(library: &Library, children: i64, server_id: &str) -> View {
     let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(library.kind.as_str()).filter(|k| !k.is_empty()), library.created_at.to_string(), children, server_id);
-    View { parent_id: Some(super::extras::root_id()), etag: crate::jellyfin::name_id::etag(&library.updated_at.to_string()), ..folder }
+    View { parent_id: Some(super::extras::root_id()), etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
 }
 
 /// The physical folder of a library path, as Jellyfin's `Folder` an item's `ParentId` names.
 fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str) -> View {
     let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or(path);
     let folder = folder(crate::jellyfin::name_id::folder_id(path).simple().to_string(), name, "Folder", None, library.created_at.to_string(), children, server_id);
-    View { etag: crate::jellyfin::name_id::etag(&library.updated_at.to_string()), ..folder }
+    View { etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
 }
 
 /// A folder of the user's root: a library, the playlists folder, or the root itself.
 pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
     View {
-        date_created: created_at,
-        date_last_media_added: resources::NEVER,
-        sort_name: Item::sort_key(name),
-        display_preferences_id: id.clone(),
+        date_created: Some(created_at),
+        date_last_media_added: Some(resources::NEVER),
+        sort_name: Some(Item::sort_key(name)),
+        display_preferences_id: Some(id.clone()),
         child_count: Some(children),
-        can_delete: false,
-        can_download: false,
-        enable_media_source_display: true,
+        can_delete: Some(false),
+        can_download: Some(false),
+        enable_media_source_display: Some(true),
         play_access: Some("Full"),
-        local_trailer_count: 0,
-        special_feature_count: 0,
+        local_trailer_count: Some(0),
+        special_feature_count: Some(0),
         user_data: Some(ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() }),
         name: name.to_owned(),
         server_id: server_id.to_owned(),
-        etag: crate::jellyfin::name_id::etag(&id),
+        etag: Some(crate::jellyfin::name_id::etag(&id)),
         channel_id: None,
         kind,
         collection_type: collection_type.map(str::to_owned),
@@ -216,17 +282,17 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
         image_blur_hashes: HashMap::new(),
         location_type: "FileSystem",
         media_type: "Unknown",
-        lock_data: false,
-        locked_fields: [],
-        external_urls: [],
-        genres: [],
-        genre_items: [],
-        people: [],
-        remote_trailers: [],
-        studios: [],
-        taglines: [],
-        tags: [],
-        provider_ids: HashMap::new(),
+        lock_data: Some(false),
+        locked_fields: Some([]),
+        external_urls: Some([]),
+        genres: Some([]),
+        genre_items: Some([]),
+        people: Some([]),
+        remote_trailers: Some([]),
+        studios: Some([]),
+        taglines: Some([]),
+        tags: Some([]),
+        provider_ids: Some(HashMap::new()),
         id,
     }
 }
@@ -636,10 +702,11 @@ pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQue
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
-    // Like Jellyfin, no parent, ids or recursion: the user's root folders, whatever the other filters.
-    if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() {
+    // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
+    if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() && !query.has_filters() {
         let mut items = library_views(&server.id, Some(&user)).await?;
         items.push(playlists_folder(&user, &server.id).await?);
+        let items: Vec<View> = items.into_iter().map(|v| v.shaped(&shape)).collect();
         let total_record_count = items.len() as u64;
         return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })));
     }

@@ -88,11 +88,16 @@ async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<U
     changed(&user, &row, &item).await
 }
 
-/// Marks the user's row for the item played (one more play, back to the start) or unplayed.
+/// Marks the user's row for the item played (at least one play, back to the start) or unplayed.
 async fn mark(user: &User, item_id: Uuid, on: bool) -> laravel::Result<UserItem> {
     let mut row = user_item(user, item_id).await?;
     if on {
-        update!(row { played: true, play_count += 1, position_seconds: 0, last_played_at: laravel::now() }).await?;
+        // Without a datePlayed Jellyfin does not count a new play: it only ensures one and keeps the last date.
+        let count = row.play_count.max(1);
+        update!(row { played: true, play_count: count, position_seconds: 0 }).await?;
+        if row.last_played_at.is_none() {
+            update!(row { last_played_at: laravel::now() }).await?;
+        }
     } else {
         // Like Jellyfin's MarkUnplayed, the play is forgotten, so it no longer places the show's cursor.
         update!(row { played: false, play_count: 0, position_seconds: 0, last_played_at: None }).await?;

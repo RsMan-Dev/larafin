@@ -143,8 +143,8 @@ async fn items_filter_by_exact_audio_and_subtitle_languages(app: Application) ->
         .assert_json_path("TotalRecordCount", 0);
     app.get("/Items?subtitleLanguages=eng&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
-    app.get("/Items/Filters2?recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
-        .assert_json_path("AudioLanguages.0.Value", "eng").assert_json_path("Tags", json!(["Heist", "Néo-noir"]));
+    app.get("/Items/Filters2?recursive=true&includeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("AudioLanguages.0.Value", "eng").assert_json_path("AudioLanguages.0.Name", "English (eng)").assert_json_path("Tags", json!(["Heist", "Néo-noir"]));
     Ok(())
 }
 

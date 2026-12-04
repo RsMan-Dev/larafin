@@ -50,7 +50,7 @@ pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query
     // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
     let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
     let order = if ascending { Item::year.asc() } else { Item::year.desc() };
-    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(order).pluck(Item::year).await?.into_iter().flatten().collect();
+    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(order).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
     let start = page.start_index.unwrap_or(0) as usize;
     let items = years.iter().skip(start).take(page.limit.map_or(usize::MAX, |l| l as usize)).map(|y| year_resource(*y, &server.id)).collect();
     Ok(Json(Paged { items, total_record_count: years.len() as u64, start_index: start as u64 }))
@@ -80,12 +80,30 @@ pub(crate) async fn visible_years(user: &User) -> laravel::Result<Vec<i32>> {
     Ok(query.distinct().pluck(Item::year).await?.into_iter().flatten().collect())
 }
 
-/// `GET /items/suggestions`: unplayed matching items, at random.
-pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let played = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::played.eq(true)).select_column(UserItem::item_id);
-    let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let items = matching.filter(Item::kind.is_in(["Movie", "Series"]) & Item::id.is_not_in(played)).order_by(laravel::db::random()).limit(page.limit.unwrap_or(12)).get().await?;
-    let total_record_count = items.len() as u64;
+/// What `GET /items/suggestions` reads: Jellyfin's `mediaType` and `type` filters, a window and whether to count.
+#[laravel::query]
+pub struct SuggestionQuery {
+    media_type: Option<String>,
+    r#type: Option<String>,
+    start_index: Option<u64>,
+    limit: Option<u64>,
+    enable_total_record_count: Option<bool>,
+}
+
+/// `GET /items/suggestions`: items of any kind the filters allow, played or not, at random, as `SuggestionsController`.
+pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<SuggestionQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let filters = ItemQuery::of_kinds(query.r#type.clone().filter(|t| !t.is_empty()), query.media_type.clone());
+    let matching = conditions(&user, &filters).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let counted = matching.clone();
+    let start_index = query.start_index.unwrap_or(0);
+    let random = matching.order_by(laravel::db::random()).offset(start_index);
+    let items = match query.limit {
+        Some(limit) => random.limit(limit),
+        None => random,
+    }
+    .get()
+    .await?;
+    let total_record_count = if query.enable_total_record_count == Some(true) { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
     Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full()).await?, total_record_count, start_index: 0 }))
 }
 
@@ -234,27 +252,26 @@ pub struct LanguageRef {
 }
 
 /// `GET /items/filters2`: genres with their ids, and the audio and subtitle languages of the matching items.
-pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, request: Request) -> laravel::Result<Json<GenreFilters>> {
+pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let tracks = matching.clone().filter(Item::media.is_not_null()).get().await?;
     let tag_lists: Vec<Option<laravel::db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).distinct().pluck(Item::tags).await?;
-    // Jellyfin groups tags by clean value and shows the smallest spelling of each.
-    let mut tags = std::collections::BTreeMap::<String, String>::new();
-    for tag in tag_lists.iter().flatten().flat_map(|list| list.iter()) {
-        tags.entry(Item::clean_value(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
-    }
-    let mut tags: Vec<String> = tags.into_values().collect();
-    tags.sort_unstable();
+    let tags = browse::distinct_tags(&tag_lists);
     let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
-    let culture = resources::culture(&request).await?;
+    // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
+    let kinds = query.include_item_types.as_deref().unwrap_or("");
+    let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| kinds.split(',').any(|t| t == *k));
     let languages = |kind: &str| {
-        let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media.iter().flat_map(|m| &m.streams)).filter(|s| s.kind == kind).filter_map(|s| s.language.as_deref()).filter(|c| !c.is_empty()).collect();
+        if !with_languages {
+            return Vec::new();
+        }
+        let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media.iter().flat_map(|m| &m.streams)).filter(|s| s.kind == kind).map(|s| s.language.as_deref().filter(|c| !c.is_empty()).unwrap_or("und")).collect();
         codes.sort_unstable();
         codes.dedup();
         let mut found: Vec<LanguageRef> = codes.into_iter().map(|code| {
-            let name = resources::language_name(code, &culture);
-            LanguageRef { name: if name == code { name } else { format!("{name} ({code})") }, value: code.to_owned() }
+            let name = crate::jellyfin::media_stream::english_name(code).map_or_else(|| code.to_owned(), |n| format!("{n} ({code})"));
+            LanguageRef { name, value: code.to_owned() }
         }).collect();
         found.sort_by(|a, b| a.name.cmp(&b.name));
         found
