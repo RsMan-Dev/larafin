@@ -21,12 +21,10 @@ use crate::jellyfin::name_id::name_id;
 use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Stored, media_file};
 
 pub mod music;
+pub mod naming;
 pub mod nfo;
 use nfo::{Nfo, read_nfo};
 
-pub const VIDEO_EXTENSIONS: [&str; 13] = ["mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "m2ts", "wmv", "flv", "mpg", "mpeg", "ogv"];
-const EXTRA_FOLDERS: [&str; 10] = ["extras", "featurettes", "behind the scenes", "deleted scenes", "interviews", "scenes", "shorts", "trailers", "clips", "samples"];
-const EXTRA_SUFFIXES: [&str; 9] = ["-trailer", "-featurette", "-behindthescenes", "-deleted", "-interview", "-scene", "-short", "-clip", "sample"];
 
 #[derive(Debug, Default)]
 pub struct Counts {
@@ -57,7 +55,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
     let tv = library.kind == "tvshows";
     // A show file must sit in a series folder, not at the library root.
-    let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(f) && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
+    let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
     counts.added = add_items(library, ffprobe, &listed, &videos, &mut items).await?;
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
@@ -161,7 +159,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
             Some(id) => id,
             None => {
-                let (name, year) = title_and_year(parts[0]);
+                let (name, year) = naming::tv::resolve_series(&series_path);
                 let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone() }).await?;
                 let series = apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")])).await?;
                 let id = series.id;
@@ -169,9 +167,9 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
                 id
             }
         };
-        let parsed = episode(base);
-        let folder = (parts.len() > 2).then(|| parts[parts.len() - 2]).and_then(season_number);
-        let number = parsed.map(|(season, _, _)| season).or(folder).unwrap_or(1);
+        let numbers = episode_of(file);
+        let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
+        let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
         let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
             Some(id) => id,
             None => {
@@ -182,14 +180,13 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
                 id
             }
         };
-        let name = name.unwrap_or_else(|| match parsed {
-            Some((_, e, rest)) => match rest.trim_matches([' ', '-', '.']) {
-                "" => format!("Episode {e}"),
-                text => text.to_owned(),
-            },
+        let rest = episode(base).map_or("", |(_, _, rest)| rest.trim_matches([' ', '-', '.']));
+        let name = name.unwrap_or_else(|| match numbers {
+            Some(_) if !rest.is_empty() => rest.to_owned(),
+            Some((_, e)) => format!("Episode {e}"),
             None => base.to_owned(),
         });
-        let index = parsed.map(|(_, e, _)| e);
+        let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
@@ -277,8 +274,9 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
         return ((1, format!("{dir}/{base}").to_lowercase()), part);
     }
     if tv {
-        return match episode(stem) {
-            Some((season, number, rest)) => ((2, format!("{dir}/S{season}E{number}")), rest.split([' ', '-', '.', '_']).filter(|w| !w.is_empty()).count() as i32),
+        let words = episode(stem).map_or(0, |(_, _, rest)| rest.split([' ', '-', '.', '_']).filter(|w| !w.is_empty()).count() as i32);
+        return match episode_of(file) {
+            Some((season, number)) => ((2, format!("{dir}/S{}E{number}", season.unwrap_or(-1))), words),
             None => ((0, file.to_owned()), 0),
         };
     }
@@ -329,16 +327,15 @@ fn stored_files(item: &Item) -> Vec<&str> {
     item.path.as_deref().into_iter().chain(item.media.iter().flat_map(|m| m.additional_parts.iter().map(String::as_str))).collect()
 }
 
-/// The base name and part number of a stacked file: "Film cd1" and "Film.Part.2" give ("Film", 1) and ("Film", 2).
+/// The base name and part number of a stacked file, by Jellyfin's stacking rules: "Film cd1", "Film.Part.2" and
+/// "Film (2020)[dvd b]" give ("Film", 1), ("Film", 2) and ("Film (2020)", 2).
 fn part_of(stem: &str) -> Option<(&str, i32)> {
-    const SEP: [char; 4] = [' ', '.', '-', '_'];
-    let digits = stem.len() - stem.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-    let number: i32 = stem[stem.len() - digits..].parse().ok()?;
-    let head = stem[..stem.len() - digits].trim_end_matches(SEP);
-    let word = ["cd", "disc", "disk", "dvd", "part", "pt"].into_iter().find(|w| head.len() > w.len() && head.get(head.len() - w.len()..).is_some_and(|t| t.eq_ignore_ascii_case(w)))?;
-    let before = &head[..head.len() - word.len()];
-    let base = before.trim_end_matches(SEP);
-    (before.ends_with(SEP) && !base.is_empty()).then_some((base, number))
+    naming::VIDEO_FILE_STACKING_RULES.iter().find_map(|rule| {
+        let caps = rule.regex.captures(stem).ok()??;
+        let (base, number) = (caps.name("filename")?, caps.name("number")?.as_str());
+        let number = if rule.numerical { number.parse().ok()? } else { i32::from(number.to_ascii_lowercase().as_bytes()[0] - b'a') + 1 };
+        (!base.as_str().is_empty()).then_some((&stem[..base.end()], number))
+    })
 }
 
 /// The label of a file named after its folder: "" for the plain name, "1080p" for "Film - 1080p" or "Film-1080p".
@@ -476,29 +473,21 @@ fn rate(v: &Value) -> Option<f64> {
     (den != 0.0).then(|| num / den)
 }
 
-/// Title and year of a movie or show name: "Alien (1979)" and "Alien.1979.1080p" both give ("Alien", Some(1979)).
+/// Title and year of a movie name, as Jellyfin's `ParseName`: "Alien (1979)" and "Alien.1979.1080p" both give
+/// ("Alien", Some(1979)).
 pub fn title_and_year(name: &str) -> (String, Option<i32>) {
-    let name = name.split('[').next().unwrap_or(name);
-    let name = if name.contains(' ') { name.to_owned() } else { name.replace(['.', '_'], " ") };
-    let words: Vec<&str> = name.split_whitespace().collect();
-    let year = words.iter().enumerate().skip(1).rev().find_map(|(i, w)| {
-        let digits = w.trim_matches(['(', ')']);
-        let year: i32 = digits.parse().ok().filter(|y| digits.len() == 4 && (1900..=2099).contains(y))?;
-        Some((i, year))
-    });
-    let (title, year) = match year {
-        Some((i, year)) => (&words[..i], Some(year)),
-        None => (&words[..], None),
-    };
-    (title.join(" ").trim_matches(['(', '-']).to_owned(), year)
+    let (title, year) = naming::video::clean_date_time(name);
+    (naming::video::clean_string(&title).unwrap_or(title), year)
 }
 
-/// Season and episode numbers of a file stem: "Show - S01E02 - Pilot" gives (1, 2), "Show 2x05" gives (2, 5).
-pub fn episode_numbers(stem: &str) -> Option<(i32, i32)> {
-    episode(stem).map(|(season, episode, _)| (season, episode))
+/// Season and episode numbers of a show file, by Jellyfin's episode expressions: "Show/Season 2/05 - Title.mkv"
+/// gives (None, 5), the season then coming from the folder.
+pub fn episode_of(file: &str) -> Option<(Option<i32>, i32)> {
+    let found = naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?;
+    Some((found.season, found.episode?))
 }
 
-/// Season, episode and the text after them, as `episode_numbers` finds them.
+/// Season, episode and the text after a plain "S01E02" or "2x05" marker: the rest names the episode and its versions.
 fn episode(stem: &str) -> Option<(i32, i32, &str)> {
     stem.char_indices().find_map(|(i, c)| {
         let (season, rest) = match c {
@@ -517,26 +506,16 @@ fn digits(s: &str) -> Option<(i32, &str)> {
     Some((s[..end].parse().ok()?, &s[end..]))
 }
 
-/// The season number of a folder: "Season 1", "Saison 02", "S03" and "Specials" (0).
-pub fn season_number(folder: &str) -> Option<i32> {
-    let folder = folder.to_lowercase();
-    if folder == "specials" {
-        return Some(0);
-    }
-    let number = folder.strip_prefix("season").or(folder.strip_prefix("saison")).or(folder.strip_prefix('s'))?;
-    number.trim().parse().ok()
-}
-
+/// A video file Jellyfin lists, outside the DVD and Blu-ray folder structures that it plays as one disc.
 fn is_video(file: &str) -> bool {
-    file.rsplit_once('.').is_some_and(|(_, ext)| VIDEO_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)))
+    // shortcut: disc folders are skipped, not played as one item; upgrade when larafin plays VIDEO_TS/BDMV.
+    naming::video::is_video_file(file) && !file.split('/').any(|d| d.eq_ignore_ascii_case("video_ts") || d.eq_ignore_ascii_case("bdmv"))
 }
 
-/// Trailers, samples and bonus clips, by their folder or file name suffix.
-fn is_extra(file: &str) -> bool {
-    let lower = file.to_lowercase();
-    let mut parts = lower.rsplit('/');
-    let stem = parts.next().unwrap_or_default().rsplit_once('.').map_or(lower.as_str(), |(stem, _)| stem);
-    EXTRA_SUFFIXES.iter().any(|s| stem.ends_with(s)) || parts.any(|folder| EXTRA_FOLDERS.contains(&folder))
+/// Trailers, samples and bonus clips, by Jellyfin's extra rules, or anywhere below an extras folder.
+fn is_extra(root: &str, file: &str) -> bool {
+    let mut folders = below(root, file).rsplit('/').skip(1);
+    naming::video::extra_info(file, root).is_some() || folders.any(|d| naming::EXTRA_RULES.iter().any(|r| r.kind == naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(d)))
 }
 
 #[cfg(test)]
@@ -547,9 +526,12 @@ mod tests {
 
     #[test]
     fn extras_are_not_items() {
-        assert!(is_extra("tv/Show/Season 1/Show S01E01-sample.mkv"));
-        assert!(is_extra("movies/Alien (1979)/Trailers/teaser.mp4"));
-        assert!(!is_extra("tv/Show/Season 1/Show S01E01.mkv"));
+        assert!(is_extra("tv", "tv/Show/Season 1/Show S01E01-sample.mkv"));
+        assert!(is_extra("movies", "movies/Alien (1979)/Trailers/teaser.mp4"));
+        assert!(is_extra("movies", "movies/Alien (1979)/Extras/Making of/part.mkv"));
+        assert!(is_extra("movies", "movies/Alien (1979)/Alien (1979).trailer.mkv"));
+        assert!(!is_extra("tv", "tv/Show/Season 1/Show S01E01.mkv"));
+        assert!(!is_extra("movies", "movies/Other (2020)/Other (2020).mkv"));
     }
 
     #[test]
@@ -563,15 +545,17 @@ mod tests {
 
     #[test]
     fn episodes_and_seasons() {
-        assert_eq!(episode_numbers("Show - S01E02 - Pilot"), Some((1, 2)));
-        assert_eq!(episode_numbers("show.s1e10"), Some((1, 10)));
-        assert_eq!(episode_numbers("Show 2x05"), Some((2, 5)));
-        assert_eq!(episode_numbers("Pilot"), None);
-        assert_eq!(season_number("Season 1"), Some(1));
-        assert_eq!(season_number("Saison 02"), Some(2));
-        assert_eq!(season_number("S03"), Some(3));
-        assert_eq!(season_number("Specials"), Some(0));
-        assert_eq!(season_number("Extras"), None);
+        assert_eq!(episode_of("tv/Show/Show - S01E02 - Pilot.mkv"), Some((Some(1), 2)));
+        assert_eq!(episode_of("tv/Show/show.s1e10.mkv"), Some((Some(1), 10)));
+        assert_eq!(episode_of("tv/Show/Show 2x05.mkv"), Some((Some(2), 5)));
+        assert_eq!(episode_of("tv/Show/Season 2/05 - Title.mkv"), Some((None, 5)));
+        assert_eq!(episode_of("tv/Show/Season 1/Pilot.mkv"), None);
+        let season = |folder: &str| naming::tv::parse_season_path(&format!("tv/Show/{folder}"), Some("tv/Show"), true, true).season;
+        assert_eq!(season("Season 1"), Some(1));
+        assert_eq!(season("Saison 02"), Some(2));
+        assert_eq!(season("S03"), Some(3));
+        assert_eq!(season("Specials"), Some(0));
+        assert_eq!(season("Bonus"), None);
     }
 
     #[test]
@@ -603,6 +587,7 @@ mod tests {
         assert_eq!(part_of("Film-DVD3"), Some(("Film", 3)));
         assert_eq!(part_of("Film2"), None);
         assert_eq!(part_of("cd1"), None);
+        assert_eq!(part_of("Film (2020)[dvd b]"), Some(("Film (2020)", 2)));
         assert_eq!(version_label("Film (2020) - 4K", "Film (2020)"), Some("4K"));
         assert_eq!(version_label("film (2020)-1080p", "Film (2020)"), Some("1080p"));
         assert_eq!(version_label("Film (2020)", "Film (2020)"), Some(""));
