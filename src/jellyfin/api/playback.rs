@@ -240,19 +240,17 @@ fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
 }
 
 /// `GET /videos/{id}/master.m3u8` and `main.m3u8`: segments keep the query, which carries the token.
-pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::Result<Response> {
+pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let query = request.uri().query().unwrap_or_default().to_owned();
-    let runtime = f64::from(item.runtime_seconds.or_abort(404)?);
-    Ok(hls::playlist(runtime, |n| format!("hls1/main/{n}.ts?{query}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
-pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let query = request.uri().query().unwrap_or_default().to_owned();
-    let runtime = f64::from(item.runtime_seconds.or_abort(404)?);
-    Ok(hls::playlist(runtime, |n| format!("{n}.ts?{query}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 /// `DELETE /videos/active_encodings`: segments are encoded per request, nothing keeps running to stop.
@@ -260,11 +258,12 @@ pub async fn stop_encoding() -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
-/// `GET /videos/{id}/hls1/{playlist}/{n}.ts`
-pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(choice): Query<StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
-    let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
+/// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
+pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(hls::segment(&transcoding.ffmpeg, &item.local_path()?, item.id, n, choice.audio_stream_index, choice.subtitle_stream_index).await?.with_header("content-type", "video/mp2t"))
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
+    Ok(bytes.with_header("content-type", mime))
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.

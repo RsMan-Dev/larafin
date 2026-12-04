@@ -117,13 +117,19 @@ pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Para
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
-    let runtime = Item::find(id).await?.or_abort(404)?.runtime_seconds.or_abort(404)?;
-    Ok(hls::playlist(f64::from(runtime), |n| format!("/web/items/{id}/hls/{n}")).with_header("content-type", "application/vnd.apple.mpegurl"))
+/// The web player's HLS: as a Jellyfin client asking H.264 and stereo AAC in MPEG-TS.
+fn web_output() -> hls::Output {
+    hls::Output { audio_channels: Some(2), ..Default::default() }
+}
+
+pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let item = Item::find(id).await?.or_abort(404)?;
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(), |n, _| format!("/web/items/{id}/hls/{n}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
-    let file = Item::find(id).await?.or_abort(404)?.local_path()?;
-    Ok(hls::segment(&transcoding.ffmpeg, &file, id, n, None, None).await?.with_header("content-type", "video/mp2t"))
+    let item = Item::find(id).await?.or_abort(404)?;
+    let (bytes, mime) = hls::segment(&transcoding, &item, i64::from(n), &web_output()).await?;
+    Ok(bytes.with_header("content-type", mime))
 }
 
