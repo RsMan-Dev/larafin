@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import sys
+import time
 from urllib.parse import quote
 
 from fid import DATA, Server, classify, diff, generic, load_rules, normalize, servers
@@ -128,6 +129,7 @@ def sc_collections(s, m, pw):
     yield "ajouter", st, content()
     st, _, _ = s.call("DELETE", f"/Collections/{c}/Items?ids={b}")
     yield "retirer", st, content()
+    time.sleep(3)  # Jellyfin refreshes a collection after each change; a delete racing that refresh is undone
     st, _, _ = s.call("DELETE", f"/Items/{c}")
     yield "supprimer", st, s.get(f"/Items/{c}?userId={uid}")[0]
 
