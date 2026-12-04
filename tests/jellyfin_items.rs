@@ -156,11 +156,14 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
     let token = token(&app, &user).await;
     let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     latest.assert_ok();
-    assert_eq!(latest.json().as_array().map(Vec::len), Some(2));
-    create!(Item { library_id: library.id, parent_id: episode.parent_id, series_id: episode.series_id, kind: "Episode", name: "Half Loop", sort_name: "Half Loop" }).await?;
+    // HidePlayedInLatest, on by default, leaves the played episode out.
+    assert_eq!(latest.json().as_array().map(Vec::len), Some(1));
+    for name in ["Half Loop", "Defiant Jazz"] {
+        create!(Item { library_id: library.id, parent_id: episode.parent_id, series_id: episode.series_id, kind: "Episode", name: name, sort_name: name }).await?;
+    }
     let grouped = app.get("/items/latest").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
-    let kinds: Vec<&str> = grouped.as_array().unwrap().iter().filter_map(|i| i["Type"].as_str()).collect();
-    assert!(kinds.len() == 2 && kinds.contains(&"Series"), "{kinds:?}");
+    let kinds: Vec<(&str, u64)> = grouped.as_array().unwrap().iter().map(|i| (i["Type"].as_str().unwrap(), i["ChildCount"].as_u64().unwrap_or(0))).collect();
+    assert!(kinds.len() == 2 && kinds.contains(&("Series", 2)), "{kinds:?}");
     let flat = app.get("/items/latest?GroupItems=false").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(flat.as_array().map(Vec::len), Some(3));
     app.get("/user_items/resume").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -214,5 +217,36 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
     app.get(format!("/Items?ParentId={folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Playlist");
+    Ok(())
+}
+
+#[laravel::test]
+async fn latest_in_a_tv_library_shows_a_season_a_series_or_an_episode_as_jellyfin(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let tv = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/tv".into()]) }).await?;
+    let mut old = Vec::new();
+    // Lost: two new episodes of its second season; Dark: two new ones of its only season; Fargo: one new, one old.
+    for (name, seasons, new) in [("Lost", 2, 2), ("Dark", 1, 2), ("Fargo", 1, 1)] {
+        let series = create!(Item { library_id: tv.id, kind: "Series", name: name, sort_name: name }).await?;
+        for n in 1..=seasons {
+            let season = create!(Item { library_id: tv.id, parent_id: series.id, series_id: series.id, kind: "Season", name: format!("Season {n}"), sort_name: format!("Season {n}"), index_number: n }).await?;
+            let count = if n < seasons { 1 } else if new == 1 { 2 } else { new };
+            for e in 1..=count {
+                let episode = create!(Item { library_id: tv.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("{name} {n}x{e}"), sort_name: format!("{e}"), index_number: e, parent_index_number: n }).await?;
+                if n < seasons || (new == 1 && e == 1) {
+                    old.push(episode.id);
+                }
+            }
+        }
+    }
+    let days_ago = laravel::time::Timestamp::from_second(laravel::time::Timestamp::now().as_second() - 3 * 86_400).unwrap();
+    laravel::db::table("items").filter(laravel::db::col("id").is_in(old)).update(laravel::db::values! { created_at: days_ago }).await?;
+    let token = token(&app, &user).await;
+    for url in [format!("/items/latest?parent_id={}", tv.id.simple()), "/items/latest".to_owned()] {
+        let latest = app.get(url).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
+        let mut shown: Vec<(String, String)> = latest.as_array().unwrap().iter().map(|i| (i["Type"].as_str().unwrap().to_owned(), i["Name"].as_str().unwrap().to_owned())).collect();
+        shown.sort();
+        assert_eq!(shown, [("Episode", "Fargo 1x2"), ("Season", "Season 2"), ("Series", "Dark")].map(|(k, n)| (k.to_owned(), n.to_owned())));
+    }
     Ok(())
 }

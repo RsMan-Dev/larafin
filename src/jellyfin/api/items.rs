@@ -4,6 +4,7 @@ use laravel::config::Section;
 use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::config::server::Server;
@@ -582,46 +583,166 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
     show(user, Params(id), server, request).await
 }
 
-/// `GET /items/latest`: the newest movies and episodes, as a plain array.
+/// `GET /items/latest`, as Jellyfin 12.4: the newest videos under the parent, else under the user's first library not
+/// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
+/// the newest versions, no library both. Episodes of one series then show as the series, counted in ChildCount.
 pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
-    query.recursive = Some(true);
-    let limit = query.limit.unwrap_or(20);
-    let mut conds = conditions(&user, &query).await?;
-    conds.push(Item::kind.is_in(["Movie", "Episode"]));
-    let grouped = query.group_items != Some(false);
-    // Ids first: only the few items shown are loaded whole.
-    let newest: Vec<Uuid> = conds
-        .into_iter()
-        .fold(Item::query(), |q, c| q.filter(c))
-        .order_by(Item::created_at.desc())
-        .limit(if grouped { limit * 10 } else { limit })
-        .pluck(Item::id)
-        .await?;
-    // Two columns as a tuple: the model query selects one column or whole rows.
-    let series: HashMap<Uuid, Option<Uuid>> = db::table("items").select(["id", "series_id"]).filter(col("id").is_in(&newest)).get::<(Uuid, Option<Uuid>)>().await?.into_iter().collect();
-    let mut per_series: HashMap<Uuid, u64> = HashMap::new();
-    for show in newest.iter().filter_map(|id| series.get(id).copied().flatten()) {
-        *per_series.entry(show).or_default() += 1;
+    let config = user.configuration.clone().unwrap_or_default();
+    if config.hide_played_in_latest {
+        query.is_played = query.is_played.or(Some(false));
     }
-    // Like Jellyfin, several new episodes of one series show as the series, where the first of them stood, counted in ChildCount.
-    let mut shown: Vec<(Uuid, u64)> = Vec::new();
-    for id in &newest {
-        let group = series.get(id).copied().flatten().filter(|s| grouped && per_series[s] > 1);
-        let pick = group.map_or((*id, 0), |s| (s, per_series[&s]));
-        if !shown.iter().any(|(p, _)| *p == pick.0) {
-            shown.push(pick);
+    query.recursive = Some(true);
+    let limit = query.limit.unwrap_or(20) as usize;
+    let grouped = query.group_items != Some(false);
+    let mut conds = conditions(&user, &query).await?;
+    if query.include_item_types.is_none() {
+        conds.push(Item::kind.is_in(["Movie", "Episode", "Video", "MusicVideo", "Trailer"]));
+    }
+    let kind = match query.parent_id.as_deref().and_then(parse_id) {
+        Some(id) => Library::find(id).await?.map(|l| l.kind),
+        None => {
+            let excluded: Vec<Uuid> = config.latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect();
+            if !excluded.is_empty() {
+                conds.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
+            }
+            let libraries = Library::query().order_by(Library::name).get().await?;
+            libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
+        }
+    };
+    let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
+    let found = match (grouped, kind.as_deref()) {
+        (true, Some("tvshows")) => latest_shows(&user, base, limit).await?,
+        (true, Some("movies" | "music")) => newest(base, limit).await?,
+        (true, None) => {
+            let mut all = newest(base.clone().filter(Item::series_id.is_null()), limit).await?;
+            all.extend(latest_shows(&user, base, limit).await?);
+            all.sort_by(|a, b| (b.created_at, b.id).cmp(&(a.created_at, a.id)));
+            all
+        }
+        _ => base.order_by(Item::created_at.desc()).order_by(Item::sort_name.desc()).order_by(Item::year.desc()).limit(limit as u64 * 2).get().await?,
+    };
+    let mut groups: Vec<(Option<Uuid>, Vec<Item>)> = Vec::new();
+    for item in found {
+        let container = item.series_id.filter(|_| grouped && item.kind == "Episode");
+        match groups.iter().position(|g| container.is_some() && g.0 == container) {
+            Some(n) => groups[n].1.push(item),
+            None => groups.push((container, vec![item])),
+        }
+        if groups.len() >= limit {
+            break;
         }
     }
-    shown.truncate(limit as usize);
-    let ids: Vec<Uuid> = shown.iter().map(|(id, _)| *id).collect();
-    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let items: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
-    let counts: HashMap<Uuid, u64> = shown.into_iter().collect();
+    let ids: Vec<Uuid> = groups.iter().filter(|g| g.1.len() > 1).filter_map(|g| g.0).collect();
+    let mut series: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let mut counts: HashMap<Uuid, u64> = HashMap::new();
+    let mut items = Vec::new();
+    for (container, mut members) in groups {
+        match container.filter(|_| members.len() > 1).and_then(|c| series.remove(&c)) {
+            Some(show) => {
+                counts.insert(show.id, members.len() as u64);
+                items.push(show);
+            }
+            None => items.push(members.swap_remove(0)),
+        }
+    }
     let mut resources = listing::resources(&items, &user, &server.id, &shape).await?;
     for resource in &mut resources {
-        resource.child_count = counts.get(&resource.id).copied();
+        if let Some(count) = counts.get(&resource.id) {
+            resource.child_count = Some(*count);
+        }
     }
     Ok(Json(resources))
+}
+
+#[derive(db::FromRow)]
+struct NewestEpisode {
+    series_id: Uuid,
+    newest: Timestamp,
+}
+
+#[derive(db::FromRow)]
+struct Added {
+    id: Uuid,
+    series_id: Uuid,
+    parent_id: Option<Uuid>,
+    created_at: Timestamp,
+}
+
+#[derive(db::FromRow)]
+struct Children {
+    owner: Uuid,
+    children: i64,
+}
+
+/// How many items of `kind` each of `ids` holds through the `owner` column.
+async fn count(kind: &str, owner: &str, ids: Vec<Uuid>) -> laravel::Result<HashMap<Uuid, usize>> {
+    let rows: Vec<Children> = db::table("items").select((col(owner).alias("owner"), col("*").count().alias("children"))).filter(col("kind").eq(kind) & col(owner).is_in(ids)).group_by([owner]).get().await?;
+    Ok(rows.into_iter().map(|r| (r.owner, r.children as usize)).collect())
+}
+
+/// GetLatestTvShowItems: for the `limit` series with the newest matching episodes, those added within a day of the
+/// newest: one shows as itself, several of one season as the season (the series if it has one season, or if they are
+/// the whole season), several seasons as the series. A container the user may not see falls back to the episode.
+/// shortcut: Jellyfin groups by series name, so two shows of one name merge there; group by name if a client relies on it.
+async fn latest_shows(user: &User, base: db::Builder<Item>, limit: usize) -> laravel::Result<Vec<Item>> {
+    let matching = base.filter(Item::series_id.is_not_null()).select_column(Item::id);
+    let top: Vec<NewestEpisode> = db::table("items")
+        .select(("series_id", col("created_at").max().alias("newest")))
+        .filter(col("id").is_in(matching.clone()))
+        .group_by(["series_id"])
+        .order_by(col("newest").desc())
+        .limit(limit as u64)
+        .get()
+        .await?;
+    let Some(oldest) = top.iter().map(|t| t.newest).min() else { return Ok(Vec::new()) };
+    let day_before = |t: Timestamp| Timestamp::from_second(t.as_second() - 86_400);
+    let added: Vec<Added> = db::table("items")
+        .select(["id", "series_id", "parent_id", "created_at"])
+        .filter(col("id").is_in(matching) & col("series_id").is_in(top.iter().map(|t| t.series_id).collect::<Vec<_>>()) & col("created_at").ge(day_before(oldest)?))
+        .order_by(col("created_at").desc())
+        .order_by(col("id").desc())
+        .get()
+        .await?;
+    // Per series: its newest episode, the date of it, and the seasons of the episodes added within a day of it.
+    let mut shows: Vec<(Uuid, Uuid, Timestamp, Vec<Uuid>, usize)> = Vec::new();
+    for e in &added {
+        let n = match shows.iter().position(|s| s.0 == e.series_id) {
+            Some(n) => n,
+            None => {
+                shows.push((e.series_id, e.id, e.created_at, Vec::new(), 0));
+                shows.len() - 1
+            }
+        };
+        let show = &mut shows[n];
+        if e.created_at >= day_before(show.2)? {
+            show.4 += 1;
+            if let Some(season) = e.parent_id.filter(|s| !show.3.contains(s)) {
+                show.3.push(season);
+            }
+        }
+    }
+    let episodes = count("Episode", "parent_id", shows.iter().flat_map(|s| s.3.clone()).collect()).await?;
+    let seasons = count("Season", "series_id", shows.iter().map(|s| s.0).collect()).await?;
+    let mut picks: Vec<(Uuid, Uuid, Timestamp)> = shows
+        .iter()
+        .map(|(series, episode, date, in_window, recent)| {
+            let container = match in_window.as_slice() {
+                [season] if *recent > 1 || Some(recent) == episodes.get(season) => Some(if seasons.get(series).copied().unwrap_or(1) > 1 { *season } else { *series }),
+                [_, _, ..] => Some(*series),
+                _ => None,
+            };
+            (container.unwrap_or(*episode), *episode, *date)
+        })
+        .collect();
+    if restricted(user) {
+        let containers: Vec<Uuid> = picks.iter().filter(|p| p.0 != p.1).map(|p| p.0).collect();
+        let allowed: HashSet<Uuid> = Item::query().filter(Item::id.is_in(&containers) & visible(user).await?).pluck(Item::id).await?.into_iter().collect();
+        picks.iter_mut().filter(|p| p.0 != p.1 && !allowed.contains(&p.0)).for_each(|p| p.0 = p.1);
+    }
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(picks.iter().map(|p| p.0).collect::<Vec<_>>())).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    picks.sort_by(|a, b| (b.2, b.0).cmp(&(a.2, a.0)));
+    Ok(picks.into_iter().filter_map(|p| loaded.remove(&p.0)).take(limit).collect())
 }
 
 /// `GET /user_items/resume`: items with a saved position, most recently played first; like Jellyfin, played ones count too.
