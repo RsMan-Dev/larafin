@@ -345,7 +345,10 @@ pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let info: TimerInfo = request.parse()?;
-    update!(timer { name: info.name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds }).await?;
+    // DefaultLiveTvService.UpdateTimerAsync: only the paddings change, and not while recording.
+    if timer.status != "InProgress" {
+        update!(timer { pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds }).await?;
+    }
     Ok(Json(timer_info(&timer, &server.id).await?))
 }
 

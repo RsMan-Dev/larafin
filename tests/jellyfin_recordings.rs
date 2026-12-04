@@ -247,6 +247,9 @@ async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -
     let again = app.post("/LiveTv/Timers").header("authorization", &t).json(body).await.assert_ok().json();
     assert_eq!(again["Id"], timer["Id"], "{again}");
     assert_eq!(again["Status"], "New", "{again}");
+    let edit = json!({ "ChannelId": channel.id.simple().to_string(), "Name": "Renamed", "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 90, "PostPaddingSeconds": 0 });
+    let edited = app.post(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).json(edit).await.assert_ok().json();
+    assert_eq!((edited["Name"].as_str(), edited["PrePaddingSeconds"].as_i64()), (Some("Evening"), Some(90)), "only the paddings change: {edited}");
     Ok(())
 }
 
