@@ -136,13 +136,35 @@ export async function announce(): Promise<void> {
 
 export const forget = (): void => localStorage.removeItem(KEY);
 
+type Tracks = { audioStreamIndex?: number; subtitleStreamIndex?: number };
+const TRACKS = 'larafin_tracks';
+// The item page's pickers; the empty "none" subtitle option is -1, as in jellyfin-web.
+const picked = (id: string, name: string) => {
+    const value = document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
+    return value === undefined ? undefined : value === '' ? -1 : Number(value);
+};
+
+/** The tracks picked on the item page before opening the player, read once. */
+export const pickedTracks = (id: string): Tracks | null => {
+    const saved = JSON.parse(sessionStorage.getItem(TRACKS) ?? 'null') as (Tracks & { id: string }) | null;
+    sessionStorage.removeItem(TRACKS);
+    return saved?.id === id ? saved : null;
+};
+
 // The app plays video in ExoPlayer, as jellyfin-web's ExoPlayerPlugin does: its WebView refuses play() a few seconds after the click.
-const playNatively = (e: MouseEvent) => {
+const onPlayLink = (e: MouseEvent) => {
     const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href$="/play"]') : null;
-    if (!link || !window.NativePlayer?.isEnabled()) return;
+    if (!link) return;
+    const id = link.pathname.split('/').at(-2) ?? '';
+    const tracks = {
+        audioStreamIndex: picked(id, 'AudioStreamIndex'),
+        subtitleStreamIndex: picked(id, 'SubtitleStreamIndex'),
+    };
+    sessionStorage.setItem(TRACKS, JSON.stringify({ id, ...tracks }));
+    if (!window.NativePlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
-    const options = { ids: [link.pathname.split('/').at(-2)], startPositionTicks: Number(link.dataset.ticks ?? 0) };
+    const options = { ids: [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
     window.NativePlayer.loadPlayer(
         JSON.stringify(options),
         JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
@@ -150,7 +172,7 @@ const playNatively = (e: MouseEvent) => {
 };
 
 export function installNavigation(): void {
-    document.addEventListener('click', playNatively, true);
+    document.addEventListener('click', onPlayLink, true);
     const goBack = () => (history.length > 1 ? history.back() : window.NativeShell?.AppHost?.exit?.());
     window.NavigationHelper = { goBack, playbackManager: IDLE };
     window.Emby = { Page: { canGoBack: () => history.length > 1, back: goBack, goHome: () => router.visit('/web') } };

@@ -4,12 +4,12 @@ import type { BaseItem } from '../../types';
 
 type Named = { Name: string; Id: string };
 type Stream = NonNullable<BaseItem['MediaStreams']>[number];
-type Source = { Path?: string; Bitrate?: number };
+type Source = { Path?: string; Bitrate?: number; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number };
 
 const BOX = 'overflow-hidden rounded-[0.5rem] border border-line bg-panel/85';
 
 /** A stream picker: one option per stream, labelled with its DisplayTitle. */
-function Picker(props: { label: string; list: Stream[]; none?: boolean }) {
+function Picker(props: { label: string; list: Stream[]; none?: boolean; name?: string; item?: string; selected?: number }) {
     return (
         <Show when={props.list.length > 0}>
             <label class="flex items-center space-x-[1rem] py-[0.4rem]">
@@ -23,12 +23,16 @@ function Picker(props: { label: string; list: Stream[]; none?: boolean }) {
                         </span>
                     }
                 >
-                    <select class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
+                    <select name={props.name} data-item={props.item} class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
                         <Show when={props.none}>
                             <option value="">Aucun</option>
                         </Show>
                         <For each={props.list}>
-                            {(s) => <option value={s.Index}>{s.DisplayTitle ?? s.Codec}</option>}
+                            {(s) => (
+                                <option value={s.Index} selected={s.Index === props.selected}>
+                                    {s.DisplayTitle ?? s.Codec}
+                                </option>
+                            )}
                         </For>
                     </select>
                 </Show>
@@ -119,8 +123,8 @@ export default function Info(props: { item: BaseItem }) {
                 <Show when={props.item.MediaStreams?.length}>
                     <div class={`${BOX} grid p-[1rem] text-sm`}>
                         <Picker label="Flux vidéo" list={streams('Video')} />
-                        <Picker label="Flux audio" list={streams('Audio')} />
-                        <Picker label="Sous-titres" list={streams('Subtitle')} none />
+                        <Picker label="Flux audio" list={streams('Audio')} name="AudioStreamIndex" item={props.item.Id} selected={source().DefaultAudioStreamIndex} />
+                        <Picker label="Sous-titres" list={streams('Subtitle')} none name="SubtitleStreamIndex" item={props.item.Id} selected={source().DefaultSubtitleStreamIndex} />
                     </div>
                 </Show>
             </div>

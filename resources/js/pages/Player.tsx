@@ -4,7 +4,7 @@ import { api, endsAt, userId, yearLine } from '../api';
 import Menu from '../components/Player/Menu';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
-import { bindPlayer } from '../native';
+import { bindPlayer, pickedTracks } from '../native';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
@@ -273,7 +273,11 @@ export default function Player(props: PlayerProps) {
                 DefaultAudioStreamIndex?: number;
                 DefaultSubtitleStreamIndex?: number;
             };
-            pick(media.DefaultAudioStreamIndex ?? null, media.DefaultSubtitleStreamIndex ?? -1);
+            const chosen = pickedTracks(props.item.id);
+            pick(
+                chosen?.audioStreamIndex ?? media.DefaultAudioStreamIndex ?? null,
+                chosen?.subtitleStreamIndex ?? media.DefaultSubtitleStreamIndex ?? -1,
+            );
         }, fail);
         load(props.stream);
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
