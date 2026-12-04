@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
 use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::name_id::name_id;
 use crate::models::{Genre, Image, Item, User};
 use crate::policies::AdminPolicy;
 
@@ -95,7 +96,7 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     names.dedup();
     let known: Vec<String> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::name).await?;
     let missing: Vec<String> = names.iter().filter(|n| !known.contains(n)).cloned().collect();
-    Genre::insert(missing.iter().map(|name| row!(Genre { name: name.clone() }))).await?;
+    Genre::insert(missing.iter().map(|name| row!(Genre { id: name_id("Genre", name), name: name.clone() }))).await?;
     // A bulk insert fires no model event: an external search engine learns of the new genres here.
     if !missing.is_empty() {
         laravel::search::sync(Genre::query().filter(Genre::name.is_in(&missing))).await?;

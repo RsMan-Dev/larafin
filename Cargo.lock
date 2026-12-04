@@ -1794,6 +1794,7 @@ dependencies = [
  "http",
  "image",
  "laravel-rust",
+ "md-5",
  "mimalloc",
  "notify",
  "ring",

@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::config::services::Jellyfin;
 use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
+use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::studio_id;
 use crate::models::{Chapter, Image, Media, MediaStream, UserConfiguration, UserPolicy};
 
@@ -567,10 +568,13 @@ async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>, Vec<Values
         .filter(|m| ids.contains(&m.ItemId) && names.contains_key(&m.ItemValueId))
         .map(|m| (m.ItemId, m.ItemValueId))
         .collect();
-    let used: HashSet<Uuid> = links.iter().map(|l| l.1).collect();
-    let genres = used.iter().map(|id| values! { id: *id, name: names[id].clone() }).collect();
-    let genre_items = links.iter().map(|(item, genre)| values! { genre_id: *genre, item_id: *item }).collect();
-    let by_name = used.iter().map(|id| (names[id].clone(), *id)).collect();
+    // Jellyfin's Genre items carry the id clients know, not the ItemValues row; names differing in case share it.
+    let id_of = |value: &Uuid| name_id("Genre", &names[value]);
+    let by_name: HashMap<String, Uuid> = links.iter().map(|l| (names[&l.1].clone(), id_of(&l.1))).collect();
+    let mut seen = HashSet::new();
+    let genres = by_name.iter().filter(|(_, id)| seen.insert(**id)).map(|(name, id)| values! { id: *id, name: name.clone() }).collect();
+    let pairs: HashSet<(Uuid, Uuid)> = links.iter().map(|(item, value)| (*item, id_of(value))).collect();
+    let genre_items = pairs.into_iter().map(|(item, genre)| values! { genre_id: genre, item_id: item }).collect();
     Ok((genres, genre_items, by_name))
 }
 
@@ -624,7 +628,7 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
     let item_of = |name: &str| items.get(&name.to_lowercase()).copied();
     let person_of = |row: Uuid| {
         let first = &peoples[&lowest[&peoples[&row].Name.to_ascii_lowercase()]];
-        item_of(&first.Name).map_or(first.Id, |(id, _)| id)
+        item_of(&first.Name).map_or_else(|| name_id("Person", &first.Name), |(id, _)| id)
     };
     let people = lowest
         .values()

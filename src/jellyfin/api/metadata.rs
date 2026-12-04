@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
+use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::api::{dashboard, edit};
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Image, Item, Person, User};
@@ -211,7 +212,7 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     names.dedup();
     let mut known: HashMap<String, Person> = Person::query().filter(Person::name.is_in(&names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
     let missing: Vec<String> = names.iter().filter(|n| !known.contains_key(*n)).cloned().collect();
-    Person::insert(missing.iter().map(|name| row!(Person { name: name.clone(), sort_name: name.to_ascii_lowercase() }))).await?;
+    Person::insert(missing.iter().map(|name| row!(Person { id: name_id("Person", name), name: name.clone(), sort_name: name.to_ascii_lowercase() }))).await?;
     let created = Person::query().filter(Person::name.is_in(&missing)).get().await?;
     laravel::search::sync(&created).await?;
     known.extend(created.into_iter().map(|p| (p.name.clone(), p)));

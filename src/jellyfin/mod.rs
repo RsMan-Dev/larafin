@@ -7,6 +7,7 @@ pub mod errors;
 pub mod export;
 pub mod import;
 pub mod live_tv;
+pub mod name_id;
 pub mod password;
 pub mod resources;
 pub mod routes;

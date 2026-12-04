@@ -464,9 +464,9 @@ fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> Pers
     PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(image_tag)).flatten() }
 }
 
-/// Studios have no table: their id is derived from the name, so filters can map it back.
+/// Studios have no table: their id is Jellyfin's, derived from the name, so filters can map it back.
 pub fn studio_id(name: &str) -> String {
-    crate::jellyfin::auth::hash(&format!("studio:{}", name.to_lowercase()))[..32].to_owned()
+    crate::jellyfin::name_id::name_id("Studio", name).simple().to_string()
 }
 
 #[derive(Clone, Serialize)]

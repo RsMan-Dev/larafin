@@ -1,0 +1,65 @@
+//! The ids Jellyfin gives persons, genres and studios: a .NET GUID of the MD5 of their type and of their folder under
+//! `metadata`, so a link or favorite kept from Jellyfin finds the same name here.
+
+use laravel::str::Uuid;
+use md5::{Digest, Md5};
+
+/// Jellyfin's `GetItemByNameFolderName` budget, in UTF-8 bytes.
+const MAX_FOLDER_BYTES: usize = 128;
+
+/// `kind` is `Person`, `Genre`, `MusicGenre` or `Studio`.
+// shortcut: assumes Jellyfin's default layout (metadata under the program data folder), the only one seen; a server
+// with a custom metadata path hashed absolute paths, and its ids would need importing instead.
+pub fn name_id(kind: &str, name: &str) -> Uuid {
+    let (kind, dir) = match kind {
+        "Person" => ("MediaBrowser.Controller.Entities.Person", "People"),
+        "MusicGenre" => ("MediaBrowser.Controller.Entities.Audio.MusicGenre", "MusicGenre"),
+        "Studio" => ("MediaBrowser.Controller.Entities.Studio", "Studio"),
+        _ => ("MediaBrowser.Controller.Entities.Genre", "Genre"),
+    };
+    let folder = folder(name);
+    // A person's folder sits under its first letter or digit.
+    let letter = (dir == "People").then(|| folder.chars().find(|c| c.is_alphanumeric())).flatten().map(|c| format!("{c}\\")).unwrap_or_default();
+    guid(&format!("{kind}{}", format!("metadata\\{dir}\\{letter}{folder}").to_lowercase()))
+}
+
+/// `new Guid(MD5(UTF-16LE(text)))`.
+fn guid(text: &str) -> Uuid {
+    let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    Uuid::from_bytes_le(Md5::digest(&bytes).into())
+}
+
+/// Path characters become spaces, then trimmed with any trailing dots; a long name keeps a prefix and a hash of itself.
+fn folder(name: &str) -> String {
+    let valid: String = name.chars().map(|c| if c < ' ' || "\"<>|:*?\\/".contains(c) { ' ' } else { c }).collect();
+    let valid = valid.trim().trim_end_matches('.');
+    if valid.len() <= MAX_FOLDER_BYTES {
+        return valid.to_owned();
+    }
+    let suffix = format!("-{}", guid(valid).simple());
+    let budget = MAX_FOLDER_BYTES - suffix.len();
+    let end = valid.char_indices().map(|(i, c)| i + c.len_utf8()).take_while(|&end| end <= budget).last().unwrap_or(0);
+    format!("{}{suffix}", &valid[..end])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::name_id;
+
+    #[test]
+    fn matches_the_ids_jellyfin_computes() {
+        let cases = [
+            ("Genre", "Science Fiction", "0430d514c35e1f158fa93f1eeb8361ea"),
+            ("Studio", "A24", "caf96e5a85f46bfb8e9ba0d1dac05033"),
+            ("Person", "Amélie Poulain", "bc79fb2267b4eb4a13a66cb4f0323f95"),
+            ("Person", "\"Weird\" Al: Yankovic.", "ff1f76bbf853146341f93b881d67f2e3"),
+            ("Person", "-- 50 Cent", "118d6c0227d791723ced853b1a08d393"),
+            ("Person", "***", "7edda47ff358130711cc8638a070ebaa"),
+            ("Studio", &"X".repeat(140), "1ec4d14e79ce313fb2f6087c3406cc62"),
+            ("MusicGenre", "Hip-Hop", "d2615dd98d4328aecc95c00d202375df"),
+        ];
+        for (kind, name, id) in cases {
+            assert_eq!(name_id(kind, name).simple().to_string(), id, "{kind} {name}");
+        }
+    }
+}
