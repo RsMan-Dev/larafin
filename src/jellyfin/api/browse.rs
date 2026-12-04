@@ -631,7 +631,7 @@ impl SearchHint {
         hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");
         hint.series = series;
-        hint.run_time_ticks = item.runtime_seconds.map(resources::ticks);
+        hint.run_time_ticks = resources::run_time_ticks(&item);
         hint
     }
 }

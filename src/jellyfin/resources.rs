@@ -67,6 +67,15 @@ pub(crate) fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Resu
     }
 }
 
+/// The runtime in ticks: the probe's exact duration while it still rounds to the stored seconds (an NFO runtime wins), else whole seconds.
+pub fn run_time_ticks(item: &Item) -> Option<i64> {
+    item.runtime_seconds.map(|s| exact_ticks(item.media.as_deref().and_then(|m| m.duration_ticks), s))
+}
+
+fn exact_ticks(exact: Option<i64>, seconds: i32) -> i64 {
+    exact.filter(|t| (t - ticks(seconds)).abs() <= TICKS / 2).unwrap_or_else(|| ticks(seconds))
+}
+
 pub fn ticks(seconds: impl Into<i64>) -> i64 {
     seconds.into() * TICKS
 }
@@ -404,7 +413,7 @@ impl ItemResource {
             end_date: item.end_date.map(|d| format!("{d}T00:00:00.0000000Z")),
             index_number: item.index_number,
             parent_index_number: item.parent_index_number,
-            run_time_ticks: item.runtime_seconds.map(ticks),
+            run_time_ticks: run_time_ticks(item),
             community_rating: item.community_rating,
             original_language: match item.kind.as_str() { "Episode" | "Season" => series.and_then(|s| s.original_language.clone()), _ => item.original_language.clone() },
             normalization_gain: item.normalization_gain,
@@ -693,7 +702,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         size: item.size,
         name: source_name(item),
         is_remote: false,
-        run_time_ticks: item.runtime_seconds.map(ticks),
+        run_time_ticks: run_time_ticks(item),
         supports_direct_play: true,
         supports_direct_stream: true,
         supports_transcoding: true,
@@ -800,6 +809,13 @@ pub async fn content_language(request: laravel::prelude::Request, next: laravel:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn exact_ticks_replace_whole_seconds_only_when_they_agree() {
+        assert_eq!(super::exact_ticks(Some(300_210_000), 30), 300_210_000);
+        assert_eq!(super::exact_ticks(Some(300_210_000), 90), 900_000_000);
+        assert_eq!(super::exact_ticks(None, 30), 300_000_000);
+    }
+
     #[test]
     fn image_tags_keep_their_value() {
         let image = crate::models::Image { disk: "local".into(), path: "a/b.jpg".into(), modified: Some(42), ..Default::default() };
