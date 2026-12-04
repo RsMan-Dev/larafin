@@ -38,7 +38,7 @@ export default function CardMenu(props: {
             class="pointer-events-auto absolute right-2 bottom-12 z-20 w-56 overflow-hidden rounded-lg bg-panel py-1 shadow-xl"
         >
             <Show when={playable(props.item)}>
-                <Link href={`/web/items/${props.item.Id}/play`} class={ITEM} data-nav>
+                <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} class={ITEM} data-nav>
                     Lire
                 </Link>
             </Show>

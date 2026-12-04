@@ -88,6 +88,7 @@ export default function Card(props: {
                     <Show when={playable(props.item)}>
                         <Link
                             href={`/web/items/${props.item.Id}/play`}
+                            data-ticks={data()?.PlaybackPositionTicks}
                             class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-white"
                             data-nav
                             aria-label="Lire"

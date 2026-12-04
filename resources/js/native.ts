@@ -34,6 +34,7 @@ declare global {
     interface Window {
         NativeShell?: Shell;
         NativeInterface?: unknown;
+        NativePlayer?: { isEnabled(): boolean; loadPlayer(options: string, preferences: string): void };
         NavigationHelper?: NavigationHelper;
         Emby?: { Page: EmbyPage };
     }
@@ -135,7 +136,21 @@ export async function announce(): Promise<void> {
 
 export const forget = (): void => localStorage.removeItem(KEY);
 
+// The app plays video in ExoPlayer, as jellyfin-web's ExoPlayerPlugin does: its WebView refuses play() a few seconds after the click.
+const playNatively = (e: MouseEvent) => {
+    const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href$="/play"]') : null;
+    if (!link || !window.NativePlayer?.isEnabled()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const options = { ids: [link.pathname.split('/').at(-2)], startPositionTicks: Number(link.dataset.ticks ?? 0) };
+    window.NativePlayer.loadPlayer(
+        JSON.stringify(options),
+        JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
+    );
+};
+
 export function installNavigation(): void {
+    document.addEventListener('click', playNatively, true);
     const goBack = () => (history.length > 1 ? history.back() : window.NativeShell?.AppHost?.exit?.());
     window.NavigationHelper = { goBack, playbackManager: IDLE };
     window.Emby = { Page: { canGoBack: () => history.length > 1, back: goBack, goHome: () => router.visit('/web') } };

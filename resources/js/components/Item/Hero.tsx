@@ -110,6 +110,7 @@ export default function Hero(props: {
                 <div class="mt-6 flex flex-wrap items-center justify-center">
                     <Link
                         href={`/web/items/${it().Id}/play`}
+                        data-ticks={it().UserData?.PlaybackPositionTicks}
                         class="focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
                         data-nav
                     >
