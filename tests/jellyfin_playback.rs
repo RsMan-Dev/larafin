@@ -37,9 +37,10 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
-    let playlist = app.get(format!("/Videos/{}/master.m3u8?ApiKey={token}", movie.id.simple())).await.assert_ok().text();
+    // A copied video is cut on the key frames of a file this test has not got.
+    let playlist = app.get(format!("/Videos/{}/master.m3u8?AllowVideoStreamCopy=false&ApiKey={token}", movie.id.simple())).await.assert_ok().text();
     assert_eq!(playlist.matches("#EXTINF").count(), 17);
-    assert!(playlist.contains(&format!("hls1/main/16.ts?ApiKey={token}")));
+    assert!(playlist.contains("hls1/main/16.ts?") && playlist.contains(&format!("&ApiKey={token}")), "{playlist}");
     Ok(())
 }
 
