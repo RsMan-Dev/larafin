@@ -30,6 +30,7 @@ pub struct NextUpFilters {
     next_up_date_cutoff: Option<String>,
     start_index: Option<u64>,
     enable_total_record_count: Option<bool>,
+    enable_resumable: Option<bool>,
 }
 
 async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
@@ -111,6 +112,10 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     }
     if let Some(at) = cutoff {
         cursors = cursors.filter(SeriesProgress::last_played_at.ge(at));
+    }
+    // Like Jellyfin, `enableResumable=false` drops a show whose next episode was begun (the client lists it under Resume).
+    if filters.enable_resumable == Some(false) {
+        cursors = cursors.filter(SeriesProgress::position_seconds.eq(0));
     }
     if let Some(parent) = filters.parent_id {
         cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(Item::library_id.eq(parent)).select_column(Item::id)));

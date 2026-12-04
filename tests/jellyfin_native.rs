@@ -92,8 +92,12 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
         let series = create!(Item { library_id: library.id, kind: "Series", name: title, sort_name: title }).await?;
         let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
         let first = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "E1", sort_name: "E1", index_number: 1, parent_index_number: 1 }).await?;
-        create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("{title} E2"), sort_name: "E2", index_number: 2, parent_index_number: 1 }).await?;
+        let second = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("{title} E2"), sort_name: "E2", index_number: 2, parent_index_number: 1 }).await?;
         create!(UserItem { user_id: user.id, item_id: first.id, played: true, last_played_at: played_at }).await?;
+        if title == "Lost" {
+            // Begun before the first episode was finished: still Lost's next episode, but a resumable one.
+            create!(UserItem { user_id: user.id, item_id: second.id, position_seconds: 300, last_played_at: "2019-12-31T00:00:00Z".parse::<laravel::time::Timestamp>()? }).await?;
+        }
     }
     SeriesProgress::rebuild().await?;
 
@@ -101,6 +105,8 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
     app.get(format!("/Shows/NextUp?parentId={}", shows.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Lost E2");
     app.get("/Shows/NextUp?nextUpDateCutoff=2025-06-01T00:00:00").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+        .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Akira E2");
+    app.get("/Shows/NextUp?enableResumable=false").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Akira E2");
     Ok(())
 }
