@@ -422,3 +422,15 @@ async fn resume_mixes_a_movie_and_a_show_by_date(app: Application) -> laravel::R
         .assert_json_path("Items.1.Name", "Heat");
     Ok(())
 }
+
+#[laravel::test]
+async fn adjacent_to_keeps_the_episode_and_its_neighbours(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let (series, eps) = show("Adjacent", 4).await?;
+    let url = |at: &Item| format!("/Shows/{}/Episodes?adjacentTo={}", series.id.simple(), at.id.simple());
+    app.get(url(&eps[0])).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 2).assert_json_path("TotalRecordCount", 2);
+    app.get(url(&eps[2])).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 3);
+    app.get(url(&series)).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}

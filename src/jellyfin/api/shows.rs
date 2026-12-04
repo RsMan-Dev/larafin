@@ -17,6 +17,7 @@ use crate::models::{Item, SeriesProgress, User};
 pub struct EpisodeFilters {
     season_id: Option<Uuid>,
     season: Option<i32>,
+    adjacent_to: Option<Uuid>,
     start_index: Option<u64>,
     limit: Option<u64>,
 }
@@ -84,6 +85,13 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let mut seen = HashSet::new();
     let mut order: Vec<usize> = ordered.into_iter().rev().filter(|i| seen.insert(*i)).collect();
     order.reverse();
+    // FilterForAdjacency, the controller's last filter: the episode and its neighbours, none if it is not listed.
+    if let Some(at) = filters.adjacent_to {
+        order = match order.iter().position(|&i| all[i].id == at) {
+            Some(p) => order[p.saturating_sub(1)..(p + 2).min(order.len())].to_vec(),
+            None => Vec::new(),
+        };
+    }
     let start = filters.start_index.unwrap_or(0) as usize;
     let page: Vec<usize> = order.iter().skip(start).take(filters.limit.map_or(usize::MAX, |l| l as usize)).copied().collect();
     let mut all: Vec<Option<Item>> = all.into_iter().map(Some).collect();
