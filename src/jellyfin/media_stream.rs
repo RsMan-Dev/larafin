@@ -208,7 +208,9 @@ impl MediaStreamResource {
             time_base: s.time_base.clone(),
             is_interlaced: s.is_interlaced.unwrap_or(false),
             path: s.path.clone(),
-            is_avc: video.then(|| s.codec.as_deref() == Some("h264")),
+            // ffprobe reports is_avc for H.264 only; Jellyfin omits the null for every other codec.
+            // shortcut: an Annex B H.264 stream (MPEG-TS) is reported true here, false by ffprobe; store is_avc if a profile needs it.
+            is_avc: (video && s.codec.as_deref() == Some("h264")).then_some(true),
             display_title: String::new(),
             is_text_subtitle_stream: text,
             // Jellyfin's StreamSupportsExternalStream: external files, text, PGS and VobSub tracks.
@@ -413,6 +415,7 @@ mod tests {
         let video = MediaStream { width: Some(1920), height: Some(800), ..stream("Video", "h264") };
         let v = MediaStreamResource::new(&video, "en-US");
         assert_eq!((v.display_title.as_str(), v.supports_external_stream), ("1080p H264 SDR", false));
+        assert_eq!((v.is_avc, MediaStreamResource::new(&stream("Video", "hevc"), "en-US").is_avc), (Some(true), None));
     }
 
     #[test]

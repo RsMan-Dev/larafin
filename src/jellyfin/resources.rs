@@ -735,6 +735,23 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
     }
 }
 
+/// `media_source` as the item DTO gives it (`NormalizeMediaSourceContainers`): a probed list such as `mkv,webm`
+/// becomes the file extension when it is in the list, else the first entry. PlaybackInfo keeps the list.
+pub fn dto_media_source(item: &Item, culture: &str) -> MediaSourceResource {
+    let mut source = media_source(item, culture);
+    source.container = source.container.map(|c| dto_container(&c, item.path.as_deref()));
+    source
+}
+
+pub fn dto_container(container: &str, path: Option<&str>) -> String {
+    let list: Vec<&str> = container.split(',').collect();
+    if list.len() < 2 {
+        return container.to_owned();
+    }
+    let ext = path.and_then(|p| p.rsplit('/').next()).and_then(|f| f.rsplit_once('.')).map(|(_, e)| e);
+    ext.and_then(|e| list.iter().find(|c| c.eq_ignore_ascii_case(e))).map_or(list[0], |_| ext.unwrap_or_default()).to_owned()
+}
+
 /// The tracks of a file other than its attachments, labelled in `culture`.
 pub fn media_streams(media: &Media, culture: &str) -> Vec<MediaStreamResource> {
     media.streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect()
@@ -818,6 +835,13 @@ mod tests {
         assert_eq!(super::exact_ticks(Some(300_210_000), 30), 300_210_000);
         assert_eq!(super::exact_ticks(Some(300_210_000), 90), 900_000_000);
         assert_eq!(super::exact_ticks(None, 30), 300_000_000);
+    }
+
+    #[test]
+    fn dto_container_picks_the_extension_from_a_probed_list() {
+        assert_eq!(super::dto_container("mkv,webm", Some("/a/b.MKV")), "MKV");
+        assert_eq!(super::dto_container("mov,mp4,m4a", Some("/a/b.avi")), "mov");
+        assert_eq!(super::dto_container("mp4", Some("/a/b.mkv")), "mp4");
     }
 
     #[test]

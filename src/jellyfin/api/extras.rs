@@ -104,7 +104,7 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     .get()
     .await?;
     let total_record_count = if query.enable_total_record_count == Some(true) { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
-    Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full()).await?, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full_with_sources()).await?, total_record_count, start_index: 0 }))
 }
 
 /// The id of the user's root folder, parent of the libraries.

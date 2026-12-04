@@ -193,10 +193,10 @@ async fn media_sources(items: &[Item]) -> laravel::Result<HashMap<Uuid, Vec<Medi
     }
     // Jellyfin labels the streams in the server's UI culture.
     let culture = resources::server_culture().await?;
-    let mut sources: HashMap<Uuid, Vec<MediaSourceResource>> = items.iter().filter(|i| i.media.is_some()).map(|i| (i.id, vec![resources::media_source(i, &culture)])).collect();
+    let mut sources: HashMap<Uuid, Vec<MediaSourceResource>> = items.iter().filter(|i| i.media.is_some()).map(|i| (i.id, vec![resources::dto_media_source(i, &culture)])).collect();
     for version in Item::query().filter(Item::primary_version_id.is_in(&ids)).order_by(Item::name).get().await? {
         if let Some(list) = version.primary_version_id.and_then(|id| sources.get_mut(&id)) {
-            list.push(resources::media_source(&version, &culture));
+            list.push(resources::dto_media_source(&version, &culture));
         }
     }
     Ok(sources)

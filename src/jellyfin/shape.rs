@@ -22,6 +22,11 @@ impl Shape {
         Self { fields: Some(ALL.to_owned()), enable_images: None, image_type_limit: None, enable_image_types: None, enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
+    /// `DtoOptions()` for a listing: `full` plus `MediaSources`, which an item detail adds by itself.
+    pub fn full_with_sources() -> Self {
+        Self { fields: Some(format!("{ALL},MediaSources")), ..Self::full() }
+    }
+
     /// Whether the client asked for `field` in `Fields` (a comma list, any case).
     pub fn has(&self, field: &str) -> bool {
         let fields = self.parsed.get_or_init(|| self.fields.as_deref().unwrap_or_default().split(',').map(|f| f.trim().to_owned()).collect());
@@ -64,6 +69,7 @@ mod tests {
         assert!(s.has("Overview") && s.has("Genres") && !s.has("People"));
         assert!(!shape(None, None, None, None).has("Overview"));
         assert!(Shape::full().has("People") && Shape::full().has("Settings"));
+        assert!(!Shape::full().has("MediaSources") && Shape::full_with_sources().has("MediaSources"));
     }
 
     #[test]

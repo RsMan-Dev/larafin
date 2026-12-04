@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User, UserItem};
+use app::models::{Item, Library, Stored, User, UserItem};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -30,10 +30,14 @@ async fn filters_list_tags_and_skip_unknown_years_and_empty_ratings(app: Applica
 
 #[laravel::test]
 async fn suggestions_include_played_items_of_the_asked_type(app: Application) -> laravel::Result<()> {
-    let (user, _, movie) = library().await?;
+    let (user, _, mut movie) = library().await?;
+    let media = serde_json::json!({ "container": "mkv,webm", "streams": [{ "index": 0, "type": "Video", "codec": "h264" }] });
+    update!(movie { path: Some("/media/films/Heat.mkv".to_owned()), media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     create!(UserItem { user_id: user.id, item_id: movie.id, played: true, play_count: 1 }).await?;
     let auth = header(&app, &user).await;
-    app.get("/Items/Suggestions?Type=Movie&Limit=5").header("authorization", &auth).await.assert_ok().assert_json_path("Items.0.Name", "Heat");
+    let movies = app.get("/Items/Suggestions?Type=Movie&Limit=5").header("authorization", &auth).await;
+    movies.assert_ok().assert_json_path("Items.0.Name", "Heat");
+    movies.assert_json_path("Items.0.MediaSources.0.Container", "mkv");
     app.get("/Items/Suggestions?Type=Episode").header("authorization", &auth).await.assert_json_path("Items", serde_json::json!([]));
     Ok(())
 }
@@ -55,6 +59,7 @@ async fn the_root_listing_hides_gated_fields_unless_asked(app: Application) -> l
     let plain = app.get("/Items").header("authorization", &auth).await;
     plain.assert_ok();
     assert!(plain.json()["Items"][0].get("CanDelete").is_none());
+    assert!(plain.json()["Items"][0].get("ParentId").is_none());
     let asked = app.get("/Items?Fields=CanDelete").header("authorization", &auth).await;
     assert!(asked.json()["Items"][0].get("CanDelete").is_some());
     Ok(())

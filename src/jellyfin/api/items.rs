@@ -40,6 +40,7 @@ pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     collection_type: Option<String>,
     is_folder: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) parent_id: Option<String>,
     image_tags: HashMap<&'static str, String>,
     backdrop_image_tags: Vec<String>,
@@ -800,7 +801,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let media = if let Some(media) = &item.media {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
-        let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
+        let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::dto_media_source(v, &culture)).collect();
         crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
         let own = item.id.simple().to_string();
         resource.media_streams = Some(sources.iter().find(|s| s.id == own).map_or_else(|| resources::media_streams(media, &culture), |s| s.media_streams.clone()));
