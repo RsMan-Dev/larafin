@@ -233,7 +233,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     if let Some(bound) = page.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
         base = base.filter(Person::sort_name.ge(bound.to_lowercase()));
     }
-    // shortcut: the people of the item's direct children, series and library, Jellyfin takes every descendant.
+    // Items nest library > series > season > episode and an episode carries its series: these reach every descendant.
     if let Some(parent) = page.parent_id.as_deref().and_then(parse_id) {
         let under = Item::query().filter(Item::parent_id.eq(parent) | Item::series_id.eq(parent) | Item::library_id.eq(parent)).select_column(Item::id);
         base = base.filter(Person::id.is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").is_in(under))));
