@@ -13,6 +13,8 @@ use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::api::trickplay::TrickplayInfo;
 use crate::jellyfin::shape::Shape;
+pub use crate::jellyfin::media_stream::MediaStreamResource;
+pub(crate) use crate::jellyfin::media_stream::{language_name, LANGUAGES};
 use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserConfiguration, UserItem, UserPolicy};
 
 pub const TICKS: i64 = 10_000_000;
@@ -58,7 +60,7 @@ fn external_urls(item: &Item) -> Vec<ExternalUrl> {
 }
 
 /// Jellyfin stores these ratings as float32, so 7.272 is sent as 7.272 and not as its f64 widening.
-fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub(crate) fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
     match value {
         Some(v) => serializer.serialize_f32(*v as f32),
         None => serializer.serialize_none(),
@@ -643,105 +645,6 @@ pub struct MediaSourceResource {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct MediaStreamResource {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub index: Option<i64>,
-    #[serde(rename = "Type")]
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub codec: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub language: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mime_type: Option<String>,
-    pub is_default: bool,
-    pub is_forced: bool,
-    pub is_external: bool,
-    pub is_hearing_impaired: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub uploaded: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channels: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub channel_layout: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bit_rate: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bit_depth: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sample_rate: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub width: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub height: Option<i64>,
-    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
-    pub average_frame_rate: Option<f64>,
-    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
-    pub real_frame_rate: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub profile: Option<String>,
-    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
-    pub level: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pixel_format: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color_primaries: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color_space: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub color_transfer: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub aspect_ratio: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ref_frames: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub time_base: Option<String>,
-    pub is_interlaced: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(rename = "IsAVC")]
-    pub is_avc: bool,
-    pub display_title: String,
-    pub is_text_subtitle_stream: bool,
-    pub supports_external_stream: bool,
-    pub video_range: &'static str,
-    pub video_range_type: &'static str,
-    pub audio_spatial_format: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_anamorphic: Option<bool>,
-    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
-    pub reference_frame_rate: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_default: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_external: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_hearing_impaired: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_forced: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_undefined: Option<&'static str>,
-    /// No track is stored as the original one, so this is always false.
-    pub is_original: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_language: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub localized_original: Option<String>,
-    /// Set by playback: how a client gets the track (External, Encode).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery_method: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_external_url: Option<bool>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "PascalCase")]
 pub struct MediaAttachmentResource {
     pub index: Option<i64>,
     pub codec: Option<String>,
@@ -821,122 +724,6 @@ fn default_stream(media: &Media, kind: &str) -> i64 {
     let streams: Vec<&MediaStream> = media.streams.iter().filter(|s| s.kind == kind).collect();
     let stream = streams.iter().copied().find(|s| s.is_default).or(streams.first().copied());
     stream.and_then(|s| s.index).unwrap_or(-1)
-}
-
-/// ISO 639-2 (bibliographic and terminology), then 639-1 codes; French and English names.
-pub(crate) const LANGUAGES: &[(&str, &str, &str)] = &[
-    ("eng en", "Anglais", "English"), ("fre fra fr", "Français", "French"), ("ger deu de", "Allemand", "German"),
-    ("spa es", "Espagnol", "Spanish"), ("ita it", "Italien", "Italian"), ("por pt", "Portugais", "Portuguese"),
-    ("jpn ja", "Japonais", "Japanese"), ("chi zho zh", "Chinois", "Chinese"), ("kor ko", "Coréen", "Korean"),
-    ("rus ru", "Russe", "Russian"), ("ara ar", "Arabe", "Arabic"), ("hin hi", "Hindi", "Hindi"),
-    ("dut nld nl", "Néerlandais", "Dutch"), ("pol pl", "Polonais", "Polish"), ("tur tr", "Turc", "Turkish"),
-    ("swe sv", "Suédois", "Swedish"), ("nor nob no nn", "Norvégien", "Norwegian"), ("dan da", "Danois", "Danish"),
-    ("fin fi", "Finnois", "Finnish"), ("gre ell el", "Grec", "Greek"), ("heb he", "Hébreu", "Hebrew"),
-    ("hun hu", "Hongrois", "Hungarian"), ("cze ces cs", "Tchèque", "Czech"), ("rum ron ro", "Roumain", "Romanian"),
-    ("tha th", "Thaï", "Thai"), ("vie vi", "Vietnamien", "Vietnamese"), ("ind id", "Indonésien", "Indonesian"),
-    ("ukr uk", "Ukrainien", "Ukrainian"), ("cat ca", "Catalan", "Catalan"), ("per fas fa", "Persan", "Persian"),
-    ("hrv hr", "Croate", "Croatian"), ("srp sr", "Serbe", "Serbian"), ("bul bg", "Bulgare", "Bulgarian"),
-    ("slo slk sk", "Slovaque", "Slovak"), ("slv sl", "Slovène", "Slovenian"), ("lav lv", "Letton", "Latvian"),
-    ("lit lt", "Lituanien", "Lithuanian"), ("est et", "Estonien", "Estonian"), ("ice isl is", "Islandais", "Icelandic"),
-];
-
-/// The name of a track's language in the UI culture's language when French, else English; unknown codes stay.
-pub(crate) fn language_name(code: &str, culture: &str) -> String {
-    let french = culture.split('-').next() == Some("fr");
-    match LANGUAGES.iter().find(|(codes, _, _)| codes.split(' ').any(|c| c == code)) {
-        Some((_, fr, en)) => (if french { fr } else { en }).to_string(),
-        None => code.to_owned(),
-    }
-}
-
-/// Default, External, HearingImpaired, Forced, Undefined, as Jellyfin localizes them for audio and subtitle tracks.
-fn stream_labels(culture: &str) -> [&'static str; 5] {
-    if culture.split('-').next() == Some("fr") {
-        ["Par défaut", "Externe", "Malentendants", "Forcé", "Non défini"]
-    } else {
-        ["Default", "External", "Hearing Impaired", "Forced", "Undefined"]
-    }
-}
-
-impl MediaStreamResource {
-    /// Adds the labels clients show in track menus, derived from the stored probe.
-    pub fn new(s: &MediaStream, culture: &str) -> Self {
-        let hdr = matches!(s.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
-        let upper = s.codec.as_deref().unwrap_or_default().to_uppercase();
-        let title = match s.kind.as_str() {
-            "Video" => {
-                let res = match s.width.unwrap_or(0) { w if w >= 3800 => "4K", w if w >= 2500 => "1440p", w if w >= 1900 => "1080p", w if w >= 1200 => "720p", _ => "SD" };
-                format!("{res} {upper} {}", if hdr { "HDR" } else { "SDR" })
-            }
-            _ => {
-                let base = s.title.clone().unwrap_or_else(|| format!("{upper} {}", s.channel_layout.as_deref().unwrap_or_default()).trim().to_owned());
-                let flags = [s.is_default, s.is_forced, s.is_original].into_iter().zip(["Default", "Forced", "Original"]).filter(|(on, _)| *on).map(|(_, f)| f);
-                [base].into_iter().chain(s.language.as_deref().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
-            }
-        };
-        let video = s.kind == "Video";
-        let subtitle = s.kind == "Subtitle";
-        let labels = matches!(s.kind.as_str(), "Audio" | "Subtitle").then(|| stream_labels(culture));
-        let text = TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default());
-        Self {
-            index: s.index,
-            kind: s.kind.clone(),
-            codec: s.codec.clone(),
-            language: s.language.clone(),
-            title: s.title.clone(),
-            file_name: s.file_name.clone(),
-            mime_type: s.mime_type.clone(),
-            is_default: s.is_default,
-            is_forced: s.is_forced,
-            is_external: s.is_external,
-            is_hearing_impaired: s.is_hearing_impaired.unwrap_or(false),
-            uploaded: s.uploaded,
-            channels: s.channels,
-            channel_layout: s.channel_layout.clone(),
-            bit_rate: s.bit_rate,
-            bit_depth: s.bit_depth,
-            sample_rate: s.sample_rate,
-            width: s.width,
-            height: s.height,
-            average_frame_rate: s.average_frame_rate,
-            real_frame_rate: s.real_frame_rate,
-            profile: s.profile.clone(),
-            level: s.level,
-            pixel_format: s.pixel_format.clone(),
-            color_primaries: s.color_primaries.clone(),
-            color_space: s.color_space.clone(),
-            color_transfer: s.color_transfer.clone(),
-            aspect_ratio: s.aspect_ratio.clone(),
-            ref_frames: s.ref_frames,
-            time_base: s.time_base.clone(),
-            is_interlaced: s.is_interlaced.unwrap_or(false),
-            path: s.path.clone(),
-            is_avc: s.codec.as_deref() == Some("h264"),
-            display_title: title,
-            is_text_subtitle_stream: text,
-            supports_external_stream: text,
-            video_range: if !video { "Unknown" } else if hdr { "HDR" } else { "SDR" },
-            video_range_type: match s.color_transfer.as_deref() { _ if !video => "Unknown", Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
-            audio_spatial_format: match (s.kind == "Audio", s.profile.as_deref().map(str::to_lowercase)) {
-                (true, Some(p)) if p.contains("dolby atmos") => "DolbyAtmos",
-                (true, Some(p)) if p.contains("dts:x") => "DTSX",
-                _ => "None",
-            },
-            is_anamorphic: video.then_some(false),
-            reference_frame_rate: s.average_frame_rate.filter(|r| *r < 1000.0).or(s.real_frame_rate).filter(|_| video),
-            localized_default: labels.map(|l| l[0]),
-            localized_external: labels.map(|l| l[1]),
-            localized_hearing_impaired: subtitle.then(|| labels.map(|l| l[2])).flatten(),
-            localized_forced: subtitle.then(|| labels.map(|l| l[3])).flatten(),
-            localized_undefined: subtitle.then(|| labels.map(|l| l[4])).flatten(),
-            is_original: s.is_original,
-            localized_language: s.language.as_deref().filter(|_| matches!(s.kind.as_str(), "Audio" | "Subtitle")).filter(|c| !c.is_empty()).map(|code| language_name(code, culture)),
-            localized_original: (s.kind == "Audio").then(|| "Original".to_owned()),
-            delivery_method: None,
-            delivery_url: None,
-            is_external_url: None,
-        }
-    }
 }
 
 #[derive(Serialize)]

@@ -10,6 +10,7 @@ pub mod import;
 pub mod live_tv;
 pub mod name_id;
 pub mod password;
+pub mod media_stream;
 pub mod resources;
 pub mod tracks;
 pub mod routes;

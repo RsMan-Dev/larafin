@@ -96,7 +96,7 @@ async fn media_files_answer_without_a_token_like_jellyfin(app: Application) -> l
 }
 
 #[laravel::test]
-async fn track_languages_are_named_in_the_server_culture(app: Application) -> laravel::Result<()> {
+async fn track_labels_follow_the_server_culture(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
@@ -104,15 +104,15 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
         media: Some(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
-        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default");
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Default");
     // The culture is cached; saving the section must replace it.
     app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
 
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
-        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - Français - Default");
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Par défaut");
     // Like Jellyfin 12, the request's Accept-Language wins over the server's culture.
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).header("accept-language", "en-US,fr;q=0.8").await
-        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default")
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Default")
         .assert_header("content-language", "en-US");
     Ok(())
 }

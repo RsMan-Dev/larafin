@@ -27,7 +27,7 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(body).await.assert_no_content();
     app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaStreams.1.IsExternal", true)
-        .assert_json_path("MediaSources.0.MediaStreams.1.Language", "fre");
+        .assert_json_path("MediaSources.0.MediaStreams.1.Language", "fra");
     let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?ApiKey={token}")));
     app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
