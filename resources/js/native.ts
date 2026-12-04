@@ -138,6 +138,15 @@ export const forget = (): void => localStorage.removeItem(KEY);
 
 type Tracks = { audioStreamIndex?: number; subtitleStreamIndex?: number };
 const TRACKS = 'larafin_tracks';
+const QUEUE = 'larafin_queue';
+
+/** The item after `id` in the queue "Play all" started, if `id` is in it. */
+export const queuedAfter = (id: string): string | null => {
+    const queue = JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]') as string[];
+    // The player's item id is hyphenated, the API's are not.
+    const at = queue.indexOf(id.replace(/-/g, ''));
+    return at < 0 ? null : (queue[at + 1] ?? null);
+};
 // The item page's pickers; the empty "none" subtitle option is -1, as in jellyfin-web.
 const picked = (id: string, name: string) => {
     const value = document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
@@ -161,10 +170,13 @@ const onPlayLink = (e: MouseEvent) => {
         subtitleStreamIndex: picked(id, 'SubtitleStreamIndex'),
     };
     sessionStorage.setItem(TRACKS, JSON.stringify({ id, ...tracks }));
+    const queue = link.dataset.queue?.split(',') ?? [];
+    if (queue.length) sessionStorage.setItem(QUEUE, JSON.stringify(queue));
+    else sessionStorage.removeItem(QUEUE);
     if (!window.NativePlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
-    const options = { ids: [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
+    const options = { ids: queue.length ? queue : [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
     window.NativePlayer.loadPlayer(
         JSON.stringify(options),
         JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),

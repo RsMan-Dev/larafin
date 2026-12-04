@@ -4,7 +4,7 @@ import { api, endsAt, userId, yearLine } from '../api';
 import Menu from '../components/Player/Menu';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
-import { bindPlayer, pickedTracks } from '../native';
+import { bindPlayer, pickedTracks, queuedAfter } from '../native';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
@@ -34,10 +34,12 @@ export default function Player(props: PlayerProps) {
     const [visible, setVisible] = createSignal(true);
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     const [nextCancelled, setNextCancelled] = createSignal(false);
+    // A "Play all" queue goes first; otherwise the server's next episode.
+    const next = () => queuedAfter(props.item.id) ?? props.next;
 
     const total = () => length() || (info()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
     const remaining = () => total() - time();
-    const upNext = () => Boolean(props.next) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS;
+    const upNext = () => Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS;
     const title = () => {
         const item = info();
         if (!item) return props.item.name;
@@ -84,14 +86,14 @@ export default function Player(props: PlayerProps) {
             .finally(() => history.back());
 
     const playNext = () => {
-        if (props.next) void router.visit(`/web/items/${props.next}/play`);
+        if (next()) void router.visit(`/web/items/${next()}/play`);
     };
 
     const onEnded = () =>
         send(true)
             .catch(() => undefined)
             .finally(() => {
-                if (!props.next) history.back();
+                if (!next()) history.back();
                 else if (!nextCancelled()) playNext();
             });
 
@@ -345,7 +347,7 @@ export default function Player(props: PlayerProps) {
                 speed={speed()}
                 fullscreen={fullscreen()}
                 pip={document.pictureInPictureEnabled}
-                next={Boolean(props.next)}
+                next={Boolean(next())}
                 popup={popup()}
                 onBack={() => void stop()}
                 onTogglePlay={togglePlay}

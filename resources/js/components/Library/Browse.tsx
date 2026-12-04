@@ -82,9 +82,10 @@ export default function Browse(props: {
                 <button type="button" class={`${button} mb-1`} data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
                     <Icon name="chevron_right" />
                 </button>
+                {/* shortcut: queues the page shown, where Jellyfin queues the whole library; fetch the rest if asked. */}
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} class="focusable mb-1 ml-2 flex items-center space-x-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} class="focusable mb-1 ml-2 flex items-center space-x-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
                             <Icon name="play_arrow" size={20} />
                             <span class="max-md:hidden">Lire tout</span>
                         </Link>
