@@ -1,15 +1,17 @@
+import { router } from 'inertia-adapter-solid';
+
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
 type Server = { Id: string; ManualAddress: string; UserId: string; AccessToken: string };
 type MediaAction = 'playbackstart' | 'timeupdate' | 'pause' | 'unpause' | 'playbackstop';
 type Shell = {
-    enableFullscreen(): void;
-    disableFullscreen(): void;
-    openUrl(url: string): void;
-    updateMediaSession(info: Record<string, unknown>): void;
-    hideMediaSession(): void;
-    selectServer(): void;
-    AppHost: { deviceId(): string; deviceName(): string; appName(): string; appVersion(): string; exit(): void };
+    enableFullscreen?(): void;
+    disableFullscreen?(): void;
+    openUrl?(url: string): void;
+    updateMediaSession?(info: Record<string, unknown>): void;
+    hideMediaSession?(): void;
+    selectServer?(): void;
+    AppHost?: { deviceId?(): string; deviceName?(): string; appName?(): string; appVersion?(): string; exit?(): void };
 };
 type PlaybackManager = {
     unpause(): void;
@@ -26,12 +28,14 @@ type PlaybackManager = {
     sendCommand(command: { Name: string; Arguments?: { Volume?: number } }): void;
 };
 type NavigationHelper = { goBack(): void; playbackManager: PlaybackManager };
+type EmbyPage = { canGoBack(): boolean; back(): void; goHome(): void };
 
 declare global {
     interface Window {
         NativeShell?: Shell;
         NativeInterface?: unknown;
         NavigationHelper?: NavigationHelper;
+        Emby?: { Page: EmbyPage };
     }
 }
 
@@ -64,13 +68,20 @@ const loaded = () =>
         else addEventListener('load', () => resolve(), { once: true });
     });
 
+// Desktop shells omit some AppHost methods, so each field falls back to a safe value.
+const fallbackId = () => {
+    const id = localStorage.getItem('larafin_device_id') ?? crypto.randomUUID();
+    localStorage.setItem('larafin_device_id', id);
+    return id;
+};
+
 const authorization = (token?: string) => {
     const host = shell().AppHost;
     const fields: Record<string, string> = {
-        Client: host.appName(),
-        Device: host.deviceName(),
-        DeviceId: host.deviceId(),
-        Version: host.appVersion(),
+        Client: host?.appName?.() ?? 'Jellyfin Web',
+        Device: host?.deviceName?.() ?? 'Browser',
+        DeviceId: host?.deviceId?.() ?? fallbackId(),
+        Version: host?.appVersion?.() ?? '1.0.0',
         ...(token ? { Token: token } : {}),
     };
     return (
@@ -125,10 +136,11 @@ export async function announce(): Promise<void> {
 export const forget = (): void => localStorage.removeItem(KEY);
 
 export function installNavigation(): void {
-    window.NavigationHelper = {
-        goBack: () => (history.length > 1 ? history.back() : shell().AppHost.exit()),
-        playbackManager: IDLE,
-    };
+    const goBack = () => (history.length > 1 ? history.back() : window.NativeShell?.AppHost?.exit?.());
+    window.NavigationHelper = { goBack, playbackManager: IDLE };
+    window.Emby = { Page: { canGoBack: () => history.length > 1, back: goBack, goHome: () => router.visit('/web') } };
+    // webOS remote Back key
+    addEventListener('keydown', (e) => e.keyCode === 461 && goBack());
 }
 
 // Returns the cleanup that restores the idle playback manager and leaves fullscreen.
@@ -136,7 +148,7 @@ export function bindPlayer(video: HTMLVideoElement, item: { id: string; name: st
     const app = window.NativeShell;
     const nav = window.NavigationHelper;
     const send = (action: MediaAction) =>
-        app?.updateMediaSession({
+        app?.updateMediaSession?.({
             action,
             itemId: item.id,
             title: item.name,
@@ -183,11 +195,11 @@ export function bindPlayer(video: HTMLVideoElement, item: { id: string; name: st
         };
     for (const [name, fn] of Object.entries(events)) video.addEventListener(name, fn);
     send('playbackstart');
-    app?.enableFullscreen();
+    app?.enableFullscreen?.();
     return () => {
         for (const [name, fn] of Object.entries(events)) video.removeEventListener(name, fn);
         if (nav) nav.playbackManager = IDLE;
-        app?.disableFullscreen();
-        app?.hideMediaSession();
+        app?.disableFullscreen?.();
+        app?.hideMediaSession?.();
     };
 }
