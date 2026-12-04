@@ -1,7 +1,7 @@
 //! XMLTV guides: `<channel id>` names a guide channel, `<programme>` gives one programme with its start and stop times.
 
 use laravel::time::Timestamp;
-use laravel::time::civil::DateTime;
+use laravel::time::fmt::strtime;
 use serde::{Deserialize, Serialize};
 
 use crate::xml::{Node, tree};
@@ -68,14 +68,10 @@ fn child(node: &Node, name: &str) -> Option<String> {
 
 /// `20261203180000 +0100`: the local time and its UTC offset, read as UTC when the offset is missing.
 fn xmltv_time(text: &str) -> Option<Timestamp> {
-    let (clock, offset) = text.split_once(' ').unwrap_or((text, "+0000"));
-    let part = |r: std::ops::Range<usize>| clock.get(r)?.parse::<i64>().ok();
-    let local = DateTime::new(part(0..4)? as i16, part(4..6)? as i8, part(6..8)? as i8, part(8..10)? as i8, part(10..12)? as i8, part(12..14)? as i8, 0).ok()?;
-    let zone = |r: std::ops::Range<usize>| offset.get(r)?.parse::<i64>().ok();
-    let seconds = zone(1..3)? * 3600 + zone(3..5)? * 60;
-    let seconds = if offset.starts_with('-') { -seconds } else { seconds };
-    let utc = local.in_tz("UTC").ok()?.timestamp().as_second();
-    Timestamp::from_second(utc - seconds).ok()
+    match strtime::parse("%Y%m%d%H%M%S %z", text) {
+        Ok(time) => time.to_timestamp().ok(),
+        Err(_) => strtime::parse("%Y%m%d%H%M%S", text).ok()?.to_datetime().ok()?.in_tz("UTC").ok().map(|z| z.timestamp()),
+    }
 }
 
 #[cfg(test)]
@@ -101,5 +97,8 @@ mod tests {
         assert_eq!(programs[0].stop.to_string(), "2026-12-03T18:00:00Z");
         assert_eq!(programs[0].sub_title.as_deref(), Some("Weather & more"));
         assert!(programs[1].has(&["movie"]) && !programs[0].has(&["movie"]));
+        assert_eq!(xmltv_time("20261203180000 -0230").unwrap().to_string(), "2026-12-03T20:30:00Z");
+        assert_eq!(xmltv_time("20261203180000").unwrap().to_string(), "2026-12-03T18:00:00Z");
+        assert!(xmltv_time("2026").is_none());
     }
 }

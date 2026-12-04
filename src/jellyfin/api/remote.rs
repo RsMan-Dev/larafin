@@ -13,7 +13,7 @@ use crate::jellyfin::api::dashboard::Capabilities;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, ItemResource, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Device, Item, User};
 use crate::policies::AdminPolicy;
@@ -221,12 +221,12 @@ async fn remember(request: &Request, reported: Capabilities) -> laravel::Result<
 }
 
 /// The item each session shows (`ids`), as `/Items` renders it for `me`; null when none.
-pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<Vec<Value>> {
+pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<Vec<Option<ItemResource>>> {
     let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
     let items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
     let shown = listing::resources(&items, me, &server.id, &Shape::full()).await?;
-    let by_id: HashMap<Uuid, Value> = items.iter().map(|i| i.id).zip(shown.into_iter().map(serde_json::to_value)).map(|(id, v)| Ok((id, v?))).collect::<laravel::Result<_>>()?;
-    Ok(ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned()).unwrap_or(Value::Null)).collect())
+    let by_id: HashMap<Uuid, ItemResource> = items.iter().map(|i| i.id).zip(shown).collect();
+    Ok(ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned())).collect())
 }
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.

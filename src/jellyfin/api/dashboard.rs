@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
+use crate::jellyfin::resources::ItemResource;
 use crate::jellyfin::socket;
 use crate::jellyfin::api::remote::SessionUser;
 use crate::models::{Activity, Device, Library, User};
@@ -187,8 +188,7 @@ pub struct Session {
     has_custom_device_name: bool,
     play_state: PlayState,
     capabilities: Capabilities,
-    // Value: built by remote::now_viewing_of, which keeps the playing item as Jellyfin sends it.
-    now_viewing_item: Value,
+    now_viewing_item: Option<ItemResource>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<String>,
     now_playing_queue_full_items: Vec<String>,
