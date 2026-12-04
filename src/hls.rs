@@ -17,8 +17,12 @@ use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
 mod hardware;
+mod master;
 
-pub const SEGMENT_SECONDS: u32 = 6;
+pub use master::master_playlist;
+
+/// `StreamState.SegmentLength` when the video is encoded, and for audio alone; a copied video is cut every six seconds.
+pub const SEGMENT_SECONDS: u32 = 3;
 
 const HARDWARE_FAILED: &str = "hls.hardware-failed";
 
@@ -45,6 +49,10 @@ pub struct Output {
     pub audio_bit_rate: Option<i64>,
     pub audio_sample_rate: Option<i64>,
     pub segment_container: Option<String>,
+    pub segment_length: Option<u32>,
+    pub max_framerate: Option<f64>,
+    pub framerate: Option<f64>,
+    pub enable_subtitles_in_manifest: Option<bool>,
 }
 
 /// The ffmpeg settings an `Output` comes to for one file; its `Debug` form names the cached segments.
@@ -53,6 +61,8 @@ struct Plan {
     copy_video: bool,
     hevc: bool,
     fmp4: bool,
+    /// The wanted length of a segment, in milliseconds.
+    segment_ms: i64,
     width: String,
     height: String,
     video_bitrate: Option<i64>,
@@ -66,6 +76,10 @@ struct Plan {
     channels: Option<i64>,
     audio_bitrate: Option<i64>,
     sample_rate: Option<i64>,
+    /// `ActualOutputAudioCodec`: the source codec when copied.
+    audio_out: String,
+    /// `GetAudioBitrateParam`, even when the track is copied, for the master playlist's BANDWIDTH.
+    audio_param: i64,
 }
 
 /// One segment: its span on the file's timeline, where ffmpeg seeks for it, and for a copied video its count of packets.
@@ -78,7 +92,7 @@ struct Cut {
 }
 
 /// Jellyfin's `CanStreamCopyVideo` and `CanStreamCopyAudio`, then the encoder settings of `EncodingHelper`.
-fn plan(item: &Item, o: &Output) -> Plan {
+fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     let media = item.media.as_deref();
     let streams = media.map_or(&[][..], |m| m.streams.as_slice());
     let find = |kind: &str, index: Option<i64>| {
@@ -95,7 +109,11 @@ fn plan(item: &Item, o: &Output) -> Plan {
             .filter(|c| !c.is_empty())
             .collect()
     };
-    let (videos, audios) = (list(&o.video_codec, "h264"), list(&o.audio_codec, "aac"));
+    let (mut videos, mut audios) = (list(&o.video_codec, "h264"), list(&o.audio_codec, "aac"));
+    // ShiftVideoCodecsIfNeeded: codecs the server may not encode go last, still copied when the source has them.
+    shift(&mut videos, |c| {
+        (matches!(c, "hevc" | "h265") && !options.allow_hevc_encoding) || (c == "av1" && !options.allow_av1_encoding)
+    });
     // Without a SubtitleMethod, as `playback_info` writes the URL: image tracks are drawn, text ones are sent apart.
     let burn = o
         .subtitle_stream_index
@@ -141,6 +159,9 @@ fn plan(item: &Item, o: &Output) -> Plan {
         .filter(|_| !copy_video)
         .map(|asked| video_bitrate(asked, video, hevc));
     let audio = find("Audio", o.audio_stream_index).or_else(|| find("Audio", None));
+    // ShiftAudioCodecsIfNeeded: HLS cannot carry DTS or TrueHD, and 2-channel AC-3 seldom plays.
+    let surround = audio.map_or(6, |a| a.channels.unwrap_or(6)) >= 6;
+    shift(&mut audios, |c| if surround { matches!(c, "dts" | "truehd") } else { matches!(c, "ac3" | "eac3") });
     let audio_map = audio
         .and_then(|a| a.index)
         .or(o.audio_stream_index)
@@ -149,12 +170,14 @@ fn plan(item: &Item, o: &Output) -> Plan {
         .max_audio_channels
         .or(o.audio_channels)
         .or(o.transcoding_max_audio_channels);
+    // The master playlist writes `AudioCodec=copy` once it knows the track is copied.
     let copy_audio = o.allow_audio_stream_copy != Some(false)
         && audio.is_some_and(|a| {
-            audios.iter().any(|c| a.codec.as_deref() == Some(c))
-                && within(asked, a.channels)
-                && o.audio_bit_rate.is_none_or(|b| a.bit_rate.is_none_or(|s| s <= b))
-                && o.audio_sample_rate.is_none_or(|r| a.sample_rate.is_some_and(|s| s > 0 && s <= r))
+            audios.first().is_some_and(|c| c == "copy")
+                || (audios.iter().any(|c| a.codec.as_deref() == Some(c))
+                    && within(asked, a.channels)
+                    && o.audio_bit_rate.is_none_or(|b| a.bit_rate.is_none_or(|s| s <= b))
+                    && o.audio_sample_rate.is_none_or(|r| a.sample_rate.is_some_and(|s| s > 0 && s <= r)))
         });
     let codec = audios.first().map_or("aac", String::as_str);
     let encoder = match codec {
@@ -189,6 +212,12 @@ fn plan(item: &Item, o: &Output) -> Plan {
         input.unwrap_or(0),
         channels.unwrap_or(0),
     ));
+    let audio_out = if copy_audio { audio.and_then(|a| a.codec.clone()).unwrap_or_default() } else { codec.to_owned() };
+    let audio_param = if ["alac", "ape", "flac", "mlp", "truehd", "wavpack"].contains(&audio_out.as_str()) {
+        audio.and_then(|a| a.bit_rate).unwrap_or(0)
+    } else {
+        audio_bitrate.unwrap_or(0)
+    };
     let (audio_codec, channels, audio_bitrate, sample_rate) = if copy_audio {
         (None, None, None, None)
     } else {
@@ -198,10 +227,22 @@ fn plan(item: &Item, o: &Output) -> Plan {
         .segment_container
         .as_deref()
         .is_some_and(|c| c.eq_ignore_ascii_case("mp4"));
+    let segment = match (video, o.segment_length) {
+        (None, _) => SEGMENT_SECONDS,
+        (_, Some(asked)) => asked,
+        _ if copy_video => 6,
+        _ => SEGMENT_SECONDS,
+    };
+    let mut segment_ms = i64::from(segment) * 1000;
+    // As DynamicHlsController: an encoded fractional frame rate (23.976) stretches the segments to whole frames.
+    if let Some(fps) = o.max_framerate.or(o.framerate).filter(|f| !copy_video && *f > 0.0 && (f - (f + 0.001).floor()).abs() > 0.001) {
+        segment_ms = (segment_ms as f64 * (fps.ceil() / fps)).ceil() as i64;
+    }
     Plan {
         copy_video,
         hevc,
         fmp4,
+        segment_ms,
         width,
         height,
         video_bitrate,
@@ -213,6 +254,18 @@ fn plan(item: &Item, o: &Output) -> Plan {
         channels,
         audio_bitrate,
         sample_rate,
+        audio_out,
+        audio_param,
+    }
+}
+
+/// Jellyfin's `Shift*CodecsIfNeeded`: the first codecs that are `moved` go to the end, unless all of them are.
+fn shift(codecs: &mut [String], moved: impl Fn(&str) -> bool) {
+    if codecs.len() < 2 || codecs.iter().all(|c| moved(c)) {
+        return;
+    }
+    while moved(&codecs[0]) {
+        codecs.rotate_left(1);
     }
 }
 
@@ -272,9 +325,8 @@ fn audio_bitrate(asked: Option<i64>, input: i64, output: i64) -> i64 {
     }
 }
 
-/// Segments of `runtime` seconds cut every six seconds, for an encoded video.
-fn equal_cuts(runtime: f64) -> Vec<Cut> {
-    let length = f64::from(SEGMENT_SECONDS);
+/// Segments of `runtime` seconds cut every `length` seconds, for an encoded video.
+fn equal_cuts(runtime: f64, length: f64) -> Vec<Cut> {
     let count = (runtime / length).ceil().max(1.0) as usize;
     (0..count)
         .map(|n| n as f64 * length)
@@ -287,9 +339,9 @@ fn equal_cuts(runtime: f64) -> Vec<Cut> {
         .collect()
 }
 
-/// Jellyfin's `DynamicHlsPlaylistGenerator.ComputeSegments`: a cut at the first key frame past each six seconds.
+/// Jellyfin's `DynamicHlsPlaylistGenerator.ComputeSegments`: a cut at the first key frame past each `length` seconds.
 /// `probe` holds ffprobe's `packet,pts,flags` lines in decoding order, then `format,start,duration`.
-fn keyframe_cuts(probe: &str) -> Vec<Cut> {
+fn keyframe_cuts(probe: &str, length: f64) -> Vec<Cut> {
     let (mut keys, mut packets, mut start, mut duration): (Vec<(f64, usize)>, usize, f64, f64) =
         (Vec::new(), 0, 0.0, 0.0);
     for line in probe.lines() {
@@ -305,11 +357,11 @@ fn keyframe_cuts(probe: &str) -> Vec<Cut> {
         }
     }
     let mut bounds = vec![(0.0, 0)];
-    let mut wanted = f64::from(SEGMENT_SECONDS);
+    let mut wanted = length;
     for &(pts, packet) in &keys {
         if pts - start >= wanted {
             bounds.push((pts - start, packet));
-            wanted += f64::from(SEGMENT_SECONDS);
+            wanted += length;
         }
     }
     bounds.push((duration.max(bounds[bounds.len() - 1].0), packets));
@@ -337,7 +389,7 @@ fn keyframe_cuts(probe: &str) -> Vec<Cut> {
 /// The segments of `item`: on key frames read once by ffprobe for a copied video, kept with the file's size and date.
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.copy_video {
-        return Ok(equal_cuts(f64::from(item.runtime_seconds.or_abort(404)?)));
+        return Ok(equal_cuts(f64::from(item.runtime_seconds.or_abort(404)?), plan.segment_ms as f64 / 1000.0));
     }
     let file = item.local_path()?;
     let cache = storage::disk("local")?;
@@ -370,7 +422,7 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
             )
             .await?;
     }
-    Ok(keyframe_cuts(&String::from_utf8_lossy(&cache.get(&key).await?)))
+    Ok(keyframe_cuts(&String::from_utf8_lossy(&cache.get(&key).await?), plan.segment_ms as f64 / 1000.0))
 }
 
 fn stamp(file: &Path) -> String {
@@ -393,7 +445,7 @@ pub async fn playlist(
     output: &Output,
     url: impl Fn(i64, &str) -> String,
 ) -> laravel::Result<String> {
-    let plan = plan(item, output);
+    let plan = plan(item, output, &hardware::options().await?);
     let cuts = cuts(ffprobe, item, &plan).await?;
     let (ext, version) = if plan.fmp4 { ("mp4", 7) } else { ("ts", 3) };
     let target = cuts.iter().map(|c| c.end - c.start).fold(0.0, f64::max).ceil();
@@ -416,11 +468,12 @@ pub async fn segment(
     n: i64,
     output: &Output,
 ) -> laravel::Result<(Vec<u8>, &'static str)> {
-    let mut plan = plan(item, output);
+    let options = hardware::options().await?;
+    let mut plan = plan(item, output, &options);
     let memory = cache::store("memory")?;
     let source = item.media.as_deref().and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
     if !plan.copy_video {
-        let (options, caps) = (hardware::options().await?, hardware::caps(&transcoding.ffmpeg).await?);
+        let caps = hardware::caps(&transcoding.ffmpeg).await?;
         let failed = memory.has(HARDWARE_FAILED).await?;
         plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
     }
@@ -624,7 +677,7 @@ pub async fn encode_audio(ffmpeg: &str, file: &Path, format: &str, segment: Opti
 /// Segment `n` of the audio of `file` as `format` (see `encode_audio`), kept under `hls-cache/` with the video segments.
 pub async fn audio_segment(ffmpeg: &str, file: &Path, item: Uuid, n: u32, format: &str) -> laravel::Result<Vec<u8>> {
     let cache = storage::disk("local")?;
-    let key = format!("hls-cache/{}/audio/{n}.{format}", item.simple());
+    let key = format!("hls-cache/{}/audio-{SEGMENT_SECONDS}s/{n}.{format}", item.simple());
     if cache.exists(&key).await? {
         return Ok(cache.get(&key).await?.to_vec());
     }
@@ -765,15 +818,25 @@ fn subtitle_key(item: Uuid, track: u32, format: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn codecs_the_server_may_not_encode_go_last() {
+        let mut codecs: Vec<String> = ["hevc", "av1", "h264"].map(String::from).into();
+        super::shift(&mut codecs, |c| c == "hevc" || c == "av1");
+        assert_eq!(codecs, ["h264", "hevc", "av1"]);
+        let mut only = vec!["hevc".to_owned()];
+        super::shift(&mut only, |c| c == "hevc");
+        assert_eq!(only, ["hevc"]);
+    }
+
+    #[test]
     fn equal_cuts_cover_the_runtime() {
-        let cuts = super::equal_cuts(13.5);
-        assert_eq!((cuts.len(), cuts[2].start, cuts[2].end), (3, 12.0, 13.5));
+        let cuts = super::equal_cuts(7.5, 3.0);
+        assert_eq!((cuts.len(), cuts[2].start, cuts[2].end), (3, 6.0, 7.5));
     }
 
     #[test]
     fn keyframe_cuts_fall_on_the_first_key_frame_past_each_six_seconds() {
         let probe = "packet,0.0,K__\npacket,3.0,___\npacket,7.0,K__\npacket,9.0,___\npacket,13.0,K_\npacket,14.0,K__\nformat,0.0,16.0\n";
-        let cuts = super::keyframe_cuts(probe);
+        let cuts = super::keyframe_cuts(probe, 6.0);
         let spans: Vec<_> = cuts.iter().map(|c| (c.start, c.end, c.packets)).collect();
         assert_eq!(spans, [(0.0, 7.0, 2), (7.0, 13.0, 2), (13.0, 16.0, 2)]);
         assert_eq!((cuts[0].seek, cuts[1].seek), (0.0, 7.5));

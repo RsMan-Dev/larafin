@@ -34,6 +34,8 @@ pub struct Options {
     pub enable_decoding_color_depth10_vp9: bool,
     pub enable_intel_low_power_h264_hw_encoder: bool,
     pub enable_intel_low_power_hevc_hw_encoder: bool,
+    pub allow_hevc_encoding: bool,
+    pub allow_av1_encoding: bool,
 }
 
 /// The `encoding` section as stored over Jellyfin's defaults; one the fields do not fit encodes in software.
@@ -210,6 +212,9 @@ impl Video {
                 "setparams=color_primaries=bt2020:color_trc={}:colorspace=bt2020nc",
                 self.transfer
             ));
+        } else {
+            // GetOverwriteColorPropertiesParam: every frame leaves tagged SDR BT.709.
+            chain.push("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709".to_owned());
         }
         if self.cuda_frames {
             let format = if self.tonemap == Tonemap::Cuda { "" } else { ":format=yuv420p" };
@@ -336,7 +341,7 @@ mod tests {
         let caps = Caps { encoders: " h264_vaapi ".into(), filters: " zscale tonemap ".into(), hwaccels: " vaapi ".into() };
         let video = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, false);
         assert_eq!(video.input().join(" "), "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va");
-        assert_eq!(video.chain("iw", "ih"), "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=nv12,hwupload");
+        assert_eq!(video.chain("iw", "ih"), "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=nv12,hwupload");
         assert_eq!(video.output(Some(4_000_000)).join(" "), "-c:v h264_vaapi -rc_mode VBR -b:v 4000000 -maxrate 4000000 -bufsize 8000000");
         let failed = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, true);
         assert!(failed.chain("iw", "ih").contains("zscale") && !failed.hardware());

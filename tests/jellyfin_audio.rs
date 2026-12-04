@@ -30,8 +30,8 @@ async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -
     assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
     app.get(format!("/Audio/{id}/universal?Container=opus&TranscodingProtocol=hls&ApiKey={token}")).await.assert_redirect_contains(&format!("/audio/{id}/main.m3u8"));
     let playlist = app.get(format!("/Audio/{id}/main.m3u8?ApiKey={token}")).await.assert_ok().text();
-    assert_eq!(playlist.matches("#EXTINF").count(), 3);
-    assert!(playlist.contains(&format!("hls1/main/2.ts?ApiKey={token}")));
+    assert_eq!(playlist.matches("#EXTINF").count(), 5);
+    assert!(playlist.contains(&format!("hls1/main/4.ts?ApiKey={token}")));
     app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.Container", "mp3")
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);

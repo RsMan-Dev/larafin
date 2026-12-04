@@ -1,0 +1,282 @@
+//! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
+
+use super::{hardware, plan, text, video_bitrate, Output, Plan};
+use crate::jellyfin::resources::MediaStreamResource;
+use crate::models::{Item, MediaStream};
+
+/// The master playlist for `query`, the client's query string as sent; `token` signs the subtitle playlists.
+pub async fn master_playlist(item: &Item, output: &Output, query: &str, token: &str, culture: &str) -> laravel::Result<String> {
+    Ok(build(item, output, query, &hardware::options().await?, token, culture))
+}
+
+fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token: &str, culture: &str) -> String {
+    let plan = plan(item, o, options);
+    let streams = item.media.as_deref().map_or(&[][..], |m| m.streams.as_slice());
+    let video = streams.iter().find(|s| s.kind == "Video");
+    let mut query = Query::parse(raw);
+    if plan.audio.is_some() {
+        let out = if plan.audio_codec.is_none() { "copy" } else { plan.audio_out.as_str() };
+        if !query.get("AudioCodec").is_some_and(|asked| asked.eq_ignore_ascii_case(out)) {
+            query.set("AudioCodec", out);
+        }
+    }
+    let bitrate = plan.audio_param + o.video_bit_rate.map_or(0, |asked| video_bitrate(asked, video, plan.hevc));
+    let method = o.subtitle_method.as_deref().unwrap_or_default();
+    let subtitles: Vec<_> = streams.iter().filter(|s| s.kind == "Subtitle" && text(s)).collect();
+    let group = !subtitles.is_empty()
+        && (method.eq_ignore_ascii_case("hls") || o.enable_subtitles_in_manifest == Some(true))
+        && plan.burn.is_none();
+    let mut lines = vec!["#EXTM3U".to_owned()];
+    if group {
+        let selected = o.subtitle_stream_index.filter(|_| method.eq_ignore_ascii_case("hls"));
+        let source = query.get("MediaSourceId").unwrap_or_else(|| item.id.simple().to_string());
+        let mpegts = if plan.fmp4 { 0 } else { 900_000 };
+        lines.extend(subtitles.iter().map(|s| {
+            let index = s.index.unwrap_or_default();
+            format!(
+                "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"{}\",DEFAULT={},FORCED={},AUTOSELECT=YES,URI=\"{source}/Subtitles/{index}/subtitles.m3u8?SegmentLength=30&ApiKey={token}&VttTimestampMapMpegts={mpegts}\",LANGUAGE=\"{}\"",
+                MediaStreamResource::new(s, culture).display_title,
+                yes(selected == s.index),
+                yes(s.is_forced),
+                s.language.as_deref().unwrap_or("Unknown"),
+            )
+        }));
+    }
+    let variant = Variant { plan: &plan, o, query: &query, video, bitrate, group };
+    let out = match video.and_then(|v| v.codec.as_deref()) {
+        Some(source) if plan.copy_video => source,
+        _ if plan.hevc => "hevc",
+        _ => "h264",
+    };
+    lines.push(variant.line(plan.copy_video, out, None, &query.url()));
+    if let Some(v) = video.filter(|_| plan.copy_video) {
+        let source = v.codec.as_deref().unwrap_or_default();
+        if hdr(v) {
+            // The SDR entrances, encoded; Jellyfin keeps changing one query for all of them.
+            let mut sdr = query.clone();
+            for (codec, allowed) in [("av1", options.allow_av1_encoding), ("hevc", options.allow_hevc_encoding)] {
+                if allowed && source == codec {
+                    sdr.set("VideoCodec", codec);
+                    sdr.set(&format!("{codec}-profile"), "main");
+                    sdr.set("AllowVideoStreamCopy", "false");
+                    lines.push(variant.line(false, codec, None, &sdr.url()));
+                }
+            }
+            sdr.set("VideoCodec", "h264");
+            sdr.set("AllowVideoStreamCopy", "false");
+            lines.push(variant.line(false, "h264", None, &sdr.url()));
+        } else if source == "hevc" && v.level.is_some_and(|l| l > 150.0) {
+            lines.push(variant.line(true, source, Some(150), &query.url()));
+        }
+    }
+    // shortcut: no Dolby Vision, trickplay or adaptive bitrate variants, as Jellyfin on a local network without them.
+    lines.join("\n") + "\n"
+}
+
+struct Variant<'a> {
+    plan: &'a Plan,
+    o: &'a Output,
+    query: &'a Query,
+    video: Option<&'a MediaStream>,
+    bitrate: i64,
+    group: bool,
+}
+
+impl Variant<'_> {
+    /// `AppendPlaylist`: one `EXT-X-STREAM-INF` and its URL; `copy` and `codec` say how the video leaves.
+    fn line(&self, copy: bool, codec: &str, level: Option<i64>, url: &str) -> String {
+        let mut line = format!("#EXT-X-STREAM-INF:BANDWIDTH={0},AVERAGE-BANDWIDTH={0}", self.bitrate);
+        if let Some(v) = self.video {
+            let range = match (copy && hdr(v), v.color_transfer.as_deref()) {
+                (false, _) => "SDR",
+                (true, Some("arib-std-b67")) => "HLG",
+                _ => "PQ",
+            };
+            line += &format!(",VIDEO-RANGE={range}");
+        }
+        let video = self.video.map(|v| video_codecs(self.query, v, copy, codec, level)).unwrap_or_default();
+        let audio = self.plan.audio.as_ref().map(|a| self.audio_codecs(a)).unwrap_or_default();
+        let codecs = [video, audio].into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>().join(",");
+        if codecs.len() > 1 {
+            line += &format!(",CODECS=\"{codecs}\"");
+        }
+        if let Some(v) = self.video {
+            if let (Some(w), Some(h)) = (v.width, v.height) {
+                let (w, h) = resize(w, h, self.o.max_width.unwrap_or(0), self.o.max_height.unwrap_or(0));
+                line += &format!(",RESOLUTION={w}x{h}");
+            }
+            let reference = v.average_frame_rate.filter(|r| *r < 1000.0).or(v.real_frame_rate);
+            let target = if copy { reference } else { self.o.max_framerate.or(self.o.framerate) };
+            if let Some(fps) = target.or(v.real_frame_rate) {
+                line += &format!(",FRAME-RATE={}", (fps * 1000.0).round_ties_even() / 1000.0);
+            }
+        }
+        if self.group {
+            line += ",SUBTITLES=\"subs\"";
+        }
+        format!("{line}\n{url}")
+    }
+
+    /// `GetPlaylistAudioCodecs` for the codec that leaves.
+    fn audio_codecs(&self, a: &MediaStream) -> String {
+        let copy = self.plan.audio_codec.is_none();
+        match self.plan.audio_out.as_str() {
+            "aac" => {
+                let profile = if copy { a.profile.clone() } else { requested_profile(self.query, "aac") };
+                if profile.is_some_and(|p| p.eq_ignore_ascii_case("he-aac")) { "mp4a.40.5" } else { "mp4a.40.2" }
+            }
+            "mp3" => "mp4a.40.34",
+            "ac3" => "ac-3",
+            "eac3" => "ec-3",
+            "flac" => "fLaC",
+            "alac" => "alac",
+            "opus" => "Opus",
+            "truehd" => "mlpa",
+            "dts" => "dtsc",
+            _ => "",
+        }
+        .to_owned()
+    }
+
+}
+
+/// `GetRequestedProfiles(codec).FirstOrDefault()`.
+fn requested_profile(query: &Query, codec: &str) -> Option<String> {
+    let list = query.get("Profile").or_else(|| query.get(&format!("{codec}-profile")))?;
+    list.split(['|', ',']).find(|p| !p.is_empty()).map(str::to_owned)
+}
+
+/// `GetPlaylistVideoCodecs`, with the level `GetOutputVideoCodecLevel` gives.
+fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: Option<i64>) -> String {
+    let asked = |c: &str| query.get("Level").or_else(|| query.get(&format!("{c}-level")));
+    let level = level.or_else(|| match copy {
+        true => v.level.filter(|l| l.fract() == 0.0).map(|l| l as i64),
+        false => {
+            let (asked, default, cap) = match codec {
+                "hevc" => (asked("h265").or_else(|| asked("hevc")), "120", 150.0),
+                "av1" => (asked("av1"), "19", 15.0),
+                _ => (asked(codec), "41", 51.0),
+            };
+            let asked = asked.unwrap_or_else(|| default.to_owned());
+            let parsed: f64 = asked.parse().ok()?;
+            if parsed < 0.0 || parsed >= cap { Some(cap as i64) } else { asked.parse().ok() }
+        }
+    });
+    let Some(level) = level.filter(|l| *l != 0) else { return String::new() };
+    let profile = v
+        .profile
+        .clone()
+        .filter(|p| copy && !p.is_empty())
+        .or_else(|| requested_profile(query, if codec == "h265" { "hevc" } else { codec }))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match codec {
+        "h264" => {
+            let p = match profile.as_str() { "high" => "6400", "main" => "4D40", "baseline" => "42E0", _ => "4240" };
+            format!("avc1.{p}{level:02X}")
+        }
+        "hevc" | "h265" => format!("hvc1.{}.L{level}.B0", if matches!(profile.as_str(), "main10" | "main 10") { "2.4" } else { "1.4" }),
+        "av1" => {
+            let p = match profile.as_str() { "high" => 1, "professional" => 2, _ => 0 };
+            let level = if (1..=31).contains(&level) { level } else { 19 };
+            let depth = v.bit_depth.filter(|d| copy && matches!(d, 8 | 10 | 12)).unwrap_or(8);
+            format!("av01.{p}.{level:02}M.{depth:02}")
+        }
+        // shortcut: a copied VP9 gets no codec string, as long as no client copies VP9 over HLS.
+        _ => String::new(),
+    }
+}
+
+
+fn yes(on: bool) -> &'static str {
+    if on { "YES" } else { "NO" }
+}
+
+fn hdr(v: &MediaStream) -> bool {
+    matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"))
+}
+
+/// `DrawingUtils.Resize` with only the maximum sides, as larafin reads no `Width` nor `Height`.
+fn resize(width: i64, height: i64, max_width: i64, max_height: i64) -> (i64, i64) {
+    let (mut w, mut h) = (width as f64, height as f64);
+    if max_height > 0 && (max_height as f64) < h {
+        w = (max_height as f64 / h * w).round_ties_even();
+        h = max_height as f64;
+    }
+    if max_width > 0 && (max_width as f64) < w {
+        h = (max_width as f64 / w * h).round_ties_even();
+        w = max_width as f64;
+    }
+    (w as i64, h as i64)
+}
+
+/// The query's pairs as sent, without `StartTimeTicks`, which only the first segment needs.
+#[derive(Clone)]
+struct Query(Vec<(String, String)>);
+
+impl Query {
+    fn parse(raw: &str) -> Self {
+        let pairs = raw.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, "")));
+        Self(pairs.filter(|(k, _)| !k.eq_ignore_ascii_case("StartTimeTicks")).map(|(k, v)| (k.to_owned(), v.to_owned())).collect())
+    }
+
+    fn get(&self, key: &str) -> Option<String> {
+        self.0.iter().find(|(k, _)| decode(k).eq_ignore_ascii_case(key)).map(|(_, v)| decode(v)).filter(|v| !v.is_empty())
+    }
+
+    fn set(&mut self, key: &str, value: &str) {
+        match self.0.iter_mut().find(|(k, _)| decode(k).eq_ignore_ascii_case(key)) {
+            Some(pair) => pair.1 = value.to_owned(),
+            None => self.0.push((key.to_owned(), value.to_owned())),
+        }
+    }
+
+    fn url(&self) -> String {
+        let pairs: Vec<_> = self.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        format!("main.m3u8?{}", pairs.join("&"))
+    }
+}
+
+/// Form decoding: `+` is a space and `%XX` a byte.
+fn decode(s: &str) -> String {
+    let mut out = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        let hex = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let (byte, width) = match (s.as_bytes()[i], hex) {
+            (b'%', Some(byte)) => (byte, 3),
+            (b'+', _) => (b' ', 1),
+            (b, _) => (b, 1),
+        };
+        out.push(byte);
+        i += width;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stream(kind: &str, codec: &str) -> MediaStream {
+        MediaStream { kind: kind.into(), codec: Some(codec.into()), index: Some(0), ..Default::default() }
+    }
+
+    #[test]
+    fn video_codec_strings_follow_hls_codec_string_helpers() {
+        let query = Query::parse("h264-profile=high%7Cmain&hevc-level=153&StartTimeTicks=5");
+        let mut v = stream("Video", "h264");
+        assert_eq!(video_codecs(&query, &v, false, "h264", None), "avc1.640029");
+        assert_eq!(video_codecs(&query, &v, false, "hevc", None), "hvc1.1.4.L150.B0");
+        (v.profile, v.level) = (Some("Main 10".into()), Some(153.0));
+        assert_eq!(video_codecs(&query, &v, true, "hevc", None), "hvc1.2.4.L153.B0");
+        assert_eq!(video_codecs(&query, &v, true, "hevc", Some(150)), "hvc1.2.4.L150.B0");
+        assert_eq!(query.url(), "main.m3u8?h264-profile=high%7Cmain&hevc-level=153");
+    }
+
+    #[test]
+    fn resize_keeps_the_aspect_within_the_maximum() {
+        assert_eq!(resize(1920, 1080, 1280, 0), (1280, 720));
+        assert_eq!(resize(1920, 800, 0, 0), (1920, 800));
+    }
+}

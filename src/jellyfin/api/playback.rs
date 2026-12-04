@@ -239,10 +239,15 @@ fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
     })
 }
 
-/// `GET /videos/{id}/master.m3u8` and `main.m3u8`: segments keep the query, which carries the token.
+/// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
 pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let query = client_query(&request);
+    if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
+        let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
+        let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?).await?;
+        return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl"));
+    }
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 

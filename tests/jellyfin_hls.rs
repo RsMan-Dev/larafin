@@ -116,9 +116,16 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
     )
     .await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
-    let query = format!("VideoCodec=h264,hevc&AudioCodec=aac&ApiKey={token}");
+    let master = app
+        .get(format!("/Videos/{id}/master.m3u8?VideoCodec=h264,hevc&AudioCodec=aac&ApiKey={token}"))
+        .await
+        .assert_ok()
+        .text();
+    let variant = "#EXT-X-STREAM-INF:BANDWIDTH=256000,AVERAGE-BANDWIDTH=256000,VIDEO-RANGE=SDR,CODECS=\"mp4a.40.2\",RESOLUTION=1920x1080";
+    let query = format!("VideoCodec=h264,hevc&AudioCodec=copy&ApiKey={token}");
+    assert_eq!(master, format!("#EXTM3U\n{variant}\nmain.m3u8?{query}\n"));
     let list = app
-        .get(format!("/Videos/{id}/master.m3u8?{query}"))
+        .get(format!("/Videos/{id}/main.m3u8?{query}"))
         .await
         .assert_ok()
         .text();
@@ -202,7 +209,7 @@ async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> lara
     .assert_ok();
     let call = calls(&["subs.mkv", "mpegts"]).concat();
     assert!(
-        call.contains("subs.mkv:si=1,scale=")
+        call.contains("subs.mkv:si=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
             && call.contains("[0:v:0]subtitles=filename=")
             && call.contains("-c:v libx264")
             && call.contains("-c:a copy"),
