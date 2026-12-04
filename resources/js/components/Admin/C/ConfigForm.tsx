@@ -19,7 +19,7 @@ type Props = {
     onSaved: (next: Obj) => void;
 };
 
-const input = 'rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
+const input = 'w-full min-w-0 rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
 const parts = (text: string, nums: boolean) =>
     text.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (nums ? Number(s) : s));
 
@@ -99,7 +99,7 @@ function Fields(props: Props & { value: Obj }) {
     };
 
     return (
-        <form class="grid max-w-3xl gap-4" onSubmit={submit}>
+        <form class="grid min-w-0 max-w-3xl gap-4" onSubmit={submit}>
             <For each={props.fields}>
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>

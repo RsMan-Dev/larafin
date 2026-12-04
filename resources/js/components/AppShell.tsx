@@ -108,7 +108,7 @@ export default function AppShell(props: {
         <div class="min-h-screen text-soft">
             <header
                 class="fixed inset-x-0 top-0 z-40"
-                style={{ background: props.transparent ? 'transparent' : 'linear-gradient(180deg, rgba(30,40,54,.95) 30%, rgba(30,40,54,.5) 55%, transparent 90%)' }}
+                style={{ background: props.transparent ? 'transparent' : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)' }}
             >
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center gap-1">
@@ -162,7 +162,7 @@ export default function AppShell(props: {
             <Show when={open()}>
                 <div class="fixed inset-0 z-50 bg-black/50" onClick={() => setOpen(false)} />
                 <aside
-                    class="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-[rgba(30,40,54,.9)] py-2"
+                    class="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 py-2"
                     onClick={(e) => {
                         if ((e.target as Element).closest('a,button')) setOpen(false);
                     }}

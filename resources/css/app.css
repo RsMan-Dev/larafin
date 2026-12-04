@@ -15,6 +15,7 @@
     --c-badge: 0, 164, 220;
     --c-ink: 16, 16, 16;
     --c-panel: 32, 32, 32;
+    --c-header: 32, 32, 32;
     --c-raised: 48, 48, 48;
     --c-muted: 153, 153, 153;
     --c-soft: 221, 221, 221;
@@ -31,6 +32,7 @@ html[data-theme='elegantfin'] {
     --c-badge: 31, 80, 189;
     --c-ink: 17, 24, 39;
     --c-panel: 29, 38, 53;
+    --c-header: 30, 40, 54;
     --c-raised: 56, 66, 82;
     --c-muted: 156, 163, 175;
     --c-soft: 209, 213, 219;

@@ -50,6 +50,7 @@ export default defineConfig({
             badge: 'rgba(var(--c-badge),%alpha)',
             ink: 'rgba(var(--c-ink),%alpha)',
             panel: 'rgba(var(--c-panel),%alpha)',
+            header: 'rgba(var(--c-header),%alpha)',
             raised: 'rgba(var(--c-raised),%alpha)',
             muted: 'rgba(var(--c-muted),%alpha)',
             soft: 'rgba(var(--c-soft),%alpha)',
