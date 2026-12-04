@@ -252,7 +252,7 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
     let (mut media, mut runtime, mut size) = (Media::default(), None::<i32>, 0i64);
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
-        let info = probe(ffprobe, &media_file(part)?).await.unwrap_or(Value::Null);
+        let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or(Value::Null);
         let (m, r) = media_from_probe(&info, &part.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase()));
         if n == 0 {
             media = m;
@@ -433,9 +433,18 @@ async fn scan_libraries(console: &mut Console) -> laravel::Result<u8> {
     Ok(0)
 }
 
-/// The ffprobe JSON of a file: format, streams and chapters.
-pub async fn probe(ffprobe: &str, file: &Path) -> laravel::Result<Value> {
-    let flags = ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
+/// The ffprobe JSON of a file: format, streams and chapters, and for a video the first frame when the prober can
+/// stop there (jellyfin-ffmpeg's `-only_first_vframe`), as Jellyfin reads HDR10+ from it.
+pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<Value> {
+    static FIRST_VFRAME: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
+    let mut flags = vec!["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
+    let check = || async {
+        let args = [ffprobe, "-loglevel", "quiet", "-f", "lavfi", "-i", "nullsrc=s=1x1:d=1", "-only_first_vframe"];
+        Process::new(args.map(OsStr::new).to_vec()).timeout(30.seconds()).run().await.is_ok_and(|r| r.successful())
+    };
+    if video && *FIRST_VFRAME.get_or_init(check).await {
+        flags.extend(["-show_frames", "-only_first_vframe"]);
+    }
     let args: Vec<&OsStr> = std::iter::once(ffprobe).chain(flags).map(OsStr::new).chain([file.as_os_str()]).collect();
     let result = Process::new(args).timeout(2.minutes()).run().await?.ensure_successful()?;
     Ok(serde_json::from_slice(result.output_bytes())?)
@@ -443,7 +452,13 @@ pub async fn probe(ffprobe: &str, file: &Path) -> laravel::Result<Value> {
 
 /// The `media` of a file (container, streams, chapters) and its runtime in seconds.
 pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) {
-    let streams = probe["streams"].as_array().into_iter().flatten().map(stream).collect();
+    let mut streams: Vec<MediaStream> = probe["streams"].as_array().into_iter().flatten().map(stream).collect();
+    for frame in probe["frames"].as_array().into_iter().flatten() {
+        if side_data(&frame["side_data_list"], "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)").is_some() {
+            let index = frame["stream_index"].as_i64();
+            streams.iter_mut().filter(|s| s.index == index).for_each(|s| s.hdr10_plus_present_flag = Some(true));
+        }
+    }
     let chapters = probe["chapters"].as_array().into_iter().flatten()
         .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
         .collect();
@@ -505,6 +520,10 @@ fn stream_bitrate(s: &Value) -> Option<i64> {
     text::<i64>(&s["bit_rate"]).filter(|&b| b > 0).or_else(|| matches!(s["codec_type"].as_str(), Some("audio" | "video")).then(from_tags).flatten())
 }
 
+fn side_data<'a>(list: &'a Value, kind: &str) -> Option<&'a Value> {
+    list.as_array()?.iter().find(|d| d["side_data_type"].as_str().is_some_and(|t| t.eq_ignore_ascii_case(kind)))
+}
+
 fn stream(s: &Value) -> MediaStream {
     let kind = match s["codec_type"].as_str() {
         Some("video") => "Video",
@@ -514,6 +533,8 @@ fn stream(s: &Value) -> MediaStream {
         _ => "Data",
     };
     let flag = |name: &str| s["disposition"][name] == 1;
+    let record = side_data(&s["side_data_list"], "DOVI configuration record");
+    let dovi = |name: &str| record.and_then(|d| d[name].as_i64());
     MediaStream {
         index: s["index"].as_i64(),
         kind: kind.to_owned(),
@@ -551,6 +572,16 @@ fn stream(s: &Value) -> MediaStream {
         ref_frames: s["refs"].as_i64(),
         time_base: string(&s["time_base"]),
         is_interlaced: Some(s["field_order"].as_str().is_some_and(|f| f != "progressive")),
+        codec_tag: string(&s["codec_tag_string"]).filter(|t| !t.contains("[0]")),
+        dv_version_major: dovi("dv_version_major"),
+        dv_version_minor: dovi("dv_version_minor"),
+        dv_profile: dovi("dv_profile"),
+        dv_level: dovi("dv_level"),
+        rpu_present_flag: dovi("rpu_present_flag"),
+        el_present_flag: dovi("el_present_flag"),
+        bl_present_flag: dovi("bl_present_flag"),
+        dv_bl_signal_compatibility_id: dovi("dv_bl_signal_compatibility_id"),
+        hdr10_plus_present_flag: None,
         path: None,
     }
 }
@@ -705,6 +736,18 @@ mod tests {
         assert_eq!(media.chapters[0].start_seconds, 0.0);
         assert_eq!(media.chapters[0].name.as_deref(), Some("Intro"));
         assert_eq!(media.bitrate, Some(640_000), "no format bitrate: the sum of the tracks, the eac3 one estimated");
+    }
+
+    #[test]
+    fn dolby_vision_record_and_hdr10_plus_are_read() {
+        let record = json!({ "side_data_type": "DOVI configuration record", "dv_version_major": 1, "dv_version_minor": 0, "dv_profile": 8, "dv_level": 6,
+            "rpu_present_flag": 1, "el_present_flag": 0, "bl_present_flag": 1, "dv_bl_signal_compatibility_id": 1 });
+        let video = json!({ "index": 0, "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "[0][0][0][0]", "side_data_list": [record] });
+        let frame = json!({ "stream_index": 0, "side_data_list": [{ "side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)" }] });
+        let (media, _) = media_from_probe(&json!({ "streams": [video], "frames": [frame] }), "mkv");
+        let v = &media.streams[0];
+        assert_eq!((v.dv_profile, v.dv_level, v.dv_bl_signal_compatibility_id, v.el_present_flag), (Some(8), Some(6), Some(1), Some(0)));
+        assert_eq!((v.codec_tag.as_deref(), v.hdr10_plus_present_flag), (None, Some(true)));
     }
 
     #[test]

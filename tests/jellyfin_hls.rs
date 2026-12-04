@@ -264,3 +264,32 @@ async fn hevc_in_fmp4_serves_its_header_as_segment_minus_one(app: Application) -
     );
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let token = token(&app, &user).await;
+    let master = |profile: i64, compat: i64| {
+        let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "profile": "Main 10", "level": 153.0, "width": 3840, "height": 2160,
+            "color_transfer": "smpte2084", "color_space": "bt2020nc", "color_primaries": "bt2020",
+            "dv_profile": profile, "dv_level": 6, "rpu_present_flag": 1, "bl_present_flag": 1, "dv_bl_signal_compatibility_id": compat });
+        let media = json!({ "container": "mkv", "streams": [video, { "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }] });
+        let (app, token) = (&app, &token);
+        async move {
+            let item = create!(Item { library_id: library.id, kind: "Movie", name: "Film", sort_name: "Film", runtime_seconds: 16, path: "dv.mkv", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await.unwrap();
+            let id = item.id.simple();
+            app.get(format!("/Videos/{id}/master.m3u8?VideoCodec=hevc,h264&AudioCodec=aac&hevc-rangetype=DOVI,HDR10&ApiKey={token}")).await.assert_ok().text()
+        }
+    };
+    // Profile 8.1: the HDR10 base layer, Dolby Vision as a supplemental codec, then the SDR entrance.
+    let p81 = master(8, 1).await;
+    let first = p81.lines().nth(1).unwrap();
+    assert!(first.contains("VIDEO-RANGE=PQ,CODECS=\"hvc1.2.4.L153.B0,mp4a.40.2\",SUPPLEMENTAL-CODECS=\"dvh1.08.06/db1p\""), "{p81}");
+    assert!(p81.contains("VIDEO-RANGE=SDR,CODECS=\"avc1."), "{p81}");
+    // Profile 5 has no base layer another codec string describes: a dvh1 entrance comes first.
+    let p5 = master(5, 0).await;
+    assert!(p5.lines().nth(1).unwrap().contains("VIDEO-RANGE=PQ,CODECS=\"dvh1.05.06,mp4a.40.2\",RESOLUTION=3840x2160"), "{p5}");
+    assert!(p5.lines().nth(3).unwrap().contains("CODECS=\"hvc1.2.4.L153.B0,mp4a.40.2\""), "{p5}");
+    Ok(())
+}

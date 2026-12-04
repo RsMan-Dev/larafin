@@ -90,6 +90,27 @@ pub struct MediaStream {
     pub time_base: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_interlaced: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec_tag: Option<String>,
+    /// ffprobe's "DOVI configuration record" side data, then the HDR10+ metadata of the first video frame.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_version_major: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_version_minor: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_profile: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_level: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rpu_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub el_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bl_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_bl_signal_compatibility_id: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hdr10_plus_present_flag: Option<bool>,
     /// Where an external or uploaded track lives, relative to its disk.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,

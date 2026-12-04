@@ -76,7 +76,7 @@ pub async fn external_subtitles(ffprobe: &str, video: &str) -> Vec<MediaStream> 
     let mut out = Vec::new();
     for (path, info) in subtitle_files(video, &siblings) {
         let Ok(file) = media_file(&path) else { continue };
-        let probe = match super::probe(ffprobe, &file).await {
+        let probe = match super::probe(ffprobe, &file, false).await {
             Ok(probe) => probe,
             Err(e) => {
                 tracing::warn!(path, error = ?e, "external subtitle probe failed");

@@ -155,7 +155,7 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     assert!(body["MediaSources"][0].get("DefaultSubtitleStreamIndex").is_none());
     // The track switched to during playback is remembered.
     app.post("/Sessions/Playing/Progress").header("authorization", auth.clone()).json(json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "AudioStreamIndex": 2 })).await;
-    assert_eq!(indices(info().await.assert_ok().json()).0, 2);
+    assert_eq!(info().await.assert_ok().json()["MediaSources"][0]["DefaultAudioStreamIndex"], 2);
     Ok(())
 }
 

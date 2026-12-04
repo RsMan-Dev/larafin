@@ -1,6 +1,7 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
 use super::{hardware, plan, text, video_bitrate, Output, Plan};
+use crate::jellyfin::media_stream::video_color_range;
 use crate::jellyfin::resources::MediaStreamResource;
 use crate::models::{Item, MediaStream};
 
@@ -48,6 +49,14 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
         _ if plan.hevc => "hevc",
         _ => "h264",
     };
+    if let Some(v) = video.filter(|v| plan.copy_video && video_color_range(v).1 == "DOVI") {
+        let codec = v.codec.as_deref().unwrap_or_default();
+        let asked = query.get("VideoRangeType").or_else(|| query.get(&format!("{codec}-rangetype"))).unwrap_or_default();
+        if let (Some(profile), Some(level), true) = (v.dv_profile, v.dv_level, asked.split(['|', ',']).any(|r| r.eq_ignore_ascii_case("DOVI"))) {
+            // `AppendDoviPlaylist`: the dvh1/dav1 entrance first, for a base layer no other codec string describes.
+            lines.push(variant.entry(true, out, None, &query.url(), Some(dovi_codec(profile, level, out))));
+        }
+    }
     lines.push(variant.line(plan.copy_video, out, None, &query.url()));
     if let Some(v) = video.filter(|_| plan.copy_video) {
         let source = v.codec.as_deref().unwrap_or_default();
@@ -85,20 +94,37 @@ struct Variant<'a> {
 impl Variant<'_> {
     /// `AppendPlaylist`: one `EXT-X-STREAM-INF` and its URL; `copy` and `codec` say how the video leaves.
     fn line(&self, copy: bool, codec: &str, level: Option<i64>, url: &str) -> String {
+        self.entry(copy, codec, level, url, None)
+    }
+
+    /// `line`, with `dovi` the Dolby Vision codec string that replaces the video one.
+    fn entry(&self, copy: bool, codec: &str, level: Option<i64>, url: &str, dovi: Option<String>) -> String {
         let mut line = format!("#EXT-X-STREAM-INF:BANDWIDTH={0},AVERAGE-BANDWIDTH={0}", self.bitrate);
-        if let Some(v) = self.video {
-            let range = match (copy && hdr(v), v.color_transfer.as_deref()) {
-                (false, _) => "SDR",
-                (true, Some("arib-std-b67")) => "HLG",
-                _ => "PQ",
+        let ranges = self.video.map(video_color_range);
+        if let (Some(v), Some((range, kind))) = (self.video, ranges) {
+            let hlg = matches!(kind, "HLG" | "DOVIWithHLG") || kind == "DOVIInvalid" && v.color_transfer.as_deref() == Some("arib-std-b67");
+            line += match (copy, range) {
+                (true, "HDR") if hlg => ",VIDEO-RANGE=HLG",
+                (true, "HDR") => ",VIDEO-RANGE=PQ",
+                _ => ",VIDEO-RANGE=SDR",
             };
-            line += &format!(",VIDEO-RANGE={range}");
         }
         let video = self.video.map(|v| video_codecs(self.query, v, copy, codec, level)).unwrap_or_default();
         let audio = self.plan.audio.as_ref().map(|a| self.audio_codecs(a)).unwrap_or_default();
-        let codecs = [video, audio].into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>().join(",");
+        let codecs = [dovi.unwrap_or_else(|| video.clone()), audio].into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>().join(",");
         if codecs.len() > 1 {
             line += &format!(",CODECS=\"{codecs}\"");
+        }
+        if let (Some(v), Some((_, kind)), true) = (self.video, ranges, copy) {
+            // `AppendPlaylistSupplementalCodecsField`; shortcut: larafin never strips dynamic metadata, so no removal plan.
+            let dv = match kind { "DOVIWithHDR10" | "DOVIWithHDR10Plus" => "db1p", "DOVIWithHLG" => "db4h", _ => "" };
+            if kind.starts_with("DOVI") {
+                if let (Some(profile), Some(level), false) = (v.dv_profile, v.dv_level, dv.is_empty()) {
+                    line += &format!(",SUPPLEMENTAL-CODECS=\"{}/{dv}\"", dovi_codec(profile, level, codec));
+                }
+            } else if kind == "HDR10Plus" && !video.is_empty() {
+                line += &format!(",SUPPLEMENTAL-CODECS=\"{video}/cdm4\"");
+            }
         }
         if let Some(v) = self.video {
             if let (Some(w), Some(h)) = (v.width, v.height) {
@@ -193,7 +219,12 @@ fn yes(on: bool) -> &'static str {
 }
 
 fn hdr(v: &MediaStream) -> bool {
-    matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"))
+    video_color_range(v).0 == "HDR"
+}
+
+/// `HlsCodecStringHelpers.GetDoviString`: "dvh1.08.06", or "dav1.10.06" for AV1.
+fn dovi_codec(profile: i64, level: i64, codec: &str) -> String {
+    format!("{}.{profile:02}.{level:02}", if codec.eq_ignore_ascii_case("av1") { "dav1" } else { "dvh1" })
 }
 
 /// `DrawingUtils.Resize` with only the maximum sides, as larafin reads no `Width` nor `Height`.

@@ -102,6 +102,26 @@ pub struct MediaStreamResource {
     pub delivery_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_external_url: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codec_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_version_major: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_version_minor: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_profile: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_level: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rpu_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub el_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bl_present_flag: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dv_bl_signal_compatibility_id: Option<i64>,
+    #[serde(rename = "Hdr10PlusPresentFlag", skip_serializing_if = "Option::is_none")]
+    pub hdr10_plus_present_flag: Option<bool>,
     /// Set for the subtitle tracks the user's mode allows, as Jellyfin's SetSubtitleStreamScores.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<i64>,
@@ -145,7 +165,7 @@ fn stream_labels(culture: &str) -> [&'static str; 5] {
 impl MediaStreamResource {
     /// Adds the labels clients show in track menus, derived from the stored probe.
     pub fn new(s: &MediaStream, culture: &str) -> Self {
-        let hdr = matches!(s.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
+        let (video_range, video_range_type) = video_color_range(s);
         let video = s.kind == "Video";
         let subtitle = s.kind == "Subtitle";
         let labels = matches!(s.kind.as_str(), "Audio" | "Subtitle").then(|| stream_labels(culture));
@@ -193,8 +213,8 @@ impl MediaStreamResource {
             is_text_subtitle_stream: text,
             // Jellyfin's StreamSupportsExternalStream: external files, text, PGS and VobSub tracks.
             supports_external_stream: s.is_external || (subtitle && (text || image)),
-            video_range: if !video { "Unknown" } else if hdr { "HDR" } else { "SDR" },
-            video_range_type: match s.color_transfer.as_deref() { _ if !video => "Unknown", Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
+            video_range,
+            video_range_type,
             audio_spatial_format: match (s.kind == "Audio", s.profile.as_deref().map(str::to_lowercase)) {
                 (true, Some(p)) if p.contains("dolby atmos") => "DolbyAtmos",
                 (true, Some(p)) if p.contains("dts:x") => "DTSX",
@@ -213,10 +233,30 @@ impl MediaStreamResource {
             delivery_method: None,
             delivery_url: None,
             is_external_url: None,
+            codec_tag: s.codec_tag.clone(),
+            dv_version_major: s.dv_version_major,
+            dv_version_minor: s.dv_version_minor,
+            dv_profile: s.dv_profile,
+            dv_level: s.dv_level,
+            rpu_present_flag: s.rpu_present_flag,
+            el_present_flag: s.el_present_flag,
+            bl_present_flag: s.bl_present_flag,
+            dv_bl_signal_compatibility_id: s.dv_bl_signal_compatibility_id,
+            hdr10_plus_present_flag: s.hdr10_plus_present_flag,
             score: None,
         };
         out.display_title = out.title_for_display();
         out
+    }
+
+    /// `VideoDoViTitle`: "Dolby Vision Profile 8.1 (HDR10)" for a track with a base layer and its RPU.
+    fn dovi_title(&self) -> Option<String> {
+        let profile = self.dv_profile.filter(|p| matches!(p, 4 | 5 | 7 | 8 | 9 | 10))?;
+        (self.rpu_present_flag == Some(1) && self.bl_present_flag == Some(1)).then_some(())?;
+        let compat = self.dv_bl_signal_compatibility_id.unwrap_or_default();
+        let number = if compat > 0 { format!("{profile}.{compat}") } else { profile.to_string() };
+        let base = match compat { 1 | 6 => " (HDR10)", 2 => " (SDR)", 4 => " (HLG)", _ => "" };
+        Some(format!("Dolby Vision Profile {number}{base}"))
     }
 
     /// Jellyfin 12.4's `MediaStream.DisplayTitle`: the track's attributes, after its title when it has one.
@@ -235,7 +275,7 @@ impl MediaStreamResource {
                 ([language.filter(|_| !special), profile.or(friendly), channels].into_iter().chain(flags).flatten().collect(), " - ")
             }
             "Video" => {
-                let range = (self.video_range != "Unknown").then(|| self.video_range.to_owned());
+                let range = self.dovi_title().or_else(|| (self.video_range != "Unknown").then(|| self.video_range.to_owned()));
                 ([self.resolution_text().map(str::to_owned), codec.map(str::to_uppercase), range].into_iter().flatten().collect(), " ")
             }
             "Subtitle" => {
@@ -305,6 +345,49 @@ pub(crate) fn english_name(code: &str) -> Option<&'static str> {
     LANGUAGES.iter().find(|(codes, _, en)| en.eq_ignore_ascii_case(code) || codes.split(' ').any(|c| c.eq_ignore_ascii_case(code))).map(|(_, _, en)| *en)
 }
 
+/// Jellyfin's `MediaStream.GetVideoColorRange`: (VideoRange, VideoRangeType) from the transfer and the Dolby Vision record.
+pub fn video_color_range(s: &MediaStream) -> (&'static str, &'static str) {
+    if s.kind != "Video" {
+        return ("Unknown", "Unknown");
+    }
+    let is = |value: &Option<String>, expected: &str| value.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(expected));
+    let (pq, hlg) = (is(&s.color_transfer, "smpte2084"), is(&s.color_transfer, "arib-std-b67"));
+    let base = if pq || hlg { "HDR" } else { "SDR" };
+    let hdr10_plus = s.hdr10_plus_present_flag == Some(true);
+    let compat = s.dv_bl_signal_compatibility_id;
+    let flagged = s.rpu_present_flag == Some(1) && s.bl_present_flag == Some(1) && matches!(compat, Some(0 | 1 | 2 | 4 | 6));
+    let tagged = ["dovi", "dvh1", "dvhe", "dav1"].iter().any(|t| is(&s.codec_tag, t));
+    if !(flagged && matches!(s.dv_profile, Some(5 | 7 | 8 | 10)) || tagged) {
+        return match (pq, hlg) {
+            (true, _) => ("HDR", if hdr10_plus { "HDR10Plus" } else { "HDR10" }),
+            (_, true) => ("HDR", "HLG"),
+            _ => ("SDR", "SDR"),
+        };
+    }
+    let range = match (s.dv_profile, compat) {
+        (Some(5), _) | (Some(10), Some(0)) => ("HDR", "DOVI"),
+        (Some(8 | 10), Some(1)) => ("HDR", "DOVIWithHDR10"),
+        (Some(8 | 10), Some(4)) => ("HDR", "DOVIWithHLG"),
+        (Some(8 | 10), Some(2)) => ("SDR", "DOVIWithSDR"),
+        (Some(8 | 10), _) => (base, "DOVIInvalid"),
+        (Some(7), _) => ("HDR", "DOVIWithEL"),
+        _ => ("SDR", "SDR"),
+    };
+    let transfer = match range.1 {
+        "DOVIWithHDR10" | "DOVIWithEL" => Some("smpte2084"),
+        "DOVIWithHLG" => Some("arib-std-b67"),
+        _ => None,
+    };
+    if transfer.is_some_and(|t| !is(&s.color_space, "bt2020nc") || !is(&s.color_transfer, t) || !is(&s.color_primaries, "bt2020")) {
+        return (base, "DOVIInvalid");
+    }
+    match range.1 {
+        "DOVIWithHDR10" if hdr10_plus => ("HDR", "DOVIWithHDR10Plus"),
+        "DOVIWithEL" if hdr10_plus => ("HDR", "DOVIWithELHDR10Plus"),
+        _ => range,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,5 +413,23 @@ mod tests {
         let video = MediaStream { width: Some(1920), height: Some(800), ..stream("Video", "h264") };
         let v = MediaStreamResource::new(&video, "en-US");
         assert_eq!((v.display_title.as_str(), v.supports_external_stream), ("1080p H264 SDR", false));
+    }
+
+    #[test]
+    fn dolby_vision_ranges_follow_jellyfin() {
+        let pq = |profile: i64, compat: i64| MediaStream {
+            dv_profile: Some(profile), dv_bl_signal_compatibility_id: Some(compat), rpu_present_flag: Some(1), bl_present_flag: Some(1),
+            color_transfer: Some("smpte2084".into()), color_space: Some("bt2020nc".into()), color_primaries: Some("bt2020".into()),
+            width: Some(3840), height: Some(2160), ..stream("Video", "hevc")
+        };
+        let p81 = MediaStreamResource::new(&pq(8, 1), "en-US");
+        assert_eq!((p81.video_range, p81.video_range_type), ("HDR", "DOVIWithHDR10"));
+        assert_eq!(p81.display_title, "4K HEVC Dolby Vision Profile 8.1 (HDR10)");
+        assert_eq!(video_color_range(&MediaStream { hdr10_plus_present_flag: Some(true), ..pq(8, 1) }), ("HDR", "DOVIWithHDR10Plus"));
+        assert_eq!(video_color_range(&MediaStream { color_primaries: Some("bt709".into()), ..pq(8, 1) }), ("HDR", "DOVIInvalid"));
+        assert_eq!(video_color_range(&MediaStream { color_transfer: None, ..pq(5, 0) }), ("HDR", "DOVI"));
+        assert_eq!(video_color_range(&MediaStream { color_transfer: None, ..pq(8, 2) }), ("SDR", "DOVIWithSDR"));
+        assert_eq!(video_color_range(&MediaStream { rpu_present_flag: None, hdr10_plus_present_flag: Some(true), ..pq(8, 1) }), ("HDR", "HDR10Plus"));
+        assert_eq!(video_color_range(&MediaStream { color_transfer: Some("arib-std-b67".into()), ..stream("Video", "hevc") }), ("HDR", "HLG"));
     }
 }

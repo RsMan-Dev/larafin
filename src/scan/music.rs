@@ -24,7 +24,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
     // As Jellyfin's `CoreResolutionIgnoreRule`, a `theme` audio file is a theme song, never a track.
     for (root, file) in found.iter().filter(|(_, f)| is_audio(f) && super::stem_of(f) != "theme" && !known.contains(f.as_str())) {
         let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
-        let info = probe(ffprobe, &media_file(file)?).await.unwrap_or(Value::Null);
+        let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or(Value::Null);
         let (media, runtime) = media_from_probe(&info, &ext);
         let size = disk.size(file).await? as i64;
         let tags = tags(&info);

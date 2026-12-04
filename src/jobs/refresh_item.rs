@@ -44,7 +44,7 @@ impl RefreshItem {
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
             let file = media_file(&path)?;
-            let Ok(info) = scan::probe(&transcoding.ffprobe, &file).await else { continue };
+            let Ok(info) = scan::probe(&transcoding.ffprobe, &file, true).await else { continue };
             let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
             let (mut media, runtime) = scan::media_from_probe(&info, &ext);
             let old = item.media.clone().unwrap_or_default();
@@ -59,7 +59,7 @@ impl RefreshItem {
             let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
             for part in &old.additional_parts {
                 let part = media_file(part)?;
-                let Ok(info) = scan::probe(&transcoding.ffprobe, &part).await else { continue };
+                let Ok(info) = scan::probe(&transcoding.ffprobe, &part, false).await else { continue };
                 let (_, seconds) = scan::media_from_probe(&info, "");
                 runtime = runtime.zip(seconds).map(|(a, b)| a + b).or(runtime.or(seconds));
                 size = size.zip(std::fs::metadata(&part).ok()).map(|(a, m)| a + m.len() as i64);
