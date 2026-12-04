@@ -353,7 +353,7 @@ pub async fn series(Authenticated(_): Authenticated<User>) -> laravel::Result<Js
 }
 
 /// `GET /live_tv/live_recordings/{id}/stream`: the file as it is so far, as MPEG-TS.
-pub async fn stream(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
     let recording = Recording::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let bytes = storage::disk("media")?.get(&recording.path).await?;
     Ok(bytes.to_vec().with_header("content-type", "video/mp2t").into_response())

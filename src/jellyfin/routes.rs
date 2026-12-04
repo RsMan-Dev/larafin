@@ -43,6 +43,19 @@ pub fn routes(route: &mut Router) {
     route.get("/studios/{name}/images/{kind}/{index?}", images::none);
     route.get("/user_image", images::user_show);
     route.get("/branding/splashscreen", images::splash_show);
+    // Jellyfin serves media files without authorization: clients pass only the item id.
+    route.get("/get_utc_time", extras::utc_time);
+    route.get("/live_tv/live_stream_files/{id}/{file}", live_tv::stream_file);
+    route.get("/live_tv/live_recordings/{id}/stream", recordings::stream);
+    route.get("/videos/{id}/stream", playback::stream);
+    route.get("/videos/{id}/stream.{container}", playback::stream_as);
+    route.get("/audio/{id}/stream", audio::stream);
+    route.get("/audio/{id}/stream.{container}", audio::stream_as);
+    route.get("/audio/{id}/hls/{segment}/stream.{container}", audio::legacy_segment);
+    route.get("/videos/{id}/hls/{playlist}/{segment}", playback::segment);
+    route.get("/videos/{id}/{source}/attachments/{index}", attachments::show);
+    route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
+    route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/users/me", users::me);
         route.get("/system/info", system::info);
@@ -194,7 +207,6 @@ pub fn routes(route: &mut Router) {
         route.get("/trailers", browse::empty_page);
         route.get("/years", extras::years);
         route.get("/years/{year}", extras::year);
-        route.get("/get_utc_time", extras::utc_time);
         route.post("/client_log/document", extras::client_log);
         route.post("/playing_items/{id}", extras::playing_start);
         route.post("/playing_items/{id}/progress", extras::playing_progress);
@@ -208,7 +220,6 @@ pub fn routes(route: &mut Router) {
         route.post("/items/{id}/playback_info", live_tv::playback_info);
         route.post("/live_streams/open", live_tv::open_stream);
         route.post("/live_streams/close", live_tv::close_stream);
-        route.get("/live_tv/live_stream_files/{id}/{file}", live_tv::stream_file);
         route.post("/live_tv/tuner_hosts", live_tv::store_tuner_host);
         route.delete("/live_tv/tuner_hosts", live_tv::destroy_tuner_host);
         route.get("/live_tv/tuner_hosts/types", live_tv::tuner_types);
@@ -247,22 +258,15 @@ pub fn routes(route: &mut Router) {
         route.get("/live_tv/recordings/series", recordings::series);
         route.get("/live_tv/recordings/{id}", recordings::recording);
         route.delete("/live_tv/recordings/{id}", recordings::destroy_recording);
-        route.get("/live_tv/live_recordings/{id}/stream", recordings::stream);
-        route.get("/videos/{id}/stream", playback::stream);
-        route.get("/videos/{id}/stream.{container}", playback::stream_as);
-        route.get("/audio/{id}/stream", audio::stream);
-        route.get("/audio/{id}/stream.{container}", audio::stream_as);
         route.get("/audio/{id}/universal", audio::universal);
         route.get("/audio/{id}/master.m3u8", playback::playlist);
         route.get("/audio/{id}/main.m3u8", playback::playlist);
         route.get("/audio/{id}/hls1/{playlist}/{segment}", audio::segment);
-        route.get("/audio/{id}/hls/{segment}/stream.{container}", audio::legacy_segment);
         route.get("/videos/{id}/master.m3u8", playback::playlist);
         route.get("/videos/{id}/main.m3u8", playback::playlist);
         route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
         route.get("/videos/{id}/live.m3u8", playback::playlist);
         route.get("/videos/{id}/hls/{playlist}/stream.m3u8", playback::legacy_playlist);
-        route.get("/videos/{id}/hls/{playlist}/{segment}", playback::segment);
         route.delete("/videos/active_encodings", playback::stop_encoding);
         route.post("/videos/merge_versions", versions::merge);
         route.delete("/videos/{id}/alternate_sources", versions::split);
@@ -270,13 +274,10 @@ pub fn routes(route: &mut Router) {
         route.post("/videos/{id}/subtitles", subtitles::upload);
         route.delete("/videos/{id}/subtitles/{index}", subtitles::destroy);
         route.get("/videos/{id}/{source}/subtitles/{index}/subtitles.m3u8", subtitles::playlist);
-        route.get("/videos/{id}/{source}/attachments/{index}", attachments::show);
         route.get("/videos/{id}/trickplay/{width}/tiles.m3u8", trickplay::playlist);
         route.get("/videos/{id}/trickplay/{width}/{file}", trickplay::tile);
         route.get("/fallback_font/fonts", attachments::fonts);
         route.get("/fallback_font/fonts/{name}", attachments::font);
-        route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
-        route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
         route.get("/socket", crate::jellyfin::socket::open);
         route.post("/sessions/viewing", remote::now_viewing);
         route.post("/sessions/{id}/playing", remote::play);

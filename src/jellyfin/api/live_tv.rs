@@ -475,7 +475,7 @@ pub async fn close_stream(Authenticated(_): Authenticated<User>) -> StatusCode {
 
 /// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, reached by a redirect.
 /// shortcut: the stream id is the channel id and the tuner is not proxied, so clients fetch it from the tuner directly.
-pub async fn stream_file(Authenticated(_): Authenticated<User>, Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
+pub async fn stream_file(Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
     let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
     Ok(Redirect::to(channel.stream_url))
 }

@@ -68,6 +68,19 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn media_files_answer_without_a_token_like_jellyfin(app: Application) -> laravel::Result<()> {
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let id = movie.id.simple();
+    for path in [format!("/Videos/{id}/stream"), format!("/Audio/{id}/stream.mp3"), format!("/Videos/{id}/{id}/Subtitles/0/Stream.srt"), format!("/Videos/{id}/{id}/Attachments/0")] {
+        app.get(&path).await.assert_status(404);
+    }
+    app.get("/GetUtcTime").await.assert_ok();
+    app.get(format!("/Items/{id}/PlaybackInfo")).await.assert_status(401);
+    Ok(())
+}
+
+#[laravel::test]
 async fn track_languages_are_named_in_the_server_culture(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let mut admin = User::factory().create().await?;
