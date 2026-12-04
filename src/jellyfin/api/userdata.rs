@@ -91,7 +91,8 @@ async fn mark(user: &User, item_id: Uuid, on: bool) -> laravel::Result<UserItem>
     if on {
         update!(row { played: true, play_count += 1, position_seconds: 0, last_played_at: laravel::now() }).await?;
     } else {
-        update!(row { played: false, position_seconds: 0 }).await?;
+        // Like Jellyfin's MarkUnplayed, the play is forgotten, so it no longer places the show's cursor.
+        update!(row { played: false, play_count: 0, position_seconds: 0, last_played_at: None }).await?;
     }
     Ok(row)
 }

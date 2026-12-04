@@ -378,6 +378,8 @@ async fn marking_a_show_or_a_season_marks_its_episodes(app: Application) -> lara
         app.get(format!("/UserItems/{}/UserData", episode.id.simple())).header("authorization", auth(&token)).await.assert_ok()
             .assert_json_path("Played", false);
     }
+    app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
 
