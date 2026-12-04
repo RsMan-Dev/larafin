@@ -21,15 +21,12 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
         .assert_json_path_where::<String>("PlaySessionId", |id| !id.is_empty())
-        .assert_json_path("MediaSources.0.SupportsDirectPlay", false)
-        .assert_json_path("MediaSources.0.TranscodingSubProtocol", "hls")
-        .assert_json_path("MediaSources.0.MediaStreams.2.DeliveryMethod", "External")
-        .assert_json_path_where::<String>("MediaSources.0.MediaStreams.2.DeliveryUrl", |url| url.contains("/Subtitles/2/0/Stream.vtt?ApiKey="));
-    app.post(format!("/items/{}/playback_info?AudioStreamIndex=1&SubtitleStreamIndex=3", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
-        .assert_json_path("MediaSources.0.MediaStreams.3.DeliveryMethod", "Encode")
-        .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("&AudioStreamIndex=1&SubtitleStreamIndex=3&"));
+        // As Jellyfin: without a DeviceProfile the stored source comes back as it is.
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", true)
+        .assert_json_path("MediaSources.0.TranscodingSubProtocol", "http");
     // The tracks asked for with a MediaSourceId come back as defaults: Android TV ticks its menu from them.
-    let asked = json!({ "MediaSourceId": movie.id.simple().to_string(), "AudioStreamIndex": 4, "SubtitleStreamIndex": 3 });
+    let asked = json!({ "MediaSourceId": movie.id.simple().to_string(), "AudioStreamIndex": 4, "SubtitleStreamIndex": 3, "EnableDirectPlay": false, "EnableDirectStream": false,
+        "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv" }], "TranscodingProfiles": [{ "Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac" }] } });
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(asked).await.assert_ok()
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 4)
         .assert_json_path("MediaSources.0.DefaultSubtitleStreamIndex", 3)
@@ -145,7 +142,6 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     set(json!({ "AudioLanguagePreference": "fra", "SubtitleMode": "Always", "SubtitleLanguagePreference": "fre" })).await.assert_status(204);
     let body = info().await.assert_ok().json();
     assert_eq!(indices(body.clone()), (2, 3));
-    assert!(body["MediaSources"][0]["TranscodingUrl"].as_str().unwrap().contains("&AudioStreamIndex=2&"));
     set(json!({ "AudioLanguagePreference": "OriginalLanguage", "SubtitleMode": "OnlyForced", "SubtitleLanguagePreference": "eng" })).await.assert_status(204);
     assert_eq!(indices(info().await.assert_ok().json()), (1, 4));
     set(json!({ "AudioLanguagePreference": "eng", "SubtitleMode": "None" })).await.assert_status(204);

@@ -104,7 +104,9 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
             sources.push(match &profile {
                 Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, body.as_ref(), &config, &ids, asked.as_deref()),
-                _ => source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token),
+                Some(_) => source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token),
+                // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
+                None => resources::MediaSourceResource { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
             });
         }
     }

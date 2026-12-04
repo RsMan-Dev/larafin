@@ -19,6 +19,9 @@ pub struct Media {
     /// The container's bitrate in bit/s, as Jellyfin's probe reads it; None for files probed before it was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bitrate: Option<i64>,
+    /// The probed duration in 100 ns ticks, as Jellyfin's `RunTimeTicks`; None for stacks and files probed before it was kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ticks: Option<i64>,
     pub streams: Vec<MediaStream>,
     pub chapters: Vec<Chapter>,
     #[serde(skip_serializing_if = "Vec::is_empty")]

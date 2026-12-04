@@ -262,6 +262,9 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
         }
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
+    if files.len() > 1 {
+        media.duration_ticks = None;
+    }
     media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
     sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, files[0]).await);
     Ok((media, runtime, size))
@@ -456,9 +459,10 @@ pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) 
     let chapters = probe["chapters"].as_array().into_iter().flatten()
         .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
         .collect();
-    let runtime = text::<f64>(&probe["format"]["duration"]).map(|d| d.round() as i32);
+    let duration = text::<f64>(&probe["format"]["duration"]);
+    let runtime = duration.map(|d| d.round() as i32);
     let format = normalize_format(probe["format"]["format_name"].as_str().unwrap_or_default(), &streams);
-    let mut media = Media { container: Some(container.to_owned()), format, streams, chapters, ..Default::default() };
+    let mut media = Media { container: Some(container.to_owned()), format, streams, chapters, duration_ticks: duration.map(|d| (d * 1e7).round() as i64), ..Default::default() };
     fill_bitrates(probe, &mut media);
     (media, runtime)
 }

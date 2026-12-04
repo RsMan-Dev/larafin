@@ -417,10 +417,16 @@ fn keyframe_cuts(probe: &str, length: f64) -> Vec<Cut> {
         .collect()
 }
 
+/// The runtime in seconds, exact when the probe kept its ticks.
+fn runtime_of(ticks: Option<i64>, seconds: Option<i32>) -> Option<f64> {
+    ticks.map(|t| t as f64 / 1e7).or(seconds.map(f64::from))
+}
+
 /// The segments of `item`: on key frames read once by ffprobe for a copied video, kept with the file's size and date.
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.copy_video {
-        return Ok(equal_cuts(f64::from(item.runtime_seconds.or_abort(404)?), plan.segment_ms as f64 / 1000.0));
+        // As Jellyfin: the exact runtime in ticks, so 30.021 s makes eleven 3 s segments, not ten.
+        return Ok(equal_cuts(runtime_of(item.media.as_deref().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?, plan.segment_ms as f64 / 1000.0));
     }
     let key = keyframes(ffprobe, item).await?;
     Ok(keyframe_cuts(&String::from_utf8_lossy(&storage::disk("local")?.get(&key).await?), plan.segment_ms as f64 / 1000.0))
@@ -727,6 +733,16 @@ pub async fn audio_segment(ffmpeg: &str, file: &Path, item: Uuid, n: u32, format
 
 /// Text subtitles as `format` (vtt, srt or ass): stream `index` of `file`, or the whole file when it is an external one.
 /// An embedded track comes with every text stream in `texts` from one read of `file`, then is served from the cache.
+/// ffmpeg's muxer for a subtitle format of the URL; as Jellyfin, "subrip" is "srt".
+fn muxer_of(format: &str) -> Option<&str> {
+    match format {
+        "vtt" => Some("webvtt"),
+        "srt" | "ass" => Some(format),
+        "subrip" => Some("srt"),
+        _ => None,
+    }
+}
+
 pub async fn subtitles(
     ffmpeg: &str,
     file: &Path,
@@ -735,11 +751,7 @@ pub async fn subtitles(
     texts: &[u32],
     format: &str,
 ) -> laravel::Result<Vec<u8>> {
-    let muxer = match format {
-        "vtt" => "webvtt",
-        "srt" | "ass" => format,
-        _ => return Err(laravel::abort(404)),
-    };
+    let muxer = muxer_of(format).or_abort(404)?;
     let Some(index) = index else {
         let mut args: Vec<&std::ffi::OsStr> = vec![
             ffmpeg.as_ref(),
@@ -869,6 +881,13 @@ mod tests {
     fn equal_cuts_cover_the_runtime() {
         let cuts = super::equal_cuts(7.5, 3.0);
         assert_eq!((cuts.len(), cuts[2].start, cuts[2].end), (3, 6.0, 7.5));
+    }
+
+    #[test]
+    fn a_probed_runtime_past_a_whole_segment_adds_a_short_one() {
+        let runtime = super::runtime_of(Some(300_210_000), Some(30)).unwrap();
+        assert_eq!((runtime, super::equal_cuts(runtime, 3.0).len(), super::runtime_of(None, Some(30))), (30.021, 11, Some(30.0)));
+        assert_eq!(super::muxer_of("subrip"), Some("srt"));
     }
 
     #[test]

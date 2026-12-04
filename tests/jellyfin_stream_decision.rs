@@ -166,3 +166,26 @@ async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> 
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn an_unsupported_audio_codec_is_named_next_to_the_video_one(app: Application) -> laravel::Result<()> {
+    let av1 = json!({ "index": 0, "type": "Video", "codec": "av1", "width": 1280, "height": 720, "real_frame_rate": 24.0, "bit_rate": 2_000_000 });
+    let opus = json!({ "index": 1, "type": "Audio", "codec": "opus", "channels": 2, "bit_rate": 96_000, "sample_rate": 48_000, "is_default": true });
+    let item = movie("mkv", vec![av1, opus]).await?;
+    let url = transcoding_url(&play(&app, &item, ANDROID_TV, json!({})).await);
+    assert!(url.contains("TranscodeReasons=VideoCodecNotSupported,AudioCodecNotSupported"), "{url}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn without_a_device_profile_the_stored_source_comes_back_untouched(app: Application) -> laravel::Result<()> {
+    let item = movie("mkv", [vec![h264_high(), aac_51()], subtitles()].concat()).await?;
+    let user = User::factory().create().await?;
+    let token = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let auth = format!(r#"{AUTH}, Token="{token}""#);
+    let source = app.get(format!("/Items/{}/PlaybackInfo", item.id.simple())).header("authorization", auth).await.assert_ok().json()["MediaSources"][0].clone();
+    assert_eq!((&source["SupportsDirectPlay"], &source["SupportsDirectStream"], &source["TranscodingSubProtocol"]), (&json!(true), &json!(true), &json!("http")));
+    assert!(source.get("TranscodingUrl").is_none() && source.get("TranscodingContainer").is_none());
+    assert!(source["MediaStreams"][2].get("DeliveryMethod").is_none() && source["MediaStreams"][2].get("DeliveryUrl").is_none());
+    Ok(())
+}

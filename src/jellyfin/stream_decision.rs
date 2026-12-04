@@ -582,6 +582,9 @@ fn build_stream(
     let exceeds = supported.is_some_and(|s| s.channels.is_some_and(|ch| ch > plan.transcoding_max_audio_channels.unwrap_or(i64::from(i32::MAX))));
     let direct_failures = supported.map_or(0, |s| dp::video_audio_failures(p, container, s.codec.as_deref(), s, Some(false)));
     plan.reasons |= direct_failures;
+    if audio.is_some() && supported.is_none() {
+        plan.reasons |= dp::AUDIO_CODEC_NOT_SUPPORTED;
+    }
     let direct = supported.filter(|_| !exceeds && direct_failures == 0 && plan.reasons & dp::CONTAINER_BITRATE_EXCEEDS_LIMIT == 0).cloned();
     if exceeds {
         // Jellyfin writes the down-mix into the source's own track, which the client then reads.
