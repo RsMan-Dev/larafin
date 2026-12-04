@@ -481,13 +481,13 @@ pub async fn stream_file(Params((id, _file)): Params<(String, String)>) -> larav
 }
 
 /// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
-pub async fn playback_info(Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, request: Request) -> laravel::Result<Response> {
+pub async fn playback_info(user: Authenticated<User>, Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, request: Request) -> laravel::Result<Response> {
     let channel = match resources::parse_id(&id) {
         Some(id) => Channel::find(id).await?,
         None => None,
     };
     let Some(channel) = channel else {
-        return Ok(playback::info(Params(id), Query(choice), request).await?.into_response());
+        return Ok(playback::info(user, Params(id), Query(choice), request).await?.into_response());
     };
     let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LivePlayback { media_sources: vec![media_source(&channel, &token)], play_session_id: laravel::str::random(32) }).into_response())

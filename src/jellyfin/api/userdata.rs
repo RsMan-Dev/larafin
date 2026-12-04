@@ -16,9 +16,9 @@ pub struct UserDataInput {
     playback_position_ticks: Option<i64>,
 }
 
-/// The item at `id`, or 404.
-async fn find_item(id: &str) -> laravel::Result<Item> {
-    Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
+/// The item at `id`, or 404 when missing or outside the user's libraries.
+async fn find_item(id: &str, user: &User) -> laravel::Result<Item> {
+    Item::find(parse_id(id).or_abort(404)?).await?.filter(|i| crate::jellyfin::api::items::library_allowed(user, i.library_id)).or_abort(404)
 }
 
 /// The user's row for the item, created when it is missing.
@@ -45,14 +45,14 @@ fn changed(user: &User, row: &UserItem, item: &Item) -> Json<UserDataResource> {
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(id).await?;
+    let item = find_item(id, user).await?;
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
     Ok(changed(&user, &row, &item))
 }
 
 async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(id).await?;
+    let item = find_item(id, user).await?;
     let mut row = user_item(user, item.id).await?;
     if on {
         update!(row { played: true, play_count += 1, position_seconds: 0, last_played_at: laravel::now() }).await?;
@@ -69,7 +69,7 @@ pub struct Rating {
 
 /// `POST /user_items/{id}/rating?likes=`
 pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<Rating>) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(&id).await?;
+    let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: Some(rating.likes) }).await?;
     Ok(changed(&user, &row, &item))
@@ -77,7 +77,7 @@ pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<S
 
 /// `DELETE /user_items/{id}/rating`
 pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(&id).await?;
+    let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: None }).await?;
     Ok(changed(&user, &row, &item))
@@ -121,7 +121,7 @@ pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Param
 
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(&id).await?;
+    let item = find_item(&id, &user).await?;
     let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item);
     listing::folder_data(&mut data, &item, &user).await?;
     Ok(Json(data))
@@ -134,7 +134,7 @@ pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Para
 /// `POST /user_items/{id}/user_data`: applies the fields sent; ticks are stored as whole seconds.
 pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<UserDataResource>> {
     let input: UserDataInput = request.parse()?;
-    let item = find_item(&id).await?;
+    let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     let mut update = row.update();
     if let Some(on) = input.is_favorite {

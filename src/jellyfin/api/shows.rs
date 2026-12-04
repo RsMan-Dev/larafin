@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::config::server::Server;
+use crate::jellyfin::api::items;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
@@ -27,14 +28,14 @@ pub struct NextUpFilters {
     next_up_date_cutoff: Option<String>,
 }
 
-async fn series_or_404(id: &str) -> laravel::Result<Item> {
+async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
     let id = parse_id(id).or_abort(404)?;
-    Ok(Item::first_where(Item::id.eq(id) & Item::kind.eq("Series")).await?.or_abort(404)?)
+    Ok(Item::first_where(Item::id.eq(id) & Item::kind.eq("Series")).await?.filter(|s| items::library_allowed(user, s.library_id)).or_abort(404)?)
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
 pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let series = series_or_404(&id).await?;
+    let series = series_or_404(&id, &user).await?;
     let mut seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
@@ -44,7 +45,7 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
 pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let series = series_or_404(&id).await?;
+    let series = series_or_404(&id, &user).await?;
     // Seen on Jellyfin: seasons by SortName, each season's episodes in aired order; an episode keeps its last listing.
     let mut seasons: Vec<(Uuid, Option<i32>, String)> = db::table("items").select(["id", "index_number", "sort_name"]).filter(col("parent_id").eq(series.id) & col("kind").eq("Season")).get().await?;
     seasons.sort_by(|a, b| a.2.cmp(&b.2).then(a.0.cmp(&b.0)));
@@ -90,6 +91,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
     let cutoff = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
     let mut next = Item::next_up(&user, filters.series_id, filters.parent_id, cutoff).await?;
+    next.retain(|e| items::library_allowed(&user, e.library_id));
     let total_record_count = next.len() as u64;
     if let Some(limit) = filters.limit {
         next.truncate(limit as usize);
@@ -100,7 +102,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
 pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()));
+    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user));
     let episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
     let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))

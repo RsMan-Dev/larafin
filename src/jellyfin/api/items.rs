@@ -161,16 +161,24 @@ fn folder(id: String, name: &str, kind: &'static str, collection_type: &str, cre
     }
 }
 
-/// `GET /user_views`: one entry per library.
+/// `GET /Library/MediaFolders`: one entry per library.
 pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
-    let items = library_views(&server.id).await?;
+    let items = library_views(&server.id, None).await?;
+    let total_record_count = items.len() as u64;
+    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+}
+
+/// `GET /UserViews`: one entry per library the user may open.
+pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
+    let items = library_views(&server.id, Some(&user)).await?;
     let total_record_count = items.len() as u64;
     Ok(Json(Paged { items, total_record_count, start_index: 0 }))
 }
 
 /// One `CollectionFolder` per library, by name.
-async fn library_views(server_id: &str) -> laravel::Result<Vec<View>> {
-    let libraries = Library::query().order_by(Library::name).get().await?;
+async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<Vec<View>> {
+    let mut libraries = Library::query().order_by(Library::name).get().await?;
+    libraries.retain(|l| user.is_none_or(|u| library_allowed(u, Some(l.id))));
     // The grouped count: the model query has no group_by or aggregate select.
     let counts: HashMap<Uuid, i64> = db::table("items")
         .select(("library_id", col("*").count().alias("children")))
@@ -331,7 +339,33 @@ fn with_album_artist(names: &[String]) -> Condition {
 
 /// Playlists show only to their owner, the users they are shared with, or everyone when open.
 pub(crate) fn visible(user: &User) -> Condition {
-    Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id))
+    let playlists = Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
+    match library_rule(user) {
+        None => playlists,
+        Some((true, blocked)) => playlists & (Item::library_id.is_null() | Item::library_id.is_not_in(blocked)),
+        Some((false, enabled)) => playlists & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
+    }
+}
+
+/// The libraries `user` may open, as Jellyfin's `IsVisible`: `None` for all, else whether the ids are the blocked ones, and the ids.
+pub(crate) fn library_rule(user: &User) -> Option<(bool, Vec<Uuid>)> {
+    let policy = user.policy.as_ref()?;
+    let ids = |folders: &[String]| folders.iter().filter_map(|f| parse_id(f)).collect::<Vec<Uuid>>();
+    if !policy.blocked_media_folders.is_empty() {
+        Some((true, ids(&policy.blocked_media_folders)))
+    } else if policy.enable_all_folders {
+        None
+    } else {
+        Some((false, ids(&policy.enabled_folders)))
+    }
+}
+
+/// Whether `user` may open an item of `library`; an item outside any library is open to all.
+pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
+    match (library_rule(user), library) {
+        (Some((blocked, ids)), Some(id)) => ids.contains(&id) != blocked,
+        _ => true,
+    }
 }
 
 /// Items with a track of `kind` (`Audio` or `Subtitle`) in one of the comma-separated languages, as Jellyfin's: exact match, `und` for a track without language.
@@ -371,7 +405,7 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
     // Like Jellyfin, no parent and no recursion: the user's root folders, whatever the filters.
     if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) {
-        let mut items = library_views(&server.id).await?;
+        let mut items = library_views(&server.id, Some(&user)).await?;
         items.push(playlists_folder(&user, &server.id).await?);
         let total_record_count = items.len() as u64;
         return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })));
@@ -419,9 +453,10 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
     let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
-        Some(item) => item,
+        Some(item) if library_allowed(&user, item.library_id) => item,
+        Some(_) => return Err(laravel::abort(404)),
         None => {
-            if let Some(library) = Library::find(id).await? {
+            if let Some(library) = Library::find(id).await?.filter(|l| library_allowed(&user, Some(l.id))) {
                 let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
                 return Ok(Json(Detail::Library(view(&library, children as i64, &server.id))));
             }
@@ -505,7 +540,9 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     if !videos {
         return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
     }
-    let data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
+    let data = UserItem::query()
+        .filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0))
+        .when(library_rule(&user).is_some(), |q| q.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user)).select_column(Item::id))));
     let rows = match query.limit {
         Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
         None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,

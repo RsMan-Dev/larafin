@@ -36,6 +36,25 @@ async fn user_views_lists_each_library_once(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn a_user_limited_to_other_folders_sees_none_of_the_library(app: Application) -> laravel::Result<()> {
+    let (mut user, library, movie, series, _) = seed().await?;
+    let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/user_views").header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.Id", other.id.simple().to_string().as_str());
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    app.get("/user_items/resume").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    for id in [movie.id, library.id] {
+        app.get(format!("/items/{}", id.simple())).header("authorization", &auth).await.assert_not_found();
+    }
+    app.get(format!("/shows/{}/seasons", series.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;

@@ -132,8 +132,8 @@ pub fn routes(route: &mut Router) {
         route.get("/shows/upcoming", shows::upcoming);
         route.get("/shows/{id}/seasons", shows::seasons);
         route.get("/shows/{id}/episodes", shows::episodes);
-        route.get("/user_views", items::views);
-        route.get("/users/{user_id}/views", items::views);
+        route.get("/user_views", items::user_views);
+        route.get("/users/{user_id}/views", items::user_views);
         route.get("/items", items::index);
         route.get("/items/counts", browse::counts);
         route.get("/channels", browse::empty_page);
