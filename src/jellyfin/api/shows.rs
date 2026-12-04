@@ -30,7 +30,7 @@ pub struct NextUpFilters {
 
 async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
     let id = parse_id(id).or_abort(404)?;
-    Ok(Item::first_where(Item::id.eq(id) & Item::kind.eq("Series")).await?.filter(|s| items::library_allowed(user, s.library_id)).or_abort(404)?)
+    Ok(Item::first_where(Item::id.eq(id) & Item::kind.eq("Series") & items::visible(user)).await?.or_abort(404)?)
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
@@ -91,7 +91,11 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
     let cutoff = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
     let mut next = Item::next_up(&user, filters.series_id, filters.parent_id, cutoff).await?;
-    next.retain(|e| items::library_allowed(&user, e.library_id));
+    if items::restricted(&user) {
+        let ids: Vec<Uuid> = next.iter().map(|e| e.id).collect();
+        let shown: Vec<Uuid> = Item::query().filter(Item::id.is_in(ids) & items::visible(&user)).pluck(Item::id).await?;
+        next.retain(|e| shown.contains(&e.id));
+    }
     let total_record_count = next.len() as u64;
     if let Some(limit) = filters.limit {
         next.truncate(limit as usize);

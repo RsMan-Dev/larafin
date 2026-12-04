@@ -45,7 +45,7 @@ pub struct PlaybackInfo {
 
 pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<PlaybackInfo>> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let item = Item::find(id).await?.filter(|i| crate::jellyfin::api::items::library_allowed(&user, i.library_id)).or_abort(404)?;
+    let item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
     let play_session_id = laravel::str::random(32);
     let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();

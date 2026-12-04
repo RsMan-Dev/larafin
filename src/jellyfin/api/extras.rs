@@ -115,7 +115,7 @@ pub enum Ancestor {
 
 /// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
 pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<Ancestor>>> {
-    let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.filter(|i| crate::jellyfin::api::items::library_allowed(&user, i.library_id)).or_abort(404)?;
+    let mut item = crate::jellyfin::api::items::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     let mut parents = Vec::new();
     // An episode names its season and its series: one query reads both.
     let near: Vec<Uuid> = [item.parent_id, item.series_id].into_iter().flatten().collect();

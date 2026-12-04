@@ -55,6 +55,25 @@ async fn a_user_limited_to_other_folders_sees_none_of_the_library(app: Applicati
 }
 
 #[laravel::test]
+async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, movie, mut series, episode) = seed().await?;
+    laravel::model::update!(series { tags: Some(laravel::db::Json(vec!["adult".into()])) }).await?;
+    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
+    app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
+    app.get(format!("/shows/{}/seasons", series.id.simple())).header("authorization", &auth).await.assert_not_found();
+    let policy = app::models::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;

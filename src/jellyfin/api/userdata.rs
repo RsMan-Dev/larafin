@@ -18,7 +18,7 @@ pub struct UserDataInput {
 
 /// The item at `id`, or 404 when missing or outside the user's libraries.
 async fn find_item(id: &str, user: &User) -> laravel::Result<Item> {
-    Item::find(parse_id(id).or_abort(404)?).await?.filter(|i| crate::jellyfin::api::items::library_allowed(user, i.library_id)).or_abort(404)
+    crate::jellyfin::api::items::find_visible(parse_id(id).or_abort(404)?, user).await?.or_abort(404)
 }
 
 /// The user's row for the item, created when it is missing.

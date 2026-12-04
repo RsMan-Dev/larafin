@@ -339,12 +339,43 @@ fn with_album_artist(names: &[String]) -> Condition {
 
 /// Playlists show only to their owner, the users they are shared with, or everyone when open.
 pub(crate) fn visible(user: &User) -> Condition {
-    let playlists = Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
+    let own = || Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
+    let mut cond = Item::kind.ne("Playlist") | Item::open_access.eq(true) | own();
     match library_rule(user) {
-        None => playlists,
-        Some((true, blocked)) => playlists & (Item::library_id.is_null() | Item::library_id.is_not_in(blocked)),
-        Some((false, enabled)) => playlists & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
+        None => {}
+        Some((true, blocked)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_not_in(blocked)),
+        Some((false, enabled)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
     }
+    let Some(policy) = user.policy.as_ref() else { return cond };
+    if let Some(blocked) = inherits_tag(&policy.blocked_tags) {
+        cond = cond & !blocked;
+    }
+    if let Some(allowed) = inherits_tag(&policy.allowed_tags) {
+        // shortcut: Jellyfin lets the owner through on playlist-only queries; here the user's playlists always pass.
+        cond = cond & (allowed | (Item::kind.eq("Playlist") & own()));
+    }
+    cond
+}
+
+/// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.
+// shortcut: tags match as written, Jellyfin ignores case and accents; a SQL lower() over JSON would differ per driver.
+fn inherits_tag(tags: &[String]) -> Option<Condition> {
+    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::tags.json_contains(t.as_str())).reduce(|a, b| a | b)?;
+    let ids = || Item::query().filter(tagged.clone()).select_column(Item::id);
+    let grandparents = Item::query().filter(Item::parent_id.is_in(ids())).select_column(Item::id);
+    // The null guards keep the negation true for an item without series or parent.
+    let parent = Item::parent_id.is_not_null() & (Item::parent_id.is_in(ids()) | Item::parent_id.is_in(grandparents));
+    Some(Item::id.is_in(ids()) | (Item::series_id.is_not_null() & Item::series_id.is_in(ids())) | parent)
+}
+
+/// Whether libraries or tags hide part of the items from `user`.
+pub(crate) fn restricted(user: &User) -> bool {
+    library_rule(user).is_some() || user.policy.as_ref().is_some_and(|p| !p.blocked_tags.is_empty() || !p.allowed_tags.is_empty())
+}
+
+/// The item at `id` when `user` may see it.
+pub(crate) async fn find_visible(id: Uuid, user: &User) -> laravel::Result<Option<Item>> {
+    Item::first_where(Item::id.eq(id) & visible(user)).await
 }
 
 /// The libraries `user` may open, as Jellyfin's `IsVisible`: `None` for all, else whether the ids are the blocked ones, and the ids.
@@ -452,9 +483,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
-    let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
-        Some(item) if library_allowed(&user, item.library_id) => item,
-        Some(_) => return Err(laravel::abort(404)),
+    let item = match Item::query().with(Item::genres).with(Item::people).filter(Item::id.eq(id) & visible(&user)).first().await? {
+        Some(item) => item,
         None => {
             if let Some(library) = Library::find(id).await?.filter(|l| library_allowed(&user, Some(l.id))) {
                 let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;
@@ -542,7 +572,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     }
     let data = UserItem::query()
         .filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0))
-        .when(library_rule(&user).is_some(), |q| q.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user)).select_column(Item::id))));
+        .when(restricted(&user), |q| q.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user)).select_column(Item::id))));
     let rows = match query.limit {
         Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
         None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,
