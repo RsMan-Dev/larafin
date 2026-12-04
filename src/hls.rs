@@ -16,7 +16,11 @@ use crate::config::transcoding::Transcoding;
 use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
+mod hardware;
+
 pub const SEGMENT_SECONDS: u32 = 6;
+
+const HARDWARE_FAILED: &str = "hls.hardware-failed";
 
 /// Containers ffmpeg seeks by an index to the asked key frame; in MPEG-TS it lands further, so that video is encoded.
 const COPY_CONTAINERS: [&str; 5] = ["mkv", "mp4", "m4v", "mov", "webm"];
@@ -39,6 +43,7 @@ pub struct Output {
     pub max_height: Option<i64>,
     pub video_bit_rate: Option<i64>,
     pub audio_bit_rate: Option<i64>,
+    pub audio_sample_rate: Option<i64>,
     pub segment_container: Option<String>,
 }
 
@@ -51,6 +56,7 @@ struct Plan {
     width: String,
     height: String,
     video_bitrate: Option<i64>,
+    video: hardware::Video,
     /// The subtitle track drawn on the video, and its rank among the file's subtitle tracks.
     burn: Option<(MediaStream, usize)>,
     audio: Option<MediaStream>,
@@ -59,6 +65,7 @@ struct Plan {
     audio_codec: Option<&'static str>,
     channels: Option<i64>,
     audio_bitrate: Option<i64>,
+    sample_rate: Option<i64>,
 }
 
 /// One segment: its span on the file's timeline, where ffmpeg seeks for it, and for a copied video its count of packets.
@@ -125,14 +132,10 @@ fn plan(item: &Item, o: &Output) -> Plan {
     } else {
         matches!(videos.first().map(String::as_str), Some("hevc" | "h265"))
     };
-    let (width, height) = match (o.max_width, o.max_height) {
-        // shortcut: without a size asked, the 1080p cap of the first HLS route stays where Jellyfin keeps the source size.
-        (None, None) => ("iw".to_owned(), "1080".to_owned()),
-        (w, h) => (
-            w.map_or("iw".to_owned(), |w| w.to_string()),
-            h.map_or("ih".to_owned(), |h| h.to_string()),
-        ),
-    };
+    let (width, height) = (
+        o.max_width.map_or("iw".to_owned(), |w| w.to_string()),
+        o.max_height.map_or("ih".to_owned(), |h| h.to_string()),
+    );
     let video_bitrate = o
         .video_bit_rate
         .filter(|_| !copy_video)
@@ -151,6 +154,7 @@ fn plan(item: &Item, o: &Output) -> Plan {
             audios.iter().any(|c| a.codec.as_deref() == Some(c))
                 && within(asked, a.channels)
                 && o.audio_bit_rate.is_none_or(|b| a.bit_rate.is_none_or(|s| s <= b))
+                && o.audio_sample_rate.is_none_or(|r| a.sample_rate.is_some_and(|s| s > 0 && s <= r))
         });
     let codec = audios.first().map_or("aac", String::as_str);
     let encoder = match codec {
@@ -185,10 +189,10 @@ fn plan(item: &Item, o: &Output) -> Plan {
         input.unwrap_or(0),
         channels.unwrap_or(0),
     ));
-    let (audio_codec, channels, audio_bitrate) = if copy_audio {
-        (None, None, None)
+    let (audio_codec, channels, audio_bitrate, sample_rate) = if copy_audio {
+        (None, None, None, None)
     } else {
-        (Some(encoder), channels, audio_bitrate)
+        (Some(encoder), channels, audio_bitrate, o.audio_sample_rate)
     };
     let fmp4 = o
         .segment_container
@@ -201,12 +205,14 @@ fn plan(item: &Item, o: &Output) -> Plan {
         width,
         height,
         video_bitrate,
+        video: hardware::Video::software(hevc),
         burn,
         audio: audio.cloned(),
         audio_map,
         audio_codec,
         channels,
         audio_bitrate,
+        sample_rate,
     }
 }
 
@@ -214,7 +220,8 @@ fn text(stream: &MediaStream) -> bool {
     TEXT_SUBTITLE_CODECS.contains(&stream.codec.as_deref().unwrap_or_default())
 }
 
-/// `GetVideoBitrateParamValue`: no more than the source gives, scaled up for low rates and less efficient codecs.
+/// `GetVideoBitrateParamValue`: no more than the source gives, scaled up for 8-bit output of a deeper source, low
+/// rates and less efficient codecs, at most 400 Mbit/s.
 fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
     let mut bitrate = asked;
     if let Some(rate) = source.and_then(|s| s.bit_rate) {
@@ -223,6 +230,16 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
             ..=3_000_000 => rate * 2,
             _ => rate,
         });
+    }
+    // GetBitDepthCompensatedBitrate: 10-bit video holds more for its rate than the 8-bit it becomes.
+    if let Some(rate) = source.filter(|s| s.bit_depth.is_none_or(|d| d > 8)).and_then(|s| s.bit_rate) {
+        let factor = match rate {
+            ..=4_000_000 => 1.5,
+            ..=8_000_000 => 1.2,
+            ..=12_000_000 => 1.1,
+            _ => 1.05,
+        };
+        bitrate = (bitrate as f64 * factor) as i64;
     }
     let factor = |codec: Option<&str>| -> f64 {
         match codec {
@@ -241,7 +258,7 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
         30_000_000.. => 1.0,
         _ => scale,
     };
-    ((bitrate as f64 * scale) as i64).min(asked)
+    ((bitrate as f64 * scale) as i64).min(asked).min(400_000_000)
 }
 
 /// `GetAudioBitrateParam`: 640k from 5.1 up, else 128k a channel, never above what was asked.
@@ -399,7 +416,14 @@ pub async fn segment(
     n: i64,
     output: &Output,
 ) -> laravel::Result<(Vec<u8>, &'static str)> {
-    let plan = plan(item, output);
+    let mut plan = plan(item, output);
+    let memory = cache::store("memory")?;
+    let source = item.media.as_deref().and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
+    if !plan.copy_video {
+        let (options, caps) = (hardware::options().await?, hardware::caps(&transcoding.ffmpeg).await?);
+        let failed = memory.has(HARDWARE_FAILED).await?;
+        plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
+    }
     let file = item.local_path()?;
     let (ext, mime) = if plan.fmp4 {
         ("mp4", "video/mp4")
@@ -407,24 +431,29 @@ pub async fn segment(
         ("ts", "video/mp2t")
     };
     let cache = storage::disk("local")?;
-    let shape = Sha256::digest(format!("{plan:?}{}", stamp(&file)));
-    let dir = format!("hls-cache/{}/{}", item.id.simple(), hex::encode(&shape[..8]));
-    let key = |n: i64| format!("{dir}/{n}.{ext}");
-    if cache.exists(&key(n)).await? {
-        return Ok((cache.get(&key(n)).await?.to_vec(), mime));
+    let key = |plan: &Plan, n: i64| {
+        let shape = Sha256::digest(format!("{plan:?}{}", stamp(&file)));
+        format!("hls-cache/{}/{}/{n}.{ext}", item.id.simple(), hex::encode(&shape[..8]))
+    };
+    if cache.exists(&key(&plan, n)).await? {
+        return Ok((cache.get(&key(&plan, n)).await?.to_vec(), mime));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
     let cut = cuts
         .get(usize::try_from(n.max(0)).unwrap_or_default())
         .filter(|_| n >= 0 || plan.fmp4)
         .or_abort(404)?;
-    let bytes = Process::new(command(&transcoding.ffmpeg, &file, &plan, cut)?)
-        .timeout(2.minutes())
-        .run()
-        .await?
-        .ensure_successful()?
-        .output_bytes()
-        .to_vec();
+    let mut run = Process::new(command(&transcoding.ffmpeg, &file, &plan, cut)?).timeout(2.minutes()).run().await?;
+    if run.failed() && plan.video.hardware() {
+        // Not in Jellyfin: after a hardware failure, encode in software for an hour.
+        // shortcut: an fMP4 header sent from the hardware encoder is not resent; a player that rejects the mix reloads.
+        tracing::warn!(encoder = %plan.video.encoder, error = %run.error_output(), "hardware encoding failed");
+        memory.put(HARDWARE_FAILED, true, 1.hours()).await?;
+        let caps = hardware::caps(&transcoding.ffmpeg).await?;
+        plan.video = hardware::Video::choose(&hardware::options().await?, &caps, source, plan.hevc, plan.burn.is_some(), true);
+        run = Process::new(command(&transcoding.ffmpeg, &file, &plan, cut)?).timeout(2.minutes()).run().await?;
+    }
+    let bytes = run.ensure_successful()?.output_bytes().to_vec();
     // Each run writes its own fMP4 header, the same for every segment of one plan: kept as segment -1.
     let (header, body) = if plan.fmp4 {
         let at = moof(&bytes).or_abort(500)?;
@@ -432,9 +461,9 @@ pub async fn segment(
     } else {
         (None, bytes)
     };
-    cache.put(&key(n.max(0)), body.clone()).await?;
+    cache.put(&key(&plan, n.max(0)), body.clone()).await?;
     if let Some(header) = &header {
-        cache.put(&key(-1), header.clone()).await?;
+        cache.put(&key(&plan, -1), header.clone()).await?;
     }
     purge(&cache).await?;
     Ok((if n < 0 { header.unwrap_or_default() } else { body }, mime))
@@ -448,6 +477,8 @@ fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result
         .into();
     if plan.copy_video {
         args.push("-noaccurate_seek".into());
+    } else {
+        args.extend(plan.video.input().into_iter().map(OsString::from));
     }
     args.extend([
         "-ss".into(),
@@ -470,14 +501,8 @@ fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result
         ]);
     } else {
         add(&["-filter_complex", &video_filter(file, plan)?, "-map", "[v]"]);
-        if plan.hevc {
-            add(&["-c:v", "libx265", "-preset", "veryfast", "-crf", "28"]);
-        } else {
-            add(&["-c:v", "libx264", "-preset", "veryfast", "-bf", "0", "-crf", "23"]);
-        }
-        if let Some(rate) = plan.video_bitrate {
-            add(&["-maxrate", &rate.to_string(), "-bufsize", &(rate * 2).to_string()]);
-        }
+        let output = plan.video.output(plan.video_bitrate);
+        add(&output.iter().map(String::as_str).collect::<Vec<_>>());
     }
     if plan.hevc && plan.fmp4 {
         add(&["-tag:v", "hvc1"]);
@@ -500,6 +525,9 @@ fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result
             if let Some(rate) = plan.audio_bitrate {
                 add(&["-b:a", &rate.to_string()]);
             }
+            if let Some(rate) = plan.sample_rate {
+                add(&["-ar", &rate.to_string()]);
+            }
             if plan.audio.is_some() {
                 add(&["-af", &format!("atrim=start={start}:end={end}")]);
             }
@@ -520,12 +548,9 @@ fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result
     Ok(args)
 }
 
-/// The video chain: the burnt subtitle track, then no larger than asked, in 8-bit 4:2:0.
+/// The video chain: the burnt subtitle track, then no larger than asked, tone mapped, in 8-bit 4:2:0.
 fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
-    let scale = format!(
-        "scale=w='min(iw,{})':h='min(ih,{})':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p",
-        plan.width, plan.height
-    );
+    let scale = plan.video.chain(&plan.width, &plan.height);
     Ok(match &plan.burn {
         None => format!("[0:v:0]{scale}[v]"),
         Some((track, _)) if !text(track) => format!("[0:v:0][0:{}]overlay,{scale}[v]", track.index.unwrap_or_default()),
@@ -752,6 +777,15 @@ mod tests {
         let spans: Vec<_> = cuts.iter().map(|c| (c.start, c.end, c.packets)).collect();
         assert_eq!(spans, [(0.0, 7.0, 2), (7.0, 13.0, 2), (13.0, 16.0, 2)]);
         assert_eq!((cuts[0].seek, cuts[1].seek), (0.0, 7.5));
+    }
+
+    #[test]
+    fn a_deeper_source_gets_more_bits_then_the_cap() {
+        let source = crate::models::MediaStream { codec: Some("h264".into()), bit_rate: Some(6_000_000), bit_depth: Some(10), ..Default::default() };
+        assert_eq!(super::video_bitrate(10_000_000, Some(&source), false), 7_200_000);
+        let eight = crate::models::MediaStream { bit_depth: Some(8), ..source };
+        assert_eq!(super::video_bitrate(10_000_000, Some(&eight), false), 6_000_000);
+        assert_eq!(super::video_bitrate(900_000_000, None, false), 400_000_000);
     }
 
     #[test]

@@ -1,0 +1,344 @@
+//! The video encoder, its device arguments, filter chain and settings, as Jellyfin's `EncodingHelper` picks them from
+//! the `encoding` section of `/System/Configuration`; HDR is tone mapped to SDR (BT.709) by what this ffmpeg offers.
+
+use std::ffi::OsString;
+
+use laravel::cache;
+use laravel::prelude::*;
+use laravel::process::Process;
+use serde::{Deserialize, Serialize};
+
+use crate::config::server::Server;
+use crate::jellyfin::api::dashboard;
+use crate::models::MediaStream;
+
+/// The fields of Jellyfin's `EncodingOptions` that shape an encoding.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Options {
+    pub hardware_acceleration_type: String,
+    pub enable_hardware_encoding: bool,
+    pub vaapi_device: String,
+    pub qsv_device: String,
+    pub enable_tonemapping: bool,
+    pub tonemapping_algorithm: String,
+    pub tonemapping_range: String,
+    pub tonemapping_desat: f64,
+    pub tonemapping_peak: f64,
+    pub tonemapping_param: f64,
+    pub h264_crf: i64,
+    pub h265_crf: i64,
+    pub encoder_preset: Option<String>,
+    pub hardware_decoding_codecs: Vec<String>,
+    pub enable_decoding_color_depth10_hevc: bool,
+    pub enable_decoding_color_depth10_vp9: bool,
+    pub enable_intel_low_power_h264_hw_encoder: bool,
+    pub enable_intel_low_power_hevc_hw_encoder: bool,
+}
+
+/// The `encoding` section as stored over Jellyfin's defaults; one the fields do not fit encodes in software.
+pub async fn options() -> laravel::Result<Options> {
+    // Only the `system` section reads the server's identity.
+    let server = Server { id: String::new(), name: String::new() };
+    Ok(serde_json::from_value(dashboard::section("encoding", &server).await?).unwrap_or_default())
+}
+
+/// What `ffmpeg -encoders`, `-filters` and `-hwaccels` list, as Jellyfin's `MediaEncoder` reads them at start.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Caps {
+    encoders: String,
+    filters: String,
+    hwaccels: String,
+}
+
+impl Caps {
+    fn has(list: &str, name: &str) -> bool {
+        list.split_whitespace().any(|w| w == name)
+    }
+}
+
+/// The lists of `ffmpeg`, read once a day.
+pub async fn caps(ffmpeg: &str) -> laravel::Result<Caps> {
+    let ffmpeg = ffmpeg.to_owned();
+    cache::store("memory")?
+        .remember(&format!("hls.ffmpeg-caps.{ffmpeg}"), 1.days(), || async move {
+            let mut lists = Vec::new();
+            for flag in ["-encoders", "-filters", "-hwaccels"] {
+                let run = Process::new([ffmpeg.as_str(), "-hide_banner", flag].map(OsString::from))
+                    .timeout(30.seconds())
+                    .run()
+                    .await?;
+                lists.push(run.output().into_owned());
+            }
+            let [encoders, filters, hwaccels] = <[String; 3]>::try_from(lists).unwrap_or_default();
+            Ok(Caps { encoders, filters, hwaccels })
+        })
+        .await
+}
+
+/// How HDR becomes SDR: `tonemap_cuda` and `tonemapx` are jellyfin-ffmpeg's; libplacebo runs on Vulkan.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tonemap {
+    None,
+    Cuda,
+    Placebo,
+    Tonemapx,
+    Zscale,
+}
+
+/// The encoding of the video track; its `Debug` form is part of the segments' cache key.
+#[derive(Debug, Clone)]
+pub struct Video {
+    pub encoder: String,
+    /// Decoded by NVDEC and scaled by `scale_cuda`, the frames staying on the GPU.
+    cuda_frames: bool,
+    tonemap: Tonemap,
+    /// The transfer of an HDR source, written back by `setparams` before tone mapping.
+    transfer: String,
+    options: Options,
+}
+
+impl Video {
+    pub fn software(hevc: bool) -> Self {
+        Video {
+            encoder: (if hevc { "libx265" } else { "libx264" }).to_owned(),
+            cuda_frames: false,
+            tonemap: Tonemap::None,
+            transfer: String::new(),
+            options: Options::default(),
+        }
+    }
+
+    pub fn hardware(&self) -> bool {
+        !self.encoder.starts_with("lib")
+    }
+
+    /// Jellyfin's `GetH26xOrAv1Encoder`, `GetHardwareVideoDecoder` and the tone mapping its filter chains choose;
+    /// `software` after the hardware failed. `burn`: a subtitle is drawn, on frames in memory.
+    pub fn choose(options: &Options, caps: &Caps, source: Option<&MediaStream>, hevc: bool, burn: bool, software: bool) -> Self {
+        let codec = if hevc { "hevc" } else { "h264" };
+        let kind = options.hardware_acceleration_type.as_str();
+        let hardware = format!("{codec}_{kind}");
+        let encoder = if !software
+            && options.enable_hardware_encoding
+            && matches!(kind, "nvenc" | "vaapi" | "qsv" | "amf")
+            && Caps::has(&caps.encoders, &hardware)
+        {
+            hardware
+        } else {
+            Video::software(hevc).encoder
+        };
+        let nvenc = encoder.ends_with("_nvenc");
+        let filter = |name: &str| Caps::has(&caps.filters, name);
+        let transfer = source.and_then(|s| s.color_transfer.clone()).unwrap_or_default();
+        let depth = source.map_or(8, |s| {
+            s.bit_depth.unwrap_or_else(|| {
+                let format = s.pixel_format.as_deref().unwrap_or_default();
+                if format.contains("10") || format.contains("12") { 10 } else { 8 }
+            })
+        });
+        let hdr = depth >= 10 && matches!(transfer.as_str(), "smpte2084" | "arib-std-b67");
+        let source_codec = source.and_then(|s| s.codec.as_deref()).unwrap_or_default();
+        let decodable = options.hardware_decoding_codecs.iter().any(|c| c == source_codec)
+            && match (source_codec, depth) {
+                (_, ..=8) => true,
+                ("hevc", 10) => options.enable_decoding_color_depth10_hevc,
+                ("vp9", 10) => options.enable_decoding_color_depth10_vp9,
+                ("av1", 10) => true,
+                _ => false,
+            };
+        let cuda = nvenc && !burn && decodable && Caps::has(&caps.hwaccels, "cuda");
+        // IsHwTonemapAvailable asks EnableTonemapping; IsSwTonemapAvailable tone maps any HDR source.
+        let tonemap = if !hdr || (!encoder.starts_with("lib") && !options.enable_tonemapping) {
+            Tonemap::None
+        } else if cuda && filter("tonemap_cuda") {
+            Tonemap::Cuda
+        } else if nvenc && filter("libplacebo") && Caps::has(&caps.hwaccels, "vulkan") {
+            Tonemap::Placebo
+        } else if filter("tonemapx") {
+            Tonemap::Tonemapx
+        } else if filter("zscale") && filter("tonemap") {
+            Tonemap::Zscale
+        } else {
+            Tonemap::None
+        };
+        let cuda_frames = cuda && matches!(tonemap, Tonemap::None | Tonemap::Cuda);
+        Video { encoder, cuda_frames, tonemap, transfer, options: options.clone() }
+    }
+
+    /// The arguments before `-i`: the devices of `GetInputVideoHwaccelArgs` and the decoder of `GetHwaccelType`.
+    pub fn input(&self) -> Vec<String> {
+        let device = |path: &str| if path.is_empty() { String::new() } else { format!(":{path}") };
+        let args = if self.cuda_frames {
+            "-init_hw_device cuda=cu:0 -filter_hw_device cu -hwaccel cuda -hwaccel_output_format cuda -noautorotate -hwaccel_flags +unsafe_output -threads 1".to_owned()
+        } else if self.tonemap == Tonemap::Placebo {
+            "-init_hw_device vulkan=vk -filter_hw_device vk".to_owned()
+        } else if self.encoder.ends_with("_vaapi") {
+            format!("-init_hw_device vaapi=va{} -filter_hw_device va", device(&self.options.vaapi_device))
+        } else if self.encoder.ends_with("_qsv") {
+            // shortcut: Linux only, as Jellyfin derives QSV from VA-API; Windows' d3d11va is not set up.
+            let path = Some(self.options.qsv_device.as_str()).filter(|p| !p.is_empty()).unwrap_or(",vendor_id=0x8086");
+            format!("-init_hw_device vaapi=va:{path},driver=iHD -init_hw_device qsv=qs@va -filter_hw_device qs")
+        } else {
+            String::new()
+        };
+        args.split_whitespace().map(str::to_owned).collect()
+    }
+
+    /// The chain after any drawn subtitle: no larger than `width`×`height`, tone mapped, in the encoder's format.
+    // shortcut: VA-API and QSV decode, scale and tone map in software (not `scale_vaapi`/`tonemap_vaapi`), and AMF
+    // on Linux too, as Jellyfin's Windows-only d3d11va chain is not ported.
+    pub fn chain(&self, width: &str, height: &str) -> String {
+        let o = &self.options;
+        // GetFixedOutputSize: hardware encoders take at most 4096 a side.
+        let side = |asked: &str| if self.hardware() && asked.starts_with('i') { "4096".to_owned() } else { asked.to_owned() };
+        let size = format!(
+            "w='min(iw,{})':h='min(ih,{})':force_original_aspect_ratio=decrease:force_divisible_by=2",
+            side(width),
+            side(height)
+        );
+        let algorithm = o.tonemapping_algorithm.as_str();
+        let range = match o.tonemapping_range.as_str() {
+            r @ ("tv" | "pc") => format!(":range={r}"),
+            _ => String::new(),
+        };
+        let param = if o.tonemapping_param == 0.0 { String::new() } else { format!(":param={}", o.tonemapping_param) };
+        let (desat, peak) = (o.tonemapping_desat, o.tonemapping_peak);
+        let mut chain = Vec::new();
+        if self.tonemap != Tonemap::None {
+            chain.push(format!(
+                "setparams=color_primaries=bt2020:color_trc={}:colorspace=bt2020nc",
+                self.transfer
+            ));
+        }
+        if self.cuda_frames {
+            let format = if self.tonemap == Tonemap::Cuda { "" } else { ":format=yuv420p" };
+            chain.push(format!("scale_cuda={size}{format}"));
+            if self.tonemap == Tonemap::Cuda {
+                chain.push(format!("tonemap_cuda=format=yuv420p:p=bt709:t=bt709:m=bt709:tonemap={algorithm}:peak={peak}:desat={desat}{param}{range}"));
+            }
+            return chain.join(",");
+        }
+        let format = if self.encoder.ends_with("_vaapi") || self.encoder.ends_with("_qsv") { "nv12" } else { "yuv420p" };
+        chain.push(format!("scale={size}"));
+        match self.tonemap {
+            Tonemap::Placebo => {
+                let algorithm = if algorithm == "bt2390" { "bt.2390" } else { algorithm };
+                chain.push(format!("hwupload,libplacebo=upscaler=none:downscaler=none:format=yuv420p:tonemapping={algorithm}:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709{range},hwdownload,format=yuv420p"));
+            }
+            Tonemap::Tonemapx => chain.push(format!(
+                "tonemapx=tonemap={algorithm}:desat={desat}:peak={peak}:t=bt709:m=bt709:p=bt709:format={format}{param}{range}"
+            )),
+            Tonemap::Zscale => {
+                // shortcut: ffmpeg's `tonemap` has no BT.2390, Hable stands in; its peak is read from the stream.
+                let algorithm = if algorithm == "bt2390" { "hable" } else { algorithm };
+                let range = if o.tonemapping_range == "pc" { "pc" } else { "tv" };
+                chain.push(format!("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap={algorithm}:desat={desat}{param},zscale=t=bt709:m=bt709:r={range},format={format}"));
+            }
+            Tonemap::None | Tonemap::Cuda => chain.push(format!("format={format}")),
+        }
+        if self.encoder.ends_with("_vaapi") {
+            chain.push("hwupload".to_owned());
+        } else if self.encoder.ends_with("_qsv") {
+            chain.push("hwupload=extra_hw_frames=64".to_owned());
+        }
+        chain.join(",")
+    }
+
+    /// `-c:v` and the settings of `GetEncoderParam`, then the rate of `GetVideoBitrateParam`.
+    pub fn output(&self, bitrate: Option<i64>) -> Vec<String> {
+        let o = &self.options;
+        let e = self.encoder.as_str();
+        let preset = o.encoder_preset.as_deref().filter(|p| !p.is_empty() && *p != "auto");
+        let mut args = format!("-c:v {e}");
+        if e.starts_with("lib") {
+            let presets = ["veryslow", "slower", "slow", "medium", "fast", "faster", "veryfast", "superfast", "ultrafast"];
+            let (crf, default) = if e == "libx265" { (o.h265_crf, 28) } else { (o.h264_crf, 23) };
+            let crf = if (0..=51).contains(&crf) { crf } else { default };
+            let preset = preset.filter(|p| presets.contains(p)).unwrap_or("veryfast");
+            let frames = if e == "libx264" { " -bf 0" } else { "" };
+            args += &format!(" -preset {preset}{frames} -crf {crf}");
+        } else if e.ends_with("_nvenc") {
+            let p = match preset {
+                Some("veryslow") => "p7",
+                Some("slower") => "p6",
+                Some("slow") => "p5",
+                Some("medium") => "p4",
+                Some("fast") => "p3",
+                Some("faster") => "p2",
+                _ => "p1",
+            };
+            args += &format!(" -preset {p}");
+            if e != "h264_nvenc" {
+                args += " -spatial-aq 1 -aq-strength 15";
+            }
+        } else if e.ends_with("_qsv") {
+            let presets = ["veryslow", "slower", "slow", "medium", "fast", "faster", "veryfast"];
+            args += &format!(" -preset {} -mbbrc 1", preset.filter(|p| presets.contains(p)).unwrap_or("veryfast"));
+        } else if e.ends_with("_amf") {
+            let quality = match preset {
+                Some("veryslow" | "slower" | "slow") => "quality",
+                Some("medium") => "balanced",
+                _ => "speed",
+            };
+            args += &format!(" -quality {quality} -vbaq 1");
+            if e == "hevc_amf" {
+                args += " -header_insertion_mode gop -gops_per_idr 1";
+            }
+        }
+        // shortcut: VA-API's `-compression_level` needs the Intel iHD driver, which is not detected.
+        let low_power = if e.starts_with("hevc") { o.enable_intel_low_power_hevc_hw_encoder } else { o.enable_intel_low_power_h264_hw_encoder };
+        if low_power && (e.ends_with("_qsv") || e.ends_with("_vaapi")) {
+            args += " -low_power 1";
+        }
+        if let Some(b) = bitrate {
+            args += &match e {
+                "libx264" | "libx265" => format!(" -maxrate {b} -bufsize {}", b * 2),
+                _ if e.ends_with("_qsv") => {
+                    let b = if e == "h264_qsv" { b.max(1000) } else { b };
+                    format!(" -b:v {b} -maxrate {} -rc_init_occupancy {b} -bufsize {}", b + 1, b * 2)
+                }
+                _ if e.ends_with("_amf") => format!(" -rc cbr -qmin 0 -qmax 32 -b:v {b} -maxrate {b} -bufsize {}", b * 2),
+                _ if e.ends_with("_vaapi") => format!(" -rc_mode VBR -b:v {b} -maxrate {b} -bufsize {}", b * 2),
+                _ => format!(" -b:v {b} -maxrate {b} -bufsize {}", b * 2),
+            };
+        }
+        args.split_whitespace().map(str::to_owned).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Caps, Options, Video};
+    use crate::models::MediaStream;
+
+    fn hdr() -> MediaStream {
+        MediaStream { codec: Some("hevc".into()), bit_depth: Some(10), color_transfer: Some("smpte2084".into()), ..Default::default() }
+    }
+
+    fn options(kind: &str) -> Options {
+        let tonemap = Options { tonemapping_algorithm: "bt2390".into(), tonemapping_range: "auto".into(), ..Default::default() };
+        Options { hardware_acceleration_type: kind.into(), enable_hardware_encoding: true, vaapi_device: "/dev/dri/renderD128".into(), ..tonemap }
+    }
+
+    #[test]
+    fn software_tone_maps_hdr_with_zscale_when_tonemapx_is_missing() {
+        let caps = Caps { filters: " zscale tonemap libplacebo ".into(), ..Default::default() };
+        let video = Video::choose(&options("none"), &caps, Some(&hdr()), false, false, false);
+        assert_eq!(video.output(None)[..2], ["-c:v", "libx264"]);
+        let chain = video.chain("1280", "ih");
+        assert!(chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=w='min(iw,1280)':h='min(ih,ih)'"), "{chain}");
+        assert!(chain.ends_with("tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"), "{chain}");
+    }
+
+    #[test]
+    fn vaapi_uploads_nv12_and_keeps_hdr_without_tonemapping() {
+        let caps = Caps { encoders: " h264_vaapi ".into(), filters: " zscale tonemap ".into(), hwaccels: " vaapi ".into() };
+        let video = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, false);
+        assert_eq!(video.input().join(" "), "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va");
+        assert_eq!(video.chain("iw", "ih"), "scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=nv12,hwupload");
+        assert_eq!(video.output(Some(4_000_000)).join(" "), "-c:v h264_vaapi -rc_mode VBR -b:v 4000000 -maxrate 4000000 -bufsize 8000000");
+        let failed = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, true);
+        assert!(failed.chain("iw", "ih").contains("zscale") && !failed.hardware());
+    }
+}
