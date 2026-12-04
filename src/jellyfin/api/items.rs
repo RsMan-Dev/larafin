@@ -98,6 +98,7 @@ pub enum Listing {
 }
 
 #[laravel::query]
+#[derive(Clone)]
 pub struct ItemQuery {
     pub(crate) parent_id: Option<String>,
     pub(crate) include_item_types: Option<String>,

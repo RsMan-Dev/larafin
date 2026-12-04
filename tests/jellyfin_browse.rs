@@ -214,3 +214,29 @@ async fn music_user_data_keys_follow_jellyfin(app: Application) -> laravel::Resu
     key(album.id).await.assert_ok().assert_json_path("Key", "MusicAlbum-MusicBrainzReleaseGroup-rg-1");
     Ok(())
 }
+
+#[laravel::test]
+async fn name_lists_count_items_and_carry_jellyfin_fields(app: Application) -> laravel::Result<()> {
+    let (user, _, mut movie, mut series, _) = seed().await?;
+    let drama = create!(Genre { name: "Drama" }).await?;
+    movie.genres().attach(&drama).await?;
+    series.genres().attach(&drama).await?;
+    update!(movie { studios: db::Json(vec!["A24".to_owned()]) }).await?;
+    update!(series { studios: db::Json(vec!["A24".to_owned()]) }).await?;
+    create!(Person { name: "Ana de Armas" }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let counted = app.get("/Genres?includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().json();
+    let counts = &counted["Items"][0];
+    assert_eq!((counts["MovieCount"].as_u64(), counts["SeriesCount"].as_u64(), counts["EpisodeCount"].as_u64(), counts["ChildCount"].as_u64()), (Some(1), Some(1), Some(1), Some(3)));
+    let plain = app.get("/Genres").header("authorization", &auth).await.assert_ok().json();
+    assert!(plain["Items"][0]["MovieCount"].is_null());
+    let studios = app.get("/Studios").header("authorization", &auth).await.assert_ok().json();
+    let a24 = &studios["Items"][0];
+    assert_eq!(a24["UserData"]["Key"], "Studio-A24");
+    assert!(a24.get("ChannelId").is_some_and(|c| c.is_null()) && a24.get("IsFolder").is_none());
+    let persons = app.get("/Persons").header("authorization", &auth).await.assert_ok().json();
+    let ana = &persons["Items"][0];
+    assert!(ana["PrimaryImageTag"].is_null());
+    assert_eq!(ana["UserData"]["Key"], "Person-Ana de Armas");
+    Ok(())
+}
