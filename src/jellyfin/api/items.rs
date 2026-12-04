@@ -375,7 +375,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `GET /items/{id}`: one item with its genres.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Detail>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
     let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
@@ -400,7 +400,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     };
     let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
     let media = if item.media.is_some() {
-        let culture = resources::culture().await?;
+        let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
         let sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
         let first = resources::media_source(&versions[0], &culture);
@@ -412,8 +412,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
-pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Detail>> {
-    show(user, Params(id), server).await
+pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
+    show(user, Params(id), server, request).await
 }
 
 /// `GET /items/latest`: the newest movies and episodes, as a plain array.

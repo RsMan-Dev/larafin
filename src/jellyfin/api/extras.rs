@@ -173,12 +173,12 @@ pub struct LanguageRef {
 }
 
 /// `GET /items/filters2`: genres with their ids, and the audio and subtitle languages of the matching items.
-pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
+pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, request: Request) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let tracks = matching.clone().filter(Item::media.is_not_null()).get().await?;
     let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
-    let culture = resources::culture().await?;
+    let culture = resources::culture(&request).await?;
     let languages = |kind: &str| {
         let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media.iter().flat_map(|m| &m.streams)).filter(|s| s.kind == kind).filter_map(|s| s.language.as_deref()).filter(|c| !c.is_empty()).collect();
         codes.sort_unstable();

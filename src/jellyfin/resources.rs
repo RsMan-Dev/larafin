@@ -42,8 +42,17 @@ pub fn ticks(seconds: impl Into<i64>) -> i64 {
 /// The server's UI culture (`UICulture` in its system settings), which names the languages of the tracks.
 pub const CULTURE_KEY: &str = "jellyfin:culture";
 
+/// The request's first `Accept-Language` tag, like Jellyfin 12's request localization, else the server's culture.
+pub async fn culture(request: &laravel::prelude::Request) -> laravel::Result<String> {
+    let asked = request.header("accept-language").and_then(|h| h.split([',', ';']).next()).map(str::trim).filter(|t| !t.is_empty() && *t != "*");
+    match asked {
+        Some(tag) => Ok(tag.to_owned()),
+        None => server_culture().await,
+    }
+}
+
 /// Kept in process memory until the system section is saved: item details and playback ask for it on every request.
-pub async fn culture() -> laravel::Result<String> {
+async fn server_culture() -> laravel::Result<String> {
     laravel::cache::store("memory")?
         .remember(CULTURE_KEY, 1.days(), || async {
             let system = dashboard::section("system", laravel::config().section::<Server>()).await?;
@@ -814,4 +823,11 @@ impl UserResource {
             primary_image_tag: user.image.as_ref().map(image_tag),
         }
     }
+}
+
+/// Names the culture of every answer in `Content-Language`, like Jellyfin 12's request localization.
+#[laravel::http::middleware]
+pub async fn content_language(request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {
+    let culture = culture(&request).await.unwrap_or_else(|_| "en-US".to_owned());
+    next.run(request).await.with_header("content-language", culture)
 }

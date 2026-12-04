@@ -173,7 +173,8 @@ async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<
         .await?;
     let mut out: HashMap<Uuid, (u64, u64)> = series.iter().chain(&seasons).map(|id| (*id, (0, 0))).collect();
     for row in &rows {
-        for folder in [row.series_id, row.parent_id].into_iter().flatten() {
+        // An episode filed directly under its series names it twice.
+        for folder in [row.series_id, row.parent_id.filter(|p| Some(*p) != row.series_id)].into_iter().flatten() {
             if let Some(count) = out.get_mut(&folder) {
                 count.0 += row.total as u64;
                 count.1 += (row.total - row.played) as u64;

@@ -56,6 +56,8 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
         episodes.push(create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("Episode {number}"),
             sort_name: format!("Episode {number}"), index_number: number, parent_index_number: 1, runtime_seconds: 3000 }).await?);
     }
+    // An episode without a season, filed directly under its series, counts once.
+    create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Episode", name: "Special", sort_name: "Special", runtime_seconds: 3000 }).await?;
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, played: true }).await?;
 
     let (uid, fid, sid) = (user.id.simple(), film.id.simple(), series.id.simple());
@@ -63,9 +65,9 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     assert_pascal(&listing, "listing");
     let items = listing["Items"].as_array().unwrap();
     let show = items.iter().find(|i| i["Name"] == "Severance").unwrap();
-    assert_eq!(show["RecursiveItemCount"], 2);
-    assert_eq!(show["UserData"]["UnplayedItemCount"], 1);
-    assert_eq!(show["UserData"]["PlayedPercentage"].as_f64(), Some(50.0));
+    assert_eq!(show["RecursiveItemCount"], 3);
+    assert_eq!(show["UserData"]["UnplayedItemCount"], 2);
+    assert!((show["UserData"]["PlayedPercentage"].as_f64().unwrap() - 100.0 / 3.0).abs() < 0.01);
     assert!(show.get("IsHD").is_none(), "a series has no IsHD: Jellyfin omits nulls");
     let movie = items.iter().find(|i| i["Name"] == "Heat").unwrap();
     assert_eq!(movie["IsHD"], true);
@@ -75,7 +77,7 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
 
     let episodes = app.get(format!("/Shows/{sid}/Episodes")).header("x-emby-token", &t).await.assert_ok().json();
     assert_pascal(&episodes, "episodes");
-    assert_eq!(episodes["Items"].as_array().unwrap().len(), 2);
+    assert_eq!(episodes["Items"].as_array().unwrap().len(), 3);
 
     let info = app.post(format!("/Items/{fid}/PlaybackInfo")).header("x-emby-token", &t).await.assert_ok().json();
     assert_pascal(&info, "playback");

@@ -1,7 +1,6 @@
 //! UDP auto-discovery on port 7359 (Jellyfin's `AutoDiscoveryHost`): a client asks where the server is, the server answers with its address.
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use laravel::prelude::*;
 use serde::Serialize;
 use tokio::net::UdpSocket;
 

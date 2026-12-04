@@ -82,5 +82,9 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
 
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - Français - Default");
+    // Like Jellyfin 12, the request's Accept-Language wins over the server's culture.
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("x-emby-token", &token).header("accept-language", "en-US,fr;q=0.8").await
+        .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "EAC3 - French - Default")
+        .assert_header("content-language", "en-US");
     Ok(())
 }

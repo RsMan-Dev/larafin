@@ -26,6 +26,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::case::rewrite)));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             middleware.trust_hosts(["*"]);
+            middleware.append(crate::jellyfin::resources::content_language);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
