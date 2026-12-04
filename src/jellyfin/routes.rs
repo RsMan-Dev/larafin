@@ -131,6 +131,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/users/{id}", users::destroy);
         route.post("/users/{id}/policy", users::policy);
         route.post("/users/configuration", users::configuration);
+        route.post("/users/{id}/configuration", users::configuration_of);
         route.post("/sessions/logout", users::logout);
         route.get("/shows/next_up", shows::next_up);
         route.get("/shows/upcoming", shows::upcoming);

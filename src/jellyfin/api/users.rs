@@ -297,7 +297,16 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
 
 /// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent but for an unknown cast receiver, which keeps the saved one.
 pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
-    let mut user = target(&me, choice.user_id.as_deref()).await?;
+    save_configuration(&me, choice.user_id.as_deref(), request).await
+}
+
+/// `POST /Users/{id}/Configuration`, Jellyfin's older route.
+pub async fn configuration_of(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+    save_configuration(&me, Some(&id), request).await
+}
+
+async fn save_configuration(me: &User, id: Option<&str>, request: Request) -> laravel::Result<StatusCode> {
+    let mut user = target(me, id).await?;
     let mut configuration: UserConfiguration = request.parse()?;
     if !RECEIVERS.iter().any(|r| r.id == configuration.cast_receiver_id) {
         configuration.cast_receiver_id = user.configuration.as_ref().map(|c| c.cast_receiver_id.clone()).unwrap_or_else(|| RECEIVERS[0].id.into());
