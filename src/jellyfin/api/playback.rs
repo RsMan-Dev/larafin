@@ -250,7 +250,7 @@ pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Outp
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
-        let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?).await?;
+        let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !super::password_reset::local(request.ip())).await?;
         return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl"));
     }
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))

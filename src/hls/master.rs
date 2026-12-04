@@ -5,12 +5,13 @@ use crate::jellyfin::media_stream::video_color_range;
 use crate::jellyfin::resources::MediaStreamResource;
 use crate::models::{Item, MediaStream};
 
-/// The master playlist for `query`, the client's query string as sent; `token` signs the subtitle playlists.
-pub async fn master_playlist(item: &Item, output: &Output, query: &str, token: &str, culture: &str) -> laravel::Result<String> {
-    Ok(build(item, output, query, &hardware::options().await?, token, culture))
+/// The master playlist for `query`, the client's query string as sent; `token` signs the subtitle playlists, and a
+/// `remote` client may get lower bitrate variants.
+pub async fn master_playlist(item: &Item, output: &Output, query: &str, token: &str, culture: &str, remote: bool) -> laravel::Result<String> {
+    Ok(build(item, output, query, &hardware::options().await?, token, culture, remote))
 }
 
-fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token: &str, culture: &str) -> String {
+fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token: &str, culture: &str, remote: bool) -> String {
     let plan = plan(item, o, options);
     let streams = item.media.as_deref().map_or(&[][..], |m| m.streams.as_slice());
     let video = streams.iter().find(|s| s.kind == "Video");
@@ -78,7 +79,25 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
             lines.push(variant.line(true, source, Some(150), &query.url()));
         }
     }
-    // shortcut: no Dolby Vision, trickplay or adaptive bitrate variants, as Jellyfin on a local network without them.
+    // `EnableAdaptiveBitrateStreaming`: two lower rates, for an encoded video and audio outside the local network.
+    if let Some(asked) = o.video_bit_rate.filter(|_| remote && o.enable_adaptive_bitrate_streaming == Some(true) && !plan.copy_video && plan.audio_codec.is_some() && video.is_some()) {
+        let mut lower = query.clone();
+        let step = match bitrate {
+            10_000_000.. => 2_000_000,
+            5_000_000.. => 1_500_000,
+            3_000_000.. => 1_000_000,
+            2_000_000.. => 500_000,
+            1_000_000.. => 300_000,
+            600_000.. => 200_000,
+            400_000.. => 100_000,
+            _ => 50_000,
+        };
+        for step in [step, step * 2] {
+            lower.set("VideoBitrate", &(asked - step).to_string());
+            lines.push(Variant { bitrate: bitrate - step, ..variant }.line(false, out, None, &lower.url()));
+        }
+    }
+    // shortcut: no EnableTrickplay image playlists, until a client reads EXT-X-IMAGE-STREAM-INF.
     lines.join("\n") + "\n"
 }
 
@@ -128,7 +147,7 @@ impl Variant<'_> {
         }
         if let Some(v) = self.video {
             if let (Some(w), Some(h)) = (v.width, v.height) {
-                let (w, h) = resize(w, h, self.o.max_width.unwrap_or(0), self.o.max_height.unwrap_or(0));
+                let (w, h) = resize(w, h, self.plan.width.unwrap_or(0), self.plan.height.unwrap_or(0));
                 line += &format!(",RESOLUTION={w}x{h}");
             }
             let reference = v.average_frame_rate.filter(|r| *r < 1000.0).or(v.real_frame_rate);

@@ -293,3 +293,23 @@ async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> l
     assert!(p5.lines().nth(3).unwrap().contains("CODECS=\"hvc1.2.4.L153.B0,mp4a.40.2\""), "{p5}");
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("abr.mkv", json!({ "index": 1, "type": "Audio", "codec": "ac3", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let query = format!("VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ApiKey={token}");
+    let master = |from: &'static str| app.get(format!("/Videos/{id}/master.m3u8?{query}")).header("x-forwarded-for", from);
+    assert_eq!(master("192.168.1.20").await.assert_ok().text().matches("EXT-X-STREAM-INF").count(), 1);
+    // 3 Mbit/s of h264 at 30 fps serves 1280 pixels wide, and a client outside the local network gets two lower rates.
+    let line = |bandwidth: i64, video: i64| {
+        format!("#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth},VIDEO-RANGE=SDR,CODECS=\"avc1.424029,mp4a.40.2\",RESOLUTION=1280x720\nmain.m3u8?{}", query.replace("VideoBitrate=3000000", &format!("VideoBitrate={video}")))
+    };
+    assert_eq!(master("203.0.113.5").await.assert_ok().text(), format!("#EXTM3U\n{}\n{}\n{}\n", line(3_128_000, 3_000_000), line(2_128_000, 2_000_000), line(1_128_000, 1_000_000)));
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}")).await.assert_ok();
+    let encoded = calls(&["abr.mkv", "mpegts"]);
+    assert!(encoded[0].contains("w='min(iw,1280)':h='min(ih,ih)'") && encoded[0].contains("-maxrate 3000000"), "{encoded:?}");
+    Ok(())
+}

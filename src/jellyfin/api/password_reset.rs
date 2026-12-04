@@ -14,7 +14,7 @@ use crate::models::User;
 
 const LIFETIME_SECONDS: i64 = 1800;
 
-fn local(ip: IpAddr) -> bool {
+pub(crate) fn local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
         IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local() || ip.to_ipv4_mapped().is_some_and(|v4| local(v4.into())),

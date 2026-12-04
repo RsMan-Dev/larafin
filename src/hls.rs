@@ -53,6 +53,7 @@ pub struct Output {
     pub max_framerate: Option<f64>,
     pub framerate: Option<f64>,
     pub enable_subtitles_in_manifest: Option<bool>,
+    pub enable_adaptive_bitrate_streaming: Option<bool>,
 }
 
 /// The ffmpeg settings an `Output` comes to for one file; its `Debug` form names the cached segments.
@@ -63,8 +64,9 @@ struct Plan {
     fmp4: bool,
     /// The wanted length of a segment, in milliseconds.
     segment_ms: i64,
-    width: String,
-    height: String,
+    /// `MaxWidth` and `MaxHeight` once `ResolutionNormalizer` fitted them to the bitrate.
+    width: Option<i64>,
+    height: Option<i64>,
     video_bitrate: Option<i64>,
     video: hardware::Video,
     /// The subtitle track drawn on the video, and its rank among the file's subtitle tracks.
@@ -155,14 +157,19 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     } else {
         matches!(videos.first().map(String::as_str), Some("hevc" | "h265"))
     };
-    let (width, height) = (
-        o.max_width.map_or("iw".to_owned(), |w| w.to_string()),
-        o.max_height.map_or("ih".to_owned(), |h| h.to_string()),
-    );
     let video_bitrate = o
         .video_bit_rate
         .filter(|_| !copy_video)
         .map(|asked| video_bitrate(asked, video, hevc));
+    let (width, height) = match video_bitrate {
+        // StreamingHelpers: a bitrate no lower than the source's keeps its size when none was asked.
+        _ if o.max_width.is_none() && o.max_height.is_none() && o.video_bit_rate.zip(video.and_then(|v| v.bit_rate)).is_some_and(|(a, s)| a >= s) => {
+            video.map_or((None, None), |v| (v.width, v.height))
+        }
+        // shortcut: Jellyfin also normalizes a missing VideoBitRate as 0 bit/s, down to 416 pixels; larafin keeps the size.
+        Some(rate) => normalize(video.and_then(|v| v.bit_rate), rate, scale_bitrate(rate, Some(if hevc { "hevc" } else { "h264" }), "h264"), o.max_width, o.max_height, o.max_framerate.or(o.framerate)),
+        None => (o.max_width, o.max_height),
+    };
     let audio = find("Audio", o.audio_stream_index).or_else(|| find("Audio", None));
     // ShiftAudioCodecsIfNeeded: HLS cannot carry DTS or TrueHD, and 2-channel AC-3 seldom plays.
     let surround = audio.map_or(6, |a| a.channels.unwrap_or(6)) >= 6;
@@ -297,8 +304,14 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
             ..=12_000_000 => 1.1,
             _ => 1.05,
         };
-        bitrate = (bitrate as f64 * factor) as i64;
+        bitrate = (bitrate as f64 * factor).round_ties_even() as i64;
     }
+    let out = if hevc { "hevc" } else { "h264" };
+    scale_bitrate(bitrate, source.and_then(|s| s.codec.as_deref()), out).min(asked).min(400_000_000)
+}
+
+/// `EncodingHelper.ScaleBitrate`: the rate `output` needs to match `bitrate` in `input`, more for low rates.
+fn scale_bitrate(bitrate: i64, input: Option<&str>, output: &str) -> i64 {
     let factor = |codec: Option<&str>| -> f64 {
         match codec {
             Some("hevc" | "h265" | "vp9") => 0.6,
@@ -306,8 +319,7 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
             _ => 1.0,
         }
     };
-    let scale =
-        (factor(Some(if hevc { "hevc" } else { "h264" })) / factor(source.and_then(|s| s.codec.as_deref()))).max(1.0);
+    let scale = (factor(Some(output)) / factor(input)).max(1.0);
     let scale = match bitrate {
         ..=500_000 => scale.max(4.0),
         ..=1_000_000 => scale.max(3.0),
@@ -316,7 +328,21 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
         30_000_000.. => 1.0,
         _ => scale,
     };
-    ((bitrate as f64 * scale) as i64).min(asked).min(400_000_000)
+    (bitrate as f64 * scale).round_ties_even() as i64
+}
+
+/// `ResolutionNormalizer.Normalize`: the widest size the bitrate, as h264 at 30 fps, serves well.
+fn normalize(input: Option<i64>, output: i64, h264: i64, max_width: Option<i64>, max_height: Option<i64>, fps: Option<f64>) -> (Option<i64>, Option<i64>) {
+    if input.is_some_and(|i| output >= i) && (max_width.is_some() || max_height.is_some()) {
+        return (max_width, max_height);
+    }
+    let fps = fps.unwrap_or(30.0) as f32;
+    let scale = if fps <= 30.0 { 30.0 / fps } else { 1.0 / (fps / 30.0).sqrt() };
+    let reference = (h264 as f32 * scale).round_ties_even() as i64;
+    const SIZES: [(i64, i64); 8] = [(416, 365_000), (640, 730_000), (768, 1_100_000), (960, 3_000_000), (1280, 6_000_000), (1920, 13_500_000), (2560, 28_000_000), (3840, 50_000_000)];
+    let Some(&(width, _)) = SIZES.iter().find(|(_, max)| reference <= *max) else { return (max_width, max_height) };
+    let width = width.min(max_width.unwrap_or(width));
+    (Some(width), max_height.filter(|_| max_width == Some(width)))
 }
 
 /// `GetAudioBitrateParam`: 640k from 5.1 up, else 128k a channel, never above what was asked.
@@ -614,7 +640,8 @@ fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result
 
 /// The video chain: the burnt subtitle track, then no larger than asked, tone mapped, in 8-bit 4:2:0.
 fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
-    let scale = plan.video.chain(&plan.width, &plan.height);
+    let size = |v: Option<i64>, source: &str| v.map_or(source.to_owned(), |v| v.to_string());
+    let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"));
     Ok(match &plan.burn {
         None => format!("[0:v:0]{scale}[v]"),
         Some((track, _)) if !text(track) => format!("[0:v:0][0:{}]overlay,{scale}[v]", track.index.unwrap_or_default()),
@@ -851,6 +878,18 @@ mod tests {
         let spans: Vec<_> = cuts.iter().map(|c| (c.start, c.end, c.packets)).collect();
         assert_eq!(spans, [(0.0, 7.0, 2), (7.0, 13.0, 2), (13.0, 16.0, 2)]);
         assert_eq!((cuts[0].seek, cuts[1].seek), (0.0, 7.5));
+    }
+
+    #[test]
+    fn the_size_follows_the_bitrate_like_resolution_normalizer() {
+        use super::{normalize, scale_bitrate};
+        assert_eq!(normalize(Some(20_000_000), 3_000_000, 3_000_000, Some(1920), Some(1080), Some(23.976)), (Some(1280), None));
+        assert_eq!(normalize(Some(2_000_000), 3_000_000, 3_000_000, Some(1920), Some(1080), None), (Some(1920), Some(1080)));
+        assert_eq!(normalize(None, 1_000_000, 1_000_000, None, Some(720), None), (Some(768), None));
+        assert_eq!(normalize(None, 6_000_000, 6_000_000, Some(1280), Some(720), Some(60.0)), (Some(1280), Some(720)));
+        assert_eq!(normalize(None, 60_000_000, 60_000_000, None, None, None), (None, None));
+        assert_eq!(scale_bitrate(4_000_000, Some("hevc"), "h264"), 6_666_667);
+        assert_eq!(scale_bitrate(400_000, Some("h264"), "hevc"), 1_600_000);
     }
 
     #[test]
