@@ -102,3 +102,33 @@ async fn track_languages_are_named_in_the_server_culture(app: Application) -> la
         .assert_header("content-language", "en-US");
     Ok(())
 }
+
+#[laravel::test]
+async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    // Two tracks flagged default, as in a French release: English first, French titled "French".
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" },
+        { "index": 1, "type": "Audio", "language": "eng", "is_default": true }, { "index": 2, "type": "Audio", "language": "fre", "title": "French", "is_default": true },
+        { "index": 3, "type": "Subtitle", "codec": "subrip", "language": "fre" }, { "index": 4, "type": "Subtitle", "codec": "subrip", "language": "eng", "is_forced": true }] });
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Swan", sort_name: "Swan", runtime_seconds: 100, original_language: Some(String::from("en")), media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{token}\"");
+    let set = |config: serde_json::Value| app.post("/Users/Configuration").header("authorization", auth.clone()).json(config);
+    let info = || app.post(format!("/Items/{}/PlaybackInfo", movie.id.simple())).header("authorization", auth.clone());
+    let indices = |r: serde_json::Value| (r["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().unwrap(), r["MediaSources"][0]["DefaultSubtitleStreamIndex"].as_i64().unwrap());
+    // No preference: the first default track, and in Default mode the forced subtitle.
+    assert_eq!(indices(info().await.assert_ok().json()), (1, 4));
+    set(json!({ "AudioLanguagePreference": "fra", "SubtitleMode": "Always", "SubtitleLanguagePreference": "fre" })).await.assert_status(204);
+    let body = info().await.assert_ok().json();
+    assert_eq!(indices(body.clone()), (2, 3));
+    assert!(body["MediaSources"][0]["TranscodingUrl"].as_str().unwrap().contains("&AudioStreamIndex=2&"));
+    set(json!({ "AudioLanguagePreference": "OriginalLanguage", "SubtitleMode": "OnlyForced", "SubtitleLanguagePreference": "eng" })).await.assert_status(204);
+    assert_eq!(indices(info().await.assert_ok().json()), (1, 4));
+    set(json!({ "AudioLanguagePreference": "eng", "SubtitleMode": "None" })).await.assert_status(204);
+    assert_eq!(indices(info().await.assert_ok().json()), (1, -1));
+    // The track switched to during playback is remembered.
+    app.post("/Sessions/Playing/Progress").header("authorization", auth.clone()).json(json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "AudioStreamIndex": 2 })).await;
+    assert_eq!(indices(info().await.assert_ok().json()).0, 2);
+    Ok(())
+}

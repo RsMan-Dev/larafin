@@ -814,7 +814,7 @@ fn default_stream(media: &Media, kind: &str) -> i64 {
 }
 
 /// ISO 639-2 (bibliographic and terminology), then 639-1 codes; French and English names.
-const LANGUAGES: &[(&str, &str, &str)] = &[
+pub(crate) const LANGUAGES: &[(&str, &str, &str)] = &[
     ("eng en", "Anglais", "English"), ("fre fra fr", "Français", "French"), ("ger deu de", "Allemand", "German"),
     ("spa es", "Espagnol", "Spanish"), ("ita it", "Italien", "Italian"), ("por pt", "Portugais", "Portuguese"),
     ("jpn ja", "Japonais", "Japanese"), ("chi zho zh", "Chinois", "Chinese"), ("kor ko", "Coréen", "Korean"),

@@ -54,15 +54,16 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let mut sources = Vec::new();
     for version in super::versions::of(&item).await? {
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
-            sources.push(source_for(&version, &choice, body.as_ref(), &play_session_id, &token, &culture));
+            let mut source = resources::media_source(&version, &culture);
+            crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
+            sources.push(source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token));
         }
     }
     Ok(Json(PlaybackInfo { media_sources: sources, play_session_id }))
 }
 
-/// One version as a media source; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str, culture: &str) -> resources::MediaSourceResource {
-    let mut source = resources::media_source(item, culture);
+/// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
+fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> resources::MediaSourceResource {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
@@ -94,7 +95,8 @@ fn source_for(item: &Item, choice: &StreamChoice, body: Option<&Value>, play_ses
     if (burn.is_some() || !direct) && transcode {
         let id = item.id.simple();
         let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
-        let audio = chosen("AudioStreamIndex", choice.audio_stream_index).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
+        // As Jellyfin's stream builder: without a choice, the transcode plays the user's default track.
+        let audio = chosen("AudioStreamIndex", choice.audio_stream_index).or(u32::try_from(source.default_audio_stream_index).ok()).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
         source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&ApiKey={token}"));
         source.transcoding_sub_protocol = "hls";

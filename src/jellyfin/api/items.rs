@@ -628,7 +628,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let media = if item.media.is_some() {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
-        let sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
+        let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::media_source(v, &culture)).collect();
+        crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
         let first = resources::media_source(&versions[0], &culture);
         Some(MediaDetail { chapters: first.chapters, media_streams: first.media_streams, media_source_count: sources.len(), media_sources: sources })
     } else {
