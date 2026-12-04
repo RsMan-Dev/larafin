@@ -588,7 +588,7 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
         .map(|id| {
             let name = &peoples[id].Name;
             let images = persons.get(name).and_then(|pid| x.images.get(pid)).cloned().map(db::Json);
-            values! { id: person_of(*id), name: name.clone(), images: images }
+            values! { id: person_of(*id), name: name.clone(), sort_name: name.to_ascii_lowercase(), images: images }
         })
         .collect();
     let mut seen = HashSet::new();

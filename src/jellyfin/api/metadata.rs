@@ -211,7 +211,7 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     names.dedup();
     let mut known: HashMap<String, Person> = Person::query().filter(Person::name.is_in(&names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
     let missing: Vec<String> = names.iter().filter(|n| !known.contains_key(*n)).cloned().collect();
-    Person::insert(missing.iter().map(|name| row!(Person { name: name.clone() }))).await?;
+    Person::insert(missing.iter().map(|name| row!(Person { name: name.clone(), sort_name: name.to_ascii_lowercase() }))).await?;
     let created = Person::query().filter(Person::name.is_in(&missing)).get().await?;
     laravel::search::sync(&created).await?;
     known.extend(created.into_iter().map(|p| (p.name.clone(), p)));

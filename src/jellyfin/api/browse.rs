@@ -227,14 +227,11 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     if let Some(prefix) = page.name_starts_with.as_deref().filter(|p| !p.is_empty()) {
         base = base.filter(Person::name.starts_with(prefix));
     }
-    // shortcut: no lower() in the query builder, so the names are compared lowercased in memory; upgrade to SQL when people grow.
-    if let Some(bound) = page.name_less_than.as_deref().filter(|n| !n.is_empty()).map(str::to_lowercase) {
-        let ids = Person::query().get().await?.into_iter().filter(|p| p.name.to_lowercase() < bound).map(|p| p.id).collect::<Vec<_>>();
-        base = base.filter(Person::id.is_in(ids));
+    if let Some(bound) = page.name_less_than.as_deref().filter(|n| !n.is_empty()) {
+        base = base.filter(Person::sort_name.lt(bound.to_lowercase()));
     }
-    if let Some(bound) = page.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()).map(str::to_lowercase) {
-        let ids = Person::query().get().await?.into_iter().filter(|p| p.name.to_lowercase() >= bound).map(|p| p.id).collect::<Vec<_>>();
-        base = base.filter(Person::id.is_in(ids));
+    if let Some(bound) = page.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
+        base = base.filter(Person::sort_name.ge(bound.to_lowercase()));
     }
     // shortcut: the people of the item's direct children, series and library, Jellyfin takes every descendant.
     if let Some(parent) = page.parent_id.as_deref().and_then(parse_id) {
@@ -243,7 +240,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     }
     let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
-    let found = base.order_by(Person::name).offset(start_index);
+    let found = base.order_by(Person::sort_name).order_by(Person::id).offset(start_index);
     let people = match page.limit {
         Some(limit) => found.limit(limit),
         None => found,

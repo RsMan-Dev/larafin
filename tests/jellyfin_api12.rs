@@ -43,6 +43,7 @@ async fn persons_filter_by_letter_case_insensitively(app: Application) -> larave
     let token = token(&app, &user).await;
     create!(Person { name: "Al Pacino" }).await?;
     create!(Person { name: "Michael Mann" }).await?;
+    create!(Person { name: "ben Kingsley" }).await?;
 
     app.get("/Persons?nameStartsWith=al").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
@@ -50,8 +51,9 @@ async fn persons_filter_by_letter_case_insensitively(app: Application) -> larave
     app.get("/Persons?nameLessThan=b").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
     app.get("/Persons?nameStartsWithOrGreater=b").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 1)
-        .assert_json_path("Items.0.Name", "Michael Mann");
+        .assert_json_path("TotalRecordCount", 2)
+        .assert_json_path("Items.0.Name", "ben Kingsley")
+        .assert_json_path("Items.1.Name", "Michael Mann");
     Ok(())
 }
 
