@@ -5,6 +5,7 @@ use std::process::ExitCode;
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    app::config::server::draw_id();
     let code = app::configure().run();
     if app::jellyfin::api::maintenance::restarting() {
         use std::os::unix::process::CommandExt;

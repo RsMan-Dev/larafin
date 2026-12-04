@@ -162,7 +162,9 @@ pub struct BitrateQuery {
 
 /// `GET /playback/bitrate_test`: `size` bytes (at most 10 MB) the client times to estimate bandwidth.
 pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Query<BitrateQuery>) -> Vec<u8> {
-    vec![0; query.size.unwrap_or(102_400).min(10_000_000)]
+    let size = query.size.unwrap_or(102_400).min(10_000_000);
+    // Random bytes as Jellyfin sends: a proxy that compresses would make zeros look fast.
+    (0..size.div_ceil(16)).flat_map(|_| *laravel::str::uuid().as_bytes()).take(size).collect()
 }
 
 /// Display preferences as sent to clients; stored values are read back in snake_case.

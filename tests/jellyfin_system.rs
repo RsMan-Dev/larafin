@@ -69,3 +69,15 @@ async fn an_imported_jellyfin_hash_signs_in_once_then_is_upgraded(app: Applicati
 async fn the_container_probe_answers_without_a_token(app: Application) {
     assert_eq!(app.get("/health").await.assert_ok().text(), "Healthy");
 }
+
+#[laravel::test]
+async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let response = app.get("/Playback/BitrateTest?size=1000").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
+    response.assert_ok();
+    // The test response only reads text: random bytes come back lossy, zeros stay zeros.
+    let body = response.text();
+    assert!(body.len() >= 1000 && body.chars().filter(|c| *c == '\0').count() < 50);
+    Ok(())
+}
