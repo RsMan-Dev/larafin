@@ -551,11 +551,12 @@ pub fn data_key(item: &Item, parent: Option<&Item>) -> String {
             let mut key = format!("{track}{}", item.name);
             if let Some(album) = parent.filter(|a| !a.name.is_empty()) {
                 key = format!("{}-{key}", album.name);
-                if let Some(artist) = first_artist(album) {
-                    key = format!("{artist}-{key}");
-                }
             }
-            key
+            // The album artist prefixes the key even when the album has no name.
+            match parent.and_then(first_artist) {
+                Some(artist) => format!("{artist}-{key}"),
+                None => key,
+            }
         }
         ("Movie" | "Video" | "MusicVideo" | "Trailer", _) => provider(item, &["Tmdb", "Imdb"]).unwrap_or_else(own),
         ("Series", _) => series_key(item),

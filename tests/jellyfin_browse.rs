@@ -205,6 +205,9 @@ async fn music_user_data_keys_follow_jellyfin(app: Application) -> laravel::Resu
     key(artist.id).await.assert_ok().assert_json_path("Key", "Artist-Bjork");
     key(album.id).await.assert_ok().assert_json_path("Key", "Björk-Debut");
     key(track.id).await.assert_ok().assert_json_path("Key", "Björk-Debut-0001-0002Human Behaviour");
+    let unnamed = create!(Item { library_id: library.id, parent_id: artist.id, kind: "MusicAlbum", name: "", sort_name: "", artists: by("Björk") }).await?;
+    let loose = create!(Item { library_id: library.id, parent_id: unnamed.id, kind: "Audio", name: "Venus", sort_name: "venus", index_number: 1 }).await?;
+    key(loose.id).await.assert_ok().assert_json_path("Key", "Björk-0001Venus");
     update!(artist { provider_ids: ids(&[("MusicBrainzArtist", "ab-12")]) }).await?;
     update!(album { provider_ids: ids(&[("MusicBrainzAlbum", "al-1"), ("MusicBrainzReleaseGroup", "rg-1")]) }).await?;
     key(artist.id).await.assert_ok().assert_json_path("Key", "Artist-Musicbrainz-ab-12");
