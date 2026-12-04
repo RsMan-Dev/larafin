@@ -212,7 +212,8 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
     create!(Item { parent_id: season2.id, series_id: series.id, kind: "Episode", name: "S2E1", sort_name: "S2E1", index_number: 1, parent_index_number: 2 }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "S1E2", sort_name: "S1E2", index_number: 2, parent_index_number: 1 }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "S1E1", sort_name: "S1E1", index_number: 1, parent_index_number: 1 }).await?;
-    // Seen on Jellyfin: an episode without numbers follows every numbered one, even in season 1.
+    // Seen on Jellyfin: an unnumbered episode linked to season 1 is listed again in the unnumbered season, which comes last.
+    create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season Unknown", sort_name: "season unknown" }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
     app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("x-emby-token", &token).await.assert_ok()
