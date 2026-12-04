@@ -834,20 +834,20 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
         found.extend(cursors.get().await?.into_iter().map(|row| (Some(row.last_played_at), row.episode_id)));
     }
     // From the user's few rows in progress, never from every item of the library.
-    let data: HashMap<Uuid, Option<Timestamp>> = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0)).get().await?.into_iter().map(|row| (row.item_id, row.last_played_at)).collect();
-    let ids: Vec<Uuid> = data.keys().copied().collect();
-    let mut others = Item::query().filter(Item::id.is_in(&ids) & Item::kind.ne("Episode"));
+    let mut others = db::table("user_item")
+        .join("items", col("items.id").eq(col("user_item.item_id")))
+        .select(["user_item.last_played_at", "user_item.item_id"])
+        .filter(col("user_item.user_id").eq(user.id) & col("user_item.position_seconds").gt(0) & col("items.kind").ne("Episode"));
     if !include.is_empty() {
-        others = others.filter(Item::kind.is_in(&include));
+        others = others.filter(col("items.kind").is_in(&include));
     }
     if !exclude.is_empty() {
-        others = others.filter(!Item::kind.is_in(&exclude));
+        others = others.filter(!col("items.kind").is_in(&exclude));
     }
     if limited {
-        others = others.filter(visible(&user).await?);
+        others = others.filter(col("user_item.item_id").is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
     }
-    let kept: Vec<Uuid> = others.pluck(Item::id).await?;
-    found.extend(kept.into_iter().map(|id| (data[&id], id)));
+    found.extend(others.get::<(Option<Timestamp>, Uuid)>().await?);
     found.sort_by(|a, b| b.0.cmp(&a.0));
     let start = query.start_index.unwrap_or(0) as usize;
     let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
