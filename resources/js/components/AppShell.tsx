@@ -65,7 +65,7 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
                     <Link
                         href={tab.href}
                         class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center gap-2.5 rounded-2xl px-5 ${
-                            tab.current ? 'bg-soft text-black' : 'bg-[rgba(17,24,39,.85)] text-soft'
+                            tab.current ? 'bg-soft text-black' : 'bg-ink/85 text-soft'
                         }`}
                         data-nav
                         aria-current={tab.current ? 'page' : undefined}

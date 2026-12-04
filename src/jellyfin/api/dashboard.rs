@@ -78,6 +78,18 @@ pub async fn legacy_authorization() -> laravel::Result<bool> {
         .await
 }
 
+const THEME_KEY: &str = "larafin.web_theme";
+
+/// The web UI's theme chosen in the general settings (`webtheme` section): `jellyfin` unless set to `elegantfin`.
+pub async fn web_theme() -> laravel::Result<String> {
+    laravel::cache::store("memory")?
+        .remember(THEME_KEY, 1.days(), || async {
+            let stored = section("webtheme", &laravel::config().section::<Server>()).await?;
+            Ok(if stored["Theme"] == "elegantfin" { "elegantfin" } else { "jellyfin" }.to_owned())
+        })
+        .await
+}
+
 /// `GET /System/Configuration`: keys are Jellyfin's, sent as stored.
 // Value: a dashboard section, sent as stored (see `section`).
 pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Value>> {
@@ -120,6 +132,9 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
         cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
         cache::store("memory")?.forget(LEGACY_KEY).await?;
+    }
+    if key.eq_ignore_ascii_case("webtheme") {
+        cache::store("memory")?.forget(THEME_KEY).await?;
     }
     Ok(())
 }

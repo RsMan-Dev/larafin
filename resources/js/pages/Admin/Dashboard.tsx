@@ -10,7 +10,6 @@ import Icon from '../../components/Icon';
 type Info = {
     ServerName: string;
     Version: string;
-    OperatingSystemDisplayName: string;
     LocalAddress: string;
 };
 type Task = { Id: string; Name: string; State: string };
@@ -48,8 +47,6 @@ export default function Dashboard() {
                                 <dd>{i().ServerName}</dd>
                                 <dt class="text-muted">Version</dt>
                                 <dd>{i().Version}</dd>
-                                <dt class="text-muted">Système</dt>
-                                <dd>{i().OperatingSystemDisplayName || '—'}</dd>
                                 <dt class="text-muted">Adresse</dt>
                                 <dd>{i().LocalAddress}</dd>
                             </dl>

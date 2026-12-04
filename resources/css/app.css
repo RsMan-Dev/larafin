@@ -4,6 +4,40 @@
     font-display: block;
 }
 
+/* Jellyfin's dark theme by default; ElegantFin when chosen in the general settings. */
+:root {
+    --font: 'Noto Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Noto Color Emoji';
+    --c-accent: 0, 164, 220;
+    --c-accent-strong: 31, 186, 240;
+    --c-accent-deep: 0, 118, 160;
+    --c-play: 0, 164, 220;
+    --c-play-edge: 31, 186, 240;
+    --c-badge: 0, 164, 220;
+    --c-ink: 16, 16, 16;
+    --c-panel: 32, 32, 32;
+    --c-raised: 48, 48, 48;
+    --c-muted: 153, 153, 153;
+    --c-soft: 221, 221, 221;
+    --c-line: 60, 60, 60;
+    --c-edge: 41, 41, 41;
+}
+html[data-theme='elegantfin'] {
+    --font: Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Noto Color Emoji';
+    --c-accent: 93, 85, 231;
+    --c-accent-strong: 117, 111, 226;
+    --c-accent-deep: 61, 54, 178;
+    --c-play: 41, 154, 93;
+    --c-play-edge: 50, 167, 105;
+    --c-badge: 31, 80, 189;
+    --c-ink: 17, 24, 39;
+    --c-panel: 29, 38, 53;
+    --c-raised: 56, 66, 82;
+    --c-muted: 156, 163, 175;
+    --c-soft: 209, 213, 219;
+    --c-line: 71, 80, 92;
+    --c-edge: 49, 55, 63;
+}
+
 :root {
     --card-portrait: 11.5rem;
     --card-backdrop: 21.25rem;
@@ -21,17 +55,17 @@
 html {
     color-scheme: dark;
     font-size: 93%;
-    font-family: theme('fontFamily.sans');
-    background: theme('colors.ink');
+    font-family: var(--font);
+    background: rgb(var(--c-ink));
 }
 body {
-    color: theme('colors.soft');
-    background-image: linear-gradient(0deg, #111827 35%, #1d2635);
+    color: rgb(var(--c-soft));
+    background-image: linear-gradient(0deg, rgb(var(--c-ink)) 35%, rgb(var(--c-panel)));
     background-attachment: fixed;
     -webkit-tap-highlight-color: transparent;
 }
 ::selection {
-    background: rgb(93 85 231 / 0.45);
+    background: rgba(var(--c-accent), 0.45);
 }
 
 .material-icons {
@@ -83,7 +117,7 @@ body {
     @apply bg-white/20;
 }
 .btn.primary {
-    @apply border border-accent-strong bg-[#3d36b2] text-white;
+    @apply border border-accent-strong bg-accent-deep text-white;
 }
 .btn.primary:hover,
 .btn.primary:focus {
@@ -101,8 +135,8 @@ body {
     outline: none;
 }
 .field:focus {
-    border-color: theme('colors.accent.DEFAULT');
-    box-shadow: 0 0 0 3px rgb(93 85 231 / 0.35);
+    border-color: rgb(var(--c-accent));
+    box-shadow: 0 0 0 3px rgba(var(--c-accent), 0.35);
 }
 .label {
     @apply text-xs font-semibold tracking-wide text-muted uppercase;
@@ -135,10 +169,10 @@ body {
 }
 .poster:focus .poster-frame {
     box-shadow:
-        0 0 0 3px theme('colors.accent.DEFAULT'),
+        0 0 0 3px rgb(var(--c-accent)),
         0 18px 40px -12px rgb(0 0 0 / 0.8);
 }
 .card-frame {
-    background-image: linear-gradient(0deg, #111827, 25%, #1d2635);
+    background-image: linear-gradient(0deg, rgb(var(--c-ink)), 25%, rgb(var(--c-panel)));
     box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.3);
 }

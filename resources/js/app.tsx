@@ -21,7 +21,9 @@ void createInertiaApp({
         const Page = (await pages[`./pages/${name}.tsx`]()).default;
         // Pages fetch while their body runs, before any layout: hand them the token first.
         return (props: object) => {
-            setApi(usePage<SharedProps>().props.api);
+            const shared = usePage<SharedProps>().props;
+            setApi(shared.api);
+            document.documentElement.dataset.theme = shared.theme;
             return <Page {...props} />;
         };
     },

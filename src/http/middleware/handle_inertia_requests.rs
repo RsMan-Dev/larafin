@@ -12,6 +12,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             is_admin => request.can(AdminPolicy::manage, ()).await?,
             api => super::api_token::of(request).await?,
+            theme => crate::jellyfin::api::dashboard::web_theme().await?,
         })
     }
 

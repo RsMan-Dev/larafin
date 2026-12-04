@@ -8,7 +8,12 @@ const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
     { key: 'ServerName', label: 'Nom du serveur', kind: 'text' },
     { key: 'UICulture', label: 'Langue de l’interface', kind: 'select', options: locale.ui() },
     { key: 'QuickConnectAvailable', label: 'Autoriser la connexion rapide', kind: 'bool' },
-    { key: 'PreferredMetadataLanguage', label: 'Langue de métadonnées préférée', kind: 'select', options: locale.language() },
+    {
+        key: 'PreferredMetadataLanguage',
+        label: 'Langue de métadonnées préférée',
+        kind: 'select',
+        options: locale.language(),
+    },
     { key: 'MetadataCountryCode', label: 'Pays/Région des métadonnées', kind: 'select', options: locale.country() },
     { key: 'CachePath', label: 'Dossier du cache', kind: 'text' },
     { key: 'MetadataPath', label: 'Dossier des métadonnées', kind: 'text' },
@@ -21,10 +26,23 @@ const BRANDING: Field[] = [
     { key: 'CustomCss', label: 'CSS personnalisé', kind: 'area' },
 ];
 
+const THEME: Field[] = [
+    {
+        key: 'Theme',
+        label: 'Thème de l’interface web',
+        kind: 'select',
+        options: [
+            ['jellyfin', 'Jellyfin'],
+            ['elegantfin', 'ElegantFin'],
+        ],
+    },
+];
+
 /** General settings: server, languages and paths, then the branding of the login page. */
 export default function General() {
     const [system, { mutate: setSystem }] = createResource(() => api<Obj>('/System/Configuration'));
     const [branding, { mutate: setBranding }] = createResource(() => api<Obj>('/System/Configuration/branding'));
+    const [theme, { mutate: setTheme }] = createResource(() => api<Obj>('/System/Configuration/webtheme'));
     const locale = locales(() => true);
     const fields = createMemo(() => SERVER(locale));
     return (
@@ -41,8 +59,28 @@ export default function General() {
                     />
                 </section>
                 <section class="grid gap-4">
+                    <h2 class="text-lg font-medium">Apparence</h2>
+                    <ConfigForm
+                        path="/System/Configuration/webtheme"
+                        value={loaded(theme)}
+                        error={theme.error}
+                        fields={THEME}
+                        onSaved={(n) => {
+                            setTheme(n);
+                            document.documentElement.dataset.theme =
+                                n.Theme === 'elegantfin' ? 'elegantfin' : 'jellyfin';
+                        }}
+                    />
+                </section>
+                <section class="grid gap-4">
                     <h2 class="text-lg font-medium">Image de marque</h2>
-                    <ConfigForm path="/System/Configuration/branding" value={loaded(branding)} error={branding.error} fields={BRANDING} onSaved={(n) => setBranding(n)} />
+                    <ConfigForm
+                        path="/System/Configuration/branding"
+                        value={loaded(branding)}
+                        error={branding.error}
+                        fields={BRANDING}
+                        onSaved={(n) => setBranding(n)}
+                    />
                 </section>
             </div>
         </AdminLayout>

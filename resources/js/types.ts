@@ -3,6 +3,7 @@ export type SharedProps = {
     status: string | null;
     is_admin: boolean;
     api: { token: string; user_id: string } | null;
+    theme: 'jellyfin' | 'elegantfin';
 };
 
 export type UserData = {
