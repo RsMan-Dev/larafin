@@ -31,7 +31,7 @@ async fn sign_ins_send_the_session_supported_commands(app: Application) -> larav
     let token = signed["AccessToken"].as_str().unwrap().to_owned();
     let started = app.post("/QuickConnect/Initiate").header("authorization", AUTH).await.assert_ok().json();
     let (secret, code) = (started["Secret"].as_str().unwrap().to_owned(), started["Code"].as_str().unwrap().to_owned());
-    app.post(format!("/QuickConnect/Authorize?code={code}")).header("x-emby-token", &token).await.assert_ok();
+    app.post(format!("/QuickConnect/Authorize?code={code}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok();
     let quick = app.post("/Users/AuthenticateWithQuickConnect").header("authorization", AUTH).json(json!({ "Secret": secret })).await.assert_ok().json();
     assert_eq!(quick["SessionInfo"]["SupportedCommands"], json!([]));
     Ok(())
@@ -45,7 +45,7 @@ async fn every_stream_sends_the_kotlin_required_flags(app: Application) -> larav
     let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Subtitle", "codec": "srt", "is_external": true, "uploaded": true }])).await?;
     let token = token(&app, &user).await;
 
-    let item = app.get(format!("/Items/{}", heat.id.simple())).header("x-emby-token", &token).await.assert_ok().json();
+    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
     for stream in item["MediaStreams"].as_array().unwrap() {
         for key in ["IsInterlaced", "IsDefault", "IsForced", "IsHearingImpaired", "Type", "Index", "IsExternal", "IsTextSubtitleStream", "SupportsExternalStream"] {
             assert!(stream.get(key).is_some(), "{} stream lacks {key}", stream["Type"]);
@@ -64,15 +64,15 @@ async fn playback_info_honours_the_client_play_methods_and_bitrate(app: Applicat
     let url = format!("/Items/{}/PlaybackInfo", heat.id.simple());
     let profile = json!({ "DirectPlayProfiles": [{ "Container": "mkv", "Type": "Video" }], "TranscodingProfiles": [] });
 
-    let direct = app.post(&url).header("x-emby-token", &token).json(json!({ "DeviceProfile": profile })).await.assert_ok().json();
+    let direct = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "DeviceProfile": profile })).await.assert_ok().json();
     assert_eq!(direct["MediaSources"][0]["SupportsDirectPlay"], true);
     let hls_only = json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "EnableTranscoding": true, "DeviceProfile": profile });
-    let source = &app.post(&url).header("x-emby-token", &token).json(hls_only).await.assert_ok().json()["MediaSources"][0];
+    let source = &app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(hls_only).await.assert_ok().json()["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], false);
     assert!(source["TranscodingUrl"].as_str().unwrap().contains(".m3u8"));
-    let capped = app.post(&url).header("x-emby-token", &token).json(json!({ "MaxStreamingBitrate": 2000000, "DeviceProfile": profile })).await.assert_ok().json();
+    let capped = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "MaxStreamingBitrate": 2000000, "DeviceProfile": profile })).await.assert_ok().json();
     assert!(capped["MediaSources"][0]["TranscodingUrl"].is_string());
-    let neither = app.post(&url).header("x-emby-token", &token).json(json!({ "EnableDirectPlay": false, "EnableTranscoding": false, "DeviceProfile": profile })).await.assert_ok().json();
+    let neither = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "EnableDirectPlay": false, "EnableTranscoding": false, "DeviceProfile": profile })).await.assert_ok().json();
     assert!(neither["MediaSources"][0].get("TranscodingUrl").is_none_or(Value::is_null));
     assert_eq!(neither["MediaSources"][0]["SupportsTranscoding"], false);
     Ok(())
@@ -93,10 +93,10 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
         create!(UserItem { user_id: user.id, item_id: first.id, played: true, last_played_at: played_at }).await?;
     }
 
-    app.get("/Shows/NextUp").header("x-emby-token", &token).await.assert_ok().assert_json_count_at("Items", 2);
-    app.get(format!("/Shows/NextUp?parentId={}", shows.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get("/Shows/NextUp").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_count_at("Items", 2);
+    app.get(format!("/Shows/NextUp?parentId={}", shows.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Lost E2");
-    app.get("/Shows/NextUp?nextUpDateCutoff=2025-06-01T00:00:00").header("x-emby-token", &token).await.assert_ok()
+    app.get("/Shows/NextUp?nextUpDateCutoff=2025-06-01T00:00:00").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Akira E2");
     Ok(())
 }
@@ -110,7 +110,7 @@ async fn items_filter_by_letter_exclusion_and_program_flags(app: Application) ->
     for name in ["Alien", "Blade Runner", "Brazil"] {
         ids.push(film(&library, name, json!([])).await?.id.simple().to_string());
     }
-    let list = |query: String| app.get(format!("/Items?parentId={lib}&recursive=true&includeItemTypes=Movie{query}")).header("x-emby-token", &token);
+    let list = |query: String| app.get(format!("/Items?parentId={lib}&recursive=true&includeItemTypes=Movie{query}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token));
 
     list("&nameStartsWith=b".into()).await.assert_ok().assert_json_count_at("Items", 2);
     list(format!("&excludeItemIds={}", ids[1])).await.assert_ok().assert_json_count_at("Items", 2).assert_json_path("Items.1.Name", "Brazil");
@@ -135,7 +135,7 @@ async fn items_sort_by_date_played(app: Application) -> laravel::Result<()> {
         create!(UserItem { user_id: user.id, item_id: film.id, played: true, last_played_at: at }).await?;
     }
 
-    app.get(format!("/Items?parentId={}&recursive=true&sortBy=DatePlayed&sortOrder=Descending", library.id.simple())).header("x-emby-token", &token).await.assert_ok()
+    app.get(format!("/Items?parentId={}&recursive=true&sortBy=DatePlayed&sortOrder=Descending", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Alien").assert_json_path("Items.1.Name", "Casino").assert_json_path("Items.2.Name", "Brazil");
     Ok(())
 }
@@ -146,9 +146,9 @@ async fn display_preferences_keep_null_custom_values(app: Application) -> larave
     let token = token(&app, &user).await;
     let prefs = json!({ "Id": "usersettings", "SortBy": "SortName", "RememberIndexing": false, "PrimaryImageHeight": 250, "PrimaryImageWidth": 250,
         "CustomPrefs": { "a": "1", "b": null }, "ScrollDirection": "Horizontal", "ShowBackdrop": true, "RememberSorting": false, "SortOrder": "Ascending", "ShowSidebar": false, "Client": "androidtv" });
-    app.post("/DisplayPreferences/usersettings?client=androidtv").header("x-emby-token", &token).json(prefs).await.assert_status(204);
+    app.post("/DisplayPreferences/usersettings?client=androidtv").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(prefs).await.assert_status(204);
 
-    let stored = app.get("/DisplayPreferences/usersettings?client=androidtv").header("x-emby-token", &token).await.assert_ok().json();
+    let stored = app.get("/DisplayPreferences/usersettings?client=androidtv").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
     assert_eq!(stored["CustomPrefs"], json!({ "a": "1", "b": null }));
     Ok(())
 }
@@ -160,7 +160,7 @@ async fn search_hints_list_artists(app: Application) -> laravel::Result<()> {
     create!(Item { kind: "Audio", name: "Heroes", sort_name: "Heroes", artists: laravel::db::Json(vec!["David Bowie".to_owned()]) }).await?;
     create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
 
-    let hints = app.get("/Search/Hints?searchTerm=He").header("x-emby-token", &token).await.assert_ok().json();
+    let hints = app.get("/Search/Hints?searchTerm=He").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
     let hints = hints["SearchHints"].as_array().unwrap();
     assert_eq!(hints.len(), 2);
     assert_eq!(hints.iter().find(|h| h["Name"] == "Heroes").unwrap()["Artists"], json!(["David Bowie"]));
@@ -173,15 +173,15 @@ async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Re
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
 
-    app.post("/Sessions/Capabilities/Full").header("x-emby-token", &token)
+    app.post("/Sessions/Capabilities/Full").header("authorization", format!("MediaBrowser Token=\"{}\"", &token))
         .json(json!({ "PlayableMediaTypes": ["Video", "Audio"], "SupportedCommands": ["DisplayMessage", "SetVolume"], "SupportsMediaControl": true })).await.assert_status(204);
-    let session = &app.get("/Sessions").header("x-emby-token", &token).await.assert_ok().json()[0];
+    let session = &app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json()[0];
     assert_eq!(session["SupportedCommands"], json!(["DisplayMessage", "SetVolume"]));
     assert_eq!(session["PlayableMediaTypes"], json!(["Video", "Audio"]));
     assert_eq!(session["Capabilities"]["SupportsMediaControl"], true);
 
-    app.post("/Sessions/Capabilities?playableMediaTypes=Audio&supportedCommands=Play,Pause").header("x-emby-token", &token).await.assert_status(204);
-    let session = &app.get("/Sessions").header("x-emby-token", &token).await.assert_ok().json()[0];
+    app.post("/Sessions/Capabilities?playableMediaTypes=Audio&supportedCommands=Play,Pause").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_status(204);
+    let session = &app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json()[0];
     assert_eq!(session["SupportedCommands"], json!(["Play", "Pause"]));
     assert_eq!(session["Capabilities"]["PlayableMediaTypes"], json!(["Audio"]));
     Ok(())
