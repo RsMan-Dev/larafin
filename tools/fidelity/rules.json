@@ -246,7 +246,7 @@
  {
   "route": "^(/users/\\{user_id\\})?/items(/suggestions)?$",
   "path": "^\\$\\.(Items\\[\\]|TotalRecordCount)$",
-  "value": "^(<Folder:|<id\\?>$|1[0-9]$)",
+  "value": "^(<Folder:|1[0-9]$)",
   "class": "attendu larafin",
   "why": "larafin choice: a library's physical folders are not item rows, so a recursive listing without IncludeItemTypes leaves them out (the clients' typed listings match)"
  }

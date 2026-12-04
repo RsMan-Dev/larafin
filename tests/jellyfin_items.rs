@@ -273,6 +273,7 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
         .assert_json_path("Items.0.CollectionType", "movies")
         .assert_json_path("Items.1.CollectionType", "tvshows")
         .assert_json_path("Items.2.Type", "ManualPlaylistsFolder")
+        .assert_json_path("Items.2.Id", "1071671e7bffa0532e930debee501d2e")
         .assert_json_path("Items.2.CollectionType", "playlists");
     app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(serde_json::json!({ "Name": "Friday" })).await;
     let folder = app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();

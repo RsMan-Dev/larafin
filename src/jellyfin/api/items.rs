@@ -344,10 +344,15 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
     Ok(libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), server_id)).collect())
 }
 
+/// Jellyfin's id for its playlists folder under the default data path: `GetNewItemId("data\\playlists", PlaylistsFolder)`.
+fn playlists_id() -> Uuid {
+    crate::jellyfin::name_id::guid("Emby.Server.Implementations.Playlists.PlaylistsFolderdata\\playlists")
+}
+
 /// The user's playlists folder, the last root entry of a user's listing, as Jellyfin's `ManualPlaylistsFolder`.
 async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
     let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user).await?).count().await?;
-    let id = user.id.simple().to_string();
+    let id = playlists_id().simple().to_string();
     Ok(View { parent_id: Some(Some(super::extras::root_id())), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id) })
 }
 
@@ -391,8 +396,8 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
         let library = library_of(id).await?.map(|(l, _)| l.id);
         conds.push(match (library, recursive) {
-            // The root's playlists folder carries the user's id.
-            _ if id == user.id => Item::kind.eq("Playlist"),
+            // The playlists folder, also by the user's id it carried before.
+            _ if id == playlists_id() || id == user.id => Item::kind.eq("Playlist"),
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
             _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
             // Jellyfin lists under a library the collections holding one of its items.
@@ -774,7 +779,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                     None => view(&library, children, &server.id),
                 })));
             }
-            if id == user.id {
+            if id == playlists_id() || id == user.id {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)));
             }
             if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.id == id.simple().to_string()) {
