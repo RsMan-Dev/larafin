@@ -1,0 +1,118 @@
+//! `GET /movies/recommendations`: Jellyfin 12.4's rows of the movies' Suggestions tab, built as `SimilarItemsManager`.
+
+use laravel::config::Section;
+use laravel::db::{self, col};
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use serde::Serialize;
+
+use crate::config::server::Server;
+use crate::jellyfin::api::browse::ranked;
+use crate::jellyfin::api::items::{restricted, visible};
+use crate::jellyfin::api::listing;
+use crate::jellyfin::name_id::guid;
+use crate::jellyfin::resources::{ItemResource, parse_id};
+use crate::jellyfin::shape::Shape;
+use crate::models::{Item, User, UserItem};
+
+#[laravel::query]
+pub struct RecommendationQuery {
+    parent_id: Option<String>,
+    category_limit: Option<usize>,
+    item_limit: Option<usize>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Recommendation {
+    items: Vec<ItemResource>,
+    recommendation_type: &'static str,
+    baseline_item_name: String,
+    category_id: String,
+}
+
+/// Jellyfin's `RecommendationType`, in its enum order.
+const KINDS: [&str; 4] = ["SimilarToRecentlyPlayed", "SimilarToLikedItem", "HasDirectorFromRecentlyPlayed", "HasActorFromRecentlyPlayed"];
+
+type Row = (usize, String, Uuid, Vec<Item>);
+
+pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Vec<Recommendation>>> {
+    let (categories, per_row) = (q.category_limit.unwrap_or(5), q.item_limit.unwrap_or(8).min(1000));
+    let mut movies = Item::query().filter(Item::kind.eq("Movie") & Item::primary_version_id.is_null());
+    if let Some(parent) = q.parent_id.as_deref().and_then(parse_id) {
+        movies = movies.filter(Item::library_id.eq(parent));
+    }
+    if restricted(&user) {
+        movies = movies.filter(visible(&user).await?);
+    }
+    let mine = |cond| UserItem::query().filter(UserItem::user_id.eq(user.id) & cond);
+    let recent_ids: Vec<Uuid> = mine(UserItem::played.eq(true)).filter(UserItem::item_id.is_in(movies.clone().select_column(Item::id)))
+        // Postgres puts NULLs first in a descending order, SQLite last: undated plays go last on both.
+        .order_by(db::raw!("last_played_at is null")).order_by(UserItem::last_played_at.desc()).limit(7).pluck(UserItem::item_id).await?;
+    let mut recent = movies.clone().filter(Item::id.is_in(&recent_ids)).get().await?;
+    recent.sort_by_key(|i| recent_ids.iter().position(|r| *r == i.id));
+    let liked = movies.clone().filter(Item::id.is_in(mine(UserItem::is_favorite.eq(true) | UserItem::likes.eq(true)).select_column(UserItem::item_id)) & Item::id.is_not_in(&recent_ids))
+        .order_by(db::random()).limit(10).get().await?;
+
+    let mut similar = Vec::new();
+    for (kind, baselines) in [(0, &recent), (1, &liked)] {
+        let mut rows = Vec::new();
+        for baseline in baselines.iter().take(categories) {
+            let mut items = ranked(baseline, &user, per_row).await?;
+            items.truncate(per_row);
+            if !items.is_empty() {
+                rows.push((kind, baseline.name.clone(), baseline.id, items));
+            }
+        }
+        similar.push(rows.into_iter());
+    }
+    let first: Vec<Uuid> = recent.iter().take(6).map(|i| i.id).collect();
+    let mut people = Vec::new();
+    for (kind, roles) in [(2, &["Director"][..]), (3, &["Actor", "GuestStar"][..])] {
+        let names: Vec<String> = db::table("item_person").join("people", col("people.id").eq(col("item_person.person_id")))
+            .filter(col("item_person.item_id").is_in(first.clone()) & col("item_person.kind").is_in(roles.to_vec())).distinct().order_by("people.name").pluck("people.name").await?;
+        let mut rows = Vec::new();
+        for name in names {
+            // Directors match by role, actors by any role, unplayed only.
+            let mut credited = db::table("item_person").join("people", col("people.id").eq(col("item_person.person_id"))).filter(col("people.name").eq(name.as_str()));
+            if kind == 2 {
+                credited = credited.filter(col("item_person.kind").eq("Director"));
+            }
+            let items = movies.clone().filter(Item::id.is_in(credited.select(["item_person.item_id"])) & Item::id.is_not_in(mine(UserItem::played.eq(true)).select_column(UserItem::item_id)))
+                .limit(per_row as u64).get().await?;
+            if !items.is_empty() {
+                rows.push((kind, name.clone(), guid(&name), items));
+            }
+            if rows.len() >= categories {
+                break;
+            }
+        }
+        people.push(rows.into_iter());
+    }
+    // Round robin over the categories, the similar ones listed twice for double weight.
+    let [mut recent_rows, mut liked_rows] = <[_; 2]>::try_from(similar).unwrap_or_else(|_| unreachable!());
+    let [mut director_rows, mut actor_rows] = <[_; 2]>::try_from(people).unwrap_or_else(|_| unreachable!());
+    let mut chosen: Vec<Row> = Vec::new();
+    while chosen.len() < categories {
+        let before = chosen.len();
+        for pick in 0..6 {
+            let next = match pick { 0 | 1 => recent_rows.next(), 2 | 3 => liked_rows.next(), 4 => director_rows.next(), _ => actor_rows.next() };
+            if let Some(row) = next {
+                chosen.push(row);
+                if chosen.len() >= categories {
+                    break;
+                }
+            }
+        }
+        if chosen.len() == before {
+            break;
+        }
+    }
+    chosen.sort_by_key(|r| r.0);
+    let mut out = Vec::with_capacity(chosen.len());
+    for (kind, name, id, items) in chosen {
+        let items = listing::resources(&items, &user, &server.id, &shape).await?;
+        out.push(Recommendation { items, recommendation_type: KINDS[kind], baseline_item_name: name, category_id: id.simple().to_string() });
+    }
+    Ok(Json(out))
+}

@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recommendations, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -115,7 +115,7 @@ pub fn routes(route: &mut Router) {
         route.post("/environment/validate_path", libraries::validate);
         route.post("/sessions/capabilities", remote::capabilities);
         route.post("/sessions/capabilities/full", remote::full_capabilities);
-        route.get("/movies/recommendations", system::empty_list);
+        route.get("/movies/recommendations", recommendations::index);
         route.get("/playback/bitrate_test", system::bitrate_test);
         route.get("/display_preferences/{id}", system::show_display_preferences);
         route.post("/display_preferences/{id}", system::update_display_preferences);

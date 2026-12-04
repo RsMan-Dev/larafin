@@ -288,3 +288,24 @@ async fn hidden_user_routes_still_answer(app: Application) -> laravel::Result<()
     app.get(format!("/Users/{id}/Images/Primary")).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn movie_suggestions_follow_what_was_watched(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let collateral = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
+    let mann = create!(Person { name: "Michael Mann" }).await?;
+    heat.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    collateral.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    app.get("/Movies/Recommendations").header("authorization", auth.as_str()).await.assert_ok().assert_json_count(0);
+    create!(UserItem { user_id: user.id, item_id: heat.id, played: true, last_played_at: Some(laravel::now().timestamp()) }).await?;
+    app.get("/Movies/Recommendations?categoryLimit=3").header("authorization", auth.as_str()).await.assert_ok()
+        .assert_json_count(2)
+        .assert_json_path("0.RecommendationType", "SimilarToRecentlyPlayed").assert_json_path("0.BaselineItemName", "Heat")
+        .assert_json_path("0.CategoryId", heat.id.simple().to_string()).assert_json_path("0.Items.0.Name", "Collateral")
+        .assert_json_path("1.RecommendationType", "HasDirectorFromRecentlyPlayed").assert_json_path("1.BaselineItemName", "Michael Mann")
+        .assert_json_path("1.Items.0.Name", "Collateral");
+    Ok(())
+}

@@ -25,7 +25,7 @@ pub fn name_id(kind: &str, name: &str) -> Uuid {
 }
 
 /// `new Guid(MD5(UTF-16LE(text)))`.
-fn guid(text: &str) -> Uuid {
+pub(crate) fn guid(text: &str) -> Uuid {
     let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     Uuid::from_bytes_le(Md5::digest(&bytes).into())
 }

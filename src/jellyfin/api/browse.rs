@@ -482,7 +482,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
-async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
+pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
     let mut scores: HashMap<Uuid, i32> = HashMap::new();
     let mut add = |ids: Vec<Uuid>, weight: i32| ids.into_iter().for_each(|i| *scores.entry(i).or_default() += weight);
     let genres: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(item.id)).pluck("genre_id").await?;
