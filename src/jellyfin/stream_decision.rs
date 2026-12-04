@@ -358,12 +358,22 @@ fn single_container(container: Option<&str>, profile: &DeviceProfile, chosen: Op
     Some(found.unwrap_or_else(|| input.to_owned()))
 }
 
+/// Jellyfin's `GetDefaultSubtitleStreamIndex`: among equally scored tracks, the first an External profile sends as is.
+// shortcut: VobSub as .mks is not served, so its profile case is left out; add it with that delivery.
+fn default_subtitle(source: &MediaSourceResource, profiles: &[SubtitleProfile]) -> Option<i64> {
+    let subs = || source.media_streams.iter().filter(|s| s.kind == "Subtitle" && s.score.is_some());
+    let top = subs().filter_map(|s| s.score).max();
+    let tied: Vec<&MediaStreamResource> = subs().filter(|s| s.score == top).collect();
+    let external = |s: &MediaStreamResource| profiles.iter().any(|p| p.method.eq_ignore_ascii_case("External") && eq(p.format.as_deref(), s.codec.as_deref()));
+    tied.iter().find(|s| tied.len() > 1 && external(s)).and_then(|s| s.index).or(source.default_subtitle_stream_index)
+}
+
 /// Jellyfin's `BuildVideoItem`. Changes the source as Jellyfin does: its container, transcoding fields,
 /// and the channels of a track down-mixed for the client.
 pub fn decide(source: &mut MediaSourceResource, c: &Choice) -> Plan {
     let p = c.profile;
     let mut plan = Plan {
-        subtitle_stream_index: c.subtitle_stream_index.or(source.default_subtitle_stream_index),
+        subtitle_stream_index: c.subtitle_stream_index.or_else(|| default_subtitle(source, &p.subtitle_profiles)),
         always_burn: c.always_burn,
         subtitle_method: "Encode".to_owned(),
         ..Plan::default()

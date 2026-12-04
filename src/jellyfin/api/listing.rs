@@ -44,7 +44,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         items
     };
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
-    let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
+    let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.owner_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
     related_ids.sort_unstable();
     related_ids.dedup();
@@ -87,7 +87,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         for item in items {
             if let Some(list) = sources.get_mut(&item.id) {
                 let data = if shape.user_data() { data.get(&item.id) } else { loaded.get(&item.id) };
-                crate::jellyfin::tracks::with(item, &config, data, item.series_id.and_then(|id| related.get(&id)), list);
+                crate::jellyfin::tracks::with(item, &config, data, item.series_id.or(item.owner_id).and_then(|id| related.get(&id)), list);
             }
         }
     }

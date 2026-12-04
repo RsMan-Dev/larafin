@@ -102,6 +102,9 @@ pub struct MediaStreamResource {
     pub delivery_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_external_url: Option<bool>,
+    /// Set for the subtitle tracks the user's mode allows, as Jellyfin's SetSubtitleStreamScores.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<i64>,
 }
 
 /// ISO 639-2 (bibliographic and terminology), then 639-1 codes; French and English names.
@@ -210,6 +213,7 @@ impl MediaStreamResource {
             delivery_method: None,
             delivery_url: None,
             is_external_url: None,
+            score: None,
         };
         out.display_title = out.title_for_display();
         out

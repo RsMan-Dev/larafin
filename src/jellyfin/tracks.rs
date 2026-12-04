@@ -7,27 +7,30 @@ use crate::models::{Item, User, UserConfiguration, UserItem};
 
 /// Sets the default tracks of a video's sources for this user, from their choice on `item` and its original language.
 pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceResource]) -> laravel::Result<()> {
-    if matches!(item.kind.as_str(), "Audio" | "AudioBook") || sources.is_empty() {
+    if sources.is_empty() {
         return Ok(());
     }
     let data = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
-    let series = match (item.kind.as_str(), item.series_id) {
-        ("Episode" | "Season", Some(series)) => Item::find(series).await?,
+    let parent = match (item.kind.as_str(), item.series_id, item.owner_id) {
+        ("Episode" | "Season", Some(series), _) => Item::find(series).await?,
+        (_, _, Some(owner)) => Item::find(owner).await?,
         _ => None,
     };
-    with(item, &user.configuration.clone().unwrap_or_default(), data.as_ref(), series.as_ref(), sources);
+    with(item, &user.configuration.clone().unwrap_or_default(), data.as_ref(), parent.as_ref(), sources);
     Ok(())
 }
 
-/// `for_user` with the user's data on the item and its series already loaded, as a list loads them for the page.
-pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, series: Option<&Item>, sources: &mut [MediaSourceResource]) {
+/// `for_user` with the user's data on the item and its parent (series, or owner of an extra) already loaded.
+pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, parent: Option<&Item>, sources: &mut [MediaSourceResource]) {
     if matches!(item.kind.as_str(), "Audio" | "AudioBook") {
+        for source in sources {
+            source.default_audio_stream_index = source.media_streams.iter().find(|s| s.kind == "Audio").and_then(|s| s.index).unwrap_or(source.default_audio_stream_index);
+        }
         return;
     }
-    let original = match item.kind.as_str() {
-        "Episode" | "Season" => series.and_then(|s| s.original_language.as_deref()),
-        _ => item.original_language.as_deref(),
-    };
+    // GetInheritedOriginalLanguage: a trailer takes its owner's, others their own first.
+    let inherited = parent.and_then(|p| p.original_language.as_deref());
+    let original = if item.extra_type.as_deref() == Some("Trailer") { inherited } else { item.original_language.as_deref().or(inherited) };
     for source in sources {
         choose(source, config, data, original);
     }
@@ -39,10 +42,14 @@ pub fn choose(source: &mut MediaSourceResource, config: &UserConfiguration, data
     let streams = &source.media_streams;
     let audio = audio(streams, config, data, original_language.filter(|l| !l.trim().is_empty()));
     let audio_language = streams.iter().find(|s| s.kind == "Audio" && s.index.is_some() && s.index == audio).and_then(|s| s.language.clone());
-    source.default_subtitle_stream_index = subtitle(streams, config, data, audio_language.as_deref())
-        // shortcut: -1 under "None" follows the existing test, not a reference check.
-        .or((config.subtitle_mode == "None").then_some(-1));
+    let (subtitle, scored) = subtitle(streams, config, data, audio_language.as_deref());
+    source.default_subtitle_stream_index = subtitle;
     source.default_audio_stream_index = audio.unwrap_or(-1);
+    // SetSubtitleStreamScores: the tracks the mode allows carry their score, which StreamBuilder breaks ties with.
+    let preferred = codes(&config.subtitle_language_preference);
+    for s in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle" && s.index.is_some_and(|i| scored.contains(&i))) {
+        s.score = Some(score(s, &preferred));
+    }
 }
 
 /// The codes a track in this language may carry: its ISO 639-2 codes, then the setting itself.
@@ -97,14 +104,15 @@ fn audio(streams: &[MediaStreamResource], config: &UserConfiguration, data: Opti
     best(&tracks, &preferred, config.play_default_audio_track)
 }
 
-fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: Option<&UserItem>, audio_language: Option<&str>) -> Option<i64> {
+/// The default subtitle track, and the tracks Jellyfin scores (none when a remembered choice wins).
+fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: Option<&UserItem>, audio_language: Option<&str>) -> (Option<i64>, Vec<i64>) {
     let mode = config.subtitle_mode.as_str();
     let mut tracks: Vec<&MediaStreamResource> = streams.iter().filter(|s| s.kind == "Subtitle").collect();
     let saved = data.and_then(|d| d.subtitle_stream_index).map(i64::from).filter(|_| config.remember_subtitle_selections && mode != "None");
     if let Some(index) = saved {
         // "Only forced" rules out full tracks, so a full track remembered under another mode does not come back.
         if index == -1 || tracks.iter().any(|s| s.index == Some(index) && (mode != "OnlyForced" || s.is_forced)) {
-            return Some(index);
+            return (Some(index), Vec::new());
         }
     }
     let preferred = codes(&config.subtitle_language_preference);
@@ -117,13 +125,20 @@ fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: O
     let only_forced = || {
         let mut forced: Vec<&&MediaStreamResource> = tracks.iter().filter(|s| s.is_forced && (matches(s) || undefined(s))).collect();
         forced.sort_by_key(|s| (Reverse(matches(s)), Reverse(undefined(s))));
-        forced.first().and_then(|s| s.index)
+        forced.into_iter().copied().collect::<Vec<_>>()
     };
-    match mode {
-        "Default" => tracks.iter().find(|s| s.is_external || s.is_default || s.is_forced).and_then(|s| s.index),
-        "Smart" if !audio_language.is_some_and(|a| preferred.iter().any(|p| p.eq_ignore_ascii_case(a))) => tracks.iter().find(|s| matches(s)).and_then(|s| s.index),
+    let smart_full = mode == "Smart" && !audio_language.is_some_and(|a| preferred.iter().any(|p| p.eq_ignore_ascii_case(a)));
+    let allowed: Vec<&MediaStreamResource> = match mode {
+        "Default" => tracks.iter().copied().filter(|s| s.is_external || s.is_default || s.is_forced).collect(),
+        "Smart" if smart_full => tracks.iter().copied().filter(|s| matches(s)).collect(),
         "Smart" | "OnlyForced" => only_forced(),
-        "Always" => tracks.iter().find(|s| !s.is_forced && matches(s)).and_then(|s| s.index).or_else(only_forced),
-        _ => None,
-    }
+        // Jellyfin scores only the full tracks here: its fallback to forced ones never runs (`ToList() ?? ...`).
+        "Always" => tracks.iter().copied().filter(|s| !s.is_forced && matches(s)).collect(),
+        _ => Vec::new(),
+    };
+    let chosen = match mode {
+        "Always" => allowed.first().copied().or_else(|| only_forced().first().copied()),
+        _ => allowed.first().copied(),
+    };
+    (chosen.and_then(|s| s.index), allowed.iter().filter_map(|s| s.index).collect())
 }

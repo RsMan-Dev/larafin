@@ -137,7 +137,11 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     let info = || app.post(format!("/Items/{}/PlaybackInfo", movie.id.simple())).header("authorization", auth.clone());
     let indices = |r: serde_json::Value| (r["MediaSources"][0]["DefaultAudioStreamIndex"].as_i64().unwrap(), r["MediaSources"][0]["DefaultSubtitleStreamIndex"].as_i64().unwrap());
     // No preference: the first default track, and in Default mode the forced subtitle.
-    assert_eq!(indices(info().await.assert_ok().json()), (1, 4));
+    let body = info().await.assert_ok().json();
+    assert_eq!(indices(body.clone()), (1, 4));
+    // Jellyfin scores the subtitle tracks the mode allows: only the forced one here.
+    let scores: Vec<_> = body["MediaSources"][0]["MediaStreams"].as_array().unwrap().iter().map(|s| s["Score"].as_i64()).collect();
+    assert_eq!(scores, [None, None, None, None, Some(121221)]);
     set(json!({ "AudioLanguagePreference": "fra", "SubtitleMode": "Always", "SubtitleLanguagePreference": "fre" })).await.assert_status(204);
     let body = info().await.assert_ok().json();
     assert_eq!(indices(body.clone()), (2, 3));
@@ -145,7 +149,10 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     set(json!({ "AudioLanguagePreference": "OriginalLanguage", "SubtitleMode": "OnlyForced", "SubtitleLanguagePreference": "eng" })).await.assert_status(204);
     assert_eq!(indices(info().await.assert_ok().json()), (1, 4));
     set(json!({ "AudioLanguagePreference": "eng", "SubtitleMode": "None" })).await.assert_status(204);
-    assert_eq!(indices(info().await.assert_ok().json()), (1, -1));
+    // As Jellyfin 12.4, "None" leaves no default subtitle at all.
+    let body = info().await.assert_ok().json();
+    assert_eq!(body["MediaSources"][0]["DefaultAudioStreamIndex"], 1);
+    assert!(body["MediaSources"][0].get("DefaultSubtitleStreamIndex").is_none());
     // The track switched to during playback is remembered.
     app.post("/Sessions/Playing/Progress").header("authorization", auth.clone()).json(json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "AudioStreamIndex": 2 })).await;
     assert_eq!(indices(info().await.assert_ok().json()).0, 2);
