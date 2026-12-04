@@ -2,6 +2,7 @@
 pub mod api;
 pub mod auth;
 pub mod case;
+pub mod device_profile;
 pub mod discovery;
 pub mod errors;
 pub mod export;
@@ -14,6 +15,7 @@ pub mod tracks;
 pub mod routes;
 pub mod shape;
 pub mod socket;
+pub mod stream_decision;
 pub mod strings;
 pub mod syncplay;
 

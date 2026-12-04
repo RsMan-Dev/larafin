@@ -14,7 +14,7 @@ async fn token(app: &Application, user: &User) -> String {
 async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }, { "index": 4, "type": "Audio" }] });
+    let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }, { "index": 4, "type": "Audio", "codec": "aac" }] });
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
     let token = token(&app, &user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()

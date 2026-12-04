@@ -14,7 +14,10 @@ use crate::hls;
 use crate::jellyfin::api::dashboard::PlayState;
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
+use crate::jellyfin::device_profile::DeviceProfile;
+use crate::jellyfin::stream_decision::{self, Choice, Method};
 use crate::jellyfin::{resources, strings};
+use crate::models::UserConfiguration;
 use crate::models::{Activity, Item, Playback, User, UserItem};
 
 #[laravel::input]
@@ -81,7 +84,11 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     let body: Option<Value> = request.parse().ok();
     let play_session_id = laravel::str::random(32);
-    let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
+    let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
+    let token = auth::token(&request, legacy).unwrap_or_default();
+    let device_id = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid")).unwrap_or_default();
+    let profile = body.as_ref().and_then(|b| serde_json::from_value::<DeviceProfile>(b["DeviceProfile"].clone()).ok());
+    let config = user.configuration.clone().unwrap_or_default();
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.as_ref().and_then(|b| b["MediaSourceId"].as_str().map(str::to_owned)));
     let mut sources = Vec::new();
@@ -89,7 +96,11 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
             let mut source = resources::media_source(&version, &culture);
             crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
-            sources.push(source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token));
+            let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
+            sources.push(match &profile {
+                Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, body.as_ref(), &config, &ids, asked.as_deref()),
+                _ => source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token),
+            });
         }
     }
     Ok(Json(PlaybackInfo { media_sources: sources, play_session_id }))
@@ -114,11 +125,11 @@ fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &
     let mut burn = None;
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
         if stream.is_text_subtitle_stream {
-            stream.delivery_method = Some("External");
+            stream.delivery_method = Some("External".to_owned());
             stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/0/Stream.vtt?ApiKey={token}", item.id.simple(), item.id.simple(), stream.index.unwrap_or_default()));
         } else {
             // Image subtitles (PGS, DVD) cannot be sent apart: they are drawn into the HLS video.
-            stream.delivery_method = Some("Encode");
+            stream.delivery_method = Some("Encode".to_owned());
             burn = burn.or(subtitle.filter(|&i| stream.index == Some(i64::from(i))));
         }
     }
@@ -142,9 +153,77 @@ fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &
         let audio = chosen("AudioStreamIndex", choice.audio_stream_index).or(u32::try_from(source.default_audio_stream_index).ok()).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
         source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&ApiKey={token}"));
-        source.transcoding_sub_protocol = "hls";
-        source.transcoding_container = Some("ts");
+        source.transcoding_sub_protocol = "hls".to_owned();
+        source.transcoding_container = Some("ts".to_owned());
     }
+    source
+}
+
+struct Ids<'a> {
+    item: laravel::str::Uuid,
+    play_session_id: &'a str,
+    device_id: &'a str,
+    token: &'a str,
+}
+
+/// A video source decided against the client's `DeviceProfile`, as Jellyfin's `SetDeviceSpecificData`.
+fn decided(mut source: resources::MediaSourceResource, profile: &DeviceProfile, choice: &StreamChoice, body: Option<&Value>, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceResource {
+    source.required_http_headers = Some(HashMap::new());
+    source.formats = Some(Vec::new());
+    let flag = |key: &str, query: Option<bool>, default: bool| body.and_then(|b| b[key].as_bool()).or(query).unwrap_or(default);
+    // As Jellyfin: the track indexes apply only to the source they were asked for.
+    let this = asked.and_then(resources::parse_id).is_some_and(|a| resources::parse_id(&source.id) == Some(a));
+    let index = |key: &str, query: Option<u32>| query.map(i64::from).or_else(|| body.and_then(|b| b[key].as_i64())).filter(|_| this);
+    let (direct_play, transcode) = (flag("EnableDirectPlay", choice.enable_direct_play, true), flag("EnableTranscoding", choice.enable_transcoding, true));
+    let (video_copy, audio_copy) = (flag("AllowVideoStreamCopy", None, true), flag("AllowAudioStreamCopy", None, true));
+    source.supports_direct_play &= direct_play;
+    source.supports_direct_stream &= flag("EnableDirectStream", choice.enable_direct_stream, true) && video_copy;
+    source.supports_transcoding &= transcode;
+    let c = Choice {
+        profile,
+        audio_stream_index: index("AudioStreamIndex", choice.audio_stream_index),
+        subtitle_stream_index: index("SubtitleStreamIndex", choice.subtitle_stream_index),
+        max_bitrate: body.and_then(|b| b["MaxStreamingBitrate"].as_i64()).or(choice.max_streaming_bitrate).or(profile.max_streaming_bitrate),
+        max_audio_channels: body.and_then(|b| b["MaxAudioChannels"].as_i64()),
+        enable_direct_play: direct_play,
+        enable_direct_stream: false,
+        allow_video_stream_copy: video_copy,
+        allow_audio_stream_copy: audio_copy,
+        always_burn: flag("AlwaysBurnInSubtitleWhenTranscoding", None, false),
+        by_language: config.audio_language_preference.as_deref().is_some_and(|l| !l.is_empty()),
+        by_default: config.play_default_audio_track,
+    };
+    let mut plan = stream_decision::decide(&mut source, &c);
+    let direct = plan.method == Method::DirectPlay;
+    source.supports_direct_play = direct;
+    source.supports_direct_stream = direct;
+    source.supports_transcoding = plan.method == Method::DirectStream
+        || source.transcoding_container.is_some()
+        || profile.transcoding_profiles.iter().any(|t| t.kind.eq_ignore_ascii_case("Video") && t.context.as_deref().is_none_or(|x| x.eq_ignore_ascii_case("Streaming")));
+    if !direct && (source.supports_transcoding || source.supports_direct_stream) {
+        plan.method = Method::Transcode;
+        let mut url = plan.url(&source, &ids.item.to_string(), ids.device_id, ids.play_session_id, ids.token);
+        for (off, extra) in [(!video_copy, "&allowVideoStreamCopy=false"), (!audio_copy, "&allowAudioStreamCopy=false"), (plan.always_burn, "&alwaysBurnInSubtitleWhenTranscoding=true")] {
+            if off {
+                url.push_str(extra);
+            }
+        }
+        source.transcoding_url = Some(url);
+    }
+    let ticks = body.and_then(|b| b["StartTimeTicks"].as_i64()).unwrap_or(0);
+    let snapshot = source.clone();
+    for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
+        let sp = stream_decision::subtitle_profile(&snapshot, stream, &profile.subtitle_profiles, plan.method, plan.container.as_deref(), plan.protocol.as_deref());
+        if sp.method == "External" {
+            let format = sp.format.as_deref().unwrap_or_default();
+            stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/{ticks}/Stream.{format}?ApiKey={}", ids.item, snapshot.id, stream.index.unwrap_or_default(), ids.token));
+            stream.is_external_url = Some(false);
+        }
+        stream.delivery_method = Some(sp.method);
+    }
+    source.default_audio_stream_index = plan.audio_stream_index.unwrap_or(source.default_audio_stream_index);
+    // As Jellyfin: no subtitle track at all leaves the index out, where -1 means one is declined.
+    source.default_subtitle_stream_index = plan.subtitle_stream_index;
     source
 }
 

@@ -1,0 +1,129 @@
+//! Playback decisions against real client profiles (Jellyfin web, Android TV), compared to Jellyfin 10.11.
+use app::models::{Item, Library, Stored, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::{json, Value};
+
+const WEB: &str = include_str!("fixtures/device_profiles/web.json");
+const ANDROID_TV: &str = include_str!("fixtures/device_profiles/android_tv.json");
+
+const AUTH: &str = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+
+fn hevc_hdr() -> Value {
+    json!({ "index": 0, "type": "Video", "codec": "hevc", "profile": "Main 10", "level": 150.0, "bit_depth": 10, "width": 3840, "height": 2160,
+        "real_frame_rate": 23.976025, "average_frame_rate": 23.976025, "color_transfer": "smpte2084", "bit_rate": 15_000_000 })
+}
+
+fn h264_high() -> Value {
+    json!({ "index": 0, "type": "Video", "codec": "h264", "profile": "High", "level": 51.0, "bit_depth": 8, "width": 1920, "height": 1080,
+        "real_frame_rate": 23.976025, "average_frame_rate": 23.976025, "ref_frames": 4, "bit_rate": 8_000_000 })
+}
+
+fn ac3_51() -> Value {
+    json!({ "index": 1, "type": "Audio", "codec": "ac3", "channels": 6, "bit_rate": 640_000, "sample_rate": 48_000, "is_default": true })
+}
+
+fn aac_51() -> Value {
+    json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 6, "bit_rate": 384_000, "sample_rate": 48_000, "is_default": true })
+}
+
+fn subtitles() -> Vec<Value> {
+    vec![
+        json!({ "index": 2, "type": "Subtitle", "codec": "subrip", "language": "eng" }),
+        json!({ "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle", "language": "eng" }),
+        json!({ "index": 4, "type": "Subtitle", "codec": "ass", "language": "eng" }),
+    ]
+}
+
+async fn movie(container: &str, streams: Vec<Value>) -> laravel::Result<Item> {
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let media = json!({ "container": container, "streams": streams });
+    create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await
+}
+
+async fn play(app: &Application, item: &Item, profile: &str, extra: Value) -> Value {
+    let user = User::factory().create().await.unwrap();
+    let login = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let mut body = json!({ "DeviceProfile": serde_json::from_str::<Value>(profile).unwrap() });
+    body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    let auth = format!(r#"{AUTH}, Token="{token}""#);
+    app.post(format!("/Items/{}/PlaybackInfo", item.id.simple())).header("authorization", auth).json(body).await.assert_ok().json()["MediaSources"][0].clone()
+}
+
+fn transcoding_url(source: &Value) -> String {
+    source["TranscodingUrl"].as_str().unwrap_or_default().to_owned()
+}
+
+#[laravel::test]
+async fn android_tv_transcodes_hdr_hevc_down_to_its_resolution(app: Application) -> laravel::Result<()> {
+    let item = movie("mkv", [vec![hevc_hdr(), ac3_51()], subtitles()].concat()).await?;
+    let source = play(&app, &item, ANDROID_TV, json!({})).await;
+    assert_eq!(source["SupportsDirectPlay"], false);
+    assert_eq!(source["TranscodingSubProtocol"], "hls");
+    assert_eq!(source["TranscodingContainer"], "ts");
+    let url = transcoding_url(&source);
+    let start = format!("/videos/{}/master.m3u8?&DeviceId=d1&MediaSourceId={}&VideoCodec=hevc,h264&AudioCodec=", item.id, item.id.simple());
+    assert!(url.starts_with(&start), "{url}");
+    for part in ["&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&BreakOnNonKeyFrames=False&", "&hevc-level=150&hevc-videobitdepth=10&hevc-profile=main10&",
+        "&hevc-rangetype=SDR,HDR10,HLG&", "&h264-level=51&h264-maxrefframes=12&", "&TranscodeReasons=VideoResolutionNotSupported"] {
+        assert!(url.contains(part), "{part} missing in {url}");
+    }
+    // Text subtitles go out as files, image ones are burnt in; ASS is drawn in too, as its profile asks.
+    let streams = &source["MediaStreams"];
+    assert_eq!(streams[2]["DeliveryMethod"], "External");
+    assert_eq!(streams[2]["IsExternalUrl"], false);
+    assert!(streams[2]["DeliveryUrl"].as_str().unwrap().starts_with(&format!("/Videos/{}/{}/Subtitles/2/0/Stream.srt?ApiKey=", item.id, item.id.simple())));
+    assert_eq!(streams[3]["DeliveryMethod"], "Encode");
+    assert_eq!(streams[4]["DeliveryMethod"], "Encode");
+    Ok(())
+}
+
+#[laravel::test]
+async fn web_client_gets_mp4_hls_with_a_stereo_down_mix(app: Application) -> laravel::Result<()> {
+    let item = movie("mkv", [vec![hevc_hdr(), aac_51()], subtitles()].concat()).await?;
+    let source = play(&app, &item, WEB, json!({})).await;
+    assert_eq!(source["TranscodingContainer"], "mp4");
+    let url = transcoding_url(&source);
+    for part in ["&VideoCodec=h264,vp9,av1&AudioCodec=aac,mp3,opus,flac&AudioStreamIndex=1&", "&SegmentContainer=mp4&MinSegments=1&BreakOnNonKeyFrames=True&",
+        "&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&", "&h264-rangetype=SDR&h264-level=52&h264-deinterlace=true&"] {
+        assert!(url.contains(part), "{part} missing in {url}");
+    }
+    let reasons = url.split("&TranscodeReasons=").nth(1).unwrap();
+    assert_eq!(reasons, "VideoCodecNotSupported,AudioChannelsNotSupported");
+    // Jellyfin writes the down-mix into the track the client reads.
+    assert_eq!(source["MediaStreams"][1]["Channels"], 2);
+    let streams = &source["MediaStreams"];
+    assert!(streams[2]["DeliveryUrl"].as_str().unwrap().contains("/Subtitles/2/0/Stream.vtt?ApiKey="));
+    assert!(streams[4]["DeliveryUrl"].as_str().unwrap().contains("/Subtitles/4/0/Stream.ass?ApiKey="));
+    assert_eq!(streams[3]["DeliveryMethod"], "Encode");
+    Ok(())
+}
+
+#[laravel::test]
+async fn h264_high_with_aac_plays_directly(app: Application) -> laravel::Result<()> {
+    let aac = json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "is_default": true });
+    let item = movie("mp4", vec![h264_high(), aac]).await?;
+    for profile in [WEB, ANDROID_TV] {
+        let source = play(&app, &item, profile, json!({})).await;
+        assert_eq!(source["SupportsDirectPlay"], true);
+        assert_eq!(source["SupportsDirectStream"], true);
+        assert!(source.get("TranscodingUrl").is_none(), "{source}");
+        assert!(source.get("DefaultSubtitleStreamIndex").is_none());
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_bitrate_limit_is_shared_between_video_and_audio(app: Application) -> laravel::Result<()> {
+    let item = movie("mkv", vec![hevc_hdr(), ac3_51()]).await?;
+    let source = play(&app, &item, ANDROID_TV, json!({ "MaxStreamingBitrate": 4_000_000 })).await;
+    let url = transcoding_url(&source);
+    // 4 Mbit/s leaves 640 kbit/s to 5.1 audio, the rest to the video.
+    assert!(url.contains("&VideoBitrate=3360000&AudioBitrate=640000&"), "{url}");
+    let source = play(&app, &item, ANDROID_TV, json!({ "MaxStreamingBitrate": 1_000_000, "AllowAudioStreamCopy": false })).await;
+    let url = transcoding_url(&source);
+    assert!(url.contains("&VideoBitrate=616000&AudioBitrate=384000&"), "{url}");
+    assert!(url.ends_with("&allowAudioStreamCopy=false"), "{url}");
+    Ok(())
+}

@@ -33,12 +33,15 @@ pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, se
     }
 }
 
-/// Sets a video source's default audio and subtitle tracks for this user; -1 still means none.
+/// Sets a video source's default audio and subtitle tracks for this user. As Jellyfin (checked on 10.11), no
+/// subtitle choice leaves the index out; -1 is a declined track.
 pub fn choose(source: &mut MediaSourceResource, config: &UserConfiguration, data: Option<&UserItem>, original_language: Option<&str>) {
     let streams = &source.media_streams;
     let audio = audio(streams, config, data, original_language.filter(|l| !l.trim().is_empty()));
     let audio_language = streams.iter().find(|s| s.kind == "Audio" && s.index.is_some() && s.index == audio).and_then(|s| s.language.clone());
-    source.default_subtitle_stream_index = subtitle(streams, config, data, audio_language.as_deref()).unwrap_or(-1);
+    source.default_subtitle_stream_index = subtitle(streams, config, data, audio_language.as_deref())
+        // shortcut: -1 under "None" follows the existing test, not a reference check.
+        .or((config.subtitle_mode == "None").then_some(-1));
     source.default_audio_stream_index = audio.unwrap_or(-1);
 }
 

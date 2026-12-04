@@ -610,7 +610,7 @@ pub struct MediaSourceResource {
     pub supports_direct_stream: bool,
     pub supports_transcoding: bool,
     pub video_type: &'static str,
-    pub transcoding_sub_protocol: &'static str,
+    pub transcoding_sub_protocol: String,
     pub bitrate: i64,
     pub e_tag: String,
     pub gen_pts_input: bool,
@@ -625,7 +625,8 @@ pub struct MediaSourceResource {
     pub supports_probing: bool,
     pub use_most_compatible_transcoding_profile: bool,
     pub default_audio_stream_index: i64,
-    pub default_subtitle_stream_index: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_subtitle_stream_index: Option<i64>,
     pub media_streams: Vec<MediaStreamResource>,
     pub media_attachments: Vec<MediaAttachmentResource>,
     pub chapters: Vec<ChapterResource>,
@@ -637,7 +638,7 @@ pub struct MediaSourceResource {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transcoding_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub transcoding_container: Option<&'static str>,
+    pub transcoding_container: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -732,9 +733,11 @@ pub struct MediaStreamResource {
     pub localized_original: Option<String>,
     /// Set by playback: how a client gets the track (External, Encode).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub delivery_method: Option<&'static str>,
+    pub delivery_method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_external_url: Option<bool>,
 }
 
 #[derive(Clone, Serialize)]
@@ -777,7 +780,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         supports_direct_stream: true,
         supports_transcoding: true,
         video_type: "VideoFile",
-        transcoding_sub_protocol: "http",
+        transcoding_sub_protocol: "http".into(),
         bitrate: streams.iter().filter_map(|s| s.bit_rate).sum(),
         e_tag: item.id.simple().to_string(),
         gen_pts_input: false,
@@ -792,7 +795,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         supports_probing: true,
         use_most_compatible_transcoding_profile: false,
         default_audio_stream_index: default_stream(&media, "Audio"),
-        default_subtitle_stream_index: default_stream(&media, "Subtitle"),
+        default_subtitle_stream_index: Some(default_stream(&media, "Subtitle")),
         media_streams: streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect(),
         media_attachments: streams.iter().filter(|s| s.file_name.is_some()).map(|s| attachment(s, item.id)).collect(),
         chapters: media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64, image_date_modified: NEVER }).collect(),
@@ -931,6 +934,7 @@ impl MediaStreamResource {
             localized_original: (s.kind == "Audio").then(|| "Original".to_owned()),
             delivery_method: None,
             delivery_url: None,
+            is_external_url: None,
         }
     }
 }

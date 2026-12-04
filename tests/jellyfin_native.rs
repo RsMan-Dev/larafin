@@ -66,11 +66,14 @@ async fn playback_info_honours_the_client_play_methods_and_bitrate(app: Applicat
 
     let direct = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "DeviceProfile": profile })).await.assert_ok().json();
     assert_eq!(direct["MediaSources"][0]["SupportsDirectPlay"], true);
-    let hls_only = json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "EnableTranscoding": true, "DeviceProfile": profile });
+    // As Jellyfin: only a profile with a transcoding target gets a TranscodingUrl.
+    let hls = json!({ "DirectPlayProfiles": [{ "Container": "mkv", "Type": "Video" }],
+        "TranscodingProfiles": [{ "Container": "ts", "Type": "Video", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac" }] });
+    let hls_only = json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "EnableTranscoding": true, "DeviceProfile": hls });
     let source = &app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(hls_only).await.assert_ok().json()["MediaSources"][0];
     assert_eq!(source["SupportsDirectPlay"], false);
     assert!(source["TranscodingUrl"].as_str().unwrap().contains(".m3u8"));
-    let capped = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "MaxStreamingBitrate": 2000000, "DeviceProfile": profile })).await.assert_ok().json();
+    let capped = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "MaxStreamingBitrate": 2000000, "DeviceProfile": hls })).await.assert_ok().json();
     assert!(capped["MediaSources"][0]["TranscodingUrl"].is_string());
     let neither = app.post(&url).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(json!({ "EnableDirectPlay": false, "EnableTranscoding": false, "DeviceProfile": profile })).await.assert_ok().json();
     assert!(neither["MediaSources"][0].get("TranscodingUrl").is_none_or(Value::is_null));
