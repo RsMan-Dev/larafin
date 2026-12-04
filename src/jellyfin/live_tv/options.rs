@@ -24,6 +24,10 @@ pub struct Options {
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
     pub media_locations_created: Vec<String>,
+    /// Jellyfin's `SaveRecordingNFO` and `SaveRecordingImages`, both on when unset.
+    #[serde(rename = "SaveRecordingNFO")]
+    pub save_recording_nfo: Option<bool>,
+    pub save_recording_images: Option<bool>,
 }
 
 /// What a recording is of, for its folder and file name.
@@ -149,7 +153,7 @@ fn valid(name: &str) -> String {
     name.chars().map(|c| if c.is_control() || "\"<>|:*?\\/".contains(c) { ' ' } else { c }).collect::<String>().trim().to_owned()
 }
 
-/// Jellyfin's `RecordingHelper.GetRecordingName`, without the original air date we do not keep.
+/// Jellyfin's `RecordingHelper.GetRecordingName`; the original air date it may add comes only from Schedules Direct.
 fn recording_name(show: &Show) -> String {
     let date = show.start.to_zoned_datetime(TimeZone::system()).strftime("%Y_%m_%d_%H_%M_%S").to_string();
     if show.series {

@@ -154,11 +154,12 @@ pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::
 
 /// Adds a recording being written as an item of its recordings library: with `series_root` (the folder holding its
 /// series folder) an episode under its series and season, else a movie named after its folder.
-pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_root: Option<&str>) -> laravel::Result<Uuid> {
+pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_root: Option<&str>, nfos: &[String]) -> laravel::Result<Uuid> {
     let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
-    create_item(&shaped, ffprobe, &HashSet::new(), &mut items, series_root.unwrap_or(""), &[file], None, None).await
+    let listed = nfos.iter().map(String::as_str).collect();
+    create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], None, None).await
 }
 
 /// The season `number` of a series, created when missing.

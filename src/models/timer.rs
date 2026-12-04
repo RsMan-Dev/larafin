@@ -19,6 +19,8 @@ pub struct Timer {
     pub priority: i32,
     #[default]
     pub keep_until: String,
+    #[default]
+    pub retry_count: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

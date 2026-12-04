@@ -6,7 +6,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::jellyfin::resources;
-use crate::models::{Item, Library, PlaylistUser, User, media_file};
+use crate::jellyfin::live_tv::recorder;
+use crate::models::{Item, Library, PlaylistUser, Recording, User, media_file};
 
 #[laravel::query]
 pub struct Ids {
@@ -63,6 +64,14 @@ pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
         let children: Vec<Item> = children.into_iter().filter(|c| all.iter().all(|a| a.id != c.id)).collect();
         frontier = children.iter().map(|c| c.id).collect();
         all.extend(children);
+    }
+    // A recording is its item: its row goes with it, and a recording still running is stopped first.
+    let paths: Vec<String> = all.iter().filter_map(|i| i.path.clone()).collect();
+    for recording in Recording::query().filter(Recording::path.is_in(&paths)).get().await? {
+        if let Some(timer_id) = recording.timer_id {
+            recorder::stop(timer_id).await?;
+        }
+        recording.delete().await?;
     }
     for item in &all {
         let Some(path) = item.path.as_deref() else { continue };

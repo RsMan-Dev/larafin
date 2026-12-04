@@ -432,10 +432,10 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
             None => {}
         }
     }
-    for (asked, genres) in [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])] {
-        if asked == Some(true) {
-            base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres.to_vec())));
-        }
+    // Jellyfin gathers the genres of both flags into one list: a recording with any of them matches.
+    let genres: Vec<&str> = [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])].into_iter().filter(|(asked, _)| *asked == Some(true)).flat_map(|(_, g)| g.iter().copied()).collect();
+    if !genres.is_empty() {
+        base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres)));
     }
     if q.is_in_progress == Some(true) {
         base = base.filter(Item::path.is_in(Recording::query().filter(Recording::status.eq("InProgress")).select_column(Recording::path)));
@@ -463,12 +463,6 @@ pub async fn recording(user: Authenticated<User>, id: Params<String>, server: Se
 pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    if let Some(recording) = Recording::first_where(Recording::path.eq(item.path.clone().unwrap_or_default())).await? {
-        if let Some(timer_id) = recording.timer_id {
-            recorder::stop(timer_id).await?;
-        }
-        recording.delete().await?;
-    }
     super::deletion::remove(item).await?;
     Ok(StatusCode::NO_CONTENT)
 }

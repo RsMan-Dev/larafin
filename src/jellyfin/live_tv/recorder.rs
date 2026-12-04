@@ -11,6 +11,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::config::transcoding::Transcoding;
+use crate::jellyfin::api::edit;
+use crate::jellyfin::live_tv::hls;
+use crate::jellyfin::live_tv::metadata::{self, Facts};
 use crate::jellyfin::live_tv::options::{Options, Show};
 use crate::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, disk_file};
 use crate::scan;
@@ -62,16 +65,17 @@ pub async fn remove(recording: Recording) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Jellyfin's simultaneous stream limit: a tuner already recording `tuner_count` channels takes no more (0 is no limit).
-// shortcut: live viewers do not hold a tuner here; count the HLS encodes too if a tuner refuses a second stream.
-async fn tuner_full(channel: &Channel) -> laravel::Result<bool> {
+/// Jellyfin's simultaneous stream limit: a tuner already sending `tuner_count` streams, to recordings or live viewers,
+/// takes no more (0 is no limit). Each ffmpeg opens its own stream, so a channel recorded and watched holds two.
+pub async fn tuner_full(channel: &Channel) -> laravel::Result<bool> {
     let Some(host) = TunerHost::find(channel.tuner_host_id).await? else { return Ok(false) };
     if host.tuner_count <= 0 {
         return Ok(false);
     }
     let channels = Channel::query().filter(Channel::tuner_host_id.eq(host.id)).select_column(Channel::id);
-    let running = Recording::query().filter(Recording::status.eq("InProgress") & Recording::channel_id.is_in(channels)).count().await?;
-    Ok(running >= host.tuner_count as u64)
+    let recording = Recording::query().filter(Recording::status.eq("InProgress") & Recording::channel_id.is_in(channels)).count().await?;
+    let watched = Channel::query().filter(Channel::tuner_host_id.eq(host.id) & Channel::id.is_in(hls::running())).count().await?;
+    Ok(recording + watched >= host.tuner_count as u64)
 }
 
 /// Starts ffmpeg for `timer` at `now`, or marks the timer `Error` when it has no channel or its end has passed.
@@ -105,7 +109,15 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
         start: timer.start_date,
     };
     let options = Options::load().await?;
-    let path = options.recording_path(&show);
+    // Jellyfin's EnsureFileUnique: a retry of the same programme writes a new file beside the first.
+    let first = options.recording_path(&show);
+    let mut path = first.clone();
+    for n in 1.. {
+        if !disk_file("media", &path)?.exists() {
+            break;
+        }
+        path = format!("{} - {n}.ts", first.trim_end_matches(".ts"));
+    }
     let file = disk_file("media", &path)?;
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
@@ -120,7 +132,7 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
         update!(timer { status: "Error".to_owned() }).await?;
         return Ok(());
     };
-    add_item(&options, &path, &show, p.and_then(|p| p.overview.clone())).await?;
+    add_item(&options, &path, &Facts { show: &show, program: p }).await?;
     create!(Recording { timer_id: Some(timer.id), series_timer_id: timer.series_timer_id, channel_id: Some(channel.id), name: timer.name.clone(), episode_title: show.episode_title.map(str::to_owned), overview: p.and_then(|p| p.overview.clone()), path, start_date: timer.start_date, end_date: timer.end_date, status: "InProgress".to_owned() }).await?;
     update!(timer { status: "InProgress".to_owned() }).await?;
     RUNNING.lock().unwrap().insert(timer.id, process);
@@ -128,7 +140,9 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
 }
 
 /// The item of a recording in the recordings library holding its folder: an episode named after the episode, or a movie.
-async fn add_item(options: &Options, path: &str, show: &Show<'_>, overview: Option<String>) -> laravel::Result<()> {
+/// The NFO files and guide image written beside it first, as Jellyfin's `RecordingsMetadataManager`, give its genres.
+async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::Result<()> {
+    let show = facts.show;
     let libraries = options.ensure_libraries().await?;
     let Some(library) = libraries.iter().find(|l| l.paths.iter().any(|p| path.starts_with(&format!("{p}/")))) else {
         return Ok(());
@@ -140,18 +154,28 @@ async fn add_item(options: &Options, path: &str, show: &Show<'_>, overview: Opti
         parent(&if show.season.is_some() { parent(&dir) } else { dir })
     });
     let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
-    let id = scan::add_recording(library, &ffprobe, path, series_root.as_deref()).await?;
+    let nfos = if options.save_recording_nfo != Some(false) { metadata::save_nfo(facts, path, series_root.as_deref())? } else { Vec::new() };
+    let id = scan::add_recording(library, &ffprobe, path, series_root.as_deref(), &nfos).await?;
     let mut item = Item::find(id).await?.or_abort(500)?;
     let name = if show.series { show.episode_title.unwrap_or(show.name).to_owned() } else { item.name.clone() };
     let sort_name = Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number);
-    update!(item { name: name, sort_name: sort_name, overview: overview }).await?;
+    update!(item { name: name, sort_name: sort_name, overview: facts.program.and_then(|p| p.overview.clone()) }).await?;
+    if options.save_recording_images != Some(false) {
+        if let Some(image) = metadata::save_image(facts, path).await {
+            edit::add_image(&mut item, image).await?;
+        }
+    }
     Ok(())
 }
 
-/// Takes the processes that have exited: `Completed` on success; otherwise the timer is `Error` and its partial file is removed.
+/// Takes the processes that have exited: `Completed` on success; otherwise the timer is tried again (see `conclude`).
 async fn finish() -> laravel::Result<()> {
     let exited: Vec<Uuid> = RUNNING.lock().unwrap().iter().filter(|(_, p)| !p.running()).map(|(id, _)| *id).collect();
     for id in exited {
+        // A timer of another database (tests share this map) is left to the recorder that knows it.
+        if Timer::find(id).await?.is_none() {
+            continue;
+        }
         let process = RUNNING.lock().unwrap().remove(&id);
         let Some(process) = process else { continue };
         let ok = process.wait().await.is_ok_and(|r| r.successful());
@@ -166,16 +190,25 @@ async fn finish() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Jellyfin's end of `RecordStream`: an empty file is dropped; a failed recording before the programme's end is tried
+/// again a minute later, up to 10 times, into a new file; otherwise the timer is done if a file is left, else deleted.
 async fn conclude(timer_id: Uuid, ok: bool) -> laravel::Result<()> {
-    let (Some(mut timer), Some(recording)) = (Timer::find(timer_id).await?, Recording::first_where(Recording::timer_id.eq(timer_id)).await?) else {
+    let (Some(mut timer), Some(mut recording)) = (Timer::find(timer_id).await?, Recording::first_where(Recording::timer_id.eq(timer_id) & Recording::status.eq("InProgress")).await?) else {
         return Ok(());
     };
-    if !ok {
-        update!(timer { status: "Error".to_owned() }).await?;
+    let empty = !ok && disk_file("media", &recording.path)?.metadata().map_or(true, |m| m.len() == 0);
+    let now = laravel::now().timestamp();
+    if !ok && now < timer.end_date && timer.retry_count < 10 {
+        let (start, retries) = (Timestamp::from_second(now.as_second() + 60)?, timer.retry_count + 1);
+        update!(timer { status: "New".to_owned(), pre_padding_seconds: 0, start_date: start, retry_count: retries }).await?;
+    } else if empty {
+        timer.delete().await?;
+    } else {
+        update!(timer { status: "Completed".to_owned() }).await?;
+    }
+    if empty {
         return remove(recording).await;
     }
-    update!(timer { status: "Completed".to_owned() }).await?;
-    let mut recording = recording;
     update!(recording { status: "Completed".to_owned() }).await?;
     if let Some(item) = Item::first_where(Item::path.eq(recording.path.clone())).await? {
         let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();

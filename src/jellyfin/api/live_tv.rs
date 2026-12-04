@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::{Paged, Paging, name_user_data};
-use crate::jellyfin::api::playback;
+use crate::jellyfin::api::{dashboard, playback};
 use crate::jellyfin::auth;
 use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources;
@@ -324,15 +324,57 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, request: R
         return Err(laravel::abort(400));
     }
     let tuner_count = if info.kind == "hdhomerun" { hdhomerun::tuner_count(&info.url).await? } else { info.tuner_count.max(0) };
-    let host = create!(TunerHost { kind: info.kind, url: info.url, friendly_name: info.friendly_name, tuner_count }).await?;
+    // Jellyfin's SaveTunerHost replaces the tuner of the same id, and adds one otherwise.
+    let existing = match resources::parse_id(&info.id) {
+        Some(id) => TunerHost::find(id).await?,
+        None => None,
+    };
+    let host = match existing {
+        Some(mut host) => {
+            update!(host { kind: info.kind, url: info.url, friendly_name: info.friendly_name, tuner_count: tuner_count }).await?;
+            host
+        }
+        None => create!(TunerHost { kind: info.kind, url: info.url, friendly_name: info.friendly_name, tuner_count }).await?,
+    };
+    store_tuner_hosts().await?;
     refresh_guide().await;
-    Ok(Json(TunerHostInfo { id: host.id.simple().to_string(), kind: host.kind, url: host.url, friendly_name: host.friendly_name, tuner_count: host.tuner_count }))
+    Ok(Json(host_info(host)))
+}
+
+fn host_info(host: TunerHost) -> TunerHostInfo {
+    TunerHostInfo { id: host.id.simple().to_string(), kind: host.kind, url: host.url, friendly_name: host.friendly_name, tuner_count: host.tuner_count }
+}
+
+/// A tuner in `livetv.json`, with the settings of Jellyfin's `TunerHostInfo` that we do not change at their defaults.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct StoredTunerHost {
+    #[serde(flatten)]
+    info: TunerHostInfo,
+    #[serde(rename = "AllowHWTranscoding")]
+    allow_hw_transcoding: bool,
+    allow_fmp4_transcoding_container: bool,
+    allow_stream_sharing: bool,
+    fallback_max_streaming_bitrate: i64,
+    enable_stream_looping: bool,
+    ignore_dts: bool,
+    read_at_native_framerate: bool,
+    import_favorites_only: bool,
+}
+
+/// Writes the tuners into `livetv.json`'s `TunerHosts`, where Jellyfin keeps them and the dashboard lists them from.
+async fn store_tuner_hosts() -> laravel::Result<()> {
+    let hosts: Vec<StoredTunerHost> = TunerHost::query().get().await?.into_iter().map(|host| StoredTunerHost { info: host_info(host), allow_hw_transcoding: true, allow_fmp4_transcoding_container: false, allow_stream_sharing: true, fallback_max_streaming_bitrate: 30_000_000, enable_stream_looping: false, ignore_dts: true, read_at_native_framerate: false, import_favorites_only: false }).collect();
+    let mut stored = dashboard::section("livetv", &laravel::config().section::<Server>()).await?;
+    stored["TunerHosts"] = serde_json::to_value(hosts)?;
+    dashboard::save("livetv", &stored).await
 }
 
 /// `DELETE /live_tv/tuner_hosts?id=`: its channels and their programmes go with it.
 pub async fn destroy_tuner_host(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     TunerHost::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
+    store_tuner_hosts().await?;
     refresh_guide().await;
     Ok(StatusCode::NO_CONTENT)
 }

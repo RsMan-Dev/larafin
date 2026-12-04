@@ -9,6 +9,7 @@ use laravel::process::{Process, RunningProcess};
 use laravel::str::Uuid;
 
 use crate::config::transcoding::Transcoding;
+use crate::jellyfin::live_tv::recorder;
 use crate::models::{Channel, disk_file};
 
 /// A live encode is stopped after this long without a playlist or segment request.
@@ -26,9 +27,18 @@ fn dir(channel: Uuid) -> laravel::Result<PathBuf> {
     disk_file("local", &format!("live-hls/{}", channel.simple()))
 }
 
+/// The channels whose live encode runs, each holding a tuner.
+pub fn running() -> Vec<Uuid> {
+    SESSIONS.lock().unwrap().iter().filter(|(_, s)| s.process.running()).map(|(id, _)| *id).collect()
+}
+
 /// The variant playlist of a channel, starting its encode if needed; segments are named `hls/live/{n}.ts?{query}`.
+/// A new encode on a tuner whose streams are all taken is a 500, as Jellyfin's unmapped `LiveTvConflictException`.
 pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String> {
     let index = dir(channel.id)?.join("index.m3u8");
+    if !alive(channel.id) && recorder::tuner_full(channel).await? {
+        return Err(laravel::abort(500));
+    }
     start(channel)?;
     // The first segment takes a few seconds: the tuner has to send a key frame and ffmpeg a whole segment.
     for _ in 0..100 {

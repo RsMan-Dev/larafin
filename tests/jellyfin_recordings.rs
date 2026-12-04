@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use app::jellyfin::live_tv::{guide, recorder};
-use app::models::{Channel, Program, Timer, TunerHost, User};
+use app::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, User, UserPolicy};
 use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
@@ -11,6 +11,15 @@ use serde_json::json;
 
 /// A fake ffmpeg that writes its last argument, the output file, and nothing else.
 fn fake_app() -> Application {
+    app_with("#!/bin/sh\nfor a in \"$@\"; do out=\"$a\"; done\necho recorded > \"$out\"\n")
+}
+
+/// A fake ffmpeg that fails at once, writing nothing.
+fn failing_app() -> Application {
+    app_with("#!/bin/sh\nexit 1\n")
+}
+
+fn app_with(ffmpeg: &str) -> Application {
     // One folder per test: the tests run at the same time.
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -18,7 +27,7 @@ fn fake_app() -> Application {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let script = dir.join("ffmpeg");
-    std::fs::write(&script, "#!/bin/sh\nfor a in \"$@\"; do out=\"$a\"; done\necho recorded > \"$out\"\n").unwrap();
+    std::fs::write(&script, ffmpeg).unwrap();
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     app::testing::configure().with_envs([("FFMPEG", script.display().to_string()), ("MEDIA_ROOT", dir.display().to_string())]).create()
 }
@@ -113,7 +122,7 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     assert_eq!(folders["Items"][0]["Name"], "Recordings", "{folders}");
     assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
     let dir = app::models::disk_file("media", "recordings")?;
-    assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 1);
+    assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 2, "the recording and its NFO");
     app.delete(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(std::fs::read_dir(&dir)?.count(), 0);
     app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
@@ -309,4 +318,98 @@ async fn a_tuner_records_no_more_channels_than_it_has_tuners(_app: Application) 
     statuses.sort();
     assert_eq!(statuses, ["InProgress", "New"]);
     finish_recording().await
+}
+
+#[laravel::test(app = failing_app)]
+async fn a_failed_recording_is_tried_again_a_minute_later_and_its_empty_file_dropped(_app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let channel = channel(&[]).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 30, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    recorder::tick().await?;
+    finish_recording().await?;
+    let timer = Timer::find(timer.id).await?.unwrap();
+    assert_eq!((timer.status.as_str(), timer.retry_count, timer.pre_padding_seconds), ("New", 1, 0));
+    assert!(timer.start_date.as_second() > laravel::now().timestamp().as_second() + 30, "{}", timer.start_date);
+    assert_eq!(Recording::query().count().await?, 0);
+    assert_eq!(Item::query().filter(Item::kind.eq("Movie")).count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_recording_gets_a_nfo_and_the_guide_image_so_its_genres_filter_it(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let channel = channel(&[]).await?;
+    let art = app::models::disk_file("media", "art/cup.png")?;
+    std::fs::create_dir_all(art.parent().unwrap())?;
+    image::RgbImage::new(4, 2).save(&art).unwrap();
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
+    let program = create!(Program { channel_id: channel.id, title: "Cup".to_owned(), episode_title: None, overview: Some("<b>Big</b> match".to_owned()), start_date: start, end_date: end, categories: db::Json(vec!["Football".to_owned()]), is_movie: false, is_series: false, is_news: false, is_sports: true, is_kids: false, image_url: Some("art/cup.png".to_owned()) }).await?;
+    create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Cup".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    recorder::tick().await?;
+    finish_recording().await?;
+
+    let dir = app::models::disk_file("media", "recordings/Cup")?;
+    let names: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let nfo = names.iter().find(|n| n.ends_with(".nfo")).unwrap_or_else(|| panic!("{names:?}"));
+    let nfo = std::fs::read_to_string(dir.join(nfo))?;
+    assert!(nfo.contains("<movie>") && nfo.contains("<plot>Big match</plot>") && nfo.contains("<lockdata>true</lockdata>"), "{nfo}");
+    assert!(nfo.contains("<genre>Football</genre>") && nfo.contains("<genre>Sports</genre>"), "{nfo}");
+    assert!(names.iter().any(|n| n == "poster.png"), "{names:?}");
+
+    let sports = app.get("/LiveTv/Recordings?IsSports=true").header("authorization", &t).await.assert_ok().json();
+    assert_eq!(sports["TotalRecordCount"], 1, "{sports}");
+    assert!(sports["Items"][0]["ImageTags"]["Primary"].is_string(), "{sports}");
+    app.get("/LiveTv/Recordings?IsKids=true").header("authorization", &t).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    // Jellyfin joins the genres of both flags: either matches.
+    app.get("/LiveTv/Recordings?IsKids=true&IsSports=true").header("authorization", &t).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn deleting_a_recorded_item_drops_its_recording(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true, policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let channel = channel(&[]).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    recorder::tick().await?;
+    finish_recording().await?;
+    let id = Item::first_where(Item::kind.eq("Movie")).await?.unwrap().id.simple().to_string();
+    app.delete(format!("/Items/{id}")).header("authorization", &t).await.assert_no_content();
+    assert_eq!(Recording::query().count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_series_timer_skips_the_episodes_already_in_the_library(_app: Application) -> laravel::Result<()> {
+    let channel = channel(&[]).await?;
+    for (episode, start) in [(2, "2099-01-01T18:00:00Z"), (3, "2099-01-02T18:00:00Z")] {
+        let start: Timestamp = start.parse()?;
+        create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: None, overview: None, start_date: start, end_date: start, categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1), episode_number: Some(episode) }).await?;
+    }
+    let series = create!(Item { kind: "Series", name: "Evening", sort_name: "evening" }).await?;
+    create!(Item { kind: "Episode", name: "Pilot", sort_name: "pilot", series_id: series.id, parent_index_number: 1, index_number: 2 }).await?;
+    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true }).await?;
+    timer.schedule().await?;
+    let booked: Vec<Timestamp> = Timer::query().pluck(Timer::start_date).await?;
+    assert_eq!(booked, ["2099-01-02T18:00:00Z".parse::<Timestamp>()?]);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_viewer_cannot_open_a_channel_on_a_tuner_busy_recording(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let first = channel(&[]).await?;
+    let second = create!(Channel { tuner_host_id: first.tuner_host_id, stream_url: "https://tuner.test/stream/2".to_owned(), tvg_id: None, guide_id: None, name: "Sport One".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let now = laravel::now().timestamp();
+    create!(Recording { timer_id: None, series_timer_id: None, channel_id: Some(first.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: now, end_date: now, status: "InProgress".to_owned() }).await?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.get(format!("/Videos/{}/live.m3u8?ApiKey={t}", second.id.simple())).await.assert_status(500);
+    Ok(())
 }

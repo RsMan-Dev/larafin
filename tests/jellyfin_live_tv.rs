@@ -20,6 +20,7 @@ const XMLTV: &str = r#"<tv>
 
 #[laravel::test]
 async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let http = client::fake()
         .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
         .with("guide.test/xmltv.xml*", client::response().body(XMLTV.as_bytes().to_vec()))
@@ -32,6 +33,15 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let tuner = app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok().json();
     app.post("/LiveTv/ListingProviders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
     http.assert_sent(|r| r.url().contains("lineup.m3u"));
+    // Jellyfin keeps the tuners in livetv.json, where the dashboard lists them; the same Id edits the tuner.
+    let config = app.get("/System/Configuration/livetv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(config["TunerHosts"][0]["Url"], "https://tuner.test/lineup.m3u", "{config}");
+    assert_eq!(config["TunerHosts"][0]["AllowStreamSharing"], true, "{config}");
+    let edit = json!({ "Id": tuner["Id"], "Type": "m3u", "Url": "https://tuner.test/lineup.m3u", "FriendlyName": "Roof" });
+    app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(edit).await.assert_ok().assert_json_path("Id", tuner["Id"].clone());
+    let config = app.get("/System/Configuration/livetv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(config["TunerHosts"].as_array().map(Vec::len), Some(1), "{config}");
+    assert_eq!(config["TunerHosts"][0]["FriendlyName"], "Roof", "{config}");
 
     let channels = app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(channels["TotalRecordCount"], 2, "{channels}");
@@ -40,6 +50,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let tag = channels["Items"][0]["ImageTags"]["Primary"].as_str().unwrap().to_owned();
     assert!(!tag.contains("http"), "{channels}");
     app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
+    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_redirect_to("https://tuner.test/stream/1");
     app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
 
     let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -60,6 +71,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     assert_eq!(playback["MediaSources"][0]["SupportsTranscoding"], true);
     app.delete(format!("/LiveTv/TunerHosts?id={}", tuner["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get("/System/Configuration/livetv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TunerHosts", json!([]));
     Ok(())
 }
 
@@ -74,6 +86,7 @@ const NUMBERED: &str = "#EXTM3U\n#EXTINF:-1 tvg-chno=\"12\",Alpha\nhttps://tuner
 
 #[laravel::test]
 async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
     let _http = client::fake()
         .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
         .with("guide.test/xmltv.xml*", client::response().body(SERIES_XMLTV.as_bytes().to_vec()))
