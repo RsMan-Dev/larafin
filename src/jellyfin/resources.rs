@@ -136,6 +136,10 @@ pub struct ItemResource {
     pub run_time_ticks: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub community_rating: Option<f64>,
+    /// Not stored here, so null as Jellyfin sends it when the item has none.
+    pub original_language: Option<String>,
+    /// Not stored here (no album loudness), so null as Jellyfin sends it when missing.
+    pub album_normalization_gain: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub critic_rating: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -333,6 +337,8 @@ impl ItemResource {
             parent_index_number: item.parent_index_number,
             run_time_ticks: item.runtime_seconds.map(ticks),
             community_rating: item.community_rating,
+            original_language: None,
+            album_normalization_gain: None,
             critic_rating: item.critic_rating,
             official_rating: item.official_rating.clone(),
             genres: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect()),
@@ -581,6 +587,12 @@ pub struct MediaStreamResource {
     pub supports_external_stream: bool,
     pub video_range: &'static str,
     pub video_range_type: &'static str,
+    /// No track is stored as the original one, so this is always false.
+    pub is_original: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_original: Option<String>,
     /// Set by playback: how a client gets the track (External, Encode).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivery_method: Option<&'static str>,
@@ -603,7 +615,11 @@ pub struct MediaAttachmentResource {
 pub struct ChapterResource {
     pub name: Option<String>,
     pub start_position_ticks: i64,
+    pub image_date_modified: &'static str,
 }
+
+/// Jellyfin's DateTime.MinValue, sent where a date is unknown or never set.
+pub const NEVER: &str = "0001-01-01T00:00:00.0000000Z";
 
 /// Streams are stored in snake_case at import; `playback::info` switches to HLS when needed.
 pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
@@ -642,7 +658,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
         default_subtitle_stream_index: default_stream(&media, "Subtitle"),
         media_streams: streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamResource::new(s, culture)).collect(),
         media_attachments: streams.iter().filter(|s| s.file_name.is_some()).map(|s| attachment(s, item.id)).collect(),
-        chapters: media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64 }).collect(),
+        chapters: media.chapters.iter().map(|c| ChapterResource { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64, image_date_modified: NEVER }).collect(),
         required_http_headers: None,
         formats: None,
         transcoding_url: None,
@@ -685,7 +701,7 @@ const LANGUAGES: &[(&str, &str, &str)] = &[
 ];
 
 /// The name of a track's language in the UI culture's language when French, else English; unknown codes stay.
-fn language_name(code: &str, culture: &str) -> String {
+pub(crate) fn language_name(code: &str, culture: &str) -> String {
     let french = culture.split('-').next() == Some("fr");
     match LANGUAGES.iter().find(|(codes, _, _)| codes.split(' ').any(|c| c == code)) {
         Some((_, fr, en)) => (if french { fr } else { en }).to_string(),
@@ -749,6 +765,9 @@ impl MediaStreamResource {
             supports_external_stream: text,
             video_range: if hdr { "HDR" } else { "SDR" },
             video_range_type: match s.color_transfer.as_deref() { Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
+            is_original: false,
+            localized_language: s.language.as_deref().filter(|_| matches!(s.kind.as_str(), "Audio" | "Subtitle")).filter(|c| !c.is_empty()).map(|code| language_name(code, culture)),
+            localized_original: (s.kind == "Audio").then(|| "Original".to_owned()),
             delivery_method: None,
             delivery_url: None,
         }

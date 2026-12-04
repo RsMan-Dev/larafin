@@ -4,6 +4,7 @@
 use std::sync::LazyLock;
 
 use laravel::cache;
+use laravel::db::col;
 use laravel::config::Section;
 use laravel::model::create;
 use laravel::prelude::*;
@@ -26,6 +27,7 @@ fn defaults(key: &str, server: &Server) -> Value {
     let mut out = ALL.get(key).cloned().unwrap_or_else(|| json!({}));
     if key == "system" {
         out["ServerName"] = json!(server.name);
+        out["CacheSize"] = json!(std::thread::available_parallelism().map_or(1, |n| n.get()) * 100);
     }
     out
 }
@@ -154,6 +156,7 @@ pub struct Session {
     device_id: String,
     application_version: String,
     last_activity_date: Option<String>,
+    last_playback_check_in: &'static str,
     server_id: String,
     is_active: bool,
     supports_media_control: bool,
@@ -187,7 +190,7 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
     let viewing = super::remote::now_viewing_of(&viewing_ids, me, server).await?;
     Ok(visible.into_iter().zip(viewing).zip(added).map(|(((d, user), now_viewing_item), additional_users)| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
-        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), server_id: server.id.clone(),
+        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in: resources::NEVER, server_id: server.id.clone(),
         is_active: true, supports_media_control: socket::connected(d.id), supports_remote_control: socket::connected(d.id), has_custom_device_name: false,
         play_state: PlayState { can_seek: false, is_paused: false, is_muted: false, repeat_mode: "RepeatNone", playback_order: "Default" },
         capabilities: capabilities(), now_viewing_item, additional_users,
@@ -340,6 +343,9 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
         log_folder: program.clone(), internal_metadata_folder: program.clone(), transcoding_temp_folder: program, libraries }))
 }
 
+/// The kinds Jellyfin logs above information.
+const ALERTS: [&str; 3] = ["AuthenticationFailed", "UserLockedOut", "ScheduledTaskFailed"];
+
 /// Jellyfin's severity for a logged kind; the rest are information.
 fn severity(kind: &str) -> &'static str {
     match kind {
@@ -354,6 +360,7 @@ fn severity(kind: &str) -> &'static str {
 pub struct ActivityEntry {
     id: i64,
     name: String,
+    overview: Option<String>,
     short_overview: String,
     #[serde(rename = "Type")]
     kind: String,
@@ -363,19 +370,58 @@ pub struct ActivityEntry {
     item_id: Option<String>,
 }
 
-/// `GET /System/ActivityLog/Entries`
+/// `GET /System/ActivityLog/Entries`: Jellyfin's filters; text ones match as `%x%`, and nothing is stored as overview, so that filter finds none.
 pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Paged<ActivityEntry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let query = match q.has_user_id {
-        Some(true) => Activity::query().filter(Activity::user_id.is_not_null()),
-        Some(false) => Activity::query().filter(Activity::user_id.is_null()),
-        None => Activity::query(),
-    };
+    let mut query = Activity::query();
+    if let Some(has) = q.has_user_id {
+        query = query.filter(if has { Activity::user_id.is_not_null() } else { Activity::user_id.is_null() });
+    }
+    if let Some(date) = q.max_date.as_deref().map(|t| t.parse::<laravel::time::Timestamp>().map_err(|_| laravel::abort(400))).transpose()? {
+        query = query.filter(Activity::created_at.le(date));
+    }
+    if let Some(name) = q.name.as_deref().filter(|s| !s.is_empty()) {
+        query = query.filter(Activity::name.contains(name));
+    }
+    // The short overview is the name, as it is sent.
+    if let Some(text) = q.short_overview.as_deref().filter(|s| !s.is_empty()) {
+        query = query.filter(Activity::name.contains(text));
+    }
+    if q.overview.as_deref().is_some_and(|s| !s.is_empty()) {
+        query = query.filter(Activity::id.is_in(Vec::<i64>::new()));
+    }
+    if let Some(kind) = q.r#type.as_deref().filter(|s| !s.is_empty()) {
+        query = query.filter(Activity::kind.contains(kind));
+    }
+    if let Some(item) = q.item_id.as_deref().and_then(resources::parse_id) {
+        query = query.filter(Activity::item_id.eq(item));
+    }
+    if let Some(name) = q.username.as_deref().filter(|s| !s.is_empty()) {
+        query = query.filter(Activity::user_id.is_in(User::query().filter(User::name.contains(name)).select_column(User::id)));
+    }
+    if let Some(level) = q.severity.as_deref().filter(|s| !s.is_empty()) {
+        let kinds: Vec<String> = ALERTS.iter().filter(|k| severity(k) == level).map(|k| k.to_string()).collect();
+        query = query.filter(if level == "Information" { Activity::kind.is_not_in(ALERTS.map(String::from).to_vec()) } else { Activity::kind.is_in(kinds) });
+    }
     let total = query.clone().count().await?;
-    let rows = query.order_by(Activity::id.desc()).offset(q.start_index.unwrap_or(0)).limit(q.limit.unwrap_or(100).min(500)).get().await?;
-    let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.name.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
+    let mut ordered = query;
+    // Each field takes its order from sortOrder at its position, or the first one.
+    let orders: Vec<&str> = q.sort_order.as_deref().unwrap_or_default().split(',').collect();
+    for (i, field) in q.sort_by.as_deref().unwrap_or_default().split(',').enumerate() {
+        let column = match field {
+            "Name" | "ShortOverview" => "name",
+            "Type" => "kind",
+            "DateCreated" => "created_at",
+            _ => continue,
+        };
+        let descending = orders.get(i).or(orders.first()).is_some_and(|o| *o == "Descending");
+        ordered = ordered.order_by(if descending { col(column).desc() } else { col(column).asc() });
+    }
+    let start = q.start_index.unwrap_or(0);
+    let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.unwrap_or(100).min(500)).get().await?;
+    let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), overview: None, short_overview: a.name.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
         severity: severity(&a.kind), user_id: a.user_id.map(|u| u.simple().to_string()), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
-    Ok(Json(Paged { items, total_record_count: total, start_index: q.start_index.unwrap_or(0) }))
+    Ok(Json(Paged { items, total_record_count: total, start_index: start }))
 }
 
 #[laravel::query]
@@ -383,6 +429,16 @@ pub struct ActivityQuery {
     start_index: Option<u64>,
     limit: Option<u64>,
     has_user_id: Option<bool>,
+    max_date: Option<String>,
+    name: Option<String>,
+    overview: Option<String>,
+    short_overview: Option<String>,
+    r#type: Option<String>,
+    item_id: Option<String>,
+    username: Option<String>,
+    severity: Option<String>,
+    sort_by: Option<String>,
+    sort_order: Option<String>,
 }
 
 #[derive(Serialize)]

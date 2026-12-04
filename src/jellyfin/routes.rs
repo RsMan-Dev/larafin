@@ -170,6 +170,7 @@ pub fn routes(route: &mut Router) {
         route.post("/items/remote_search/apply/{id}", metadata::apply);
         route.post("/items/remote_search/{kind}", metadata::search);
         route.get("/items/{id}/similar", browse::similar);
+        route.get("/items/{id}/collections", collections::of_item);
         route.get("/items/{id}/special_features", browse::empty_list);
         route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);
         route.get("/items/{id}/local_trailers", browse::empty_list);

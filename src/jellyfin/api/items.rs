@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, Condition, col};
@@ -114,6 +114,8 @@ pub struct ItemQuery {
     contributing_artist_ids: Option<String>,
     album_ids: Option<String>,
     artists: Option<String>,
+    audio_languages: Option<String>,
+    subtitle_languages: Option<String>,
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -163,8 +165,7 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>
 
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    // Playlists show only to their owner, the users they are shared with, or everyone when open.
-    let mut conds = vec![Item::primary_version_id.is_null(), Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id))];
+    let mut conds = vec![Item::primary_version_id.is_null(), visible(user)];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
@@ -229,6 +230,12 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(ids) = query.ids.as_deref() {
         conds.push(Item::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
     }
+    if let Some(list) = query.audio_languages.as_deref() {
+        conds.push(with_languages("Audio", list).await?);
+    }
+    if let Some(list) = query.subtitle_languages.as_deref() {
+        conds.push(with_languages("Subtitle", list).await?);
+    }
     let mut flags: Vec<&str> = query.filters.as_deref().unwrap_or_default().split(',').collect();
     if query.is_favorite == Some(true) {
         flags.push("IsFavorite");
@@ -263,6 +270,39 @@ fn with_artist(names: &[String]) -> Condition {
 fn with_album_artist(names: &[String]) -> Condition {
     let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & with_artist(names)).select_column(Item::id);
     Item::id.is_in(albums.clone()) | Item::parent_id.is_in(albums)
+}
+
+/// Playlists show only to their owner, the users they are shared with, or everyone when open.
+pub(crate) fn visible(user: &User) -> Condition {
+    Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id))
+}
+
+/// Items with a track of `kind` (`Audio` or `Subtitle`) in one of the comma-separated languages, as Jellyfin's: exact match, `und` for a track without language.
+/// An alternate version counts for its primary item, and a folder for what is under it.
+// shortcut: loads each item's media per request, a stream table would answer by index when libraries grow.
+pub(crate) async fn with_languages(kind: &str, list: &str) -> laravel::Result<Condition> {
+    let wanted: Vec<&str> = list.split(',').filter(|l| !l.is_empty()).collect();
+    let mut found: HashSet<Uuid> = HashSet::new();
+    for item in Item::query().filter(Item::media.is_not_null()).get().await? {
+        let hit = item.media.iter().flat_map(|m| &m.streams).any(|s| s.kind == kind && wanted.iter().any(|w| same_language(w, s.language.as_deref())));
+        if hit {
+            found.insert(item.primary_version_id.unwrap_or(item.id));
+        }
+    }
+    let mut frontier: Vec<Uuid> = found.iter().copied().collect();
+    while !frontier.is_empty() {
+        let items = Item::query().filter(Item::id.is_in(&frontier)).get().await?;
+        frontier = items.iter().flat_map(|i| [i.parent_id, i.series_id]).flatten().filter(|id| found.insert(*id)).collect();
+    }
+    Ok(Item::id.is_in(found.into_iter().collect::<Vec<Uuid>>()))
+}
+
+/// A track's language is its code, or `und` when it has none.
+pub(crate) fn same_language(wanted: &str, track: Option<&str>) -> bool {
+    match track.filter(|t| !t.is_empty()) {
+        Some(track) => track == wanted,
+        None => wanted == "und",
+    }
 }
 
 /// Items with a `user_item` row of this user matching `cond`.

@@ -63,6 +63,11 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
         // Value: the library options are the client's free-form document, kept as sent.
         let mut options = l.options.clone().unwrap_or_else(|| json!({}));
         options["PathInfos"] = json!(locations.iter().map(|p| json!({ "Path": p })).collect::<Vec<_>>());
+        // shortcut: only the entries the client sent get the similar-provider lists, not one per content type, upgrade when types are modelled
+        if options["TypeOptions"].is_null() { options["TypeOptions"] = json!([]); }
+        for t in options["TypeOptions"].as_array_mut().into_iter().flatten() {
+            for key in ["SimilarItemProviders", "SimilarItemProviderOrder"] { if t[key].is_null() { t[key] = json!([]); } }
+        }
         VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" }
     }).collect()))
 }

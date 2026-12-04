@@ -19,6 +19,10 @@ pub struct Paging {
     search_term: Option<String>,
     pub(crate) start_index: Option<u64>,
     pub(crate) limit: Option<u64>,
+    name_starts_with: Option<String>,
+    name_less_than: Option<String>,
+    name_starts_with_or_greater: Option<String>,
+    parent_id: Option<String>,
 }
 
 /// Jellyfin's paged list of typed resources: `{Items, TotalRecordCount, StartIndex}`.
@@ -189,6 +193,23 @@ pub async fn persons(_: Authenticated<User>, Query(page): Query<Paging>, Query(s
     if let Some(term) = page.search_term.as_deref() {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
         base = base.filter(Person::id.is_in(Person::search(term).keys().await?));
+    }
+    if let Some(prefix) = page.name_starts_with.as_deref().filter(|p| !p.is_empty()) {
+        base = base.filter(Person::name.starts_with(prefix));
+    }
+    // shortcut: no lower() in the query builder, so the names are compared lowercased in memory; upgrade to SQL when people grow.
+    if let Some(bound) = page.name_less_than.as_deref().filter(|n| !n.is_empty()).map(str::to_lowercase) {
+        let ids = Person::query().get().await?.into_iter().filter(|p| p.name.to_lowercase() < bound).map(|p| p.id).collect::<Vec<_>>();
+        base = base.filter(Person::id.is_in(ids));
+    }
+    if let Some(bound) = page.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()).map(str::to_lowercase) {
+        let ids = Person::query().get().await?.into_iter().filter(|p| p.name.to_lowercase() >= bound).map(|p| p.id).collect::<Vec<_>>();
+        base = base.filter(Person::id.is_in(ids));
+    }
+    // shortcut: the people of the item's direct children and series, Jellyfin takes every descendant.
+    if let Some(parent) = page.parent_id.as_deref().and_then(parse_id) {
+        let under = Item::query().filter(Item::parent_id.eq(parent) | Item::series_id.eq(parent)).select_column(Item::id);
+        base = base.filter(Person::id.is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").is_in(under))));
     }
     let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);

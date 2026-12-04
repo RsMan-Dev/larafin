@@ -1,9 +1,15 @@
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::resources::parse_id;
+use crate::config::server::Server;
+use crate::jellyfin::api::{items, listing};
+use crate::jellyfin::resources::{ItemResource, parse_id};
+use crate::jellyfin::shape::Shape;
+use laravel::config::Section;
+
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
 
@@ -54,4 +60,38 @@ pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<St
 pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<StatusCode> {
     editable(&user, &id).await?.members().detach(ids(&query)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[laravel::query]
+pub struct Holding {
+    start_index: Option<u64>,
+    limit: Option<u64>,
+}
+
+/// The collections holding an item, by sort name, as Jellyfin's; `StartIndex` is null when not asked.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Holders {
+    items: Vec<ItemResource>,
+    total_record_count: u64,
+    start_index: Option<u64>,
+}
+
+/// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
+pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Holders>> {
+    let id = parse_id(&id).or_abort(404)?;
+    if !Item::query().filter(items::visible(&user) & Item::id.eq(id)).exists().await? {
+        return Err(laravel::abort(404));
+    }
+    let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));
+    let total_record_count = base.clone().count().await?;
+    let found = base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index.unwrap_or(0));
+    let sets = match query.limit {
+        Some(limit) => found.limit(limit),
+        None => found,
+    }
+    .get()
+    .await?;
+    let items = listing::resources(&sets, &user, &server.id, &shape).await?;
+    Ok(Json(Holders { items, total_record_count, start_index: query.start_index }))
 }

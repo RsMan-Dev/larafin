@@ -18,6 +18,7 @@ use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 pub struct PlaylistQuery {
     name: Option<String>,
     ids: Option<String>,
+    position: Option<i32>,
 }
 
 #[laravel::query]
@@ -150,11 +151,17 @@ async fn store_order(entries: Vec<PlaylistEntry>) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Appends items in order, skipping ids that are not items.
-async fn append(list: &Item, ids: Vec<Uuid>) -> laravel::Result<()> {
+/// Inserts items in order at `position` (the end when absent, the head below 0), skipping ids that are not items; duplicates are kept.
+async fn append(list: &Item, ids: Vec<Uuid>, position: Option<i32>) -> laravel::Result<()> {
     let known: Vec<Uuid> = Item::query().filter(Item::id.is_in(&ids)).pluck(Item::id).await?;
-    let start = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).count().await?;
-    let rows = ids.into_iter().filter(|id| known.contains(id)).enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: id, position: (start + offset as u64) as i32 }));
+    let ids: Vec<Uuid> = ids.into_iter().filter(|id| known.contains(id)).collect();
+    let len = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).count().await? as i32;
+    let at = position.map_or(len, |p| p.clamp(0, len));
+    for mut entry in PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.ge(at)).get().await? {
+        let moved = entry.position + ids.len() as i32;
+        update!(entry { position: moved }).await?;
+    }
+    let rows = ids.into_iter().enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: id, position: at + offset as i32 }));
     PlaylistEntry::insert(rows).await?;
     Ok(())
 }
@@ -169,7 +176,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
     let ids = uuids(input.ids.unwrap_or_default().iter().map(String::as_str).chain(query.ids.as_deref().unwrap_or_default().split(',')));
-    append(&list, ids).await?;
+    append(&list, ids, None).await?;
     Ok(Json(Created { id: list.id.simple().to_string() }))
 }
 
@@ -189,7 +196,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     }
     if let Some(ids) = input.ids {
         PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).delete().await?;
-        append(&list, uuids(ids.iter().map(String::as_str))).await?;
+        append(&list, uuids(ids.iter().map(String::as_str)), None).await?;
     }
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
@@ -239,7 +246,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
 pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<StatusCode> {
     let list = editable(&user, &id).await?;
-    append(&list, uuids(query.ids.as_deref().unwrap_or_default().split(','))).await?;
+    append(&list, uuids(query.ids.as_deref().unwrap_or_default().split(',')), query.position).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

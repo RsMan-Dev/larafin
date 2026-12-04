@@ -95,6 +95,7 @@
 /Items/{itemId}/Images/{imageType}/{imageIndex}
 /Items/{itemId}/Images/{imageType}/{imageIndex}/{tag}/{format}/{maxWidth}/{maxHeight}/{percentPlayed}/{unplayedCount}
 /Items/{itemId}/Images/{imageType}/{imageIndex}/Index
+/Items/{itemId}/Collections
 /MusicGenres/{name}/Images/{imageType}
 /MusicGenres/{name}/Images/{imageType}/{imageIndex}
 /Persons/{name}/Images/{imageType}
@@ -819,3 +820,11 @@
 /Users/{userId}/Items/{itemId}/UserData
 /Users/{userId}/Images/{imageType}
 ?api_key
+?audioLanguages
+?subtitleLanguages
+?maxDate
+?shortOverview
+?username
+?overview
+?severity
+?position

@@ -161,14 +161,36 @@ pub struct GenreRef {
 pub struct GenreFilters {
     genres: Vec<GenreRef>,
     tags: Vec<String>,
+    audio_languages: Vec<LanguageRef>,
+    subtitle_languages: Vec<LanguageRef>,
 }
 
-/// `GET /items/filters2`: genres with their ids.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LanguageRef {
+    name: String,
+    value: String,
+}
+
+/// `GET /items/filters2`: genres with their ids, and the audio and subtitle languages of the matching items.
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    let tracks = matching.clone().filter(Item::media.is_not_null()).get().await?;
     let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
-    Ok(Json(GenreFilters { genres, tags: Vec::new() }))
+    let culture = resources::culture().await?;
+    let languages = |kind: &str| {
+        let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media.iter().flat_map(|m| &m.streams)).filter(|s| s.kind == kind).filter_map(|s| s.language.as_deref()).filter(|c| !c.is_empty()).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        let mut found: Vec<LanguageRef> = codes.into_iter().map(|code| {
+            let name = resources::language_name(code, &culture);
+            LanguageRef { name: if name == code { name } else { format!("{name} ({code})") }, value: code.to_owned() }
+        }).collect();
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        found
+    };
+    Ok(Json(GenreFilters { genres, tags: Vec::new(), audio_languages: languages("Audio"), subtitle_languages: languages("Subtitle") }))
 }
 
 #[derive(Serialize)]
