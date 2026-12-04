@@ -144,15 +144,6 @@ pub(crate) const LANGUAGES: &[(&str, &str, &str)] = &[
     ("lit lt", "Lituanien", "Lithuanian"), ("est et", "Estonien", "Estonian"), ("ice isl is", "Islandais", "Icelandic"),
 ];
 
-/// The name of a track's language in the UI culture's language when French, else English; unknown codes stay.
-pub(crate) fn language_name(code: &str, culture: &str) -> String {
-    let french = culture.split('-').next() == Some("fr");
-    match LANGUAGES.iter().find(|(codes, _, _)| codes.split(' ').any(|c| c == code)) {
-        Some((_, fr, en)) => (if french { fr } else { en }).to_string(),
-        None => code.to_owned(),
-    }
-}
-
 /// Default, External, HearingImpaired, Forced, Undefined, as Jellyfin localizes them for audio and subtitle tracks.
 fn stream_labels(culture: &str) -> [&'static str; 5] {
     if culture.split('-').next() == Some("fr") {

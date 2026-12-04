@@ -278,7 +278,7 @@ pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<Timer
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
 /// A programme keeps one timer: a cancelled or completed one is booked again, any other timer of it is a conflict.
-pub async fn store_timer(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let info: TimerInfo = request.parse()?;
     let channel = Channel::find(resources::parse_id(&info.channel_id).or_abort(400)?).await?.or_abort(404)?;
@@ -300,7 +300,7 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, server: Section
         None => None,
     };
     let name = program.as_ref().map_or(channel.name.clone(), |p| p.title.clone());
-    let timer = create!(Timer { channel_id: channel.id, program_id: program.map(|p| p.id), series_timer_id: None, name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, status: "New".to_owned() }).await?;
+    create!(Timer { channel_id: channel.id, program_id: program.map(|p| p.id), series_timer_id: None, name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, status: "New".to_owned() }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -358,7 +358,7 @@ pub async fn timer(Authenticated(_): Authenticated<User>, Params(id): Params<Str
 }
 
 /// `POST /live_tv/timers/{id}`: the times and padding of the timer.
-pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let info: TimerInfo = request.parse()?;
@@ -395,7 +395,7 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
 }
 
 /// `POST /live_tv/series_timers`: books the timers of the programmes to come with its title.
-pub async fn store_series_timer(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let info: SeriesTimerInfo = request.parse()?;
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
@@ -412,7 +412,7 @@ pub async fn series_timer(Authenticated(_): Authenticated<User>, Params(id): Par
 }
 
 /// `POST /live_tv/series_timers/{id}`: the rule is changed, then its timers are booked again for the programmes to come.
-pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let info: SeriesTimerInfo = request.parse()?;
