@@ -1,50 +1,68 @@
 import { Link } from 'inertia-adapter-solid';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../api';
 import type { BaseItem, UserData } from '../../types';
 import Icon from '../Icon';
 
-const ROUND = 'focusable grid h-12 w-12 place-items-center rounded-full bg-white/10 text-white';
+const ROUND = 'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
+const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';
 
-/** Poster or logo, title, info line, round action buttons, tagline and overview. */
+/** Centred title over the backdrop, info line, action buttons, then tagline and overview. */
 export default function Hero(props: { item: BaseItem; update: (data: UserData) => void; fail: (e: unknown) => void }) {
     const it = () => props.item;
-    const art = () => imageUrl(it(), it().Type === 'Episode' ? 'Thumb' : 'Primary', 600);
-    const logo = () => imageUrl(it(), 'Logo', 600);
+    const [logoFailed, setLogoFailed] = createSignal(false);
+    const logo = () => (logoFailed() ? null : imageUrl(it(), 'Logo', 600));
     const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
     const started = () => (it().UserData?.PlaybackPositionTicks ?? 0) > 0;
     const ends = () => (it().MediaType === 'Video' ? endsAt(it().RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null);
 
     return (
-        <section class="flex flex-col items-center gap-8 md:flex-row md:items-end md:gap-10">
-            <Show when={art()}>
-                {(src) => <img src={src()} alt="" loading="lazy" class="w-[60vw] max-w-64 shrink-0 rounded-lg md:w-72" onError={(e) => e.currentTarget.remove()} />}
-            </Show>
-            <div class="min-w-0 text-center md:text-left">
-                <Show when={it().Type === 'Episode'}>
-                    <p class="text-muted">
+        <section class="relative">
+            <div class="flex min-h-[59vh] flex-col items-center justify-end text-center">
+                <Show
+                    when={it().Type === 'Episode'}
+                    fallback={
+                        <Show when={logo()} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
+                            {(src) => <img src={src()} alt={it().Name} class="max-h-[8rem] max-w-[80vw]" onError={() => setLogoFailed(true)} />}
+                        </Show>
+                    }
+                >
+                    <h1 class={TITLE}>
                         <Link href={`/web/items/${it().SeriesId}`} class="focusable rounded" data-nav>{it().SeriesName}</Link>
-                        {' > '}
+                    </h1>
+                    <p class="text-[2rem] font-semibold text-soft">
                         <Link href={`/web/items/${it().SeasonId}`} class="focusable rounded" data-nav>{it().SeasonName}</Link>
+                        {` - ${it().IndexNumber != null ? `${it().IndexNumber}. ` : ''}${it().Name}`}
                     </p>
                 </Show>
-                <Show when={logo()} fallback={<h1 class="text-4xl font-light md:text-5xl">{it().Name}</h1>}>
-                    {(src) => <img src={src()} alt={it().Name} class="mx-auto max-h-32 md:mx-0" />}
+                <Show when={it().OriginalTitle && it().OriginalTitle !== it().Name}>
+                    <p class="text-muted">{it().OriginalTitle}</p>
                 </Show>
-                <p class="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-soft md:justify-start">
+                <p class="mt-3 flex flex-wrap items-center justify-center gap-x-[0.5rem] text-soft">
                     <span>{yearLine(it())}</span>
                     <Show when={it().RunTimeTicks}>
                         <span>{formatRuntime(it().RunTimeTicks)}</span>
                     </Show>
                     <Show when={it().OfficialRating}>
-                        {(r) => <span class="rounded border border-muted px-1.5 text-xs">{r()}</span>}
+                        {(r) => <span class="rounded-[0.375rem] border border-line px-[0.4rem] text-[0.75rem] font-semibold">{r()}</span>}
                     </Show>
-                    <Show when={it().CommunityRating}>{(r) => <span>★ {r().toFixed(1)}</span>}</Show>
+                    <Show when={it().CommunityRating}>
+                        {(r) => (
+                            <span class="flex items-center gap-1">
+                                <Icon name="star" size={18} class="text-[#f2b01e]" />
+                                {r().toFixed(1)}
+                            </span>
+                        )}
+                    </Show>
                     <Show when={it().CriticRating}>{(r) => <span aria-label="Critique">🍅 {Math.round(r())} %</span>}</Show>
                     <Show when={ends()}>{(e) => <span>{e()}</span>}</Show>
                 </p>
-                <div class="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-                    <Link href={`/web/items/${it().Id}/play`} class="focusable flex items-center gap-2 rounded-full bg-soft px-6 py-3 font-semibold text-ink" data-nav>
+                <div class="mt-6 flex flex-wrap items-center justify-center">
+                    <Link
+                        href={`/web/items/${it().Id}/play`}
+                        class="focusable flex h-[3rem] items-center gap-2 rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
+                        data-nav
+                    >
                         <Icon name="play_arrow" />
                         {started() ? 'Reprendre' : 'Lire'}
                     </Link>
@@ -65,9 +83,9 @@ export default function Hero(props: { item: BaseItem; update: (data: UserData) =
                         <Icon name="more_vert" />
                     </button>
                 </div>
-                <Show when={it().Taglines?.[0]}>{(t) => <p class="mt-6 italic text-muted">{t()}</p>}</Show>
-                <Show when={it().Overview}>{(o) => <p class="mt-4 max-w-3xl text-soft">{o()}</p>}</Show>
             </div>
+            <Show when={it().Taglines?.[0]}>{(t) => <p class="mt-8 italic text-muted">{t()}</p>}</Show>
+            <Show when={it().Overview}>{(o) => <p class="mt-8 text-muted">{o()}</p>}</Show>
         </section>
     );
 }

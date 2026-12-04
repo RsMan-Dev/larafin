@@ -6,13 +6,15 @@ type Named = { Name: string; Id: string };
 type Stream = NonNullable<BaseItem['MediaStreams']>[number];
 type Source = { Path?: string; Bitrate?: number };
 
+const BOX = 'overflow-hidden rounded-[0.5rem] border border-line bg-panel/85';
+
 /** A stream picker: one option per stream, labelled with its DisplayTitle. */
 function Picker(props: { label: string; list: Stream[]; none?: boolean }) {
     return (
         <Show when={props.list.length > 0}>
-            <label class="grid gap-1 text-sm text-muted">
-                {props.label}
-                <select class="rounded-lg bg-raised px-3 py-2 text-soft">
+            <label class="flex items-center gap-[1rem] py-[0.4rem]">
+                <span class="w-[6rem] shrink-0 font-semibold text-soft">{props.label}</span>
+                <select class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
                     <Show when={props.none}>
                         <option value="">Aucun</option>
                     </Show>
@@ -50,34 +52,38 @@ export default function Info(props: { item: BaseItem }) {
                     <Show when={place()}>{(p) => <p>Lieu de naissance : <span class="font-semibold">{p()}</span></p>}</Show>
                 </div>
             </Show>
-            <Show when={rows().length > 0}>
-                <div class="divide-y divide-line rounded-lg border border-line text-sm">
-                    <For each={rows()}>
-                        {([label, list]) => (
-                            <div class="flex justify-between gap-4 px-4 py-2.5">
-                                <span class="font-semibold">{label}</span>
-                                <span class="text-right text-muted">
-                                    <For each={list}>
-                                        {(x, i) => (
-                                            <>
-                                                {i() > 0 ? ', ' : ''}
-                                                <Link href={`/web/items/${x.Id}`} class="focusable rounded" data-nav>{x.Name}</Link>
-                                            </>
-                                        )}
-                                    </For>
-                                </span>
-                            </div>
-                        )}
-                    </For>
-                </div>
-            </Show>
-            <div class="grid gap-3 md:grid-cols-3">
-                <Picker label="Flux vidéo" list={streams('Video')} />
-                <Picker label="Flux audio" list={streams('Audio')} />
-                <Picker label="Sous-titres" list={streams('Subtitle')} none />
+            <div class="grid gap-[1.5rem] md:grid-cols-2">
+                <Show when={rows().length > 0}>
+                    <div class={`${BOX} text-sm`}>
+                        <For each={rows()}>
+                            {([label, list]) => (
+                                <div class="flex justify-between gap-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
+                                    <span class="font-semibold text-soft">{label}</span>
+                                    <span class="text-right text-muted">
+                                        <For each={list}>
+                                            {(x, i) => (
+                                                <>
+                                                    {i() > 0 ? ', ' : ''}
+                                                    <Link href={`/web/items/${x.Id}`} class="focusable rounded" data-nav>{x.Name}</Link>
+                                                </>
+                                            )}
+                                        </For>
+                                    </span>
+                                </div>
+                            )}
+                        </For>
+                    </div>
+                </Show>
+                <Show when={props.item.MediaStreams?.length}>
+                    <div class={`${BOX} grid p-[1rem] text-sm`}>
+                        <Picker label="Flux vidéo" list={streams('Video')} />
+                        <Picker label="Flux audio" list={streams('Audio')} />
+                        <Picker label="Sous-titres" list={streams('Subtitle')} none />
+                    </div>
+                </Show>
             </div>
             <Show when={props.item.MediaSources?.length}>
-                <details class="rounded-lg border border-line px-4 py-3 text-sm">
+                <details class={`${BOX} px-4 py-3 text-sm`}>
                     <summary class="focusable cursor-pointer rounded font-semibold" data-nav>Infos média</summary>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
                         <dt class="text-muted">Conteneur</dt>
@@ -97,7 +103,13 @@ export default function Info(props: { item: BaseItem }) {
                 <div class="flex flex-wrap gap-2">
                     <For each={props.item.ExternalUrls}>
                         {(l) => (
-                            <a href={l.Url} target="_blank" rel="noopener" class="focusable rounded-full bg-raised px-3 py-1 text-sm" data-nav>
+                            <a
+                                href={l.Url}
+                                target="_blank"
+                                rel="noopener"
+                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft"
+                                data-nav
+                            >
                                 {l.Name}
                             </a>
                         )}

@@ -66,14 +66,23 @@ function Detail(props: { id: string }) {
         <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : 'Chargement…'}</p>}>
             {(it) => (
                 <>
-                    <Show when={imageUrl(it(), 'Backdrop', 1920)}>
-                        {(src) => <img src={src()} alt="" class="fixed inset-0 -z-10 h-full w-full object-cover opacity-40" />}
-                    </Show>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
                     <Show when={error()}>
                         {(msg) => <p role="alert" class="mb-6 rounded-lg bg-red-950 px-4 py-3 text-sm text-red-200">{msg()}</p>}
                     </Show>
-                    <Hero item={it()} update={update} fail={fail} />
+                    <div class="relative -mt-[5.5rem]">
+                        <Show when={imageUrl(it(), 'Backdrop', 1920)}>
+                            {(src) => (
+                                <img
+                                    src={src()}
+                                    alt=""
+                                    class="absolute inset-x-[-3.3vw] top-0 h-[59vh] object-cover"
+                                    style={{ 'mask-image': 'linear-gradient(to bottom, #000 50%, transparent)' }}
+                                />
+                            )}
+                        </Show>
+                        <Hero item={it()} update={update} fail={fail} />
+                    </div>
                     <Info item={it()} />
                     <Cast people={it().People ?? []} />
                     <Kind item={it()} />

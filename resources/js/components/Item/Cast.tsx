@@ -12,28 +12,30 @@ export default function Cast(props: { people: Person[] }) {
     return (
         <Show when={props.people.length > 0}>
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">Distribution & équipe</h2>
-                <div class="scroller flex gap-4 overflow-x-auto pb-2">
+                <div class="pt-[0.75rem] pb-[0.3rem]">
+                    <h2 class="text-[1.5rem] font-semibold">Distribution & équipe</h2>
+                </div>
+                <div class="scroller flex gap-[0.75rem] overflow-x-auto py-[0.375rem]">
                     <For each={props.people}>
                         {(p) => (
-                            <Link href={`/web/items/${p.Id}`} class="focusable flex w-28 shrink-0 flex-col items-center gap-1 rounded-lg text-center" data-nav>
+                            <Link href={`/web/items/${p.Id}`} class="focusable flex w-[11.5rem] shrink-0 flex-col max-md:w-[6.75rem]" data-nav>
                                 <Show
                                     when={p.PrimaryImageTag}
-                                    fallback={<Icon name="person" size={48} class="grid h-28 w-28 place-items-center rounded-full bg-raised text-white/25" />}
+                                    fallback={<Icon name="person" size={48} class="grid aspect-square w-full place-items-center rounded-2xl border border-edge bg-raised text-white/25" />}
                                 >
                                     {(tag) => (
                                         <img
                                             src={`/Items/${p.Id}/Images/Primary?fillWidth=200&quality=96&tag=${tag()}`}
                                             alt=""
                                             loading="lazy"
-                                            class="h-28 w-28 rounded-full bg-raised object-cover"
-                                            // A missing picture leaves the plain circle instead of a broken-image frame.
+                                            class="aspect-square w-full rounded-2xl border border-edge bg-raised object-cover"
+                                            // A missing picture leaves the plain frame instead of a broken-image icon.
                                             onError={(e) => (e.currentTarget.src = BLANK)}
                                         />
                                     )}
                                 </Show>
-                                <span class="text-sm">{p.Name}</span>
-                                <span class="text-xs text-muted">{p.Role || p.Type}</span>
+                                <span class="mt-[0.75rem] truncate text-center">{p.Name}</span>
+                                <span class="truncate text-center text-[0.86rem] text-muted">{p.Role || p.Type}</span>
                             </Link>
                         )}
                     </For>
