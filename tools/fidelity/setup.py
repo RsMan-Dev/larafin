@@ -72,8 +72,9 @@ def wait_scan(srv, want=8, limit=300):
 def up():
     password = secret("bench.pass", lambda: secrets.token_urlsafe(18))
     # reference: media copied into the container, user restricted to the bench libraries
-    if subprocess.run(["docker", "exec", CONTAINER, "test", "-d", REF_MEDIA + "/films"]).returncode:
-        subprocess.run(["docker", "cp", os.path.join(DATA, "media"), f"{CONTAINER}:{REF_MEDIA}"], check=True)
+    # copied over whatever an interrupted run left there, which may miss the file actions.py deletes
+    subprocess.run(["docker", "exec", "-u", "0", CONTAINER, "mkdir", "-p", REF_MEDIA], check=True)
+    subprocess.run(["docker", "cp", os.path.join(DATA, "media") + "/.", f"{CONTAINER}:{REF_MEDIA}"], check=True)
     admin = Server("ref", REF_URL, secret_file(os.environ["FID_REF_ADMIN_KEY_FILE"]))
     lib_ids = add_libs(admin, REF_MEDIA)
     _, _, users = admin.get("/Users")
