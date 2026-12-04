@@ -180,12 +180,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
                 id
             }
         };
-        let rest = episode(base).map_or("", |(_, _, rest)| rest.trim_matches([' ', '-', '.']));
-        let name = name.unwrap_or_else(|| match numbers {
-            Some(_) if !rest.is_empty() => rest.to_owned(),
-            Some((_, e)) => format!("Episode {e}"),
-            None => base.to_owned(),
-        });
+        let name = name.unwrap_or_else(|| episode_name(base, numbers));
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
@@ -289,11 +284,23 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
     ((0, file.to_owned()), 0)
 }
 
+/// The name of an episode file without a NFO: the text after a plain "S01E02" marker, "Episode 2" when nothing
+/// follows it, else the whole file name as Jellyfin shows it ("Show - 02 [1080p]" keeps its name).
+fn episode_name(base: &str, numbers: Option<(Option<i32>, i32)>) -> String {
+    match (numbers, episode(base)) {
+        (Some((_, e)), Some((_, _, rest))) => match rest.trim_matches([' ', '-', '.']) {
+            "" => format!("Episode {e}"),
+            rest => rest.to_owned(),
+        },
+        _ => base.to_owned(),
+    }
+}
+
 /// The names of the versions of one episode, primary first. The words all of them share name the episode, else
 /// "Episode {e}"; another version is named by its words after those, or by the episode name when it has none.
 fn version_names(members: &[(i32, &str, &str)]) -> Vec<String> {
     let parsed: Vec<Option<(i32, i32, &str)>> = members.iter().map(|m| episode(stem_of(m.2))).collect();
-    let number = parsed[0].map_or(0, |(_, e, _)| e);
+    let number = episode_of(members[0].2).map_or(0, |(_, e)| e);
     let words: Vec<Vec<&str>> = parsed.iter().map(|p| p.map_or(Vec::new(), |(_, _, rest)| rest.split([' ', '-', '.', '_']).filter(|w| !w.is_empty()).collect())).collect();
     let mut shared = words[0].clone();
     for w in &words[1..] {
@@ -556,6 +563,17 @@ mod tests {
         assert_eq!(season("S03"), Some(3));
         assert_eq!(season("Specials"), Some(0));
         assert_eq!(season("Bonus"), None);
+    }
+
+    #[test]
+    fn episode_names_without_nfo() {
+        let name = |file: &str| episode_name(stem_of(file), episode_of(file));
+        assert_eq!(name("tv/Show/Show - S01E02 - Pilot.mkv"), "Pilot");
+        assert_eq!(name("tv/Show/Show S01E02.mkv"), "Episode 2");
+        assert_eq!(name("tv/Show/Season 1/[Group] Show - 02 [1080p].mkv"), "[Group] Show - 02 [1080p]");
+        assert_eq!(name("tv/Show/Season 7/Show - S07 E08 - Title.mkv"), "Show - S07 E08 - Title");
+        let files = [(0, "tv", "tv/Show/Season 1/Show - 03 [720p].mkv"), (1, "tv", "tv/Show/Season 1/Show - 03 [1080p].mkv")];
+        assert_eq!(version_names(&files), ["Episode 3", "Episode 3"]);
     }
 
     #[test]
