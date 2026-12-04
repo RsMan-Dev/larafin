@@ -106,6 +106,7 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
         ("MusicBrainzReleaseGroup", "release-group", format!("releasegroup:\"{}\"{by}", item.name))
     };
     if !ids.contains_key(mbid_key) && enabled(options, &item.kind, "MusicBrainz") {
+        musicbrainz_turn().await;
         let url = format!("{MUSICBRAINZ}/{search}/");
         if let Some(id) = first(&url, &[("query", &query), ("fmt", "json"), ("limit", "1")]).await?.and_then(|r| r.text("id").map(str::to_owned)) {
             ids.insert(mbid_key.to_owned(), id);
@@ -157,6 +158,16 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
         }
     }
     Ok(())
+}
+
+/// MusicBrainz allows one request a second per client: a library refresh waits its turn.
+async fn musicbrainz_turn() {
+    static LAST: tokio::sync::Mutex<Option<tokio::time::Instant>> = tokio::sync::Mutex::const_new(None);
+    let mut last = LAST.lock().await;
+    if let Some(at) = *last {
+        tokio::time::sleep_until(at + std::time::Duration::from_secs(1)).await;
+    }
+    *last = Some(tokio::time::Instant::now());
 }
 
 async fn download(url: &str, kind: &str, name: &str) -> laravel::Result<crate::models::Image> {
