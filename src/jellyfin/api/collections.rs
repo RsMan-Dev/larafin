@@ -43,7 +43,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         Some(library) => library,
         None => create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?,
     };
-    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: name.to_lowercase(), name: name }).await?;
+    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name }).await?;
     set.members().attach(ids(&query)).await?;
     Ok(Json(Created { id: set.id.simple().to_string() }))
 }

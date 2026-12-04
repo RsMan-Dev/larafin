@@ -162,7 +162,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             Some(id) => id,
             None => {
                 let (name, year) = title_and_year(parts[0]);
-                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: name.to_lowercase(), name: name, year: year, path: series_path.clone() }).await?;
+                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone() }).await?;
                 let series = apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")])).await?;
                 let id = series.id;
                 items.push(series);
@@ -176,7 +176,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             Some(id) => id,
             None => {
                 let name = if number == 0 { "Specials".to_owned() } else { format!("Season {number}") };
-                let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: name.to_lowercase(), name: name, index_number: number }).await?;
+                let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number }).await?;
                 let id = season.id;
                 items.push(season);
                 id
@@ -191,13 +191,13 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         });
         let index = parsed.map(|(_, e, _)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: name.to_lowercase(), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
+        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
     let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
     let source = if dir == root { base } else { dir.rsplit('/').next().unwrap_or(base) };
     let (name, year) = title_and_year(source);
-    let item = create!(Item { library_id: library.id, kind: "Movie", sort_name: name.to_lowercase(), name: name, year: year, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
+    let item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
     Ok(apply_nfo(item, nfo).await?.id)
 }
 
@@ -222,8 +222,10 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
 async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let Some(nfo) = nfo else { return Ok(item) };
     let name = nfo.title.clone().unwrap_or_else(|| item.name.clone());
-    // Jellyfin's SortName is lower case: NameLessThan and SortBy=SortName compare it.
-    let sort_name = nfo.sort_title.clone().unwrap_or_else(|| name.clone()).to_lowercase();
+    let sort_name = match &nfo.sort_title {
+        Some(forced) => Item::sort_key(forced),
+        None => Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number),
+    };
     let year = nfo.year.or(item.year);
     let premiere = nfo.premiere.or(item.premiere_date);
     let runtime = nfo.runtime_minutes.map(|m| m * 60).or(item.runtime_seconds);

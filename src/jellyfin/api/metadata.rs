@@ -174,8 +174,9 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     let name = found.get("title").or(found.get("name")).and_then(Value::as_str).unwrap_or(&item.name).to_owned();
     let studios: Vec<String> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect();
     let runtime = item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60));
+    let sort_name = Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number);
     item.update()
-        .sort_name(name.to_lowercase())
+        .sort_name(sort_name)
         .name(name)
         .original_title(found.get("original_title").or(found.get("original_name")).and_then(Value::as_str).map(str::to_owned))
         .original_language(found["original_language"].as_str().filter(|l| !l.is_empty()).map(str::to_owned))

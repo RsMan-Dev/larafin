@@ -170,7 +170,7 @@ async fn append(list: &Item, ids: Vec<Uuid>, position: Option<i32>) -> laravel::
 pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, request: Request) -> laravel::Result<Json<Created>> {
     let input: PlaylistInput = request.parse()?;
     let name = input.name.or(query.name).filter(|n| !n.trim().is_empty()).or_abort(400)?;
-    let list = create!(Item { kind: "Playlist", sort_name: name.to_lowercase(), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
+    let list = create!(Item { kind: "Playlist", sort_name: Item::sort_key(&name), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
     create!(PlaylistUser { playlist_id: list.id, user_id: user.id, can_edit: true, is_owner: true }).await?;
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
@@ -188,7 +188,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         false => editable(&user, &id).await?,
     };
     if let Some(name) = input.name.filter(|n| !n.trim().is_empty()) {
-        let sort_name = name.to_lowercase();
+        let sort_name = Item::sort_key(&name);
         update!(list { name: name, sort_name: sort_name }).await?;
     }
     if let Some(public) = input.is_public {

@@ -33,7 +33,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         let artist = match items.iter().find(|i| i.kind == "MusicArtist" && i.name == album_artist).map(|i| i.id) {
             Some(id) => id,
             None => {
-                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: album_artist.to_lowercase() }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: Item::sort_key(&album_artist) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -45,7 +45,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             Some(id) => id,
             None => {
                 let cover = COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())).map(|path| Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, ..Default::default() });
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: album_name.to_lowercase(), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -54,7 +54,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
 
         let title = tags.title.unwrap_or_else(|| place.title.to_owned());
         let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists };
-        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: title.to_lowercase(), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: crate::models::Stored::from(media), runtime_seconds: runtime, artists: Some(db::Json(artists)) }).await?;
+        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key(&title), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: crate::models::Stored::from(media), runtime_seconds: runtime, artists: Some(db::Json(artists)) }).await?;
         sync_genres(&track, &tags.genres).await?;
         counts.added += 1;
     }

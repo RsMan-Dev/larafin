@@ -116,6 +116,48 @@ impl Item {
         Self::remove_diacritics(text.trim()).to_lowercase()
     }
 
+    /// Jellyfin's `GetSortName` with the default rules: lowercase, the words "the", "a" and "an" dropped, then [`Item::sort_filter`].
+    pub fn sort_key(name: &str) -> String {
+        let mut key = name.trim().to_lowercase();
+        for word in ["the", "a", "an"] {
+            if let Some(rest) = key.strip_prefix(&format!("{word} ")) {
+                key = rest.to_owned();
+            }
+            key = key.replace(&format!(" {word} "), " ");
+            if let Some(rest) = key.strip_suffix(&format!(" {word}")) {
+                key = rest.to_owned();
+            }
+        }
+        Self::sort_filter(&key)
+    }
+
+    /// The sort name of an item of `kind`: a season by its number, an episode by season and number, as Jellyfin's overrides.
+    pub fn sort_key_of(kind: &str, name: &str, season: Option<i32>, number: Option<i32>) -> String {
+        match (kind, season, number) {
+            ("Season", _, Some(n)) => format!("{n:04}"),
+            ("Episode", ..) => format!("{}{}{name}", season.map(|s| format!("{s:03} - ")).unwrap_or_default(), number.map(|n| format!("{n:04} - ")).unwrap_or_default()),
+            _ => Self::sort_key(name),
+        }
+    }
+
+    /// Jellyfin's `NormalizeSortNameFilter`, lowercased: `,&-{}'` removed, `.+%` as spaces, digit runs padded to ten, no diacritics.
+    // shortcut: non-Latin scripts are not transliterated as Jellyfin's `Transliterated()`, add it if such names sort wrong.
+    pub fn sort_filter(text: &str) -> String {
+        let cleaned: String = text.to_lowercase().chars().filter(|c| !",&-{}'".contains(*c)).map(|c| if ".+%".contains(c) { ' ' } else { c }).collect();
+        let mut out = String::with_capacity(cleaned.len() + 9);
+        let mut rest = cleaned.as_str();
+        while !rest.is_empty() {
+            let digits = rest.starts_with(|c: char| c.is_ascii_digit());
+            let end = rest.find(|c: char| c.is_ascii_digit() != digits).unwrap_or(rest.len());
+            if digits && end < 10 {
+                out.extend(std::iter::repeat_n('0', 10 - end));
+            }
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+        }
+        Self::remove_diacritics(&out)
+    }
+
     /// Latin diacritics removed, case kept: Jellyfin's `RemoveDiacritics()`.
     pub fn remove_diacritics(text: &str) -> String {
         let latin = |c: &char| ('\u{c0}'..='\u{24f}').contains(c) || ('\u{1e00}'..='\u{1eff}').contains(c);
@@ -183,4 +225,21 @@ pub fn disk_file(disk: &str, path: &str) -> laravel::Result<PathBuf> {
         return Err(laravel::abort(500));
     };
     Ok(config.section::<App>().base_path.join(&disk.root).join(path.trim_start_matches('/')))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Item;
+
+    #[test]
+    fn sort_keys_follow_jellyfin() {
+        assert_eq!(Item::sort_key("The Matrix"), "matrix");
+        assert_eq!(Item::sort_key("Pirates of the Caribbean: At World's End"), "pirates of caribbean: at worlds end");
+        assert_eq!(Item::sort_key("Alien 3"), "alien 0000000003");
+        assert_eq!(Item::sort_key("Amélie"), "amelie");
+        assert_eq!(Item::sort_key("Mr. & Mrs. Smith"), "mr   mrs  smith");
+        assert_eq!(Item::sort_key_of("Season", "Saison 2", None, Some(2)), "0002");
+        assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");
+        assert_eq!(Item::sort_filter("Alien 3"), "alien 0000000003");
+    }
 }

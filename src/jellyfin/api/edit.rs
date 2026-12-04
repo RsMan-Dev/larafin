@@ -66,7 +66,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     let mut item = editable(&user, &id).await?;
     let input: ItemInput = request.parse()?;
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
-    let sort_name = blank(input.forced_sort_name).unwrap_or_else(|| name.to_lowercase());
+    let sort_name = blank(input.forced_sort_name).map_or_else(|| Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number), |forced| Item::sort_key(&forced));
     let studios: Vec<String> = input.studios.iter().filter_map(|s| s["Name"].as_str().map(str::to_owned)).collect();
     item.update()
         .name(name)

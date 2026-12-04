@@ -157,7 +157,7 @@ fn view(library: &Library, children: i64, server_id: &str) -> View {
 fn folder(id: String, name: &str, kind: &'static str, collection_type: &str, created_at: String, children: i64, server_id: &str) -> View {
     View {
         date_created: created_at,
-        sort_name: name.to_lowercase(),
+        sort_name: Item::sort_key(name),
         display_preferences_id: id.clone(),
         child_count: children,
         can_delete: false,
@@ -314,14 +314,14 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(Item::id.is_not_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
     }
     if let Some(prefix) = query.name_starts_with.as_deref() {
-        conds.push(Item::sort_name.starts_with(prefix));
+        conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
     }
-    // Jellyfin compares these bounds with its lower-case SortName.
+    // Jellyfin compares these bounds, normalized as its SortName, with that SortName.
     if let Some(bound) = query.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
-        conds.push(Item::sort_name.ge(bound.to_lowercase()));
+        conds.push(Item::sort_name.ge(Item::sort_filter(bound)));
     }
     if let Some(bound) = query.name_less_than.as_deref().filter(|n| !n.is_empty()) {
-        conds.push(Item::sort_name.lt(bound.to_lowercase()));
+        conds.push(Item::sort_name.lt(Item::sort_filter(bound)));
     }
     if let Some(list) = query.years.as_deref() {
         conds.push(Item::year.is_in(list.split(',').filter_map(|y| y.trim().parse().ok()).collect::<Vec<i32>>()));
