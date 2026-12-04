@@ -59,7 +59,7 @@ pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<
 
 /// `GET /artists/instant_mix?id=`.
 pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
+    let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
     of_item(&user, &server.id, item, query.limit, &shape).await
 }
 
@@ -76,6 +76,10 @@ pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(quer
 }
 
 async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>, shape: &Shape) -> laravel::Result<Json<Page>> {
+    // Jellyfin answers an empty mix for any other kind, such as a film, not a 404.
+    if !["Audio", "MusicAlbum", "MusicArtist", "Playlist"].contains(&item.kind.as_str()) {
+        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
+    }
     let genres = genres_of(tracks_of(&item).await?).await?;
     let head = (item.kind == "Audio").then_some(item);
     mix(user, server_id, head, genres, limit.unwrap_or(200), shape).await

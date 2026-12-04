@@ -13,6 +13,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
+        .with_errors(crate::jellyfin::errors::configure)
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)

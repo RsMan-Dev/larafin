@@ -93,7 +93,6 @@ pub fn routes(route: &mut Router) {
         route.get("/libraries/available_options", libraries::available_options);
         route.get("/environment/directory_contents", libraries::contents);
         route.get("/environment/drives", libraries::drives);
-        route.get("/environment/network_shares", system::empty_list);
         route.get("/environment/default_directory_browser", libraries::default_browser);
         route.get("/environment/parent_path", libraries::parent);
         route.post("/environment/validate_path", libraries::validate);
@@ -129,7 +128,6 @@ pub fn routes(route: &mut Router) {
         route.get("/channels/items/latest", browse::empty_page);
         route.get("/channels/{id}/features", images::none);
         route.get("/channels/{id}/items", images::none);
-        route.get("/items/{id}/critic_reviews", browse::empty_page);
         route.get("/items/{id}/remote_search/subtitles/{language}", browse::empty_list);
         route.post("/items/{id}/remote_search/subtitles/{language}", images::none);
         route.get("/providers/subtitles/subtitles/{subtitle}", images::none);
@@ -171,7 +169,6 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/external_id_infos", metadata::external_ids);
         route.post("/items/remote_search/apply/{id}", metadata::apply);
         route.post("/items/remote_search/{kind}", metadata::search);
-        route.get("/tmdb/client_configuration", metadata::client_configuration);
         route.get("/items/{id}/similar", browse::similar);
         route.get("/items/{id}/special_features", browse::empty_list);
         route.get("/users/{user_id}/items/{id}/special_features", browse::empty_list);
@@ -186,10 +183,11 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/download", extras::download);
         route.get("/items/{id}/file", extras::file);
         route.get("/items/root", extras::root);
+        route.get("/users/{user_id}/items/root", extras::root);
         route.get("/items/suggestions", extras::suggestions);
         route.get("/items/filters2", extras::filters2);
         route.get("/user_views/grouping_options", browse::empty_list);
-        for prefix in ["/movies", "/shows", "/trailers"] {
+        for prefix in ["/movies", "/shows", "/trailers", "/artists", "/albums"] {
             route.get(&format!("{prefix}/{{id}}/similar"), browse::similar);
         }
         route.get("/trailers", browse::empty_page);
@@ -245,7 +243,6 @@ pub fn routes(route: &mut Router) {
         route.get("/live_tv/recordings", recordings::recordings);
         route.get("/live_tv/recordings/folders", recordings::folders);
         route.get("/live_tv/recordings/groups", recordings::groups);
-        route.get("/live_tv/recordings/groups/{id}", recordings::group);
         route.get("/live_tv/recordings/series", recordings::series);
         route.get("/live_tv/recordings/{id}", recordings::recording);
         route.delete("/live_tv/recordings/{id}", recordings::destroy_recording);

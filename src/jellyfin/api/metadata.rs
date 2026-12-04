@@ -373,22 +373,3 @@ pub struct Provider {
     supported_images: &'static [&'static str],
 }
 
-/// `GET /tmdb/client_configuration`: TMDB's image sizes, fixed for years.
-pub async fn client_configuration() -> Json<ClientConfiguration> {
-    Json(ClientConfiguration { base_url: "http://image.tmdb.org/t/p/", secure_base_url: IMAGES,
-        backdrop_sizes: &["w300", "w780", "w1280", "original"], logo_sizes: &["w45", "w92", "w154", "w185", "w300", "w500", "original"],
-        poster_sizes: &["w92", "w154", "w185", "w342", "w500", "w780", "original"], profile_sizes: &["w45", "w185", "h632", "original"],
-        still_sizes: &["w92", "w185", "w300", "original"] })
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct ClientConfiguration {
-    base_url: &'static str,
-    secure_base_url: &'static str,
-    backdrop_sizes: &'static [&'static str],
-    logo_sizes: &'static [&'static str],
-    poster_sizes: &'static [&'static str],
-    profile_sizes: &'static [&'static str],
-    still_sizes: &'static [&'static str],
-}

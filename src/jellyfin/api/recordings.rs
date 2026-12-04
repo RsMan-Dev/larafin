@@ -187,9 +187,14 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Reques
     Ok(Json(timer_info(&timer)))
 }
 
-/// `GET /live_tv/timers/defaults?programId=`: a timer for the programme, with the programme's name and times and no padding.
-pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Query<DefaultsQuery>) -> laravel::Result<Json<TimerInfo>> {
-    let program = Program::find(q.program_id.as_deref().and_then(resources::parse_id).or_abort(404)?).await?.or_abort(404)?;
+/// `GET /live_tv/timers/defaults?programId=`: without a programme, Jellyfin's series defaults (every day, new episodes only, no padding);
+/// with one, a timer for the programme, with the programme's name and times and no padding.
+pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Query<DefaultsQuery>) -> laravel::Result<Response> {
+    let Some(program_id) = q.program_id.filter(|id| !id.is_empty()) else {
+        let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map(str::to_owned).to_vec();
+        return Ok(Json(SeriesTimerInfo { record_new_only: true, days, ..Default::default() }).into_response());
+    };
+    let program = Program::find(resources::parse_id(&program_id).or_abort(404)?).await?.or_abort(404)?;
     Ok(Json(TimerInfo {
         channel_id: program.channel_id.simple().to_string(),
         program_id: Some(program.id.simple().to_string()),
@@ -197,7 +202,7 @@ pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Que
         start_date: program.start_date.to_string(),
         end_date: program.end_date.to_string(),
         ..Default::default()
-    }))
+    }).into_response())
 }
 
 /// `GET /live_tv/timers/{id}`
@@ -327,11 +332,6 @@ pub async fn folders(Authenticated(_): Authenticated<User>) -> laravel::Result<J
 /// `GET /live_tv/recordings/groups`: recordings are not grouped, so there are none.
 pub async fn groups(Authenticated(_): Authenticated<User>) -> Json<Paged<BaseItem>> {
     Json(Paged { items: Vec::new(), total_record_count: 0, start_index: 0 })
-}
-
-/// `GET /live_tv/recordings/groups/{id}`: no group exists.
-pub async fn group(Authenticated(_): Authenticated<User>, Params(_id): Params<String>) -> laravel::Result<Json<BaseItem>> {
-    Err(laravel::abort(404))
 }
 
 /// `GET /live_tv/recordings/series`: one item per series timer that has recordings.

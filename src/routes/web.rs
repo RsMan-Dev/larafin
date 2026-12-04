@@ -29,6 +29,12 @@ pub fn routes(route: &mut Router) {
     });
 
     route
-        .fallback(async || laravel::abort(404))
+        .fallback(async |request: Request| {
+            // Outside /web, an unknown route is Jellyfin's 404 with an empty body, not an HTML page.
+            if request.path().starts_with("/web") {
+                return Err(laravel::abort(404));
+            }
+            Ok(StatusCode::NOT_FOUND)
+        })
         .without_middleware::<PreventRequestForgery>();
 }

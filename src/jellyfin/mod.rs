@@ -3,6 +3,7 @@ pub mod api;
 pub mod auth;
 pub mod case;
 pub mod discovery;
+pub mod errors;
 pub mod export;
 pub mod import;
 pub mod live_tv;

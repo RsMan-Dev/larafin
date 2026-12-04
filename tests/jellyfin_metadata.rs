@@ -69,7 +69,6 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     app.post(format!("/Items/{id}/RemoteImages/Download?type=Backdrop&imageUrl=http://127.0.0.1/x.jpg")).header("x-emby-token", &t).await.assert_bad_request();
     app.get(format!("/Items/{id}/ExternalIdInfos")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Key", "Tmdb");
     app.get(format!("/Items/{id}/RemoteImages/Providers")).header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "TheMovieDb");
-    app.get("/Tmdb/ClientConfiguration").header("x-emby-token", &t).await.assert_ok().assert_json_path("SecureBaseUrl", "https://image.tmdb.org/t/p/");
     Ok(())
 }
 

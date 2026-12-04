@@ -1,0 +1,65 @@
+//! Jellyfin's error bodies: ProblemDetails for the API, the plain text of an ASP.NET 500, an empty 405.
+
+use std::collections::BTreeMap;
+
+use http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use laravel::config::Config;
+use laravel::errors::Errors;
+use laravel::http::{Json, Request, Response};
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct Problem {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    title: &'static str,
+    status: u16,
+    // shortcut: validation field errors are not listed, Jellyfin lists them under `errors`.
+    errors: BTreeMap<String, Vec<String>>,
+    #[serde(rename = "traceId")]
+    trace_id: String,
+}
+
+pub fn configure(errors: &mut Errors, _: &Config) {
+    errors.respond(render);
+}
+
+/// `/web` keeps its own pages; every other error is the API's, rendered as Jellyfin renders it.
+fn render(response: Response, error: &laravel::Error, request: &Request) -> Response {
+    if request.path().starts_with("/web") {
+        return response;
+    }
+    let status = error.status();
+    let fresh = match status.as_u16() {
+        405 => Response::new(status),
+        500..=599 => Response::new((status, "Error processing request.")).with_header(CONTENT_TYPE, "text/plain; charset=utf-8"),
+        _ => Response::new((status, Json(Problem {
+            kind: kind(status),
+            title: status.canonical_reason().unwrap_or("Error"),
+            status: status.as_u16(),
+            errors: BTreeMap::new(),
+            trace_id: laravel::str::uuid().to_string(),
+        }))),
+    };
+    // The error's own headers stay, such as `Allow` or `Retry-After`; the body's type and length are the new ones.
+    let old = response.into_http();
+    let mut fresh = fresh.into_http();
+    for (name, value) in old.headers() {
+        if name != CONTENT_TYPE && name != CONTENT_LENGTH {
+            fresh.headers_mut().append(name.clone(), value.clone());
+        }
+    }
+    Response::from_http(fresh)
+}
+
+fn kind(status: http::StatusCode) -> &'static str {
+    match status.as_u16() {
+        401 => "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+        403 => "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+        404 => "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+        405 => "https://tools.ietf.org/html/rfc9110#section-15.5.6",
+        409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+        _ if status.is_server_error() => "https://tools.ietf.org/html/rfc9110#section-15.6.1",
+        _ => "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+    }
+}

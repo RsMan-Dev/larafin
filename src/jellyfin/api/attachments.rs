@@ -41,9 +41,15 @@ pub async fn fonts() -> laravel::Result<Json<Vec<super::maintenance::LogFile>>> 
     Ok(Json(super::maintenance::entries(&storage::disk("local")?, "fonts", &root).await))
 }
 
-/// `GET /fallback_font/fonts/{name}`
+/// `GET /fallback_font/fonts/{name}`: an unknown font is 200 with no body, as Jellyfin answers (a 204 breaks SubtitlesOctopus).
 pub async fn font(Params(name): Params<String>) -> laravel::Result<Response> {
-    let name = Some(name).filter(|n| !n.contains('/') && !n.starts_with('.')).or_abort(404)?;
-    let bytes = storage::disk("local")?.get(&format!("fonts/{name}")).await.ok().or_abort(404)?;
-    Ok(bytes.with_header("content-type", "application/octet-stream"))
+    let name = Some(name).filter(|n| !n.contains('/') && !n.starts_with('.'));
+    let bytes = match name {
+        Some(name) => storage::disk("local")?.get(&format!("fonts/{name}")).await.ok(),
+        None => None,
+    };
+    Ok(match bytes {
+        Some(bytes) => bytes.with_header("content-type", "application/octet-stream"),
+        None => StatusCode::OK.into_response(),
+    })
 }
