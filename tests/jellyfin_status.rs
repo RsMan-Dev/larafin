@@ -109,3 +109,17 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn a_failed_validation_is_a_400_listing_the_fields(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = login(&app, &user).await;
+    let body = app.post("/Playlists").header("x-emby-token", &token).json(serde_json::json!({ "Ids": 5 })).await.assert_status(400).json();
+    assert_eq!(body["title"], "One or more validation errors occurred.");
+    assert!(body["errors"].as_object().is_some_and(|e| !e.is_empty()), "{body}");
+    // /web keeps the framework's validation response, not the ProblemDetails.
+    let web = app.post("/web/login").json(serde_json::json!({})).await;
+    assert_ne!(web.status().as_u16(), 400, "/web must not get the Jellyfin 400");
+    assert!(!web.text().contains("One or more validation errors occurred."));
+    Ok(())
+}

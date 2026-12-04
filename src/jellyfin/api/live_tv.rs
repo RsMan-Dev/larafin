@@ -363,7 +363,10 @@ pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json
 pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<GuideInfo>> {
     let start = Program::query().order_by(Program::start_date).limit(1).get().await?.first().map(|p| p.start_date.to_string());
     let end = Program::query().order_by(Program::end_date.desc()).limit(1).get().await?.first().map(|p| p.end_date.to_string());
-    Ok(Json(GuideInfo { start_date: start, end_date: end }))
+    // Without programmes Jellyfin's window applies: now and its default 7 guide days.
+    let now = laravel::now().timestamp();
+    let week = Timestamp::from_second(now.as_second() + 7 * 86_400)?;
+    Ok(Json(GuideInfo { start_date: start.or_else(|| Some(now.to_string())), end_date: end.or_else(|| Some(week.to_string())) }))
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.

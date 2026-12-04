@@ -206,9 +206,13 @@ pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Que
 }
 
 /// `GET /live_tv/timers/{id}`
-pub async fn timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<TimerInfo>> {
-    let timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(timer_info(&timer)))
+pub async fn timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Option<TimerInfo>>> {
+    // Jellyfin answers an unknown timer with a 200 and a null body.
+    let timer = match resources::parse_id(&id) {
+        Some(id) => Timer::find(id).await?,
+        None => None,
+    };
+    Ok(Json(timer.as_ref().map(timer_info)))
 }
 
 /// `POST /live_tv/timers/{id}`: the times and padding of the timer.
@@ -323,10 +327,11 @@ pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id
 }
 
 /// `GET /live_tv/recordings/folders`: one folder, when there is any recording.
-pub async fn folders(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Vec<BaseItem>>> {
+pub async fn folders(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Paged<BaseItem>>> {
     let any = Recording::query().count().await? > 0;
     let folder = BaseItem { id: Uuid::nil().simple().to_string(), name: "Recordings".to_owned(), kind: "Folder", media_type: "Unknown", is_folder: true };
-    Ok(Json(if any { vec![folder] } else { Vec::new() }))
+    let items = if any { vec![folder] } else { Vec::new() };
+    Ok(Json(Paged { total_record_count: items.len() as u64, items, start_index: 0 }))
 }
 
 /// `GET /live_tv/recordings/groups`: recordings are not grouped, so there are none.

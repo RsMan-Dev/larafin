@@ -113,7 +113,8 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     assert!(completed, "the fake ffmpeg never finished");
 
     let folders = app.get("/LiveTv/Recordings/Folders").header("x-emby-token", &t).await.assert_ok().json();
-    assert_eq!(folders.as_array().unwrap().len(), 1, "{folders}");
+    assert_eq!(folders["TotalRecordCount"], 1, "{folders}");
+    assert_eq!(folders["Items"].as_array().unwrap().len(), 1, "{folders}");
     let dir = std::env::temp_dir().join("larafin-recordings-test/recordings");
     assert_eq!(std::fs::read_dir(&dir)?.count(), 1);
     app.delete(format!("/LiveTv/Recordings/{id}")).header("x-emby-token", &t).await.assert_no_content();
@@ -158,5 +159,16 @@ async fn a_timer_left_recording_by_a_restart_is_closed(app: Application) -> lara
     create!(app::models::Recording { timer_id: Some(timer.id), series_timer_id: None, channel_id: Some(channel.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: start, end_date: start, status: "InProgress".to_owned() }).await?;
     recorder::tick().await?;
     assert_eq!(Timer::find(timer.id).await?.unwrap().status, "Completed");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unknown_timer_is_a_200_null_and_an_empty_guide_still_has_a_window(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let timer = app.get("/LiveTv/Timers/00000000000000000000000000000001").header("x-emby-token", &t).await.assert_ok().json();
+    assert!(timer.is_null(), "{timer}");
+    let info = app.get("/LiveTv/GuideInfo").header("x-emby-token", &t).await.assert_ok().json();
+    assert!(info["StartDate"].is_string() && info["EndDate"].is_string(), "{info}");
     Ok(())
 }

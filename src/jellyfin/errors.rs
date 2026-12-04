@@ -6,6 +6,7 @@ use http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use laravel::config::Config;
 use laravel::errors::Errors;
 use laravel::http::{Json, Request, Response};
+use laravel::validation::InvalidInput;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -14,7 +15,6 @@ struct Problem {
     kind: &'static str,
     title: &'static str,
     status: u16,
-    // shortcut: validation field errors are not listed, Jellyfin lists them under `errors`.
     errors: BTreeMap<String, Vec<String>>,
     #[serde(rename = "traceId")]
     trace_id: String,
@@ -29,15 +29,17 @@ fn render(response: Response, error: &laravel::Error, request: &Request) -> Resp
     if request.path().starts_with("/web") {
         return response;
     }
-    let status = error.status();
+    let invalid = error.downcast_ref::<InvalidInput>();
+    // Jellyfin answers a failed model validation with a 400 that lists the messages by field.
+    let status = if invalid.is_some() { http::StatusCode::BAD_REQUEST } else { error.status() };
     let fresh = match status.as_u16() {
         405 => Response::new(status),
         500..=599 => Response::new((status, "Error processing request.")).with_header(CONTENT_TYPE, "text/plain; charset=utf-8"),
         _ => Response::new((status, Json(Problem {
             kind: kind(status),
-            title: status.canonical_reason().unwrap_or("Error"),
+            title: if invalid.is_some() { "One or more validation errors occurred." } else { status.canonical_reason().unwrap_or("Error") },
             status: status.as_u16(),
-            errors: BTreeMap::new(),
+            errors: invalid.map(|i| i.errors().iter().map(|(field, messages)| (field.clone(), messages.clone())).collect()).unwrap_or_default(),
             trace_id: laravel::str::uuid().to_string(),
         }))),
     };
