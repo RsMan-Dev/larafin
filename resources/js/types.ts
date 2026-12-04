@@ -71,6 +71,7 @@ export type BaseItem = {
         DisplayTitle?: string;
         Language?: string;
         IsDefault?: boolean;
+        IsTextSubtitleStream?: boolean;
         Index: number;
     }[];
     Chapters?: unknown[];

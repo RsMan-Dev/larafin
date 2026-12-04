@@ -7,14 +7,18 @@ import type { MenuName } from '../components/Player/Osd';
 import { bindPlayer } from '../native';
 import type { BaseItem } from '../types';
 
-type PlayerProps = { item: { id: string; name: string }; stream: string; position_seconds: number; next: string | null };
+type PlayerProps = {
+    item: { id: string; name: string };
+    stream: string;
+    position_seconds: number;
+    next: string | null;
+};
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const TICKS_PER_SECOND = 10_000_000;
 const HIDE_AFTER_MS = 3000;
 const NEXT_BEFORE_SECONDS = 30;
 const DOUBLE_TAP_MS = 300;
-const READ_ONLY = 'Lecture seule : ce flux ne change pas de piste.';
 
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
@@ -37,9 +41,26 @@ export default function Player(props: PlayerProps) {
     const title = () => {
         const item = info();
         if (!item) return props.item.name;
-        return item.Type === 'Episode' ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ') : item.Name;
+        return item.Type === 'Episode'
+            ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ')
+            : item.Name;
     };
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
+    const [audio, setAudio] = createSignal<number | null>(null);
+    const [subtitle, setSubtitle] = createSignal(-1);
+    const chosenSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle());
+    const textSubtitle = () => (chosenSubtitle()?.IsTextSubtitleStream ? chosenSubtitle() : undefined);
+    // The direct stream plays the file's default audio and no subtitle: another audio track or a drawn (image) subtitle needs HLS.
+    const source = () => {
+        const audios = tracks('Audio');
+        const fileAudio = (audios.find((s) => s.IsDefault) ?? audios[0])?.Index;
+        const burn = chosenSubtitle() && !textSubtitle();
+        if (!burn && (audio() === null || audio() === fileAudio)) return props.stream;
+        const query = new URLSearchParams();
+        if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
+        if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
+        return `/web/items/${props.item.id}/hls/main.m3u8?${query}`;
+    };
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
@@ -110,6 +131,39 @@ export default function Player(props: PlayerProps) {
         setOpenMenu(null);
     };
 
+    let hls: { destroy(): void } | undefined;
+    let startAt = props.position_seconds;
+    const load = (url: string) => {
+        hls?.destroy();
+        hls = undefined;
+        if (!url.includes('.m3u8')) {
+            video.src = url;
+            return;
+        }
+        // As Jellyfin, hls.js wherever MSE exists: the native HLS of Android WebViews seeks and switches badly.
+        void import('hls.js').then(({ default: Hls }) => {
+            if (!Hls.isSupported()) {
+                video.src = url;
+                return;
+            }
+            const player = new Hls();
+            player.on(Hls.Events.ERROR, (_, data) => data.fatal && fail(data.details));
+            player.loadSource(url);
+            player.attachMedia(video);
+            hls = player;
+        }, fail);
+    };
+    const pick = (a: number | null, s: number) => {
+        const before = source();
+        setAudio(a);
+        setSubtitle(s);
+        setOpenMenu(null);
+        if (source() === before) return;
+        startAt = video.currentTime || startAt;
+        load(source());
+    };
+    const label = (s: { DisplayTitle?: string; Index: number }) => s.DisplayTitle ?? `Piste ${s.Index}`;
+
     const popup = () => {
         switch (openMenu()) {
             case 'speed':
@@ -120,16 +174,37 @@ export default function Player(props: PlayerProps) {
                     />
                 );
             case 'audio':
-                return <Menu title="Pistes audio" note={READ_ONLY} items={tracks('Audio').map((s) => ({ label: s.DisplayTitle ?? `Piste ${s.Index}` }))} />;
+                return (
+                    <Menu
+                        title="Pistes audio"
+                        items={tracks('Audio').map((s) => ({
+                            label: label(s),
+                            active: s.Index === audio(),
+                            onPick: () => pick(s.Index, subtitle()),
+                        }))}
+                    />
+                );
             case 'subtitle':
-                return <Menu title="Sous-titres" note={READ_ONLY} items={tracks('Subtitle').map((s) => ({ label: s.DisplayTitle ?? `Piste ${s.Index}` }))} />;
+                return (
+                    <Menu
+                        title="Sous-titres"
+                        items={[
+                            { label: 'Aucun', active: subtitle() === -1, onPick: () => pick(audio(), -1) },
+                            ...tracks('Subtitle').map((s) => ({
+                                label: label(s),
+                                active: s.Index === subtitle(),
+                                onPick: () => pick(audio(), s.Index),
+                            })),
+                        ]}
+                    />
+                );
             default:
                 return null;
         }
     };
 
     let hideTimer = 0;
-    const hide = () => (openMenu() ? wake() : setVisible(false));
+    const hide = () => (openMenu() || video.paused ? wake() : setVisible(false));
     const wake = () => {
         setVisible(true);
         clearTimeout(hideTimer);
@@ -155,7 +230,8 @@ export default function Player(props: PlayerProps) {
         wake();
         const action = keys[e.key];
         // Inputs keep their own keys (volume slider); Space on a focused button clicks it.
-        if (!action || e.target instanceof HTMLInputElement || (e.key === ' ' && e.target instanceof HTMLButtonElement)) return;
+        if (!action || e.target instanceof HTMLInputElement || (e.key === ' ' && e.target instanceof HTMLButtonElement))
+            return;
         e.preventDefault();
         action();
     };
@@ -178,23 +254,32 @@ export default function Player(props: PlayerProps) {
         setMuted(video.muted);
         setSpeed(video.playbackRate);
     };
-    const events = ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'volumechange', 'ratechange'] as const;
+    const events = [
+        'timeupdate',
+        'durationchange',
+        'loadedmetadata',
+        'play',
+        'pause',
+        'volumechange',
+        'ratechange',
+    ] as const;
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
-        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.id}`).then(setInfo, fail);
-        let hls: { destroy(): void } | undefined;
-        if (!props.stream.endsWith('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl'))
-            video.src = props.stream;
-        else
-            void import('hls.js').then(({ default: Hls }) => {
-                const player = new Hls();
-                player.loadSource(props.stream);
-                player.attachMedia(video);
-                hls = player;
-            });
+        // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
+        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.id}`).then((item) => {
+            setInfo(item);
+            const media = (item.MediaSources?.[0] ?? {}) as {
+                DefaultAudioStreamIndex?: number;
+                DefaultSubtitleStreamIndex?: number;
+            };
+            pick(media.DefaultAudioStreamIndex ?? null, media.DefaultSubtitleStreamIndex ?? -1);
+        }, fail);
+        load(props.stream);
+        // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
         const onMeta = () => {
-            video.currentTime = props.position_seconds;
+            video.currentTime = startAt;
+            video.play().catch(() => undefined);
         };
         const onPause = () => void send();
         const timer = setInterval(() => {
@@ -230,7 +315,19 @@ export default function Player(props: PlayerProps) {
             onPointerMove={wake}
             onPointerDown={wake}
         >
-            <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full" />
+            <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full">
+                <Show when={textSubtitle()} keyed>
+                    {(s) => (
+                        <track
+                            kind="subtitles"
+                            srclang={s.Language}
+                            label={label(s)}
+                            src={`/videos/${props.item.id}/${props.item.id}/subtitles/${s.Index}/stream.vtt`}
+                            ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
+                        />
+                    )}
+                </Show>
+            </video>
             <div class="absolute inset-0" onPointerUp={onSurface} />
             <Osd
                 title={title()}
@@ -260,17 +357,30 @@ export default function Player(props: PlayerProps) {
             <Show when={upNext()}>
                 <div class="absolute right-4 bottom-36 flex items-center space-x-3 rounded-lg bg-panel/95 p-3 text-sm">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
-                    <button type="button" data-nav class="focusable h-12 rounded bg-accent px-4 font-medium text-white" onClick={playNext}>
+                    <button
+                        type="button"
+                        data-nav
+                        class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                        onClick={playNext}
+                    >
                         Lire
                     </button>
-                    <button type="button" data-nav class="focusable h-12 rounded px-4" onClick={() => setNextCancelled(true)}>
+                    <button
+                        type="button"
+                        data-nav
+                        class="focusable h-12 rounded px-4"
+                        onClick={() => setNextCancelled(true)}
+                    >
                         Annuler
                     </button>
                 </div>
             </Show>
             <Show when={error()}>
                 {(msg) => (
-                    <p role="alert" class="absolute top-16 left-1/2 -translate-x-1/2 rounded bg-red-900/90 px-4 py-2 text-sm text-white">
+                    <p
+                        role="alert"
+                        class="absolute top-16 left-1/2 -translate-x-1/2 rounded bg-red-900/90 px-4 py-2 text-sm text-white"
+                    >
                         {msg()}
                     </p>
                 )}
