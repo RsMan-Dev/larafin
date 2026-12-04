@@ -6,18 +6,38 @@
 @source not '../../storage';
 @source not '../../target';
 
+@font-face {
+    font-family: 'Material Icons';
+    src: url('../fonts/MaterialIcons-Regular.woff2') format('woff2');
+    font-display: block;
+}
+
 @theme {
     --font-sans:
         ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif, 'Apple Color Emoji',
         'Noto Color Emoji';
-    --color-ink: #07090e;
-    --color-panel: #10141c;
-    --color-raised: #1a1f2a;
-    --color-line: rgb(255 255 255 / 0.08);
-    --color-muted: #8a93a6;
+    --color-accent: #f2b233;
+    --color-accent-strong: #ffd34d;
+    --color-ink: #0f141d;
+    --color-panel: #1d2433;
+    --color-raised: #232b38;
+    --color-muted: #9aa3b2;
     --color-soft: #c9cfdb;
-    --color-accent: #f2b544;
-    --color-accent-strong: #ffcb6b;
+    --color-line: rgb(255 255 255 / 0.06);
+}
+
+:root {
+    --card-portrait: 9.5rem;
+    --card-backdrop: 18rem;
+    --card-square: 9.5rem;
+}
+
+@media (max-width: 639px) {
+    :root {
+        --card-portrait: 7.5rem;
+        --card-backdrop: 14rem;
+        --card-square: 7.5rem;
+    }
 }
 
 @layer base {
@@ -26,21 +46,36 @@
         background: var(--color-ink);
     }
     body {
-        color: #eef0f5;
+        color: #e6e9ef;
+        background-image: linear-gradient(#1d2433, #0f141d);
+        background-attachment: fixed;
         -webkit-tap-highlight-color: transparent;
     }
     ::selection {
-        background: rgb(242 181 68 / 0.35);
+        background: rgb(242 178 51 / 0.35);
     }
 }
 
 @layer components {
-    /* Two radial glows painted once: cheap on TV browsers, unlike a backdrop blur. */
+    .material-icons {
+        display: inline-block;
+        font-family: 'Material Icons';
+        font-size: 24px;
+        font-style: normal;
+        font-weight: normal;
+        line-height: 1;
+        letter-spacing: normal;
+        text-transform: none;
+        white-space: nowrap;
+        word-wrap: normal;
+        direction: ltr;
+        -webkit-font-smoothing: antialiased;
+        -webkit-font-feature-settings: 'liga';
+        font-feature-settings: 'liga';
+        user-select: none;
+    }
     .page {
         min-height: 100vh;
-        background:
-            radial-gradient(1100px 520px at 8% -12%, rgb(110 92 255 / 0.16), transparent 65%),
-            radial-gradient(900px 480px at 100% 0%, rgb(242 181 68 / 0.07), transparent 60%), var(--color-ink);
     }
     :is(.focusable, .nav-link, .btn) {
         outline: none;
@@ -86,7 +121,7 @@
     }
     .field:focus {
         border-color: var(--color-accent);
-        box-shadow: 0 0 0 3px rgb(242 181 68 / 0.25);
+        box-shadow: 0 0 0 3px rgb(242 178 51 / 0.25);
     }
     .label {
         @apply text-xs font-semibold tracking-wide text-muted uppercase;

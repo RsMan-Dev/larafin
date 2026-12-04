@@ -1,6 +1,6 @@
 import { useForm } from 'inertia-adapter-solid';
 import { Show } from 'solid-js';
-import { Brand } from '../components/TopBar';
+import banner from '../../images/banner.png';
 import { signIn } from '../native';
 
 export default function Login() {
@@ -8,7 +8,7 @@ export default function Login() {
 
     return (
         <div class="page flex flex-col items-center justify-center gap-8 px-4">
-            <Brand />
+            <img src={banner} alt="larafin" class="h-7 w-auto" />
             <form
                 class="surface flex w-full max-w-sm flex-col gap-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {

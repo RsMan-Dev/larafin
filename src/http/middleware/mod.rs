@@ -1,3 +1,4 @@
+pub mod api_token;
 mod handle_inertia_requests;
 
 use laravel::http::{Next, middleware};

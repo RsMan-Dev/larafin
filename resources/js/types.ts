@@ -1,63 +1,88 @@
-export type Card = {
-    id: string;
+export type SharedProps = {
     name: string;
-    kind: string;
-    year: number | null;
-    subtitle: string | null;
-    image: string | null;
-    progress: number | null;
-    played: boolean;
-};
-
-export type Library = { id: string; name: string; kind: string };
-
-export type Item = {
-    id: string;
-    kind: string;
-    name: string;
-    original_title: string | null;
-    overview: string | null;
-    tagline: string | null;
-    year: number | null;
-    runtime_seconds: number | null;
-    community_rating: number | null;
-    official_rating: string | null;
-    index_number: number | null;
-    parent_index_number: number | null;
-    series_id: string | null;
-};
-
-export type Person = { name: string; role: string | null; kind: string; image: string | null };
-
-export type HomeProps = {
-    is_admin: boolean;
-    libraries: Library[];
-    resume: Card[];
-    next_up: Card[];
-    latest: { library: Library; items: Card[] }[];
-};
-export type LibraryProps = { library: Library; items: Card[] };
-export type ItemProps = {
-    item: Item;
-    poster: Card | null;
-    backdrop: string | null;
-    genres: string[];
-    people: Person[];
-    children: Card[];
-    play: string | null;
-};
-export type PlayerProps = { item: Item; stream: string; position_seconds: number; next: string | null };
-export type SearchProps = { q: string; results: Card[] };
-export type AdminUser = {
-    id: string;
-    name: string;
-    is_admin: boolean;
-    is_disabled: boolean;
-    last_login_at: string | null;
-};
-export type AdminProps = {
-    users: AdminUser[];
-    libraries: Library[];
     status: string | null;
-    errors?: Record<string, string>;
+    is_admin: boolean;
+    api: { token: string; user_id: string } | null;
 };
+
+export type UserData = {
+    Played?: boolean;
+    IsFavorite?: boolean;
+    PlaybackPositionTicks?: number;
+    PlayedPercentage?: number;
+    UnplayedItemCount?: number;
+    PlayCount?: number;
+    LastPlayedDate?: string;
+};
+
+export type BaseItem = {
+    Id: string;
+    Name: string;
+    Type: string;
+    ServerId?: string;
+    ParentId?: string;
+    SeriesId?: string;
+    SeriesName?: string;
+    SeasonId?: string;
+    SeasonName?: string;
+    IndexNumber?: number;
+    ParentIndexNumber?: number;
+    ChildCount?: number;
+    RecursiveItemCount?: number;
+    ImageTags?: Record<string, string>;
+    BackdropImageTags?: string[];
+    ParentBackdropItemId?: string;
+    ParentBackdropImageTags?: string[];
+    ParentThumbItemId?: string;
+    ParentThumbImageTag?: string;
+    ParentLogoItemId?: string;
+    ParentLogoImageTag?: string;
+    SeriesPrimaryImageTag?: string;
+    SeriesThumbImageTag?: string;
+    PrimaryImageAspectRatio?: number;
+    ProductionYear?: number;
+    PremiereDate?: string;
+    EndDate?: string;
+    Status?: string;
+    RunTimeTicks?: number;
+    DateCreated?: string;
+    OfficialRating?: string;
+    CommunityRating?: number;
+    CriticRating?: number;
+    Overview?: string;
+    Taglines?: string[];
+    OriginalTitle?: string;
+    SortName?: string;
+    Genres?: string[];
+    GenreItems?: { Name: string; Id: string }[];
+    Studios?: { Name: string; Id: string }[];
+    People?: { Name: string; Id: string; Role?: string; Type: string; PrimaryImageTag?: string }[];
+    Tags?: string[];
+    MediaType?: string;
+    IsFolder?: boolean;
+    CollectionType?: string;
+    LocationType?: string;
+    Container?: string;
+    MediaSources?: unknown[];
+    MediaStreams?: {
+        Type: string;
+        Codec?: string;
+        DisplayTitle?: string;
+        Language?: string;
+        IsDefault?: boolean;
+        Index: number;
+    }[];
+    Chapters?: unknown[];
+    LocalTrailerCount?: number;
+    RemoteTrailers?: { Url: string; Name?: string }[];
+    ExternalUrls?: { Name: string; Url: string }[];
+    ProviderIds?: Record<string, string>;
+    Width?: number;
+    Height?: number;
+    UserData?: UserData;
+    [key: string]: unknown;
+};
+
+export type ItemsResult = { Items: BaseItem[]; TotalRecordCount: number; StartIndex?: number };
+
+export type CardShape = 'portrait' | 'backdrop' | 'square';

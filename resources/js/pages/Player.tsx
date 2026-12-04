@@ -1,7 +1,8 @@
 import { router } from 'inertia-adapter-solid';
 import { onCleanup, onMount } from 'solid-js';
 import { bindPlayer } from '../native';
-import type { PlayerProps } from '../types';
+
+type PlayerProps = { item: { id: string; name: string }; stream: string; position_seconds: number; next: string | null };
 
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;

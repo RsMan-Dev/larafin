@@ -54,19 +54,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     if [field("Client"), field("DeviceId"), field("Device"), field("Version")].iter().any(String::is_empty) {
         return Err(laravel::abort(400));
     }
-    let token = laravel::str::random(32);
-    Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(field("DeviceId"))).delete().await?;
-    let device = create!(Device {
-        user_id: user.id,
-        access_token: auth::hash(&token),
-        device_id: field("DeviceId"),
-        device_name: field("Device"),
-        app_name: field("Client"),
-        app_version: field("Version"),
-        last_activity_at: laravel::now(),
-    })
-    .await?;
-    Activity::log("SessionStarted", format!("{} is online from {}", user.name, field("Device")), Some(user.id), None).await?;
+    let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version")).await?;
 
     Ok(Json(SignIn {
         user: UserResource::new(user, &server.id),
@@ -91,6 +79,24 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
         access_token: token,
         server_id: server.id.clone(),
     }))
+}
+
+/// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
+pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str) -> laravel::Result<(Device, String)> {
+    let token = laravel::str::random(32);
+    Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(device_id)).delete().await?;
+    let device = create!(Device {
+        user_id: user.id,
+        access_token: auth::hash(&token),
+        device_id: device_id.to_owned(),
+        device_name: device_name.to_owned(),
+        app_name: client.to_owned(),
+        app_version: version.to_owned(),
+        last_activity_at: laravel::now(),
+    })
+    .await?;
+    Activity::log("SessionStarted", format!("{} is online from {device_name}", user.name), Some(user.id), None).await?;
+    Ok((device, token))
 }
 
 /// The body of a successful sign-in: the user, the new session and its token.

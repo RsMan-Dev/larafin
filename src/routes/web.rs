@@ -19,13 +19,11 @@ pub fn routes(route: &mut Router) {
         route.get("/web/items/{id}/hls/{n}", web::segment);
         route.post("/web/items/{id}/progress", web::progress);
         route.get("/web/search", web::search);
-        route.get("/web/admin", admin::show);
-        route.post("/web/admin/users", admin::store_user);
-        route.post("/web/admin/users/{id}", admin::update_user);
-        route.post("/web/admin/users/{id}/delete", admin::delete_user);
-        route.post("/web/admin/libraries", admin::store_library);
-        route.post("/web/admin/libraries/{id}/delete", admin::delete_library);
-        route.post("/web/admin/libraries/{id}/scan", admin::scan_library);
+        route.get("/web/preferences", web::preferences_menu);
+        route.get("/web/preferences/{section}", web::preferences);
+        route.get("/web/admin", admin::dashboard);
+        route.get("/web/admin/users/{id}", admin::user);
+        route.get("/web/admin/{section}", admin::section);
     });
 
     route

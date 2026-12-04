@@ -14,17 +14,17 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000, media: Some(app::models::Stored::default()) }).await?;
     app.post(format!("/web/items/{}/progress", movie.id)).acting_as(&user).json(serde_json::json!({ "position_seconds": 600 })).await.assert_no_content();
 
-    app.get("/web").acting_as(&user).await.assert_inertia().component("Home")
-        .equals("resume.0.name", "Heat")
-        .equals("resume.0.progress", 10)
-        .equals("latest.0.items.0.name", "Heat");
-    app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await.assert_inertia().component("Item")
-        .equals("play", movie.id.to_string());
+    let home = app.get("/web").acting_as(&user).await;
+    let page = home.assert_inertia();
+    page.component("Home").equals("api.user_id", user.id.simple().to_string());
+    let token = page.prop("api.token").and_then(|t| t.as_str()).expect("the page gets an API token").to_owned();
+    app.get(format!("/users/{}/items/resume", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().assert_json_path("Items.0.Name", "Heat");
+    app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await.assert_inertia().component("Item").equals("id", movie.id.simple().to_string());
     app.get(format!("/web/items/{}/play", movie.id)).acting_as(&user).await.assert_inertia().component("Player")
         .equals("position_seconds", 600);
-    app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").has_count("results", 1);
-    create!(Item { library_id: library.id, kind: "Movie", name: "Le Diable s'habille en Prada", sort_name: "diable", original_title: Some("The Devil Wears Prada".to_string()) }).await?;
-    app.get("/web/search?q=devil").acting_as(&user).await.assert_inertia().component("Search").equals("results.0.name", "Le Diable s'habille en Prada");
+    app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").equals("q", "hea");
+    app.get("/web/preferences/display").acting_as(&user).await.assert_inertia().component("Preferences").equals("section", "display");
+    app.get("/web/preferences/nope").acting_as(&user).await.assert_not_found();
     assert_eq!(UserItem::query().count().await?, 1);
     Ok(())
 }

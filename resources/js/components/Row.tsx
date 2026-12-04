@@ -1,14 +1,70 @@
-import { For, Show } from 'solid-js';
+import { Link } from 'inertia-adapter-solid';
+import { For, Show, createSignal, onCleanup } from 'solid-js';
+import type { JSX } from 'solid-js';
+import type { BaseItem, CardShape } from '../types';
 import Card from './Card';
-import type { Card as CardData } from '../types';
+import Icon from './Icon';
 
-export default function Row(props: { title: string; cards: CardData[] }) {
+/** A horizontal shelf; renders nothing when empty. Chevrons appear on desktop only. */
+export default function Row(props: {
+    title: string;
+    href?: string;
+    items: BaseItem[];
+    shape?: CardShape;
+    card?: (item: BaseItem) => JSX.Element;
+}) {
+    let box!: HTMLDivElement;
+    let frame = 0;
+    const [atStart, setAtStart] = createSignal(true);
+    const [atEnd, setAtEnd] = createSignal(true);
+
+    const update = () => {
+        frame = 0;
+        setAtStart(box.scrollLeft <= 0);
+        setAtEnd(box.scrollLeft + box.clientWidth >= box.scrollWidth - 1);
+    };
+    const onScroll = () => {
+        if (!frame) frame = requestAnimationFrame(update);
+    };
+    const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
+    onCleanup(() => cancelAnimationFrame(frame));
+
+    const chevron = 'focusable grid h-9 w-9 place-items-center rounded-full bg-white/5 disabled:opacity-40';
+
     return (
-        <Show when={props.cards.length > 0}>
+        <Show when={props.items.length > 0}>
             <section class="mb-10">
-                <h2 class="section-title">{props.title}</h2>
-                <div class="scroller -mx-4 flex gap-5 overflow-x-auto px-4 pt-2 pb-6 sm:-mx-12 sm:px-12">
-                    <For each={props.cards}>{(card) => <Card card={card} />}</For>
+                <div class="mb-3 flex items-center justify-between">
+                    <h2 class="text-[1.4rem] font-semibold">
+                        <Show when={props.href} fallback={props.title}>
+                            {(href) => (
+                                <Link href={href()} class="focusable inline-flex items-center gap-2 rounded" data-nav>
+                                    {props.title}
+                                    <Icon name="arrow_circle_right" size={22} class="text-muted" />
+                                </Link>
+                            )}
+                        </Show>
+                    </h2>
+                    <div class="hidden gap-2 md:flex">
+                        <button type="button" class={chevron} data-nav aria-label="Précédent" disabled={atStart()} onClick={() => step(-1)}>
+                            <Icon name="chevron_left" />
+                        </button>
+                        <button type="button" class={chevron} data-nav aria-label="Suivant" disabled={atEnd()} onClick={() => step(1)}>
+                            <Icon name="chevron_right" />
+                        </button>
+                    </div>
+                </div>
+                <div
+                    ref={(el) => {
+                        box = el;
+                        update();
+                    }}
+                    onScroll={onScroll}
+                    class="scroller flex snap-x snap-proximity gap-[0.6rem] overflow-x-auto pb-2 [&>*]:snap-start"
+                >
+                    <For each={props.items}>
+                        {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}
+                    </For>
                 </div>
             </section>
         </Show>

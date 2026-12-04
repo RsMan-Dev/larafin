@@ -1,116 +1,43 @@
-//! The administration page: users and libraries, for administrators only.
+//! The dashboard pages: admins only; each page reads and writes through the Jellyfin API.
 
 use laravel::auth::Authenticated;
-use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
-use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::str::Uuid;
-use laravel::time::Timestamp;
-use laravel::validation::invalid;
-use serde::Serialize;
 
-use crate::jobs::ScanLibrary;
-use crate::models::{Library, User};
+use crate::models::User;
 use crate::policies::AdminPolicy;
 
-#[laravel::input]
-#[validate(authorize(AdminPolicy::manage))]
-pub struct NewUser {
-    #[validate(required, unique(User::name))]
-    name: String,
-    #[validate(required)]
-    password: Password,
-    #[serde(default)]
-    is_admin: bool,
+/// Section in the URL, then the page that shows it.
+const PAGES: [(&str, &str); 11] = [
+    ("dashboard", "Admin/Dashboard"),
+    ("activity", "Admin/Activity"),
+    ("devices", "Admin/Devices"),
+    ("logs", "Admin/Logs"),
+    ("users", "Admin/Users"),
+    ("keys", "Admin/Keys"),
+    ("libraries", "Admin/Libraries"),
+    ("playback", "Admin/Playback"),
+    ("general", "Admin/General"),
+    ("networking", "Admin/Networking"),
+    ("tasks", "Admin/Tasks"),
+];
+
+pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    page(&user, "dashboard".into(), None).await
 }
 
-#[laravel::input]
-#[validate(authorize(AdminPolicy::manage))]
-pub struct EditUser {
-    #[serde(default)]
-    is_admin: bool,
-    #[serde(default)]
-    is_disabled: bool,
-    password: Option<Password>,
+pub async fn section(Authenticated(user): Authenticated<User>, Params(section): Params<String>) -> laravel::Result<Page> {
+    page(&user, section, None).await
 }
 
-#[laravel::input]
-#[validate(authorize(AdminPolicy::manage))]
-pub struct NewLibrary {
-    #[validate(required)]
-    name: String,
-    #[validate(required, one_of("movies", "tvshows", "music", "boxsets"))]
-    kind: String,
-    path: Option<String>,
-}
-
-#[derive(Serialize)]
-struct AdminUser {
-    id: Uuid,
-    name: String,
-    is_admin: bool,
-    is_disabled: bool,
-    last_login_at: Option<Timestamp>,
-}
-
-pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+/// `users/{id}` edits one user (`new` creates one); other sections take no id.
+pub async fn user(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Page> {
     user.authorize(AdminPolicy::manage, ()).await?;
-    let users = User::query()
-        .order_by(User::name)
-        .get()
-        .await?
-        .into_iter()
-        .map(|u| AdminUser { id: u.id, name: u.name, is_admin: u.is_admin, is_disabled: u.is_disabled, last_login_at: u.last_login_at })
-        .collect::<Vec<_>>();
-    let libraries = Library::query().order_by(Library::name).get().await?;
-    Ok(inertia::render("Admin", props! { users, libraries }))
+    Ok(inertia::render("Admin/User", props! { section => "users", id }))
 }
 
-pub async fn store_user(Authenticated(user): Authenticated<User>, form: Valid<NewUser>) -> laravel::Result<Redirect> {
+async fn page(user: &User, section: String, id: Option<String>) -> laravel::Result<Page> {
     user.authorize(AdminPolicy::manage, ()).await?;
-    create!(User { name: &form.name, password: form.password.as_str(), is_admin: form.is_admin }).await?;
-    Ok(redirect!(show))
-}
-
-pub async fn update_user(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<EditUser>) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    if id == user.id && (form.is_disabled || !form.is_admin) {
-        invalid!(is_admin => "Vous ne pouvez pas retirer vos propres droits ni désactiver votre compte.");
-    }
-    let mut target = User::find_or_fail(id).await?;
-    update!(target { is_admin: form.is_admin, is_disabled: form.is_disabled }).await?;
-    if let Some(password) = form.password.as_ref().filter(|p| !p.as_str().is_empty()) {
-        update!(target { password: password.as_str() }).await?;
-    }
-    Ok(redirect!(show))
-}
-
-pub async fn delete_user(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    if id == user.id {
-        invalid!(id => "Vous ne pouvez pas supprimer votre propre compte.");
-    }
-    User::query().filter(User::id.eq(id)).delete().await?;
-    Ok(redirect!(show))
-}
-
-pub async fn store_library(Authenticated(user): Authenticated<User>, form: Valid<NewLibrary>) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    let paths: Vec<String> = form.path.iter().cloned().collect();
-    create!(Library { name: &form.name, kind: &form.kind, paths: laravel::db::Json(paths) }).await?;
-    Ok(redirect!(show))
-}
-
-pub async fn delete_library(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    Library::find_or_fail(id).await?.remove().await?;
-    Ok(redirect!(show))
-}
-
-pub async fn scan_library(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Redirect> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    Library::find_or_fail(id).await?;
-    ScanLibrary { library_id: id }.dispatch().await?;
-    Ok(redirect!(show).with("status", "Scan lancé"))
+    let component = PAGES.iter().find(|(name, _)| *name == section).map(|(_, page)| *page).or_abort(404)?;
+    Ok(inertia::render(component, props! { section, id }))
 }
