@@ -188,6 +188,7 @@ def sc_edit(s, m, pw):
     _, _, it = s.get(f"/Items/{b}?userId={uid}")
     st, _, _ = s.post(f"/Items/{b}", dict(it or {}, Overview="fid overview", Tags=["fid"], OfficialRating="PG"))
     yield "éditer", st, pick(s.get(f"/Items/{b}?userId={uid}")[2], "Name", "Overview", "Tags", "OfficialRating", "LockedFields")
+    s.post(f"/Items/{b}", it or {})  # the reference keeps an item across runs (its id comes from its path)
     st, _, _ = s.post(f"/Items/{b}/Images/Primary", PNG, headers={"Content-Type": "image/png"})
     images = lambda: [pick(i, "ImageType", "Width", "Height") for i in s.get(f"/Items/{b}/Images")[2] or []]
     yield "envoyer image", st, images()

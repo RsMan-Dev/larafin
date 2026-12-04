@@ -132,6 +132,7 @@ def down():
         if b["Name"].startswith("Fid"):
             admin.call("DELETE", f"/Items/{b['Id']}")
     subprocess.run(["docker", "exec", "-u", "0", CONTAINER, "rm", "-rf", REF_MEDIA])
+    admin.post("/Library/Refresh")  # removed libraries leave their items behind until a scan finds the files gone
     print("reference cleaned")
 
 

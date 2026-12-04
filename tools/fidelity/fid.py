@@ -95,7 +95,7 @@ class IdMap:
         _, _, views = srv.get(f"/UserViews?userId={self.user_id}")
         for v in views.get("Items", []):
             self.add(v["Id"], f"View:{v['Name']}")
-        _, _, items = srv.get(f"/Items?userId={self.user_id}&Recursive=true&Fields=Path,MediaSources")
+        _, _, items = srv.get(f"/Items?userId={self.user_id}&Recursive=true&Fields=Path,MediaSources,ParentId")
         for it in items.get("Items", []):
             self.add(it["Id"], item_key(it))
             for ms in it.get("MediaSources") or []:
