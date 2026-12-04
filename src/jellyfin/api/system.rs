@@ -63,6 +63,13 @@ pub struct Info {
     encoder_location: &'static str,
     cast_receiver_applications: Vec<Receiver>,
     system_architecture: &'static str,
+    program_data_path: String,
+    web_path: String,
+    items_by_name_path: String,
+    cache_path: String,
+    log_path: String,
+    internal_metadata_path: String,
+    transcoding_temp_path: String,
 }
 
 /// The wizard runs until the first account exists.
@@ -71,6 +78,9 @@ pub async fn public_info(server: Section<Server>) -> laravel::Result<Json<Public
 }
 
 pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Info> {
+    let app = &laravel::config().app;
+    // Everything Jellyfin splits into data, cache and metadata folders lives in our storage disk.
+    let data = app.storage_path("app").display().to_string();
     Json(Info {
         public: public_info_of(&server, true),
         operating_system_display_name: "",
@@ -85,6 +95,13 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
         encoder_location: "System",
         cast_receiver_applications: RECEIVERS.to_vec(),
         system_architecture: std::env::consts::ARCH,
+        program_data_path: data.clone(),
+        web_path: app.public_path("build").display().to_string(),
+        items_by_name_path: data.clone(),
+        cache_path: data.clone(),
+        log_path: app.storage_path("logs").display().to_string(),
+        internal_metadata_path: data,
+        transcoding_temp_path: std::env::temp_dir().display().to_string(),
     })
 }
 

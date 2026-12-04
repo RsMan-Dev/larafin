@@ -254,3 +254,27 @@ async fn name_lists_count_items_and_carry_jellyfin_fields(app: Application) -> l
     assert_eq!(ana["UserData"]["Key"], "Person-Ana de Armas");
     Ok(())
 }
+
+#[laravel::test]
+async fn items_filter_by_year_and_name_bounds_and_sort_by_critic_rating(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    for (name, year, critic) in [("Alien", 1979, 98.0), ("Brazil", 1985, 98.0), ("Casino", 1995, 80.0), ("Zodiac", 2007, 90.0)] {
+        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name.to_lowercase(), year: year, critic_rating: critic }).await?;
+    }
+    let token = token(&app, &user).await;
+    let names = |path: &str| {
+        let (app, token) = (&app, &token);
+        let path = path.to_owned();
+        async move {
+            let body = app.get(path).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().json();
+            body["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(names("/Items?Recursive=true&Years=1985,2007&SortBy=SortName").await, ["Brazil", "Zodiac"]);
+    assert_eq!(names("/Items?Recursive=true&NameLessThan=C&SortBy=SortName").await, ["Alien", "Brazil"]);
+    assert_eq!(names("/Items?Recursive=true&NameStartsWithOrGreater=c&SortBy=SortName").await, ["Casino", "Zodiac"]);
+    // Ties on the rating fall back to SortName, in the same direction.
+    assert_eq!(names("/Items?Recursive=true&SortBy=CriticRating,SortName&SortOrder=Descending").await, ["Brazil", "Alien", "Zodiac", "Casino"]);
+    Ok(())
+}

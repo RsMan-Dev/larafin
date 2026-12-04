@@ -38,6 +38,20 @@ pub struct ScheduledTask {
     description: &'static str,
     is_hidden: bool,
     triggers: Shown,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_execution_result: Option<LastResult>,
+}
+
+/// The last start; we do not follow the job to its end, so both times are the start.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct LastResult {
+    start_time_utc: String,
+    end_time_utc: String,
+    status: &'static str,
+    name: &'static str,
+    key: &'static str,
+    id: String,
 }
 
 /// A trigger built in, shown with Jellyfin's field names.
@@ -78,7 +92,15 @@ async fn task(id: &str, stored: &Value) -> laravel::Result<ScheduledTask> {
         Some(list) => Shown::Saved(list.clone()),
         None => Shown::Default(defaults(id)),
     };
-    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, triggers })
+    let last_execution_result = stored["last_run"][id].as_i64().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| LastResult {
+        start_time_utc: at.to_string(),
+        end_time_utc: at.to_string(),
+        status: "Completed",
+        name,
+        key,
+        id: id.to_owned(),
+    });
+    Ok(ScheduledTask { name, state: if queued { "Running" } else { "Idle" }, id: id.to_owned(), key, category, description, is_hidden: false, triggers, last_execution_result })
 }
 
 /// `GET /ScheduledTasks`
@@ -99,9 +121,12 @@ pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
-pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     start(&id).await?;
+    let mut stored = section("tasks", &server).await?;
+    stored["last_run"][&id] = json!(laravel::now().timestamp().as_second());
+    save("tasks", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

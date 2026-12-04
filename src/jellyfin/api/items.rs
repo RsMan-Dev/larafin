@@ -128,6 +128,9 @@ pub struct ItemQuery {
     audio_languages: Option<String>,
     subtitle_languages: Option<String>,
     name_starts_with: Option<String>,
+    name_starts_with_or_greater: Option<String>,
+    name_less_than: Option<String>,
+    years: Option<String>,
     exclude_item_ids: Option<String>,
     is_movie: Option<bool>,
     is_series: Option<bool>,
@@ -309,6 +312,16 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(prefix));
+    }
+    // Jellyfin compares these bounds with its lower-case SortName.
+    if let Some(bound) = query.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
+        conds.push(Item::sort_name.ge(bound.to_lowercase()));
+    }
+    if let Some(bound) = query.name_less_than.as_deref().filter(|n| !n.is_empty()) {
+        conds.push(Item::sort_name.lt(bound.to_lowercase()));
+    }
+    if let Some(list) = query.years.as_deref() {
+        conds.push(Item::year.is_in(list.split(',').filter_map(|y| y.trim().parse().ok()).collect::<Vec<i32>>()));
     }
     // As Jellyfin, these flags describe programmes: other items are neither, unless a movie query asks for movies.
     let types = query.include_item_types.as_deref().unwrap_or("");
@@ -550,6 +563,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         Some("PremiereDate") => "premiere_date",
         Some("ProductionYear") => "year",
         Some("CommunityRating") => "community_rating",
+        Some("CriticRating") => "critic_rating",
         Some("Runtime") => "runtime_seconds",
         _ => "sort_name",
     };
@@ -559,14 +573,19 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         by_relevance(base, term)
     } else if first == Some("Random") {
         base.order_by(db::random())
-    } else if first == Some("DatePlayed") {
-        // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.
-        let played = db::table("user_item").select([col("last_played_at").max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id));
-        base.order_by(if descending { played.desc() } else { played.asc() })
-    } else if descending {
-        base.order_by(col(column).desc())
     } else {
-        base.order_by(col(column).asc())
+        let by = |c| if descending { col(c).desc() } else { col(c).asc() };
+        let ordered = match first {
+            // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.
+            Some(field @ ("DatePlayed" | "PlayCount")) => {
+                let stat = if field == "PlayCount" { col("play_count") } else { col("last_played_at") };
+                let played = db::table("user_item").select([stat.max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id));
+                base.order_by(if descending { played.desc() } else { played.asc() })
+            }
+            _ => base.order_by(by(column)),
+        };
+        // Jellyfin's later sort fields take the first order when SortOrder has one; SortName settles ties.
+        ordered.order_by(by("sort_name"))
     };
     let items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
