@@ -10,6 +10,10 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         r#"ALTER TABLE items ALTER COLUMN sort_name TYPE text COLLATE "C""#,
         r#"ALTER TABLE people ALTER COLUMN sort_name TYPE text COLLATE "C""#,
         r#"ALTER TABLE genres ALTER COLUMN name TYPE text COLLATE "C""#,
+        // A changed column type loses its statistics; without them the planner leaves the sort_name indexes.
+        "ANALYZE items",
+        "ANALYZE people",
+        "ANALYZE genres",
     ] {
         tx.query(sql).statement().await?;
     }
