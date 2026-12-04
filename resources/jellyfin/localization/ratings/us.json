@@ -31,7 +31,23 @@
             }
         },
         {
-            "ratingStrings": ["TV-PG-D", "TV-PG-L", "TV-PG-S", "TV-PG-V", "TV-PG-DL", "TV-PG-DS", "TV-PG-DV", "TV-PG-LS", "TV-PG-LV", "TV-PG-SV", "TV-PG-DLS", "TV-PG-DLV", "TV-PG-DSV", "TV-PG-LSV", "TV-PG-DLSV"],
+            "ratingStrings": [
+                "TV-PG-D",
+                "TV-PG-L",
+                "TV-PG-S",
+                "TV-PG-V",
+                "TV-PG-DL",
+                "TV-PG-DS",
+                "TV-PG-DV",
+                "TV-PG-LS",
+                "TV-PG-LV",
+                "TV-PG-SV",
+                "TV-PG-DLS",
+                "TV-PG-DLV",
+                "TV-PG-DSV",
+                "TV-PG-LSV",
+                "TV-PG-DLSV"
+            ],
             "ratingScore": {
                 "score": 10,
                 "subScore": 1
@@ -52,7 +68,23 @@
             }
         },
         {
-            "ratingStrings": ["TV-14-D", "TV-14-L", "TV-14-S", "TV-14-V", "TV-14-DL", "TV-14-DS", "TV-14-DV", "TV-14-LS", "TV-14-LV", "TV-14-SV", "TV-14-DLS", "TV-14-DLV", "TV-14-DSV", "TV-14-LSV", "TV-14-DLSV"],
+            "ratingStrings": [
+                "TV-14-D",
+                "TV-14-L",
+                "TV-14-S",
+                "TV-14-V",
+                "TV-14-DL",
+                "TV-14-DS",
+                "TV-14-DV",
+                "TV-14-LS",
+                "TV-14-LV",
+                "TV-14-SV",
+                "TV-14-DLS",
+                "TV-14-DLV",
+                "TV-14-DSV",
+                "TV-14-LSV",
+                "TV-14-DLSV"
+            ],
             "ratingScore": {
                 "score": 14,
                 "subScore": 1
@@ -66,7 +98,17 @@
             }
         },
         {
-            "ratingStrings": ["NC-17", "TV-MA", "TV-MA-L", "TV-MA-S", "TV-MA-V", "TV-MA-LS", "TV-MA-LV", "TV-MA-SV", "TV-MA-LSV"],
+            "ratingStrings": [
+                "NC-17",
+                "TV-MA",
+                "TV-MA-L",
+                "TV-MA-S",
+                "TV-MA-V",
+                "TV-MA-LS",
+                "TV-MA-LV",
+                "TV-MA-SV",
+                "TV-MA-LSV"
+            ],
             "ratingScore": {
                 "score": 17,
                 "subScore": 1

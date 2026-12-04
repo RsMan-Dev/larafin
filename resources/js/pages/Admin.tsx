@@ -13,7 +13,7 @@ export default function Admin(props: AdminProps) {
     onMount(() => onCleanup(installNav()));
 
     return (
-        <main class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
+        <main class="min-h-screen bg-neutral-950 px-4 py-4 sm:px-12 sm:py-8 text-white">
             <header class="mb-10 flex items-center gap-4">
                 <Link href="/web" class={BUTTON} data-nav>
                     Accueil

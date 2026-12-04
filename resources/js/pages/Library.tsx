@@ -8,7 +8,7 @@ export default function Library(props: LibraryProps) {
     onMount(() => onCleanup(installNav()));
 
     return (
-        <main class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
+        <main class="min-h-screen bg-neutral-950 px-4 py-4 sm:px-12 sm:py-8 text-white">
             <header class="mb-8 flex items-center gap-4">
                 <h1 class="mr-4 text-2xl font-semibold">{props.library.name}</h1>
                 <Link

@@ -23,7 +23,7 @@ export default function Search(props: SearchProps) {
     onCleanup(() => clearTimeout(timer));
 
     return (
-        <div class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
+        <div class="min-h-screen bg-neutral-950 px-4 py-4 sm:px-12 sm:py-8 text-white">
             <div class="flex items-center gap-6">
                 <Link
                     href="/web"

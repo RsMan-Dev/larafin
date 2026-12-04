@@ -42,11 +42,11 @@ export default function Item(props: ItemProps) {
                     />
                 )}
             </Show>
-            <div class="relative px-12 py-8">
-                <div class="flex gap-10">
+            <div class="relative px-4 py-4 sm:px-12 sm:py-8">
+                <div class="flex flex-col gap-6 sm:flex-row sm:gap-10">
                     <Show when={props.poster}>{(poster) => <Card card={poster()} />}</Show>
                     <div class="flex max-w-3xl flex-col gap-4">
-                        <h1 class="text-4xl">{props.item.name}</h1>
+                        <h1 class="text-3xl sm:text-4xl">{props.item.name}</h1>
                         <div class="text-neutral-300">{meta()}</div>
                         <Show when={props.item.tagline}>
                             <p class="italic text-neutral-300">{props.item.tagline}</p>

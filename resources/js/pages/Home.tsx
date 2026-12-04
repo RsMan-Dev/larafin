@@ -11,8 +11,8 @@ export default function Home(props: HomeProps) {
     onMount(() => onCleanup(installNav()));
 
     return (
-        <main class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
-            <header class="mb-10 flex items-center gap-4">
+        <main class="min-h-screen bg-neutral-950 px-4 py-4 sm:px-12 sm:py-8 text-white">
+            <header class="mb-10 flex flex-wrap items-center gap-4">
                 <For each={props.libraries}>
                     {(lib) => (
                         <Link href={`/web/libraries/${lib.id}`} class={LINK} data-nav>

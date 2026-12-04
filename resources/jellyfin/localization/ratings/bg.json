@@ -3,7 +3,7 @@
     "supportsSubScores": false,
     "ratings": [
         {
-            "ratingStrings": ["A","B"],
+            "ratingStrings": ["A", "B"],
             "ratingScore": {
                 "score": 0,
                 "subScore": null
