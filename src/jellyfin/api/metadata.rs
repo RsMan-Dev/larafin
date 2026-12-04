@@ -8,7 +8,7 @@ use laravel::model::row;
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
@@ -33,7 +33,7 @@ pub(crate) fn path(kind: &str) -> Option<&'static str> {
 }
 
 // Value: a TMDB response read field by field, most of them optional.
-async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> laravel::Result<Value> {
+pub(crate) async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> laravel::Result<Value> {
     let key = tmdb.key.as_deref().or_abort(404)?;
     let mut request = client::get(format!("{}/{path}", tmdb.url.trim_end_matches('/'))).query(query);
     // A v4 read token is a JWT; a v3 key goes in the query string.
@@ -51,85 +51,12 @@ pub(crate) async fn language(server: &Server) -> laravel::Result<String> {
 }
 
 // Value: a TMDB response read field by field, most of them optional.
-fn image(file: &Value, size: &str) -> Option<String> {
+pub(crate) fn image(file: &Value, size: &str) -> Option<String> {
     file.as_str().map(|f| format!("{IMAGES}{size}{f}"))
 }
 
-fn year(date: &Value) -> Option<i32> {
+pub(crate) fn year(date: &Value) -> Option<i32> {
     date.as_str()?.get(..4)?.parse().ok()
-}
-
-/// A TMDB match as the remote search lists it.
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct RemoteResult {
-    name: Option<String>,
-    provider_ids: BTreeMap<&'static str, String>,
-    production_year: Option<i32>,
-    premiere_date: Option<String>,
-    image_url: Option<String>,
-    search_provider_name: &'static str,
-    overview: Option<String>,
-}
-
-// Value: a TMDB response read field by field, most of them optional.
-fn result(found: &Value) -> RemoteResult {
-    let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
-    let picture = found.get("poster_path").or(found.get("profile_path")).unwrap_or(&Value::Null);
-    RemoteResult {
-        name: found.get("title").or(found.get("name")).and_then(Value::as_str).map(str::to_owned),
-        provider_ids: BTreeMap::from([("Tmdb", found["id"].to_string())]),
-        production_year: year(&date),
-        premiere_date: date.as_str().filter(|d| !d.is_empty()).map(str::to_owned),
-        image_url: image(picture, "w500"),
-        search_provider_name: PROVIDER,
-        overview: found["overview"].as_str().map(str::to_owned),
-    }
-}
-
-#[laravel::input]
-#[serde(rename_all = "PascalCase")]
-pub struct ProviderIds {
-    tmdb: Option<String>,
-}
-
-#[laravel::input]
-#[serde(rename_all = "PascalCase")]
-#[derive(Default)]
-pub struct SearchInfo {
-    metadata_language: Option<String>,
-    provider_ids: Option<ProviderIds>,
-    name: Option<String>,
-    year: Option<i64>,
-}
-
-#[laravel::input]
-#[serde(rename_all = "PascalCase")]
-pub struct RemoteSearch {
-    search_info: Option<SearchInfo>,
-}
-
-/// `POST /items/remote_search/{kind}`: by TMDB id when the query carries one, else by name and year.
-pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Params<String>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<Json<Vec<RemoteResult>>> {
-    user.authorize(AdminPolicy::manage, ()).await?;
-    let (Some(path), Some(_)) = (path(&kind), tmdb.key.as_ref()) else { return Ok(Json(vec![])) };
-    let body: RemoteSearch = request.parse()?;
-    let info = body.search_info.unwrap_or_default();
-    let language = info.metadata_language.unwrap_or(language(&server).await?);
-    if let Some(id) = info.provider_ids.and_then(|p| p.tmdb).filter(|i| i.chars().all(|c| c.is_ascii_digit()) && !i.is_empty()) {
-        let found = fetch(&tmdb, &format!("{path}/{id}"), &[("language", language)]).await?;
-        return Ok(Json(vec![result(&found)]));
-    }
-    let name = info.name.unwrap_or_default().trim().to_owned();
-    if name.is_empty() {
-        return Ok(Json(vec![]));
-    }
-    let mut query = vec![("query", name), ("language", language)];
-    if let Some(y) = info.year {
-        query.push((if path == "tv" { "first_air_date_year" } else { "year" }, y.to_string()));
-    }
-    let found = fetch(&tmdb, &format!("search/{path}"), &query).await?;
-    Ok(Json(found["results"].as_array().into_iter().flatten().map(result).collect()))
 }
 
 async fn tmdb_item(user: &User, id: &str) -> laravel::Result<(Item, &'static str)> {
@@ -137,27 +64,6 @@ async fn tmdb_item(user: &User, id: &str) -> laravel::Result<(Item, &'static str
     let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
     let path = path(&item.kind).filter(|p| *p != "person").or_abort(400)?;
     Ok((item, path))
-}
-
-#[laravel::query]
-pub struct ApplyOptions {
-    replace_all_images: Option<bool>,
-}
-
-#[laravel::input]
-#[serde(rename_all = "PascalCase")]
-pub struct RemoteApply {
-    provider_ids: Option<ProviderIds>,
-}
-
-/// `POST /items/remote_search/apply/{id}`: the chosen match's details replace the item's metadata.
-pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<ApplyOptions>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
-    let (mut item, path) = tmdb_item(&user, &id).await?;
-    let chosen: RemoteApply = request.parse()?;
-    let tmdb_id = chosen.provider_ids.and_then(|p| p.tmdb).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).or_abort(400)?;
-    let language = language(&server).await?;
-    apply_details(&mut item, &tmdb, path, &tmdb_id, language, options.replace_all_images.unwrap_or(false)).await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 /// A TMDB match's details, cast and images written to the item; shared by `apply` and the refresh job.

@@ -6,6 +6,7 @@ use laravel::db;
 use laravel::http::client;
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde_json::Value;
 
 use super::edit::{add_image, sync_genres};
 use super::images::store_bytes;
@@ -18,7 +19,7 @@ const MUSICBRAINZ: &str = "https://musicbrainz.org/ws/2";
 
 /// A TheAudioDB record: every field is text or null, read by name.
 #[derive(Deserialize)]
-struct Record(HashMap<String, Field>);
+pub(crate) struct Record(HashMap<String, Field>);
 
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -28,7 +29,7 @@ enum Field {
 }
 
 impl Record {
-    fn text(&self, key: &str) -> Option<&str> {
+    pub(crate) fn text(&self, key: &str) -> Option<&str> {
         match self.0.get(key) {
             Some(Field::Text(t)) if !t.trim().is_empty() => Some(t.trim()),
             _ => None,
@@ -57,7 +58,7 @@ struct Found {
     artists: Option<Vec<Record>>,
 }
 
-fn strip_html(text: &str) -> String {
+pub(crate) fn strip_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut tag = false;
     for c in text.chars() {
@@ -158,6 +159,75 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
         }
     }
     Ok(())
+}
+
+/// MusicBrainz JSON for one lookup by id or one search: `path` names the entity, `query` its options.
+async fn musicbrainz(path: &str, query: &[(&str, &str)]) -> laravel::Result<Value> {
+    musicbrainz_turn().await;
+    get(&format!("{MUSICBRAINZ}/{path}"), &[query, &[("fmt", "json")][..]].concat()).await
+}
+
+/// The entries under `key` of a MusicBrainz search answer.
+async fn musicbrainz_search(entity: &str, query: &str, key: &str) -> laravel::Result<Vec<Value>> {
+    let found = musicbrainz(&format!("{entity}/"), &[("query", query)]).await?;
+    Ok(found[key].as_array().cloned().unwrap_or_default())
+}
+
+/// The MusicBrainz artist its id names, else the artists found by name (accents retried), as the provider does.
+pub(crate) async fn search_musicbrainz_artist(mbid: Option<&str>, name: &str) -> laravel::Result<Vec<Value>> {
+    if let Some(id) = mbid {
+        if let Ok(artist) = musicbrainz(&format!("artist/{id}"), &[("inc", "aliases")]).await {
+            return Ok(vec![artist]);
+        }
+    }
+    if name.is_empty() {
+        return Ok(vec![]);
+    }
+    let found = musicbrainz_search("artist", &format!("\"{name}\""), "artists").await?;
+    if !found.is_empty() || name.is_ascii() {
+        return Ok(found);
+    }
+    musicbrainz_search("artist", &format!("artistaccent:\"{name}\""), "artists").await
+}
+
+/// The MusicBrainz releases of a music album: the release its id names, else the releases of its release group,
+/// else a release search by name and artist (or by the album artist's id).
+pub(crate) async fn search_musicbrainz_album(ids: &BTreeMap<String, String>, name: &str, album_artist: &str) -> laravel::Result<Vec<Value>> {
+    const INC: &[(&str, &str)] = &[("inc", "artists+release-groups")];
+    if let Some(release) = ids.get("MusicBrainzAlbum") {
+        if let Ok(found) = musicbrainz(&format!("release/{release}"), INC).await {
+            return Ok(vec![found]);
+        }
+    }
+    if let Some(group) = ids.get("MusicBrainzReleaseGroup") {
+        if let Ok(found) = musicbrainz(&format!("release-group/{group}"), &[("inc", "releases")]).await {
+            let mut releases = vec![];
+            for id in found["releases"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()) {
+                if let Ok(full) = musicbrainz(&format!("release/{id}"), INC).await {
+                    releases.push(full);
+                }
+            }
+            return Ok(releases);
+        }
+    }
+    // Same query as MusicBrainzAlbumProvider, its trailing `c` included.
+    let name = name.replace('"', "");
+    let query = match ids.get("MusicBrainzAlbumArtist") {
+        Some(arid) => format!("\"{name}\" AND arid:{arid}"),
+        None => format!("\"{name}\" AND artist:\"{album_artist}\"c"),
+    };
+    musicbrainz_search("release", &query, "releases").await
+}
+
+/// The TheAudioDB artists of a music artist: by its id, else by its MusicBrainz id, else by name.
+pub(crate) async fn search_audiodb_artist(ids: &BTreeMap<String, String>, name: &str) -> laravel::Result<Vec<Record>> {
+    let (path, query): (&str, Vec<(&str, &str)>) = match (ids.get("AudioDbArtist"), ids.get("MusicBrainzArtist")) {
+        (Some(id), _) => ("artist.php", vec![("i", id.as_str())]),
+        (None, Some(mbid)) => ("artist-mb.php", vec![("i", mbid.as_str())]),
+        _ if name.is_empty() => return Ok(vec![]),
+        _ => ("search.php", vec![("s", name)]),
+    };
+    Ok(get::<Found>(&format!("{AUDIODB}/{path}"), &query).await?.artists.unwrap_or_default())
 }
 
 /// MusicBrainz allows one request a second per client: a library refresh waits its turn.

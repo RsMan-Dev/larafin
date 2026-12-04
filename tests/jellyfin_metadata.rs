@@ -42,11 +42,11 @@ async fn a_movie_is_identified_on_tmdb(app: Application) -> laravel::Result<()> 
     let id = movie.id.simple().to_string();
     let query = json!({ "SearchInfo": { "Name": "Alien", "Year": 1979 }, "ItemId": id });
 
-    app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(query.clone()).await.assert_forbidden();
+    app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(query.clone()).await.assert_ok();
     let found = app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(query).await.assert_ok().json();
     assert_eq!(found[0]["ProviderIds"]["Tmdb"], "348", "{found}");
     assert_eq!(found[0]["ProductionYear"], 1979);
-    assert_eq!(found[0]["ImageUrl"], "https://image.tmdb.org/t/p/w500/p.jpg");
+    assert_eq!(found[0]["ImageUrl"], "https://image.tmdb.org/t/p/original/p.jpg");
     http.assert_sent(|r| r.url().contains("query=Alien") && r.url().contains("year=1979") && r.url().contains("api_key=k"));
 
     app.post(format!("/Items/RemoteSearch/Apply/{id}?ReplaceAllImages=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(found[0].clone()).await.assert_no_content();
@@ -139,6 +139,6 @@ async fn without_a_key_searches_are_empty(app: Application) -> laravel::Result<(
     let t = token(&app, &admin).await;
     let query = json!({ "SearchInfo": { "Name": "Alien" } });
     app.post("/Items/RemoteSearch/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(query).await.assert_ok().assert_json_path("", json!([]));
-    http.assert_nothing_sent();
+    http.assert_not_sent(|r| r.url().contains("tmdb.test"));
     Ok(())
 }

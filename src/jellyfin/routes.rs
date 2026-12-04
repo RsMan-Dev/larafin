@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, remote_search, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -185,8 +185,8 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/remote_images", metadata::images);
         route.post("/items/{id}/remote_images/download", metadata::download);
         route.get("/items/{id}/external_id_infos", metadata::external_ids);
-        route.post("/items/remote_search/apply/{id}", metadata::apply);
-        route.post("/items/remote_search/{kind}", metadata::search);
+        route.post("/items/remote_search/apply/{id}", remote_search::apply);
+        route.post("/items/remote_search/{kind}", remote_search::search);
         route.get("/items/{id}/similar", browse::similar);
         route.get("/items/{id}/collections", collections::of_item);
         route.get("/items/{id}/special_features", extras::special_features);
