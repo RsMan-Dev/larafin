@@ -153,7 +153,8 @@ async fn display_preferences_keep_null_custom_values(app: Application) -> larave
     app.post("/DisplayPreferences/usersettings?client=androidtv").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(prefs).await.assert_status(204);
 
     let stored = app.get("/DisplayPreferences/usersettings?client=androidtv").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
-    assert_eq!(stored["CustomPrefs"], json!({ "a": "1", "b": null }));
+    assert_eq!(stored["CustomPrefs"], json!({ "a": "1", "b": null, "chromecastVersion": "stable", "skipForwardLength": "15000", "skipBackLength": "15000",
+        "enableNextVideoInfoOverlay": "True", "tvhome": "", "dashboardTheme": "" }));
     Ok(())
 }
 

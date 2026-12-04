@@ -201,10 +201,31 @@ pub struct ClientFilter {
 pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<DisplayPrefs>> {
     let client = filters.client.unwrap_or_else(|| "emby".into());
     let stored = DisplayPreference::first_where(DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client)).await?;
+    let saved = stored.is_some();
     let mut prefs: DisplayPrefs = stored.and_then(|s| serde_json::from_value(s.value).ok()).unwrap_or_default();
+    custom_defaults(&mut prefs.custom_prefs, saved);
     prefs.id = id;
     prefs.client = client;
     Ok(Json(prefs))
+}
+
+/// The keys Jellyfin keeps in columns, always sent: a new entity's defaults, or the values a save without them leaves.
+fn custom_defaults(prefs: &mut BTreeMap<String, Option<String>>, saved: bool) {
+    let value = |key: &str| prefs.get(key).cloned().flatten().filter(|v| !v.is_empty());
+    let overlay = value("enableNextVideoInfoOverlay").map_or(saved, |v| !v.eq_ignore_ascii_case("false"));
+    let chromecast = value("chromecastVersion").filter(|v| v.eq_ignore_ascii_case("unstable")).map_or("stable", |_| "unstable");
+    let (forward, back) = if saved { ("15000", "15000") } else { ("30000", "10000") };
+    let fixed = [
+        ("chromecastVersion", Some(chromecast.to_owned())),
+        ("skipForwardLength", Some(value("skipForwardLength").unwrap_or_else(|| forward.into()))),
+        ("skipBackLength", Some(value("skipBackLength").unwrap_or_else(|| back.into()))),
+        ("enableNextVideoInfoOverlay", Some(if overlay { "True" } else { "False" }.to_owned())),
+        ("tvhome", prefs.get("tvhome").cloned().flatten().or_else(|| saved.then(String::new))),
+        ("dashboardTheme", prefs.get("dashboardTheme").cloned().flatten().or_else(|| saved.then(String::new))),
+    ];
+    for (key, v) in fixed {
+        prefs.insert(key.to_owned(), v);
+    }
 }
 
 /// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).

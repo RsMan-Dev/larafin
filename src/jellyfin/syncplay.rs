@@ -308,7 +308,7 @@ pub fn with<T>(session: i64, change: impl FnOnce(&mut Group) -> T) -> Option<T> 
     Some(change(group))
 }
 
-pub fn create(session: i64, user: &str, name: String) {
+pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
     leave(session);
     let id = laravel::str::uuid();
     let mut group = Group {
@@ -317,9 +317,11 @@ pub fn create(session: i64, user: &str, name: String) {
     };
     update(session, id, "GroupJoined", group.info());
     group.state_changed("Stop");
+    let info = group.info();
     let mut groups = GROUPS.lock().unwrap();
     groups.member_of.insert(session, id);
     groups.by_id.insert(id, group);
+    info
 }
 
 pub fn join(session: i64, user: &str, id: Uuid) {

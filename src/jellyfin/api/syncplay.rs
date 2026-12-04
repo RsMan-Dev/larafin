@@ -50,12 +50,12 @@ pub struct Body {
     clear_playing_item: bool,
 }
 
-/// `POST /sync_play/new`
-pub async fn create(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+/// `POST /sync_play/new`: the new group, as Jellyfin answers it.
+pub async fn create(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Json<syncplay::GroupInfo>> {
     let session = session(&user, &request, true).await?;
     let body: Body = request.parse()?;
-    syncplay::create(session, &user.name, body.group_name.unwrap_or_else(|| format!("{}'s group", user.name)));
-    Ok(StatusCode::NO_CONTENT)
+    let name = body.group_name.map(|n| n.trim().to_owned()).unwrap_or_else(|| format!("{}'s group", user.name));
+    Ok(Json(syncplay::create(session, &user.name, name)))
 }
 
 /// `POST /sync_play/join`

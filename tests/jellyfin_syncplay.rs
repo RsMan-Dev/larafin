@@ -12,7 +12,7 @@ async fn a_group_is_created_listed_and_left(app: Application) -> laravel::Result
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     post("/SyncPlay/Pause").await.assert_no_content();
-    post("/SyncPlay/New").json(json!({ "GroupName": "Soirée" })).await.assert_no_content();
+    post("/SyncPlay/New").json(json!({ "GroupName": " Soirée " })).await.assert_ok().assert_json_path("GroupName", "Soirée").assert_json_path("State", "Idle");
     let groups = get("/SyncPlay/List".into()).await.assert_ok().json();
     assert_eq!(groups[0]["GroupName"], "Soirée");
     assert_eq!(groups[0]["Participants"][0], user.name.as_str());

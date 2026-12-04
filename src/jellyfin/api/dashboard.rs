@@ -153,6 +153,7 @@ impl Default for Capabilities {
 pub struct Recent {
     active_within_seconds: Option<i64>,
     id: Option<String>,
+    device_id: Option<String>,
 }
 
 /// Devices with the name of their user, most recent first.
@@ -224,9 +225,13 @@ pub struct Session {
     supported_commands: Vec<String>,
 }
 
-/// `GET /Sessions`: one session per signed-in device; we keep no playback state for remote control.
+/// `GET /Sessions?deviceId=`: one session per signed-in device; we keep no playback state for remote control.
 pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Vec<Session>>> {
-    Ok(Json(session_list(&me, q.active_within_seconds, &server).await?))
+    let mut list = session_list(&me, q.active_within_seconds, &server).await?;
+    if let Some(device) = q.device_id {
+        list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
+    }
+    Ok(Json(list))
 }
 
 /// When this process started serving; forced by the first server tick.
