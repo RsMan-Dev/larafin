@@ -1,0 +1,166 @@
+import { Show, createSignal } from 'solid-js';
+import type { JSX } from 'solid-js';
+import Icon from '../Icon';
+
+export type MenuName = 'subtitle' | 'audio' | 'speed';
+
+export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+
+/** « 4:05 » or « 1:02:03 ». */
+export function clock(sec: number): string {
+    const t = Math.max(0, Math.floor(sec));
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const s = String(t % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+const button = 'focusable flex h-12 w-12 shrink-0 items-center justify-center rounded-full hover:bg-white/10';
+
+export default function Osd(props: {
+    title: string;
+    endsAt: string | null;
+    visible: boolean;
+    paused: boolean;
+    time: number;
+    total: number;
+    volume: number;
+    muted: boolean;
+    speed: number;
+    fullscreen: boolean;
+    pip: boolean;
+    next: boolean;
+    popup: JSX.Element;
+    onBack: () => void;
+    onTogglePlay: () => void;
+    onSkip: (sec: number) => void;
+    onSeek: (sec: number) => void;
+    onVolume: (v: number) => void;
+    onMute: () => void;
+    onNext: () => void;
+    onMenu: (name: MenuName) => void;
+    onFullscreen: () => void;
+    onPip: () => void;
+}) {
+    let bar!: HTMLDivElement;
+    const [hover, setHover] = createSignal<number | null>(null);
+    const [drag, setDrag] = createSignal<number | null>(null);
+
+    // Position of the bar as a ratio of the total, following the drag while it lasts.
+    const ratio = () => drag() ?? (props.total ? props.time / props.total : 0);
+    const shown = () => ratio() * props.total;
+    const at = (e: PointerEvent) => {
+        const r = bar.getBoundingClientRect();
+        return clamp((e.clientX - r.left) / r.width, 0, 1);
+    };
+    const onDown = (e: PointerEvent) => {
+        bar.setPointerCapture(e.pointerId);
+        setDrag(at(e));
+        setHover(drag());
+    };
+    const onMove = (e: PointerEvent) => {
+        const v = at(e);
+        setHover(v);
+        if (drag() !== null) setDrag(v);
+    };
+    const onUp = () => {
+        const v = drag();
+        if (v !== null) props.onSeek(v * props.total);
+        setDrag(null);
+    };
+
+    return (
+        <div
+            class={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity ${props.visible ? '' : 'invisible opacity-0'}`}
+        >
+            <div class="pointer-events-auto flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10">
+                <button type="button" data-nav aria-label="Retour" class={button} onClick={props.onBack}>
+                    <Icon name="arrow_back" />
+                </button>
+                <p class="min-w-0 flex-1 truncate text-lg font-medium">{props.title}</p>
+                <Show when={props.endsAt}>{(end) => <p class="shrink-0 text-sm text-soft">{end()}</p>}</Show>
+            </div>
+            <div class="pointer-events-auto flex flex-col gap-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-10 pb-3">
+                <div class="flex items-center gap-3 text-sm">
+                    <span class="w-14 text-right tabular-nums">{clock(shown())}</span>
+                    <div
+                        ref={bar}
+                        role="slider"
+                        tabindex="0"
+                        data-nav
+                        aria-label="Position"
+                        aria-valuemin={0}
+                        aria-valuemax={props.total}
+                        aria-valuenow={shown()}
+                        class="focusable relative flex h-6 flex-1 cursor-pointer touch-none items-center"
+                        onPointerDown={onDown}
+                        onPointerMove={onMove}
+                        onPointerUp={onUp}
+                        onPointerLeave={() => drag() === null && setHover(null)}
+                    >
+                        <div class="absolute inset-x-0 h-1 rounded bg-white/25" />
+                        <div class="absolute left-0 h-1 rounded bg-accent" style={{ width: `${ratio() * 100}%` }} />
+                        <Show when={hover() !== null}>
+                            <span
+                                class="pointer-events-none absolute -top-8 -translate-x-1/2 rounded bg-black/80 px-2 py-1 text-xs"
+                                style={{ left: `${(hover() ?? 0) * 100}%` }}
+                            >
+                                {clock((hover() ?? 0) * props.total)}
+                            </span>
+                        </Show>
+                    </div>
+                    <span class="w-14 tabular-nums">-{clock(props.total - shown())}</span>
+                </div>
+                <div class="relative flex items-center gap-1 sm:gap-2">
+                    {props.popup}
+                    <button type="button" data-nav aria-label="Reculer de 10 secondes" class={button} onClick={() => props.onSkip(-10)}>
+                        <Icon name="replay_10" />
+                    </button>
+                    <button type="button" data-nav aria-label={props.paused ? 'Lecture' : 'Pause'} class={button} onClick={props.onTogglePlay}>
+                        <Icon name={props.paused ? 'play_arrow' : 'pause'} size={32} />
+                    </button>
+                    <button type="button" data-nav aria-label="Avancer de 30 secondes" class={button} onClick={() => props.onSkip(30)}>
+                        <Icon name="forward_30" />
+                    </button>
+                    <Show when={props.next}>
+                        <button type="button" data-nav aria-label="Épisode suivant" class={button} onClick={props.onNext}>
+                            <Icon name="skip_next" />
+                        </button>
+                    </Show>
+                    <button type="button" data-nav aria-label={props.muted ? 'Activer le son' : 'Couper le son'} class={button} onClick={props.onMute}>
+                        <Icon name={props.muted || props.volume === 0 ? 'volume_off' : 'volume_up'} />
+                    </button>
+                    <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        data-nav
+                        aria-label="Volume"
+                        class="focusable hidden w-24 accent-accent sm:block"
+                        value={props.muted ? 0 : props.volume}
+                        onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
+                    />
+                    <span class="flex-1" />
+                    <button type="button" data-nav aria-label="Sous-titres" aria-haspopup="menu" class={button} onClick={() => props.onMenu('subtitle')}>
+                        <Icon name="subtitles" />
+                    </button>
+                    <button type="button" data-nav aria-label="Pistes audio" aria-haspopup="menu" class={button} onClick={() => props.onMenu('audio')}>
+                        <Icon name="audiotrack" />
+                    </button>
+                    <button type="button" data-nav aria-label="Vitesse de lecture" aria-haspopup="menu" class={`${button} text-sm`} onClick={() => props.onMenu('speed')}>
+                        {props.speed}x
+                    </button>
+                    <Show when={props.pip}>
+                        <button type="button" data-nav aria-label="Image dans l'image" class={button} onClick={props.onPip}>
+                            <Icon name="picture_in_picture_alt" />
+                        </button>
+                    </Show>
+                    <button type="button" data-nav aria-label={props.fullscreen ? 'Quitter le plein écran' : 'Plein écran'} class={button} onClick={props.onFullscreen}>
+                        <Icon name={props.fullscreen ? 'fullscreen_exit' : 'fullscreen'} />
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}

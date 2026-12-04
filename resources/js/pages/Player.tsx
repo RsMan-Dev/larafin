@@ -1,11 +1,48 @@
-import { router } from 'inertia-adapter-solid';
-import { onCleanup, onMount } from 'solid-js';
+import { router, usePage } from 'inertia-adapter-solid';
+import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { api, endsAt, setApi, userId, yearLine } from '../api';
+import Menu from '../components/Player/Menu';
+import Osd, { clamp } from '../components/Player/Osd';
+import type { MenuName } from '../components/Player/Osd';
 import { bindPlayer } from '../native';
+import type { BaseItem, SharedProps } from '../types';
 
 type PlayerProps = { item: { id: string; name: string }; stream: string; position_seconds: number; next: string | null };
 
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const TICKS_PER_SECOND = 10_000_000;
+const HIDE_AFTER_MS = 3000;
+const NEXT_BEFORE_SECONDS = 30;
+const DOUBLE_TAP_MS = 300;
+const READ_ONLY = 'Lecture seule : ce flux ne change pas de piste.';
+
 export default function Player(props: PlayerProps) {
+    setApi(usePage<SharedProps>().props.api);
     let video!: HTMLVideoElement;
+    const [info, setInfo] = createSignal<BaseItem | null>(null);
+    const [error, setError] = createSignal<string | null>(null);
+    const [time, setTime] = createSignal(0);
+    const [length, setLength] = createSignal(0);
+    const [paused, setPaused] = createSignal(true);
+    const [volume, setVolume] = createSignal(1);
+    const [muted, setMuted] = createSignal(false);
+    const [speed, setSpeed] = createSignal(1);
+    const [fullscreen, setFullscreen] = createSignal(false);
+    const [visible, setVisible] = createSignal(true);
+    const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
+    const [nextCancelled, setNextCancelled] = createSignal(false);
+
+    const total = () => length() || (info()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
+    const remaining = () => total() - time();
+    const upNext = () => Boolean(props.next) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS;
+    const title = () => {
+        const item = info();
+        if (!item) return props.item.name;
+        return item.Type === 'Episode' ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ') : item.Name;
+    };
+    const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
+
+    const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
     const send = (stopped = false) => {
         const body = { position_seconds: Math.floor(video.currentTime) };
@@ -26,36 +63,127 @@ export default function Player(props: PlayerProps) {
             .catch(() => undefined)
             .finally(() => history.back());
 
+    const playNext = () => {
+        if (props.next) void router.visit(`/web/items/${props.next}/play`);
+    };
+
     const onEnded = () =>
         send(true)
             .catch(() => undefined)
-            .finally(() => (props.next ? router.visit(`/web/items/${props.next}/play`) : history.back()));
+            .finally(() => {
+                if (!props.next) history.back();
+                else if (!nextCancelled()) playNext();
+            });
 
-    const onKey = (e: KeyboardEvent) => {
-        switch (e.key) {
-            case 'Escape':
-            case 'Backspace':
-                e.preventDefault();
-                void stop();
-                break;
-            case 'Enter':
-            case ' ':
-                e.preventDefault();
-                if (video.paused) void video.play();
-                else video.pause();
-                break;
-            case 'ArrowLeft':
-                e.preventDefault();
-                video.currentTime -= 10;
-                break;
-            case 'ArrowRight':
-                e.preventDefault();
-                video.currentTime += 10;
-                break;
+    const togglePlay = () => {
+        if (video.paused) void video.play().catch(fail);
+        else video.pause();
+    };
+    const seek = (sec: number) => {
+        video.currentTime = clamp(sec, 0, total() || Infinity);
+    };
+    const skip = (sec: number) => seek(video.currentTime + sec);
+    const setVol = (v: number) => {
+        video.volume = clamp(v, 0, 1);
+        video.muted = false;
+    };
+    const toggleMute = () => {
+        video.muted = !video.muted;
+    };
+    const toggleFullscreen = async () => {
+        try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen();
+        } catch (e) {
+            fail(e);
+        }
+    };
+    const togglePip = async () => {
+        try {
+            if (document.pictureInPictureElement) await document.exitPictureInPicture();
+            else await video.requestPictureInPicture();
+        } catch (e) {
+            fail(e);
+        }
+    };
+    const setRate = (rate: number) => {
+        video.playbackRate = rate;
+        setOpenMenu(null);
+    };
+
+    const popup = () => {
+        switch (openMenu()) {
+            case 'speed':
+                return (
+                    <Menu
+                        title="Vitesse"
+                        items={SPEEDS.map((s) => ({ label: `${s}x`, active: s === speed(), onPick: () => setRate(s) }))}
+                    />
+                );
+            case 'audio':
+                return <Menu title="Pistes audio" note={READ_ONLY} items={tracks('Audio').map((s) => ({ label: s.DisplayTitle ?? `Piste ${s.Index}` }))} />;
+            case 'subtitle':
+                return <Menu title="Sous-titres" note={READ_ONLY} items={tracks('Subtitle').map((s) => ({ label: s.DisplayTitle ?? `Piste ${s.Index}` }))} />;
+            default:
+                return null;
         }
     };
 
+    let hideTimer = 0;
+    const hide = () => (openMenu() ? wake() : setVisible(false));
+    const wake = () => {
+        setVisible(true);
+        clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(hide, HIDE_AFTER_MS);
+    };
+
+    const keys: Record<string, () => void> = {
+        Escape: () => (openMenu() ? setOpenMenu(null) : void stop()),
+        Backspace: () => void stop(),
+        ' ': togglePlay,
+        k: togglePlay,
+        K: togglePlay,
+        ArrowLeft: () => skip(-10),
+        ArrowRight: () => skip(10),
+        ArrowUp: () => setVol(video.volume + 0.1),
+        ArrowDown: () => setVol(video.volume - 0.1),
+        f: toggleFullscreen,
+        F: toggleFullscreen,
+        m: toggleMute,
+        M: toggleMute,
+    };
+    const onKey = (e: KeyboardEvent) => {
+        wake();
+        const action = keys[e.key];
+        // Inputs keep their own keys (volume slider); Space on a focused button clicks it.
+        if (!action || e.target instanceof HTMLInputElement || (e.key === ' ' && e.target instanceof HTMLButtonElement)) return;
+        e.preventDefault();
+        action();
+    };
+
+    let lastTap = { at: 0, side: 0 };
+    const onSurface = (e: PointerEvent) => {
+        if (e.pointerType !== 'touch') return togglePlay();
+        const side = e.clientX < window.innerWidth / 2 ? -1 : 1;
+        if (Date.now() - lastTap.at < DOUBLE_TAP_MS && side === lastTap.side) {
+            skip(side * 10);
+            lastTap = { at: 0, side: 0 };
+        } else lastTap = { at: Date.now(), side };
+    };
+
+    const sync = () => {
+        setTime(video.currentTime);
+        setLength(video.duration);
+        setPaused(video.paused);
+        setVolume(video.volume);
+        setMuted(video.muted);
+        setSpeed(video.playbackRate);
+    };
+    const events = ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'volumechange', 'ratechange'] as const;
+    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
+
     onMount(() => {
+        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.id}`).then(setInfo, fail);
         let hls: { destroy(): void } | undefined;
         if (!props.stream.endsWith('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl'))
             video.src = props.stream;
@@ -77,19 +205,77 @@ export default function Player(props: PlayerProps) {
         video.addEventListener('loadedmetadata', onMeta);
         video.addEventListener('pause', onPause);
         video.addEventListener('ended', onEnded);
+        events.forEach((ev) => video.addEventListener(ev, sync));
         window.addEventListener('keydown', onKey);
+        document.addEventListener('fullscreenchange', onFullscreenChange);
         const unbind = bindPlayer(video, props.item);
+        wake();
 
         onCleanup(() => {
             unbind();
             clearInterval(timer);
+            clearTimeout(hideTimer);
             hls?.destroy();
             video.removeEventListener('loadedmetadata', onMeta);
             video.removeEventListener('pause', onPause);
             video.removeEventListener('ended', onEnded);
+            events.forEach((ev) => video.removeEventListener(ev, sync));
             window.removeEventListener('keydown', onKey);
+            document.removeEventListener('fullscreenchange', onFullscreenChange);
         });
     });
 
-    return <video ref={(el) => (video = el)} autoplay controls class="h-screen w-screen bg-black" />;
+    return (
+        <div
+            class={`relative h-screen w-screen overflow-hidden bg-black ${visible() ? '' : 'cursor-none'}`}
+            onPointerMove={wake}
+            onPointerDown={wake}
+        >
+            <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full" />
+            <div class="absolute inset-0" onPointerUp={onSurface} />
+            <Osd
+                title={title()}
+                endsAt={endsAt(info()?.RunTimeTicks, time() * TICKS_PER_SECOND)}
+                visible={visible()}
+                paused={paused()}
+                time={time()}
+                total={total()}
+                volume={volume()}
+                muted={muted()}
+                speed={speed()}
+                fullscreen={fullscreen()}
+                pip={document.pictureInPictureEnabled}
+                next={Boolean(props.next)}
+                popup={popup()}
+                onBack={() => void stop()}
+                onTogglePlay={togglePlay}
+                onSkip={skip}
+                onSeek={seek}
+                onVolume={setVol}
+                onMute={toggleMute}
+                onNext={playNext}
+                onMenu={(m) => setOpenMenu(openMenu() === m ? null : m)}
+                onFullscreen={() => void toggleFullscreen()}
+                onPip={() => void togglePip()}
+            />
+            <Show when={upNext()}>
+                <div class="absolute right-4 bottom-36 flex items-center gap-3 rounded-lg bg-panel/95 p-3 text-sm">
+                    <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
+                    <button type="button" data-nav class="focusable h-12 rounded bg-accent px-4 font-medium text-ink" onClick={playNext}>
+                        Lire
+                    </button>
+                    <button type="button" data-nav class="focusable h-12 rounded px-4" onClick={() => setNextCancelled(true)}>
+                        Annuler
+                    </button>
+                </div>
+            </Show>
+            <Show when={error()}>
+                {(msg) => (
+                    <p role="alert" class="absolute top-16 left-1/2 -translate-x-1/2 rounded bg-red-900/90 px-4 py-2 text-sm text-white">
+                        {msg()}
+                    </p>
+                )}
+            </Show>
+        </div>
+    );
 }
