@@ -1,5 +1,6 @@
 import { router } from 'inertia-adapter-solid';
 import { onCleanup, onMount } from 'solid-js';
+import { bindPlayer } from '../native';
 import type { PlayerProps } from '../types';
 
 export default function Player(props: PlayerProps) {
@@ -19,7 +20,10 @@ export default function Player(props: PlayerProps) {
         });
     };
 
-    const stop = () => send(true).catch(() => undefined).finally(() => history.back());
+    const stop = () =>
+        send(true)
+            .catch(() => undefined)
+            .finally(() => history.back());
 
     const onEnded = () =>
         send(true)
@@ -52,7 +56,8 @@ export default function Player(props: PlayerProps) {
 
     onMount(() => {
         let hls: { destroy(): void } | undefined;
-        if (!props.stream.endsWith('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl')) video.src = props.stream;
+        if (!props.stream.endsWith('.m3u8') || video.canPlayType('application/vnd.apple.mpegurl'))
+            video.src = props.stream;
         else
             void import('hls.js').then(({ default: Hls }) => {
                 const player = new Hls();
@@ -72,8 +77,10 @@ export default function Player(props: PlayerProps) {
         video.addEventListener('pause', onPause);
         video.addEventListener('ended', onEnded);
         window.addEventListener('keydown', onKey);
+        const unbind = bindPlayer(video, props.item);
 
         onCleanup(() => {
+            unbind();
             clearInterval(timer);
             hls?.destroy();
             video.removeEventListener('loadedmetadata', onMeta);
@@ -83,5 +90,5 @@ export default function Player(props: PlayerProps) {
         });
     });
 
-    return <video ref={video} autoplay controls class="h-screen w-screen bg-black" />;
+    return <video ref={(el) => (video = el)} autoplay controls class="h-screen w-screen bg-black" />;
 }

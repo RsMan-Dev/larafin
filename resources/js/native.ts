@@ -1,0 +1,193 @@
+// Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
+
+type Server = { Id: string; ManualAddress: string; UserId: string; AccessToken: string };
+type MediaAction = 'playbackstart' | 'timeupdate' | 'pause' | 'unpause' | 'playbackstop';
+type Shell = {
+    enableFullscreen(): void;
+    disableFullscreen(): void;
+    openUrl(url: string): void;
+    updateMediaSession(info: Record<string, unknown>): void;
+    hideMediaSession(): void;
+    selectServer(): void;
+    AppHost: { deviceId(): string; deviceName(): string; appName(): string; appVersion(): string; exit(): void };
+};
+type PlaybackManager = {
+    unpause(): void;
+    pause(): void;
+    playPause(): void;
+    previousTrack(): void;
+    nextTrack(): void;
+    rewind(): void;
+    fastForward(): void;
+    stop(): void;
+    volumeUp(): void;
+    volumeDown(): void;
+    seekMs(ms: number): void;
+    sendCommand(command: { Name: string; Arguments?: { Volume?: number } }): void;
+};
+type NavigationHelper = { goBack(): void; playbackManager: PlaybackManager };
+
+declare global {
+    interface Window {
+        NativeShell?: Shell;
+        NativeInterface?: unknown;
+        NavigationHelper?: NavigationHelper;
+    }
+}
+
+const KEY = 'jellyfin_credentials';
+const NOOP = () => undefined;
+const IDLE: PlaybackManager = {
+    unpause: NOOP,
+    pause: NOOP,
+    playPause: NOOP,
+    previousTrack: NOOP,
+    nextTrack: NOOP,
+    rewind: NOOP,
+    fastForward: NOOP,
+    stop: NOOP,
+    volumeUp: NOOP,
+    volumeDown: NOOP,
+    seekMs: NOOP,
+    sendCommand: NOOP,
+};
+
+const shell = (): Shell => {
+    if (!window.NativeShell) throw new Error('not running in the Jellyfin app');
+    return window.NativeShell;
+};
+
+// The page script runs before the app's injected nativeshell.js is guaranteed to be there, so wait for load once.
+const loaded = () =>
+    new Promise<void>((resolve) => {
+        if (document.readyState === 'complete') resolve();
+        else addEventListener('load', () => resolve(), { once: true });
+    });
+
+const authorization = (token?: string) => {
+    const host = shell().AppHost;
+    const fields: Record<string, string> = {
+        Client: host.appName(),
+        Device: host.deviceName(),
+        DeviceId: host.deviceId(),
+        Version: host.appVersion(),
+        ...(token ? { Token: token } : {}),
+    };
+    return (
+        'MediaBrowser ' +
+        Object.entries(fields)
+            .map(([k, v]) => `${k}="${encodeURIComponent(v)}"`)
+            .join(', ')
+    );
+};
+
+const credentials = (): Server | undefined => JSON.parse(localStorage.getItem(KEY) ?? 'null')?.Servers?.[0];
+
+const toMs = (seconds: number) => (Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0);
+
+export const inApp = (): boolean => !!window.NativeShell;
+
+export async function signIn(name: string, password: string): Promise<void> {
+    await loaded();
+    if (!inApp()) return;
+    const res = await fetch('/Users/AuthenticateByName', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: authorization() },
+        body: JSON.stringify({ Username: name, Pw: password }),
+    });
+    if (!res.ok) throw new Error(`AuthenticateByName ${res.status}`);
+    const body = await res.json();
+    const server = {
+        Id: body.ServerId,
+        ManualAddress: location.origin,
+        UserId: body.User.Id,
+        AccessToken: body.AccessToken,
+    };
+    localStorage.setItem(KEY, JSON.stringify({ Servers: [server] }));
+    await announce();
+}
+
+export async function announce(): Promise<void> {
+    await loaded();
+    const server = credentials();
+    if (!inApp() || !server) return;
+    await fetch('/Sessions/Capabilities/Full', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: authorization(server.AccessToken) },
+        body: JSON.stringify({
+            PlayableMediaTypes: ['Video', 'Audio'],
+            SupportedCommands: ['SetVolume'],
+            SupportsMediaControl: true,
+        }),
+    });
+}
+
+export const forget = (): void => localStorage.removeItem(KEY);
+
+export function installNavigation(): void {
+    window.NavigationHelper = {
+        goBack: () => (history.length > 1 ? history.back() : shell().AppHost.exit()),
+        playbackManager: IDLE,
+    };
+}
+
+// Returns the cleanup that restores the idle playback manager and leaves fullscreen.
+export function bindPlayer(video: HTMLVideoElement, item: { id: string; name: string }): () => void {
+    const app = window.NativeShell;
+    const nav = window.NavigationHelper;
+    const send = (action: MediaAction) =>
+        app?.updateMediaSession({
+            action,
+            itemId: item.id,
+            title: item.name,
+            artist: '',
+            album: '',
+            imageUrl: '',
+            position: toMs(video.currentTime),
+            duration: toMs(video.duration),
+            canSeek: true,
+            isLocalPlayer: true,
+            isPaused: video.paused,
+        });
+    let last = 0;
+    const events: Record<string, () => void> = {
+        play: () => send('unpause'),
+        pause: () => send('pause'),
+        timeupdate: () => {
+            if (Date.now() - last < 1000) return;
+            last = Date.now();
+            send('timeupdate');
+        },
+        ended: () => send('playbackstop'),
+    };
+    if (nav)
+        nav.playbackManager = {
+            unpause: () => void video.play(),
+            pause: () => video.pause(),
+            playPause: () => (video.paused ? void video.play() : video.pause()),
+            previousTrack: NOOP,
+            nextTrack: NOOP,
+            rewind: () => (video.currentTime -= 10),
+            fastForward: () => (video.currentTime += 10),
+            stop: () => {
+                video.pause();
+                history.back();
+            },
+            volumeUp: () => (video.volume = Math.min(1, video.volume + 0.1)),
+            volumeDown: () => (video.volume = Math.max(0, video.volume - 0.1)),
+            seekMs: (ms) => (video.currentTime = ms / 1000),
+            sendCommand: (command) => {
+                if (command.Name === 'SetVolume')
+                    video.volume = Math.min(1, Math.max(0, (command.Arguments?.Volume ?? 0) / 100));
+            },
+        };
+    for (const [name, fn] of Object.entries(events)) video.addEventListener(name, fn);
+    send('playbackstart');
+    app?.enableFullscreen();
+    return () => {
+        for (const [name, fn] of Object.entries(events)) video.removeEventListener(name, fn);
+        if (nav) nav.playbackManager = IDLE;
+        app?.disableFullscreen();
+        app?.hideMediaSession();
+    };
+}

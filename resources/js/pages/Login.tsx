@@ -1,5 +1,6 @@
 import { useForm } from 'inertia-adapter-solid';
 import { Show } from 'solid-js';
+import { signIn } from '../native';
 
 export default function Login() {
     const form = useForm({ name: '', password: '' });
@@ -8,8 +9,9 @@ export default function Login() {
         <div class="flex min-h-screen items-center justify-center bg-neutral-950 text-white">
             <form
                 class="flex w-80 flex-col gap-5"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                     e.preventDefault();
+                    await signIn(form.data.name, form.data.password).catch(() => undefined);
                     form.post('/web/login');
                 }}
             >
