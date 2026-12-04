@@ -71,7 +71,7 @@ pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Param
 
 /// `GET /music_genres/instant_mix?id=`.
 pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(404)?).or_abort(404)?).await?;
+    let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
     mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), &shape).await
 }
 

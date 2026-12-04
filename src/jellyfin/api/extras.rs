@@ -74,16 +74,20 @@ pub struct RootFolder {
 
 /// `GET /items/root`: the user's root folder, parent of the library views.
 pub async fn root(_: Authenticated<User>, server: Section<Server>) -> Json<RootFolder> {
-    Json(RootFolder {
+    Json(root_folder(&server.id).await)
+}
+
+async fn root_folder(server_id: &str) -> RootFolder {
+    RootFolder {
         name: "Media Folders",
         id: crate::jellyfin::auth::hash("root")[..32].to_owned(),
-        server_id: server.id.clone(),
+        server_id: server_id.to_owned(),
         kind: "UserRootFolder",
         is_folder: true,
         image_tags: HashMap::new(),
         location_type: "FileSystem",
         child_count: Library::query().count().await.unwrap_or(0),
-    })
+    }
 }
 
 #[derive(Serialize)]
@@ -106,9 +110,10 @@ pub struct CollectionFolder {
 pub enum Ancestor {
     Item(ItemResource),
     Folder(CollectionFolder),
+    Root(RootFolder),
 }
 
-/// `GET /items/{id}/ancestors`: parents up to the library, nearest first.
+/// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
 pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<Ancestor>>> {
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut parents = Vec::new();
@@ -127,6 +132,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
             out.push(Ancestor::Folder(CollectionFolder { name: library.name, id: library.id.simple().to_string(), server_id: server.id.clone(), kind: "CollectionFolder", collection_type: library.kind, is_folder: true, image_tags: HashMap::new(), location_type: "FileSystem" }));
         }
     }
+    out.push(Ancestor::Root(root_folder(&server.id).await));
     Ok(Json(out))
 }
 

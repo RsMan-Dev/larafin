@@ -25,7 +25,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     get("/Years/1800".into()).await.assert_not_found();
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();
     let kinds: Vec<&str> = ancestors.as_array().unwrap().iter().map(|a| a["Type"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["Season", "Series", "CollectionFolder"]);
+    assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "UserRootFolder"]);
     get("/GetUtcTime".into()).await.assert_ok();
     get(format!("/Movies/{}/Similar", series.id.simple())).await.assert_ok();
 

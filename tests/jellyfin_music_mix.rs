@@ -42,6 +42,7 @@ async fn instant_mix_of_an_album_and_of_a_genre(app: Application) -> laravel::Re
     app.get(format!("/Albums/{}/InstantMix", album.id.simple())).header("x-emby-token", &token).await.assert_ok().assert_json_path("TotalRecordCount", 3);
     app.get("/MusicGenres/Jazz/InstantMix").header("x-emby-token", &token).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Blue Note");
+    app.get("/MusicGenres/InstantMix").header("x-emby-token", &token).await.assert_status(400);
     Ok(())
 }
 
