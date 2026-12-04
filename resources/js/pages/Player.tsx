@@ -1,11 +1,11 @@
-import { router, usePage } from 'inertia-adapter-solid';
+import { router } from 'inertia-adapter-solid';
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, endsAt, setApi, userId, yearLine } from '../api';
+import { api, endsAt, userId, yearLine } from '../api';
 import Menu from '../components/Player/Menu';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import { bindPlayer } from '../native';
-import type { BaseItem, SharedProps } from '../types';
+import type { BaseItem } from '../types';
 
 type PlayerProps = { item: { id: string; name: string }; stream: string; position_seconds: number; next: string | null };
 
@@ -17,7 +17,6 @@ const DOUBLE_TAP_MS = 300;
 const READ_ONLY = 'Lecture seule : ce flux ne change pas de piste.';
 
 export default function Player(props: PlayerProps) {
-    setApi(usePage<SharedProps>().props.api);
     let video!: HTMLVideoElement;
     const [info, setInfo] = createSignal<BaseItem | null>(null);
     const [error, setError] = createSignal<string | null>(null);

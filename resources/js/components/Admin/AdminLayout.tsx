@@ -61,6 +61,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
                     <Icon name="menu" size={20} />
                     Sections
                 </button>
+                <h1 class="mb-6 text-2xl font-light">{props.title}</h1>
                 {props.children}
             </div>
         </AppShell>

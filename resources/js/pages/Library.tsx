@@ -1,6 +1,6 @@
 import { createResource, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { usePage } from 'inertia-adapter-solid';
-import { api, setApi, userId } from '../api';
+import { api, userId } from '../api';
 import AppShell from '../components/AppShell';
 import Browse from '../components/Library/Browse';
 import { Artists, Genres, Studios, Suggestions, Upcoming } from '../components/Library/Sections';
@@ -11,7 +11,6 @@ import type { BaseItem, SharedProps } from '../types';
 export default function Library(props: { id: string }) {
     onMount(() => onCleanup(installNav()));
     const page = usePage<SharedProps>();
-    setApi(page.props.api);
     const params = () => new URLSearchParams(page.url.split('?')[1] ?? '');
 
     const [view] = createResource(() =>

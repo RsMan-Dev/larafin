@@ -2,7 +2,7 @@ import { Link, router, usePage } from 'inertia-adapter-solid';
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import type { JSX } from 'solid-js';
 import banner from '../../images/banner.png';
-import { api, itemHref, setApi, userId } from '../api';
+import { api, itemHref, userId } from '../api';
 import { forget } from '../native';
 import type { BaseItem, ItemsResult, SharedProps } from '../types';
 import Icon from './Icon';
@@ -90,7 +90,6 @@ export default function AppShell(props: {
     children?: JSX.Element;
 }) {
     const page = usePage<SharedProps>();
-    setApi(page.props.api);
     const [open, setOpen] = createSignal(false);
     const [mediaViews, setViews] = createSignal<BaseItem[]>([]);
     createEffect(on(open, (o) => {
