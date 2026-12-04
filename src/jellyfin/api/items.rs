@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{Paged, PersonResource, person_resource};
+use crate::jellyfin::api::browse::{Paged, PersonResource, favorite_names, person_with_data};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
@@ -131,6 +131,16 @@ pub struct ItemQuery {
     exclude_item_ids: Option<String>,
     is_movie: Option<bool>,
     is_series: Option<bool>,
+}
+
+impl ItemQuery {
+    /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
+    /// studio, not on the items they carry, so `conditions` must not see it.
+    pub(crate) fn take_favorite(&self) -> (Option<bool>, Self) {
+        let favorite = self.is_favorite.or(self.filters.as_deref().unwrap_or_default().split(',').any(|f| f == "IsFavorite").then_some(true));
+        let filters = self.filters.as_deref().map(|f| f.split(',').filter(|t| *t != "IsFavorite").collect::<Vec<_>>().join(","));
+        (favorite, Self { is_favorite: None, filters, ..self.clone() })
+    }
 }
 
 /// A library as Jellyfin's `CollectionFolder`.
@@ -580,8 +590,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.
                 let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
+                let favorite = favorite_names(&user).await?.contains(&person.id.simple().to_string());
                 return Ok(Json(Detail::Person(PersonDetail {
-                    person: person_resource(&person, &server.id),
+                    person: person_with_data(&person, &server.id, favorite),
                     movie_count: of_kind("Movie").count().await?,
                     series_count: of_kind("Series").count().await?,
                     episode_count: of_kind("Episode").count().await?,

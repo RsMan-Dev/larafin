@@ -1,5 +1,6 @@
-use app::models::{Item, Library, User};
-use laravel::model::create;
+use app::models::{Genre, Item, Library, Person, User};
+use laravel::db;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 async fn token(app: &Application, user: &User) -> String {
@@ -39,5 +40,56 @@ async fn a_played_item_counts_its_plays_and_can_be_unmarked(app: Application) ->
         .assert_json_path("PlayCount", 1);
     app.delete(format!("/UserPlayedItems/{}", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Played", false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_person_favorite_is_set_listed_and_removed_under_its_plain_key(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let amelie = create!(Person { name: "Amélie" }).await?;
+    let token = token(&app, &user).await;
+    let id = amelie.id.simple();
+    app.post(format!("/user_favorite_items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("IsFavorite", true)
+        .assert_json_path("Key", "Person-Amelie");
+    app.get("/persons?isFavorite=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.UserData.IsFavorite", true);
+    app.delete(format!("/user_favorite_items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("IsFavorite", false);
+    app.get("/persons?isFavorite=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_studio_and_a_genre_favorite_are_listed_and_removed(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    update!(movie { studios: db::Json(vec!["Warner Bros.".to_owned()]) }).await?;
+    movie.genres().attach(&create!(Genre { name: "Drama" }).await?).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    let studio = app.get("/Studios").header("authorization", auth.clone()).await.json()["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let genre = app.get("/Genres").header("authorization", auth.clone()).await.json()["Items"][0]["Id"].as_str().unwrap().to_owned();
+    for (list, id) in [("/Studios", studio), ("/Genres", genre)] {
+        app.post(format!("/user_favorite_items/{id}")).header("authorization", auth.clone()).await.assert_ok()
+            .assert_json_path("IsFavorite", true);
+        app.get(format!("{list}?isFavorite=true")).header("authorization", auth.clone()).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 1);
+        app.delete(format!("/user_favorite_items/{id}")).header("authorization", auth.clone()).await.assert_ok()
+            .assert_json_path("IsFavorite", false);
+        app.get(format!("{list}?isFavorite=true")).header("authorization", auth.clone()).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 0);
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unknown_id_has_no_favorite(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    app.post("/user_favorite_items/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
     Ok(())
 }

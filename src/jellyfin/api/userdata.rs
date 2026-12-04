@@ -1,12 +1,15 @@
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::api::browse::{all_studio_names, name_key, name_user_data};
+use crate::jellyfin::api::items::find_visible;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
 use crate::jellyfin::socket;
-use crate::models::{Item, User, UserItem};
+use crate::models::{Genre, Item, NameFavorite, Person, User, UserItem};
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -16,9 +19,27 @@ pub struct UserDataInput {
     playback_position_ticks: Option<i64>,
 }
 
+/// The item at `id` when the user can see it; none for a person, genre or studio, or an unknown id.
+async fn visible_item(id: &str, user: &User) -> laravel::Result<Option<Item>> {
+    find_visible(parse_id(id).or_abort(404)?, user).await
+}
+
 /// The item at `id`, or 404 when missing or outside the user's libraries.
 async fn find_item(id: &str, user: &User) -> laravel::Result<Item> {
-    crate::jellyfin::api::items::find_visible(parse_id(id).or_abort(404)?, user).await?.or_abort(404)
+    visible_item(id, user).await?.or_abort(404)
+}
+
+/// The person, genre or studio at `id` as its kind and name, or none. A studio's id is the hash of its name.
+// shortcut: a music genre shares its row with the genre of that name and answers as `Genre-`; split them if a client reads the MusicGenre key.
+async fn named(id: &str) -> laravel::Result<Option<(&'static str, String)>> {
+    let Some(uuid) = parse_id(id) else { return Ok(None) };
+    if let Some(person) = Person::find(uuid).await? {
+        return Ok(Some(("Person", person.name)));
+    }
+    if let Some(genre) = Genre::find(uuid).await? {
+        return Ok(Some(("Genre", genre.name)));
+    }
+    Ok(all_studio_names().await?.into_iter().find(|name| resources::studio_id(name) == id).map(|name| ("Studio", name)))
 }
 
 /// The user's row for the item, created when it is missing.
@@ -34,15 +55,31 @@ struct UserDataChanged {
 }
 
 /// Answers a change, and tells the user's other open clients about it.
-async fn changed(user: &User, row: &UserItem, item: &Item) -> laravel::Result<Json<UserDataResource>> {
-    let data = UserDataResource::new(Some(row), item, key_parent(item).await?.as_ref());
+fn announce(user: &User, data: UserDataResource) -> Json<UserDataResource> {
     let list = vec![data.clone()];
     socket::send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
-    Ok(Json(data))
+    Json(data)
+}
+
+async fn changed(user: &User, row: &UserItem, item: &Item) -> laravel::Result<Json<UserDataResource>> {
+    Ok(announce(user, UserDataResource::new(Some(row), item, key_parent(item).await?.as_ref())))
+}
+
+/// Marks or unmarks a person, genre or studio: their favorite is a `name_favorites` row, not one of `user_item`.
+async fn set_name_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
+    let (kind, name) = named(id).await?.or_abort(404)?;
+    let name_id = parse_id(id).or_abort(404)?.simple().to_string();
+    if on {
+        let key = name_key(kind, &name);
+        NameFavorite::first_or_create(NameFavorite::user_id.eq(user.id) & NameFavorite::name_id.eq(name_id.clone()), create!(NameFavorite { user_id: user.id, name_id: name_id.clone(), data_key: key, .. })).await?;
+    } else {
+        db::table("name_favorites").filter(col("user_id").eq(user.id) & col("name_id").eq(name_id.clone())).delete().await?;
+    }
+    Ok(announce(user, name_user_data(kind, &name, &name_id, on)))
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(id, user).await?;
+    let Some(item) = visible_item(id, user).await? else { return set_name_favorite(user, id, on).await };
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
     changed(&user, &row, &item).await
@@ -116,9 +153,17 @@ pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Param
     unplayed(user, Params(id)).await
 }
 
+/// The user data of a person, genre or studio: its favorite, from `name_favorites`.
+async fn name_data(user: &User, id: &str) -> laravel::Result<Json<UserDataResource>> {
+    let (kind, name) = named(id).await?.or_abort(404)?;
+    let name_id = parse_id(id).or_abort(404)?.simple().to_string();
+    let favorite = NameFavorite::query().filter(NameFavorite::user_id.eq(user.id) & NameFavorite::name_id.eq(name_id.clone())).exists().await?;
+    Ok(Json(name_user_data(kind, &name, &name_id, favorite)))
+}
+
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
-    let item = find_item(&id, &user).await?;
+    let Some(item) = visible_item(&id, &user).await? else { return name_data(&user, &id).await };
     let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item, key_parent(&item).await?.as_ref());
     listing::folder_data(&mut data, &item, &user).await?;
     Ok(Json(data))

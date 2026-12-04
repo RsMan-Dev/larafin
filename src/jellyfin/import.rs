@@ -12,14 +12,18 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::config::services::Jellyfin;
+use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
+use crate::jellyfin::resources::studio_id;
 use crate::models::{Chapter, Image, Media, MediaStream, UserConfiguration, UserPolicy};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
-const TABLES: [&str; 10] = ["collection_item", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
+const TABLES: [&str; 11] = ["name_favorites", "collection_item", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
 const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", "Data", "Lyric"];
+/// Suffixes of Jellyfin's type names of the persons, studios and genres a favorite can be on, with our kind of each.
+const NAME_KINDS: [(&str, &str); 4] = [("Entities.Person", "Person"), ("Entities.Studio", "Studio"), ("Entities.Genre", "Genre"), ("Audio.MusicGenre", "MusicGenre")];
 /// Suffixes of Jellyfin's type names that we import.
 const KINDS: [(&str, &str); 5] = [("Movies.Movie", "Movie"), ("TV.Series", "Series"), ("TV.Season", "Season"), ("TV.Episode", "Episode"), ("Movies.BoxSet", "BoxSet")];
 const BASE_COLUMNS: [&str; 23] = [
@@ -51,16 +55,18 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
     let extra = extra().await?;
     let by_path: HashMap<String, Uuid> = base.iter().filter_map(|b| Some((media_rel(b.Path.as_deref()?)?.to_owned(), b.Id))).collect();
     let collection_rows = collections(&by_path).await?;
+    let named = name_kinds(&base);
     let items: Vec<Item> = base.into_iter().filter_map(|b| item(b, &libraries, &extra)).collect();
 
     let ids: HashSet<Uuid> = items.iter().map(|i| i.id).collect();
     let series: HashSet<Uuid> = items.iter().filter(|i| i.kind == "Series").filter_map(|i| i.library).collect();
     let library_rows: Vec<Values> = libraries.iter().map(|l| library(l, series.contains(&l.id))).collect();
     let item_rows: Vec<Values> = items.into_iter().map(|i| i.values).collect();
-    let (genre_rows, genre_item_rows) = genres(&ids).await?;
+    let (genre_rows, genre_item_rows, genre_ids) = genres(&ids).await?;
     let (person_rows, item_person_rows) = people(&ids, &persons, &extra).await?;
     let (user_rows, device_rows, user_ids) = accounts().await?;
     let user_item_rows = user_items(&ids, &user_ids).await?;
+    let name_favorite_rows = name_favorites(&named, &persons, &genre_ids, &user_ids).await?;
 
     let counts = Counts {
         libraries: library_rows.len() as u64,
@@ -84,6 +90,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         write("people", person_rows).await?;
         write("item_person", item_person_rows).await?;
         write("users", user_rows).await?;
+        write("name_favorites", name_favorite_rows).await?;
         write("devices", device_rows).await?;
         write("user_item", user_item_rows).await?;
         Ok(counts)
@@ -551,7 +558,7 @@ struct DataRow {
     Data: Option<String>,
 }
 
-async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>, Vec<Values>)> {
+async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>, Vec<Values>, HashMap<String, Uuid>)> {
     let names: HashMap<Uuid, String> =
         read::<ItemValueRow>("ItemValues").await?.into_iter().filter(|v| v.r#Type == 2).map(|v| (v.ItemValueId, v.Value)).collect();
     let links: Vec<(Uuid, Uuid)> = read::<ItemValueMapRow>("ItemValuesMap")
@@ -563,7 +570,38 @@ async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>, Vec<Values
     let used: HashSet<Uuid> = links.iter().map(|l| l.1).collect();
     let genres = used.iter().map(|id| values! { id: *id, name: names[id].clone() }).collect();
     let genre_items = links.iter().map(|(item, genre)| values! { genre_id: *genre, item_id: *item }).collect();
-    Ok((genres, genre_items))
+    let by_name = used.iter().map(|id| (names[id].clone(), *id)).collect();
+    Ok((genres, genre_items, by_name))
+}
+
+/// The person, studio and genre items of Jellyfin, by id, with our kind of each and its name.
+fn name_kinds(base: &[Base]) -> HashMap<Uuid, (&'static str, String)> {
+    base.iter()
+        .filter_map(|b| {
+            let (_, kind) = NAME_KINDS.iter().find(|(suffix, _)| b.r#Type.ends_with(suffix))?;
+            Some((b.Id, (*kind, b.Name.clone()?)))
+        })
+        .collect()
+}
+
+/// Favorites on persons, studios and genres, one per user and name. Jellyfin keys them by item, we by name id: a person
+/// is matched by its lowercased ASCII name as in `people()`, a genre by name; the ones with no match are left out.
+async fn name_favorites(named: &HashMap<Uuid, (&'static str, String)>, persons: &HashMap<String, Uuid>, genres: &HashMap<String, Uuid>, users: &HashSet<Uuid>) -> laravel::Result<Vec<Values>> {
+    let persons: HashMap<String, Uuid> = persons.iter().map(|(name, id)| (name.to_ascii_lowercase(), *id)).collect();
+    let mut rows: HashMap<(Uuid, String), Values> = HashMap::new();
+    let now = now();
+    for d in read::<UserDataRow>("UserData").await? {
+        let Some((kind, name)) = named.get(&d.ItemId).filter(|_| d.IsFavorite && users.contains(&d.UserId)) else { continue };
+        let name_id = match *kind {
+            "Studio" => Some(studio_id(name)),
+            "Person" => persons.get(&name.to_ascii_lowercase()).map(|id| id.simple().to_string()),
+            _ => genres.get(name).map(|id| id.simple().to_string()),
+        };
+        let Some(name_id) = name_id else { continue };
+        let data_key = if d.CustomDataKey.is_empty() { name_key(kind, name) } else { d.CustomDataKey.clone() };
+        rows.entry((d.UserId, name_id.clone())).or_insert_with(|| values! { user_id: d.UserId, name_id: name_id, data_key: data_key, created_at: now, updated_at: now });
+    }
+    Ok(rows.into_values().collect())
 }
 
 async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra) -> laravel::Result<(Vec<Values>, Vec<Values>)> {
