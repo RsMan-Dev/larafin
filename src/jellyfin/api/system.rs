@@ -86,6 +86,11 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
     })
 }
 
+/// `GET /health`: the container probe Jellyfin's image runs, plain text like ASP.NET health checks.
+pub async fn health() -> &'static str {
+    "Healthy"
+}
+
 pub async fn ping() -> Json<&'static str> {
     Json("Jellyfin Server")
 }

@@ -1,0 +1,33 @@
+# syntax=docker/dockerfile:1
+
+FROM node:22-trixie-slim AS front
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY vite.config.ts tsconfig.json ./
+COPY resources resources
+COPY public public
+RUN npm run build
+
+FROM rust:1-trixie AS back
+# .cargo/config.toml points the target dir outside the repository; the image keeps it in its cache mount.
+ENV CARGO_TARGET_DIR=/src/target
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked && cp target/release/larafin /usr/local/bin/larafin
+
+# Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
+FROM jellyfin/jellyfin:10.11.11
+WORKDIR /app
+COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
+COPY --from=front /src/public public
+COPY resources/views resources/views
+ENV APP_ENV=production APP_DEBUG=false \
+    FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
+    MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
+VOLUME /app/storage
+EXPOSE 8096
+ENTRYPOINT ["larafin"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "8096"]

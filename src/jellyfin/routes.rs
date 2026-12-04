@@ -15,6 +15,7 @@ pub fn routes(route: &mut Router) {
     route.post("/startup/user", startup::store_user);
     route.post("/startup/remote_access", startup::done);
     route.post("/startup/complete", startup::done);
+    route.get("/health", system::health);
     route.get("/system/ping", system::ping);
     route.post("/system/ping", system::ping);
     route.get("/branding/configuration", system::branding);

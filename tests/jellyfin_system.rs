@@ -64,3 +64,8 @@ async fn an_imported_jellyfin_hash_signs_in_once_then_is_upgraded(app: Applicati
     assert!(!user.password.as_str().starts_with("$PBKDF2"));
     Ok(())
 }
+
+#[laravel::test]
+async fn the_container_probe_answers_without_a_token(app: Application) {
+    assert_eq!(app.get("/health").await.assert_ok().text(), "Healthy");
+}

@@ -1,0 +1,8 @@
+target
+node_modules
+.vite
+public/build
+public/hot
+storage
+.env
+.git
