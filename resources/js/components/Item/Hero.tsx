@@ -18,7 +18,7 @@ export default function Hero(props: { item: BaseItem; update: (data: UserData) =
     return (
         <section class="flex flex-col items-center gap-8 md:flex-row md:items-end md:gap-10">
             <Show when={art()}>
-                {(src) => <img src={src()} alt="" loading="lazy" class="w-[60vw] max-w-64 shrink-0 rounded-lg md:w-72" />}
+                {(src) => <img src={src()} alt="" loading="lazy" class="w-[60vw] max-w-64 shrink-0 rounded-lg md:w-72" onError={(e) => e.currentTarget.remove()} />}
             </Show>
             <div class="min-w-0 text-center md:text-left">
                 <Show when={it().Type === 'Episode'}>

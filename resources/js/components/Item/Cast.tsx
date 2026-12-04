@@ -6,6 +6,8 @@ import Icon from '../Icon';
 type Person = NonNullable<BaseItem['People']>[number];
 
 /** Cast and crew avatars in a horizontal scroller, each linking to the person. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 export default function Cast(props: { people: Person[] }) {
     return (
         <Show when={props.people.length > 0}>
@@ -25,6 +27,8 @@ export default function Cast(props: { people: Person[] }) {
                                             alt=""
                                             loading="lazy"
                                             class="h-28 w-28 rounded-full bg-raised object-cover"
+                                            // A missing picture leaves the plain circle instead of a broken-image frame.
+                                            onError={(e) => (e.currentTarget.src = BLANK)}
                                         />
                                     )}
                                 </Show>
