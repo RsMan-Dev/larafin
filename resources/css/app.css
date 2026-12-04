@@ -1,29 +1,7 @@
-@import 'tailwindcss';
-
-@source '../js';
-
-@source not '../../src';
-@source not '../../storage';
-@source not '../../target';
-
 @font-face {
     font-family: 'Material Icons';
     src: url('../fonts/MaterialIcons-Regular.woff2') format('woff2');
     font-display: block;
-}
-
-@theme {
-    --font-sans:
-        ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif, 'Apple Color Emoji',
-        'Noto Color Emoji';
-    --color-accent: #f2b233;
-    --color-accent-strong: #ffd34d;
-    --color-ink: #0f141d;
-    --color-panel: #1d2433;
-    --color-raised: #232b38;
-    --color-muted: #9aa3b2;
-    --color-soft: #c9cfdb;
-    --color-line: rgb(255 255 255 / 0.06);
 }
 
 :root {
@@ -43,7 +21,7 @@
 @layer base {
     html {
         color-scheme: dark;
-        background: var(--color-ink);
+        background: theme('colors.ink');
     }
     body {
         color: #e6e9ef;
@@ -81,7 +59,7 @@
         outline: none;
     }
     :is(.focusable, .nav-link, .btn):focus {
-        outline: 3px solid var(--color-accent);
+        outline: 3px solid theme('colors.accent.DEFAULT');
         outline-offset: 3px;
     }
     .nav-link {
@@ -120,7 +98,7 @@
         outline: none;
     }
     .field:focus {
-        border-color: var(--color-accent);
+        border-color: theme('colors.accent.DEFAULT');
         box-shadow: 0 0 0 3px rgb(242 178 51 / 0.25);
     }
     .label {
@@ -154,7 +132,7 @@
     }
     .poster:focus .poster-frame {
         box-shadow:
-            0 0 0 3px var(--color-accent),
+            0 0 0 3px theme('colors.accent.DEFAULT'),
             0 18px 40px -12px rgb(0 0 0 / 0.8);
     }
 }

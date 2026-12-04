@@ -17,11 +17,9 @@
         "@inertiajs/core": "^3.11.0",
         "@inertiajs/vite": "^3.8.0",
         "@solidjs/meta": "^0.29.4",
-        "@tailwindcss/vite": "^4.3.3",
         "hls.js": "^1.6.0",
         "inertia-adapter-solid": "1.0.0-beta.9",
         "solid-js": "^1.9.13",
-        "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
         "vite-plugin-solid": "^2.11.17"
@@ -31,6 +29,7 @@
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",
+        "unocss": "^66.13.1",
         "vite-plus": "1.8.0"
     },
     "overrides": {

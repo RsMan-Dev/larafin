@@ -1,3 +1,4 @@
+import 'virtual:uno.css';
 import '../css/app.css';
 import { createInertiaApp, usePage } from 'inertia-adapter-solid';
 import type { Component } from 'solid-js';

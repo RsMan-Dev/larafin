@@ -1,6 +1,6 @@
-import tailwindcss from '@tailwindcss/vite';
 import laravel from 'laravel-vite-plugin';
 import solid from 'vite-plugin-solid';
+import uno from 'unocss/vite';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
@@ -22,7 +22,7 @@ export default defineConfig({
             detectTls: false,
         }),
         solid(),
-        tailwindcss(),
+        uno(),
     ]),
     // LG OLED65CS6LA runs webOS 10.3 (Chromium 120).
     build: { target: 'chrome120' },
