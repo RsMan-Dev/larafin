@@ -100,7 +100,7 @@ pub struct SeriesTimerInfo {
     pub start_date: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub end_date: Option<String>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub program_id: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
@@ -402,10 +402,12 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
 pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let info: SeriesTimerInfo = request.parse()?;
+    let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
     let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date }).await?;
     series.schedule().await?;
+    Timer::notify("SeriesTimerCreated", series.id, program_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -434,10 +436,12 @@ pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(
     let pending = Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New"));
     let cancelled = pending.clone().get().await?;
     pending.update().status("Cancelled".to_owned()).await?;
+    let series_id = series.id;
     series.delete().await?;
     for timer in &cancelled {
         timer.announce("TimerCancelled").await?;
     }
+    Timer::notify("SeriesTimerCancelled", series_id, None).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

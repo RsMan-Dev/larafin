@@ -37,11 +37,16 @@ struct TimerEvent {
 }
 
 impl Timer {
-    /// RecordingNotifier.cs: `TimerCreated` (with the programme) or `TimerCancelled` to the sessions of every user with live TV access.
+    /// `TimerCreated` (with the programme) or `TimerCancelled` for this timer.
     pub async fn announce(&self, kind: &str) -> laravel::Result<()> {
-        let program_id = self.program_id.filter(|_| kind == "TimerCreated").map(|p| p.simple().to_string());
+        Self::notify(kind, self.id, self.program_id.filter(|_| kind == "TimerCreated")).await
+    }
+
+    /// RecordingNotifier.cs: a timer or series timer event to the sessions of every user with live TV access.
+    pub async fn notify(kind: &str, id: Uuid, program_id: Option<Uuid>) -> laravel::Result<()> {
+        let program_id = program_id.map(|p| p.simple().to_string());
         for user in User::query().get().await?.iter().filter(|u| crate::jellyfin::resources::policy(u).enable_live_tv_access) {
-            crate::jellyfin::socket::send_to_user(user.id, kind, TimerEvent { id: self.id.simple().to_string(), program_id: program_id.clone() });
+            crate::jellyfin::socket::send_to_user(user.id, kind, TimerEvent { id: id.simple().to_string(), program_id: program_id.clone() });
         }
         Ok(())
     }
