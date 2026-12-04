@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
+use crate::jellyfin::api::localization::{self, Country, Culture, Rating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
 use crate::models::{Genre, Image, Item, User};
@@ -110,17 +111,10 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct RatingOption {
-    name: &'static str,
-    value: u8,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
 pub struct EditorOptions {
-    parental_rating_options: Vec<RatingOption>,
-    countries: Vec<String>,
-    cultures: Vec<String>,
+    parental_rating_options: &'static Vec<Rating>,
+    countries: &'static Vec<Country>,
+    cultures: &'static Vec<Culture>,
     external_id_infos: Vec<super::metadata::ExternalIdInfo>,
     content_type_options: Vec<String>,
 }
@@ -128,8 +122,8 @@ pub struct EditorOptions {
 /// `GET /items/{id}/metadata_editor`
 pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<EditorOptions>> {
     let item = editable(&user, &id).await?;
-    let parental_rating_options = ["G", "PG", "PG-13", "R", "NC-17", "TV-Y", "TV-G", "TV-PG", "TV-14", "TV-MA"].into_iter().map(|name| RatingOption { name, value: 0 }).collect();
-    Ok(Json(EditorOptions { parental_rating_options, countries: Vec::new(), cultures: Vec::new(), external_id_infos: super::metadata::infos(&item.kind), content_type_options: Vec::new() }))
+    let (parental_rating_options, countries, cultures) = localization::lists().await?;
+    Ok(Json(EditorOptions { parental_rating_options, countries, cultures, external_id_infos: super::metadata::infos(&item.kind), content_type_options: Vec::new() }))
 }
 
 

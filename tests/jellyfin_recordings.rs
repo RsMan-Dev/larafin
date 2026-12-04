@@ -275,6 +275,9 @@ async fn timer_defaults_without_a_programme_are_every_day_with_the_padding_of_th
     assert_eq!(defaults["DayPattern"], "Daily", "{defaults}");
     assert_eq!(defaults["RecordAnyTime"], true, "{defaults}");
     assert_eq!(defaults["PrePaddingSeconds"], 30, "{defaults}");
+    // As Jellyfin's DTO of a rule without an external id or programme.
+    assert_eq!((&defaults["Id"], &defaults["ServiceName"], &defaults["ChannelId"]), (&json!("eb075d6a62e2edc6b764a304633d33c0"), &json!("Emby"), &json!("00000000000000000000000000000000")), "{defaults}");
+    assert_eq!((&defaults["StartDate"], &defaults["EndDate"], &defaults["IsPrePaddingRequired"], defaults.get("Name")), (&json!("0001-01-01T00:00:00.0000000Z"), &json!("0001-01-01T00:00:00.0000000Z"), &json!(false), None), "{defaults}");
     Ok(())
 }
 

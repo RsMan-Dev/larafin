@@ -40,6 +40,18 @@ async fn timer_defaults_without_a_program_are_the_series_defaults(app: Applicati
 }
 
 #[laravel::test]
+async fn live_tv_setup_lists_follow_jellyfin(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = login(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.get("/LiveTv/TunerHosts/Types").header("authorization", &auth).await.assert_ok().assert_json_path("1.Name", "HD Homerun");
+    let provider = app.get("/LiveTv/ListingProviders/Default").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((&provider["EnableAllTuners"], &provider["EnabledTuners"], &provider["ChannelMappings"], &provider["MovieCategories"]), (&serde_json::json!(true), &serde_json::json!([]), &serde_json::json!([]), &serde_json::json!(["movie"])));
+    assert!(provider.get("Id").is_none() && provider.get("Type").is_none());
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_user_root_folder_is_the_root_folder(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;

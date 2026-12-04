@@ -1,6 +1,6 @@
 [
     {
-        "Name": "abkhaze",
+        "Name": "Abkhazian",
         "Value": "ab"
     },
     {
@@ -22,10 +22,6 @@
     {
         "Name": "català",
         "Value": "ca"
-    },
-    {
-        "Name": "chinois littéraire",
-        "Value": "lzh"
     },
     {
         "Name": "chiShona",
@@ -144,7 +140,11 @@
         "Value": "lt-LT"
     },
     {
-        "Name": "lojban",
+        "Name": "Literary Chinese",
+        "Value": "lzh"
+    },
+    {
+        "Name": "Lojban",
         "Value": "jbo"
     },
     {

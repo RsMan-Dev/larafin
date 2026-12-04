@@ -381,7 +381,7 @@ pub async fn destroy_tuner_host(Authenticated(me): Authenticated<User>, Query(q)
 
 /// `GET /live_tv/tuner_hosts/types`
 pub async fn tuner_types(Authenticated(_): Authenticated<User>) -> Json<[TunerType; 2]> {
-    Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HDHomerun", id: "hdhomerun" }])
+    Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HD Homerun", id: "hdhomerun" }])
 }
 
 /// `GET /live_tv/tuners/discover`: no tuner is found on its own; the admin adds them by URL.
@@ -415,9 +415,29 @@ pub async fn destroy_listing_provider(Authenticated(me): Authenticated<User>, Qu
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /live_tv/listing_providers/default`: no default provider is offered.
-pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> Json<ListingsProviderInfo> {
-    Json(ListingsProviderInfo::default())
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct DefaultListingProvider {
+    enabled_tuners: [&'static str; 0],
+    enable_all_tuners: bool,
+    news_categories: [&'static str; 4],
+    sports_categories: [&'static str; 4],
+    kids_categories: [&'static str; 5],
+    movie_categories: [&'static str; 1],
+    channel_mappings: [NameValue; 0],
+}
+
+/// `GET /live_tv/listing_providers/default`: a fresh `ListingsProviderInfo`'s constructor defaults; no id or type.
+pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> Json<DefaultListingProvider> {
+    Json(DefaultListingProvider {
+        enabled_tuners: [],
+        enable_all_tuners: true,
+        news_categories: ["news", "journalism", "documentary", "current affairs"],
+        sports_categories: ["sports", "basketball", "baseball", "football"],
+        kids_categories: ["kids", "family", "children", "childrens", "disney"],
+        movie_categories: ["movie"],
+        channel_mappings: [],
+    })
 }
 
 /// `GET /live_tv/listing_providers/lineups?id=`: the guide channels of the provider; without a known provider (SchedulesDirect's lineups are not offered) it is a 404, as Jellyfin's ResourceNotFound.

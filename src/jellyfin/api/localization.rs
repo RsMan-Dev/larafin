@@ -198,6 +198,11 @@ async fn country() -> laravel::Result<String> {
         .await
 }
 
+/// The editor's ratings (of the server's country), countries and cultures.
+pub async fn lists() -> laravel::Result<(&'static Vec<Rating>, &'static Vec<Country>, &'static Vec<Culture>)> {
+    Ok((RATINGS.get(&country().await?).unwrap_or(&GENERIC), &COUNTRIES, &CULTURES))
+}
+
 /// `GET /Localization/Cultures`
 pub async fn cultures(request: Request) -> laravel::Result<Json<&'static Vec<Culture>>> {
     open(&request).await?;

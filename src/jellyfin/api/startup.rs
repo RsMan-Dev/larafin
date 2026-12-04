@@ -40,6 +40,7 @@ async fn open(request: &Request) -> laravel::Result<bool> {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Language {
+    server_name: String,
     #[serde(rename = "UICulture")]
     ui_culture: Value,
     metadata_country_code: Value,
@@ -51,12 +52,13 @@ pub struct Language {
 pub async fn configuration(server: Section<Server>, request: Request) -> laravel::Result<Json<Language>> {
     open(&request).await?;
     let system = dashboard::section("system", &server).await?;
-    Ok(Json(Language { ui_culture: system["UICulture"].clone(), metadata_country_code: system["MetadataCountryCode"].clone(), preferred_metadata_language: system["PreferredMetadataLanguage"].clone() }))
+    Ok(Json(Language { server_name: system["ServerName"].as_str().unwrap_or_default().to_owned(), ui_culture: system["UICulture"].clone(), metadata_country_code: system["MetadataCountryCode"].clone(), preferred_metadata_language: system["PreferredMetadataLanguage"].clone() }))
 }
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
 pub struct LanguageUpdate {
+    server_name: Option<String>,
     #[serde(rename = "UICulture")]
     ui_culture: Option<String>,
     metadata_country_code: Option<String>,
@@ -68,7 +70,7 @@ pub async fn update_configuration(server: Section<Server>, request: Request) -> 
     open(&request).await?;
     let body: LanguageUpdate = request.parse()?;
     let mut system = dashboard::section("system", &server).await?;
-    for (key, value) in [("UICulture", body.ui_culture), ("MetadataCountryCode", body.metadata_country_code), ("PreferredMetadataLanguage", body.preferred_metadata_language)] {
+    for (key, value) in [("ServerName", body.server_name), ("UICulture", body.ui_culture), ("MetadataCountryCode", body.metadata_country_code), ("PreferredMetadataLanguage", body.preferred_metadata_language)] {
         if let Some(value) = value {
             system[key] = value.into();
         }
@@ -80,14 +82,14 @@ pub async fn update_configuration(server: Section<Server>, request: Request) -> 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct StartupUser {
-    name: &'static str,
-    password: &'static str,
+    name: String,
 }
 
-/// `GET /Startup/User`: Jellyfin pre-creates a user; we create it on the POST, so the name is empty.
+/// `GET /Startup/User` and `/Startup/FirstUser`: the first account's name. Jellyfin pre-creates one; we create it on the POST, so before it the name is empty.
 pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
     open(&request).await?;
-    Ok(Json(StartupUser { name: "", password: "" }))
+    let first = User::query().order_by(User::created_at).first().await?;
+    Ok(Json(StartupUser { name: first.map(|u| u.name).unwrap_or_default() }))
 }
 
 /// `POST /Startup/User`: the first account, an administrator.

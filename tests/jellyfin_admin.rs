@@ -79,7 +79,15 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MinResumePct", 5);
+    let config = app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MinResumePct", 5).json();
+    // The defaults of Jellyfin's ServerConfiguration and the migrations that run on a fresh install.
+    assert_eq!((config["MetadataOptions"].as_array().map(Vec::len), config["PluginRepositories"].as_array().map(Vec::len), config["CastReceiverApplications"].as_array().map(Vec::len)), (Some(9), Some(1), Some(2)));
+    assert_eq!((&config["QuickConnectAvailable"], &config["MetadataPath"]), (&json!(true), &json!("")));
+    let encoding = app.get("/System/Configuration/encoding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!((&encoding["EncoderPreset"], encoding.get("EncoderAppPath")), (&json!("auto"), None));
+    app.get("/System/Configuration/MetadataOptions/Default").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_missing_path("ItemType");
+    app.get("/Auth/PasswordResetProviders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "Default Password Reset Provider");
+    app.get("/System/Info").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("SupportsLibraryMonitor", true);
     app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7, "IsPortAuthorized": false })).await.assert_no_content();
     // Jellyfin authorizes its port again at every start, so a stored false never shows.
     app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true);
@@ -96,7 +104,7 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     let old = "2020-01-01T00:00:00Z".parse::<laravel::time::Timestamp>()?;
     create!(app::models::Device { user_id: admin.id, access_token: "old", device_id: "tv", device_name: "TV", app_name: "a", app_version: "1", last_activity_at: Some(old) }).await?;
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(1);
-    app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1");
+    app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1").assert_json_missing_path("Items.0.CustomName");
     app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("11.Key", "RefreshLibrary").assert_json_missing_path("0.IsEnabled");
     app.post("/ScheduledTasks/Running/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/System/Info/Storage").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
@@ -114,7 +122,10 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let path = format!("/Items/{}", item.id.simple());
     let t = token(&app, &admin).await;
-    app.get(&format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
+    let editor = app.get(&format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert!(editor["Countries"].as_array().unwrap().len() > 100 && editor["Cultures"].as_array().unwrap().len() > 400);
+    assert_eq!(editor["ParentalRatingOptions"][0], json!({ "Name": "Unrated" }));
+    assert!(editor["ParentalRatingOptions"][1]["RatingScore"].is_object());
     let edit = json!({ "Name": "Alien, le 8e passager", "ProductionYear": 1979, "PremiereDate": "1979-05-25T00:00:00.0000000Z",
         "Genres": ["Horreur", "SF"], "Studios": [{ "Name": "Brandywine" }], "Taglines": ["Dans l'espace…"] });
     app.post(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(edit.clone()).await.assert_no_content();
@@ -177,9 +188,13 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     let _local = laravel::storage::fake("local")?;
     app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", false);
     app.post("/Startup/Configuration").json(json!({ "UICulture": "fr-FR", "MetadataCountryCode": "FR" })).await.assert_no_content();
-    app.get("/Startup/Configuration").await.assert_ok().assert_json_path("UICulture", "fr-FR");
+    app.get("/Startup/Configuration").await.assert_ok().assert_json_path("UICulture", "fr-FR").assert_json_path("ServerName", "Larafin");
     app.post("/Startup/User").json(json!({ "Name": "root", "Password": "password" })).await.assert_no_content();
     app.post("/Startup/Complete").await.assert_no_content();
+    let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
+    for path in ["/Startup/User", "/Startup/FirstUser"] {
+        app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().assert_json_path("Name", "root").assert_json_missing_path("Password");
+    }
     app.get("/System/Info/Public").await.assert_ok().assert_json_path("StartupWizardCompleted", true);
     app.post("/Startup/User").json(json!({ "Name": "eve", "Password": "x" })).await.assert_unauthorized();
     let root = User::first_where(User::name.eq("root")).await?.unwrap();

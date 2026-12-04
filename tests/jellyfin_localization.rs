@@ -40,6 +40,9 @@ async fn cultures_countries_and_options_are_listed(app: Application) -> laravel:
     let options = list(&app, "/Localization/Options", &token).await;
     assert_eq!(find(&options, "Value", "fr")["Name"], "français");
     assert_eq!(find(&options, "Value", "en-US")["Name"], "English");
+    // .NET has no native name for these two, so Jellyfin lists the English one.
+    assert_eq!(find(&options, "Value", "ab")["Name"], "Abkhazian");
+    assert_eq!(find(&options, "Value", "lzh")["Name"], "Literary Chinese");
     Ok(())
 }
 

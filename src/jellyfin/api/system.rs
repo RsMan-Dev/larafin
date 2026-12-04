@@ -86,7 +86,7 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
         operating_system_display_name: "",
         has_pending_restart: false,
         is_shutting_down: false,
-        supports_library_monitor: false,
+        supports_library_monitor: true,
         web_socket_port_number: 8000,
         can_self_restart: false,
         can_launch_web_browser: false,
@@ -210,6 +210,11 @@ pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, 
     Ok(Json(prefs))
 }
 
+/// A column Jellyfin stores as sent: a null the client sent stays null, a key it left out becomes empty once saved.
+fn stored_or_empty(prefs: &BTreeMap<String, Option<String>>, key: &str, saved: bool) -> Option<String> {
+    prefs.get(key).cloned().unwrap_or_else(|| saved.then(String::new))
+}
+
 /// The keys Jellyfin keeps in columns, always sent: a new entity's defaults, or the values a save without them leaves.
 fn custom_defaults(prefs: &mut BTreeMap<String, Option<String>>, saved: bool) {
     let value = |key: &str| prefs.get(key).cloned().flatten().filter(|v| !v.is_empty());
@@ -221,8 +226,8 @@ fn custom_defaults(prefs: &mut BTreeMap<String, Option<String>>, saved: bool) {
         ("skipForwardLength", Some(value("skipForwardLength").unwrap_or_else(|| forward.into()))),
         ("skipBackLength", Some(value("skipBackLength").unwrap_or_else(|| back.into()))),
         ("enableNextVideoInfoOverlay", Some(if overlay { "True" } else { "False" }.to_owned())),
-        ("tvhome", prefs.get("tvhome").cloned().flatten().or_else(|| saved.then(String::new))),
-        ("dashboardTheme", prefs.get("dashboardTheme").cloned().flatten().or_else(|| saved.then(String::new))),
+        ("tvhome", stored_or_empty(prefs, "tvhome", saved)),
+        ("dashboardTheme", stored_or_empty(prefs, "dashboardTheme", saved)),
     ];
     for (key, v) in fixed {
         prefs.insert(key.to_owned(), v);

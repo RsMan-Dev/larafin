@@ -75,7 +75,14 @@ pub struct SeriesTimerInfo {
     #[serde(rename = "Type", skip_deserializing)]
     pub kind: &'static str,
     pub channel_id: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(skip_deserializing)]
+    pub service_name: &'static str,
+    #[serde(skip_deserializing)]
+    pub is_pre_padding_required: bool,
+    #[serde(skip_deserializing)]
+    pub is_post_padding_required: bool,
     pub record_any_channel: bool,
     #[serde(default = "yes")]
     pub record_any_time: bool,
@@ -98,6 +105,9 @@ pub struct SeriesTimerInfo {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
 }
+
+/// .NET's `DateTime.MinValue`, what a timer without a programme starts and ends at.
+const NO_DATE: &str = "0001-01-01T00:00:00.0000000Z";
 
 const ALL_DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -215,6 +225,7 @@ fn series_info(s: &SeriesTimer, server_id: &str) -> SeriesTimerInfo {
         id: s.id.simple().to_string(),
         server_id: server_id.to_owned(),
         kind: "SeriesTimer",
+        service_name: "Emby",
         channel_id: s.channel_id.map(|c| c.simple().to_string()),
         name: s.name.clone(),
         record_any_channel: s.record_any_channel,
@@ -297,9 +308,15 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, server: Section
 /// and with a programme, its name, times and channel, and the rule for it.
 pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Json<SeriesTimerInfo>> {
     let options = Options::load().await?;
+    // Jellyfin's ids are MD5s of the service name, the external id and a version: with no external id, always this one.
     let defaults = SeriesTimerInfo {
+        id: "eb075d6a62e2edc6b764a304633d33c0".to_owned(),
         server_id: server.id.clone(),
         kind: "SeriesTimer",
+        service_name: "Emby",
+        channel_id: Some(Uuid::nil().simple().to_string()),
+        start_date: Some(NO_DATE.to_owned()),
+        end_date: Some(NO_DATE.to_owned()),
         record_any_time: true,
         record_new_only: true,
         skip_episodes_in_library: true,

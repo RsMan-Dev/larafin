@@ -298,6 +298,7 @@ fn device_dto(d: &Device, user: &str) -> DeviceDto {
 pub struct DeviceEntry {
     #[serde(flatten)]
     dto: DeviceDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
     custom_name: Option<String>,
 }
 
@@ -528,13 +529,12 @@ pub async fn auth_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<A
 }
 
 pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<AuthProvider>> {
-    Json(vec![AuthProvider { name: "Default", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
+    Json(vec![AuthProvider { name: "Default Password Reset Provider", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MetadataOptions {
-    item_type: &'static str,
     disabled_metadata_savers: Vec<String>,
     local_metadata_reader_order: Vec<String>,
     disabled_metadata_fetchers: Vec<String>,
@@ -545,7 +545,7 @@ pub struct MetadataOptions {
 
 /// `GET /System/Configuration/MetadataOptions/Default`: no fetchers or savers to order.
 pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<MetadataOptions> {
-    Json(MetadataOptions { item_type: "", disabled_metadata_savers: Vec::new(), local_metadata_reader_order: Vec::new(), disabled_metadata_fetchers: Vec::new(),
+    Json(MetadataOptions { disabled_metadata_savers: Vec::new(), local_metadata_reader_order: Vec::new(), disabled_metadata_fetchers: Vec::new(),
         metadata_fetcher_order: Vec::new(), disabled_image_fetchers: Vec::new(), image_fetcher_order: Vec::new() })
 }
 

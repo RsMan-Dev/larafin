@@ -78,6 +78,13 @@ async fn display_preferences_carry_jellyfin_defaults(app: Application) -> larave
     let prefs = app.get("/DisplayPreferences/usersettings?client=emby").header("authorization", auth(&t)).await.assert_ok().json();
     assert_eq!(prefs["CustomPrefs"], json!({ "chromecastVersion": "stable", "skipForwardLength": "30000", "skipBackLength": "10000",
         "enableNextVideoInfoOverlay": "False", "tvhome": null, "dashboardTheme": null }));
+    // A client sending the nulls back (as the defaults showed them) keeps nulls; a save without the keys stores empty ones.
+    let url = "/DisplayPreferences/usersettings?client=emby";
+    app.post(url).header("authorization", auth(&t)).json(json!({ "CustomPrefs": { "tvhome": null, "dashboardTheme": null } })).await.assert_no_content();
+    let kept = app.get(url).header("authorization", auth(&t)).await.assert_ok().json();
+    assert_eq!((&kept["CustomPrefs"]["tvhome"], &kept["CustomPrefs"]["dashboardTheme"]), (&json!(null), &json!(null)));
+    app.post(url).header("authorization", auth(&t)).json(json!({ "CustomPrefs": {} })).await.assert_no_content();
+    assert_eq!(app.get(url).header("authorization", auth(&t)).await.assert_ok().json()["CustomPrefs"]["tvhome"], "");
     Ok(())
 }
 
