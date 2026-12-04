@@ -121,7 +121,7 @@ export default function Info(props: { item: BaseItem }) {
                     </div>
                 </Show>
                 <Show when={props.item.MediaStreams?.length}>
-                    <div class={`${BOX} grid p-[1rem] text-sm`}>
+                    <div class={`${BOX} p-[1rem] text-sm`}>
                         <Picker label="Flux vidéo" list={streams('Video')} />
                         <Picker label="Flux audio" list={streams('Audio')} name="AudioStreamIndex" item={props.item.Id} selected={source().DefaultAudioStreamIndex} />
                         <Picker label="Sous-titres" list={streams('Subtitle')} none name="SubtitleStreamIndex" item={props.item.Id} selected={source().DefaultSubtitleStreamIndex} />

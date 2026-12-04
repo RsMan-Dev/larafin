@@ -32,6 +32,8 @@ pub struct Progress {
 
 #[laravel::query]
 pub struct SearchQuery {
+    // jellyfin-web links to its search page with ?query=
+    #[serde(alias = "query")]
     q: Option<String>,
 }
 

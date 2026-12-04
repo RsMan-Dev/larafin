@@ -62,6 +62,9 @@ function Detail(props: { id: string }) {
     const [error, setError] = createSignal('');
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const update = (data: UserData) => mutate((i) => i && { ...i, UserData: data });
+    // A backdrop that fails to load falls back to the layout without one, as if the item had none.
+    const [broken, setBroken] = createSignal(false);
+    const backdrop = () => (broken() ? null : detailBackdrop(item()!));
 
     return (
         <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : 'Chargement…'}</p>}>
@@ -76,17 +79,18 @@ function Detail(props: { id: string }) {
                         )}
                     </Show>
                     <div class="relative -mt-[5.5rem]">
-                        <Show when={detailBackdrop(it())}>
+                        <Show when={backdrop()}>
                             {(src) => (
                                 <img
                                     src={src()}
                                     alt=""
+                                    onError={() => setBroken(true)}
                                     class="absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
                                     style={{ 'mask-image': 'linear-gradient(to bottom, #000 50%, transparent)' }}
                                 />
                             )}
                         </Show>
-                        <Hero item={it()} backdrop={!!detailBackdrop(it())} update={update} fail={fail} />
+                        <Hero item={it()} backdrop={!!backdrop()} update={update} fail={fail} />
                     </div>
                     <Info item={it()} />
                     <Cast people={it().People ?? []} />

@@ -68,7 +68,7 @@ export default function Hero(props: {
                             {it().SeriesName}
                         </Link>
                     </h1>
-                    <p class="text-[2rem] font-semibold text-soft">
+                    <p class="text-[2rem] font-semibold text-soft max-md:text-[1.3rem]">
                         <Link href={`/web/items/${it().SeasonId}`} class="focusable rounded" data-nav>
                             {it().SeasonName}
                         </Link>

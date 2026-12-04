@@ -64,7 +64,9 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
                 {(tab) => (
                     <Link
                         href={tab.href}
-                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center rounded-2xl px-5 ${
+                        ref={(el) => tab.current && queueMicrotask(() => el.scrollIntoView({ block: 'nearest', inline: 'center' }))}
+                        // auto margins centre the row when it fits; justify-center would push overflow out of reach on the left
+                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center rounded-2xl px-5 first:ml-auto last:mr-auto ${
                             tab.current ? 'bg-soft text-black' : 'bg-ink/85 text-soft'
                         }`}
                         data-nav
@@ -152,7 +154,7 @@ export default function AppShell(props: {
                 <Show when={props.tabs}>
                     <Tabs
                         tabs={props.tabs ?? []}
-                        class="scroller flex h-12 items-center justify-center overflow-x-auto md:hidden"
+                        class="scroller flex h-12 items-center overflow-x-auto md:hidden"
                     />
                 </Show>
             </header>
