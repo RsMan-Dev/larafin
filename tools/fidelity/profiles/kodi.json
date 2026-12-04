@@ -1,0 +1,90 @@
+{
+ "Name": "Kodi",
+ "MaxStreamingBitrate": 1000000000,
+ "MaxStaticBitrate": 1000000000,
+ "MusicStreamingTranscodingBitrate": 1280000,
+ "TimelineOffsetSeconds": 5,
+ "DirectPlayProfiles": [
+  {
+   "Type": "Video"
+  },
+  {
+   "Type": "Audio"
+  },
+  {
+   "Type": "Photo"
+  }
+ ],
+ "TranscodingProfiles": [
+  {
+   "Type": "Video",
+   "Container": "ts",
+   "Protocol": "hls",
+   "AudioCodec": "aac,mp3,ac3,opus,flac,vorbis",
+   "VideoCodec": "h264,mpeg4,mpeg2video",
+   "MaxAudioChannels": "6"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp3",
+   "AudioCodec": "mp3"
+  }
+ ],
+ "ContainerProfiles": [],
+ "CodecProfiles": [],
+ "ResponseProfiles": [],
+ "SubtitleProfiles": [
+  {
+   "Format": "srt",
+   "Method": "External"
+  },
+  {
+   "Format": "ass",
+   "Method": "External"
+  },
+  {
+   "Format": "sub",
+   "Method": "External"
+  },
+  {
+   "Format": "ssa",
+   "Method": "External"
+  },
+  {
+   "Format": "smi",
+   "Method": "External"
+  },
+  {
+   "Format": "srt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ass",
+   "Method": "Embed"
+  },
+  {
+   "Format": "sub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ssa",
+   "Method": "Embed"
+  },
+  {
+   "Format": "smi",
+   "Method": "Embed"
+  },
+  {
+   "Format": "pgssub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "dvdsub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "pgs",
+   "Method": "Embed"
+  }
+ ]
+}

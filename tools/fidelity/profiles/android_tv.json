@@ -1,0 +1,151 @@
+{
+ "Name": "AndroidTV-ExoPlayer",
+ "MaxStreamingBitrate": 20000000,
+ "MaxStaticBitrate": 100000000,
+ "DirectPlayProfiles": [
+  {
+   "Type": "Video",
+   "Container": "m4v,mov,xvid,vob,mkv,wmv,asf,ogm,ogv,mp4,webm",
+   "VideoCodec": "h264,hevc,vp8,vp9,mpeg,mpeg2video",
+   "AudioCodec": "aac,mp3,mp2,ac3,eac3,opus,flac,vorbis"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp3,flac,aac,ogg,opus"
+  }
+ ],
+ "TranscodingProfiles": [
+  {
+   "Type": "Video",
+   "Context": "Streaming",
+   "Protocol": "hls",
+   "Container": "ts",
+   "VideoCodec": "hevc,h264",
+   "AudioCodec": "aac,mp3,ac3,eac3",
+   "CopyTimestamps": false,
+   "EnableSubtitlesInManifest": true
+  },
+  {
+   "Type": "Audio",
+   "Context": "Streaming",
+   "Container": "mp3",
+   "AudioCodec": "mp3"
+  }
+ ],
+ "CodecProfiles": [
+  {
+   "Type": "Video",
+   "Codec": "h264",
+   "Conditions": [
+    {
+     "Condition": "EqualsAny",
+     "Property": "VideoProfile",
+     "Value": "high|main|baseline|constrained baseline",
+     "IsRequired": false
+    },
+    {
+     "Condition": "LessThanEqual",
+     "Property": "VideoLevel",
+     "Value": "51",
+     "IsRequired": false
+    },
+    {
+     "Condition": "LessThanEqual",
+     "Property": "RefFrames",
+     "Value": "12",
+     "IsRequired": false
+    }
+   ]
+  },
+  {
+   "Type": "Video",
+   "Codec": "hevc",
+   "Conditions": [
+    {
+     "Condition": "EqualsAny",
+     "Property": "VideoProfile",
+     "Value": "main|main 10",
+     "IsRequired": false
+    },
+    {
+     "Condition": "EqualsAny",
+     "Property": "VideoRangeType",
+     "Value": "SDR|HDR10|HLG",
+     "IsRequired": false
+    },
+    {
+     "Condition": "LessThanEqual",
+     "Property": "Width",
+     "Value": "3840",
+     "IsRequired": false
+    }
+   ]
+  },
+  {
+   "Type": "Video",
+   "Conditions": [
+    {
+     "Condition": "LessThanEqual",
+     "Property": "Width",
+     "Value": "1920",
+     "IsRequired": false
+    },
+    {
+     "Condition": "LessThanEqual",
+     "Property": "Height",
+     "Value": "1080",
+     "IsRequired": false
+    }
+   ]
+  },
+  {
+   "Type": "VideoAudio",
+   "Conditions": [
+    {
+     "Condition": "LessThanEqual",
+     "Property": "AudioChannels",
+     "Value": "6",
+     "IsRequired": false
+    }
+   ]
+  }
+ ],
+ "SubtitleProfiles": [
+  {
+   "Format": "srt",
+   "Method": "External"
+  },
+  {
+   "Format": "subrip",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ass",
+   "Method": "Encode"
+  },
+  {
+   "Format": "ssa",
+   "Method": "Encode"
+  },
+  {
+   "Format": "pgs",
+   "Method": "Embed"
+  },
+  {
+   "Format": "pgssub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "dvdsub",
+   "Method": "Encode"
+  },
+  {
+   "Format": "vtt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "idx",
+   "Method": "Embed"
+  }
+ ]
+}

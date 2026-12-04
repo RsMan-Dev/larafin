@@ -1,0 +1,19 @@
+{
+ "Name": "Direct play all",
+ "MaxStaticBitrate": 1000000000,
+ "MaxStreamingBitrate": 1000000000,
+ "CodecProfiles": [],
+ "ContainerProfiles": [],
+ "DirectPlayProfiles": [],
+ "TranscodingProfiles": [],
+ "SubtitleProfiles": [
+  {
+   "Format": "srt",
+   "Method": "External"
+  },
+  {
+   "Format": "ass",
+   "Method": "External"
+  }
+ ]
+}

@@ -1,0 +1,276 @@
+{
+ "Name": "Jellyfin Android",
+ "MaxStreamingBitrate": 120000000,
+ "MaxStaticBitrate": 100000000,
+ "MusicStreamingTranscodingBitrate": 192000,
+ "DirectPlayProfiles": [
+  {
+   "Type": "Video",
+   "Container": "mp4",
+   "VideoCodec": "h263,mpeg4,h264,hevc,vp9",
+   "AudioCodec": "mp3,aac,alac,ac3,opus"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp4",
+   "AudioCodec": "mp3,aac,alac,ac3,opus"
+  },
+  {
+   "Type": "Video",
+   "Container": "fmp4",
+   "VideoCodec": "h263,mpeg4,h264,hevc,vp9",
+   "AudioCodec": "mp3,aac,ac3,eac3"
+  },
+  {
+   "Type": "Audio",
+   "Container": "fmp4",
+   "AudioCodec": "mp3,aac,ac3,eac3"
+  },
+  {
+   "Type": "Video",
+   "Container": "webm",
+   "VideoCodec": "vp9",
+   "AudioCodec": "vorbis,opus"
+  },
+  {
+   "Type": "Audio",
+   "Container": "webm",
+   "AudioCodec": "vorbis,opus"
+  },
+  {
+   "Type": "Video",
+   "Container": "mkv",
+   "VideoCodec": "h263,mpeg4,h264,hevc,vp9",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,mp3,aac,vorbis,opus,flac,alac,ac3,eac3,dts,mlp,truehd"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mkv",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,mp3,aac,vorbis,opus,flac,alac,ac3,eac3,dts,mlp,truehd"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp3",
+   "AudioCodec": "mp3"
+  },
+  {
+   "Type": "Audio",
+   "Container": "ogg",
+   "AudioCodec": "vorbis,opus,flac"
+  },
+  {
+   "Type": "Audio",
+   "Container": "wav",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw"
+  },
+  {
+   "Type": "Video",
+   "Container": "mpegts",
+   "VideoCodec": "mpeg4,h264,hevc",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,mp3,aac,ac3,eac3,dts,mlp,truehd"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mpegts",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,mp3,aac,ac3,eac3,dts,mlp,truehd"
+  },
+  {
+   "Type": "Video",
+   "Container": "flv",
+   "VideoCodec": "mpeg4,h264",
+   "AudioCodec": "mp3,aac"
+  },
+  {
+   "Type": "Audio",
+   "Container": "flv",
+   "AudioCodec": "mp3,aac"
+  },
+  {
+   "Type": "Audio",
+   "Container": "aac",
+   "AudioCodec": "aac"
+  },
+  {
+   "Type": "Audio",
+   "Container": "flac",
+   "AudioCodec": "flac"
+  },
+  {
+   "Type": "Video",
+   "Container": "3gp",
+   "VideoCodec": "h263,mpeg4,h264,hevc",
+   "AudioCodec": "aac,flac"
+  },
+  {
+   "Type": "Audio",
+   "Container": "3gp",
+   "AudioCodec": "aac,flac"
+  }
+ ],
+ "ContainerProfiles": [
+  {
+   "Type": "Video",
+   "Container": "mp4",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp4",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "fmp4",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "fmp4",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "webm",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "webm",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "mkv",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "mkv",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp3",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "ogg",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "wav",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "mpegts",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "mpegts",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "flv",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "flv",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "aac",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "flac",
+   "Conditions": []
+  },
+  {
+   "Type": "Video",
+   "Container": "3gp",
+   "Conditions": []
+  },
+  {
+   "Type": "Audio",
+   "Container": "3gp",
+   "Conditions": []
+  }
+ ],
+ "CodecProfiles": [],
+ "TranscodingProfiles": [
+  {
+   "Type": "Video",
+   "Container": "ts",
+   "VideoCodec": "h264",
+   "AudioCodec": "mp1,mp2,mp3,aac,ac3,eac3,dts,mlp,truehd",
+   "Protocol": "hls",
+   "Context": "Streaming"
+  },
+  {
+   "Type": "Video",
+   "Container": "mkv",
+   "VideoCodec": "h264",
+   "AudioCodec": "pcm_s8,pcm_s16be,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_alaw,pcm_mulaw,mp1,mp2,mp3,aac,vorbis,opus,flac,alac,ac3,eac3,dts,mlp,truehd",
+   "Protocol": "hls",
+   "Context": "Streaming"
+  },
+  {
+   "Type": "Audio",
+   "Container": "mp3",
+   "VideoCodec": "",
+   "AudioCodec": "mp3",
+   "Protocol": "http",
+   "Context": "Streaming"
+  }
+ ],
+ "SubtitleProfiles": [
+  {
+   "Format": "dvbsub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "pgssub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "srt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "subrip",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ttml",
+   "Method": "Embed"
+  },
+  {
+   "Format": "srt",
+   "Method": "External"
+  },
+  {
+   "Format": "subrip",
+   "Method": "External"
+  },
+  {
+   "Format": "ttml",
+   "Method": "External"
+  },
+  {
+   "Format": "vtt",
+   "Method": "External"
+  },
+  {
+   "Format": "webvtt",
+   "Method": "External"
+  }
+ ]
+}

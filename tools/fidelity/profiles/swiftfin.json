@@ -1,0 +1,94 @@
+{
+ "Name": "Swiftfin VLCKit",
+ "MaxStreamingBitrate": 120000000,
+ "MaxStaticBitrate": 100000000,
+ "DirectPlayProfiles": [
+  {
+   "Type": "Video",
+   "Container": "avi,flv,mkv,mov,mp4,mpegts,ts,webm,m4v,3gp,ogg",
+   "VideoCodec": "av1,h263,h264,hevc,mpeg1video,mpeg2video,mpeg4,vp8,vp9,vc1",
+   "AudioCodec": "aac,ac3,alac,dts,eac3,flac,mp1,mp2,mp3,opus,pcm_s16le,truehd,vorbis"
+  }
+ ],
+ "TranscodingProfiles": [
+  {
+   "Type": "Video",
+   "Container": "mp4",
+   "VideoCodec": "hevc,h264,mpeg4",
+   "AudioCodec": "aac,ac3,alac,eac3,flac,mp3,opus",
+   "Protocol": "hls",
+   "Context": "Streaming",
+   "MaxAudioChannels": "8",
+   "MinSegments": 2,
+   "BreakOnNonKeyFrames": true
+  }
+ ],
+ "CodecProfiles": [],
+ "ContainerProfiles": [],
+ "SubtitleProfiles": [
+  {
+   "Format": "ass",
+   "Method": "Embed"
+  },
+  {
+   "Format": "cc_dec",
+   "Method": "Embed"
+  },
+  {
+   "Format": "dvbsub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "dvdsub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "pgssub",
+   "Method": "Embed"
+  },
+  {
+   "Format": "srt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ssa",
+   "Method": "Embed"
+  },
+  {
+   "Format": "subrip",
+   "Method": "Embed"
+  },
+  {
+   "Format": "vtt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "webvtt",
+   "Method": "Embed"
+  },
+  {
+   "Format": "ass",
+   "Method": "External"
+  },
+  {
+   "Format": "srt",
+   "Method": "External"
+  },
+  {
+   "Format": "ssa",
+   "Method": "External"
+  },
+  {
+   "Format": "subrip",
+   "Method": "External"
+  },
+  {
+   "Format": "vtt",
+   "Method": "External"
+  },
+  {
+   "Format": "webvtt",
+   "Method": "External"
+  }
+ ]
+}

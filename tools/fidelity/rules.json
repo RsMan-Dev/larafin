@@ -1,0 +1,105 @@
+[
+ {
+  "route": ".",
+  "path": "^\\$status$",
+  "class": "ecart"
+ },
+ {
+  "route": "(?i)nextup|resume",
+  "path": "^\\$(\\.Resume|\\.NextUp)?\\.Items\\[\\]$",
+  "value": "Episode:|Series:",
+  "class": "attendu larafin",
+  "why": "larafin choice (docs/PROGRESS.md 'Reprendre et A suivre par serie'): one cursor per (user, series) in series_progress"
+ },
+ {
+  "route": "(?i)nextup|resume",
+  "path": "^\\$(\\.Resume|\\.NextUp)?\\.Items\\[<(Episode|Series):[^\\]]*\\]\\.",
+  "class": "attendu larafin",
+  "why": "larafin choice (docs/PROGRESS.md 'Reprendre et A suivre par serie'): one cursor per (user, series) in series_progress (which episode, and its UserData)"
+ },
+ {
+  "route": "^stream",
+  "path": "\\.BOM$",
+  "class": "bruit",
+  "why": "UTF-8 BOM before WEBVTT/ASS; players accept both"
+ },
+ {
+  "route": "^stream",
+  "path": "\\.(TranscodingUrl\\.order\\[\\d*\\]|HLS\\.ffprobe\\.durée)$",
+  "class": "bruit",
+  "why": "query parameter order; probed duration follows segment length (counted once under targetduration)"
+ },
+ {
+  "route": ".",
+  "path": "\\.(Level|NalLengthSize)$",
+  "class": "bruit",
+  "why": "ffprobe build differences"
+ },
+ {
+  "route": ".",
+  "path": "\\.(traceId|DisplayPreferencesId)$",
+  "class": "bruit",
+  "why": "request trace id / opaque hash"
+ },
+ {
+  "route": ".",
+  "path": "\\.(Version|ServerVersion)$",
+  "class": "attendu 12.4",
+  "why": "larafin reports 12.4.0, the reference is 10.11.11"
+ },
+ {
+  "route": ".",
+  "path": "\\.(OriginalLanguage|AlbumNormalizationGain|IsOriginal|LocalizedLanguage|LocalizedOriginal)$",
+  "class": "attendu 12.4",
+  "why": "fields added in 12.4 (apidiff: BaseItemDto, MediaStream)"
+ },
+ {
+  "route": ".",
+  "path": "\\.NowPlayingQueueFullItems$",
+  "class": "attendu 12.4",
+  "why": "removed from SessionInfoDto in 12.4"
+ },
+ {
+  "route": ".",
+  "path": "\\.(HasPassword|HasConfiguredPassword)$",
+  "class": "attendu 12.4",
+  "why": "12.4 UserManager.GetUserDto no longer fills them (default true)"
+ },
+ {
+  "route": ".",
+  "path": "\\.(EnableAutomaticPortMapping|HlsAudioSeekStrategy|SubtitleExtractionTimeoutMinutes|SimilarItemProviders|SimilarItemProviderOrder|EnableLegacyAuthorization)$",
+  "class": "attendu 12.4",
+  "why": "configuration keys changed in 12.4 (apidiff)"
+ },
+ {
+  "route": ".",
+  "path": "\\.(AudioLanguages|SubtitleLanguages)$",
+  "class": "attendu 12.4",
+  "why": "QueryFilters gained language lists in 12.4"
+ },
+ {
+  "route": "(?i)system/info|/system/configuration",
+  "path": "\\.(LocalAddress|OperatingSystem|OperatingSystemDisplayName|ServerName|Id|WebPath|ProgramDataPath|CachePath|LogPath|ItemsByNamePath|InternalMetadataPath|TranscodingTempPath|EncoderLocation|SystemArchitecture|PackageName|StartupWizardCompleted|CanSelfRestart|CastReceiverApplications)$",
+  "class": "bruit",
+  "why": "host or instance specific"
+ },
+ {
+  "route": ".",
+  "path": "\\.(Bitrate|Size|RunTimeTicks|BitRate|AverageFrameRate|RealFrameRate|ReferenceFrameRate|VideoBitrate)$",
+  "class": "bruit",
+  "why": "ffprobe build drift (within 5 %)",
+  "tol": 0.05
+ },
+ {
+  "route": ".",
+  "path": "\\.(Path|Locations\\[\\]|PathInfos\\[\\]\\.Path)$",
+  "class": "bruit",
+  "why": "same files mounted at different paths"
+ },
+ {
+  "route": ".",
+  "path": "\\.(PrimaryImageAspectRatio|ImageTags|BlurHash)",
+  "class": "bruit",
+  "why": "images generated differently"
+ }
+]
