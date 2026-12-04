@@ -82,7 +82,7 @@ pub async fn culture(request: &laravel::prelude::Request) -> laravel::Result<Str
 }
 
 /// Kept in process memory until the system section is saved: item details and playback ask for it on every request.
-async fn server_culture() -> laravel::Result<String> {
+pub async fn server_culture() -> laravel::Result<String> {
     laravel::cache::store("memory")?
         .remember(CULTURE_KEY, 1.days(), || async {
             let system = dashboard::section("system", laravel::config().section::<Server>()).await?;
@@ -251,6 +251,8 @@ pub struct ItemResource {
     pub is_hd: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_delete: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_sources: Option<Vec<MediaSourceResource>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_download: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -425,6 +427,7 @@ impl ItemResource {
             height: video.and_then(|v| v.height).filter(|_| shape.has("Height")),
             is_hd: video.filter(|_| shape.has("IsHD")).map(|v| v.width.unwrap_or(0) >= 1260),
             can_delete: None,
+            media_sources: None,
             can_download: shape.has("CanDownload").then_some(playable),
             play_access: shape.has("PlayAccess").then_some("Full"),
             display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),
@@ -522,7 +525,7 @@ fn source_name(item: &Item) -> String {
     if rest.is_empty() { stem.to_owned() } else { rest.to_owned() }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaSourceResource {
     pub part_count: usize,
@@ -570,7 +573,7 @@ pub struct MediaSourceResource {
     pub transcoding_container: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaStreamResource {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -667,7 +670,7 @@ pub struct MediaStreamResource {
     pub delivery_url: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaAttachmentResource {
     pub index: Option<i64>,
@@ -677,7 +680,7 @@ pub struct MediaAttachmentResource {
     pub delivery_url: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ChapterResource {
     pub name: Option<String>,

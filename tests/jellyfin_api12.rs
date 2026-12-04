@@ -193,6 +193,11 @@ async fn streams_carry_float32_rates_and_the_localized_labels(app: Application) 
     assert_eq!(subtitle["LocalizedForced"], "Forced");
     assert_eq!(subtitle["LocalizedHearingImpaired"], "Hearing Impaired");
     assert_eq!(subtitle["LocalizedUndefined"], "Undefined");
+    let auth = format!("MediaBrowser Token=\"{}\"", &token);
+    let listed = app.get("/Items?Recursive=true&Fields=MediaSources").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(listed["Items"][0]["MediaSources"][0]["Id"], heat.id.simple().to_string());
+    assert_eq!(listed["Items"][0]["MediaSources"][0]["MediaStreams"][1]["LocalizedDefault"], "Default");
+    assert!(app.get("/Items?Recursive=true").header("authorization", &auth).await.json()["Items"][0].get("MediaSources").is_none());
     Ok(())
 }
 

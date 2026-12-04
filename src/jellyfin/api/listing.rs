@@ -4,7 +4,7 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::resources::{ItemResource, ParentTags, UserDataResource, parent_tags};
+use crate::jellyfin::resources::{self, ItemResource, MediaSourceResource, ParentTags, UserDataResource, parent_tags};
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
@@ -85,12 +85,14 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         child_counts(&folders, items.iter().any(|i| i.kind == "BoxSet")).await?
     };
     let episodes = if shape.user_data() || shape.has("RecursiveItemCount") { episode_counts(items, user).await? } else { HashMap::new() };
+    let mut sources = if shape.has("MediaSources") { media_sources(items).await? } else { HashMap::new() };
     Ok(items
         .iter()
         .map(|item| {
             let children = (!leaf(item) && shape.has("ChildCount")).then(|| counts.get(&item.id).copied().unwrap_or(0));
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
+            resource.media_sources = sources.remove(&item.id);
             if let Some(&(total, unplayed)) = episodes.get(&item.id) {
                 if shape.has("RecursiveItemCount") {
                     resource.recursive_item_count = Some(total);
@@ -102,6 +104,23 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             resource
         })
         .collect())
+}
+
+/// Every version of each item that has media, as `versions::of` orders them; one query for the alternates of the page.
+async fn media_sources(items: &[Item]) -> laravel::Result<HashMap<Uuid, Vec<MediaSourceResource>>> {
+    let ids: Vec<Uuid> = items.iter().filter(|i| i.media.is_some()).map(|i| i.id).collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    // Jellyfin labels the streams in the server's UI culture.
+    let culture = resources::server_culture().await?;
+    let mut sources: HashMap<Uuid, Vec<MediaSourceResource>> = items.iter().filter(|i| i.media.is_some()).map(|i| (i.id, vec![resources::media_source(i, &culture)])).collect();
+    for version in Item::query().filter(Item::primary_version_id.is_in(&ids)).order_by(Item::name).get().await? {
+        if let Some(list) = version.primary_version_id.and_then(|id| sources.get_mut(&id)) {
+            list.push(resources::media_source(&version, &culture));
+        }
+    }
+    Ok(sources)
 }
 
 /// The rows matching `base`: a page shorter than its limit already gives it, so only a full one is counted.
