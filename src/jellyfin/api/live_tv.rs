@@ -13,10 +13,11 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
+use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::{Paged, Paging};
 use crate::jellyfin::api::playback;
 use crate::jellyfin::auth;
-use crate::jellyfin::live_tv::hdhomerun;
+use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources;
 use crate::models::{Channel, ListingProvider, Program, TunerHost, User};
 use crate::policies::AdminPolicy;
@@ -220,6 +221,23 @@ pub struct MediaSource {
     transcoding_sub_protocol: &'static str,
     transcoding_container: &'static str,
     live_stream_id: String,
+    requires_closing: bool,
+    media_streams: [LiveMediaStream; 2],
+}
+
+/// The placeholder streams Jellyfin lists for a tuner source before it is probed.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct LiveMediaStream {
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    index: i32,
+    is_interlaced: bool,
+}
+
+#[laravel::query]
+pub struct CloseStream {
+    live_stream_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -468,9 +486,44 @@ pub async fn open_stream(Authenticated(_): Authenticated<User>, request: Request
     Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
 }
 
-/// `POST /live_streams/close`: streams hold no state, so closing one is only acknowledged.
-pub async fn close_stream(Authenticated(_): Authenticated<User>) -> StatusCode {
+/// `POST /live_streams/close`: stops the channel's live encode; its next viewer starts a new one.
+pub async fn close_stream(Authenticated(_): Authenticated<User>, Query(close): Query<CloseStream>) -> StatusCode {
+    if let Some(id) = close.live_stream_id.as_deref().and_then(resources::parse_id) {
+        hls::stop(id);
+    }
     StatusCode::NO_CONTENT
+}
+
+/// `GET /videos/{id}/{master,main,live}.m3u8`: a channel plays live through `live_tv::hls`; anything else goes to `playback::playlist`.
+pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::Result<Response> {
+    let Some(channel) = find_channel(&id).await? else {
+        return playback::playlist(Params(id), request).await;
+    };
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let body = if request.uri().path().ends_with("/master.m3u8") {
+        format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8160000,CODECS=\"avc1.640028,mp4a.40.2\"\nlive.m3u8?{query}\n")
+    } else {
+        hls::playlist(&channel, &query).await?
+    };
+    Ok(body.with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+/// `GET /videos/{id}/hls/live/{n}.ts`: a live segment; other HLS segments go to `playback::segment`.
+pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, choice: Query<playback::StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    if playlist == "live" {
+        if let Some(channel) = find_channel(&id).await? {
+            let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
+            return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t"));
+        }
+    }
+    playback::segment(Params((id, playlist, segment)), choice, transcoding).await
+}
+
+async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
+    match resources::parse_id(id) {
+        Some(id) => Channel::find(id).await,
+        None => Ok(None),
+    }
 }
 
 /// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, reached by a redirect.
@@ -482,11 +535,7 @@ pub async fn stream_file(Params((id, _file)): Params<(String, String)>) -> larav
 
 /// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
 pub async fn playback_info(user: Authenticated<User>, Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, request: Request) -> laravel::Result<Response> {
-    let channel = match resources::parse_id(&id) {
-        Some(id) => Channel::find(id).await?,
-        None => None,
-    };
-    let Some(channel) = channel else {
+    let Some(channel) = find_channel(&id).await? else {
         return Ok(playback::info(user, Params(id), Query(choice), request).await?.into_response());
     };
     let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
@@ -505,10 +554,12 @@ fn media_source(channel: &Channel, token: &str) -> MediaSource {
         supports_direct_play: false,
         supports_direct_stream: false,
         supports_transcoding: true,
-        transcoding_url: format!("/live_tv/live_stream_files/{id}/stream.ts?ApiKey={token}"),
-        transcoding_sub_protocol: "http",
+        transcoding_url: format!("/videos/{id}/master.m3u8?MediaSourceId={id}&LiveStreamId={id}&VideoCodec=h264&AudioCodec=aac&SegmentContainer=ts&ApiKey={token}"),
+        transcoding_sub_protocol: "hls",
         transcoding_container: "ts",
         live_stream_id: id.clone(),
+        requires_closing: true,
+        media_streams: [("Video", true), ("Audio", false)].map(|(kind, is_interlaced)| LiveMediaStream { kind, index: -1, is_interlaced }),
         id,
     }
 }

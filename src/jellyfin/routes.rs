@@ -52,7 +52,7 @@ pub fn routes(route: &mut Router) {
     route.get("/audio/{id}/stream", audio::stream);
     route.get("/audio/{id}/stream.{container}", audio::stream_as);
     route.get("/audio/{id}/hls/{segment}/stream.{container}", audio::legacy_segment);
-    route.get("/videos/{id}/hls/{playlist}/{segment}", playback::segment);
+    route.get("/videos/{id}/hls/{playlist}/{segment}", live_tv::segment);
     route.get("/videos/{id}/{source}/attachments/{index}", attachments::show);
     route.get("/videos/{id}/{source}/subtitles/{index}/{file}", playback::subtitles).middleware(Timeout::after(10.minutes()));
     route.get("/videos/{id}/{source}/subtitles/{index}/{start}/{file}", playback::subtitles_from).middleware(Timeout::after(10.minutes()));
@@ -262,10 +262,10 @@ pub fn routes(route: &mut Router) {
         route.get("/audio/{id}/master.m3u8", playback::playlist);
         route.get("/audio/{id}/main.m3u8", playback::playlist);
         route.get("/audio/{id}/hls1/{playlist}/{segment}", audio::segment);
-        route.get("/videos/{id}/master.m3u8", playback::playlist);
-        route.get("/videos/{id}/main.m3u8", playback::playlist);
-        route.get("/videos/{id}/hls1/{playlist}/{segment}", playback::segment);
-        route.get("/videos/{id}/live.m3u8", playback::playlist);
+        route.get("/videos/{id}/master.m3u8", live_tv::playlist);
+        route.get("/videos/{id}/main.m3u8", live_tv::playlist);
+        route.get("/videos/{id}/hls1/{playlist}/{segment}", live_tv::segment);
+        route.get("/videos/{id}/live.m3u8", live_tv::playlist);
         route.get("/videos/{id}/hls/{playlist}/stream.m3u8", playback::legacy_playlist);
         route.delete("/videos/active_encodings", playback::stop_encoding);
         route.post("/videos/merge_versions", versions::merge);

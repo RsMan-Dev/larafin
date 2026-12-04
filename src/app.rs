@@ -41,6 +41,7 @@ pub fn configure() -> ApplicationBuilder {
             ticks.every(10.seconds(), crate::monitor::start).name("realtime-monitor").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), crate::jellyfin::discovery::start).name("udp-discovery").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), crate::jellyfin::live_tv::recorder::tick).name("live-recorder").immediately().when(|host| host.is_server());
+            ticks.every(10.seconds(), crate::jellyfin::live_tv::hls::reap).name("live-hls-reaper").when(|host| host.is_server());
         })
 }
 
