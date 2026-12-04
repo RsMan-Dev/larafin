@@ -9,6 +9,9 @@ export default defineConfig({
     postprocess: (u) => {
         const i = u.entries.findIndex(([k]) => k === 'inset'); // entries must be changed in place
         if (i >= 0) u.entries.splice(i, 1, ...['top', 'right', 'bottom', 'left'].map((s): [string, string | number | undefined] => [s, u.entries[i][1]]));
+
+        // old Android WebViews (Chrome < 65) drop space-separated rgb(); write the comma form
+        for (const e of u.entries) if (typeof e[1] === 'string') e[1] = e[1].replace(/rgba?\((\d+) (\d+) (\d+)(?: ?\/ ?([^)]+))?\)/g, (_, r, g, b, a) => (a ? `rgba(${r},${g},${b},${a})` : `rgb(${r},${g},${b})`));
     },
     rules: [
         [/^bg-gradient-to-([trbl])$/, ([, d]) => ({
