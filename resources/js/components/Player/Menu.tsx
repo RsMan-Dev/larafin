@@ -16,7 +16,7 @@ export default function Menu(props: { title: string; note?: string; items: MenuI
                             type="button"
                             role="menuitem"
                             data-nav
-                            class="focusable flex h-12 w-full items-center gap-2 rounded px-3 text-left hover:bg-white/10"
+                            class="focusable flex h-12 w-full items-center space-x-2 rounded px-3 text-left hover:bg-white/10"
                             onClick={item.onPick}
                         >
                             <Icon name={item.active ? 'check' : 'blank'} />

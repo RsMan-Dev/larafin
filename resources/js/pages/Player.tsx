@@ -258,7 +258,7 @@ export default function Player(props: PlayerProps) {
                 onPip={() => void togglePip()}
             />
             <Show when={upNext()}>
-                <div class="absolute right-4 bottom-36 flex items-center gap-3 rounded-lg bg-panel/95 p-3 text-sm">
+                <div class="absolute right-4 bottom-36 flex items-center space-x-3 rounded-lg bg-panel/95 p-3 text-sm">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
                     <button type="button" data-nav class="focusable h-12 rounded bg-accent px-4 font-medium text-white" onClick={playNext}>
                         Lire
