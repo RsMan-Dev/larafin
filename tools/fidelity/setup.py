@@ -126,6 +126,11 @@ def down():
     for u in users or []:
         if u["Name"] == USER:
             admin.call("DELETE", f"/Users/{u['Id']}")
+    # collections outlive their members' library: a leftover "Fid" one would show on the next run's film
+    _, _, sets = admin.get("/Items?IncludeItemTypes=BoxSet&Recursive=true&searchTerm=Fid")
+    for b in (sets or {}).get("Items", []):
+        if b["Name"].startswith("Fid"):
+            admin.call("DELETE", f"/Items/{b['Id']}")
     subprocess.run(["docker", "exec", "-u", "0", CONTAINER, "rm", "-rf", REF_MEDIA])
     print("reference cleaned")
 
