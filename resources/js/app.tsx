@@ -1,5 +1,9 @@
-import 'virtual:uno.css';
+// reset, then the house components, then utilities: source order replaces @layer, unknown to old WebViews
+import '../css/reset.css';
+import 'uno:preflights.css';
 import '../css/app.css';
+import 'uno:shortcuts.css';
+import 'uno:default.css';
 import { createInertiaApp, usePage } from 'inertia-adapter-solid';
 import type { Component } from 'solid-js';
 import { render } from 'solid-js/web';

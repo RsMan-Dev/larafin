@@ -25,7 +25,8 @@ export default defineConfig({
         uno(),
     ]),
     // LG OLED65CS6LA runs webOS 10.3 (Chromium 120).
-    build: { target: 'chrome120' },
+    // The Jellyfin Android app renders in the system WebView, which can be years old.
+    build: { target: 'chrome120', cssTarget: 'chrome80' },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
