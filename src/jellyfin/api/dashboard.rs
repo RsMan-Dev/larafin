@@ -49,6 +49,8 @@ pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
     if disk.exists(&file).await? {
         let stored: Value = disk.json(&file).await?;
         for (k, v) in stored.as_object().into_iter().flatten() {
+            // Jellyfin's XML store drops a null, so a ServerConfiguration property reads back as its initializer.
+            if v.is_null() && !out[k].is_null() && key.eq_ignore_ascii_case("system") { continue; }
             out[k] = v.clone();
         }
     }
@@ -166,6 +168,7 @@ pub struct Recent {
     active_within_seconds: Option<i64>,
     id: Option<String>,
     device_id: Option<String>,
+    controllable_by_user_id: Option<String>,
 }
 
 /// Devices with the name of their user, most recent first.
@@ -242,6 +245,14 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
     let mut list = session_list(&me, q.active_within_seconds, &server).await?;
     if let Some(device) = q.device_id {
         list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
+    }
+    if let Some(controlled) = q.controllable_by_user_id.filter(|id| !id.is_empty()) {
+        // SessionManager.GetSessions: only sessions the client can drive, and the caller's own unless it may control others.
+        if User::find(resources::parse_id(&controlled).or_abort(404)?).await?.is_none() {
+            return Ok(Json(Vec::new()));
+        }
+        let (others, mine) = (resources::policy(&me).enable_remote_control_of_other_users, me.id.simple().to_string());
+        list.retain(|s| s.supports_remote_control && (others || s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine)));
     }
     Ok(Json(list))
 }

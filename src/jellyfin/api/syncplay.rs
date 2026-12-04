@@ -13,7 +13,7 @@ async fn session(user: &User, request: &Request, create: bool) -> laravel::Resul
     if access == "None" || (create && access != "CreateAndJoinGroups") {
         return Err(laravel::abort(403));
     }
-    Ok(auth::device(request).await?.id)
+    Ok(auth::session(request).await?.id)
 }
 
 /// Applies `change` to the caller's group.

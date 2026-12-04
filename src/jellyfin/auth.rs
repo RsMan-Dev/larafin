@@ -47,6 +47,20 @@ pub async fn device(request: &Request) -> laravel::Result<Device> {
     device_of(hash(&token)).await?.or_abort(401)
 }
 
+/// The session the request reports to: Jellyfin keys it by the header's `Client` and `DeviceId` with the
+/// user, so a token sent under another device id reports to that device's session.
+// shortcut: with no signed-in row for that device id the token's own row stands in, where Jellyfin opens a new session.
+pub async fn session(request: &Request) -> laravel::Result<Device> {
+    let device = device(request).await?;
+    let header = auth_header(request, dashboard::legacy_authorization().await?);
+    let (Some(id), Some(client)) = (header.and_then(|h| field(h, "DeviceId")), header.and_then(|h| field(h, "Client"))) else { return Ok(device) };
+    if id == device.device_id && client == device.app_name {
+        return Ok(device);
+    }
+    let same = Device::query().filter(Device::user_id.eq(device.user_id) & Device::device_id.eq(id) & Device::app_name.eq(client) & Device::api_key.is_null()).first().await?;
+    Ok(same.unwrap_or(device))
+}
+
 /// Read once per request: the guard and the handlers that need the session both ask for it.
 #[laravel::once]
 async fn device_of(hash: String) -> laravel::Result<Option<Device>> {

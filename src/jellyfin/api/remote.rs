@@ -166,7 +166,7 @@ pub async fn viewing(Authenticated(me): Authenticated<User>, Params(session): Pa
 #[serde(rename_all = "PascalCase")]
 pub struct SessionUser {
     #[serde(alias = "user_id")]
-    user_id: String,
+    pub(crate) user_id: String,
     #[serde(alias = "user_name")]
     user_name: String,
 }
@@ -224,7 +224,7 @@ pub async fn full_capabilities(Authenticated(_): Authenticated<User>, request: R
 }
 
 async fn remember(request: &Request, reported: Capabilities) -> laravel::Result<StatusCode> {
-    let session = auth::device(request).await?.id;
+    let session = auth::session(request).await?.id;
     cache::put(&key(session, "capabilities"), reported, 30.days()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -240,7 +240,7 @@ pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) ->
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.
 pub async fn now_viewing(Authenticated(_): Authenticated<User>, Query(q): Query<ViewingQuery>, request: Request) -> laravel::Result<StatusCode> {
-    let session = auth::device(&request).await?.id;
+    let session = auth::session(&request).await?.id;
     match q.item_id.as_deref().and_then(parse_id) {
         Some(id) => cache::put(&key(session, "viewing"), id, 1.day()).await?,
         None => {

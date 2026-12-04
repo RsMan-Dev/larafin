@@ -191,3 +191,19 @@ async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Re
     assert_eq!(session["Capabilities"]["PlayableMediaTypes"], json!(["Audio"]));
     Ok(())
 }
+
+#[laravel::test]
+async fn a_token_sent_under_another_device_id_reports_to_that_session(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let other = r#"MediaBrowser Client="Tv", Device="Chambre", DeviceId="tv2", Version="1""#;
+    app.post("/Users/AuthenticateByName").header("authorization", other).json(json!({ "Username": user.name, "Pw": "password" })).await.assert_ok();
+
+    app.post("/Sessions/Capabilities/Full").header("authorization", format!("{other}, Token=\"{token}\""))
+        .json(json!({ "PlayableMediaTypes": ["Video"], "SupportedCommands": ["DisplayMessage"] })).await.assert_status(204);
+    let shown = app.get("/Sessions?deviceId=tv2").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    assert_eq!(shown[0]["PlayableMediaTypes"], json!(["Video"]));
+    // Without a socket no session can be driven, so none is controllable.
+    app.get(&format!("/Sessions?controllableByUserId={}", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_count(0);
+    Ok(())
+}

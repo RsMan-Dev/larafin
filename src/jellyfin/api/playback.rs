@@ -322,7 +322,7 @@ pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request)
 
 /// Keeps what the caller's session plays for `/Sessions`; Jellyfin stops a playback silent for 5 minutes.
 pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) -> laravel::Result<()> {
-    let session = auth::device(request).await?.id;
+    let session = auth::session(request).await?.id;
     let now = Playing { item: item.id, state, checked_in: laravel::now().timestamp().to_string() };
     cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
     Ok(())
@@ -330,7 +330,7 @@ pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) ->
 
 /// The caller's session plays nothing anymore.
 pub(crate) async fn forget_playing(request: &Request) -> laravel::Result<()> {
-    cache::forget(&remote::key(auth::device(request).await?.id, "playing")).await?;
+    cache::forget(&remote::key(auth::session(request).await?.id, "playing")).await?;
     Ok(())
 }
 

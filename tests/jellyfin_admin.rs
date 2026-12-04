@@ -61,14 +61,15 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
     app.post("/Environment/ValidatePath").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Path": "/media/nope" })).await.assert_not_found();
     app.get("/Environment/DirectoryContents?path=/media/../etc").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
     app.post("/Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{}\"", t))
-        .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }] } })).await.assert_no_content();
+        .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }], "TypeOptions": [{ "Type": "Movie" }] } })).await.assert_no_content();
     app.post("/Library/VirtualFolders/Paths").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();
     app.delete("/Library/VirtualFolders/Paths?name=Films&path=/media/tv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "Cinéma")
         .assert_json_path("0.Locations", json!(["/media/movies"])).assert_json_path("0.CollectionType", "movies")
         .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies")
-        .assert_json_path("0.LibraryOptions.SeasonZeroDisplayName", "Specials").assert_json_path("0.LibraryOptions.CustomTagDelimiters.3", "\\");
+        .assert_json_path("0.LibraryOptions.SeasonZeroDisplayName", "Specials").assert_json_path("0.LibraryOptions.CustomTagDelimiters.3", "\\")
+        .assert_json_missing_path("0.LibraryOptions.PreferredMetadataLanguage").assert_json_path("0.LibraryOptions.TypeOptions.0.ImageOptions", json!([]));
     app.delete("/Library/VirtualFolders?name=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_json_count(0);
     Ok(())
@@ -88,9 +89,9 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     app.get("/System/Configuration/MetadataOptions/Default").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_missing_path("ItemType");
     app.get("/Auth/PasswordResetProviders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "Default Password Reset Provider");
     app.get("/System/Info").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("SupportsLibraryMonitor", true);
-    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7, "IsPortAuthorized": false })).await.assert_no_content();
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MinResumePct": 7, "IsPortAuthorized": false, "MetadataPath": null })).await.assert_no_content();
     // Jellyfin authorizes its port again at every start, so a stored false never shows.
-    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true);
+    app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true).assert_json_path("MetadataPath", "");
     // Jellyfin's UpdateBrandingConfiguration takes three keys and keeps the stored splash screen file.
     app::jellyfin::api::dashboard::save("branding", &json!({ "SplashscreenLocation": "splash.png", "LoginDisclaimer": "old" })).await?;
     app.post("/System/Configuration/Branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}", "SplashscreenLocation": "x", "Other": 1 })).await.assert_no_content();
