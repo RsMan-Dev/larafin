@@ -84,6 +84,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
             supports_media_control: false,
             supports_remote_control: false,
             has_custom_device_name: false,
+            supported_commands: Vec::new(),
             server_id: server.id.clone(),
         },
         access_token: token,
@@ -118,6 +119,7 @@ pub struct SessionInfo {
     supports_media_control: bool,
     supports_remote_control: bool,
     has_custom_device_name: bool,
+    supported_commands: Vec<String>,
     server_id: String,
 }
 

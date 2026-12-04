@@ -590,8 +590,7 @@ pub struct MediaStreamResource {
     pub is_default: bool,
     pub is_forced: bool,
     pub is_external: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_hearing_impaired: Option<bool>,
+    pub is_hearing_impaired: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub uploaded: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -630,8 +629,7 @@ pub struct MediaStreamResource {
     pub ref_frames: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_base: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_interlaced: Option<bool>,
+    pub is_interlaced: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(rename = "IsAVC")]
@@ -818,7 +816,7 @@ impl MediaStreamResource {
             is_default: s.is_default,
             is_forced: s.is_forced,
             is_external: s.is_external,
-            is_hearing_impaired: s.is_hearing_impaired,
+            is_hearing_impaired: s.is_hearing_impaired.unwrap_or(false),
             uploaded: s.uploaded,
             channels: s.channels,
             channel_layout: s.channel_layout.clone(),
@@ -838,7 +836,7 @@ impl MediaStreamResource {
             aspect_ratio: s.aspect_ratio.clone(),
             ref_frames: s.ref_frames,
             time_base: s.time_base.clone(),
-            is_interlaced: s.is_interlaced,
+            is_interlaced: s.is_interlaced.unwrap_or(false),
             path: s.path.clone(),
             is_avc: s.codec.as_deref() == Some("h264"),
             display_title: title,
