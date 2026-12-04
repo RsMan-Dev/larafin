@@ -179,7 +179,7 @@ impl ItemQuery {
 
 /// A library as Jellyfin's `CollectionFolder`, under the user's root.
 pub(crate) fn view(library: &Library, children: i64, server_id: &str) -> View {
-    let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(&library.kind), library.created_at.to_string(), children, server_id);
+    let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(library.kind.as_str()).filter(|k| !k.is_empty()), library.created_at.to_string(), children, server_id);
     View { parent_id: Some(super::extras::root_id()), etag: crate::jellyfin::name_id::etag(&library.updated_at.to_string()), ..folder }
 }
 
