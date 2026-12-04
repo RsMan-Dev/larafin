@@ -273,23 +273,6 @@ pub async fn options(Authenticated(me): Authenticated<User>, request: Request) -
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `GET /Libraries/AvailableOptions`: no metadata fetchers or savers to choose from.
-pub async fn available_options(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<AvailableOptions>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(AvailableOptions { metadata_savers: vec![], metadata_readers: vec![], subtitle_fetchers: vec![], lyric_fetchers: vec![], media_segment_providers: vec![], type_options: vec![] }))
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct AvailableOptions {
-    metadata_savers: Vec<String>,
-    metadata_readers: Vec<String>,
-    subtitle_fetchers: Vec<String>,
-    lyric_fetchers: Vec<String>,
-    media_segment_providers: Vec<String>,
-    type_options: Vec<String>,
-}
-
 #[laravel::query]
 pub struct Browse {
     path: Option<String>,

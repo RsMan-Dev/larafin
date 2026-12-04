@@ -1,9 +1,9 @@
 //! Scans the music libraries: `Artist/Album/NN - Title.ext` becomes a MusicArtist, its MusicAlbum and the Audio tracks.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
 use serde_json::Value;
@@ -29,32 +29,38 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         let tags = tags(&info);
         let place = place(root, file);
 
-        let album_artist = tags.album_artist.or(place.artist.map(str::to_owned)).unwrap_or_else(|| "Unknown Artist".to_owned());
+        let album_artist = tags.album_artist.clone().or(place.artist.map(str::to_owned)).unwrap_or_else(|| "Unknown Artist".to_owned());
         let artist = match items.iter().find(|i| i.kind == "MusicArtist" && i.name == album_artist).map(|i| i.id) {
             Some(id) => id,
             None => {
-                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: Item::sort_key(&album_artist) }).await?;
+                let ids = tags.ids(&[("MusicBrainzArtist", &tags.artist_mbid)]);
+                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: Item::sort_key(&album_artist), provider_ids: ids }).await?;
                 let id = item.id;
                 items.push(item);
                 id
             }
         };
 
-        let album_name = tags.album.or(place.album.map(str::to_owned)).unwrap_or_else(|| "Unknown Album".to_owned());
-        let album = match items.iter().find(|i| i.kind == "MusicAlbum" && i.parent_id == Some(artist) && i.name == album_name).map(|i| i.id) {
-            Some(id) => id,
+        let album_name = tags.album.clone().or(place.album.map(str::to_owned)).unwrap_or_else(|| "Unknown Album".to_owned());
+        let album = match items.iter_mut().find(|i| i.kind == "MusicAlbum" && i.parent_id == Some(artist) && i.name == album_name) {
+            // Jellyfin keeps the first album gain a track gives.
+            Some(album) if album.normalization_gain.is_none() && tags.album_gain.is_some() => {
+                update!(album { normalization_gain: tags.album_gain }).await?;
+                album.id
+            }
+            Some(album) => album.id,
             None => {
                 let cover = COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())).map(|path| Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, ..Default::default() });
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
             }
         };
 
-        let title = tags.title.unwrap_or_else(|| place.title.to_owned());
-        let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists };
-        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key(&title), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: crate::models::Stored::from(media), runtime_seconds: runtime, artists: Some(db::Json(artists)) }).await?;
+        let title = tags.title.clone().unwrap_or_else(|| place.title.to_owned());
+        let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists.clone() };
+        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key(&title), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, media: crate::models::Stored::from(media), runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
         sync_genres(&track, &tags.genres).await?;
         counts.added += 1;
     }
@@ -89,6 +95,19 @@ struct Tags {
     disc: Option<i32>,
     genres: Vec<String>,
     year: Option<i32>,
+    track_gain: Option<f64>,
+    album_gain: Option<f64>,
+    artist_mbid: Option<String>,
+    album_mbid: Option<String>,
+    release_group_mbid: Option<String>,
+}
+
+impl Tags {
+    /// The MusicBrainz ids found, as provider ids; `None` without any.
+    fn ids(&self, keys: &[(&str, &Option<String>)]) -> Option<db::Json<BTreeMap<String, String>>> {
+        let ids: BTreeMap<String, String> = keys.iter().filter_map(|(k, v)| Some((k.to_string(), (*v).clone()?))).collect();
+        (!ids.is_empty()).then_some(db::Json(ids))
+    }
 }
 
 fn tags(probe: &Value) -> Tags {
@@ -105,7 +124,19 @@ fn tags(probe: &Value) -> Tags {
         disc: tag("disc").and_then(|d| digits(&d).map(|(n, _)| n)),
         genres: names("genre"),
         year: tag("date").and_then(|d| d.get(..4)?.parse().ok()),
+        track_gain: tag("replaygain_track_gain").and_then(|g| gain(&g)),
+        album_gain: tag("replaygain_album_gain").and_then(|g| gain(&g)),
+        // Vorbis comments name them MUSICBRAINZ_*, ID3 frames "MusicBrainz * Id"; the first of a list.
+        artist_mbid: tag("musicbrainz_albumartistid").or(tag("MusicBrainz Album Artist Id")).or(tag("musicbrainz_artistid")).or(tag("MusicBrainz Artist Id")).and_then(|v| split_names(&v).into_iter().next()),
+        album_mbid: tag("musicbrainz_albumid").or(tag("MusicBrainz Album Id")),
+        release_group_mbid: tag("musicbrainz_releasegroupid").or(tag("MusicBrainz Release Group Id")),
     }
+}
+
+/// A ReplayGain tag such as "-6.48 dB" in dB, as Jellyfin's `AudioFileProber` reads it.
+fn gain(tag: &str) -> Option<f64> {
+    let number = if tag.to_lowercase().ends_with("db") { tag[..tag.len() - 2].trim() } else { tag };
+    number.parse::<f32>().ok().filter(|g| g.is_finite()).map(f64::from)
 }
 
 fn split_names(v: &str) -> Vec<String> {
@@ -165,6 +196,10 @@ mod tests {
         assert_eq!(t.year, Some(2001));
         assert_eq!(t.album.as_deref(), Some("Discovery"));
         assert_eq!(tags(&Value::Null), Tags::default());
+        let t = tags(&json!({ "format": { "tags": { "REPLAYGAIN_TRACK_GAIN": "-6.48 dB", "replaygain_album_gain": "+1.5", "MusicBrainz Album Artist Id": "a1/a2", "MUSICBRAINZ_RELEASEGROUPID": "rg" } } }));
+        assert_eq!((t.track_gain, t.album_gain), (Some(-6.48f32 as f64), Some(1.5)));
+        assert_eq!((t.artist_mbid.as_deref(), t.release_group_mbid.as_deref(), t.album_mbid), (Some("a1"), Some("rg"), None));
+        assert_eq!(gain("loud"), None);
     }
 
     #[test]

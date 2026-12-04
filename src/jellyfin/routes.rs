@@ -2,7 +2,7 @@ use laravel::auth::Authenticate;
 use laravel::http::middleware::Timeout;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, quick_connect, recommendations, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
 
@@ -107,7 +107,7 @@ pub fn routes(route: &mut Router) {
         route.post("/library/virtual_folders/paths/update", libraries::update_path);
         route.post("/library/{kind}/{change}", libraries::changed);
         route.post("/library/virtual_folders/library_options", libraries::options);
-        route.get("/libraries/available_options", libraries::available_options);
+        route.get("/libraries/available_options", providers::available_options);
         route.get("/environment/directory_contents", libraries::contents);
         route.get("/environment/drives", libraries::drives);
         route.get("/environment/default_directory_browser", libraries::default_browser);

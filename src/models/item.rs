@@ -66,6 +66,9 @@ pub struct Item {
     /// The artists of a track, or of an album (music libraries only).
     #[default]
     pub artists: Option<db::Json<Vec<String>>>,
+    /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
+    #[default]
+    pub normalization_gain: Option<f64>,
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,

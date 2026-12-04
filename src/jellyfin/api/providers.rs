@@ -1,0 +1,148 @@
+//! The metadata and image providers a library can turn on, per item type, as Jellyfin's built-in plugins offer them.
+
+use laravel::prelude::*;
+use serde::Serialize;
+
+use crate::models::User;
+use crate::policies::AdminPolicy;
+
+const OMDB: &str = "The Open Movie Database";
+const EMBEDDED: &str = "Embedded Image Extractor";
+const GRABBER: &str = "Screen Grabber";
+const VIDEO_IMAGES: [(&str, u32, u32); 7] = [("Backdrop", 1, 1280), ("Art", 0, 0), ("Disc", 0, 0), ("Primary", 1, 0), ("Banner", 0, 0), ("Thumb", 1, 0), ("Logo", 1, 0)];
+
+/// An item type's providers: metadata fetchers, image fetchers, the image kinds they bring, the default image limits.
+struct Kind {
+    name: &'static str,
+    metadata: &'static [&'static str],
+    images: &'static [&'static str],
+    supported: &'static [&'static str],
+    defaults: &'static [(&'static str, u32, u32)],
+}
+
+const MOVIE: Kind = Kind { name: "Movie", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb", OMDB, EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo", "Thumb"], defaults: &VIDEO_IMAGES };
+const SERIES: Kind = Kind { name: "Series", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Logo", "Thumb"], defaults: &[("Backdrop", 1, 1280), ("Art", 0, 0), ("Primary", 1, 0), ("Banner", 1, 0), ("Thumb", 1, 0), ("Logo", 1, 0)] };
+const SEASON: Kind = Kind { name: "Season", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary"], defaults: &[("Backdrop", 0, 1280), ("Primary", 1, 0), ("Banner", 0, 0), ("Thumb", 0, 0)] };
+const EPISODE: Kind = Kind { name: "Episode", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb", OMDB, EMBEDDED, GRABBER], supported: &["Primary"], defaults: &[("Backdrop", 0, 1280), ("Primary", 1, 0)] };
+const ARTIST: Kind = Kind { name: "MusicArtist", metadata: &["TheAudioDB", "MusicBrainz"], images: &["TheAudioDB"], supported: &["Primary", "Logo", "Banner", "Backdrop"], defaults: &[("Backdrop", 1, 1280), ("Banner", 0, 0), ("Art", 0, 0), ("Logo", 1, 0)] };
+const ALBUM: Kind = Kind { name: "MusicAlbum", metadata: &["MusicBrainz", "TheAudioDB"], images: &["TheAudioDB"], supported: &["Primary", "Disc"], defaults: &[("Backdrop", 0, 1280), ("Disc", 0, 0)] };
+const AUDIO: Kind = Kind { name: "Audio", metadata: &[], images: &["Image Extractor"], supported: &["Primary"], defaults: &[] };
+const MUSIC_VIDEO: Kind = Kind { name: "MusicVideo", metadata: &[], images: &[EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo"], defaults: &VIDEO_IMAGES };
+const BOX_SET: Kind = Kind { name: "BoxSet", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Thumb"], defaults: &[("Backdrop", 1, 1280), ("Primary", 1, 0), ("Thumb", 1, 0), ("Logo", 1, 0), ("Art", 0, 0), ("Disc", 0, 0), ("Banner", 0, 0)] };
+const VIDEO: Kind = Kind { name: "Video", metadata: &[], images: &[EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo"], defaults: &[] };
+const PHOTO: Kind = bare("Photo");
+const BOOK: Kind = bare("Book");
+const PLAYLIST: Kind = bare("Playlist");
+const fn bare(name: &'static str) -> Kind {
+    Kind { name, metadata: &[], images: &[], supported: &[], defaults: &[] }
+}
+
+/// Jellyfin's `GetRepresentativeItemTypes`, with the local metadata format a library of that type reads and saves.
+fn kinds(content: Option<&str>) -> (&'static [Kind], Option<&'static str>) {
+    match content.map(str::to_lowercase).as_deref() {
+        Some("movies") => (&[MOVIE], Some("Nfo")),
+        Some("tvshows") => (&[SERIES, SEASON, EPISODE], Some("Nfo")),
+        Some("music") => (&[ARTIST, ALBUM, AUDIO, MUSIC_VIDEO], Some("Nfo")),
+        Some("musicvideos") => (&[MUSIC_VIDEO], Some("Nfo")),
+        Some("homevideos" | "photos") => (&[VIDEO, PHOTO], Some("Nfo")),
+        Some("boxsets") => (&[BOX_SET], Some("Emby Xml")),
+        Some("books") => (&[BOOK], None),
+        Some("playlists") => (&[PLAYLIST], None),
+        _ => (&[SERIES, SEASON, EPISODE, MOVIE], Some("Nfo")),
+    }
+}
+
+/// What a new library starts with (`IsMetadataFetcherEnabledByDefault`); an existing one has every provider on.
+fn fetcher_on(name: &str, kind: &str, new: bool) -> bool {
+    !new || match name {
+        "TheMovieDb" => !matches!(kind, "Season" | "Episode" | "MusicVideo"),
+        _ => matches!(name, "TheTVDB" | "TheAudioDB" | "MusicBrainz"),
+    }
+}
+
+/// `IsImageFetcherEnabledByDefault`.
+fn image_fetcher_on(name: &str, kind: &str, new: bool) -> bool {
+    !new || match name {
+        "TheMovieDb" => !matches!(kind, "Series" | "Season" | "Episode" | "MusicVideo"),
+        _ => matches!(name, "TheTVDB" | GRABBER | "TheAudioDB" | "Image Extractor"),
+    }
+}
+
+/// Whether a library's options turn `provider` on for `kind`: its type options list the enabled fetchers;
+/// a type the client never configured falls back to what a new library gets.
+pub fn enabled(options: Option<&serde_json::Value>, kind: &str, provider: &str) -> bool {
+    let types = options.and_then(|o| o["TypeOptions"].as_array());
+    match types.into_iter().flatten().find(|t| t["Type"] == kind) {
+        Some(t) => t["MetadataFetchers"].as_array().is_some_and(|f| f.iter().any(|n| n == provider)),
+        None => fetcher_on(provider, kind, true),
+    }
+}
+
+#[laravel::query]
+pub struct OptionsQuery {
+    library_content_type: Option<String>,
+    is_new_library: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Choice {
+    name: &'static str,
+    default_enabled: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ImageOption {
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    limit: u32,
+    min_width: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct TypeOptions {
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    metadata_fetchers: Vec<Choice>,
+    image_fetchers: Vec<Choice>,
+    supported_image_types: &'static [&'static str],
+    default_image_options: Vec<ImageOption>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct AvailableOptions {
+    metadata_savers: Vec<Choice>,
+    metadata_readers: Vec<Choice>,
+    subtitle_fetchers: Vec<Choice>,
+    lyric_fetchers: Vec<Choice>,
+    media_segment_providers: Vec<Choice>,
+    type_options: Vec<TypeOptions>,
+}
+
+/// `GET /Libraries/AvailableOptions?LibraryContentType=&IsNewLibrary=`
+pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q): Query<OptionsQuery>) -> laravel::Result<Json<AvailableOptions>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let new = q.is_new_library.unwrap_or(false);
+    let (kinds, local) = kinds(q.library_content_type.as_deref());
+    let type_options = kinds
+        .iter()
+        .map(|k| TypeOptions {
+            kind: k.name,
+            metadata_fetchers: k.metadata.iter().map(|&name| Choice { name, default_enabled: fetcher_on(name, k.name, new) }).collect(),
+            image_fetchers: k.images.iter().map(|&name| Choice { name, default_enabled: image_fetcher_on(name, k.name, new) }).collect(),
+            supported_image_types: k.supported,
+            default_image_options: k.defaults.iter().map(|&(kind, limit, min_width)| ImageOption { kind, limit, min_width }).collect(),
+        })
+        .collect();
+    Ok(Json(AvailableOptions {
+        metadata_savers: local.map(|name| Choice { name, default_enabled: !new }).into_iter().collect(),
+        metadata_readers: local.map(|name| Choice { name, default_enabled: true }).into_iter().collect(),
+        subtitle_fetchers: vec![],
+        lyric_fetchers: vec![],
+        media_segment_providers: vec![],
+        type_options,
+    }))
+}
