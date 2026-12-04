@@ -49,6 +49,8 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     // Two credit rows of one name in any case make one person, under the id of Jellyfin's Person item.
     let people: Vec<Uuid> = db::table("item_person").pluck("person_id").await?;
     assert_eq!(people, vec![Uuid::parse_str("0e000000-0000-0000-0000-000000000001").unwrap(); 2]);
+    let names: Vec<String> = db::table("people").order_by("name").pluck("name").await?;
+    assert_eq!(names, ["Lance Henriksen", "Sigourney Weaver"]);
 
     db::table("user_item").update(db::values! { position_seconds: 600, played: true }).await?;
     let exported = app::jellyfin::export::run().await?;

@@ -579,16 +579,21 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
         let row = lowest.entry(peoples[&id].Name.to_ascii_lowercase()).or_insert(id);
         *row = (*row).min(id);
     }
+    // The Person item is found by a case-insensitive id (EnableNormalizedItemByNameIds, on by default) and lends its name.
+    let items: HashMap<String, (Uuid, &String)> = persons.iter().map(|(name, id)| (name.to_lowercase(), (*id, name))).collect();
+    let item_of = |name: &str| items.get(&name.to_lowercase()).copied();
     let person_of = |row: Uuid| {
         let first = &peoples[&lowest[&peoples[&row].Name.to_ascii_lowercase()]];
-        persons.get(&first.Name).copied().unwrap_or(first.Id)
+        item_of(&first.Name).map_or(first.Id, |(id, _)| id)
     };
     let people = lowest
         .values()
         .map(|id| {
-            let name = &peoples[id].Name;
-            let images = persons.get(name).and_then(|pid| x.images.get(pid)).cloned().map(db::Json);
-            values! { id: person_of(*id), name: name.clone(), sort_name: name.to_ascii_lowercase(), images: images }
+            let row = &peoples[id].Name;
+            let item = item_of(row);
+            let images = item.and_then(|(pid, _)| x.images.get(&pid)).cloned().map(db::Json);
+            let name = item.map_or(row, |(_, name)| name);
+            values! { id: person_of(*id), name: name.clone(), sort_name: row.to_ascii_lowercase(), images: images }
         })
         .collect();
     let mut seen = HashSet::new();

@@ -53,8 +53,8 @@ INSERT INTO "ItemValuesMap" ("ItemId", "ItemValueId") VALUES
 ('0a000000-0000-0000-0000-000000000002', '0b000000-0000-0000-0000-000000000001');
 
 INSERT INTO "Peoples" ("Id", "Name", "PersonType") VALUES
-('0c000000-0000-0000-0000-000000000001', 'Sigourney Weaver', 'Actor'),
-('0c000000-0000-0000-0000-000000000002', 'sigourney weaver', 'GuestStar'),
+('0c000000-0000-0000-0000-000000000001', 'sigourney weaver', 'Actor'),
+('0c000000-0000-0000-0000-000000000002', 'Sigourney Weaver', 'GuestStar'),
 ('0c000000-0000-0000-0000-000000000003', 'Lance Henriksen', 'Actor');
 
 INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALUES
