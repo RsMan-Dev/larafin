@@ -1,4 +1,4 @@
-use app::models::User;
+use app::models::{Item, Library, User};
 use laravel::testing::prelude::*;
 
 async fn login(app: &Application, user: &User) -> String {
@@ -121,5 +121,63 @@ async fn a_failed_validation_is_a_400_listing_the_fields(app: Application) -> la
     let web = app.post("/web/login").json(serde_json::json!({})).await;
     assert_ne!(web.status().as_u16(), 400, "/web must not get the Jellyfin 400");
     assert!(!web.text().contains("One or more validation errors occurred."));
+    Ok(())
+}
+
+/// An admin and a library holding a movie, a series and its season, each named by its simple id.
+async fn seed_library() -> laravel::Result<(User, [String; 3])> {
+    let mut user = User::factory().create().await?;
+    laravel::model::update!(user { is_admin: true }).await?;
+    let library = laravel::model::create!(Library { name: "Mixed", kind: "movies", paths: laravel::db::Json(vec!["/media/mixed".into()]) }).await?;
+    let movie = laravel::model::create!(Item { library_id: library.id, kind: "Movie", name: "Movie", sort_name: "Movie" }).await?;
+    let series = laravel::model::create!(Item { library_id: library.id, kind: "Series", name: "Series", sort_name: "Series" }).await?;
+    let season = laravel::model::create!(Item { library_id: library.id, parent_id: series.id, kind: "Season", name: "Season", sort_name: "Season" }).await?;
+    Ok((user, [movie.id.simple().to_string(), series.id.simple().to_string(), season.id.simple().to_string()]))
+}
+
+#[laravel::test]
+async fn display_preferences_without_a_client_are_400(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    app.get("/DisplayPreferences/home").header("authorization", &auth).await.assert_bad_request();
+    app.get("/DisplayPreferences/home?client=web").header("authorization", &auth).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn channels_and_lineups_are_400_or_404_and_a_library_id_is_a_live_tv_item(app: Application) -> laravel::Result<()> {
+    let (user, [movie, ..]) = seed_library().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    // No channel plugin: the id names no channel, which Jellyfin's ArgumentException makes a 400.
+    app.get(format!("/Channels/{movie}/Features")).header("authorization", &auth).await.assert_bad_request();
+    app.get(format!("/Channels/{movie}/Items")).header("authorization", &auth).await.assert_bad_request();
+    app.get("/LiveTv/ListingProviders/Lineups").header("authorization", &auth).await.assert_status(404);
+    app.get("/LiveTv/ChannelMappingOptions?providerId=abc").header("authorization", &auth).await.assert_status(404);
+    // Any library item is answered with its own DTO, as GetItemById does; an unknown id is a 404.
+    app.get(format!("/LiveTv/Channels/{movie}")).header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Movie");
+    app.get(format!("/LiveTv/Programs/{movie}")).header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Movie");
+    app.get("/LiveTv/Programs/00000000000000000000000000000001").header("authorization", &auth).await.assert_status(404);
+    Ok(())
+}
+
+#[laravel::test]
+async fn items_without_media_or_of_another_kind_follow_jellyfins_lookups(app: Application) -> laravel::Result<()> {
+    let (user, [movie, series, season]) = seed_library().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    // A series or a season has no media sources: ArgumentException, a 400.
+    for id in [&series, &season] {
+        app.get(format!("/Audio/{id}/universal")).header("authorization", &auth).await.assert_bad_request();
+    }
+    // The playlist lookup is typed: another item is a 404; the other mixes accept any item.
+    app.get(format!("/Playlists/{movie}/InstantMix")).header("authorization", &auth).await.assert_status(404);
+    app.get(format!("/Items/{movie}/InstantMix")).header("authorization", &auth).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn trailers_answer_200_where_jellyfin_fails_on_a_null_user(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    app.get("/Trailers").header("authorization", &auth).await.assert_ok();
     Ok(())
 }

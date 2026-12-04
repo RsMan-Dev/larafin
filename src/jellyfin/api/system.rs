@@ -197,9 +197,9 @@ pub struct ClientFilter {
     client: Option<String>,
 }
 
-/// `GET /DisplayPreferences/{id}`: the stored preferences, or the defaults when none are stored.
+/// `GET /DisplayPreferences/{id}?client=`: a missing `client` is a 400 as Jellyfin's `[Required]`; the stored preferences, or the defaults when none are stored.
 pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<DisplayPrefs>> {
-    let client = filters.client.unwrap_or_else(|| "emby".into());
+    let client = filters.client.or_abort(400)?;
     let stored = DisplayPreference::first_where(DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client)).await?;
     let saved = stored.is_some();
     let mut prefs: DisplayPrefs = stored.and_then(|s| serde_json::from_value(s.value).ok()).unwrap_or_default();
@@ -234,7 +234,7 @@ pub async fn update_display_preferences(Authenticated(user): Authenticated<User>
     let body: Value = request.json()?;
     let Some(body) = body.as_object() else { return Err(laravel::abort(400)) };
     let value = Value::Object(body.iter().map(|(k, v)| (snake(k), v.clone())).collect());
-    let client = filters.client.unwrap_or_else(|| "emby".into());
+    let client = filters.client.or_abort(400)?;
     DisplayPreference::update_or_create(
         DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client),
         create!(DisplayPreference { value, .. }),

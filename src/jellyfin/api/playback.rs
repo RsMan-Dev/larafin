@@ -84,7 +84,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     // Jellyfin answers 400 (ArgumentException) for the sources of an item that cannot have any.
-    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer") {
+    if !item.has_media_sources() {
         return Err(laravel::abort(400));
     }
     let body: Option<Value> = request.parse().ok();

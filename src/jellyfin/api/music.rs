@@ -57,6 +57,15 @@ pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<
     of_item(&user, &server.id, item, query.limit, &shape).await
 }
 
+/// `GET /playlists/{id}/instant_mix`: Jellyfin looks the id up as a `Playlist`, so any other item is a 404.
+pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+    let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
+    if item.kind != "Playlist" {
+        return Err(laravel::abort(404));
+    }
+    of_item(&user, &server.id, item, query.limit, &shape).await
+}
+
 /// `GET /artists/instant_mix?id=`.
 pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;

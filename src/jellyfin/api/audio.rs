@@ -20,6 +20,10 @@ pub struct Universal {
 /// `TranscodingProtocol` is `hls`, else a transcode in `TranscodingContainer` (mp3 unless aac or opus).
 pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    // Jellyfin's ArgumentException for an item without media sources is a 400.
+    if !item.has_media_sources() {
+        return Err(laravel::abort(400));
+    }
     let container = container(&item);
     if !container.is_empty() && q.container.as_deref().unwrap_or_default().split(',').any(|entry| listed(entry, container, item.codec("Audio"))) {
         return file_response(&item);

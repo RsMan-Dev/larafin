@@ -32,11 +32,11 @@ async fn branding_and_quick_connect_are_open(app: Application) -> laravel::Resul
 async fn display_preferences_default_then_store_and_read_back(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    app.get("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+    app.get("/DisplayPreferences/home?client=emby").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SortBy", "SortName");
-    app.post("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
+    app.post("/DisplayPreferences/home?client=emby").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(serde_json::json!({ "SortBy": "DateCreated", "CustomPrefs": { "homesection0": "resume" } })).await.assert_no_content();
-    app.get("/DisplayPreferences/home").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+    app.get("/DisplayPreferences/home?client=emby").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SortBy", "DateCreated")
         .assert_json_path("CustomPrefs.homesection0", "resume");
     Ok(())

@@ -144,8 +144,8 @@ pub fn routes(route: &mut Router) {
         route.get("/channels", browse::empty_page);
         route.get("/channels/features", browse::empty_list);
         route.get("/channels/items/latest", browse::empty_page);
-        route.get("/channels/{id}/features", images::none);
-        route.get("/channels/{id}/items", images::none);
+        route.get("/channels/{id}/features", live_tv::not_a_channel);
+        route.get("/channels/{id}/items", live_tv::not_a_channel);
         route.get("/items/{id}/remote_search/subtitles/{language}", subtitles::search_remote);
         route.post("/items/{id}/remote_search/subtitles/{language}", subtitles::download_remote);
         route.get("/providers/subtitles/subtitles/{subtitle}", subtitles::remote_file);
@@ -342,7 +342,7 @@ pub fn routes(route: &mut Router) {
         route.get("/albums/{id}/instant_mix", music::by_id);
         route.get("/artists/{id}/instant_mix", music::by_id);
         route.get("/artists/instant_mix", music::by_query);
-        route.get("/playlists/{id}/instant_mix", music::by_id);
+        route.get("/playlists/{id}/instant_mix", music::by_playlist);
         route.get("/music_genres/{name}/instant_mix", music::genre);
         route.get("/music_genres/instant_mix", music::genre_by_query);
         route.get("/audio/{id}/lyrics", music::lyrics);

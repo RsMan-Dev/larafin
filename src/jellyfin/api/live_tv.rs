@@ -15,10 +15,10 @@ use sha2::{Digest, Sha256};
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::{Paged, Paging, name_user_data};
-use crate::jellyfin::api::{dashboard, playback};
+use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
 use crate::jellyfin::live_tv::{hdhomerun, hls};
-use crate::jellyfin::resources;
+use crate::jellyfin::resources::{self, NameId};
 use crate::jellyfin::resources::UserDataResource;
 use crate::jobs::RefreshGuide;
 use crate::models::{Channel, ListingProvider, NameFavorite, Program, TunerHost, User};
@@ -420,9 +420,10 @@ pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> 
     Json(ListingsProviderInfo::default())
 }
 
-/// `GET /live_tv/listing_providers/lineups`: lineups are SchedulesDirect's, which is not offered.
-pub async fn lineups(Authenticated(_): Authenticated<User>) -> Json<Vec<NameValue>> {
-    Json(Vec::new())
+/// `GET /live_tv/listing_providers/lineups?id=`: the guide channels of the provider; without a known provider (SchedulesDirect's lineups are not offered) it is a 404, as Jellyfin's ResourceNotFound.
+pub async fn lineups(Authenticated(_): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<Vec<NameId>>> {
+    let provider = ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?;
+    Ok(Json(provider.channels.iter().map(|c| NameId { name: c.name.clone(), id: c.id.clone() }).collect()))
 }
 
 /// `GET /live_tv/listing_providers/schedules_direct/countries`
@@ -505,10 +506,17 @@ pub struct ChannelQuery {
     is_favorite: Option<bool>,
 }
 
-/// `GET /live_tv/channels/{id}`
-pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ChannelResource>> {
-    let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
-    Ok(Json(channel_resources(std::slice::from_ref(&channel), &server.id, Some(&me)).await?.remove(0)))
+/// `GET /channels/{id}/features` and `/items`: no channel plugin is installed, so no id names a channel; Jellyfin's null channel is an ArgumentException, a 400.
+pub async fn not_a_channel(Authenticated(_): Authenticated<User>) -> laravel::Result<StatusCode> {
+    Err(laravel::abort(400))
+}
+
+/// `GET /live_tv/channels/{id}`: a channel, else the library item of that id as Jellyfin's `GetItemById` finds it.
+pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+    let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
+        return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
+    };
+    Ok(Response::new(Json(channel_resources(std::slice::from_ref(&channel), &server.id, Some(&me)).await?.remove(0))))
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
@@ -572,10 +580,12 @@ pub async fn recommended(Authenticated(_): Authenticated<User>, Query(q): Query<
     Ok(Json(Paged { items: found.iter().map(|p| program_resource(p, &server.id)).collect(), total_record_count: found.len() as u64, start_index: 0 }))
 }
 
-/// `GET /live_tv/programs/{id}`
-pub async fn program(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ProgramResource>> {
-    let program = Program::find(uuid(Some(&id))?).await?.or_abort(404)?;
-    Ok(Json(program_resource(&program, &server.id)))
+/// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
+pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+    let Some(program) = Program::find(uuid(Some(&id))?).await? else {
+        return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
+    };
+    Ok(Response::new(Json(program_resource(&program, &server.id))))
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.

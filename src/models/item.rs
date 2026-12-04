@@ -189,6 +189,11 @@ impl Item {
         media_file(self.path.as_deref().or_abort(404)?)
     }
 
+    /// Whether the item can have media sources (Jellyfin's `IHasMediaSources`); folders such as a series or a season cannot.
+    pub fn has_media_sources(&self) -> bool {
+        matches!(self.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer")
+    }
+
     /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
     pub fn codec(&self, kind: &str) -> &str {
         self.media.iter().flat_map(|m| &m.streams).find(|s| s.kind == kind).and_then(|s| s.codec.as_deref()).unwrap_or("")
