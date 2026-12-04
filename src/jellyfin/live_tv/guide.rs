@@ -2,9 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use laravel::db;
+use laravel::db::{self, Values, values};
 use laravel::http::client;
-use laravel::model::{create, row, update};
+use laravel::model::{create, update};
 use laravel::storage::{self};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -55,6 +55,7 @@ async fn sync_channels(host: &TunerHost, found: Vec<TunerChannel>) -> laravel::R
 }
 
 /// Replaces the programmes of each channel that the guide names: by its mapping, or else by its tuner's guide id.
+/// A programme keeps its id while its channel and start stay, so the timers that point at it keep it.
 async fn sync_programs(programs: &[GuideProgram]) -> laravel::Result<()> {
     let mut by_channel: HashMap<&str, Vec<&GuideProgram>> = HashMap::new();
     for program in programs {
@@ -62,27 +63,52 @@ async fn sync_programs(programs: &[GuideProgram]) -> laravel::Result<()> {
     }
     for channel in Channel::query().get().await? {
         let Some(mine) = channel.guide_id.as_deref().or(channel.tvg_id.as_deref()).and_then(|id| by_channel.get(id)) else { continue };
-        Program::query().filter(Program::channel_id.eq(channel.id)).delete().await?;
-        let rows = mine.iter().map(|p| {
-            row!(Program {
-                channel_id: channel.id,
-                title: p.title.clone(),
-                episode_title: p.sub_title.clone(),
-                overview: p.desc.clone(),
-                start_date: p.start,
-                end_date: p.stop,
-                categories: db::Json(p.categories.clone()),
-                is_movie: p.has(&["movie"]),
-                is_series: p.has(&["series", "tv show"]),
-                is_news: p.has(&["news"]),
-                is_sports: p.has(&["sports", "sport"]),
-                is_kids: p.has(&["kids", "children"]),
-            })
-        });
-        Program::insert(rows).await?;
+        let starts: Vec<Timestamp> = mine.iter().map(|p| p.start).collect();
+        Program::query().filter(Program::channel_id.eq(channel.id) & Program::start_date.is_not_in(&starts)).delete().await?;
+        let rows: Vec<Values> = mine.iter().map(|p| program_row(channel.id, p)).collect();
+        db::table("programs").upsert(rows, ["channel_id", "start_date"], UPDATED).await?;
     }
     Ok(())
 }
+
+const UPDATED: [&str; 16] = [
+    "title", "episode_title", "overview", "end_date", "categories", "is_movie", "is_series", "is_news", "is_sports", "is_kids",
+    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere",
+];
+
+/// A guide programme as Jellyfin's XMLTV provider reads it (XmlTvListingsProvider.cs:262-330): a film has no episode,
+/// anything else with an episode number or title is a series.
+fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
+    let movie = p.has(&MOVIE);
+    let episode_title = p.sub_title.clone().filter(|_| !movie);
+    values! {
+        id: laravel::str::uuid(),
+        channel_id: channel,
+        title: p.title.clone(),
+        overview: p.desc.clone(),
+        start_date: p.start,
+        end_date: p.stop,
+        categories: db::Json(p.categories.clone()),
+        is_movie: movie,
+        is_series: !movie && (p.episode.is_some() || episode_title.is_some()),
+        episode_title: episode_title,
+        is_news: p.has(&NEWS),
+        is_sports: p.has(&SPORTS),
+        is_kids: p.has(&KIDS),
+        season_number: p.season.filter(|_| !movie),
+        episode_number: p.episode.filter(|_| !movie),
+        production_year: p.year,
+        is_repeat: p.is_repeat,
+        is_live: p.is_live,
+        is_premiere: p.is_premiere,
+    }
+}
+
+// Jellyfin's default category lists (ListingsProviderInfo.cs:13-17).
+const MOVIE: [&str; 1] = ["movie"];
+const NEWS: [&str; 4] = ["news", "journalism", "documentary", "current affairs"];
+const SPORTS: [&str; 4] = ["sports", "basketball", "baseball", "football"];
+const KIDS: [&str; 5] = ["kids", "family", "children", "childrens", "disney"];
 
 /// The text at an http(s) URL, or at a path on the media disk.
 pub async fn fetch(source: &str) -> laravel::Result<String> {

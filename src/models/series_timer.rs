@@ -24,7 +24,7 @@ pub struct SeriesTimer {
 }
 
 impl SeriesTimer {
-    /// Books a timer for each programme to come with this title, once per programme whatever the rule that booked it; a timer already booked, even cancelled, stays as it is.
+    /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; a timer already booked, even cancelled, stays as it is.
     pub async fn schedule(&self) -> laravel::Result<()> {
         let now = laravel::now().timestamp();
         let mut query = Program::query().filter(Program::title.eq(&self.name) & Program::start_date.gt(now));
@@ -33,7 +33,9 @@ impl SeriesTimer {
         }
         let zone = laravel::time::tz::TimeZone::system();
         let on_day = |p: &Program| self.days.is_empty() || self.days.contains(&format!("{:?}", p.start_date.to_zoned_datetime(zone.clone()).weekday()));
-        let programs: Vec<Program> = query.get().await?.into_iter().filter(on_day).collect();
+        // DefaultLiveTvService.cs:644-669: a "new episodes only" rule skips the repeats.
+        let wanted = |p: &Program| on_day(p) && !(self.record_new_only && p.is_repeat);
+        let programs: Vec<Program> = query.get().await?.into_iter().filter(wanted).collect();
         let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
         let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {

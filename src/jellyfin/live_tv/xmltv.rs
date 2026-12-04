@@ -21,6 +21,14 @@ pub struct GuideProgram {
     pub sub_title: Option<String>,
     pub desc: Option<String>,
     pub categories: Vec<String>,
+    /// Season and episode from `<episode-num system="xmltv_ns">`, counted from one.
+    pub season: Option<i32>,
+    pub episode: Option<i32>,
+    pub year: Option<i32>,
+    /// `<previously-shown>` without `<new>`.
+    pub is_repeat: bool,
+    pub is_live: bool,
+    pub is_premiere: bool,
 }
 
 impl GuideProgram {
@@ -51,6 +59,8 @@ fn guide_channel(node: &Node) -> Option<GuideChannel> {
 }
 
 fn guide_program(node: &Node) -> Option<GuideProgram> {
+    let has = |name: &str| node.kids.iter().any(|k| k.name == name);
+    let episode = node.kids.iter().find(|k| k.name == "episode-num" && k.attr("system") == Some("xmltv_ns")).map(|k| xmltv_ns(&k.text));
     Some(GuideProgram {
         channel: node.attr("channel")?.to_owned(),
         start: xmltv_time(node.attr("start")?)?,
@@ -59,7 +69,19 @@ fn guide_program(node: &Node) -> Option<GuideProgram> {
         sub_title: child(node, "sub-title"),
         desc: child(node, "desc"),
         categories: node.kids.iter().filter(|k| k.name == "category").map(|k| k.text.clone()).collect(),
+        season: episode.and_then(|e| e.0),
+        episode: episode.and_then(|e| e.1),
+        year: child(node, "date").and_then(|d| d.get(..4)?.parse().ok()),
+        is_repeat: has("previously-shown") && !has("new"),
+        is_live: has("live"),
+        is_premiere: has("premiere"),
     })
+}
+
+/// `0 . 4 . 0/1`: zero-based season and episode, either of them may be missing.
+fn xmltv_ns(text: &str) -> (Option<i32>, Option<i32>) {
+    let mut parts = text.split('.').map(|p| p.split('/').next().unwrap_or("").trim().parse::<i32>().ok().map(|n| n + 1));
+    (parts.next().flatten(), parts.next().flatten())
 }
 
 fn child(node: &Node, name: &str) -> Option<String> {
@@ -100,5 +122,17 @@ mod tests {
         assert_eq!(xmltv_time("20261203180000 -0230").unwrap().to_string(), "2026-12-03T20:30:00Z");
         assert_eq!(xmltv_time("20261203180000").unwrap().to_string(), "2026-12-03T18:00:00Z");
         assert!(xmltv_time("2026").is_none());
+        assert_eq!(xmltv_ns("0 . 4 . 0/1"), (Some(1), Some(5)));
+        assert_eq!(xmltv_ns(". 2 ."), (None, Some(3)));
+    }
+
+    #[test]
+    fn reads_episode_numbers_and_airing_flags() {
+        let xml = r#"<tv><programme start="20261203180000" stop="20261203190000" channel="a">
+    <title>Show</title><episode-num system="xmltv_ns">1.2.</episode-num><date>20190514</date><previously-shown/><live/>
+  </programme></tv>"#;
+        let p = &parse_xmltv(xml).1[0];
+        assert_eq!((p.season, p.episode, p.year), (Some(2), Some(3), Some(2019)));
+        assert!(p.is_repeat && p.is_live && !p.is_premiere);
     }
 }

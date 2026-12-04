@@ -94,6 +94,7 @@ pub struct Service {
     status: &'static str,
     has_update_available: bool,
     is_visible: bool,
+    tuners: [String; 0],
 }
 
 #[derive(Serialize)]
@@ -107,8 +108,8 @@ pub struct LiveTvInfo {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct GuideInfo {
-    start_date: Option<String>,
-    end_date: Option<String>,
+    start_date: String,
+    end_date: String,
 }
 
 /// A channel as a `TvChannel` item; `ImageTags` carries the logo's address as its tag.
@@ -142,14 +143,37 @@ pub struct ProgramResource {
     channel_id: String,
     start_date: String,
     end_date: String,
+    run_time_ticks: i64,
     episode_title: Option<String>,
     overview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    production_year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_index_number: Option<i32>,
+    #[serde(skip_serializing_if = "not")]
     is_movie: bool,
+    #[serde(skip_serializing_if = "not")]
     is_series: bool,
+    #[serde(skip_serializing_if = "not")]
     is_news: bool,
+    #[serde(skip_serializing_if = "not")]
     is_sports: bool,
+    #[serde(skip_serializing_if = "not")]
     is_kids: bool,
+    #[serde(skip_serializing_if = "not")]
+    is_repeat: bool,
+    #[serde(skip_serializing_if = "not")]
+    is_live: bool,
+    #[serde(skip_serializing_if = "not")]
+    is_premiere: bool,
     genres: Vec<String>,
+}
+
+/// Jellyfin leaves the programme flags out when they are false.
+fn not(flag: &bool) -> bool {
+    !flag
 }
 
 /// The body of `POST /live_tv/programs`: the same filters, in Jellyfin's PascalCase, with the channel ids as an array.
@@ -374,18 +398,19 @@ pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section
 
 /// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
 pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<LiveTvInfo>> {
-    let enabled_users = User::query().get().await?.iter().filter(|u| resources::policy(u).enable_live_tv_access).map(|u| u.id.simple().to_string()).collect();
-    Ok(Json(LiveTvInfo { services: vec![Service { name: "Default", status: "Ok", has_update_available: false, is_visible: true }], is_enabled: TunerHost::query().count().await? > 0, enabled_users }))
+    // LiveTvManager.cs:1204-1224: one built-in service, always enabled; a user is listed once a tuner exists.
+    let tuners = TunerHost::query().count().await? > 0;
+    let enabled_users = User::query().get().await?.iter().filter(|u| tuners && resources::policy(u).enable_live_tv_access).map(|u| u.id.simple().to_string()).collect();
+    let service = Service { name: "Emby", status: "Ok", has_update_available: false, is_visible: false, tuners: [] };
+    Ok(Json(LiveTvInfo { services: vec![service], is_enabled: true, enabled_users }))
 }
 
 /// `GET /live_tv/guide_info`: the first start and the last end of the programmes.
 pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<GuideInfo>> {
-    let start = Program::query().order_by(Program::start_date).limit(1).get().await?.first().map(|p| p.start_date.to_string());
-    let end = Program::query().order_by(Program::end_date.desc()).limit(1).get().await?.first().map(|p| p.end_date.to_string());
-    // Without programmes Jellyfin's window applies: now and its default 7 guide days.
+    // GuideManager.cs:89-98: now and the 7 default guide days, whatever the programmes.
     let now = laravel::now().timestamp();
     let week = Timestamp::from_second(now.as_second() + 7 * 86_400)?;
-    Ok(Json(GuideInfo { start_date: start.or_else(|| Some(now.to_string())), end_date: end.or_else(|| Some(week.to_string())) }))
+    Ok(Json(GuideInfo { start_date: now.to_string(), end_date: week.to_string() }))
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
@@ -612,17 +637,24 @@ fn program_resource(p: &Program, server_id: &str) -> ProgramResource {
         server_id: server_id.to_owned(),
         id: p.id.simple().to_string(),
         kind: "Program",
-        media_type: "Video",
+        media_type: "Unknown",
         channel_id: p.channel_id.simple().to_string(),
         start_date: p.start_date.to_string(),
         end_date: p.end_date.to_string(),
+        run_time_ticks: (p.end_date.as_second() - p.start_date.as_second()) * 10_000_000,
         episode_title: p.episode_title.clone(),
         overview: p.overview.clone(),
+        production_year: p.production_year,
+        index_number: p.episode_number,
+        parent_index_number: p.season_number,
         is_movie: p.is_movie,
         is_series: p.is_series,
         is_news: p.is_news,
         is_sports: p.is_sports,
         is_kids: p.is_kids,
+        is_repeat: p.is_repeat,
+        is_live: p.is_live,
+        is_premiere: p.is_premiere,
         genres: p.categories.to_vec(),
     }
 }

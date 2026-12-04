@@ -21,6 +21,15 @@ pub struct Program {
     pub is_news: bool,
     pub is_sports: bool,
     pub is_kids: bool,
+    pub season_number: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub production_year: Option<i32>,
+    #[default]
+    pub is_repeat: bool,
+    #[default]
+    pub is_live: bool,
+    #[default]
+    pub is_premiere: bool,
 
     #[belongs_to]
     pub channel: BelongsTo<Channel>,

@@ -60,3 +60,47 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
+
+const SERIES_XMLTV: &str = r#"<tv>
+  <channel id="news.1"><display-name>News One</display-name></channel>
+  <programme start="20990101180000 +0000" stop="20990101183000 +0000" channel="news.1"><title>Quiz</title><sub-title>Final</sub-title><episode-num system="xmltv_ns">0.4.</episode-num><date>2020</date><previously-shown/></programme>
+  <programme start="20990102180000 +0000" stop="20990102183000 +0000" channel="news.1"><title>Quiz</title><episode-num system="xmltv_ns">0.5.</episode-num><new/><live/></programme>
+  <programme start="20990103180000 +0000" stop="20990103200000 +0000" channel="news.1"><title>Alien</title><sub-title>Cut</sub-title><category>Movie</category><category>Family</category></programme>
+</tv>"#;
+
+#[laravel::test]
+async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Application) -> laravel::Result<()> {
+    let _http = client::fake()
+        .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
+        .with("guide.test/xmltv.xml*", client::response().body(SERIES_XMLTV.as_bytes().to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let info = app.get("/LiveTv/Info").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((info["IsEnabled"].as_bool(), info["EnabledUsers"].as_array().map(Vec::len)), (Some(true), Some(0)), "{info}");
+    assert_eq!(info["Services"][0]["Name"], "Emby", "{info}");
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+    guide::refresh().await?;
+
+    let list = |app: &Application| app.get("/LiveTv/Programs").header("authorization", &auth);
+    let programs = list(&app).await.assert_ok().json();
+    let [repeat, new, film] = [0, 1, 2].map(|i| programs["Items"][i].clone());
+    assert_eq!((repeat["ParentIndexNumber"].as_i64(), repeat["IndexNumber"].as_i64(), repeat["ProductionYear"].as_i64()), (Some(1), Some(5), Some(2020)), "{repeat}");
+    assert_eq!((repeat["IsRepeat"].as_bool(), repeat["IsSeries"].as_bool(), repeat["MediaType"].as_str()), (Some(true), Some(true), Some("Unknown")), "{repeat}");
+    assert_eq!(repeat["RunTimeTicks"], 18_000_000_000i64, "{repeat}");
+    assert_eq!((new["IsRepeat"].as_bool(), new["IsLive"].as_bool()), (None, Some(true)), "{new}");
+    assert_eq!((film["IsMovie"].as_bool(), film["IsKids"].as_bool(), film["IsSeries"].as_bool(), film["EpisodeTitle"].as_str()), (Some(true), Some(true), None, None), "{film}");
+
+    let body = json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": true, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
+    app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_ok();
+    let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(timers["TotalRecordCount"], 1, "only the new episode is booked: {timers}");
+    assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");
+
+    guide::refresh().await?;
+    assert_eq!(list(&app).await.assert_ok().json()["Items"][1]["Id"], new["Id"], "a refresh keeps programme ids");
+    let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");
+    Ok(())
+}
