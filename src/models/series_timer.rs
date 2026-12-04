@@ -71,7 +71,7 @@ impl SeriesTimer {
         let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
         let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {
-            create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?;
+            create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?.announce("TimerCreated").await?;
         }
         Ok(())
     }

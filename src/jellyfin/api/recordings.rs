@@ -300,7 +300,7 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Reques
         None => None,
     };
     let name = program.as_ref().map_or(channel.name.clone(), |p| p.title.clone());
-    create!(Timer { channel_id: channel.id, program_id: program.map(|p| p.id), series_timer_id: None, name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, status: "New".to_owned() }).await?;
+    create!(Timer { channel_id: channel.id, program_id: program.map(|p| p.id), series_timer_id: None, name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, status: "New".to_owned() }).await?.announce("TimerCreated").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -374,7 +374,11 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     recorder::stop(timer.id).await?;
+    let changing = timer.status != "Cancelled";
     update!(timer { status: "Cancelled".to_owned() }).await?;
+    if changing {
+        timer.announce("TimerCancelled").await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -427,8 +431,13 @@ pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(
 pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New")).update().status("Cancelled".to_owned()).await?;
+    let pending = Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New"));
+    let cancelled = pending.clone().get().await?;
+    pending.update().status("Cancelled".to_owned()).await?;
     series.delete().await?;
+    for timer in &cancelled {
+        timer.announce("TimerCancelled").await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

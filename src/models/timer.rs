@@ -1,6 +1,9 @@
 use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::models::User;
 
 /// A slot to record on a channel, from a programme or by hand; `status` is `New`, `InProgress`, `Completed`, `Cancelled` or `Error`.
 #[model(table = "timers")]
@@ -23,4 +26,23 @@ pub struct Timer {
     pub retry_count: i32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TimerEvent {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    program_id: Option<String>,
+}
+
+impl Timer {
+    /// RecordingNotifier.cs: `TimerCreated` (with the programme) or `TimerCancelled` to the sessions of every user with live TV access.
+    pub async fn announce(&self, kind: &str) -> laravel::Result<()> {
+        let program_id = self.program_id.filter(|_| kind == "TimerCreated").map(|p| p.simple().to_string());
+        for user in User::query().get().await?.iter().filter(|u| crate::jellyfin::resources::policy(u).enable_live_tv_access) {
+            crate::jellyfin::socket::send_to_user(user.id, kind, TimerEvent { id: self.id.simple().to_string(), program_id: program_id.clone() });
+        }
+        Ok(())
+    }
 }
