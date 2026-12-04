@@ -4,7 +4,7 @@ FROM node:22-trixie-slim AS front
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY vite.config.ts tsconfig.json ./
+COPY vite.config.ts uno.config.ts tsconfig.json ./
 COPY resources resources
 COPY public public
 RUN npm run build
