@@ -31,6 +31,7 @@ pub struct NextUpFilters {
     start_index: Option<u64>,
     enable_total_record_count: Option<bool>,
     enable_resumable: Option<bool>,
+    enable_rewatching: Option<bool>,
 }
 
 async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
@@ -124,13 +125,32 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
         cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(items::visible(&user).await?).select_column(Item::id)));
     }
     let start = filters.start_index.unwrap_or(0);
-    let total_record_count = if filters.enable_total_record_count == Some(false) { 0 } else { cursors.count().await? };
-    let mut page = cursors.order_by(SeriesProgress::last_played_at.desc()).offset(start);
     // Like Jellyfin, no limit or a limit of 0 lists every show.
-    if let Some(limit) = filters.limit.filter(|limit| *limit > 0) {
-        page = page.limit(limit);
-    }
-    let ids: Vec<Uuid> = page.get().await?.iter().map(|row| row.episode_id).collect();
+    let limit = filters.limit.filter(|limit| *limit > 0);
+    let (ids, total): (Vec<Uuid>, u64) = if filters.enable_rewatching == Some(true) {
+        let mut rows: Vec<(Uuid, Timestamp)> = cursors.get().await?.into_iter().map(|row| (row.episode_id, row.last_played_at)).collect();
+        let again: Vec<(Uuid, Timestamp)> = SeriesProgress::rewatching(user.id, filters.series_id).await?.into_iter().map(|c| (c.2, c.5)).filter(|(_, at)| cutoff.is_none_or(|cut| *at >= cut)).collect();
+        let mut kept = Item::query().filter(Item::id.is_in(again.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+        if let Some(parent) = filters.parent_id {
+            kept = kept.filter(Item::library_id.eq(parent));
+        }
+        if items::restricted(&user) {
+            kept = kept.filter(items::visible(&user).await?);
+        }
+        let kept: HashSet<Uuid> = kept.pluck(Item::id).await?.into_iter().collect();
+        rows.extend(again.into_iter().filter(|(id, _)| kept.contains(id)));
+        rows.sort_by(|a, b| b.1.cmp(&a.1));
+        let total = rows.len() as u64;
+        (rows.into_iter().skip(start as usize).take(limit.map_or(usize::MAX, |l| l as usize)).map(|(id, _)| id).collect(), total)
+    } else {
+        let total = if filters.enable_total_record_count == Some(false) { 0 } else { cursors.count().await? };
+        let mut page = cursors.order_by(SeriesProgress::last_played_at.desc()).offset(start);
+        if let Some(limit) = limit {
+            page = page.limit(limit);
+        }
+        (page.get().await?.iter().map(|row| row.episode_id).collect(), total)
+    };
+    let total_record_count = if filters.enable_total_record_count == Some(false) { 0 } else { total };
     let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
     let items = listing::resources(&episodes, &user, &server.id, &shape).await?;

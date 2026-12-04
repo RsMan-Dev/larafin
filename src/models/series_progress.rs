@@ -73,6 +73,24 @@ pub fn cursors(mut episodes: Vec<Episode>, plays: &HashMap<(Uuid, Uuid), Play>) 
     .collect()
 }
 
+/// Jellyfin's `enableRewatching`: in each show, the next already played episode after the latest one played,
+/// unless it was begun again.
+pub fn rewatch(mut episodes: Vec<Episode>, plays: &HashMap<(Uuid, Uuid), Play>, user: Uuid) -> Vec<Cursor> {
+    episodes.sort_by(|a, b| (a.series_id, a.season, a.number, &a.sort_name).cmp(&(b.series_id, b.season, b.number, &b.sort_name)));
+    let mut shows: HashMap<Uuid, Vec<&Episode>> = HashMap::new();
+    for episode in &episodes {
+        shows.entry(episode.series_id).or_default().push(episode);
+    }
+    let play = |e: &Episode| plays.get(&(user, e.id)).copied().unwrap_or_default();
+    shows.into_iter().filter_map(|(series, show)| {
+        let (last, at) = show.iter().enumerate().filter(|(_, e)| play(e).played).filter_map(|(i, e)| play(e).at.map(|at| (i, at))).max_by_key(|(_, at)| *at)?;
+        let from = if show[last].season.is_some() && show[last].number.is_some() { last + 1 } else { 0 };
+        let next = show[from..].iter().find(|e| play(e).played)?;
+        (play(next).position == 0).then(|| (user, series, next.id, 0, true, at))
+    })
+    .collect()
+}
+
 impl SeriesProgress {
     /// Moves the user's cursor in `series` after a change to one of its episodes.
     pub async fn sync(user: Uuid, series: Uuid) -> laravel::Result<()> {
@@ -91,6 +109,11 @@ impl SeriesProgress {
             (None, None) => {}
         }
         Ok(())
+    }
+
+    /// The user's rewatching entries of one show or of all (see `rewatch`).
+    pub async fn rewatching(user: Uuid, series: Option<Uuid>) -> laravel::Result<Vec<Cursor>> {
+        Ok(rewatch(episodes(series).await?, &plays(Some(user), series).await?, user))
     }
 
     /// Rebuilds every cursor, after a scan or an import changed the shows.

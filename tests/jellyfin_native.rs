@@ -112,6 +112,25 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
 }
 
 #[laravel::test]
+async fn next_up_rewatching_offers_the_played_episode_after_the_latest(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let series = create!(Item { library_id: library.id, kind: "Series", name: "Dune", sort_name: "Dune" }).await?;
+    // Every episode seen, then the first one watched again: the show is done, but E2 comes next on a rewatch.
+    for (n, day) in [(1, "2024-03-01"), (2, "2024-01-02"), (3, "2024-01-03")] {
+        let episode = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Episode", name: format!("Dune E{n}"), sort_name: format!("E{n}"), index_number: n, parent_index_number: 1 }).await?;
+        create!(UserItem { user_id: user.id, item_id: episode.id, played: true, last_played_at: format!("{day}T00:00:00Z").parse::<laravel::time::Timestamp>()? }).await?;
+    }
+    SeriesProgress::rebuild().await?;
+    let next_up = |query: &str| app.get(format!("/Shows/NextUp{query}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token));
+
+    next_up("").await.assert_ok().assert_json_count_at("Items", 0);
+    next_up("?enableRewatching=true").await.assert_ok().assert_json_count_at("Items", 1).assert_json_path("Items.0.Name", "Dune E2").assert_json_path("TotalRecordCount", 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_letter_exclusion_and_program_flags(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
