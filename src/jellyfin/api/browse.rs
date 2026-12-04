@@ -369,7 +369,7 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
         named.extend(Genre::search(term).limit(limit).get().await?.iter().map(|g| (score(&g.name, &key), SearchHint::named(g.id.simple().to_string(), &g.name, "Genre", None))));
     }
     if wants(&query, "Studio") {
-        let studios = studio_names(Vec::new()).await?;
+        let studios = all_studio_names().await?;
         named.extend(studios.iter().filter(|n| Item::search_key(n).contains(&key)).take(limit as usize).map(|n| (score(n, &key), SearchHint::named(resources::studio_id(n), n, "Studio", None))));
     }
     found += named.len() as u64;
@@ -402,6 +402,12 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
 pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
     let lists: Vec<Option<db::Json<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).distinct().pluck(Item::studios).await?;
     Ok(lists.iter().flatten().flat_map(|names| names.iter()).cloned().collect())
+}
+
+/// Every studio name, for search hints and `StudioIds`: reading them costs a scan of the items on each request.
+// shortcut: a studio added by a scan shows up to a minute late, forget the key on scan if that matters.
+pub(crate) async fn all_studio_names() -> laravel::Result<std::collections::BTreeSet<String>> {
+    laravel::cache::store("memory")?.remember("jellyfin.studio_names", 1.minutes(), || studio_names(Vec::new())).await
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
