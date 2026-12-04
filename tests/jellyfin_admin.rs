@@ -66,7 +66,8 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
     app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("x-emby-token", &t).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_ok().assert_json_path("0.Name", "Cinéma")
         .assert_json_path("0.Locations", json!(["/media/movies"])).assert_json_path("0.CollectionType", "movies")
-        .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies");
+        .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies")
+        .assert_json_path("0.LibraryOptions.SeasonZeroDisplayName", "Specials").assert_json_path("0.LibraryOptions.CustomTagDelimiters.3", "\\");
     app.delete("/Library/VirtualFolders?name=Cinéma").header("x-emby-token", &t).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("x-emby-token", &t).await.assert_json_count(0);
     Ok(())
@@ -128,6 +129,7 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     app.post(&format!("{path}/..")).header("x-emby-token", &t).body(png).await.assert_status(400);
     let list = app.get(&path).header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!((list.as_array().map(Vec::len), list[0]["Width"].as_i64()), (Some(1), Some(1)));
+    assert!(list[0]["Size"].as_u64() > Some(0), "{list}");
     app.get(&format!("{path}/Primary")).await.assert_ok();
     app.delete(&format!("{path}/Primary/0")).header("x-emby-token", &t).await.assert_no_content();
     app.get(&path).header("x-emby-token", &t).await.assert_ok().assert_json_count(0);
@@ -212,6 +214,7 @@ async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Applicat
     assert!(entries.iter().all(|e| e["Type"] != "SessionEnded"));
     let failed = entries.iter().find(|e| e["Type"] == "AuthenticationFailed").expect("refused sign-in logged");
     assert_eq!((failed["Severity"].as_str(), failed["Name"].as_str().unwrap().starts_with("Authentication failed for root from")), (Some("Warning"), true));
+    assert!(failed["UserId"].is_string(), "{failed}");
     assert_eq!(entries[0]["Type"], "UserDeleted");
     Ok(())
 }

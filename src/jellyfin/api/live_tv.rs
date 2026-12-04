@@ -91,6 +91,7 @@ pub struct MapChannel {
 pub struct Service {
     name: &'static str,
     status: &'static str,
+    has_update_available: bool,
     is_visible: bool,
 }
 
@@ -356,7 +357,7 @@ pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section
 /// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
 pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<LiveTvInfo>> {
     let enabled_users = User::query().get().await?.iter().filter(|u| resources::policy(u).enable_live_tv_access).map(|u| u.id.simple().to_string()).collect();
-    Ok(Json(LiveTvInfo { services: vec![Service { name: "Default", status: "Ok", is_visible: true }], is_enabled: TunerHost::query().count().await? > 0, enabled_users }))
+    Ok(Json(LiveTvInfo { services: vec![Service { name: "Default", status: "Ok", has_update_available: false, is_visible: true }], is_enabled: TunerHost::query().count().await? > 0, enabled_users }))
 }
 
 /// `GET /live_tv/guide_info`: the first start and the last end of the programmes.

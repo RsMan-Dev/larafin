@@ -51,6 +51,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
 
     let info = app.get("/LiveTv/Info").header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(info["IsEnabled"], true, "{info}");
+    assert_eq!(info["Services"][0]["HasUpdateAvailable"], false, "{info}");
 
     let playback = app.get(format!("/Items/{news}/PlaybackInfo")).header("x-emby-token", &t).await.assert_ok().json();
     assert_eq!(playback["MediaSources"][0]["Id"], news, "{playback}");

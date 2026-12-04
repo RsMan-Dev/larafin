@@ -367,7 +367,7 @@ pub struct ActivityEntry {
     kind: String,
     date: String,
     severity: &'static str,
-    user_id: Option<String>,
+    user_id: String,
     item_id: Option<String>,
 }
 
@@ -421,7 +421,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     let start = q.start_index.unwrap_or(0);
     let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.unwrap_or(100).min(500)).get().await?;
     let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), overview: None, short_overview: a.name.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
-        severity: severity(&a.kind), user_id: a.user_id.map(|u| u.simple().to_string()), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
+        severity: severity(&a.kind), user_id: a.user_id.unwrap_or_default().simple().to_string(), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
     Ok(Json(Paged { items, total_record_count: total, start_index: start }))
 }
 

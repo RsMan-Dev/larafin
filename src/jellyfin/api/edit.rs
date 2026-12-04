@@ -141,6 +141,7 @@ pub struct ImageInfo {
     width: Option<i64>,
     height: Option<i64>,
     blur_hash: Option<String>,
+    size: u64,
 }
 
 /// `GET /items/{id}/images`
@@ -148,12 +149,18 @@ pub async fn image_index(_: Authenticated<User>, Params(id): Params<String>) -> 
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut seen = std::collections::HashMap::new();
     let list = images(&item);
-    let infos = list.iter().map(|i| {
+    let mut infos = Vec::with_capacity(list.len());
+    for i in &list {
         let index = seen.entry(i.kind.clone()).or_insert(-1);
         *index += 1;
-        ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone() }
-    });
-    Ok(Json(infos.collect()))
+        // Jellyfin reports the file's length; a missing file counts as 0 rather than failing the list.
+        let size = match laravel::storage::disk(&i.disk) {
+            Ok(disk) => disk.size(&i.path).await.unwrap_or(0),
+            Err(_) => 0,
+        };
+        infos.push(ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone(), size });
+    }
+    Ok(Json(infos))
 }
 
 /// `POST /items/{id}/images/{kind}`: the body is the picture in base64, as jellyfin-web sends it.
