@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::str::Uuid;
+use laravel::model::ModelList;
 use serde::Serialize;
 
 use crate::jellyfin::resources::{self, ItemResource, MediaSourceResource, ParentTags, UserDataResource, parent_tags};
@@ -28,12 +29,16 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
         return Ok(Vec::new());
     }
     // Genres and people sit in their own tables: one query loads them for the items that lack them.
-    let people = shape.has("People");
-    let reloaded: Vec<Item>;
-    let items = if (shape.has("Genres") && items.iter().any(|i| i.genres.try_loaded().is_none())) || (people && items.iter().any(|i| i.people.try_loaded().is_none())) {
-        let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
-        let loaded: HashMap<Uuid, Item> = Item::query().with(Item::genres).when(people, |q| q.with(Item::people)).filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-        reloaded = items.iter().map(|i| loaded.get(&i.id).cloned().unwrap_or_else(|| i.clone())).collect();
+    let (genres, people) = (shape.has("Genres"), shape.has("People"));
+    let mut reloaded: Vec<Item>;
+    let items = if (genres && items.iter().any(|i| i.genres.try_loaded().is_none())) || (people && items.iter().any(|i| i.people.try_loaded().is_none())) {
+        reloaded = items.to_vec();
+        if genres {
+            reloaded.load_missing(Item::genres).await?;
+        }
+        if people {
+            reloaded.load_missing(Item::people).await?;
+        }
         reloaded.as_slice()
     } else {
         items
