@@ -63,9 +63,9 @@ async fn android_tv_transcodes_hdr_hevc_down_to_its_resolution(app: Application)
     assert_eq!(source["TranscodingSubProtocol"], "hls");
     assert_eq!(source["TranscodingContainer"], "ts");
     let url = transcoding_url(&source);
-    let start = format!("/videos/{}/master.m3u8?&DeviceId=d1&MediaSourceId={}&VideoCodec=hevc,h264&AudioCodec=", item.id, item.id.simple());
+    let start = format!("/videos/{}/master.m3u8?DeviceId=d1&MediaSourceId={}&VideoCodec=hevc,h264&AudioCodec=", item.id, item.id.simple());
     assert!(url.starts_with(&start), "{url}");
-    for part in ["&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&BreakOnNonKeyFrames=False&", "&hevc-level=150&hevc-videobitdepth=10&hevc-profile=main10&",
+    for part in ["&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&PlaySessionId=", "&hevc-level=150&hevc-videobitdepth=10&hevc-profile=main10&",
         "&hevc-rangetype=SDR,HDR10,HLG&", "&h264-level=51&h264-maxrefframes=12&", "&TranscodeReasons=VideoResolutionNotSupported"] {
         assert!(url.contains(part), "{part} missing in {url}");
     }
@@ -85,7 +85,7 @@ async fn web_client_gets_mp4_hls_with_a_stereo_down_mix(app: Application) -> lar
     let source = play(&app, &item, WEB, json!({})).await;
     assert_eq!(source["TranscodingContainer"], "mp4");
     let url = transcoding_url(&source);
-    for part in ["&VideoCodec=h264,vp9,av1&AudioCodec=aac,mp3,opus,flac&AudioStreamIndex=1&", "&SegmentContainer=mp4&MinSegments=1&BreakOnNonKeyFrames=True&",
+    for part in ["&VideoCodec=h264,vp9,av1&AudioCodec=aac,mp3,opus,flac&AudioStreamIndex=1&", "&SegmentContainer=mp4&MinSegments=1&PlaySessionId=",
         "&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&", "&h264-rangetype=SDR&h264-level=52&h264-deinterlace=true&"] {
         assert!(url.contains(part), "{part} missing in {url}");
     }
@@ -139,5 +139,30 @@ async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> lara
     assert!(transcoding_url(&over).ends_with("&TranscodeReasons=ContainerBitrateExceedsLimit"), "{over}");
     let under = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 15_000_000 })).await;
     assert_eq!(under["SupportsDirectPlay"], true);
+    Ok(())
+}
+
+/// Jellyfin 12.4's TranscodingUrl for a forced transcode of the second AAC track, ids and session keys removed.
+#[laravel::test]
+async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> laravel::Result<()> {
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "profile": "Constrained Baseline", "level": 31.0, "bit_depth": 8, "width": 1280, "height": 720,
+        "real_frame_rate": 24.0, "average_frame_rate": 24.0, "ref_frames": 1, "bit_rate": 2_569_739, "pixel_format": "yuv420p", "is_interlaced": false });
+    let aac = |index: i64, language: &str| json!({ "index": index, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "language": language, "is_default": index == 1 });
+    let srt = json!({ "index": 3, "type": "Subtitle", "codec": "subrip", "language": "fra" });
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let media = json!({ "container": "mkv", "bitrate": 2_953_739, "streams": [video, aac(1, "eng"), aac(2, "fra"), srt] });
+    let item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 30, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let strip = |url: String| url.split('&').filter(|p| !["PlaySessionId=", "ApiKey=", "Tag="].iter().any(|k| p.starts_with(k))).collect::<Vec<_>>().join("&");
+    for (profile, expected) in [
+        (ANDROID_TV, "VideoCodec=hevc,h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=19808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&EnableSubtitlesInManifest=True&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&hevc-profile=main,main10&hevc-rangetype=SDR,HDR10,HLG&h264-maxrefframes=12&aac-audiochannels=6&TranscodeReasons=DirectPlayError"),
+        (WEB, "VideoCodec=h264,vp9,av1&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=119808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&SegmentContainer=mp4&MinSegments=1&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&av1-profile=main&av1-rangetype=SDR,HDR10,HLG&av1-level=19&h264-rangetype=SDR&h264-deinterlace=true&TranscodeReasons=SecondaryAudioNotSupported"),
+    ] {
+        let max = serde_json::from_str::<Value>(profile).unwrap()["MaxStreamingBitrate"].clone();
+        let source = play(&app, &item, profile, json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "AudioStreamIndex": 2, "MaxStreamingBitrate": max, "MediaSourceId": item.id.simple().to_string() })).await;
+        let url = strip(transcoding_url(&source));
+        let start = format!("/videos/{}/master.m3u8?DeviceId=d1&MediaSourceId={}&", item.id, item.id.simple());
+        assert_eq!(url, format!("{start}{expected}"));
+        assert_eq!(source["MediaStreams"][3]["DeliveryMethod"], "External");
+    }
     Ok(())
 }

@@ -63,7 +63,6 @@ pub struct Plan {
     pub max_height: Option<i64>,
     pub segment_length: Option<i64>,
     pub min_segments: Option<i64>,
-    pub break_on_non_key_frames: bool,
     pub require_non_anamorphic: bool,
     pub require_avc: bool,
     pub enable_subtitles_in_manifest: bool,
@@ -225,7 +224,6 @@ impl Plan {
         }
         let direct = self.is_direct_stream();
         let mut add = |k: &str, v: &dyn std::fmt::Display| _ = write!(u, "&{k}={v}");
-        let title = |b: bool| if b { "True" } else { "False" };
         if !device_id.is_empty() {
             add("DeviceId", &device_id);
         }
@@ -262,7 +260,6 @@ impl Plan {
             for (k, v) in [("SegmentLength", self.segment_length), ("MinSegments", self.min_segments)].iter().filter_map(|(k, v)| v.map(|v| (k, v))) {
                 add(k, &v);
             }
-            add("BreakOnNonKeyFrames", &title(self.break_on_non_key_frames));
         }
         add("PlaySessionId", &play_session_id);
         if !token.is_empty() {
@@ -304,7 +301,8 @@ impl Plan {
         if !direct && self.reasons != 0 {
             add("TranscodeReasons", &dp::reason_names(self.reasons).join(","));
         }
-        u
+        // 12.4 turns the first `&` after the path into `?`.
+        u.replacen("?&", "?", 1)
     }
 }
 
@@ -538,7 +536,6 @@ fn from_transcoding_profile(source: &mut MediaSourceResource, plan: &mut Plan, t
     plan.copy_timestamps = t.copy_timestamps;
     plan.enable_subtitles_in_manifest = t.enable_subtitles_in_manifest;
     plan.enable_mpegts_m2ts_mode = t.enable_mpegts_m2ts_mode;
-    plan.break_on_non_key_frames = t.break_on_non_key_frames;
     plan.enable_audio_vbr_encoding = t.enable_audio_vbr_encoding;
     plan.min_segments = Some(t.min_segments).filter(|&m| m > 0);
     plan.segment_length = Some(t.segment_length).filter(|&l| l > 0);
