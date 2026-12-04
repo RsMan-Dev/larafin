@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::model::create;
 use laravel::str::Uuid;
 
-use super::{VIDEO_EXTENSIONS, media_of, stem_of, title_and_year};
+use super::{media_of, stem_of, title_and_year};
 use crate::models::{Item, Library, Stored};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -61,8 +61,8 @@ pub const DISPLAYED: [&str; 9] = ["Unknown", "BehindTheScenes", "Clip", "Deleted
 /// The extra type of a video file below `root` and the rule that matched, as `ExtraRuleResolver.GetExtraInfo`.
 pub fn extra_rule(root: &str, file: &str) -> Option<(&'static str, Rule)> {
     let (dir, last) = file.rsplit_once('/')?;
-    let (stem, ext) = last.rsplit_once('.')?;
-    if !VIDEO_EXTENSIONS.iter().any(|e| e.eq_ignore_ascii_case(ext)) {
+    let (stem, _) = last.rsplit_once('.')?;
+    if !super::naming::video::is_video_file(last) {
         return None;
     }
     // Digits are trimmed so "-trailer2" and "sample1" match.
