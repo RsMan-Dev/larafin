@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Item, User, UserItem};
@@ -121,7 +122,9 @@ pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Param
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id).await?;
-    Ok(respond(&user_item(&user, item.id).await?, &item))
+    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item);
+    listing::folder_data(&mut data, &item, &user).await?;
+    Ok(Json(data))
 }
 
 pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {

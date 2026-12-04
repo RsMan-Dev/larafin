@@ -35,6 +35,36 @@ fn opt_id<S: Serializer>(id: &Option<Uuid>, serializer: S) -> Result<S::Ok, S::E
     }
 }
 
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ExternalUrl {
+    pub name: &'static str,
+    pub url: String,
+}
+
+/// The IMDb and TMDB pages Jellyfin links for an item's own provider ids (seasons and episodes need their series, left out).
+fn external_urls(item: &Item) -> Vec<ExternalUrl> {
+    let ids = item.provider_ids.as_deref();
+    let id = |key: &str| ids.and_then(|ids| ids.get(key));
+    let imdb = id("Imdb").filter(|_| item.kind != "Season").map(|i| ExternalUrl { name: "IMDb", url: format!("https://www.imdb.com/title/{i}") });
+    let tmdb = match item.kind.as_str() {
+        "Movie" => Some("movie"),
+        "Series" => Some("tv"),
+        "BoxSet" => Some("collection"),
+        _ => None,
+    };
+    let tmdb = tmdb.zip(id("Tmdb")).map(|(path, i)| ExternalUrl { name: "TMDB", url: format!("https://www.themoviedb.org/{path}/{i}") });
+    imdb.into_iter().chain(tmdb).collect()
+}
+
+/// Jellyfin stores these ratings as float32, so 7.272 is sent as 7.272 and not as its f64 widening.
+fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    match value {
+        Some(v) => serializer.serialize_f32(*v as f32),
+        None => serializer.serialize_none(),
+    }
+}
+
 pub fn ticks(seconds: impl Into<i64>) -> i64 {
     seconds.into() * TICKS
 }
@@ -143,13 +173,13 @@ pub struct ItemResource {
     pub parent_index_number: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_time_ticks: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub community_rating: Option<f64>,
     /// Not stored here, so null as Jellyfin sends it when the item has none.
     pub original_language: Option<String>,
     /// Not stored here (no album loudness), so null as Jellyfin sends it when missing.
     pub album_normalization_gain: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub critic_rating: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub official_rating: Option<String>,
@@ -235,6 +265,16 @@ pub struct ItemResource {
     pub status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local_trailer_count: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub special_feature_count: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locked_fields: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_urls: Option<Vec<ExternalUrl>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_trailers: Option<[&'static str; 0]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub production_locations: Option<[&'static str; 0]>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_thumb_item_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -390,8 +430,13 @@ impl ItemResource {
             display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),
             enable_media_source_display: shape.has("EnableMediaSourceDisplay").then_some(true),
             lock_data: shape.has("Settings").then_some(false),
-            status: (item.kind == "Series").then(|| item.status.clone().unwrap_or_else(|| String::from(if item.end_date.is_some() { "Ended" } else { "Continuing" }))),
+            status: item.status.clone().filter(|_| item.kind == "Series"),
             local_trailer_count: shape.has("LocalTrailerCount").then_some(0),
+            special_feature_count: shape.has("SpecialFeatureCount").then_some(0),
+            locked_fields: shape.has("Settings").then_some([]),
+            external_urls: shape.has("ExternalUrls").then(|| external_urls(item)),
+            remote_trailers: shape.has("RemoteTrailers").then_some([]),
+            production_locations: (shape.has("ProductionLocations") && item.kind == "Movie").then_some([]),
             parent_thumb_item_id,
             parent_thumb_image_tag: parent_thumb,
             artists: artist_names(item).to_vec(),
@@ -563,13 +608,13 @@ pub struct MediaStreamResource {
     pub width: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub average_frame_rate: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub real_frame_rate: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
     pub level: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pixel_format: Option<String>,
@@ -596,6 +641,21 @@ pub struct MediaStreamResource {
     pub supports_external_stream: bool,
     pub video_range: &'static str,
     pub video_range_type: &'static str,
+    pub audio_spatial_format: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_anamorphic: Option<bool>,
+    #[serde(serialize_with = "opt_f32", skip_serializing_if = "Option::is_none")]
+    pub reference_frame_rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_default: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_external: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_hearing_impaired: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_forced: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub localized_undefined: Option<&'static str>,
     /// No track is stored as the original one, so this is always false.
     pub is_original: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -718,6 +778,15 @@ pub(crate) fn language_name(code: &str, culture: &str) -> String {
     }
 }
 
+/// Default, External, HearingImpaired, Forced, Undefined, as Jellyfin localizes them for audio and subtitle tracks.
+fn stream_labels(culture: &str) -> [&'static str; 5] {
+    if culture.split('-').next() == Some("fr") {
+        ["Par défaut", "Externe", "Malentendants", "Forcé", "Non défini"]
+    } else {
+        ["Default", "External", "Hearing Impaired", "Forced", "Undefined"]
+    }
+}
+
 impl MediaStreamResource {
     /// Adds the labels clients show in track menus, derived from the stored probe.
     pub fn new(s: &MediaStream, culture: &str) -> Self {
@@ -734,6 +803,9 @@ impl MediaStreamResource {
                 [base].into_iter().chain(s.language.as_deref().map(|code| language_name(code, culture))).chain(flags.map(String::from)).collect::<Vec<_>>().join(" - ")
             }
         };
+        let video = s.kind == "Video";
+        let subtitle = s.kind == "Subtitle";
+        let labels = matches!(s.kind.as_str(), "Audio" | "Subtitle").then(|| stream_labels(culture));
         let text = TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default());
         Self {
             index: s.index,
@@ -772,8 +844,20 @@ impl MediaStreamResource {
             display_title: title,
             is_text_subtitle_stream: text,
             supports_external_stream: text,
-            video_range: if hdr { "HDR" } else { "SDR" },
-            video_range_type: match s.color_transfer.as_deref() { Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
+            video_range: if !video { "Unknown" } else if hdr { "HDR" } else { "SDR" },
+            video_range_type: match s.color_transfer.as_deref() { _ if !video => "Unknown", Some("smpte2084") => "HDR10", Some("arib-std-b67") => "HLG", _ => "SDR" },
+            audio_spatial_format: match (s.kind == "Audio", s.profile.as_deref().map(str::to_lowercase)) {
+                (true, Some(p)) if p.contains("dolby atmos") => "DolbyAtmos",
+                (true, Some(p)) if p.contains("dts:x") => "DTSX",
+                _ => "None",
+            },
+            is_anamorphic: video.then_some(false),
+            reference_frame_rate: s.average_frame_rate.filter(|r| *r < 1000.0).or(s.real_frame_rate).filter(|_| video),
+            localized_default: labels.map(|l| l[0]),
+            localized_external: labels.map(|l| l[1]),
+            localized_hearing_impaired: subtitle.then(|| labels.map(|l| l[2])).flatten(),
+            localized_forced: subtitle.then(|| labels.map(|l| l[3])).flatten(),
+            localized_undefined: subtitle.then(|| labels.map(|l| l[4])).flatten(),
             is_original: false,
             localized_language: s.language.as_deref().filter(|_| matches!(s.kind.as_str(), "Audio" | "Subtitle")).filter(|c| !c.is_empty()).map(|code| language_name(code, culture)),
             localized_original: (s.kind == "Audio").then(|| "Original".to_owned()),

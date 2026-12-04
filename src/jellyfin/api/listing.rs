@@ -4,7 +4,7 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::resources::{ItemResource, ParentTags, parent_tags};
+use crate::jellyfin::resources::{ItemResource, ParentTags, UserDataResource, parent_tags};
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
@@ -96,8 +96,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
                     resource.recursive_item_count = Some(total);
                 }
                 if let Some(ud) = resource.user_data.as_mut() {
-                    ud.unplayed_item_count = Some(unplayed);
-                    ud.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
+                    fill_progress(ud, total, unplayed);
                 }
             }
             resource
@@ -147,6 +146,20 @@ async fn child_counts(folders: &[Uuid], boxsets: bool) -> laravel::Result<HashMa
 }
 
 /// For each series and season: (episodes, episodes the user has not played), in one query.
+/// What Jellyfin's folders add to user data: the episodes left and the share played.
+pub fn fill_progress(ud: &mut UserDataResource, total: u64, unplayed: u64) {
+    ud.unplayed_item_count = Some(unplayed);
+    ud.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
+}
+
+/// The user data of one series or season with its episode counts, as the user-data routes return it.
+pub async fn folder_data(ud: &mut UserDataResource, item: &Item, user: &User) -> laravel::Result<()> {
+    if let Some(&(total, unplayed)) = episode_counts(std::slice::from_ref(item), user).await?.get(&item.id) {
+        fill_progress(ud, total, unplayed);
+    }
+    Ok(())
+}
+
 async fn episode_counts(items: &[Item], user: &User) -> laravel::Result<HashMap<Uuid, (u64, u64)>> {
     let of = |kind: &str| items.iter().filter(|i| i.kind == kind).map(|i| i.id).collect::<Vec<Uuid>>();
     let (series, seasons) = (of("Series"), of("Season"));

@@ -299,6 +299,8 @@ struct Extra {
     providers: HashMap<Uuid, BTreeMap<String, String>>,
     streams: HashMap<Uuid, Vec<MediaStream>>,
     chapters: HashMap<Uuid, Vec<Chapter>>,
+    /// Series status (`Continuing`, `Ended`) that Jellyfin keeps in the item's `Data` JSON.
+    statuses: HashMap<Uuid, String>,
 }
 
 async fn extra() -> laravel::Result<Extra> {
@@ -311,7 +313,11 @@ async fn extra() -> laravel::Result<Extra> {
     let streams = group(streams.into_iter().map(|s| (s.ItemId, stream(s))));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
     let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name })));
-    Ok(Extra { images, providers, streams, chapters })
+    let series: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("TV.Series")).get().await?;
+    let statuses = series.into_iter()
+        .filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?["Status"].as_str()?.to_owned())))
+        .collect();
+    Ok(Extra { images, providers, streams, chapters, statuses })
 }
 
 /// Values of each key, in row order.
@@ -477,6 +483,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         community_rating: b.CommunityRating,
         critic_rating: b.CriticRating,
         official_rating: b.OfficialRating,
+        status: x.statuses.get(&b.Id).cloned(),
         size: b.Size,
         studios: list(b.Studios).map(db::Json),
         tags: list(b.Tags).map(db::Json),

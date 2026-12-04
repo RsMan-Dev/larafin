@@ -1,7 +1,7 @@
 //! The properties of an item a request asks for, as Jellyfin's `DtoOptions`: `Fields` and the image and user data switches.
 
 /// Every property gated by `Fields`: what Jellyfin's `DtoOptions()` gives an item detail.
-const ALL: &str = "Overview,Taglines,Genres,Tags,Studios,ProviderIds,DateCreated,ParentId,SortName,OriginalTitle,People,Trickplay,PrimaryImageAspectRatio,Width,Height,IsHD,CanDelete,CanDownload,PlayAccess,DisplayPreferencesId,EnableMediaSourceDisplay,Settings,LocalTrailerCount,ChildCount,RecursiveItemCount";
+const ALL: &str = "Overview,Taglines,Genres,Tags,Studios,ProviderIds,DateCreated,ParentId,SortName,OriginalTitle,People,Trickplay,PrimaryImageAspectRatio,Width,Height,IsHD,CanDelete,CanDownload,PlayAccess,DisplayPreferencesId,EnableMediaSourceDisplay,Settings,LocalTrailerCount,ChildCount,RecursiveItemCount,ExternalUrls,RemoteTrailers,ProductionLocations,SpecialFeatureCount";
 
 #[laravel::query]
 pub struct Shape {
