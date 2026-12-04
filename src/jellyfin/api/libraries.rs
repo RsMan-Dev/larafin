@@ -249,16 +249,6 @@ pub async fn update_path(Authenticated(me): Authenticated<User>, request: Reques
     paths(&library).contains(&path).then_some(StatusCode::NO_CONTENT).or_abort(404)
 }
 
-/// `POST /Library/{Media,Movies,Series}/{Added,Updated}`: another program changed files, scan every library.
-pub async fn changed(Authenticated(me): Authenticated<User>, Params((kind, change)): Params<(String, String)>) -> laravel::Result<StatusCode> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    if !["media", "movies", "series"].contains(&kind.as_str()) || !["added", "updated"].contains(&change.as_str()) {
-        return Err(laravel::abort(404));
-    }
-    super::tasks::start("scan").await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
 /// `POST /Library/VirtualFolders/LibraryOptions` with `{Id, LibraryOptions}`: kept as sent, paths aside.
 pub async fn options(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;

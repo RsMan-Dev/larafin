@@ -230,3 +230,62 @@ pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<Sta
     }
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[laravel::query]
+pub struct ExternalIds {
+    tvdb_id: Option<String>,
+    tmdb_id: Option<String>,
+    imdb_id: Option<String>,
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaUpdates {
+    updates: Vec<MediaUpdate>,
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct MediaUpdate {
+    path: Option<String>,
+}
+
+/// `POST /Library/Series/Added|Updated`: rescans the libraries holding the show with this TVDB id.
+pub async fn series_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<StatusCode> {
+    rescan_matching("Series", &[("Tvdb", q.tvdb_id)]).await
+}
+
+/// `POST /Library/Movies/Added|Updated`: IMDb id first, else TMDb id, as Jellyfin.
+pub async fn movies_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<StatusCode> {
+    let imdb = q.imdb_id.filter(|v| !v.trim().is_empty());
+    let by = if imdb.is_some() { ("Imdb", imdb) } else { ("Tmdb", q.tmdb_id) };
+    rescan_matching("Movie", &[by]).await
+}
+
+/// `POST /Library/Media/Updated`: rescans the libraries holding each reported path.
+pub async fn media_updated(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+    let body: MediaUpdates = request.parse()?;
+    let paths = body.updates.into_iter().map(|u| u.path.or_abort(400)).collect::<laravel::Result<Vec<_>>>()?;
+    rescan_paths(&paths).await
+}
+
+async fn rescan_matching(kind: &str, ids: &[(&str, Option<String>)]) -> laravel::Result<StatusCode> {
+    let [(provider, Some(id))] = ids else { return Ok(StatusCode::NO_CONTENT) };
+    if id.trim().is_empty() {
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let paths = crate::models::Item::query().filter(crate::models::Item::kind.eq(kind)).get().await?.into_iter()
+        .filter(|i| i.provider_ids.as_ref().and_then(|p| p.get(*provider)).is_some_and(|v| v.eq_ignore_ascii_case(id)))
+        .filter_map(|i| i.path)
+        .collect::<Vec<_>>();
+    rescan_paths(&paths).await
+}
+
+async fn rescan_paths(paths: &[String]) -> laravel::Result<StatusCode> {
+    for library in Library::query().get().await? {
+        if paths.iter().any(|p| library.paths.iter().any(|root| std::path::Path::new(p).starts_with(root))) {
+            ScanLibrary { library_id: library.id }.dispatch().await?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}

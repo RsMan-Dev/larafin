@@ -81,3 +81,29 @@ async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Resul
     assert!(body.len() >= 1000 && body.chars().filter(|c| *c == '\0').count() < 50);
     Ok(())
 }
+
+#[laravel::test]
+async fn external_updates_rescan_only_the_libraries_holding_the_item(app: Application) -> laravel::Result<()> {
+    use app::models::{Item, Library};
+    use laravel::model::create;
+    let queue = laravel::queue::fake();
+    let user = User::factory().create().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/m/films".to_owned()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/m/shows".to_owned()]) }).await?;
+    let ids = |k: &str, v: &str| Some(laravel::db::Json([(k.to_owned(), v.to_owned())].into_iter().collect()));
+    create!(Item { library_id: films.id, kind: "Movie", name: "A", sort_name: "a", path: "/m/films/a.mkv", provider_ids: ids("Imdb", "tt1") }).await?;
+    create!(Item { library_id: shows.id, kind: "Series", name: "B", sort_name: "b", path: "/m/shows/b", provider_ids: ids("Tvdb", "42") }).await?;
+    let scanned = |q: &laravel::queue::QueueFake| q.pushed::<app::jobs::ScanLibrary>().iter().map(|p| p.job().library_id).collect::<Vec<_>>();
+
+    app.post("/Library/Movies/Added?imdbId=TT1").header("authorization", &auth).await.assert_no_content();
+    assert_eq!(scanned(&queue), [films.id]);
+    app.post("/Library/Movies/Updated?tmdbId=9").header("authorization", &auth).await.assert_no_content();
+    app.post("/Library/Series/Updated?tvdbId=42").header("authorization", &auth).await.assert_no_content();
+    assert_eq!(scanned(&queue), [films.id, shows.id]);
+    app.post("/Library/Media/Updated").header("authorization", &auth)
+        .json(serde_json::json!({ "Updates": [{ "Path": "/m/shows/b/s1/e1.mkv", "UpdateType": "Created" }] })).await.assert_no_content();
+    assert_eq!(scanned(&queue), [films.id, shows.id, shows.id]);
+    app.post("/Library/Media/Updated").header("authorization", &auth).json(serde_json::json!({ "Updates": [{}] })).await.assert_status(400);
+    Ok(())
+}

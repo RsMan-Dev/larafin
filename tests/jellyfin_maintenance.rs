@@ -108,7 +108,8 @@ async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> larav
     app.post("/Library/VirtualFolders/Paths/Update").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_not_found();
     app.post("/Library/Movies/Added").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.post("/Library/Media/Removed").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
-    app.post("/Library/Series/Updated").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();
+    // Jellyfin lets any signed-in user report an external change.
+    app.post("/Library/Series/Updated").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_no_content();
     Ok(())
 }
 

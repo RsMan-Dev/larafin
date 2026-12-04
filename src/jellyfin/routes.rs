@@ -61,6 +61,11 @@ pub fn routes(route: &mut Router) {
         route.get("/system/info", system::info);
         route.get("/system/endpoint", system::endpoint);
         route.post("/library/refresh", system::refresh_libraries);
+        route.post("/library/series/added", system::series_updated);
+        route.post("/library/series/updated", system::series_updated);
+        route.post("/library/movies/added", system::movies_updated);
+        route.post("/library/movies/updated", system::movies_updated);
+        route.post("/library/media/updated", system::media_updated);
         route.get("/system/configuration", dashboard::show);
         route.post("/system/configuration", dashboard::update);
         route.get("/system/configuration/{key}", dashboard::show_named);
@@ -105,7 +110,6 @@ pub fn routes(route: &mut Router) {
         route.post("/library/virtual_folders/paths", libraries::add_path);
         route.delete("/library/virtual_folders/paths", libraries::remove_path);
         route.post("/library/virtual_folders/paths/update", libraries::update_path);
-        route.post("/library/{kind}/{change}", libraries::changed);
         route.post("/library/virtual_folders/library_options", libraries::options);
         route.get("/libraries/available_options", providers::available_options);
         route.get("/environment/directory_contents", libraries::contents);
