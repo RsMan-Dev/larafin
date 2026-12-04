@@ -120,7 +120,9 @@ pub async fn root(_: Authenticated<User>, server: Section<Server>) -> laravel::R
 async fn root_folder(server_id: &str) -> laravel::Result<View> {
     let first = Library::query().order_by(Library::created_at).first().await?;
     let created = first.map(|l| l.created_at.to_string()).unwrap_or_default();
-    Ok(View { parent_id: Some(None), ..items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, Library::query().count().await? as i64, server_id) })
+    let mut root = items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, Library::query().count().await? as i64, server_id);
+    root.parent_id = Some(None);
+    Ok(root)
 }
 
 /// An ancestor is an item resource, a library or the root folder.

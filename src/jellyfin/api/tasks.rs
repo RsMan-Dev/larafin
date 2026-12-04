@@ -69,8 +69,39 @@ const TASKS: [Spec; 20] = [
     spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "RunTask", LIBRARY, DAY),
 ];
 
+/// Each task's .NET type, by key: Jellyfin's task id is `GetMD5` of its full name.
+const TYPES: [(&str, &str); 20] = [
+    ("AudioNormalization", "Emby.Server.Implementations.ScheduledTasks.Tasks.AudioNormalizationTask"),
+    ("RefreshChapterImages", "Emby.Server.Implementations.ScheduledTasks.Tasks.ChapterImagesTask"),
+    ("CleanActivityLog", "Emby.Server.Implementations.ScheduledTasks.Tasks.CleanActivityLogTask"),
+    ("CleanupUserDataTask", "Emby.Server.Implementations.ScheduledTasks.Tasks.CleanupUserDataTask"),
+    ("DeleteCacheFiles", "Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteCacheFileTask"),
+    ("CleanLogFiles", "Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteLogFileTask"),
+    ("DeleteTranscodeFiles", "Emby.Server.Implementations.ScheduledTasks.Tasks.DeleteTranscodeFileTask"),
+    ("TaskExtractMediaSegments", "Emby.Server.Implementations.ScheduledTasks.Tasks.MediaSegmentExtractionTask"),
+    ("OptimizeDatabaseTask", "Emby.Server.Implementations.ScheduledTasks.Tasks.OptimizeDatabaseTask"),
+    ("RefreshPeople", "Emby.Server.Implementations.ScheduledTasks.Tasks.PeopleValidationTask"),
+    ("PluginUpdates", "Emby.Server.Implementations.ScheduledTasks.Tasks.PluginUpdateTask"),
+    ("RefreshLibrary", "Emby.Server.Implementations.ScheduledTasks.Tasks.RefreshMediaLibraryTask"),
+    ("KeyframeExtraction", "Jellyfin.MediaEncoding.Hls.ScheduledTasks.KeyframeExtractionScheduledTask"),
+    ("RefreshGuide", "Jellyfin.LiveTv.Guide.RefreshGuideScheduledTask"),
+    ("RefreshInternetChannels", "Jellyfin.LiveTv.Channels.RefreshChannelsScheduledTask"),
+    ("DownloadLyrics", "MediaBrowser.Providers.Lyric.LyricScheduledTask"),
+    ("TmdbRefreshUpcomingEpisodes", "MediaBrowser.Providers.Plugins.Tmdb.TV.TmdbUpcomingEpisodesTask"),
+    ("RefreshTrickplayImages", "MediaBrowser.Providers.Trickplay.TrickplayImagesTask"),
+    ("MoveTrickplayImages", "MediaBrowser.Providers.Trickplay.TrickplayMoveImagesTask"),
+    ("DownloadSubtitles", "MediaBrowser.Providers.MediaInfo.SubtitleScheduledTask"),
+];
+
+/// The id clients see, Jellyfin's.
+fn public_id(key: &str) -> String {
+    let kind = TYPES.iter().find(|(k, _)| *k == key).map_or(key, |(_, t)| *t);
+    crate::jellyfin::name_id::guid(kind).simple().to_string()
+}
+
+/// A task by Jellyfin's id or larafin's own, which keys its stored state and jobs.
 fn describe(id: &str) -> laravel::Result<&'static Spec> {
-    TASKS.iter().find(|t| t.id == id).or_abort(404)
+    TASKS.iter().find(|t| t.id == id || public_id(t.key) == id.to_ascii_lowercase().replace('-', "")).or_abort(404)
 }
 
 #[derive(Serialize)]
@@ -135,7 +166,7 @@ fn of_task(payload: &str, id: &str, job: &str) -> bool {
 
 /// `Running` while the task's jobs wait in the queue or its `RunTask` works; `Cancelling` once stopped meanwhile.
 async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<ScheduledTask> {
-    let &Spec { name, key, job, description, category, triggers, .. } = describe(id)?;
+    let &Spec { id, name, key, job, description, category, triggers } = describe(id)?;
     let description = match description {
         "" if name == "TaskCleanLogs" => strings::server("TaskCleanLogsDescription", &[&section("system", server).await?["LogFileRetentionDays"].to_string()]).await?,
         "" => strings::server(&format!("{name}Description"), &[]).await?,
@@ -168,9 +199,9 @@ async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<Sche
             error_message: None,
         }),
     };
-    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key, id: id.to_owned() });
+    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key, id: public_id(key) });
     let current_progress_percentage = progress.filter(|_| queued);
-    Ok(ScheduledTask { name, state, id: id.to_owned(), key, category, description, is_hidden, triggers, current_progress_percentage, last_execution_result })
+    Ok(ScheduledTask { name, state, id: public_id(key), key, category, description, is_hidden, triggers, current_progress_percentage, last_execution_result })
 }
 
 #[laravel::query]
@@ -203,9 +234,10 @@ pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 /// `POST /ScheduledTasks/Running/{id}`
 pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    start(&id).await?;
+    let id = describe(&id)?.id;
+    start(id).await?;
     let mut stored = section("tasks", &server).await?;
-    stored["last_run"][&id] = json!(laravel::now().timestamp().as_second());
+    stored["last_run"][id] = json!(laravel::now().timestamp().as_second());
     save("tasks", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -243,7 +275,7 @@ pub async fn start(id: &str) -> laravel::Result<()> {
 /// progress report, other started jobs finish.
 pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let job = describe(&id)?.job;
+    let &Spec { id, job, .. } = describe(&id)?;
     if job == "RunTask" {
         if laravel::cache::get::<f64>(&task_work::progress_key(&id)).await?.is_some() {
             laravel::cache::put(&task_work::cancel_key(&id), true, 1.days()).await?;
@@ -258,14 +290,14 @@ pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 /// `POST /ScheduledTasks/{id}/Triggers` with the whole list.
 pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    describe(&id)?;
+    let id = describe(&id)?.id;
     let list: Value = request.json()?;
     let valid = list.as_array().is_some_and(|l| l.iter().all(|t| ["DailyTrigger", "WeeklyTrigger", "IntervalTrigger", "StartupTrigger"].contains(&t["Type"].as_str().unwrap_or_default())));
     if !valid {
         return Err(laravel::abort(400));
     }
     let mut stored = section("tasks", &server).await?;
-    stored["triggers"][&id] = list;
+    stored["triggers"][id] = list;
     save("tasks", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -138,6 +138,9 @@ async fn scan_runs_every_twelve_hours_until_the_admin_saves_triggers(app: Applic
     let task = app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().json();
     assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
     assert_eq!(task["Triggers"][0]["IntervalTicks"], 432_000_000_000_i64);
+    // Jellyfin's id for its library scan, which clients and scripts call by.
+    assert_eq!(task["Id"], "7738148ffcd07979c7ceb148e06b3aed");
+    app.get("/ScheduledTasks/7738148ffcd07979c7ceb148e06b3aed").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().assert_json_path("Key", "RefreshLibrary");
     app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!([])).await.assert_no_content();
     let saved = app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().json();
     assert!(saved["Triggers"].as_array().unwrap().is_empty());

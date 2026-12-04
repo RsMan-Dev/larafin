@@ -86,7 +86,7 @@ def scope(name, body, m, device):
     if name == "/library/virtual_folders":
         return [v for v in body if str(v.get("Name", "")).startswith("Fid")]
     if name == "/scheduled_tasks":
-        # task ids are opaque per server (the MD5 of a .NET type name there): tasks pair by their Key
+        # unknown ids all normalize to one placeholder: tasks pair by their Key (larafin's ids are tested equal to Jellyfin's)
         return [dict(t, Id=t.get("Key")) for t in body]
     if name in ("/sessions", "client /Sessions"):
         # session ids are opaque per server (a GUID there, a row id here): the bench's own session pairs by that placeholder
