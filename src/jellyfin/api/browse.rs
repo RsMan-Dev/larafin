@@ -729,7 +729,7 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let genres: Vec<String> = Genre::query().filter(tagging(matching.clone(), &query)).order_by(Genre::name).pluck(Genre::name).await?;
     let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null() & !Item::official_rating.eq("")).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
-    let tag_lists: Vec<Option<db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).distinct().pluck(Item::tags).await?;
+    let tag_lists: Vec<Option<db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
     Ok(Json(Filters { genres, tags: distinct_tags(&tag_lists), official_ratings: ratings, years }))
 }
@@ -747,7 +747,7 @@ pub(crate) fn distinct_tags(lists: &[Option<db::Json<Vec<String>>>]) -> Vec<Stri
 
 /// Distinct studio names of the items matching `query`, sorted.
 pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
-    let lists: Vec<Option<db::Json<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).distinct().pluck(Item::studios).await?;
+    let lists: Vec<Option<db::Json<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).pluck(Item::studios).await?;
     Ok(lists.iter().flatten().flat_map(|names| names.iter()).cloned().collect())
 }
 
