@@ -12,7 +12,10 @@ export default function Search(props: SearchProps) {
     const onInput = (value: string) => {
         setQ(value);
         clearTimeout(timer);
-        timer = window.setTimeout(() => router.get('/web/search', { q: value }, { preserveState: true, replace: true }), 300);
+        timer = window.setTimeout(
+            () => router.get('/web/search', { q: value }, { preserveState: true, replace: true }),
+            300,
+        );
     };
 
     onMount(() => input?.focus());
@@ -22,11 +25,15 @@ export default function Search(props: SearchProps) {
     return (
         <div class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
             <div class="flex items-center gap-6">
-                <Link href="/web" data-nav class="rounded px-4 py-2 outline-hidden focus:outline-solid focus:outline-4 focus:outline-white">
+                <Link
+                    href="/web"
+                    data-nav
+                    class="rounded px-4 py-2 outline-hidden focus:outline-solid focus:outline-4 focus:outline-white"
+                >
                     Accueil
                 </Link>
                 <input
-                    ref={input}
+                    ref={(el) => (input = el)}
                     type="text"
                     data-nav
                     aria-label="Recherche"

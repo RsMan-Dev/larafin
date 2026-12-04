@@ -14,9 +14,20 @@ export default function Card(props: { card: CardData }) {
             style={{ width: `${CARD_WIDTH}px`, contain: 'layout paint' }}
             data-nav
         >
-            <div class="relative overflow-hidden rounded bg-neutral-800" style={{ width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}>
+            <div
+                class="relative overflow-hidden rounded bg-neutral-800"
+                style={{ width: `${CARD_WIDTH}px`, height: `${CARD_HEIGHT}px` }}
+            >
                 <Show when={props.card.image}>
-                    <img src={props.card.image!} alt="" width={CARD_WIDTH} height={CARD_HEIGHT} decoding="async" loading="lazy" class="h-full w-full object-cover" />
+                    <img
+                        src={props.card.image!}
+                        alt=""
+                        width={CARD_WIDTH}
+                        height={CARD_HEIGHT}
+                        decoding="async"
+                        loading="lazy"
+                        class="h-full w-full object-cover"
+                    />
                 </Show>
                 <Show when={props.card.played}>
                     <span class="absolute top-2 right-2 rounded-full bg-emerald-600 px-2 text-sm">✓</span>

@@ -29,10 +29,35 @@ export type Item = {
 
 export type Person = { name: string; role: string | null; kind: string; image: string | null };
 
-export type HomeProps = { is_admin: boolean; libraries: Library[]; resume: Card[]; next_up: Card[]; latest: { library: Library; items: Card[] }[] };
+export type HomeProps = {
+    is_admin: boolean;
+    libraries: Library[];
+    resume: Card[];
+    next_up: Card[];
+    latest: { library: Library; items: Card[] }[];
+};
 export type LibraryProps = { library: Library; items: Card[] };
-export type ItemProps = { item: Item; poster: Card | null; backdrop: string | null; genres: string[]; people: Person[]; children: Card[]; play: string | null };
+export type ItemProps = {
+    item: Item;
+    poster: Card | null;
+    backdrop: string | null;
+    genres: string[];
+    people: Person[];
+    children: Card[];
+    play: string | null;
+};
 export type PlayerProps = { item: Item; stream: string; position_seconds: number; next: string | null };
 export type SearchProps = { q: string; results: Card[] };
-export type AdminUser = { id: string; name: string; is_admin: boolean; is_disabled: boolean; last_login_at: string | null };
-export type AdminProps = { users: AdminUser[]; libraries: Library[]; status: string | null; errors?: Record<string, string> };
+export type AdminUser = {
+    id: string;
+    name: string;
+    is_admin: boolean;
+    is_disabled: boolean;
+    last_login_at: string | null;
+};
+export type AdminProps = {
+    users: AdminUser[];
+    libraries: Library[];
+    status: string | null;
+    errors?: Record<string, string>;
+};

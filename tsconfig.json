@@ -10,20 +10,11 @@
         "esModuleInterop": true,
         "skipLibCheck": true,
         "forceConsistentCasingInFileNames": true,
-        "types": [
-            "vite/client",
-            "node"
-        ],
+        "types": ["vite/client", "node"],
         "paths": {
-            "@/*": [
-                "./resources/js/*"
-            ]
+            "@/*": ["./resources/js/*"]
         },
         "jsxImportSource": "solid-js"
     },
-    "include": [
-        "resources/js/**/*.ts",
-        "resources/js/**/*.tsx",
-        "vite.config.ts"
-    ]
+    "include": ["resources/js/**/*.ts", "resources/js/**/*.tsx", "vite.config.ts"]
 }

@@ -33,7 +33,14 @@ export default function Item(props: ItemProps) {
     return (
         <div class="min-h-screen bg-neutral-950 text-white">
             <Show when={props.backdrop}>
-                {(src) => <img src={src()} alt="" decoding="async" class="fixed inset-0 h-full w-full object-cover opacity-30" />}
+                {(src) => (
+                    <img
+                        src={src()}
+                        alt=""
+                        decoding="async"
+                        class="fixed inset-0 h-full w-full object-cover opacity-30"
+                    />
+                )}
             </Show>
             <div class="relative px-12 py-8">
                 <div class="flex gap-10">
@@ -52,7 +59,7 @@ export default function Item(props: ItemProps) {
                         </Show>
                         <Show when={props.play}>
                             <Link
-                                ref={play}
+                                ref={(el) => (play = el)}
                                 href={`/web/items/${props.play}/play`}
                                 data-nav
                                 class="w-fit rounded bg-sky-600 px-6 py-2 outline-hidden focus:outline-solid focus:outline-4 focus:outline-white"
@@ -74,7 +81,14 @@ export default function Item(props: ItemProps) {
                             {(person) => (
                                 <div class="w-24 shrink-0 text-center">
                                     <Show when={person.image}>
-                                        {(src) => <img src={src()} alt="" decoding="async" class="mx-auto h-24 w-24 rounded-full object-cover" />}
+                                        {(src) => (
+                                            <img
+                                                src={src()}
+                                                alt=""
+                                                decoding="async"
+                                                class="mx-auto h-24 w-24 rounded-full object-cover"
+                                            />
+                                        )}
                                     </Show>
                                     <div class="truncate text-sm">{person.name}</div>
                                     <div class="truncate text-xs text-neutral-400">{person.role}</div>

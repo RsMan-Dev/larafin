@@ -5,7 +5,8 @@ const DIRS: Record<string, [number, number]> = {
     ArrowRight: [1, 0],
 };
 
-const isField = (el: EventTarget | null): boolean => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+const isField = (el: EventTarget | null): boolean =>
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
 
 const center = (el: Element): [number, number] => {
     const r = el.getBoundingClientRect();

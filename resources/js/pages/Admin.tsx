@@ -15,12 +15,22 @@ export default function Admin(props: AdminProps) {
     return (
         <main class="min-h-screen bg-neutral-950 px-12 py-8 text-white">
             <header class="mb-10 flex items-center gap-4">
-                <Link href="/web" class={BUTTON} data-nav>Accueil</Link>
+                <Link href="/web" class={BUTTON} data-nav>
+                    Accueil
+                </Link>
                 <h1 class="text-2xl font-semibold">Administration</h1>
                 <Show when={props.status}>
-                    <p role="status" class="text-green-400">{props.status}</p>
+                    <p role="status" class="text-green-400">
+                        {props.status}
+                    </p>
                 </Show>
-                <For each={Object.values(props.errors ?? {})}>{(error) => <p role="alert" class="text-red-400">{error}</p>}</For>
+                <For each={Object.values(props.errors ?? {})}>
+                    {(error) => (
+                        <p role="alert" class="text-red-400">
+                            {error}
+                        </p>
+                    )}
+                </For>
             </header>
 
             <section class="mb-12">
@@ -34,32 +44,60 @@ export default function Admin(props: AdminProps) {
                 >
                     <label class="flex flex-col gap-1">
                         <span class="text-sm text-neutral-300">Nom</span>
-                        <input type="text" value={user.data.name} onInput={(e) => user.setData('name', e.currentTarget.value)} class={INPUT} data-nav />
+                        <input
+                            type="text"
+                            value={user.data.name}
+                            onInput={(e) => user.setData('name', e.currentTarget.value)}
+                            class={INPUT}
+                            data-nav
+                        />
                         <span class="text-sm text-red-500">{user.errors.name}</span>
                     </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-sm text-neutral-300">Mot de passe</span>
-                        <input type="password" value={user.data.password} onInput={(e) => user.setData('password', e.currentTarget.value)} class={INPUT} data-nav />
+                        <input
+                            type="password"
+                            value={user.data.password}
+                            onInput={(e) => user.setData('password', e.currentTarget.value)}
+                            class={INPUT}
+                            data-nav
+                        />
                         <span class="text-sm text-red-500">{user.errors.password}</span>
                     </label>
                     <label class="flex items-center gap-2 pb-2">
-                        <input type="checkbox" checked={user.data.is_admin} onChange={(e) => user.setData('is_admin', e.currentTarget.checked)} data-nav />
+                        <input
+                            type="checkbox"
+                            checked={user.data.is_admin}
+                            onChange={(e) => user.setData('is_admin', e.currentTarget.checked)}
+                            data-nav
+                        />
                         <span class="text-sm text-neutral-300">Administrateur</span>
                     </label>
-                    <button type="submit" disabled={user.processing} class={`${BUTTON} bg-sky-600`} data-nav>Ajouter l'utilisateur</button>
+                    <button type="submit" disabled={user.processing} class={`${BUTTON} bg-sky-600`} data-nav>
+                        Ajouter l'utilisateur
+                    </button>
                 </form>
                 <ul class="flex flex-col gap-2">
                     <For each={props.users}>
                         {(u) => (
                             <li class="flex items-center gap-4 rounded bg-neutral-900 px-4 py-2">
                                 <span class="w-64 truncate">{u.name}</span>
-                                <span class="w-32 text-sm text-neutral-400">{u.is_admin ? 'Administrateur' : 'Utilisateur'}</span>
-                                <span class="w-32 text-sm text-neutral-400">{u.is_disabled ? 'Désactivé' : 'Actif'}</span>
+                                <span class="w-32 text-sm text-neutral-400">
+                                    {u.is_admin ? 'Administrateur' : 'Utilisateur'}
+                                </span>
+                                <span class="w-32 text-sm text-neutral-400">
+                                    {u.is_disabled ? 'Désactivé' : 'Actif'}
+                                </span>
                                 <button
                                     type="button"
                                     class={`${BUTTON} bg-neutral-700`}
                                     data-nav
-                                    onClick={() => router.post(`/web/admin/users/${u.id}`, { is_admin: !u.is_admin, is_disabled: u.is_disabled })}
+                                    onClick={() =>
+                                        router.post(`/web/admin/users/${u.id}`, {
+                                            is_admin: !u.is_admin,
+                                            is_disabled: u.is_disabled,
+                                        })
+                                    }
                                 >
                                     {u.is_admin ? 'Retirer admin' : 'Rendre admin'}
                                 </button>
@@ -67,11 +105,24 @@ export default function Admin(props: AdminProps) {
                                     type="button"
                                     class={`${BUTTON} bg-neutral-700`}
                                     data-nav
-                                    onClick={() => router.post(`/web/admin/users/${u.id}`, { is_admin: u.is_admin, is_disabled: !u.is_disabled })}
+                                    onClick={() =>
+                                        router.post(`/web/admin/users/${u.id}`, {
+                                            is_admin: u.is_admin,
+                                            is_disabled: !u.is_disabled,
+                                        })
+                                    }
                                 >
                                     {u.is_disabled ? 'Activer' : 'Désactiver'}
                                 </button>
-                                <button type="button" class={`${BUTTON} bg-red-700`} data-nav onClick={() => confirm(`Supprimer ${u.name} ?`) && router.post(`/web/admin/users/${u.id}/delete`)}>
+                                <button
+                                    type="button"
+                                    class={`${BUTTON} bg-red-700`}
+                                    data-nav
+                                    onClick={() =>
+                                        confirm(`Supprimer ${u.name} ?`) &&
+                                        router.post(`/web/admin/users/${u.id}/delete`)
+                                    }
+                                >
                                     Supprimer
                                 </button>
                             </li>
@@ -91,12 +142,23 @@ export default function Admin(props: AdminProps) {
                 >
                     <label class="flex flex-col gap-1">
                         <span class="text-sm text-neutral-300">Nom</span>
-                        <input type="text" value={library.data.name} onInput={(e) => library.setData('name', e.currentTarget.value)} class={INPUT} data-nav />
+                        <input
+                            type="text"
+                            value={library.data.name}
+                            onInput={(e) => library.setData('name', e.currentTarget.value)}
+                            class={INPUT}
+                            data-nav
+                        />
                         <span class="text-sm text-red-500">{library.errors.name}</span>
                     </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-sm text-neutral-300">Type</span>
-                        <select value={library.data.kind} onChange={(e) => library.setData('kind', e.currentTarget.value)} class={INPUT} data-nav>
+                        <select
+                            value={library.data.kind}
+                            onChange={(e) => library.setData('kind', e.currentTarget.value)}
+                            class={INPUT}
+                            data-nav
+                        >
                             <option value="movies">Films</option>
                             <option value="tvshows">Séries</option>
                             <option value="music">Musique</option>
@@ -106,10 +168,18 @@ export default function Admin(props: AdminProps) {
                     </label>
                     <label class="flex flex-col gap-1">
                         <span class="text-sm text-neutral-300">Chemin</span>
-                        <input type="text" value={library.data.path} onInput={(e) => library.setData('path', e.currentTarget.value)} class={INPUT} data-nav />
+                        <input
+                            type="text"
+                            value={library.data.path}
+                            onInput={(e) => library.setData('path', e.currentTarget.value)}
+                            class={INPUT}
+                            data-nav
+                        />
                         <span class="text-sm text-red-500">{library.errors.path}</span>
                     </label>
-                    <button type="submit" disabled={library.processing} class={`${BUTTON} bg-sky-600`} data-nav>Ajouter la bibliothèque</button>
+                    <button type="submit" disabled={library.processing} class={`${BUTTON} bg-sky-600`} data-nav>
+                        Ajouter la bibliothèque
+                    </button>
                 </form>
                 <ul class="flex flex-col gap-2">
                     <For each={props.libraries}>
@@ -117,10 +187,23 @@ export default function Admin(props: AdminProps) {
                             <li class="flex items-center gap-4 rounded bg-neutral-900 px-4 py-2">
                                 <span class="w-64 truncate">{lib.name}</span>
                                 <span class="w-32 text-sm text-neutral-400">{lib.kind}</span>
-                                <button type="button" class={`${BUTTON} bg-neutral-700`} data-nav onClick={() => router.post(`/web/admin/libraries/${lib.id}/scan`)}>
+                                <button
+                                    type="button"
+                                    class={`${BUTTON} bg-neutral-700`}
+                                    data-nav
+                                    onClick={() => router.post(`/web/admin/libraries/${lib.id}/scan`)}
+                                >
                                     Scanner
                                 </button>
-                                <button type="button" class={`${BUTTON} bg-red-700`} data-nav onClick={() => confirm(`Supprimer la bibliothèque ${lib.name} et tous ses éléments ?`) && router.post(`/web/admin/libraries/${lib.id}/delete`)}>
+                                <button
+                                    type="button"
+                                    class={`${BUTTON} bg-red-700`}
+                                    data-nav
+                                    onClick={() =>
+                                        confirm(`Supprimer la bibliothèque ${lib.name} et tous ses éléments ?`) &&
+                                        router.post(`/web/admin/libraries/${lib.id}/delete`)
+                                    }
+                                >
                                     Supprimer
                                 </button>
                             </li>

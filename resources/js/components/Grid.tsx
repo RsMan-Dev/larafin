@@ -43,10 +43,20 @@ export default function Grid(props: { cards: CardData[] }) {
     };
 
     return (
-        <div ref={box} class="relative" style={{ height: `${Math.ceil(props.cards.length / cols()) * ROW_HEIGHT}px` }}>
+        <div
+            ref={(el) => (box = el)}
+            class="relative"
+            style={{ height: `${Math.ceil(props.cards.length / cols()) * ROW_HEIGHT}px` }}
+        >
             <For each={indexes()}>
                 {(i) => (
-                    <div class="absolute" style={{ left: `${(i % cols()) * (CARD_WIDTH + GAP)}px`, top: `${Math.floor(i / cols()) * ROW_HEIGHT}px` }}>
+                    <div
+                        class="absolute"
+                        style={{
+                            left: `${(i % cols()) * (CARD_WIDTH + GAP)}px`,
+                            top: `${Math.floor(i / cols()) * ROW_HEIGHT}px`,
+                        }}
+                    >
                         <Card card={props.cards[i]} />
                     </div>
                 )}
