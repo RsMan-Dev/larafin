@@ -1,12 +1,19 @@
+import { Link } from 'inertia-adapter-solid';
+import { Brand } from '../components/TopBar';
+
 interface Props {
     error: { status: number; message: string };
 }
 
 export default function Error(props: Props) {
     return (
-        <main class="flex min-h-screen items-center justify-center gap-4 bg-black text-neutral-300">
-            <span class="border-r border-white/20 pr-4 text-lg font-medium text-white">{props.error.status}</span>
-            <p class="text-sm">{props.error.message}</p>
+        <main class="page flex flex-col items-center justify-center gap-6 px-4 text-center">
+            <Brand />
+            <p class="text-7xl font-black tracking-tighter text-accent">{props.error.status}</p>
+            <p class="text-soft">{props.error.message}</p>
+            <Link href="/web" class="btn primary">
+                Retour à l'accueil
+            </Link>
         </main>
     );
 }

@@ -2,8 +2,8 @@ import { For, createSignal, onCleanup, onMount } from 'solid-js';
 import Card, { CARD_HEIGHT, CARD_WIDTH } from './Card';
 import type { Card as CardData } from '../types';
 
-const GAP = 16;
-const ROW_HEIGHT = CARD_HEIGHT + 56;
+const GAP = 20;
+const ROW_HEIGHT = CARD_HEIGHT + 76;
 const MARGIN = 2;
 
 /** Windowed grid: only rows near the viewport are mounted, positioned absolutely. */

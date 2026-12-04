@@ -8,7 +8,118 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+        ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif, 'Apple Color Emoji',
+        'Noto Color Emoji';
+    --color-ink: #07090e;
+    --color-panel: #10141c;
+    --color-raised: #1a1f2a;
+    --color-line: rgb(255 255 255 / 0.08);
+    --color-muted: #8a93a6;
+    --color-soft: #c9cfdb;
+    --color-accent: #f2b544;
+    --color-accent-strong: #ffcb6b;
+}
+
+@layer base {
+    html {
+        color-scheme: dark;
+        background: var(--color-ink);
+    }
+    body {
+        color: #eef0f5;
+        -webkit-tap-highlight-color: transparent;
+    }
+    ::selection {
+        background: rgb(242 181 68 / 0.35);
+    }
+}
+
+@layer components {
+    /* Two radial glows painted once: cheap on TV browsers, unlike a backdrop blur. */
+    .page {
+        min-height: 100vh;
+        background:
+            radial-gradient(1100px 520px at 8% -12%, rgb(110 92 255 / 0.16), transparent 65%),
+            radial-gradient(900px 480px at 100% 0%, rgb(242 181 68 / 0.07), transparent 60%), var(--color-ink);
+    }
+    :is(.focusable, .nav-link, .btn) {
+        outline: none;
+    }
+    :is(.focusable, .nav-link, .btn):focus {
+        outline: 3px solid var(--color-accent);
+        outline-offset: 3px;
+    }
+    .nav-link {
+        @apply rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap text-soft transition-colors;
+    }
+    .nav-link:hover,
+    .nav-link:focus {
+        @apply bg-white/10 text-white;
+    }
+    .nav-link[aria-current='page'] {
+        @apply bg-white text-ink;
+    }
+    .btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-full bg-white/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors disabled:opacity-50;
+    }
+    .btn:hover,
+    .btn:focus {
+        @apply bg-white/20;
+    }
+    .btn.primary {
+        @apply bg-accent text-ink;
+    }
+    .btn.primary:hover,
+    .btn.primary:focus {
+        @apply bg-accent-strong;
+    }
+    .btn.danger {
+        @apply bg-red-500/15 text-red-300;
+    }
+    .btn.danger:hover,
+    .btn.danger:focus {
+        @apply bg-red-500/30;
+    }
+    .field {
+        @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-white placeholder:text-muted;
+        outline: none;
+    }
+    .field:focus {
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 3px rgb(242 181 68 / 0.25);
+    }
+    .label {
+        @apply text-xs font-semibold tracking-wide text-muted uppercase;
+    }
+    .surface {
+        @apply rounded-2xl border border-line bg-panel/80;
+    }
+    .section-title {
+        @apply mb-4 text-lg font-semibold tracking-tight text-white sm:text-xl;
+    }
+    .chip {
+        @apply rounded-full border border-line bg-white/5 px-3 py-1 text-xs font-medium text-soft;
+    }
+    .scroller {
+        scrollbar-width: none;
+    }
+    .scroller::-webkit-scrollbar {
+        display: none;
+    }
+    .poster {
+        outline: none;
+        transition: transform 160ms ease-out;
+    }
+    .poster:focus,
+    .poster:hover {
+        transform: translateY(-4px) scale(1.03);
+    }
+    .poster-frame {
+        box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.9);
+    }
+    .poster:focus .poster-frame {
+        box-shadow:
+            0 0 0 3px var(--color-accent),
+            0 18px 40px -12px rgb(0 0 0 / 0.8);
+    }
 }

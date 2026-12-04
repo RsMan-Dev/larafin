@@ -1,49 +1,48 @@
 import { useForm } from 'inertia-adapter-solid';
 import { Show } from 'solid-js';
+import { Brand } from '../components/TopBar';
 import { signIn } from '../native';
 
 export default function Login() {
     const form = useForm({ name: '', password: '' });
 
     return (
-        <div class="flex min-h-screen items-center justify-center bg-neutral-950 text-white">
+        <div class="page flex flex-col items-center justify-center gap-8 px-4">
+            <Brand />
             <form
-                class="flex w-80 flex-col gap-5"
+                class="surface flex w-full max-w-sm flex-col gap-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
                     await signIn(form.data.name, form.data.password).catch(() => undefined);
                     form.post('/web/login');
                 }}
             >
-                <label class="flex flex-col gap-1">
-                    <span class="text-sm text-neutral-300">Nom</span>
+                <h1 class="text-xl font-semibold">Connexion</h1>
+                <label class="flex flex-col gap-2">
+                    <span class="label">Nom</span>
                     <input
                         type="text"
                         value={form.data.name}
                         onInput={(e) => form.setData('name', e.currentTarget.value)}
-                        class="rounded bg-neutral-800 px-3 py-2 outline-hidden focus:outline-solid focus:outline-2 focus:outline-white"
+                        class="field"
                     />
                     <Show when={form.errors.name}>
-                        <span class="text-sm text-red-500">{form.errors.name}</span>
+                        <span class="text-sm text-red-400">{form.errors.name}</span>
                     </Show>
                 </label>
-                <label class="flex flex-col gap-1">
-                    <span class="text-sm text-neutral-300">Mot de passe</span>
+                <label class="flex flex-col gap-2">
+                    <span class="label">Mot de passe</span>
                     <input
                         type="password"
                         value={form.data.password}
                         onInput={(e) => form.setData('password', e.currentTarget.value)}
-                        class="rounded bg-neutral-800 px-3 py-2 outline-hidden focus:outline-solid focus:outline-2 focus:outline-white"
+                        class="field"
                     />
                     <Show when={form.errors.password}>
-                        <span class="text-sm text-red-500">{form.errors.password}</span>
+                        <span class="text-sm text-red-400">{form.errors.password}</span>
                     </Show>
                 </label>
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    class="rounded bg-sky-600 px-4 py-2 outline-hidden focus:outline-solid focus:outline-2 focus:outline-white disabled:opacity-50"
-                >
+                <button type="submit" disabled={form.processing} class="btn primary mt-2 w-full py-3">
                     Se connecter
                 </button>
             </form>

@@ -1,6 +1,7 @@
 import { Link, router } from 'inertia-adapter-solid';
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import Card from '../components/Card';
+import TopBar from '../components/TopBar';
 import { installNav } from '../nav';
 import type { SearchProps } from '../types';
 
@@ -23,31 +24,43 @@ export default function Search(props: SearchProps) {
     onCleanup(() => clearTimeout(timer));
 
     return (
-        <div class="min-h-screen bg-neutral-950 px-4 py-4 sm:px-12 sm:py-8 text-white">
-            <div class="flex items-center gap-6">
-                <Link
-                    href="/web"
-                    data-nav
-                    class="rounded px-4 py-2 outline-hidden focus:outline-solid focus:outline-4 focus:outline-white"
-                >
+        <main class="page px-4 py-4 sm:px-12 sm:py-8">
+            <TopBar>
+                <Link href="/web" class="nav-link" data-nav>
                     Accueil
                 </Link>
+                <Link href="/web/search" class="nav-link" aria-current="page" data-nav>
+                    Recherche
+                </Link>
+            </TopBar>
+            <label class="relative block max-w-3xl">
+                <svg
+                    viewBox="0 0 24 24"
+                    width="22"
+                    height="22"
+                    aria-hidden="true"
+                    class="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-muted"
+                >
+                    <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
                 <input
                     ref={(el) => (input = el)}
-                    type="text"
+                    type="search"
                     data-nav
                     aria-label="Recherche"
+                    placeholder="Films, séries, personnes…"
                     value={q()}
                     onInput={(e) => onInput(e.currentTarget.value)}
-                    class="w-full rounded bg-neutral-800 px-4 py-2 outline-hidden focus:outline-solid focus:outline-4 focus:outline-white"
+                    class="field w-full rounded-full py-4 pr-6 pl-14 text-lg"
                 />
-            </div>
-            <div class="mt-8 flex flex-wrap gap-4">
+            </label>
+            <div class="mt-10 flex flex-wrap justify-center gap-5 sm:justify-start">
                 <For each={props.results}>{(card) => <Card card={card} />}</For>
             </div>
             <Show when={props.q !== '' && props.results.length === 0}>
-                <p class="mt-8 text-neutral-400">Aucun résultat</p>
+                <p class="mt-16 text-center text-muted">Aucun résultat pour « {props.q} »</p>
             </Show>
-        </div>
+        </main>
     );
 }
