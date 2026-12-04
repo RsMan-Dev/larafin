@@ -375,7 +375,19 @@ pub(crate) fn restricted(user: &User) -> bool {
 
 /// The item at `id` when `user` may see it.
 pub(crate) async fn find_visible(id: Uuid, user: &User) -> laravel::Result<Option<Item>> {
-    Item::first_where(Item::id.eq(id) & visible(user)).await
+    let Some(item) = Item::find(id).await? else { return Ok(None) };
+    Ok(may_see(user, &item).await?.then_some(item))
+}
+
+/// Whether `visible(user)` keeps `item`; without restrictions only a private playlist needs a query.
+pub(crate) async fn may_see(user: &User, item: &Item) -> laravel::Result<bool> {
+    if restricted(user) {
+        return Item::query().filter(Item::id.eq(item.id) & visible(user)).exists().await;
+    }
+    if item.kind != "Playlist" || item.open_access {
+        return Ok(true);
+    }
+    PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(item.id) & PlaylistUser::user_id.eq(user.id)).exists().await
 }
 
 /// The libraries `user` may open, as Jellyfin's `IsVisible`: `None` for all, else whether the ids are the blocked ones, and the ids.
@@ -483,8 +495,9 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
-    let item = match Item::query().with(Item::genres).with(Item::people).filter(Item::id.eq(id) & visible(&user)).first().await? {
-        Some(item) => item,
+    let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
+        Some(item) if may_see(&user, &item).await? => item,
+        Some(_) => return Err(laravel::abort(404)),
         None => {
             if let Some(library) = Library::find(id).await?.filter(|l| library_allowed(&user, Some(l.id))) {
                 let children = Item::query().filter(Item::library_id.eq(id) & Item::parent_id.is_null()).count().await?;

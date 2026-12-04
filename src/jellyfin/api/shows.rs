@@ -30,7 +30,11 @@ pub struct NextUpFilters {
 
 async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
     let id = parse_id(id).or_abort(404)?;
-    Ok(Item::first_where(Item::id.eq(id) & Item::kind.eq("Series") & items::visible(user)).await?.or_abort(404)?)
+    let series = Item::first_where(Item::id.eq(id) & Item::kind.eq("Series")).await?.or_abort(404)?;
+    if !items::may_see(user, &series).await? {
+        return Err(laravel::abort(404));
+    }
+    Ok(series)
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
