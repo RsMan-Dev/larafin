@@ -16,16 +16,16 @@ use crate::policies::AdminPolicy;
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct PublicInfo {
-    local_address: String,
-    server_name: String,
+    pub(crate) local_address: String,
+    pub(crate) server_name: String,
     version: &'static str,
     product_name: &'static str,
     operating_system: &'static str,
-    id: String,
+    pub(crate) id: String,
     startup_wizard_completed: bool,
 }
 
-fn public_info_of(server: &Server, startup_wizard_completed: bool) -> PublicInfo {
+pub fn public_info_of(server: &Server, startup_wizard_completed: bool) -> PublicInfo {
     PublicInfo {
         local_address: laravel::config().app.url.clone(),
         server_name: server.name.clone(),
@@ -84,6 +84,20 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
         cast_receiver_applications: vec![Receiver { id: "F007D354", name: "Stable" }, Receiver { id: "6F511C87", name: "Unstable" }],
         system_architecture: std::env::consts::ARCH,
     })
+}
+
+#[derive(Serialize)]
+pub struct WebManifest {
+    name: &'static str,
+    short_name: &'static str,
+    /// Relative to `/web/`, where our home page answers: an empty value opens it.
+    start_url: &'static str,
+    display: &'static str,
+}
+
+/// `GET /web/manifest.json`: the fields of jellyfin-web's manifest that clients read.
+pub async fn web_manifest() -> Json<WebManifest> {
+    Json(WebManifest { name: "Jellyfin", short_name: "Jellyfin", start_url: "", display: "standalone" })
 }
 
 /// `GET /health`: the container probe Jellyfin's image runs, plain text like ASP.NET health checks.

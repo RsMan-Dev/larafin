@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router) {
     route.get("/branding/configuration", system::branding);
     route.get("/branding/css", system::css);
     route.get("/branding/css.css", system::css);
+    route.get("/web/manifest.json", system::web_manifest);
     route.get("/users/public", users::public);
     route.post("/users/authenticate_by_name", users::authenticate_by_name);
     route.post("/users/authenticate_with_quick_connect", quick_connect::authenticate);
