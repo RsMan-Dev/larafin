@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::jellyfin::resources;
-use crate::models::{Item, Library, User, media_file};
+use crate::models::{Item, Library, PlaylistUser, User, media_file};
 
 #[laravel::query]
 pub struct Ids {
@@ -20,15 +20,27 @@ pub fn allowed(user: &User, item: &Item) -> bool {
         || item.library_id.is_some_and(|l| policy.enable_content_deletion_from_folders.iter().any(|f| resources::parse_id(f) == Some(l)))
 }
 
-/// `DELETE /Items?ids=`
+/// Jellyfin's `CanDelete(user)`: a playlist's owner or an admin; a collection's managers; otherwise [`allowed`].
+pub async fn can_delete(user: &User, item: &Item) -> laravel::Result<bool> {
+    Ok(match item.kind.as_str() {
+        "Playlist" => user.is_admin || PlaylistUser::first_where(PlaylistUser::playlist_id.eq(item.id) & PlaylistUser::user_id.eq(user.id)).await?.is_some_and(|row| row.is_owner),
+        "BoxSet" => user.is_admin || resources::policy(user).enable_collection_management,
+        _ => allowed(user, item),
+    })
+}
+
+/// `DELETE /Items?ids=`: 404 for an item the user cannot see, 401 for one they may not delete, as Jellyfin.
 pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<StatusCode> {
     let ids: Vec<Uuid> = q.ids.unwrap_or_default().split(',').filter(|i| !i.is_empty()).map(|i| resources::parse_id(i).or_abort(404)).collect::<laravel::Result<_>>()?;
     let items = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     if items.len() != ids.len() {
         return Err(laravel::abort(404));
     }
-    if !items.iter().all(|i| allowed(&user, i)) {
-        return Err(laravel::abort(403));
+    for item in &items {
+        super::items::may_see(&user, item).await?.then_some(()).or_abort(404)?;
+        if !can_delete(&user, item).await? {
+            return Err(laravel::abort(401));
+        }
     }
     for item in items {
         remove(item).await?;

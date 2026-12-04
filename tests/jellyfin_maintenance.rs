@@ -71,7 +71,7 @@ async fn deleting_items_follows_the_content_deletion_policy(app: Application) ->
     let (viewer, deleter) = (token(&app, &viewer).await, token(&app, &deleter).await);
     app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_ok().assert_json_path("CanDelete", false);
     app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_ok().assert_json_path("CanDelete", true);
-    app.delete(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_forbidden();
+    app.delete(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_status(401);
     app.delete(format!("/Items?ids={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
     assert!(Item::find(film.id).await?.is_none());
     let dir = std::env::temp_dir().join(format!("maintenance-media-{}/movies/Alien (1979)", std::process::id()));

@@ -700,7 +700,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, &server.id))));
         }
     };
-    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |i| super::deletion::allowed(&user, i)).await?.into_iter().next().or_abort(404)?;
+    let deletable = super::deletion::can_delete(&user, &item).await?;
+    let resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
     let media = if item.media.is_some() {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
