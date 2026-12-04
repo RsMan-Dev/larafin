@@ -80,7 +80,7 @@ pub struct Holders {
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
 pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Holders>> {
     let id = parse_id(&id).or_abort(404)?;
-    if !Item::query().filter(items::visible(&user) & Item::id.eq(id)).exists().await? {
+    if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));
     }
     let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));

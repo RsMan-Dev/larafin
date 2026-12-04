@@ -97,7 +97,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     let mut next = Item::next_up(&user, filters.series_id, filters.parent_id, cutoff).await?;
     if items::restricted(&user) {
         let ids: Vec<Uuid> = next.iter().map(|e| e.id).collect();
-        let shown: Vec<Uuid> = Item::query().filter(Item::id.is_in(ids) & items::visible(&user)).pluck(Item::id).await?;
+        let shown: Vec<Uuid> = Item::query().filter(Item::id.is_in(ids) & items::visible(&user).await?).pluck(Item::id).await?;
         next.retain(|e| shown.contains(&e.id));
     }
     let total_record_count = next.len() as u64;
@@ -110,7 +110,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
 pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
-    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user));
+    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
     let episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
     let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))

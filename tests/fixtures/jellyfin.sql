@@ -10,7 +10,7 @@ CREATE TABLE "Peoples" ("Id" TEXT NOT NULL, "Name" TEXT NOT NULL, "PersonType" T
 CREATE TABLE "PeopleBaseItemMap" ("ItemId" TEXT NOT NULL, "PeopleId" TEXT NOT NULL, "Role" TEXT NOT NULL, "ListOrder" INTEGER);
 CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" TEXT, "LastLoginDate" TEXT, "LastActivityDate" TEXT,
   "EnableUserPreferenceAccess" INTEGER NOT NULL DEFAULT 1, "InvalidLoginAttemptCount" INTEGER NOT NULL DEFAULT 0, "LoginAttemptsBeforeLockout" INTEGER, "MaxActiveSessions" INTEGER NOT NULL DEFAULT 0,
-  "RemoteClientBitrateLimit" INTEGER, "SyncPlayAccess" INTEGER NOT NULL DEFAULT 0,
+  "RemoteClientBitrateLimit" INTEGER, "MaxParentalRatingScore" INTEGER, "MaxParentalRatingSubScore" INTEGER, "SyncPlayAccess" INTEGER NOT NULL DEFAULT 0,
   "AudioLanguagePreference" TEXT DEFAULT 'fra', "SubtitleLanguagePreference" TEXT, "CastReceiverId" TEXT, "SubtitleMode" INTEGER NOT NULL DEFAULT 4,
   "PlayDefaultAudioTrack" INTEGER NOT NULL DEFAULT 1, "DisplayCollectionsView" INTEGER NOT NULL DEFAULT 0, "DisplayMissingEpisodes" INTEGER NOT NULL DEFAULT 0,
   "EnableLocalPassword" INTEGER NOT NULL DEFAULT 0, "HidePlayedInLatest" INTEGER NOT NULL DEFAULT 1, "RememberAudioSelections" INTEGER NOT NULL DEFAULT 1,
@@ -58,6 +58,8 @@ INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALU
 
 INSERT INTO "Users" ("Id", "Username", "Password", "LastLoginDate", "LastActivityDate") VALUES
 ('0d000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
+
+UPDATE "Users" SET "MaxParentalRatingScore" = 13 WHERE "Username" = 'alice';
 
 INSERT INTO "Permissions" ("UserId", "Kind", "Value") VALUES
 ('0d000000-0000-0000-0000-000000000001', 0, 1),

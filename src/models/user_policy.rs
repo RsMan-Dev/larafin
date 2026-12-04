@@ -29,6 +29,10 @@ pub struct UserPolicy {
     pub access_schedules: Vec<AccessSchedule>,
     #[serde(alias = "block_unrated_items")]
     pub block_unrated_items: Vec<String>,
+    #[serde(alias = "max_parental_rating", skip_serializing_if = "Option::is_none")]
+    pub max_parental_rating: Option<i32>,
+    #[serde(alias = "max_parental_sub_rating", skip_serializing_if = "Option::is_none")]
+    pub max_parental_sub_rating: Option<i32>,
     #[serde(alias = "enable_remote_control_of_other_users")]
     pub enable_remote_control_of_other_users: bool,
     #[serde(alias = "enable_shared_device_control")]
@@ -118,6 +122,8 @@ impl Default for UserPolicy {
             enable_user_preference_access: true,
             access_schedules: vec![],
             block_unrated_items: vec![],
+            max_parental_rating: None,
+            max_parental_sub_rating: None,
             enable_remote_control_of_other_users: false,
             enable_shared_device_control: true,
             enable_remote_access: true,

@@ -194,7 +194,7 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
 
 /// The user's playlists folder, the last root entry of a user's listing, as Jellyfin's `ManualPlaylistsFolder`.
 async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
-    let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user)).count().await?;
+    let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user).await?).count().await?;
     let id = user.id.simple().to_string();
     Ok(folder(id, "Playlists", "ManualPlaylistsFolder", "playlists", user.created_at.to_string(), children as i64, server_id))
 }
@@ -216,7 +216,7 @@ pub(crate) fn by_relevance(items: db::Builder<Item>, term: &str) -> db::Builder<
 
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    let mut conds = vec![Item::primary_version_id.is_null(), visible(user)];
+    let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive == Some(true);
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
@@ -338,7 +338,7 @@ fn with_album_artist(names: &[String]) -> Condition {
 }
 
 /// Playlists show only to their owner, the users they are shared with, or everyone when open.
-pub(crate) fn visible(user: &User) -> Condition {
+pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
     let own = || Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
     let mut cond = Item::kind.ne("Playlist") | Item::open_access.eq(true) | own();
     match library_rule(user) {
@@ -346,7 +346,7 @@ pub(crate) fn visible(user: &User) -> Condition {
         Some((true, blocked)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_not_in(blocked)),
         Some((false, enabled)) => cond = cond & (Item::library_id.is_null() | Item::library_id.is_in(enabled)),
     }
-    let Some(policy) = user.policy.as_ref() else { return cond };
+    let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
     if let Some(blocked) = inherits_tag(&policy.blocked_tags) {
         cond = cond & !blocked;
     }
@@ -354,7 +354,55 @@ pub(crate) fn visible(user: &User) -> Condition {
         // shortcut: Jellyfin lets the owner through on playlist-only queries; here the user's playlists always pass.
         cond = cond & (allowed | (Item::kind.eq("Playlist") & own()));
     }
-    cond
+    if let Some(rating) = rating_rule(policy).await? {
+        cond = cond & rating;
+    }
+    Ok(cond)
+}
+
+/// Kinds each `UnratedItem` covers, as Jellyfin's `GetBlockUnratedType`.
+const UNRATED_KINDS: [(&str, &[&str]); 5] = [
+    ("Movie", &["Movie", "BoxSet"]),
+    ("Series", &["Series", "Season", "Episode"]),
+    ("Trailer", &["Trailer"]),
+    ("Book", &["Book", "AudioBook"]),
+    ("Music", &["Audio", "MusicAlbum", "MusicArtist", "MusicVideo"]),
+];
+
+/// Hides items rated above the user's maximum, and unrated ones of the blocked kinds, as Jellyfin's `SetUser`.
+/// An item without rating takes its parent's, up to two levels, as `OfficialRatingForComparison`.
+// shortcut: a collection or playlist whose members are all hidden stays listed; Jellyfin hides it.
+async fn rating_rule(policy: &crate::models::UserPolicy) -> laravel::Result<Option<Condition>> {
+    let kinds: Vec<String> = UNRATED_KINDS.iter().filter(|(t, _)| policy.block_unrated_items.iter().any(|b| b.eq_ignore_ascii_case(t))).flat_map(|(_, k)| k.iter().map(|k| k.to_string())).collect();
+    if policy.max_parental_rating.is_none() && kinds.is_empty() {
+        return Ok(None);
+    }
+    let country = crate::jellyfin::api::localization::rating_country().await?;
+    let ratings: Vec<Option<String>> = Item::query().filter(Item::official_rating.is_not_null()).distinct().pluck(Item::official_rating).await?;
+    let scored: Vec<(String, Option<(i32, i32)>)> = ratings.into_iter().flatten().map(|r: String| {
+        let score = crate::jellyfin::api::localization::rating_score(&r, &country).map(|s| s.parts());
+        (r, score)
+    }).collect();
+    let mut conds = Vec::new();
+    if let Some(max) = policy.max_parental_rating {
+        let limit = (max, policy.max_parental_sub_rating.unwrap_or(0));
+        let over: Vec<String> = scored.iter().filter(|(_, s)| s.is_some_and(|s| s > limit)).map(|(r, _)| r.clone()).collect();
+        conds.push(!rated_as(&over));
+    }
+    if !kinds.is_empty() {
+        let rated: Vec<String> = scored.iter().filter(|(_, s)| s.is_some()).map(|(r, _)| r.clone()).collect();
+        conds.push(Item::kind.is_not_in(kinds) | rated_as(&rated));
+    }
+    Ok(conds.into_iter().reduce(|a, b| a & b))
+}
+
+/// Items whose own rating, else their parent's or grandparent's, is one of `ratings`; never NULL, so it negates safely.
+fn rated_as(ratings: &[String]) -> Condition {
+    let own = || Item::official_rating.is_not_null() & Item::official_rating.ne("") & Item::official_rating.is_in(ratings.to_vec());
+    let none = || Item::official_rating.is_null() | Item::official_rating.eq("");
+    let rated = Item::query().filter(own()).select_column(Item::id);
+    let through = Item::query().filter(none() & Item::parent_id.is_not_null() & Item::parent_id.is_in(Item::query().filter(own()).select_column(Item::id))).select_column(Item::id);
+    own() | (none() & Item::parent_id.is_not_null() & (Item::parent_id.is_in(rated) | Item::parent_id.is_in(through)))
 }
 
 /// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.
@@ -368,9 +416,9 @@ fn inherits_tag(tags: &[String]) -> Option<Condition> {
     Some(Item::id.is_in(ids()) | (Item::series_id.is_not_null() & Item::series_id.is_in(ids())) | parent)
 }
 
-/// Whether libraries or tags hide part of the items from `user`.
+/// Whether libraries, tags or ratings hide part of the items from `user`.
 pub(crate) fn restricted(user: &User) -> bool {
-    library_rule(user).is_some() || user.policy.as_ref().is_some_and(|p| !p.blocked_tags.is_empty() || !p.allowed_tags.is_empty())
+    library_rule(user).is_some() || user.policy.as_ref().is_some_and(|p| !p.blocked_tags.is_empty() || !p.allowed_tags.is_empty() || p.max_parental_rating.is_some() || !p.block_unrated_items.is_empty())
 }
 
 /// The item at `id` when `user` may see it.
@@ -382,7 +430,7 @@ pub(crate) async fn find_visible(id: Uuid, user: &User) -> laravel::Result<Optio
 /// Whether `visible(user)` keeps `item`; without restrictions only a private playlist needs a query.
 pub(crate) async fn may_see(user: &User, item: &Item) -> laravel::Result<bool> {
     if restricted(user) {
-        return Item::query().filter(Item::id.eq(item.id) & visible(user)).exists().await;
+        return Item::query().filter(Item::id.eq(item.id) & visible(user).await?).exists().await;
     }
     if item.kind != "Playlist" || item.open_access {
         return Ok(true);
@@ -583,9 +631,10 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     if !videos {
         return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
     }
-    let data = UserItem::query()
-        .filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0))
-        .when(restricted(&user), |q| q.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user)).select_column(Item::id))));
+    let mut data = UserItem::query().filter(UserItem::user_id.eq(user.id) & UserItem::position_seconds.gt(0));
+    if restricted(&user) {
+        data = data.filter(UserItem::item_id.is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
+    }
     let rows = match query.limit {
         Some(limit) => data.clone().order_by(UserItem::last_played_at.desc()).limit(limit).get().await?,
         None => data.clone().order_by(UserItem::last_played_at.desc()).get().await?,

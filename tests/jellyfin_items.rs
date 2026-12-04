@@ -74,6 +74,26 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
 }
 
 #[laravel::test]
+async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, mut movie, mut series, episode) = seed().await?;
+    laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
+    laravel::model::update!(series { official_rating: Some("TV-MA".to_string()) }).await?;
+    let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
+    app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
+    laravel::model::update!(movie { official_rating: None::<String> }).await?;
+    let policy = app::models::UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;

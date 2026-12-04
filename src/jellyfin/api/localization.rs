@@ -54,6 +54,13 @@ pub struct Score {
     sub_score: Option<i32>,
 }
 
+impl Score {
+    /// The score and sub-score, a missing sub-score counting as 0 as Jellyfin compares them.
+    pub fn parts(self) -> (i32, i32) {
+        (self.score, self.sub_score.unwrap_or(0))
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Rating {
@@ -213,4 +220,118 @@ pub async fn parental_ratings(request: Request) -> laravel::Result<Json<&'static
 pub async fn options(request: Request) -> laravel::Result<Json<&'static Vec<Language>>> {
     open(&request).await?;
     Ok(Json(&OPTIONS))
+}
+
+/// Each system's rating strings, lower-cased, in Jellyfin's load order; unlike `RATINGS`, without the generic ratings.
+static SCORES: LazyLock<Vec<(String, HashMap<String, Score>)>> = LazyLock::new(|| {
+    SYSTEMS
+        .iter()
+        .map(|text| serde_json::from_str::<System>(text).expect("valid rating system"))
+        .filter_map(|s| {
+            let map = s.ratings?.into_iter().flat_map(|e| e.rating_strings.into_iter().map(move |r| (r.to_lowercase(), e.rating_score))).collect();
+            Some((s.country_code, map))
+        })
+        .collect()
+});
+
+fn system(code: &str) -> Option<&'static HashMap<String, Score>> {
+    SCORES.iter().find(|(c, _)| c.eq_ignore_ascii_case(code)).map(|(_, m)| m)
+}
+
+fn unrated(rating: &str) -> bool {
+    ["n/a", "unrated", "not rated", "nr"].iter().any(|u| u.eq_ignore_ascii_case(rating.trim()))
+}
+
+/// A leading '-' marks a minimum age, a trailing '+' an age and over.
+fn numeric(rating: &str) -> Option<Score> {
+    rating.trim_start_matches('-').trim_end_matches('+').parse().ok().map(|score| Score { score, sub_score: None })
+}
+
+/// The score of a rating string as Jellyfin 12.4's `GetRatingScore`: `None` when unrated or unknown.
+pub fn rating_score(rating: &str, country: &str) -> Option<Score> {
+    if rating.is_empty() || unrated(rating) {
+        return None;
+    }
+    if let Some(score) = single_score(rating, country) {
+        return Some(score);
+    }
+    let parts: Vec<&str> = rating.split('/').map(str::trim).filter(|p| !p.is_empty()).collect();
+    if parts.len() == 1 {
+        return None;
+    }
+    parts.into_iter().filter(|p| !unrated(p)).find_map(|p| single_score(p, country))
+}
+
+fn single_score(rating: &str, country: &str) -> Option<Score> {
+    if let Some(score) = numeric(rating) {
+        return Some(score);
+    }
+    let mut rating = rating.to_string();
+    for prefix in ["rated :", "rated:", "rated "] {
+        while let Some(at) = rating.to_lowercase().find(prefix) {
+            rating.replace_range(at..at + prefix.len(), "");
+        }
+    }
+    let rating = rating.trim().to_lowercase();
+    if let Some(dict) = system(country) {
+        if let Some(score) = dict.get(&rating) {
+            return Some(*score);
+        }
+        let rest = rating.strip_prefix(&country.to_lowercase()).filter(|r| r.starts_with('-') || r.starts_with(':'));
+        if let Some(score) = rest.and_then(|r| dict.get(r[1..].trim())) {
+            return Some(*score);
+        }
+    }
+    if let Some(score) = system("us").and_then(|d| d.get(&rating)).or_else(|| SCORES.iter().find_map(|(_, d)| d.get(&rating))) {
+        return Some(*score);
+    }
+    if rating.contains('/') {
+        return None;
+    }
+    by_separator(&rating, ':', country).or_else(|| by_separator(&rating, '-', country)).flatten()
+}
+
+/// `Some(score)` when the part before `separator` names a country or language; `None` when it is absent.
+fn by_separator(rating: &str, separator: char, country: &str) -> Option<Option<Score>> {
+    let (left, right) = rating.split_once(separator)?;
+    let (left, right) = (left.trim(), right.trim());
+    if right.is_empty() {
+        return None;
+    }
+    let code = if system(left).is_some() {
+        Some(left.to_string())
+    } else {
+        CULTURES.iter().find(|c| [&c.name, &c.display_name, &c.two_letter, &c.three_letter].iter().any(|v| v.eq_ignore_ascii_case(left))).map(|c| c.two_letter.clone())
+    };
+    match code.as_deref().and_then(system) {
+        Some(dict) => Some(dict.get(right).copied().or_else(|| numeric(right))),
+        None => Some(rating_score(right, code.as_deref().unwrap_or(country))),
+    }
+}
+
+/// The server's rating country, as `MetadataCountryCode`.
+pub async fn rating_country() -> laravel::Result<String> {
+    country().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ratings_score_as_jellyfin() {
+        let s = |r: &str| rating_score(r, "us").map(|s| s.score);
+        assert_eq!(s("PG-13"), Some(13));
+        assert_eq!(s("Rated R"), Some(17));
+        assert_eq!(s("-12"), Some(12));
+        assert_eq!(s("18+"), Some(18));
+        assert_eq!(s("NR"), None);
+        assert_eq!(s("de-fsk-18"), Some(18));
+        assert_eq!(s("FR:-16"), Some(16));
+        assert_eq!(s("nonsense"), None);
+        // As Jellyfin scored every rating of the reference library.
+        for (rating, expected) in [("10", Some((10, 0))), ("12", Some((12, 0))), ("16", Some((16, 0))), ("6+", Some((6, 0))), ("FR-10", Some((10, 0))), ("FR-12", Some((12, 0))), ("FR-16", Some((16, 0))), ("FR-18", Some((18, 0))), ("FR-NR", None), ("FR-TP", Some((0, 0))), ("FR-U", Some((0, 0))), ("G", Some((0, 0))), ("NR", None), ("PG", Some((10, 0))), ("PG-13", Some((13, 0))), ("R", Some((17, 0))), ("TV-14", Some((14, 0))), ("TV-G", Some((0, 0))), ("TV-MA", Some((17, 1))), ("TV-PG", Some((10, 0))), ("TV-Y", Some((0, 0))), ("TV-Y7", Some((7, 0)))] {
+            assert_eq!(rating_score(rating, "us").map(Score::parts), expected, "{rating}");
+        }
+    }
 }
