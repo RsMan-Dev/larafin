@@ -198,20 +198,38 @@ async fn scoped(user: &User, query: &ItemQuery) -> laravel::Result<Vec<db::Condi
     conditions(user, &clone).await
 }
 
+/// Visible episodes per series under the request's filters: what a series lends its genres and studios to.
+async fn episodes_per_series(conds: Vec<db::Condition>) -> laravel::Result<HashMap<Uuid, u64>> {
+    let rows = conds.into_iter().fold(db::table("items"), |q, c| q.filter(c))
+        .filter(col("kind").eq("Episode") & !col("series_id").is_null())
+        .group_by(["series_id"]).select(("series_id", col("*").count().alias("total")))
+        .get::<(Uuid, i64)>().await?;
+    Ok(rows.into_iter().map(|(s, n)| (s, n as u64)).collect())
+}
+
 /// Genre counts of `ids`: their direct items, then the episodes of a series that carries the genre but not the episode.
 pub(crate) async fn genre_counts(user: &User, query: &ItemQuery, ids: &[Uuid]) -> laravel::Result<Tally> {
     let conds = scoped(user, query).await?;
     let direct = conds.clone().into_iter().fold(db::table("genre_item").join("items", col("items.id").eq(col("genre_item.item_id"))), |q, c| q.filter(c));
-    let direct = direct.filter(col("genre_item.genre_id").is_in(ids)).group_by(["genre_item.genre_id", "items.kind"]).select(("genre_item.genre_id", "items.kind", col("*").count().alias("total"))).get::<(Uuid, String, i64)>().await?;
-    let inherited = conds.into_iter().fold(db::table("genre_item").join("items", col("items.series_id").eq(col("genre_item.item_id"))), |q, c| q.filter(c));
-    let not_direct = db::exists(db::table("genre_item as own").filter(col("own.item_id").eq(col("items.id")) & col("own.genre_id").eq(col("genre_item.genre_id"))));
-    let inherited = inherited.filter(col("genre_item.genre_id").is_in(ids) & col("items.kind").eq("Episode") & !not_direct).group_by(["genre_item.genre_id"]).select(("genre_item.genre_id", col("*").count().alias("total"))).get::<(Uuid, i64)>().await?;
+    let direct = direct.filter(col("genre_item.genre_id").is_in(ids)).group_by(["genre_item.genre_id", "items.kind", "items.series_id"]).select(("genre_item.genre_id", "items.kind", "items.series_id", col("*").count().alias("total"))).get::<(Uuid, String, Option<Uuid>, i64)>().await?;
+    // Summed here rather than joined: SQLite otherwise walks every episode once per genre.
+    let series: Vec<(Uuid, Uuid)> = db::table("genre_item").join("items", col("items.id").eq(col("genre_item.item_id")))
+        .filter(col("items.kind").eq("Series") & col("genre_item.genre_id").is_in(ids))
+        .select(["genre_item.genre_id", "genre_item.item_id"]).get().await?;
+    let episodes = episodes_per_series(conds).await?;
     let mut tally = Tally::new();
-    for (genre, kind, total) in direct {
+    let mut own: HashMap<(Uuid, Uuid), u64> = HashMap::new();
+    for (genre, kind, series_id, total) in direct {
+        if let (true, Some(s)) = (kind == "Episode", series_id) {
+            *own.entry((genre, s)).or_default() += total as u64;
+        }
         *tally.entry(genre.simple().to_string()).or_default().entry(kind).or_default() += total as u64;
     }
-    for (genre, total) in inherited {
-        *tally.entry(genre.simple().to_string()).or_default().entry("Episode".to_owned()).or_default() += total as u64;
+    for (genre, s) in series {
+        let inherited = episodes.get(&s).copied().unwrap_or(0).saturating_sub(own.get(&(genre, s)).copied().unwrap_or(0));
+        if inherited > 0 {
+            *tally.entry(genre.simple().to_string()).or_default().entry("Episode".to_owned()).or_default() += inherited;
+        }
     }
     Ok(tally)
 }
@@ -219,21 +237,25 @@ pub(crate) async fn genre_counts(user: &User, query: &ItemQuery, ids: &[Uuid]) -
 /// Studio counts of `names`: the items that carry the name, and the episodes whose series carries it.
 pub(crate) async fn studio_counts(user: &User, query: &ItemQuery, names: &[String]) -> laravel::Result<Tally> {
     let conds = scoped(user, query).await?;
-    let with_studios = db::table("items").select(["id"]).filter(!col("studios").is_null());
-    let rows = conds.into_iter().fold(db::table("items"), |q, c| q.filter(c))
-        .filter(!col("studios").is_null() | (col("kind").eq("Episode") & col("series_id").is_in(with_studios)))
+    let rows = conds.clone().into_iter().fold(db::table("items"), |q, c| q.filter(c))
+        .filter(!col("studios").is_null())
         .select(["id", "kind", "series_id", "studios"])
-        .get::<(Uuid, String, Option<Uuid>, Option<db::Json<Vec<String>>>)>().await?;
-    let series: HashMap<Uuid, Vec<String>> = rows.iter().filter(|r| r.1 == "Series").filter_map(|r| Some((r.0, r.3.as_ref()?.0.clone()))).collect();
+        .get::<(Uuid, String, Option<Uuid>, db::Json<Vec<String>>)>().await?;
     let wanted: HashSet<&String> = names.iter().collect();
+    let own = |studios: &db::Json<Vec<String>>| studios.0.iter().filter(|n| wanted.contains(n)).cloned().collect::<BTreeSet<String>>();
+    let series: HashMap<Uuid, BTreeSet<String>> = rows.iter().filter(|r| r.1 == "Series").map(|r| (r.0, own(&r.3))).collect();
     let mut tally = Tally::new();
+    let mut add = |name: &str, kind: &str, n: u64| *tally.entry(resources::studio_id(name)).or_default().entry(kind.to_owned()).or_default() += n;
     for (_, kind, series_id, studios) in &rows {
-        let mut own: BTreeSet<&String> = studios.iter().flat_map(|s| s.0.iter()).collect();
-        if kind == "Episode" {
-            own.extend(series_id.and_then(|s| series.get(&s)).into_iter().flatten());
+        let inherited = series_id.filter(|_| kind == "Episode").and_then(|s| series.get(&s));
+        // An episode that repeats its series' studio is already among the series' episodes below.
+        for name in own(studios).into_iter().filter(|n| !inherited.is_some_and(|i| i.contains(n))) {
+            add(&name, kind, 1);
         }
-        for name in own.into_iter().filter(|n| wanted.contains(*n)) {
-            *tally.entry(resources::studio_id(name)).or_default().entry(kind.clone()).or_default() += 1;
+    }
+    for (s, total) in episodes_per_series(conds).await? {
+        for name in series.get(&s).into_iter().flatten() {
+            add(name, "Episode", total);
         }
     }
     Ok(tally)
