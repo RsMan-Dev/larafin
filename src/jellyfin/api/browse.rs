@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::items::{ItemQuery, by_relevance, conditions, searched};
+use crate::jellyfin::api::items::{ItemQuery, by_relevance, conditions, find_visible, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
@@ -232,25 +232,69 @@ pub async fn person(_: Authenticated<User>, Params(name): Params<String>, server
     Ok(Json(person_resource(&person, &server.id)))
 }
 
-/// `GET /items/{id}/similar`: random items of the same kind that share a genre with this one.
+/// `GET /items/{id}/similar`: as Jellyfin 12.4's local providers. A movie or trailer ranks items by shared genres,
+/// tags, studios, directors and actors; a series, album, artist or track takes random items of its kind that share
+/// a genre or a tag; anything else has none.
 pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let id = parse_id(&id).or_abort(404)?;
-    let item = Item::query().find_or_fail(id).await?;
-    // Episodes rarely carry genres: without any, the planner still read every item of the kind (5 ms).
-    let own: Vec<laravel::str::Uuid> = db::table("genre_item").filter(col("item_id").eq(id)).pluck("genre_id").await?;
-    if own.is_empty() {
-        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
-    }
-    let shared = db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(own));
-    let items = Item::query()
-        .filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & Item::id.is_in(shared))
-        .order_by(db::random())
-        .limit(page.limit.unwrap_or(12))
-        .get()
-        .await?;
-    let total_record_count = items.len() as u64;
-    let items = listing::resources(&items, &user, &server.id, &shape).await?;
+    let item = find_visible(id, &user).await?.or_abort(404)?;
+    let limit = page.limit.unwrap_or(50) as usize;
+    let mut found = match item.kind.as_str() {
+        "Movie" | "Trailer" => ranked(&item, &user, limit).await?,
+        "Series" | "MusicAlbum" | "MusicArtist" | "Audio" => {
+            let own: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(id)).pluck("genre_id").await?;
+            let tags = item.tags.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+            let mut shared = (!own.is_empty()).then(|| Item::id.is_in(db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(own))));
+            for tag in &tags {
+                let has = Item::tags.json_contains(tag.as_str());
+                shared = Some(match shared { Some(c) => c | has, None => has });
+            }
+            let Some(shared) = shared else { return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 })) };
+            let mut query = Item::query().filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & shared);
+            if restricted(&user) {
+                query = query.filter(visible(&user).await?);
+            }
+            query.order_by(db::random()).limit(limit as u64).get().await?
+        }
+        _ => Vec::new(),
+    };
+    found.truncate(limit);
+    let total_record_count = found.len() as u64;
+    let items = listing::resources(&found, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
+}
+
+/// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
+async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
+    let mut scores: HashMap<Uuid, i32> = HashMap::new();
+    let mut add = |ids: Vec<Uuid>, weight: i32| ids.into_iter().for_each(|i| *scores.entry(i).or_default() += weight);
+    let genres: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(item.id)).pluck("genre_id").await?;
+    if !genres.is_empty() {
+        add(db::table("genre_item").filter(col("genre_id").is_in(genres)).pluck("item_id").await?, 10);
+    }
+    for (values, column) in [(&item.tags, Item::tags), (&item.studios, Item::studios)] {
+        for value in values.as_ref().map(|v| v.0.as_slice()).unwrap_or_default() {
+            add(Item::query().filter(column.json_contains(value.as_str())).pluck(Item::id).await?, 5);
+        }
+    }
+    for (kinds, weight) in [(&["Director"][..], 50), (&["Actor", "GuestStar"][..], 15)] {
+        let people: Vec<Uuid> = db::table("item_person").filter(col("item_id").eq(item.id) & col("kind").is_in(kinds.to_vec())).pluck("person_id").await?;
+        for person in people {
+            add(db::table("item_person").filter(col("person_id").eq(person)).pluck("item_id").await?, weight);
+        }
+    }
+    scores.remove(&item.id);
+    let mut best: Vec<(Uuid, i32)> = scores.into_iter().collect();
+    best.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    best.truncate(limit * 3);
+    let rank: HashMap<Uuid, usize> = best.iter().enumerate().map(|(n, (i, _))| (*i, n)).collect();
+    let mut query = Item::query().filter(Item::id.is_in(best.into_iter().map(|(i, _)| i).collect::<Vec<_>>()) & Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null());
+    if restricted(user) {
+        query = query.filter(visible(user).await?);
+    }
+    let mut items = query.get().await?;
+    items.sort_by_key(|i| rank[&i.id]);
+    Ok(items)
 }
 
 #[derive(Serialize)]

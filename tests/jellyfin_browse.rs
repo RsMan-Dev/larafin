@@ -1,6 +1,6 @@
-use app::models::{Genre, Item, Library, Person, User, UserItem};
+use app::models::{Genre, Item, ItemPerson, Library, Person, User, UserItem};
 use laravel::db;
-use laravel::model::{create, update};
+use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 
 async fn token(app: &Application, user: &User) -> String {
@@ -39,6 +39,29 @@ async fn genres_and_similar_follow_the_shared_genre(app: Application) -> laravel
         .assert_json_path("TotalRecordCount", 2);
     app.get(format!("/Items/{}/Similar", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn similar_ranks_a_shared_director_first_and_skips_episodes(app: Application) -> laravel::Result<()> {
+    let (user, library, movie, mut series, episode) = seed().await?;
+    let drama = create!(Genre { name: "Drama" }).await?;
+    let mann = create!(Person { name: "Michael Mann" }).await?;
+    let genre_only = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
+    let same_director = create!(Item { library_id: library.id, kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
+    let other = create!(Item { library_id: library.id, kind: "Series", name: "Lost", sort_name: "Lost", tags: db::Json(vec!["mystery".to_owned()]) }).await?;
+    update!(series { tags: Some(db::Json(vec!["mystery".to_owned()])) }).await?;
+    movie.genres().attach(&drama).await?;
+    genre_only.genres().attach(&drama).await?;
+    movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    same_director.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.get(format!("/Items/{}/Similar", movie.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Thief").assert_json_path("Items.1.Name", "Collateral").assert_json_count_at("Items", 2);
+    app.get(format!("/Shows/{}/Similar", series.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("Items.0.Id", other.id.simple().to_string()).assert_json_count_at("Items", 1);
+    app.get(format!("/Items/{}/Similar", episode.id.simple())).header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
 }
 
