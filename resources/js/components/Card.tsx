@@ -13,7 +13,7 @@ export const hue = (id: string) => {
 };
 
 /** A focusable poster: fixed size, no layout reads, focus drawn by ring and transform only. */
-export default function Card(props: { card: CardData }) {
+export default function Card(props: { card: CardData; caption?: boolean }) {
     const [broken, setBroken] = createSignal(false);
 
     return (
@@ -64,8 +64,10 @@ export default function Card(props: { card: CardData }) {
                     </div>
                 </Show>
             </div>
-            <div class="mt-3 truncate text-sm font-medium text-white">{props.card.name}</div>
-            <div class="truncate text-xs text-muted">{props.card.subtitle ?? props.card.year ?? ''}</div>
+            <Show when={props.caption !== false}>
+                <div class="mt-3 truncate text-sm font-medium text-white">{props.card.name}</div>
+                <div class="truncate text-xs text-muted">{props.card.subtitle ?? props.card.year ?? ''}</div>
+            </Show>
         </Link>
     );
 }

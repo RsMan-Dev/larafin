@@ -34,7 +34,7 @@ export default function Item(props: ItemProps) {
             <Show when={props.backdrop}>
                 {(src) => (
                     <div class="pointer-events-none absolute inset-x-0 top-0 h-[85vh]">
-                        <img src={src()} alt="" decoding="async" class="h-full w-full object-cover opacity-60" />
+                        <img src={src()} alt="" decoding="async" onError={(e) => e.currentTarget.remove()} class="h-full w-full object-cover opacity-60" />
                         <div class="absolute inset-0 bg-gradient-to-t from-ink via-ink/70 to-ink/10" />
                         <div class="absolute inset-0 bg-gradient-to-r from-ink/90 via-ink/30 to-transparent" />
                     </div>
@@ -50,7 +50,7 @@ export default function Item(props: ItemProps) {
                     </Link>
                 </TopBar>
                 <div class="flex flex-col gap-8 sm:flex-row sm:items-end sm:gap-12 sm:pt-[12vh]">
-                    <Show when={props.poster}>{(poster) => <Card card={poster()} />}</Show>
+                    <Show when={props.poster}>{(poster) => <Card card={poster()} caption={false} />}</Show>
                     <div class="flex max-w-3xl flex-col gap-5">
                         <h1 class="text-4xl leading-tight font-bold tracking-tight text-white drop-shadow sm:text-6xl">
                             {props.item.name}

@@ -247,7 +247,10 @@ pub async fn search(Authenticated(user): Authenticated<User>, Query(query): Quer
     let items = if q.trim().is_empty() {
         Vec::new()
     } else {
-        Item::query().filter(Item::name.contains(q.trim()) & Item::kind.is_in(["Movie", "Series", "Episode"])).order_by(Item::sort_name).limit(60).get().await?
+        // Same keys and order as the API: folded accents, original titles.
+        let keys = Item::search(Item::search_key(&q)).keys().await?;
+        let matches = Item::query().filter(Item::id.is_in(keys) & Item::kind.is_in(["Movie", "Series", "Episode"]));
+        crate::jellyfin::api::items::by_relevance(matches, &q).limit(60).get().await?
     };
     Ok(inertia::render("Search", props! { q, results => cards(&items, &user).await? }))
 }

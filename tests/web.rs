@@ -22,6 +22,8 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.get(format!("/web/items/{}/play", movie.id)).acting_as(&user).await.assert_inertia().component("Player")
         .equals("position_seconds", 600);
     app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").has_count("results", 1);
+    create!(Item { library_id: library.id, kind: "Movie", name: "Le Diable s'habille en Prada", sort_name: "diable", original_title: Some("The Devil Wears Prada".to_string()) }).await?;
+    app.get("/web/search?q=devil").acting_as(&user).await.assert_inertia().component("Search").equals("results.0.name", "Le Diable s'habille en Prada");
     assert_eq!(UserItem::query().count().await?, 1);
     Ok(())
 }
