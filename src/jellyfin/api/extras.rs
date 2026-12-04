@@ -221,6 +221,14 @@ pub struct LanguageRef {
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, request: Request) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let tracks = matching.clone().filter(Item::media.is_not_null()).get().await?;
+    let tag_lists: Vec<Option<laravel::db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).distinct().pluck(Item::tags).await?;
+    // Jellyfin groups tags by clean value and shows the smallest spelling of each.
+    let mut tags = std::collections::BTreeMap::<String, String>::new();
+    for tag in tag_lists.iter().flatten().flat_map(|list| list.iter()) {
+        tags.entry(Item::clean_value(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
+    }
+    let mut tags: Vec<String> = tags.into_values().collect();
+    tags.sort_unstable();
     let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     let culture = resources::culture(&request).await?;
@@ -235,7 +243,7 @@ pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Qu
         found.sort_by(|a, b| a.name.cmp(&b.name));
         found
     };
-    Ok(Json(GenreFilters { genres, tags: Vec::new(), audio_languages: languages("Audio"), subtitle_languages: languages("Subtitle") }))
+    Ok(Json(GenreFilters { genres, tags, audio_languages: languages("Audio"), subtitle_languages: languages("Subtitle") }))
 }
 
 #[derive(Serialize)]
