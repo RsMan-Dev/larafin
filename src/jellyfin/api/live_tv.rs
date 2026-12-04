@@ -522,9 +522,9 @@ pub async fn close_stream(Authenticated(_): Authenticated<User>, Query(close): Q
 }
 
 /// `GET /videos/{id}/{master,main,live}.m3u8`: a channel plays live through `live_tv::hls`; anything else goes to `playback::playlist`.
-pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::Result<Response> {
+pub async fn playlist(Params(id): Params<String>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let Some(channel) = find_channel(&id).await? else {
-        return playback::playlist(Params(id), request).await;
+        return playback::playlist(Params(id), output, transcoding, request).await;
     };
     let query = request.uri().query().unwrap_or_default().to_owned();
     let body = if request.uri().path().ends_with("/master.m3u8") {
@@ -536,14 +536,14 @@ pub async fn playlist(Params(id): Params<String>, request: Request) -> laravel::
 }
 
 /// `GET /videos/{id}/hls/live/{n}.ts`: a live segment; other HLS segments go to `playback::segment`.
-pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, choice: Query<playback::StreamChoice>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     if playlist == "live" {
         if let Some(channel) = find_channel(&id).await? {
             let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
             return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t"));
         }
     }
-    playback::segment(Params((id, playlist, segment)), choice, transcoding).await
+    playback::segment(Params((id, playlist, segment)), output, transcoding).await
 }
 
 async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
