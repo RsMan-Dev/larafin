@@ -3,7 +3,8 @@ import type { BaseItem, SharedProps, UserData } from './types';
 type Query = Record<string, string | number | boolean | undefined | null>;
 export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner';
 
-export const FIELDS = 'PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,MediaSourceCount,BasicSyncInfo';
+export const FIELDS =
+    'PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,MediaSourceCount,BasicSyncInfo';
 export const IMAGE_QUERY = { ImageTypeLimit: 1, EnableImageTypes: 'Primary,Backdrop,Thumb,Logo' };
 
 /** Token of the signed-in user, set once by AppShell before rendering. */
@@ -39,6 +40,12 @@ export async function api<T>(
 }
 
 /** Image URL with jellyfin-web fallbacks to the parent item, or null when no tag exists. */
+/** jellyfin-web's details backdrop: the item's own backdrop, else its thumb, never a parent's. */
+export function detailBackdrop(item: BaseItem): string | null {
+    if (item.BackdropImageTags?.length) return imageUrl(item, 'Backdrop', 1920);
+    return item.ImageTags?.Thumb ? imageUrl(item, 'Thumb', 1920) : null;
+}
+
 export function imageUrl(item: BaseItem, kind: ImageKind, maxWidth: number): string | null {
     const url = (id: string | undefined, tag: string | undefined) =>
         id && tag
@@ -82,7 +89,7 @@ export function ticksToMinutes(ticks?: number): number {
 export function formatRuntime(ticks?: number): string {
     const minutes = ticksToMinutes(ticks);
     const hours = Math.floor(minutes / 60);
-    return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
+    return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
 /** « Se terminera à 12:53 » for the time left after the playback position, or null without a runtime. */

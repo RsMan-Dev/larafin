@@ -1,5 +1,5 @@
 import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { api, imageUrl, userId } from '../api';
+import { api, detailBackdrop, imageUrl, userId } from '../api';
 import AppShell from '../components/AppShell';
 import Cast from '../components/Item/Cast';
 import { Albums, Children, Related, Tracks } from '../components/Item/Collection';
@@ -11,7 +11,8 @@ import Shelf from '../components/Item/Shelf';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, UserData } from '../types';
 
-const shapeOf = (type: string): CardShape => (type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait');
+const shapeOf = (type: string): CardShape =>
+    type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait';
 
 /** Type-specific sections. */
 function Kind(props: { item: BaseItem }) {
@@ -68,10 +69,14 @@ function Detail(props: { id: string }) {
                 <>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
                     <Show when={error()}>
-                        {(msg) => <p role="alert" class="mb-6 rounded-lg bg-red-950 px-4 py-3 text-sm text-red-200">{msg()}</p>}
+                        {(msg) => (
+                            <p role="alert" class="mb-6 rounded-lg bg-red-950 px-4 py-3 text-sm text-red-200">
+                                {msg()}
+                            </p>
+                        )}
                     </Show>
                     <div class="relative -mt-[5.5rem]">
-                        <Show when={imageUrl(it(), 'Backdrop', 1920)}>
+                        <Show when={detailBackdrop(it())}>
                             {(src) => (
                                 <img
                                     src={src()}
@@ -81,7 +86,7 @@ function Detail(props: { id: string }) {
                                 />
                             )}
                         </Show>
-                        <Hero item={it()} update={update} fail={fail} />
+                        <Hero item={it()} backdrop={!!detailBackdrop(it())} update={update} fail={fail} />
                     </div>
                     <Info item={it()} />
                     <Cast people={it().People ?? []} />

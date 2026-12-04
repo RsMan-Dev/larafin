@@ -14,12 +14,24 @@ function Picker(props: { label: string; list: Stream[]; none?: boolean }) {
         <Show when={props.list.length > 0}>
             <label class="flex items-center gap-[1rem] py-[0.4rem]">
                 <span class="w-[6rem] shrink-0 font-semibold text-soft">{props.label}</span>
-                <select class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
-                    <Show when={props.none}>
-                        <option value="">Aucun</option>
-                    </Show>
-                    <For each={props.list}>{(s) => <option value={s.Index}>{s.DisplayTitle ?? s.Codec}</option>}</For>
-                </select>
+                {/* Jellyfin shows a picker only when there is a choice */}
+                <Show
+                    when={props.list.length > 1 || props.none}
+                    fallback={
+                        <span class="min-w-0 flex-1 px-3 py-2 text-soft">
+                            {props.list[0]?.DisplayTitle ?? props.list[0]?.Codec}
+                        </span>
+                    }
+                >
+                    <select class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
+                        <Show when={props.none}>
+                            <option value="">Aucun</option>
+                        </Show>
+                        <For each={props.list}>
+                            {(s) => <option value={s.Index}>{s.DisplayTitle ?? s.Codec}</option>}
+                        </For>
+                    </select>
+                </Show>
             </label>
         </Show>
     );
@@ -30,7 +42,7 @@ export default function Info(props: { item: BaseItem }) {
     const crew = (type: string): Named[] => (props.item.People ?? []).filter((p) => p.Type === type);
     const rows = (): [string, Named[]][] =>
         [
-            ['Genres', props.item.GenreItems ?? []],
+            [(props.item.GenreItems?.length ?? 0) > 1 ? 'Genres' : 'Genre', props.item.GenreItems ?? []],
             ['Réalisateur', crew('Director')],
             ['Scénaristes', crew('Writer')],
             ['Studios', props.item.Studios ?? []],
@@ -41,15 +53,39 @@ export default function Info(props: { item: BaseItem }) {
         const bitrate = source().Bitrate ?? 0;
         return bitrate ? `${(bitrate / 1_000_000).toFixed(1)} Mb/s` : '—';
     };
-    const birth = () => (props.item.PremiereDate ? new Date(props.item.PremiereDate).toLocaleDateString('fr-FR') : null);
+    const birth = () =>
+        props.item.PremiereDate ? new Date(props.item.PremiereDate).toLocaleDateString('fr-FR') : null;
     const place = () => (props.item.ProductionLocations as string[] | undefined)?.join(', ');
 
     return (
-        <section class="mb-10 mt-8 grid gap-6">
+        <section class="mb-10 mt-4 grid gap-6">
             <Show when={props.item.Type === 'Person'}>
                 <div class="text-soft">
                     <Show when={birth()}>{(b) => <p>Né(e) le {b()}</p>}</Show>
-                    <Show when={place()}>{(p) => <p>Lieu de naissance : <span class="font-semibold">{p()}</span></p>}</Show>
+                    <Show when={place()}>
+                        {(p) => (
+                            <p>
+                                Lieu de naissance : <span class="font-semibold">{p()}</span>
+                            </p>
+                        )}
+                    </Show>
+                </div>
+            </Show>
+            <Show when={props.item.ExternalUrls?.length}>
+                <div class="flex flex-wrap gap-2">
+                    <For each={props.item.ExternalUrls}>
+                        {(l) => (
+                            <a
+                                href={l.Url}
+                                target="_blank"
+                                rel="noopener"
+                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft"
+                                data-nav
+                            >
+                                {l.Name}
+                            </a>
+                        )}
+                    </For>
                 </div>
             </Show>
             <div class="grid gap-[1.5rem] md:grid-cols-2">
@@ -64,7 +100,13 @@ export default function Info(props: { item: BaseItem }) {
                                             {(x, i) => (
                                                 <>
                                                     {i() > 0 ? ', ' : ''}
-                                                    <Link href={`/web/items/${x.Id}`} class="focusable rounded" data-nav>{x.Name}</Link>
+                                                    <Link
+                                                        href={`/web/items/${x.Id}`}
+                                                        class="focusable rounded"
+                                                        data-nav
+                                                    >
+                                                        {x.Name}
+                                                    </Link>
                                                 </>
                                             )}
                                         </For>
@@ -84,7 +126,9 @@ export default function Info(props: { item: BaseItem }) {
             </div>
             <Show when={props.item.MediaSources?.length}>
                 <details class={`${BOX} px-4 py-3 text-sm`}>
-                    <summary class="focusable cursor-pointer rounded font-semibold" data-nav>Infos média</summary>
+                    <summary class="focusable cursor-pointer rounded font-semibold" data-nav>
+                        Infos média
+                    </summary>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
                         <dt class="text-muted">Conteneur</dt>
                         <dd>{props.item.Container ?? '—'}</dd>
@@ -93,28 +137,18 @@ export default function Info(props: { item: BaseItem }) {
                         <dt class="text-muted">Débit</dt>
                         <dd>{mbps()}</dd>
                         <dt class="text-muted">Résolution</dt>
-                        <dd>{props.item.Width && props.item.Height ? `${props.item.Width} × ${props.item.Height}` : '—'}</dd>
+                        <dd>
+                            {props.item.Width && props.item.Height ? `${props.item.Width} × ${props.item.Height}` : '—'}
+                        </dd>
                         <dt class="text-muted">Codecs</dt>
-                        <dd>{(props.item.MediaStreams ?? []).map((s) => s.Codec).filter(Boolean).join(', ') || '—'}</dd>
+                        <dd>
+                            {(props.item.MediaStreams ?? [])
+                                .map((s) => s.Codec)
+                                .filter(Boolean)
+                                .join(', ') || '—'}
+                        </dd>
                     </dl>
                 </details>
-            </Show>
-            <Show when={props.item.ExternalUrls?.length}>
-                <div class="flex flex-wrap gap-2">
-                    <For each={props.item.ExternalUrls}>
-                        {(l) => (
-                            <a
-                                href={l.Url}
-                                target="_blank"
-                                rel="noopener"
-                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft"
-                                data-nav
-                            >
-                                {l.Name}
-                            </a>
-                        )}
-                    </For>
-                </div>
             </Show>
         </section>
     );
