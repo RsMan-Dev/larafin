@@ -25,6 +25,7 @@ pub mod extras;
 pub mod music;
 pub mod naming;
 pub mod nfo;
+pub mod sidecar;
 use nfo::{Nfo, read_nfo};
 
 
@@ -214,6 +215,7 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
     media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
+    sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, files[0]).await);
     Ok((media, runtime, size))
 }
 

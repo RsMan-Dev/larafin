@@ -7,7 +7,7 @@ use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::{metadata, music_providers};
-use crate::models::{Item, media_file};
+use crate::models::{Item, Media, MediaStream, media_file};
 use crate::scan;
 
 /// Probes again the files of an item and of the episodes under it; trickplay and uploaded subtitles stay.
@@ -48,7 +48,12 @@ impl RefreshItem {
             let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
             let (mut media, runtime) = scan::media_from_probe(&info, &ext);
             let old = item.media.clone().unwrap_or_default();
-            media.streams.extend(old.streams.iter().filter(|s| s.uploaded).cloned());
+            scan::sidecar::prepend(&mut media, scan::sidecar::external_subtitles(&transcoding.ffprobe, &path).await);
+            for uploaded in old.streams.iter().filter(|s| s.uploaded) {
+                let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
+                media.streams.push(MediaStream { index: Some(index), ..uploaded.clone() });
+            }
+            forget_converted_subtitles(&item, &old, &media).await?;
             media.trickplay = old.trickplay.clone();
             media.additional_parts = old.additional_parts.clone();
             let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
@@ -63,6 +68,24 @@ impl RefreshItem {
         }
         Ok(())
     }
+}
+
+/// Drops the converted tracks cached by API index (`subtitles/{id}-{index}.{format}`) once the indexes point elsewhere.
+async fn forget_converted_subtitles(item: &Item, old: &Media, new: &Media) -> laravel::Result<()> {
+    let layout = |m: &Media| m.streams.iter().filter(|s| s.kind == "Subtitle").map(|s| (s.index, s.path.clone(), s.codec.clone())).collect::<Vec<_>>();
+    if layout(old) == layout(new) {
+        return Ok(());
+    }
+    let disk = laravel::storage::disk("local")?;
+    for index in old.streams.iter().filter(|s| s.kind == "Subtitle").filter_map(|s| s.index) {
+        for format in ["vtt", "srt", "ass"] {
+            let key = format!("subtitles/{}-{index}.{format}", item.id.simple());
+            if disk.exists(&key).await? {
+                disk.delete(&key).await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.
