@@ -1,13 +1,102 @@
-import { onCleanup, onMount } from 'solid-js';
+import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { api, imageUrl, userId } from '../api';
 import AppShell from '../components/AppShell';
+import Cast from '../components/Item/Cast';
+import { Albums, Children, Related, Tracks } from '../components/Item/Collection';
+import Episodes from '../components/Item/Episodes';
+import Hero from '../components/Item/Hero';
+import Info from '../components/Item/Info';
+import Series from '../components/Item/Series';
+import Shelf from '../components/Item/Shelf';
 import { installNav } from '../nav';
+import type { BaseItem, CardShape, UserData } from '../types';
+
+const shapeOf = (type: string): CardShape => (type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait');
+
+/** Type-specific sections. */
+function Kind(props: { item: BaseItem }) {
+    const user = userId();
+
+    return (
+        <Switch>
+            <Match when={props.item.Type === 'Series'}>
+                <Series item={props.item} />
+            </Match>
+            <Match when={props.item.Type === 'Season'}>
+                <Episodes item={props.item} />
+            </Match>
+            <Match when={props.item.Type === 'Episode'}>
+                <Shelf
+                    title="Autres épisodes de la saison"
+                    path={`/Shows/${props.item.SeriesId}/Episodes`}
+                    query={{ SeasonId: props.item.SeasonId ?? '', userId: user }}
+                    shape="backdrop"
+                />
+            </Match>
+            <Match when={props.item.Type === 'Person'}>
+                <Related id={props.item.Id} by="PersonIds" />
+            </Match>
+            <Match when={props.item.Type === 'Genre'}>
+                <Related id={props.item.Id} by="GenreIds" />
+            </Match>
+            <Match when={props.item.Type === 'Studio'}>
+                <Related id={props.item.Id} by="StudioIds" />
+            </Match>
+            <Match when={props.item.Type === 'BoxSet'}>
+                <Children id={props.item.Id} />
+            </Match>
+            <Match when={props.item.Type === 'MusicAlbum'}>
+                <Tracks id={props.item.Id} />
+            </Match>
+            <Match when={props.item.Type === 'MusicArtist'}>
+                <Albums id={props.item.Id} />
+            </Match>
+        </Switch>
+    );
+}
+
+/** Loads one item and lays out its page; the page keys it by id so a new item starts clean. */
+function Detail(props: { id: string }) {
+    const [item, { mutate }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${props.id}`));
+    const [error, setError] = createSignal('');
+    const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    const update = (data: UserData) => mutate((i) => i && { ...i, UserData: data });
+
+    return (
+        <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : 'Chargement…'}</p>}>
+            {(it) => (
+                <>
+                    <Show when={imageUrl(it(), 'Backdrop', 1920)}>
+                        {(src) => <img src={src()} alt="" class="fixed inset-0 -z-10 h-full w-full object-cover opacity-40" />}
+                    </Show>
+                    <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
+                    <Show when={error()}>
+                        {(msg) => <p role="alert" class="mb-6 rounded-lg bg-red-950 px-4 py-3 text-sm text-red-200">{msg()}</p>}
+                    </Show>
+                    <Hero item={it()} update={update} fail={fail} />
+                    <Info item={it()} />
+                    <Cast people={it().People ?? []} />
+                    <Kind item={it()} />
+                    <Shelf
+                        title="Plus comme ceci"
+                        path={`/Items/${it().Id}/Similar`}
+                        query={{ userId: userId(), Limit: 12 }}
+                        shape={shapeOf(it().Type)}
+                    />
+                </>
+            )}
+        </Show>
+    );
+}
 
 export default function Item(props: { id: string }) {
     onMount(() => onCleanup(installNav()));
 
     return (
-        <AppShell title="Élément" back>
-            <p class="text-muted">{props.id}</p>
+        <AppShell back transparent>
+            <Show when={props.id} keyed>
+                {(id) => <Detail id={id} />}
+            </Show>
         </AppShell>
     );
 }
