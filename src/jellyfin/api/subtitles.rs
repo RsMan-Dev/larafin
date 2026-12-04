@@ -73,3 +73,27 @@ pub async fn playlist(Params((id, _, index)): Params<(String, String, u32)>, req
     let out = format!("#EXTM3U\n#EXT-X-TARGETDURATION:{runtime}\n#EXT-X-VERSION:3\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:{runtime},\n0/stream.vtt{query}\n#EXT-X-ENDLIST\n");
     Ok(out.with_header("content-type", "application/x-mpegURL"))
 }
+
+/// A video the caller may manage subtitles for; any other item is not found, as Jellyfin's `GetItemById<Video>`.
+async fn video(user: &User, id: &str) -> laravel::Result<Item> {
+    let item = editable(user, id).await?;
+    matches!(item.kind.as_str(), "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer").then_some(item).or_abort(404)
+}
+
+/// `GET /items/{id}/remote_search/subtitles/{language}`: no subtitle provider ships with Jellyfin, so nothing is found.
+pub async fn search_remote(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<Json<Vec<String>>> {
+    video(&user, &id).await?;
+    Ok(Json(vec![]))
+}
+
+/// `POST /items/{id}/remote_search/subtitles/{subtitle}`: Jellyfin logs the missing provider and answers 204.
+pub async fn download_remote(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<StatusCode> {
+    video(&user, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /providers/subtitles/subtitles/{subtitle}`: no provider can serve the id.
+pub async fn remote_file(Authenticated(user): Authenticated<User>) -> laravel::Result<StatusCode> {
+    user.authorize(AdminPolicy::manage_subtitles, ()).await?;
+    Err(laravel::abort(404))
+}

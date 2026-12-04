@@ -146,9 +146,9 @@ pub fn routes(route: &mut Router) {
         route.get("/channels/items/latest", browse::empty_page);
         route.get("/channels/{id}/features", images::none);
         route.get("/channels/{id}/items", images::none);
-        route.get("/items/{id}/remote_search/subtitles/{language}", browse::empty_list);
-        route.post("/items/{id}/remote_search/subtitles/{language}", images::none);
-        route.get("/providers/subtitles/subtitles/{subtitle}", images::none);
+        route.get("/items/{id}/remote_search/subtitles/{language}", subtitles::search_remote);
+        route.post("/items/{id}/remote_search/subtitles/{language}", subtitles::download_remote);
+        route.get("/providers/subtitles/subtitles/{subtitle}", subtitles::remote_file);
         route.post("/items/{id}/content_type", edit::content_type);
         route.post("/items/{id}/refresh", edit::refresh);
         route.get("/users/{user_id}/items", items::index);
