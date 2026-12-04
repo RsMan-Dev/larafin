@@ -201,6 +201,8 @@ pub struct ItemResource {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_created: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_last_media_added: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_type: Option<String>,
     #[serde(serialize_with = "opt_id", skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<Uuid>,
@@ -407,6 +409,7 @@ impl ItemResource {
             studios: shape.has("Studios").then(|| item.studios.iter().flat_map(|s| s.iter()).map(|name| NameId { name: name.clone(), id: studio_id(name) }).collect()),
             provider_ids: shape.has("ProviderIds").then(|| item.provider_ids.as_deref().cloned().unwrap_or_default()),
             date_created: shape.has("DateCreated").then(|| item.created_at.to_string()),
+            date_last_media_added: None,
             extra_type: item.extra_type.clone(),
             parent_id: item.parent_id.or(item.library_id).filter(|_| shape.has("ParentId")),
             series_id: item.series_id,

@@ -46,6 +46,7 @@ pub struct View {
     location_type: &'static str,
     media_type: &'static str,
     date_created: String,
+    date_last_media_added: &'static str,
     sort_name: String,
     display_preferences_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -193,6 +194,7 @@ fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str
 pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
     View {
         date_created: created_at,
+        date_last_media_added: resources::NEVER,
         sort_name: Item::sort_key(name),
         display_preferences_id: id.clone(),
         child_count: Some(children),

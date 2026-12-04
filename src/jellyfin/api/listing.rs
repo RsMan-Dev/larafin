@@ -94,6 +94,7 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
     // What sits at a library's top has its physical folder for parent, as Jellyfin's: one query reads the paths.
     let tops = shape.has("ParentId") && items.iter().any(|i| i.parent_id.is_none() && i.library_id.is_some() && i.path.is_some());
     let libraries = if tops { Library::query().get().await? } else { Vec::new() };
+    let added = if shape.has("DateLastMediaAdded") { last_added(items).await? } else { HashMap::new() };
     let extras = if shape.has("SpecialFeatureCount") || shape.has("LocalTrailerCount") { extra_counts(&ids).await? } else { HashMap::new() };
     Ok(items
         .iter()
@@ -102,6 +103,10 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             let mut resource = ItemResource::new(item, data.get(&item.id), &related, &tags, &artists, children, server_id, shape);
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             resource.media_sources = sources.remove(&item.id);
+            // Jellyfin dates only a series' newest episode; its other folders keep the never-set date.
+            if !leaf(item) && shape.has("DateLastMediaAdded") {
+                resource.date_last_media_added = Some(added.get(&item.id).map_or_else(|| resources::NEVER.to_owned(), ToString::to_string));
+            }
             if item.parent_id.is_none() && resource.parent_id.is_some() {
                 resource.parent_id = physical_parent(item, &libraries).or(resource.parent_id);
             }
@@ -120,6 +125,18 @@ pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape:
             resource
         })
         .collect())
+}
+
+/// The newest episode's creation date of each listed series, in one grouped query.
+async fn last_added(items: &[Item]) -> laravel::Result<HashMap<Uuid, laravel::time::Timestamp>> {
+    let series: Vec<Uuid> = items.iter().filter(|i| i.kind == "Series").map(|i| i.id).collect();
+    if series.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows = db::table("items").filter(col("series_id").is_in(&series) & col("kind").eq("Episode"))
+        .group_by(["series_id"]).select(("series_id", col("created_at").max().alias("added")))
+        .get::<(Uuid, laravel::time::Timestamp)>().await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// The physical folder of the library path `item` lies under.
@@ -221,7 +238,9 @@ async fn child_counts(folders: &[Uuid], boxsets: bool) -> laravel::Result<HashMa
 /// What Jellyfin's folders add to user data: the episodes left and the share played.
 pub fn fill_progress(ud: &mut UserDataResource, total: u64, unplayed: u64) {
     ud.unplayed_item_count = Some(unplayed);
-    ud.played_percentage = Some(if total == 0 { 0.0 } else { (total - unplayed) as f64 * 100.0 / total as f64 });
+    // Jellyfin 12.4: an empty folder has no percentage and counts as played.
+    ud.played_percentage = (total > 0).then(|| (total - unplayed) as f64 * 100.0 / total as f64);
+    ud.played |= total == 0;
 }
 
 /// The user data of one series or season with its episode counts, as the user-data routes return it.
