@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::items::{ItemQuery, conditions};
+use crate::jellyfin::api::items::{ItemQuery, by_relevance, conditions, searched};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, parse_id};
@@ -261,10 +262,59 @@ pub struct SearchHint {
     #[serde(rename = "Type")]
     kind: String,
     production_year: Option<i32>,
+    index_number: Option<i32>,
+    parent_index_number: Option<i32>,
+    media_type: &'static str,
+    is_folder: bool,
     primary_image_tag: Option<String>,
-    series_name: Option<String>,
+    thumb_image_tag: Option<String>,
+    backdrop_image_tag: Option<String>,
+    series: Option<String>,
     run_time_ticks: Option<i64>,
     artists: Vec<String>,
+}
+
+impl SearchHint {
+    /// A genre, person or studio: only its name and type.
+    fn named(id: String, name: &str, kind: &str, primary_image_tag: Option<String>) -> Self {
+        Self {
+            item_id: id.clone(),
+            id,
+            name: name.to_owned(),
+            kind: kind.to_owned(),
+            production_year: None,
+            index_number: None,
+            parent_index_number: None,
+            media_type: "Unknown",
+            is_folder: false,
+            primary_image_tag,
+            thumb_image_tag: None,
+            backdrop_image_tag: None,
+            series: None,
+            run_time_ticks: None,
+            artists: Vec::new(),
+        }
+    }
+
+    fn of(item: &Item, series: Option<String>) -> Self {
+        let tag = |kind| resources::image(item, kind, 0).map(resources::image_tag);
+        let mut hint = Self::named(item.id.simple().to_string(), &item.name, &item.kind, tag("Primary"));
+        hint.production_year = item.year;
+        hint.index_number = item.index_number;
+        hint.parent_index_number = item.parent_index_number;
+        hint.media_type = match item.kind.as_str() {
+            "Audio" => "Audio",
+            "Movie" | "Episode" => "Video",
+            _ => "Unknown",
+        };
+        hint.is_folder = !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio");
+        hint.thumb_image_tag = tag("Thumb");
+        hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
+        hint.backdrop_image_tag = tag("Backdrop");
+        hint.series = series;
+        hint.run_time_ticks = item.runtime_seconds.map(resources::ticks);
+        hint
+    }
 }
 
 #[derive(Serialize)]
@@ -274,28 +324,60 @@ pub struct SearchHints {
     total_record_count: u64,
 }
 
-/// `GET /search/hints`: the first items whose name contains the term; like Jellyfin, a missing term is a 400.
+/// Jellyfin's search score of a name for a term, both as search keys: exact 100, prefix 80, word prefix 75, else 50.
+fn score(name: &str, key: &str) -> u8 {
+    let name = Item::search_key(name);
+    if name == key {
+        100
+    } else if name.starts_with(key) {
+        80
+    } else if name.contains(&format!("{key} ")) {
+        75
+    } else {
+        50
+    }
+}
+
+/// Whether the request asks for hints of this kind (genres, people and studios are never under a parent).
+fn wants(query: &ItemQuery, kind: &str) -> bool {
+    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| l.split(',').any(|k| k.trim().eq_ignore_ascii_case(kind)));
+    query.parent_id.is_none() && query.media_types.as_deref().is_none_or(str::is_empty) && !listed(&query.exclude_item_types)
+        && query.include_item_types.as_deref().is_none_or(|_| listed(&query.include_item_types))
+}
+
+/// `GET /search/hints`: the items, people, genres and studios matching the term, best match first; like Jellyfin, a missing term is a 400.
 pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
-    query.search_term.as_deref().filter(|term| !term.is_empty()).or_abort(400)?;
+    let term = searched(&query).or_abort(400)?;
+    let key = Item::search_key(term);
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let limit = page.limit.unwrap_or(20);
-    let items = base.clone().order_by(Item::sort_name).limit(limit).get().await?;
-    let total_record_count = listing::total(&base, 0, Some(limit), items.len()).await?;
-    let search_hints = items
-        .iter()
-        .map(|item| SearchHint {
-            item_id: item.id.simple().to_string(),
-            id: item.id.simple().to_string(),
-            name: item.name.clone(),
-            kind: item.kind.clone(),
-            production_year: item.year,
-            primary_image_tag: resources::image(item, "Primary", 0).map(resources::image_tag),
-            series_name: None,
-            run_time_ticks: item.runtime_seconds.map(resources::ticks),
-            artists: item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default(),
-        })
-        .collect();
-    Ok(Json(SearchHints { search_hints, total_record_count }))
+    let items = by_relevance(base.clone(), term).limit(limit).get().await?;
+    let mut found = listing::total(&base, 0, Some(limit), items.len()).await?;
+    let series_ids: Vec<Uuid> = items.iter().filter_map(|i| i.series_id).filter(|id| items.iter().all(|i| i.id != *id)).collect();
+    let mut series: HashMap<Uuid, String> = items.iter().map(|i| (i.id, i.name.clone())).collect();
+    if !series_ids.is_empty() {
+        series.extend(db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?);
+    }
+    let mut hints: Vec<(u8, SearchHint)> = items.iter().map(|i| (score(&i.name, &key), SearchHint::of(i, i.series_id.and_then(|id| series.get(&id).cloned())))).collect();
+    let mut named = Vec::new();
+    if wants(&query, "Person") {
+        for p in Person::search(term).limit(limit).get().await? {
+            named.push((score(&p.name, &key), SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag))));
+        }
+    }
+    if wants(&query, "Genre") {
+        named.extend(Genre::search(term).limit(limit).get().await?.iter().map(|g| (score(&g.name, &key), SearchHint::named(g.id.simple().to_string(), &g.name, "Genre", None))));
+    }
+    if wants(&query, "Studio") {
+        let studios = studio_names(Vec::new()).await?;
+        named.extend(studios.iter().filter(|n| Item::search_key(n).contains(&key)).take(limit as usize).map(|n| (score(n, &key), SearchHint::named(resources::studio_id(n), n, "Studio", None))));
+    }
+    found += named.len() as u64;
+    hints.extend(named);
+    // A stable sort keeps the items' own order (relevance, then sort name) within a score.
+    hints.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    let search_hints = hints.into_iter().take(limit as usize).map(|(_, hint)| hint).collect();
+    Ok(Json(SearchHints { search_hints, total_record_count: found }))
 }
 
 #[derive(Serialize)]

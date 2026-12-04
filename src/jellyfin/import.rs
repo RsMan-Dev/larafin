@@ -468,6 +468,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         parent_id: if child { b.ParentId } else { None },
         series_id: if child { b.SeriesId } else { None },
         kind: kind,
+        search_name: crate::models::Item::search_key(&name),
         name: name,
         sort_name: sort_name,
         original_title: b.OriginalTitle,

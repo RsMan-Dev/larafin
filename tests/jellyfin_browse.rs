@@ -100,3 +100,58 @@ async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::R
         .assert_json_path("Items.0.Studios.0.Id", studios.json()["Items"][0]["Id"].clone());
     Ok(())
 }
+
+#[laravel::test]
+async fn search_folds_accents_and_case_and_reads_the_original_title(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Amélie", sort_name: "Amélie" }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "U-96", sort_name: "U-96", original_title: "Das Boot" }).await?;
+    let token = token(&app, &user).await;
+    for term in ["AMELIE", "amélie", "Amélie"] {
+        app.get(format!("/Items?SearchTerm={term}&Recursive=true")).header("x-emby-token", &token).await.assert_ok().assert_json_path("Items.0.Name", "Amélie");
+        app.get(format!("/Search/Hints?searchTerm={term}")).header("x-emby-token", &token).await.assert_ok().assert_json_path("SearchHints.0.Name", "Amélie");
+    }
+    app.get("/Items?SearchTerm=boot&Recursive=true").header("x-emby-token", &token).await.assert_ok().assert_json_path("Items.0.Name", "U-96");
+    Ok(())
+}
+
+#[laravel::test]
+async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    for name in ["Zeta Heat", "Big Heat Wave", "Heat Wave", "Heat"] {
+        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name }).await?;
+    }
+    let token = token(&app, &user).await;
+    let names = ["Heat", "Heat Wave", "Big Heat Wave", "Zeta Heat"];
+    let items = app.get("/Items?SearchTerm=heat&Recursive=true&SortBy=SortName").header("x-emby-token", &token).await.assert_ok().json();
+    let hints = app.get("/Search/Hints?searchTerm=heat").header("x-emby-token", &token).await.assert_ok().json();
+    for (i, name) in names.iter().enumerate() {
+        assert_eq!(items["Items"][i]["Name"], *name);
+        assert_eq!(hints["SearchHints"][i]["Name"], *name);
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn search_hints_include_people_genres_studios_and_episode_fields(app: Application) -> laravel::Result<()> {
+    let (user, library, _, series, episode) = seed().await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Studio Film", sort_name: "Studio Film", studios: db::Json(vec!["Warner Bros".to_owned()]) }).await?;
+    create!(Person { name: "Goodman Actor" }).await?;
+    create!(Genre { name: "Goodness" }).await?;
+    let token = token(&app, &user).await;
+    let hints = app.get("/Search/Hints?searchTerm=good").header("x-emby-token", &token).await.assert_ok().json();
+    let found = hints["SearchHints"].as_array().unwrap().clone();
+    let kind = |k: &str| found.iter().find(|h| h["Type"] == k).unwrap_or_else(|| panic!("no {k} hint")).clone();
+    assert_eq!(kind("Person")["Name"], "Goodman Actor");
+    assert_eq!(kind("Genre")["Name"], "Goodness");
+    let ep = kind("Episode");
+    assert_eq!(ep["Series"], "Severance");
+    assert_eq!((ep["IndexNumber"].as_i64(), ep["ParentIndexNumber"].as_i64(), ep["MediaType"].as_str(), ep["IsFolder"].as_bool()), (Some(1), Some(1), Some("Video"), Some(false)));
+    assert_eq!(ep["Id"], episode.id.simple().to_string());
+    let studios = app.get("/Search/Hints?searchTerm=warner").header("x-emby-token", &token).await.assert_ok().json();
+    assert!(studios["SearchHints"].as_array().unwrap().iter().any(|h| h["Type"] == "Studio" && h["Name"] == "Warner Bros"));
+    let _ = series;
+    Ok(())
+}

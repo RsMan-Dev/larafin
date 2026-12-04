@@ -6,25 +6,29 @@ use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
 use laravel::db::{self, col};
 
-use laravel::model::{BelongsTo, BelongsToMany, join_row, model};
+use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, Hooks, join_row, model};
 use laravel::prelude::*;
 use laravel::storage;
-use laravel::str::Uuid;
+use laravel::str::{Str, Uuid};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
 use crate::models::{Genre, Image, Library, Person, Stored, User};
 
-#[model(searchable)]
+#[model(searchable, hooks)]
 pub struct Item {
     pub id: Uuid,
     pub library_id: Option<Uuid>,
     pub parent_id: Option<Uuid>,
     pub series_id: Option<Uuid>,
     pub kind: String,
-    #[search]
     pub name: String,
+    /// `name` lowercased without diacritics, kept by the hooks: what a search term is matched against.
+    #[search]
+    #[default]
+    pub search_name: String,
     pub sort_name: String,
+    #[search]
     pub original_title: Option<String>,
     pub overview: Option<String>,
     pub tagline: Option<String>,
@@ -81,7 +85,30 @@ pub struct ItemPerson {
 
 impl laravel::search::Searchable for Item {}
 
+impl Hooks for Item {
+    async fn creating(item: &mut Draft<Self>) -> laravel::Result<()> {
+        if let Some(key) = item.get(Item::name).map(|name| Item::search_key(&name)) {
+            item.set(Item::search_name, key);
+        }
+        Ok(())
+    }
+
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        if changes.has(Item::name) {
+            self.search_name = Item::search_key(&self.name);
+        }
+        Ok(())
+    }
+}
+
 impl Item {
+    /// Lowercase with Latin diacritics removed, as Jellyfin's `RemoveDiacritics().ToLowerInvariant()`; other scripts stay as they are.
+    pub fn search_key(text: &str) -> String {
+        let latin = |c: &char| ('\u{c0}'..='\u{24f}').contains(c) || ('\u{1e00}'..='\u{1eff}').contains(c);
+        let folded: String = text.trim().chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect();
+        folded.to_lowercase()
+    }
+
     /// Per show the user watched, most recent first: the first unplayed episode after the last played one.
     /// `library` and `cutoff` keep the shows of one library and those watched since then, as Jellyfin.
     pub async fn next_up(user: &User, series: Option<Uuid>, library: Option<Uuid>, cutoff: Option<Timestamp>) -> laravel::Result<Vec<Item>> {

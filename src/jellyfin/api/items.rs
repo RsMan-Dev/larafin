@@ -98,7 +98,7 @@ pub enum Listing {
 
 #[laravel::query]
 pub struct ItemQuery {
-    parent_id: Option<String>,
+    pub(crate) parent_id: Option<String>,
     pub(crate) include_item_types: Option<String>,
     pub(crate) search_term: Option<String>,
     genres: Option<String>,
@@ -113,8 +113,8 @@ pub struct ItemQuery {
     sort_order: Option<String>,
     start_index: Option<u64>,
     limit: Option<u64>,
-    media_types: Option<String>,
-    exclude_item_types: Option<String>,
+    pub(crate) media_types: Option<String>,
+    pub(crate) exclude_item_types: Option<String>,
     group_items: Option<bool>,
     person_ids: Option<String>,
     artist_ids: Option<String>,
@@ -191,6 +191,21 @@ async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View>
     Ok(folder(id, "Playlists", "ManualPlaylistsFolder", "playlists", user.created_at.to_string(), children as i64, server_id))
 }
 
+/// The search term, unless blank.
+pub(crate) fn searched(query: &ItemQuery) -> Option<&str> {
+    query.search_term.as_deref().map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// Orders matches as Jellyfin scores a search: exact name, name prefix, word prefix, then the rest, each by sort name.
+pub(crate) fn by_relevance(items: db::Builder<Item>, term: &str) -> db::Builder<Item> {
+    let key = Item::search_key(term);
+    items
+        .order_by(db::expr(Item::search_name.eq(key.as_str())).desc())
+        .order_by(db::expr(Item::search_name.starts_with(&key)).desc())
+        .order_by(db::expr(Item::search_name.contains(format!("{key} "))).desc())
+        .order_by(Item::sort_name)
+}
+
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user)];
@@ -222,9 +237,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let video = types.split(',').any(|t| t.eq_ignore_ascii_case("Video"));
         conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode"] } else { Vec::new() }));
     }
-    if let Some(term) = query.search_term.as_deref() {
+    if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        conds.push(Item::id.is_in(Item::search(term).keys().await?));
+        conds.push(Item::id.is_in(Item::search(Item::search_key(term)).keys().await?));
     }
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));
@@ -374,7 +389,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         _ => "sort_name",
     };
     let start_index = query.start_index.unwrap_or(0);
-    let items = if first == Some("Random") {
+    // Jellyfin ranks a search by relevance whatever SortBy says.
+    let items = if let Some(term) = searched(&query) {
+        by_relevance(base, term)
+    } else if first == Some("Random") {
         base.order_by(db::random())
     } else if first == Some("DatePlayed") {
         // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.

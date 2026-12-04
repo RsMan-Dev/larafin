@@ -96,6 +96,10 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     let known: Vec<String> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::name).await?;
     let missing: Vec<String> = names.iter().filter(|n| !known.contains(n)).cloned().collect();
     Genre::insert(missing.iter().map(|name| row!(Genre { name: name.clone() }))).await?;
+    // A bulk insert fires no model event: an external search engine learns of the new genres here.
+    if !missing.is_empty() {
+        laravel::search::sync(Genre::query().filter(Genre::name.is_in(&missing))).await?;
+    }
     let ids: Vec<Uuid> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::id).await?;
     item.genres().sync(ids).await?;
     Ok(())
