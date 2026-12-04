@@ -26,8 +26,12 @@ async fn user_item(user: &User, item_id: Uuid) -> laravel::Result<UserItem> {
     UserItem::first_or_create(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item_id), create!(UserItem { user_id: user.id, item_id, .. })).await
 }
 
-fn respond(row: &UserItem, item: &Item) -> Json<UserDataResource> {
-    Json(UserDataResource::new(Some(row), item))
+/// The series an episode or season takes its user data key from.
+async fn series_of(item: &Item) -> laravel::Result<Option<Item>> {
+    match item.series_id.filter(|_| matches!(item.kind.as_str(), "Episode" | "Season")) {
+        Some(id) => Item::find(id).await,
+        None => Ok(None),
+    }
 }
 
 #[derive(Serialize)]
@@ -38,17 +42,18 @@ struct UserDataChanged {
 }
 
 /// Answers a change, and tells the user's other open clients about it.
-fn changed(user: &User, row: &UserItem, item: &Item) -> Json<UserDataResource> {
-    let list = vec![UserDataResource::new(Some(row), item)];
+async fn changed(user: &User, row: &UserItem, item: &Item) -> laravel::Result<Json<UserDataResource>> {
+    let data = UserDataResource::new(Some(row), item, series_of(item).await?.as_ref());
+    let list = vec![data.clone()];
     socket::send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
-    respond(row, item)
+    Ok(Json(data))
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(id, user).await?;
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
-    Ok(changed(&user, &row, &item))
+    changed(&user, &row, &item).await
 }
 
 async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
@@ -59,7 +64,7 @@ async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Use
     } else {
         update!(row { played: false, position_seconds: 0 }).await?;
     }
-    Ok(changed(&user, &row, &item))
+    changed(&user, &row, &item).await
 }
 
 #[laravel::query]
@@ -72,7 +77,7 @@ pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: Some(rating.likes) }).await?;
-    Ok(changed(&user, &row, &item))
+    changed(&user, &row, &item).await
 }
 
 /// `DELETE /user_items/{id}/rating`
@@ -80,7 +85,7 @@ pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: None }).await?;
-    Ok(changed(&user, &row, &item))
+    changed(&user, &row, &item).await
 }
 
 /// `POST /user_favorite_items/{id}`
@@ -122,7 +127,7 @@ pub async fn unplayed_for_user(user: Authenticated<User>, Params((_, id)): Param
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id, &user).await?;
-    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item);
+    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item, series_of(&item).await?.as_ref());
     listing::folder_data(&mut data, &item, &user).await?;
     Ok(Json(data))
 }
@@ -147,7 +152,7 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
         update = update.position_seconds((ticks / resources::TICKS).clamp(0, i64::from(i32::MAX)) as i32);
     }
     update.await?;
-    Ok(changed(&user, &user_item(&user, item.id).await?, &item))
+    changed(&user, &user_item(&user, item.id).await?, &item).await
 }
 
 pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<Json<UserDataResource>> {

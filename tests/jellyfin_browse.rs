@@ -178,3 +178,16 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     let _ = series;
     Ok(())
 }
+
+#[laravel::test]
+async fn user_data_keys_follow_provider_ids_as_jellyfin(app: Application) -> laravel::Result<()> {
+    let (user, _, mut movie, mut series, episode) = seed().await?;
+    let ids = |pairs: &[(&str, &str)]| Some(db::Json(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()));
+    update!(series { provider_ids: ids(&[("Tvdb", "95011"), ("Imdb", "tt11280740")]) }).await?;
+    update!(movie { provider_ids: ids(&[("Imdb", "tt0113277"), ("Tmdb", "949")]) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    for (item, key) in [(episode.id, "95011001001".to_owned()), (movie.id, "949".to_owned()), (series.id, "95011".to_owned())] {
+        app.get(format!("/UserItems/{}/UserData", item.simple())).header("authorization", &auth).await.assert_ok().assert_json_path("Key", key);
+    }
+    Ok(())
+}

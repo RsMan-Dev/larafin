@@ -421,7 +421,7 @@ impl ItemResource {
             primary_image_aspect_ratio: shape.has("PrimaryImageAspectRatio").then(|| image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))).flatten(),
             location_type: "FileSystem",
             media_type,
-            user_data: shape.user_data().then(|| UserDataResource::new(user_data, item)),
+            user_data: shape.user_data().then(|| UserDataResource::new(user_data, item, series)),
             genre_items: shape.has("Genres").then(|| item.genres.try_loaded().into_iter().flatten().map(|g| NameId { name: g.name.clone(), id: g.id.simple().to_string() }).collect()),
             width: video.and_then(|v| v.width).filter(|_| shape.has("Width")),
             height: video.and_then(|v| v.height).filter(|_| shape.has("Height")),
@@ -490,10 +490,10 @@ pub struct UserDataResource {
 }
 
 impl UserDataResource {
-    pub fn new(data: Option<&UserItem>, item: &Item) -> Self {
+    pub fn new(data: Option<&UserItem>, item: &Item, series: Option<&Item>) -> Self {
         let Some(data) = data else {
             return Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, likes: None, played: false,
-                last_played_date: None, key: item.id.simple().to_string(), item_id: item.id, unplayed_item_count: None };
+                last_played_date: None, key: data_key(item, series), item_id: item.id, unplayed_item_count: None };
         };
         let runtime = item.runtime_seconds.filter(|r| *r > 0);
         Self {
@@ -504,10 +504,29 @@ impl UserDataResource {
             likes: data.likes,
             played: data.played,
             last_played_date: data.last_played_at.map(|t| t.to_string()),
-            key: item.id.simple().to_string(),
+            key: data.data_key.clone().unwrap_or_else(|| data_key(item, series)),
             item_id: item.id,
             unplayed_item_count: None,
         }
+    }
+}
+
+/// Jellyfin 12.4's first user data key (`GetUserDataKeys()[0]`): a movie's TMDb or IMDb id, a series' custom, TVDB
+/// or IMDb id, a season or an episode its series' key with `SSS` or `SSSEEE`, otherwise the hyphenated id.
+/// shortcut: audio, artists, people and extras keep the id, and a row saved under an older key is not looked up; upgrade if a client reads them.
+pub fn data_key(item: &Item, series: Option<&Item>) -> String {
+    let provider = |item: &Item, names: &[&str]| names.iter().find_map(|n| item.provider_ids.as_ref().and_then(|p| p.get(*n)).filter(|v| !v.is_empty()).cloned());
+    let own = || item.id.hyphenated().to_string();
+    let series_key = |s: &Item| provider(s, &["Custom", "Tvdb", "Imdb"]).unwrap_or_else(|| s.id.hyphenated().to_string());
+    match (item.kind.as_str(), series) {
+        ("Movie" | "Video" | "MusicVideo" | "Trailer", _) => provider(item, &["Tmdb", "Imdb"]).unwrap_or_else(own),
+        ("Series", _) => series_key(item),
+        ("Season", Some(s)) => format!("{}{:03}", series_key(s), item.index_number.unwrap_or(0)),
+        ("Episode", Some(s)) => match (item.parent_index_number, item.index_number) {
+            (Some(season), Some(episode)) => format!("{}{season:03}{episode:03}", series_key(s)),
+            _ => own(),
+        },
+        _ => own(),
     }
 }
 

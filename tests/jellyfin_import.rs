@@ -43,6 +43,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(policy.enabled_folders, vec!["9d7ad6afe9afa2dab1a2f6e00ad28fa6".to_string()]);
     assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
+    assert_eq!(db::table("user_item").value::<String>("data_key").await?.as_deref(), Some("949"));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
 
     db::table("user_item").update(db::values! { position_seconds: 600, played: true }).await?;

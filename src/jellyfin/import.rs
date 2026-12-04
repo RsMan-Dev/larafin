@@ -314,6 +314,7 @@ struct DeviceRow {
 struct UserDataRow {
     ItemId: Uuid,
     UserId: Uuid,
+    CustomDataKey: String,
     AudioStreamIndex: Option<i32>,
     IsFavorite: bool,
     LastPlayedDate: Option<String>,
@@ -645,7 +646,8 @@ async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)
     Ok((users, devices, user_ids))
 }
 
-/// One reading state per (user, item): the most recently played one wins.
+/// One reading state per (user, item). Jellyfin reads the row under the item's first key that has one, provider
+/// keys (TMDb, TVDB, IMDb, with an episode's suffix) before the item id, so those win, then the most recently played.
 async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Result<Vec<Values>> {
     let mut latest: HashMap<(Uuid, Uuid), UserDataRow> = HashMap::new();
     for d in read::<UserDataRow>("UserData").await? {
@@ -653,7 +655,8 @@ async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Resu
             continue;
         }
         let key = (d.UserId, d.ItemId);
-        if latest.get(&key).is_none_or(|old| d.LastPlayedDate > old.LastPlayedDate) {
+        let rank = |k: &str| if k.is_empty() || Uuid::parse_str(k).is_ok() { 2 } else if k.bytes().all(|b| b.is_ascii_digit()) { 0 } else { 1 };
+        if latest.get(&key).is_none_or(|old| (rank(&d.CustomDataKey), std::cmp::Reverse(&d.LastPlayedDate)) < (rank(&old.CustomDataKey), std::cmp::Reverse(&old.LastPlayedDate))) {
             latest.insert(key, d);
         }
     }
@@ -671,6 +674,7 @@ async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Resu
                 last_played_at: d.LastPlayedDate.as_deref().and_then(instant),
                 audio_stream_index: d.AudioStreamIndex,
                 subtitle_stream_index: d.SubtitleStreamIndex,
+                data_key: Some(d.CustomDataKey).filter(|k| !k.is_empty()),
                 created_at: now,
                 updated_at: now,
             }
