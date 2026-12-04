@@ -25,7 +25,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
 
     assert_eq!(
         (counts.libraries, counts.items, counts.genres, counts.people, counts.users, counts.devices, counts.user_items),
-        (1, 5, 1, 1, 1, 1, 1)
+        (1, 5, 1, 2, 1, 1, 1)
     );
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));

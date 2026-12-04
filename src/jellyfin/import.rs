@@ -572,14 +572,15 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
         .filter(|m| ids.contains(&m.ItemId) && peoples.contains_key(&m.PeopleId))
         .collect();
     // Jellyfin keeps a row per name and credit type; /Persons hands back one per lowercased name, the lowest row's, under
-    // the id of the Person item of that name.
+    // the id of the Person item of that name, credited or not (SQL lower(): ASCII only).
     let mut lowest: HashMap<String, Uuid> = HashMap::new();
-    for id in maps.iter().map(|m| m.PeopleId) {
-        let row = lowest.entry(peoples[&id].Name.to_lowercase()).or_insert(id);
+    let uncredited = peoples.values().filter(|p| persons.contains_key(&p.Name)).map(|p| p.Id);
+    for id in maps.iter().map(|m| m.PeopleId).chain(uncredited) {
+        let row = lowest.entry(peoples[&id].Name.to_ascii_lowercase()).or_insert(id);
         *row = (*row).min(id);
     }
     let person_of = |row: Uuid| {
-        let first = &peoples[&lowest[&peoples[&row].Name.to_lowercase()]];
+        let first = &peoples[&lowest[&peoples[&row].Name.to_ascii_lowercase()]];
         persons.get(&first.Name).copied().unwrap_or(first.Id)
     };
     let people = lowest

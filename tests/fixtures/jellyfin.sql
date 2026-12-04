@@ -31,7 +31,8 @@ INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Ove
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "Data") VALUES
 ('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}'),
-('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL);
+('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL),
+('0e000000-0000-0000-0000-000000000002', 'MediaBrowser.Controller.Entities.Person', 'Lance Henriksen', 'Lance Henriksen', NULL, NULL);
 
 INSERT INTO "BaseItemImageInfos" ("ItemId", "ImageType", "Path", "Blurhash", "Width", "Height", "DateModified") VALUES
 ('0a000000-0000-0000-0000-000000000002', 0, '%MetadataPath%/movies/alien.jpg', CAST('LKO2?U%2Tw=w' AS BLOB), 1000, 1500, '2025-12-20 14:46:43');
@@ -53,7 +54,8 @@ INSERT INTO "ItemValuesMap" ("ItemId", "ItemValueId") VALUES
 
 INSERT INTO "Peoples" ("Id", "Name", "PersonType") VALUES
 ('0c000000-0000-0000-0000-000000000001', 'Sigourney Weaver', 'Actor'),
-('0c000000-0000-0000-0000-000000000002', 'sigourney weaver', 'GuestStar');
+('0c000000-0000-0000-0000-000000000002', 'sigourney weaver', 'GuestStar'),
+('0c000000-0000-0000-0000-000000000003', 'Lance Henriksen', 'Actor');
 
 INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALUES
 ('0a000000-0000-0000-0000-000000000002', '0c000000-0000-0000-0000-000000000001', 'Ripley', 0),
