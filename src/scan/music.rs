@@ -75,8 +75,8 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         .collect();
     if !gone.is_empty() {
         counts.removed = Item::destroy(gone).await?;
-        prune(library, "MusicAlbum").await?;
-        prune(library, "MusicArtist").await?;
+        prune(library, "MusicAlbum", &HashSet::new()).await?;
+        prune(library, "MusicArtist", &HashSet::new()).await?;
     }
     Ok(counts)
 }

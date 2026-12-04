@@ -106,6 +106,8 @@ fn themes_app() -> Application {
         "tv/Show/theme.mp3",
         "tv/Show/theme-music/Opening.flac",
         "tv/Show/backdrops/loop.mkv",
+        "tv/Show/Season 2/extras/bonus.mkv",
+        "tv/Show/extras/blooper.mkv",
         "movies/Up (2009)/Up (2009).mkv",
         "movies/Up (2009)/Up (2009)-trailer2.mkv",
     ];
@@ -124,7 +126,8 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
     app::scan::scan(&films, "/nonexistent/ffprobe").await?;
     let find = |kind: &'static str| Item::query().filter(Item::kind.eq(kind)).first_or_fail();
-    let (series, season, episode, movie) = (find("Series").await?, find("Season").await?, find("Episode").await?, find("Movie").await?);
+    let (series, episode, movie) = (find("Series").await?, find("Episode").await?, find("Movie").await?);
+    let season = Item::query().filter(Item::kind.eq("Season") & Item::index_number.eq(1)).first_or_fail().await?;
     let token = token(&app, &user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
@@ -146,6 +149,17 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     owned.sort();
     assert_eq!(owned, ["Show S01E01", "making"]);
     assert_eq!(Item::query().filter(Item::owner_id.eq(episode.id)).count().await?, 0);
+
+    // As Jellyfin's SeasonResolver: a season folder of extras is an empty season owning them; an extras folder is none.
+    let seasons = get(format!("/Shows/{}/Seasons?Fields=ChildCount", series.id.simple())).await.assert_ok().json();
+    let listed: Vec<(&str, i64)> = seasons["Items"].as_array().unwrap().iter().map(|s| (s["Name"].as_str().unwrap(), s["ChildCount"].as_i64().unwrap())).collect();
+    assert_eq!(listed, [("Season 1", 1), ("Season 2", 0)]);
+    let second = Item::query().filter(Item::kind.eq("Season") & Item::index_number.eq(2)).first_or_fail().await?;
+    assert_eq!(Item::query().filter(Item::owner_id.eq(second.id)).first_or_fail().await?.name, "bonus");
+    assert_eq!(Item::query().filter(Item::owner_id.eq(series.id) & Item::name.eq("blooper")).count().await?, 1);
+    std::fs::remove_dir_all(themes_root().join("tv/Show/Season 2"))?;
+    app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
+    assert_eq!(Item::query().filter(Item::kind.eq("Season")).count().await?, 1);
 
     // Extras stay out of searches but a query by ids reaches them.
     let theme = Item::query().filter(Item::extra_type.eq("ThemeSong") & Item::name.eq("Theme Song")).first_or_fail().await?;

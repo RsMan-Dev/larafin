@@ -110,9 +110,14 @@ fn owner<'a>(owners: &'a [Item], root: &str, file: &str, rule: Rule) -> Option<&
     if let (Some(movie), None) = (movies.next(), movies.next()) {
         return (dir != root).then_some(movie);
     }
-    // shortcut: a season is found through its episodes, so a season folder holding only extras has no owner.
-    let season = owners.iter().filter(|i| i.kind == "Episode").find(in_dir)?.parent_id?;
-    owners.iter().find(|i| i.kind == "Season" && i.id == season)
+    if let Some(season) = owners.iter().filter(|i| i.kind == "Episode").find(in_dir).and_then(|e| e.parent_id) {
+        return owners.iter().find(|i| i.kind == "Season" && i.id == season);
+    }
+    // A season folder without episodes is still a season (see `folder_seasons`), which owns the extras in it.
+    let (series_path, _) = dir.rsplit_once('/')?;
+    let series = owners.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path))?;
+    let number = super::naming::tv::parse_season_path(dir, Some(series_path), true, true).season?;
+    owners.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series.id) && i.index_number == Some(number))
 }
 
 /// Adds the extras of a movie or show library, moves those whose owner changed, and removes those whose file or

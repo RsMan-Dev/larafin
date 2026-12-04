@@ -1,6 +1,6 @@
 //! Scans the library folders of the `media` disk: new files become items, vanished files are removed.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::str::FromStr;
@@ -60,6 +60,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     // A show file must sit in a series folder, not at the library root.
     let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
     counts.added = add_items(library, ffprobe, &listed, &videos, &mut items).await?;
+    let kept = if tv { folder_seasons(library, &found, &videos, &mut items).await? } else { HashSet::new() };
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
     let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
@@ -80,8 +81,10 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
             Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
         }
         counts.removed = Item::destroy(gone).await?;
-        prune(library, "Season").await?;
-        prune(library, "Series").await?;
+    }
+    // Every scan: a season folder that lost its extras goes too.
+    if tv && prune(library, "Season", &kept).await? + counts.removed > 0 {
+        prune(library, "Series", &kept).await?;
     }
     extras::scan_extras(library, ffprobe, &found).await?;
     SeriesProgress::rebuild().await?;
@@ -156,6 +159,49 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     create_item(&shaped, ffprobe, &HashSet::new(), &mut items, series_root.unwrap_or(""), &[file], None, None).await
+/// The season `number` of a series, created when missing.
+async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, number: i32) -> laravel::Result<Uuid> {
+    if let Some(season) = items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)) {
+        return Ok(season.id);
+    }
+    // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
+    let name = if number == 0 { "Specials".to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
+    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number }).await?;
+    let id = season.id;
+    items.push(season);
+    Ok(id)
+}
+
+/// The season folders of known series that hold no episode (only extras, say): Jellyfin's SeasonResolver makes a
+/// season of a season folder whatever it holds, while an extras folder is no season (CoreResolutionIgnoreRule).
+async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(&str, &str)], items: &mut Vec<Item>) -> laravel::Result<HashSet<Uuid>> {
+    let folder = |root: &str, file: &str| {
+        let parts: Vec<&str> = below(root, file).split('/').collect();
+        (parts.len() > 2).then(|| (format!("{root}/{}", parts[0]), parts[1].to_owned()))
+    };
+    let with_episodes: HashSet<(String, String)> = videos.iter().filter_map(|(r, f)| folder(r, f)).collect();
+    let mut folders: BTreeSet<(String, i32)> = BTreeSet::new();
+    for (series_path, name) in found.iter().filter_map(|(r, f)| folder(r, f)) {
+        let extras = naming::EXTRA_RULES.iter().any(|r| r.kind == naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(&name));
+        if extras || with_episodes.contains(&(series_path.clone(), name.clone())) {
+            continue;
+        }
+        if let Some(number) = naming::tv::parse_season_path(&format!("{series_path}/{name}"), Some(&series_path), true, true).season {
+            folders.insert((series_path, number));
+        }
+    }
+    let mut kept = HashSet::new();
+    for (series_path, number) in folders {
+        // shortcut: a series is made from its episodes, so a series holding only extras has no season either.
+        if let Some(series) = items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
+            kept.insert(season_of(library, items, series, number).await?);
+        }
+    }
+    // An unmounted share lists nothing: the seasons of its series stay.
+    let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
+    let dead = |series: Option<Uuid>| !items.iter().any(|i| Some(i.id) == series && i.path.as_deref().is_some_and(|p| live.iter().any(|r| p.starts_with(&format!("{r}/")))));
+    kept.extend(items.iter().filter(|i| i.kind == "Season" && dead(i.parent_id)).map(|i| i.id));
+    Ok(kept)
 }
 
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its
@@ -183,17 +229,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let numbers = episode_of(file);
         let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
-        let season = match items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)).map(|i| i.id) {
-            Some(id) => id,
-            None => {
-                // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
-                let name = if number == 0 { "Specials".to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
-                let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number }).await?;
-                let id = season.id;
-                items.push(season);
-                id
-            }
-        };
+        let season = season_of(library, items, series, number).await?;
         let name = name.unwrap_or_else(|| episode_name(base, numbers));
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
@@ -377,10 +413,10 @@ fn version_label<'a>(stem: &'a str, folder: &str) -> Option<&'a str> {
 }
 
 /// Deletes the items of `kind` in the library that have no child left.
-async fn prune(library: &Library, kind: &str) -> laravel::Result<u64> {
+async fn prune(library: &Library, kind: &str, kept: &HashSet<Uuid>) -> laravel::Result<u64> {
     let items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
     let parents: HashSet<Uuid> = items.iter().filter_map(|i| i.parent_id).collect();
-    let empty: Vec<Uuid> = items.iter().filter(|i| i.kind == kind && !parents.contains(&i.id)).map(|i| i.id).collect();
+    let empty: Vec<Uuid> = items.iter().filter(|i| i.kind == kind && !parents.contains(&i.id) && !kept.contains(&i.id)).map(|i| i.id).collect();
     if empty.is_empty() {
         return Ok(0);
     }
