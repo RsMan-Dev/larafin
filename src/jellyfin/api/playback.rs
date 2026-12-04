@@ -119,7 +119,7 @@ fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &
             source.default_audio_stream_index = i64::from(i);
         }
         if let Some(i) = subtitle {
-            source.default_subtitle_stream_index = i64::from(i);
+            source.default_subtitle_stream_index = Some(i64::from(i));
         }
     }
     let mut burn = None;
