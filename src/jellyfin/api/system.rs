@@ -37,12 +37,14 @@ pub fn public_info_of(server: &Server, startup_wizard_completed: bool) -> Public
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone, Copy)]
 #[serde(rename_all = "PascalCase")]
 pub struct Receiver {
-    id: &'static str,
+    pub id: &'static str,
     name: &'static str,
 }
+
+pub const RECEIVERS: [Receiver; 2] = [Receiver { id: "F007D354", name: "Stable" }, Receiver { id: "6F511C87", name: "Unstable" }];
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -81,7 +83,7 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
         has_update_available: false,
         completed_installations: Vec::new(),
         encoder_location: "System",
-        cast_receiver_applications: vec![Receiver { id: "F007D354", name: "Stable" }, Receiver { id: "6F511C87", name: "Unstable" }],
+        cast_receiver_applications: RECEIVERS.to_vec(),
         system_architecture: std::env::consts::ARCH,
     })
 }

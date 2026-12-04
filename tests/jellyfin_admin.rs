@@ -20,10 +20,11 @@ async fn an_admin_manages_users_like_the_jellyfin_dashboard(app: Application) ->
     app.post(format!("/Users/{id}/Policy")).header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(json!({ "IsAdministrator": true, "IsDisabled": false, "EnableContentDeletion": true })).await.assert_no_content();
     app.post(format!("/Users?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "robert" })).await.assert_no_content();
-    app.post(format!("/Users/Configuration?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "SubtitleMode": "Always" })).await.assert_no_content();
+    app.post(format!("/Users/Configuration?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "SubtitleMode": "Always", "CastReceiverId": "6F511C87" })).await.assert_no_content();
+    app.post(format!("/Users/Configuration?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "SubtitleMode": "Always", "CastReceiverId": "nope" })).await.assert_no_content();
     app.get(format!("/Users/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Name", "robert")
         .assert_json_path("Policy.IsAdministrator", true).assert_json_path("Policy.EnableContentDeletion", true)
-        .assert_json_path("Configuration.SubtitleMode", "Always");
+        .assert_json_path("Configuration.SubtitleMode", "Always").assert_json_path("Configuration.CastReceiverId", "6F511C87");
     let own = admin.id.simple().to_string();
     app.post(format!("/Users/{own}/Policy")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "IsAdministrator": false })).await.assert_forbidden();
     app.delete(format!("/Users/{own}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();

@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::resources::{self, UserResource};
+use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
 use crate::models::{Activity, Device, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
@@ -270,10 +271,13 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent.
+/// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent but for an unknown cast receiver, which keeps the saved one.
 pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
     let mut user = target(&me, choice.user_id.as_deref()).await?;
-    let configuration: UserConfiguration = request.parse()?;
+    let mut configuration: UserConfiguration = request.parse()?;
+    if !RECEIVERS.iter().any(|r| r.id == configuration.cast_receiver_id) {
+        configuration.cast_receiver_id = user.configuration.as_ref().map(|c| c.cast_receiver_id.clone()).unwrap_or_else(|| RECEIVERS[0].id.into());
+    }
     update!(user { configuration: Some(configuration) }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
