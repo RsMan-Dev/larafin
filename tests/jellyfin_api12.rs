@@ -276,3 +276,15 @@ async fn the_user_data_of_a_series_counts_its_unplayed_episodes(app: Application
     assert!(app.get(&episode).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json().get("UnplayedItemCount").is_none());
     Ok(())
 }
+
+#[laravel::test]
+async fn hidden_user_routes_still_answer(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let (id, auth) = (user.id.simple().to_string(), format!("MediaBrowser Token=\"{}\"", token(&app, &user).await));
+    app.post(format!("/Users/{id}/Configuration")).header("authorization", auth.as_str()).json(json!({ "SubtitleMode": "Always" })).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", auth.as_str()).await.assert_ok().assert_json_path("Configuration.SubtitleMode", "Always");
+    app.get(format!("/Users/{id}/Suggestions")).header("authorization", auth.as_str()).await.assert_ok();
+    app.get(format!("/Users/{id}/GroupingOptions")).header("authorization", auth.as_str()).await.assert_ok();
+    app.get(format!("/Users/{id}/Images/Primary")).await.assert_not_found();
+    Ok(())
+}
