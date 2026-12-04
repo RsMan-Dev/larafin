@@ -56,7 +56,7 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 flex flex-wrap gap-2">
-                        <button type="button" class={`${button} bg-accent text-ink`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class={`${button} bg-accent text-white`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} />
                             Analyser toutes les bibliothèques
                         </button>

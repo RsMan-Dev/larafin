@@ -61,7 +61,7 @@ export default function Keys() {
                 <Show when={adding()}>
                     <form onSubmit={create} class="flex flex-wrap items-end gap-3">
                         <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
-                        <button type="submit" data-nav class="focusable rounded-full bg-accent px-5 py-2 font-medium text-ink">
+                        <button type="submit" data-nav class="focusable rounded-full bg-accent px-5 py-2 font-medium text-white">
                             Créer
                         </button>
                     </form>

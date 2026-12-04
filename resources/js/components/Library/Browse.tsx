@@ -84,7 +84,7 @@ export default function Browse(props: {
                 </button>
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} class="focusable ml-2 flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 font-medium text-ink" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} class="focusable ml-2 flex items-center gap-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
                             <Icon name="play_arrow" size={20} />
                             <span class="max-md:hidden">Lire tout</span>
                         </Link>

@@ -19,16 +19,20 @@ export default defineConfig({
     ],
     theme: {
         fontFamily: {
-            sans: "ui-sans-serif, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif, 'Apple Color Emoji', 'Noto Color Emoji'",
+            sans: "Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Noto Color Emoji'",
         },
+        // ElegantFin, the theme the reference Jellyfin runs (Branding/Css)
         colors: {
-            accent: { DEFAULT: '#f2b233', strong: '#ffd34d' },
-            ink: '#0f141d',
-            panel: '#1d2433',
-            raised: '#232b38',
-            muted: '#9aa3b2',
-            soft: '#c9cfdb',
-            line: 'rgb(255 255 255 / 0.06)',
+            accent: { DEFAULT: '#5d55e7', strong: '#756fe2' },
+            play: { DEFAULT: '#299a5d', edge: '#32a769' },
+            badge: '#1f50bd',
+            ink: '#111827',
+            panel: '#1d2635',
+            raised: '#384252',
+            muted: '#9ca3af',
+            soft: '#d1d5db',
+            line: '#47505c',
+            edge: '#31373f',
         },
     },
 });

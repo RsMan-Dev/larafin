@@ -76,7 +76,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <Alert message={error()} />
             </Show>
             {props.children}
-            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-ink" data-nav disabled={busy()}>
+            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-white" data-nav disabled={busy()}>
                 Enregistrer
             </button>
             <Show when={saved()}>

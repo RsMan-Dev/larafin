@@ -36,7 +36,7 @@ export default function QuickConnect() {
                     required
                 />
             </label>
-            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-ink" data-nav>
+            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-white" data-nav>
                 Autoriser
             </button>
             <Show when={error()}>

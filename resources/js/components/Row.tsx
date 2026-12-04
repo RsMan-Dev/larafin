@@ -29,13 +29,13 @@ export default function Row(props: {
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
     onCleanup(() => cancelAnimationFrame(frame));
 
-    const chevron = 'focusable grid h-9 w-9 place-items-center rounded-full bg-white/5 disabled:opacity-40';
+    const chevron = 'focusable grid h-[2.35rem] w-[2.35rem] place-items-center rounded-full text-white disabled:opacity-40';
 
     return (
         <Show when={props.items.length > 0}>
-            <section class="mb-10">
-                <div class="mb-3 flex items-center justify-between">
-                    <h2 class="text-[1.4rem] font-semibold">
+            <section class="mt-2 mb-4">
+                <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
+                    <h2 class="text-[1.5rem] font-semibold">
                         <Show when={props.href} fallback={props.title}>
                             {(href) => (
                                 <Link href={href()} class="focusable inline-flex items-center gap-2 rounded" data-nav>
@@ -60,7 +60,7 @@ export default function Row(props: {
                         update();
                     }}
                     onScroll={onScroll}
-                    class="scroller flex snap-x snap-proximity gap-[0.6rem] overflow-x-auto pb-2 [&>*]:snap-start"
+                    class="scroller flex snap-x snap-proximity gap-[0.75rem] overflow-x-auto py-[0.375rem] [&>*]:snap-start"
                 >
                     <For each={props.items}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}

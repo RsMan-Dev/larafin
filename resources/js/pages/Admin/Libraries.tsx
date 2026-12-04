@@ -60,7 +60,7 @@ export default function Libraries() {
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
                         <div class="flex flex-wrap gap-2">
-                            <button type="button" class="focusable rounded bg-accent px-4 py-2 font-medium text-ink" data-nav onClick={() => setDialog({ kind: 'add' })}>
+                            <button type="button" class="focusable rounded bg-accent px-4 py-2 font-medium text-white" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
                             <button type="button" class="focusable rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>

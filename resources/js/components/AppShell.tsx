@@ -64,8 +64,8 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
                 {(tab) => (
                     <Link
                         href={tab.href}
-                        class={`focusable flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium ${
-                            tab.current ? 'bg-[#e6e9ef] text-ink' : 'bg-white/5 text-soft'
+                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center gap-2.5 rounded-2xl px-5 ${
+                            tab.current ? 'bg-soft text-black' : 'bg-[rgba(17,24,39,.85)] text-soft'
                         }`}
                         data-nav
                         aria-current={tab.current ? 'page' : undefined}
@@ -79,7 +79,7 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
     );
 }
 
-const iconButton = 'focusable grid h-10 w-10 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10';
+const iconButton = 'focusable mx-1 grid h-[2.35rem] w-[2.35rem] shrink-0 place-items-center rounded-full text-soft hover:bg-white/10';
 
 /** The page frame: fixed top bar, side drawer, and padded content. */
 export default function AppShell(props: {
@@ -105,12 +105,12 @@ export default function AppShell(props: {
     });
 
     return (
-        <div class="min-h-screen text-[#e6e9ef]" style={{ background: 'linear-gradient(#1d2433, #0f141d)' }}>
+        <div class="min-h-screen text-soft">
             <header
                 class="fixed inset-x-0 top-0 z-40"
-                style={{ background: props.transparent ? 'transparent' : 'rgba(16,21,30,.85)' }}
+                style={{ background: props.transparent ? 'transparent' : 'linear-gradient(180deg, rgba(30,40,54,.95) 30%, rgba(30,40,54,.5) 55%, transparent 90%)' }}
             >
-                <div class="flex h-14 items-center gap-2 px-3">
+                <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center gap-1">
                         <Show when={props.back}>
                             <button type="button" class={iconButton} data-nav aria-label="Retour" onClick={() => history.back()}>
@@ -127,11 +127,11 @@ export default function AppShell(props: {
                             when={props.title}
                             fallback={
                                 <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label="Accueil">
-                                    <img src={banner} alt="larafin" class="h-7 w-auto" />
+                                    <img src={banner} alt="larafin" class="h-[1.75rem] w-auto" />
                                 </Link>
                             }
                         >
-                            <h1 class="ml-2 truncate text-lg font-semibold">{props.title}</h1>
+                            <h1 class="ml-2 truncate text-[1.17rem] font-normal">{props.title}</h1>
                         </Show>
                     </div>
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center gap-2 md:flex" />
@@ -141,7 +141,7 @@ export default function AppShell(props: {
                         </Link>
                         <Link
                             href="/web/preferences"
-                            class="focusable grid h-9 w-9 place-items-center rounded-full bg-raised"
+                            class="focusable mr-4 ml-1 grid h-[2rem] w-[2rem] place-items-center rounded-full border border-line"
                             data-nav
                             aria-label="Préférences"
                         >
@@ -152,17 +152,17 @@ export default function AppShell(props: {
                 <Show when={props.tabs}>
                     <Tabs
                         tabs={props.tabs ?? []}
-                        class="scroller flex h-11 items-center justify-center gap-2 overflow-x-auto md:hidden"
+                        class="scroller flex h-12 items-center justify-center overflow-x-auto md:hidden"
                     />
                 </Show>
             </header>
 
-            <main class={`px-[max(12px,3.3vw)] pt-[72px] pb-12 ${props.tabs ? 'max-md:pt-[116px]' : ''}`}>{props.children}</main>
+            <main class={`px-[3.3vw] pt-[5.5rem] pb-12 ${props.tabs ? 'max-md:pt-[8.75rem]' : ''}`}>{props.children}</main>
 
             <Show when={open()}>
                 <div class="fixed inset-0 z-50 bg-black/50" onClick={() => setOpen(false)} />
                 <aside
-                    class="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-panel py-2"
+                    class="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-[rgba(30,40,54,.9)] py-2"
                     onClick={(e) => {
                         if ((e.target as Element).closest('a,button')) setOpen(false);
                     }}

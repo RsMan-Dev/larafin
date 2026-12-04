@@ -5,7 +5,7 @@ import type { Dialog, VirtualFolder } from './LibraryCard';
 import Modal from './Modal';
 
 const input = 'rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
-const button = 'focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-ink';
+const button = 'focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white';
 const TITLES: Record<Dialog['kind'], string> = {
     add: 'Ajouter une bibliothèque',
     rename: 'Renommer',

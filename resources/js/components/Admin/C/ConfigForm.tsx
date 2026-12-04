@@ -104,7 +104,7 @@ function Fields(props: Props & { value: Obj }) {
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
             <div class="flex flex-wrap items-center gap-4">
-                <button type="submit" disabled={busy()} class="focusable rounded bg-accent px-5 py-2 font-medium text-ink disabled:opacity-50" data-nav>
+                <button type="submit" disabled={busy()} class="focusable rounded bg-accent px-5 py-2 font-medium text-white disabled:opacity-50" data-nav>
                     Sauvegarder
                 </button>
                 <Show when={error()}>

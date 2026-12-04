@@ -38,18 +38,19 @@ export default function Card(props: {
     const [menu, setMenu] = createSignal(false);
     const [failed, setFailed] = createSignal(false);
     const backdrop = shape === 'backdrop';
+    const library = props.item.Type === 'CollectionFolder';
     const image = () =>
-        failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, backdrop ? 'Thumb' : 'Primary', backdrop ? 640 : 400);
+        failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, backdrop && !library ? 'Thumb' : 'Primary', backdrop ? 640 : 400);
     const name = () => (props.item.Type === 'Episode' ? props.item.SeriesName : props.item.Name);
     const count = () => data()?.UnplayedItemCount ?? 0;
     const pct = () => data()?.PlayedPercentage ?? 0;
 
     return (
         <div class="group relative shrink-0" style={{ width: `var(--card-${shape})` }}>
-            <Link href={props.href ?? itemHref(props.item)} class="focusable absolute inset-0 z-0 rounded-lg" data-nav />
+            <Link href={props.href ?? itemHref(props.item)} class="focusable absolute inset-0 z-0 rounded-2xl" data-nav />
             <div class="pointer-events-none relative">
                 <div
-                    class="relative overflow-hidden rounded-lg border-2 border-transparent bg-raised transition-colors group-hover:border-white group-focus-within:border-white"
+                    class="card-frame relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white"
                     style={{ 'aspect-ratio': `${w} / ${h}`, contain: 'layout paint' }}
                 >
                     <Show
@@ -68,18 +69,18 @@ export default function Card(props: {
                         {(src) => <img src={src()} alt="" loading="lazy" width={w} height={h} class="h-full w-full object-cover" onError={() => setFailed(true)} />}
                     </Show>
                     <Show when={data()?.Played}>
-                        <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-ink">
+                        <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-white">
                             <Icon name="check" size={16} />
                         </span>
                     </Show>
                     <Show when={!data()?.Played && count() > 0}>
-                        <span class="absolute top-2 right-2 min-w-6 rounded-full bg-accent px-1.5 text-center text-xs leading-6 font-bold text-ink">
+                        <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-white">
                             {count() > 99 ? '99+' : count()}
                         </span>
                     </Show>
                     <Show when={pct() > 0 && pct() < 100}>
                         <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                            <div class="h-full bg-accent" style={{ width: `${pct()}%` }} />
+                            <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
                         </div>
                     </Show>
                 </div>
@@ -87,7 +88,7 @@ export default function Card(props: {
                     <Show when={playable(props.item)}>
                         <Link
                             href={`/web/items/${props.item.Id}/play`}
-                            class="focusable grid h-9 w-9 place-items-center rounded-full bg-accent text-ink"
+                            class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-white"
                             data-nav
                             aria-label="Lire"
                         >
@@ -96,7 +97,7 @@ export default function Card(props: {
                     </Show>
                     <button
                         type="button"
-                        class="focusable ml-auto grid h-9 w-9 place-items-center rounded-full bg-black/60 text-white"
+                        class="focusable ml-auto grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full text-white [text-shadow:0_0_2px_rgba(0,0,0,.8)]"
                         data-nav
                         aria-label="Plus"
                         onClick={() => setMenu(!menu())}
@@ -108,14 +109,17 @@ export default function Card(props: {
                     <CardMenu item={props.item} userData={data()} onChange={setData} onClose={() => setMenu(false)} />
                 </Show>
             </div>
-            <div class="mt-2 px-1 text-center">
-                <Show when={props.title ?? true}>
-                    <div class="truncate text-sm">{name()}</div>
-                </Show>
-                <Show when={props.subtitle ?? true}>
-                    <div class="truncate text-xs text-muted">{yearLine(props.item)}</div>
-                </Show>
-            </div>
+            {/* ElegantFin hides library captions: the tile carries the name */}
+            <Show when={!library}>
+                <div class="mt-[0.75rem] px-2 text-center">
+                    <Show when={props.title ?? true}>
+                        <div class="truncate">{name()}</div>
+                    </Show>
+                    <Show when={props.subtitle ?? true}>
+                        <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>
+                    </Show>
+                </div>
+            </Show>
         </div>
     );
 }

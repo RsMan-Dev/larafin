@@ -107,7 +107,7 @@ export default function Devices() {
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="focusable rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-ink" data-nav>
+                                    <button type="submit" class="focusable rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white" data-nav>
                                         Enregistrer
                                     </button>
                                     <button type="button" class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm" data-nav onClick={() => setRenaming(null)}>
