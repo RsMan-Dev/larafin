@@ -46,7 +46,7 @@ pub fn choose(source: &mut MediaSourceResource, config: &UserConfiguration, data
     source.default_subtitle_stream_index = subtitle;
     source.default_audio_stream_index = audio.unwrap_or(-1);
     // SetSubtitleStreamScores: the tracks the mode allows carry their score, which StreamBuilder breaks ties with.
-    let preferred = codes(&config.subtitle_language_preference);
+    let preferred = codes(config.subtitle_language_preference.as_deref().unwrap_or_default());
     for s in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle" && s.index.is_some_and(|i| scored.contains(&i))) {
         s.score = Some(score(s, &preferred));
     }
@@ -115,7 +115,7 @@ fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: O
             return (Some(index), Vec::new());
         }
     }
-    let preferred = codes(&config.subtitle_language_preference);
+    let preferred = codes(config.subtitle_language_preference.as_deref().unwrap_or_default());
     let matches = |s: &MediaStreamResource| preferred.is_empty() || rank(s.language.as_deref(), &preferred).is_some();
     let undefined = |s: &MediaStreamResource| s.language.as_deref().is_none_or(|l| ["", "und", "unknown", "undetermined", "mul", "zxx"].iter().any(|u| u.eq_ignore_ascii_case(l)));
     tracks.sort_by_key(|s| {

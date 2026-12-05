@@ -308,8 +308,8 @@ pub async fn configuration_of(Authenticated(me): Authenticated<User>, Params(id)
 async fn save_configuration(me: &User, id: Option<&str>, request: Request) -> laravel::Result<StatusCode> {
     let mut user = target(me, id).await?;
     let mut configuration: UserConfiguration = request.parse()?;
-    if !RECEIVERS.iter().any(|r| r.id == configuration.cast_receiver_id) {
-        configuration.cast_receiver_id = user.configuration.as_ref().map(|c| c.cast_receiver_id.clone()).unwrap_or_else(|| RECEIVERS[0].id.into());
+    if !RECEIVERS.iter().any(|r| configuration.cast_receiver_id.as_deref() == Some(r.id)) {
+        configuration.cast_receiver_id = user.configuration.as_ref().and_then(|c| c.cast_receiver_id.clone()).or_else(|| Some(RECEIVERS[0].id.into()));
     }
     update!(user { configuration: Some(configuration) }).await?;
     Ok(StatusCode::NO_CONTENT)

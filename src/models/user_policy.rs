@@ -4,7 +4,7 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 
 /// Jellyfin's `UserPolicy`, defaults included. Snake_case keys stored before this type still read back.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserPolicy {
     #[serde(alias = "is_administrator")]
@@ -98,7 +98,7 @@ pub struct UserPolicy {
 }
 
 /// One allowed time window of a user; Jellyfin's `AccessSchedule`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, laravel::validation::Validate)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct AccessSchedule {
     pub id: i64,

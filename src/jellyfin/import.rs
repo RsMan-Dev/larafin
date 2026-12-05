@@ -828,7 +828,7 @@ fn policy(u: &UserRow, flag: impl Fn(i64, bool) -> bool, list: impl Fn(i64) -> V
 fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfiguration {
     UserConfiguration {
         play_default_audio_track: u.PlayDefaultAudioTrack,
-        subtitle_language_preference: u.SubtitleLanguagePreference.clone().unwrap_or_default(),
+        subtitle_language_preference: u.SubtitleLanguagePreference.clone(),
         display_missing_episodes: u.DisplayMissingEpisodes,
         grouped_folders: list(9),
         subtitle_mode: ["Default", "Always", "OnlyForced", "None", "Smart"].get(u.SubtitleMode as usize).unwrap_or(&"Default").to_string(),
@@ -843,7 +843,7 @@ fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfigur
         enable_next_episode_auto_play: u.EnableNextEpisodeAutoPlay,
         audio_language_preference: u.AudioLanguagePreference.clone(),
         // Jellyfin falls back to its first receiver for an unknown id.
-        cast_receiver_id: u.CastReceiverId.clone().filter(|c| c == "6F511C87").unwrap_or_else(|| "F007D354".into()),
+        cast_receiver_id: Some(u.CastReceiverId.clone().filter(|c| c == "6F511C87").unwrap_or_else(|| "F007D354".into())),
         ..UserConfiguration::default()
     }
 }

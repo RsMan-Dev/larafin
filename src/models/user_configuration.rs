@@ -4,13 +4,13 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 
 /// Jellyfin's `UserConfiguration`, defaults included. Snake_case keys stored before this type still read back.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, db::Json)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserConfiguration {
     #[serde(alias = "play_default_audio_track")]
     pub play_default_audio_track: bool,
-    #[serde(alias = "subtitle_language_preference", deserialize_with = "null_as_empty")]
-    pub subtitle_language_preference: String,
+    #[serde(alias = "subtitle_language_preference", serialize_with = "none_as_empty")]
+    pub subtitle_language_preference: Option<String>,
     #[serde(alias = "display_missing_episodes")]
     pub display_missing_episodes: bool,
     #[serde(alias = "grouped_folders")]
@@ -37,20 +37,22 @@ pub struct UserConfiguration {
     pub enable_next_episode_auto_play: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio_language_preference: Option<String>,
-    #[serde(deserialize_with = "null_as_empty")]
-    pub cast_receiver_id: String,
+    #[serde(serialize_with = "none_as_empty")]
+    pub cast_receiver_id: Option<String>,
 }
 
 /// Jellyfin's fields are nullable; an empty string sent back arrives as null once empty strings are converted.
-fn null_as_empty<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_default())
+
+/// Clients send `null` for these strings (validation accepts it only on an `Option`); Jellyfin answers `""`.
+fn none_as_empty<S: serde::Serializer>(value: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(value.as_deref().unwrap_or_default())
 }
 
 impl Default for UserConfiguration {
     fn default() -> Self {
         Self {
             play_default_audio_track: true,
-            subtitle_language_preference: String::new(),
+            subtitle_language_preference: None,
             display_missing_episodes: false,
             grouped_folders: vec![],
             subtitle_mode: "Default".into(),
@@ -64,7 +66,7 @@ impl Default for UserConfiguration {
             remember_subtitle_selections: true,
             enable_next_episode_auto_play: true,
             audio_language_preference: None,
-            cast_receiver_id: "F007D354".into(),
+            cast_receiver_id: Some("F007D354".into()),
         }
     }
 }
