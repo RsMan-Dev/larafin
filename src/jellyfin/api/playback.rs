@@ -82,7 +82,8 @@ pub struct PlaybackInfo {
 
 pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<PlaybackInfo>> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
+    let mut item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
+    item.load(Item::media).await?;
     // Jellyfin answers 400 (ArgumentException) for the sources of an item that cannot have any.
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
@@ -238,7 +239,7 @@ fn decided(mut source: resources::MediaSourceResource, profile: &DeviceProfile, 
 /// Whether a `DirectPlayProfiles` entry of the item's kind lists its container and codecs; without a profile, as a browser.
 fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
-    let container = item.media.as_ref().and_then(|m| m.container.as_deref()).unwrap_or("");
+    let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
     let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || l.split(',').any(|v| v.eq_ignore_ascii_case(value)));
     let audio = item.kind == "Audio";
     let kind = if audio { "Audio" } else { "Video" };
@@ -249,7 +250,7 @@ fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
 
 /// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
 pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
@@ -261,7 +262,7 @@ pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Outp
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
 pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
@@ -278,7 +279,7 @@ pub async fn stop_encoding() -> StatusCode {
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
 pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
     Ok(bytes.with_header("content-type", mime))
 }
@@ -286,7 +287,7 @@ pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>,
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
 pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<Response> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let item = Item::find(id).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).find(id).await?.or_abort(404)?;
     super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream()
 }
 
@@ -393,9 +394,9 @@ pub(crate) async fn resume() -> laravel::Result<Resume> {
 
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
 pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-    let streams = item.media.as_ref().map(|m| m.streams.as_slice()).or_abort(404)?;
+    let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     let stream = streams.iter().find(|s| s.kind == "Subtitle" && s.index == Some(i64::from(index))).or_abort(404)?;
     let (path, index) = match stream.path.as_deref().filter(|_| stream.is_external) {
         Some(external) if stream.uploaded => (crate::models::disk_file("local", external)?, None),

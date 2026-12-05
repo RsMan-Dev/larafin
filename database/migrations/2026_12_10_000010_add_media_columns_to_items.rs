@@ -17,7 +17,7 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
     };
     for row in tx.query("SELECT id, media FROM items WHERE media IS NOT NULL").select().await? {
         let (id, media): (Uuid, Stored) = (row.try_get("id")?, row.try_get("media")?);
-        let (container, has_subtitles, part_count) = Item::media_columns(Some(&media));
+        let (container, has_subtitles, part_count, _) = Item::media_columns(Some(&media));
         tx.query(update).bind(container).bind(has_subtitles).bind(part_count).bind(id).statement().await?;
     }
     Ok(())

@@ -48,7 +48,8 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     let user = User::factory().create().await?;
     let t = token(&app, &user).await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 7020, media: Some(serde_json::from_value::<Stored>(media()).unwrap()) }).await?;
+    let mut film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 7020 }).await?;
+    film.save_media(serde_json::from_value::<Stored>(media()).unwrap()).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
     let mut episodes = Vec::new();

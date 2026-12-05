@@ -53,16 +53,17 @@ async fn film(path: &str, audio: serde_json::Value, more: serde_json::Value) -> 
     ];
     streams.extend(more.as_array().cloned().unwrap_or_default());
     let media = json!({ "container": "mkv", "streams": streams });
-    Ok(create!(Item {
+    let mut film = create!(Item {
         library_id: library.id,
         kind: "Movie",
         name: "Film",
         sort_name: "Film",
         runtime_seconds: 16,
-        path: path,
-        media: Some(serde_json::from_value::<Stored>(media).unwrap())
+        path: path
     })
-    .await?)
+    .await?;
+    film.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    Ok(film)
 }
 
 async fn token(app: &Application, user: &User) -> String {
@@ -277,7 +278,8 @@ async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> l
         let media = json!({ "container": "mkv", "streams": [video, { "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }] });
         let (app, token) = (&app, &token);
         async move {
-            let item = create!(Item { library_id: library.id, kind: "Movie", name: "Film", sort_name: "Film", runtime_seconds: 16, path: "dv.mkv", media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await.unwrap();
+            let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "Film", sort_name: "Film", runtime_seconds: 16, path: "dv.mkv" }).await.unwrap();
+            item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await.unwrap();
             let id = item.id.simple();
             app.get(format!("/Videos/{id}/master.m3u8?VideoCodec=hevc,h264&AudioCodec=aac&hevc-rangetype=DOVI,HDR10&ApiKey={token}")).await.assert_ok().text()
         }

@@ -1,7 +1,6 @@
 //! Subtitles added by hand (`POST /videos/{id}/subtitles`), their removal, and the HLS wrapper of a text track.
 
 use base64::Engine;
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::storage;
 use crate::jellyfin::resources;
@@ -10,7 +9,7 @@ use crate::policies::AdminPolicy;
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
     user.authorize(AdminPolicy::manage_subtitles, ()).await?;
-    Item::find(resources::parse_id(id).or_abort(404)?).await?.or_abort(404)
+    Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(id).or_abort(404)?)).first().await?.or_abort(404)
 }
 
 #[laravel::input]
@@ -34,20 +33,20 @@ pub async fn upload(Authenticated(user): Authenticated<User>, Params(id): Params
         return Err(laravel::abort(400));
     }
     let bytes = base64::engine::general_purpose::STANDARD.decode(input.data.trim()).ok().or_abort(400)?;
-    let mut media = item.media.clone().unwrap_or_default();
+    let mut media = item.media_data().cloned().unwrap_or_default();
     let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
     let path = format!("subtitles/uploaded/{}-{index}.{format}", item.id.simple());
     storage::disk("local")?.put(&path, bytes).await?;
     media.streams.push(MediaStream { index: Some(index), kind: "Subtitle".into(), codec: Some(format), language: Some(input.language),
         is_forced: input.is_forced, is_hearing_impaired: Some(input.is_hearing_impaired), is_external: true, uploaded: true, path: Some(path), ..Default::default() });
-    update!(item { media: Some(media) }).await?;
+    item.save_media(media).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /videos/{id}/subtitles/{index}`: only tracks added here; files beside the video are the library's.
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params((id, index)): Params<(String, i64)>) -> laravel::Result<StatusCode> {
     let mut item = editable(&user, &id).await?;
-    let mut media = item.media.clone().or_abort(404)?;
+    let mut media = item.media_data().cloned().or_abort(404)?;
     let at = media.streams.iter().position(|s| s.index == Some(index) && s.kind == "Subtitle").or_abort(404)?;
     if !media.streams[at].uploaded {
         return Err(laravel::abort(400));
@@ -59,14 +58,14 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, Params((id, index
             disk.delete(&path).await?;
         }
     }
-    update!(item { media: Some(media) }).await?;
+    item.save_media(media).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}/subtitles.m3u8`: the whole WebVTT track as one segment.
 pub async fn playlist(Params((id, _, index)): Params<(String, String, u32)>, request: Request) -> laravel::Result<Response> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let streams = item.media.as_ref().map(|m| m.streams.as_slice()).or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+    let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     streams.iter().find(|s| s.kind == "Subtitle" && s.index == Some(i64::from(index))).or_abort(404)?;
     let runtime = item.runtime_seconds.unwrap_or(0).max(1);
     let query = request.uri().query().map(|q| format!("?{q}")).unwrap_or_default();

@@ -283,8 +283,8 @@ pub async fn start(id: &str) -> laravel::Result<()> {
             }
         }
         "trickplay" => {
-            for item in Item::query().filter(Item::runtime_seconds.gt(0)).get().await? {
-                if item.media.as_ref().is_some_and(|m| m.trickplay.is_none()) {
+            for item in Item::query().with(Item::media).filter(Item::runtime_seconds.gt(0)).get().await? {
+                if item.media_data().is_some_and(|m| m.trickplay.is_none()) {
                     GenerateTrickplay { item_id: item.id }.dispatch().await?;
                 }
             }

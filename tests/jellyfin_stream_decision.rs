@@ -38,7 +38,9 @@ fn subtitles() -> Vec<Value> {
 async fn movie(container: &str, streams: Vec<Value>) -> laravel::Result<Item> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": container, "streams": streams });
-    create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    Ok(item)
 }
 
 async fn play(app: &Application, item: &Item, profile: &str, extra: Value) -> Value {
@@ -133,7 +135,8 @@ async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> lara
     let aac = json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "is_default": true });
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mp4", "bitrate": 12_000_000, "streams": [h264_high(), aac] });
-    let item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let over = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 10_000_000 })).await;
     assert_eq!((over["Bitrate"].as_i64(), over["SupportsDirectPlay"].as_bool()), (Some(12_000_000), Some(false)));
     assert!(transcoding_url(&over).ends_with("&TranscodeReasons=ContainerBitrateExceedsLimit"), "{over}");
@@ -151,7 +154,8 @@ async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> 
     let srt = json!({ "index": 3, "type": "Subtitle", "codec": "subrip", "language": "fra" });
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "bitrate": 2_953_739, "streams": [video, aac(1, "eng"), aac(2, "fra"), srt] });
-    let item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 30, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 30 }).await?;
+    item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let strip = |url: String| url.split('&').filter(|p| !["PlaySessionId=", "ApiKey=", "Tag="].iter().any(|k| p.starts_with(k))).collect::<Vec<_>>().join("&");
     for (profile, expected) in [
         (ANDROID_TV, "VideoCodec=hevc,h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=19808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&EnableSubtitlesInManifest=True&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&hevc-profile=main,main10&hevc-rangetype=SDR,HDR10,HLG&h264-maxrefframes=12&aac-audiochannels=6&TranscodeReasons=DirectPlayError"),

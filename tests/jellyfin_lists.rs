@@ -32,7 +32,8 @@ async fn filters_list_tags_and_skip_unknown_years_and_empty_ratings(app: Applica
 async fn suggestions_include_played_items_of_the_asked_type(app: Application) -> laravel::Result<()> {
     let (user, _, mut movie) = library().await?;
     let media = serde_json::json!({ "container": "mkv,webm", "streams": [{ "index": 0, "type": "Video", "codec": "h264" }] });
-    update!(movie { path: Some("/media/films/Heat.mkv".to_owned()), media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    update!(movie { path: Some("/media/films/Heat.mkv".to_owned()) }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     create!(UserItem { user_id: user.id, item_id: movie.id, played: true, play_count: 1 }).await?;
     let auth = header(&app, &user).await;
     let movies = app.get("/Items/Suggestions?Type=Movie&Limit=5").header("authorization", &auth).await;

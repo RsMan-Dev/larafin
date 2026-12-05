@@ -681,8 +681,8 @@ pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
 pub(crate) async fn with_languages(kind: &str, list: &str) -> laravel::Result<Condition> {
     let wanted: Vec<&str> = list.split(',').filter(|l| !l.is_empty()).collect();
     let mut found: HashSet<Uuid> = HashSet::new();
-    for item in Item::query().filter(Item::media.is_not_null()).get().await? {
-        let hit = item.media.iter().flat_map(|m| &m.streams).any(|s| s.kind == kind && wanted.iter().any(|w| same_language(w, s.language.as_deref())));
+    for item in Item::query().with(Item::media).filter(Item::media_id.is_not_null()).get().await? {
+        let hit = item.media_data().into_iter().flat_map(|m| &m.streams).any(|s| s.kind == kind && wanted.iter().any(|w| same_language(w, s.language.as_deref())));
         if hit {
             found.insert(item.primary_version_id.unwrap_or(item.id));
         }
@@ -772,7 +772,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
-    let mut item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
+    let mut item = match Item::query().with(Item::genres).with(Item::people).with(Item::media).find(id).await? {
         Some(item) if may_see(&user, &item).await? => item,
         Some(_) => return Err(laravel::abort(404)),
         None => {
@@ -807,7 +807,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     };
     let deletable = super::deletion::can_delete(&user, &item).await?;
     let mut resource = listing::resources_with(std::slice::from_mut(&mut item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
-    let media = if let Some(media) = &item.media {
+    let media = if let Some(media) = item.media_data() {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
         let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::dto_media_source(v, &culture)).collect();

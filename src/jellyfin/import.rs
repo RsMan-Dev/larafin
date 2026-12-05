@@ -66,7 +66,11 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
     let ids: HashSet<Uuid> = items.iter().map(|i| i.id).collect();
     let series: HashSet<Uuid> = items.iter().filter(|i| i.kind == "Series").filter_map(|i| i.library).collect();
     let library_rows: Vec<Values> = libraries.iter().map(|l| library(l, series.contains(&l.id))).collect();
-    let item_rows: Vec<Values> = items.into_iter().map(|i| i.values).collect();
+    let mut media_rows: Vec<(Uuid, Media)> = Vec::new();
+    let item_rows: Vec<Values> = items.into_iter().map(|i| {
+        media_rows.extend(i.media.map(|m| (i.id, m)));
+        i.values
+    }).collect();
     let (genre_rows, genre_item_rows, genre_ids) = genres(&ids).await?;
     let (person_rows, item_person_rows) = people(&ids, &persons, &extra).await?;
     let (user_rows, device_rows, user_ids) = accounts().await?;
@@ -89,6 +93,10 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         }
         write("libraries", library_rows).await?;
         write("items", item_rows).await?;
+        for (id, media) in media_rows {
+            let mut item = crate::models::Item::find_or_fail(id).await?;
+            item.save_media(media).await?;
+        }
         write("collection_item", collection_rows).await?;
         write("genres", genre_rows).await?;
         write("genre_item", genre_item_rows).await?;
@@ -507,6 +515,7 @@ struct Item {
     kind: &'static str,
     library: Option<Uuid>,
     values: Values,
+    media: Option<Media>,
 }
 
 fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
@@ -560,11 +569,10 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         tags: tags.map(db::Json),
         provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
         images: x.images.get(&b.Id).cloned().map(db::Json),
-        media: media,
         created_at: created(b.DateCreated.as_deref()),
         updated_at: now(),
     };
-    Some(Item { id: b.Id, kind, library, values })
+    Some(Item { id: b.Id, kind, library, values, media })
 }
 
 /// BoxSet members: Jellyfin lists them by file path in the item's `Data` JSON.

@@ -1,5 +1,4 @@
 use laravel::config::Section;
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::queue::{Queueable, job};
@@ -21,8 +20,8 @@ pub struct GenerateTrickplay {
 #[job]
 impl GenerateTrickplay {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
-        let Some(mut item) = Item::find(self.item_id).await? else { return Ok(()) };
-        let mut media = item.media.clone().unwrap_or_default();
+        let Some(mut item) = Item::query().with(Item::media).filter(Item::id.eq(self.item_id)).first().await? else { return Ok(()) };
+        let mut media = item.media_data().cloned().unwrap_or_default();
         let video = media.streams.iter().find(|s| s.kind == "Video").cloned();
         let (Some(video), Some(runtime)) = (video, item.runtime_seconds.filter(|r| *r > 0)) else { return Ok(()) };
         let (w, h) = (video.width.unwrap_or(16).max(1), video.height.unwrap_or(9));
@@ -52,7 +51,7 @@ impl GenerateTrickplay {
         let count = (i64::from(runtime) * 1000 / INTERVAL_MS).max(1);
         let bandwidth = largest * 8 * 1000 / (INTERVAL_MS * TILES * TILES);
         media.trickplay = Some(Trickplay { width: WIDTH, height, count, tiles, bandwidth });
-        update!(item { media: Some(media) }).await?;
+        item.save_media(media).await?;
         Ok(())
     }
 }

@@ -19,7 +19,7 @@ use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::strings;
-use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Stored, media_file};
+use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, media_file};
 
 pub mod extras;
 pub mod music;
@@ -50,12 +50,12 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         found.extend(files.into_iter().map(|f| (root, f)));
     }
     if library.kind == "music" {
-        let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+        let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
         return music::scan_music(library, ffprobe, &found, &mut items).await;
     }
 
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
-    let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+    let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
     let tv = library.kind == "tvshows";
     // A show file must sit in a series folder, not at the library root.
     let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
@@ -148,14 +148,15 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
 pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
     let (media, runtime, size) = media_of(ffprobe, files).await?;
-    update!(item { path: Some(files[0].to_owned()), media: Some(Stored::from(media)), runtime_seconds: runtime, size: Some(size) }).await?;
+    update!(item { path: Some(files[0].to_owned()), runtime_seconds: runtime, size: Some(size) }).await?;
+    item.save_media(media).await?;
     Ok(())
 }
 
 /// Adds a recording being written as an item of its recordings library: with `series_root` (the folder holding its
 /// series folder) an episode under its series and season, else a movie named after its folder.
 pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_root: Option<&str>, nfos: &[String]) -> laravel::Result<Uuid> {
-    let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+    let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     let listed = nfos.iter().map(String::as_str).collect();
@@ -236,7 +237,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let name = name.unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version }).await?;
+        episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
     let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
@@ -245,7 +247,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         Some(folder) => (folder.to_owned(), title_and_year(folder).1),
         None => title_and_year(base),
     };
-    let item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, media: Stored::from(media), runtime_seconds: runtime, primary_version_id: version }).await?;
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version }).await?;
+    item.save_media(media).await?;
     Ok(apply_nfo(item, nfo).await?.id)
 }
 
@@ -379,7 +382,7 @@ fn below<'a>(root: &str, file: &'a str) -> &'a str {
 
 /// The files of a movie or episode item: its own file, then its stacked parts.
 fn stored_files(item: &Item) -> Vec<&str> {
-    item.path.as_deref().into_iter().chain(item.media.iter().flat_map(|m| m.additional_parts.iter().map(String::as_str))).collect()
+    item.path.as_deref().into_iter().chain(item.media_data().into_iter().flat_map(|m| m.additional_parts.iter().map(String::as_str))).collect()
 }
 
 /// The base name and part number of a stacked file, by Jellyfin's stacking rules: "Film cd1", "Film.Part.2" and

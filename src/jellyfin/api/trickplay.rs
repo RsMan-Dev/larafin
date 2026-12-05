@@ -30,8 +30,8 @@ pub fn info(id: Uuid, trickplay: Option<&Trickplay>) -> Option<HashMap<String, H
 }
 
 async fn generated(id: &str, width: i64) -> laravel::Result<(Item, Trickplay)> {
-    let item = Item::find(resources::parse_id(id).or_abort(404)?).await?.or_abort(404)?;
-    let t = item.media.as_ref().and_then(|m| m.trickplay.clone()).filter(|t| t.width == width).or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(id).or_abort(404)?)).first().await?.or_abort(404)?;
+    let t = item.media_data().and_then(|m| m.trickplay.clone()).filter(|t| t.width == width).or_abort(404)?;
     Ok((item, t))
 }
 

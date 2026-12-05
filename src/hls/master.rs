@@ -13,7 +13,7 @@ pub async fn master_playlist(item: &Item, output: &Output, query: &str, token: &
 
 fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token: &str, culture: &str, remote: bool) -> String {
     let plan = plan(item, o, options);
-    let streams = item.media.as_deref().map_or(&[][..], |m| m.streams.as_slice());
+    let streams = item.media_data().map_or(&[][..], |m| m.streams.as_slice());
     let video = streams.iter().find(|s| s.kind == "Video");
     let mut query = Query::parse(raw);
     if plan.audio.is_some() {

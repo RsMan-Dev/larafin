@@ -69,7 +69,7 @@ pub(crate) fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Resu
 
 /// The runtime in ticks: the probe's exact duration while it still rounds to the stored seconds (an NFO runtime wins), else whole seconds.
 pub fn run_time_ticks(item: &Item) -> Option<i64> {
-    item.runtime_seconds.map(|s| exact_ticks(item.media.as_deref().and_then(|m| m.duration_ticks), s))
+    item.runtime_seconds.map(|s| exact_ticks(item.duration_ticks, s))
 }
 
 fn exact_ticks(exact: Option<i64>, seconds: i32) -> i64 {
@@ -365,7 +365,7 @@ impl ItemResource {
         // A track's album artists are its album's; an album's are its own.
         let album_source = if item.kind == "Audio" { album } else { Some(item) };
         // The media JSON is read only for fields lists do not ask for: lists use the item's own columns.
-        let media = ["Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f)).then(|| item.media.as_deref()).flatten();
+        let media = ["Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f)).then(|| item.media_data()).flatten();
         let shown = |kind: &str| shape.image_limit(kind) > 0;
         let backdrops = shape.image_limit("Backdrop");
         let parent_backdrops: &[String] = series_tags.map_or(&[], |t| t.backdrops.as_slice());
@@ -702,7 +702,7 @@ fn container_bitrate(item: &Item, media: &Media) -> Option<i64> {
 }
 
 pub fn media_source(item: &Item, culture: &str) -> MediaSourceResource {
-    let media = item.media.clone().unwrap_or_default();
+    let media = item.media_data().cloned().unwrap_or_default();
     let streams = &media.streams;
     MediaSourceResource {
         protocol: "File",

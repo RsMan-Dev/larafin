@@ -15,7 +15,9 @@ async fn token(app: &Application, user: &User) -> String {
 
 async fn film(library: &Library, name: &str, streams: serde_json::Value) -> laravel::Result<Item> {
     let media = json!({ "container": "mkv", "streams": streams });
-    Ok(create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name, runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?)
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name, runtime_seconds: 100 }).await?;
+    item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    Ok(item)
 }
 
 #[laravel::test]
@@ -321,8 +323,10 @@ async fn lists_carry_each_video_default_tracks(app: Application) -> laravel::Res
         { "index": 1, "type": "Audio", "language": "eng", "is_default": true }, { "index": 2, "type": "Audio", "language": "fre" }] });
     let mut episodes = Vec::new();
     for name in ["a", "b"] {
-        let media = Some(serde_json::from_value::<Stored>(media.clone()).unwrap());
-        episodes.push(create!(Item { library_id: library.id, kind: "Episode", name: name, sort_name: name, series_id: show.id, parent_id: show.id, media: media }).await?);
+        let media = serde_json::from_value::<Stored>(media.clone()).unwrap();
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", name: name, sort_name: name, series_id: show.id, parent_id: show.id }).await?;
+        episode.save_media(media).await?;
+        episodes.push(episode);
     }
     create!(UserItem { user_id: user.id, item_id: episodes[1].id, audio_stream_index: 1 }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);

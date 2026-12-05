@@ -40,14 +40,14 @@ impl RefreshItem {
                 }
             }
         }
-        let below = Item::query().filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
+        let below = Item::query().with(Item::media).filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
             let file = media_file(&path)?;
             let Ok(info) = scan::probe(&transcoding.ffprobe, &file, true).await else { continue };
             let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
             let (mut media, runtime) = scan::media_from_probe(&info, &ext);
-            let old = item.media.clone().unwrap_or_default();
+            let old = item.media_data().cloned().unwrap_or_default();
             scan::sidecar::prepend(&mut media, scan::sidecar::external_subtitles(&transcoding.ffprobe, &path).await);
             for uploaded in old.streams.iter().filter(|s| s.uploaded) {
                 let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
@@ -64,7 +64,8 @@ impl RefreshItem {
                 runtime = runtime.zip(seconds).map(|(a, b)| a + b).or(runtime.or(seconds));
                 size = size.zip(std::fs::metadata(&part).ok()).map(|(a, m)| a + m.len() as i64);
             }
-            update!(item { media: Some(crate::models::Stored::from(media)), runtime_seconds: runtime, size: size }).await?;
+            update!(item { runtime_seconds: runtime, size: size }).await?;
+            item.save_media(media).await?;
         }
         Ok(())
     }

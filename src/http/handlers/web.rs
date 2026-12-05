@@ -92,8 +92,8 @@ pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Pag
 }
 
 pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
-    let item = Item::find(id).await?.or_abort(404)?;
-    item.media.as_ref().or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
+    item.media_data().or_abort(404)?;
     let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
     let next = match (item.kind.as_str(), item.series_id) {
         ("Episode", Some(series)) => Item::query()
@@ -110,7 +110,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
-    Item::find(id).await?.or_abort(404)?.stream()
+    Item::query().with(Item::media).find(id).await?.or_abort(404)?.stream()
 }
 
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
@@ -126,13 +126,13 @@ fn web_output(choice: hls::Output) -> hls::Output {
 }
 
 pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
-    let item = Item::find(id).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
     let query = request.uri().query().unwrap_or_default().to_owned();
     Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, u32)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
-    let item = Item::find(id).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
     let (bytes, mime) = hls::segment(&transcoding, &item, i64::from(n), &web_output(choice)).await?;
     Ok(bytes.with_header("content-type", mime))
 }

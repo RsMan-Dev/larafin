@@ -183,7 +183,7 @@ pub async fn file(Authenticated(user): Authenticated<User>, Params(id): Params<S
 
 /// The item, if this user may see it; Jellyfin answers 404 for one hidden by policy or parental rating.
 pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
-    let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
     if !super::items::may_see(user, &item).await? {
         return Err(laravel::abort(404));
     }
@@ -269,12 +269,12 @@ pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Qu
     // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
     let kinds = query.include_item_types.as_deref().unwrap_or("");
     let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| kinds.split(',').any(|t| t == *k));
-    let tracks: Vec<Option<crate::models::Stored>> = if with_languages { media.filter(Item::media.is_not_null()).pluck(Item::media).await? } else { Vec::new() };
+    let tracks: Vec<Item> = if with_languages { media.with(Item::media).filter(Item::media_id.is_not_null()).get().await? } else { Vec::new() };
     let languages = |kind: &str| {
         if !with_languages {
             return Vec::new();
         }
-        let mut codes: Vec<&str> = tracks.iter().flatten().flat_map(|m| &m.streams).filter(|s| s.kind == kind).map(|s| s.language.as_deref().filter(|c| !c.is_empty()).unwrap_or("und")).collect();
+        let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media_data()).flat_map(|m| &m.streams).filter(|s| s.kind == kind).map(|s| s.language.as_deref().filter(|c| !c.is_empty()).unwrap_or("und")).collect();
         codes.sort_unstable();
         codes.dedup();
         let mut found: Vec<LanguageRef> = codes.into_iter().map(|code| {

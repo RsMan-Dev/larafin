@@ -46,7 +46,8 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
     let images: db::Json<Vec<app::models::Image>> = movie.clone().value("images").await?.expect("the film has an image");
     assert_eq!((images[0].disk.as_str(), images[0].path.as_str()), ("jellyfin", "metadata/movies/alien.jpg"));
-    let media: app::models::Media = movie.clone().value("media").await?.expect("the film has media");
+    let media_id: i64 = movie.clone().value("media_id").await?.expect("the film has media");
+    let media: app::models::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
     assert_eq!(media.streams[0].time_base.as_deref(), Some("1/1000"));
     assert!(media.streams[0].is_default, "stream keys are snake_case: {:?}", media.streams[0]);
     let password = db::table("users").value::<String>("password").await?.unwrap_or_default();
@@ -94,7 +95,8 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     std::fs::remove_dir_all(&config)?;
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<String>("original_language").await?.as_deref(), Some("en"));
-    let media: app::models::Media = movie.value("media").await?.expect("the film has media");
+    let media_id: i64 = movie.clone().value("media_id").await?.expect("the film has media");
+    let media: app::models::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
     assert!(media.streams[0].is_original);
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
     Ok(())

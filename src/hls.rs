@@ -97,7 +97,7 @@ struct Cut {
 
 /// Jellyfin's `CanStreamCopyVideo` and `CanStreamCopyAudio`, then the encoder settings of `EncodingHelper`.
 fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
-    let media = item.media.as_deref();
+    let media = item.media_data();
     let streams = media.map_or(&[][..], |m| m.streams.as_slice());
     let find = |kind: &str, index: Option<i64>| {
         streams
@@ -428,7 +428,7 @@ fn runtime_of(ticks: Option<i64>, seconds: Option<i32>) -> Option<f64> {
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.copy_video {
         // As Jellyfin: the exact runtime in ticks, so 30.021 s makes eleven 3 s segments, not ten.
-        return Ok(equal_cuts(runtime_of(item.media.as_deref().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?, plan.segment_ms as f64 / 1000.0));
+        return Ok(equal_cuts(runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?, plan.segment_ms as f64 / 1000.0));
     }
     let key = keyframes(ffprobe, item).await?;
     Ok(keyframe_cuts(&String::from_utf8_lossy(&storage::disk("local")?.get(&key).await?), plan.segment_ms as f64 / 1000.0))
@@ -516,7 +516,7 @@ pub async fn segment(
     let options = hardware::options().await?;
     let mut plan = plan(item, output, &options);
     let memory = cache::store("memory")?;
-    let source = item.media.as_deref().and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
+    let source = item.media_data().and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
     if !plan.copy_video {
         let caps = hardware::caps(&transcoding.ffmpeg).await?;
         let failed = memory.has(HARDWARE_FAILED).await?;

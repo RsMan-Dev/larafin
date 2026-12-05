@@ -35,6 +35,10 @@ pub async fn resources_with(items: &mut [Item], user: &User, server_id: &str, sh
     if shape.has("People") {
         items.load_missing(Item::people).await?;
     }
+    // Media documents only for the fields that show more of them than the item's own columns.
+    if ["MediaSources", "MediaStreams", "Chapters", "Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f)) {
+        items.load_missing(Item::media).await?;
+    }
     let items = &*items;
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.owner_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
@@ -98,9 +102,9 @@ pub async fn resources_with(items: &mut [Item], user: &User, server_id: &str, sh
             resource.can_delete = shape.has("CanDelete").then(|| can_delete(item));
             resource.media_sources = sources.remove(&item.id);
             if shape.has("Chapters") {
-                resource.chapters = Some(item.media.as_ref().map_or_else(Vec::new, |m| resources::chapters(m)));
+                resource.chapters = Some(item.media_data().map_or_else(Vec::new, resources::chapters));
             }
-            if let (true, Some(media)) = (shape.has("MediaStreams"), item.media.as_ref()) {
+            if let Some(media) = shape.has("MediaStreams").then(|| item.media_data()).flatten() {
                 // The item's own source, whose streams carry the user's subtitle scores.
                 let own = resource.media_sources.iter().flatten().find(|s| s.id == item.id.simple().to_string());
                 resource.media_streams = Some(own.map_or_else(|| resources::media_streams(media, &culture), |s| s.media_streams.clone()));
@@ -180,14 +184,14 @@ async fn extra_counts(ids: &[Uuid]) -> laravel::Result<HashMap<Uuid, (u8, u8)>> 
 
 /// Every version of each item that has media, as `versions::of` orders them; one query for the alternates of the page.
 async fn media_sources(items: &[Item]) -> laravel::Result<HashMap<Uuid, Vec<MediaSourceResource>>> {
-    let ids: Vec<Uuid> = items.iter().filter(|i| i.media.is_some()).map(|i| i.id).collect();
+    let ids: Vec<Uuid> = items.iter().filter(|i| i.media_id.is_some()).map(|i| i.id).collect();
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
     // Jellyfin labels the streams in the server's UI culture.
     let culture = resources::server_culture().await?;
-    let mut sources: HashMap<Uuid, Vec<MediaSourceResource>> = items.iter().filter(|i| i.media.is_some()).map(|i| (i.id, vec![resources::dto_media_source(i, &culture)])).collect();
-    for version in Item::query().filter(Item::primary_version_id.is_in(&ids)).order_by(Item::name).get().await? {
+    let mut sources: HashMap<Uuid, Vec<MediaSourceResource>> = items.iter().filter(|i| i.media_id.is_some()).map(|i| (i.id, vec![resources::dto_media_source(i, &culture)])).collect();
+    for version in Item::query().with(Item::media).filter(Item::primary_version_id.is_in(&ids)).order_by(Item::name).get().await? {
         if let Some(list) = version.primary_version_id.and_then(|id| sources.get_mut(&id)) {
             list.push(resources::dto_media_source(&version, &culture));
         }

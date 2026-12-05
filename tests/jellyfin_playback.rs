@@ -15,7 +15,8 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }, { "index": 4, "type": "Audio", "codec": "aac" }] });
-    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let token = token(&app, &user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
@@ -103,8 +104,8 @@ async fn track_labels_follow_the_server_culture(app: Application) -> laravel::Re
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
     let token = token(&app, &admin).await;
-    let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat",
-        media: Some(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()) }).await?;
+    let mut movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()).await?;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Default");
     // The culture is cached; saving the section must replace it.
@@ -127,7 +128,8 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" },
         { "index": 1, "type": "Audio", "language": "eng", "is_default": true }, { "index": 2, "type": "Audio", "language": "fre", "title": "French", "is_default": true },
         { "index": 3, "type": "Subtitle", "codec": "subrip", "language": "fre" }, { "index": 4, "type": "Subtitle", "codec": "subrip", "language": "eng", "is_forced": true }] });
-    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Swan", sort_name: "Swan", runtime_seconds: 100, original_language: Some(String::from("en")), media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Swan", sort_name: "Swan", runtime_seconds: 100, original_language: Some(String::from("en")) }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let token = token(&app, &user).await;
     let auth = format!("MediaBrowser Token=\"{token}\"");
     let set = |config: serde_json::Value| app.post("/Users/Configuration").header("authorization", auth.clone()).json(config);

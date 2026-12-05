@@ -12,7 +12,9 @@ async fn token(app: &Application, user: &User) -> String {
 
 async fn movie(media: serde_json::Value) -> laravel::Result<Item> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    Ok(create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250, media: Some(serde_json::from_value::<Stored>(media).unwrap()) }).await?)
+    let mut film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 250 }).await?;
+    film.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    Ok(film)
 }
 
 #[laravel::test]
@@ -35,7 +37,7 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?ApiKey={token}")));
     app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
     app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
-    assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap().streams.len(), 1);
+    assert_eq!(Item::query().with(Item::media).find(film.id).await?.unwrap().media_data().unwrap().streams.len(), 1);
     assert!(!Item::find(film.id).await?.unwrap().has_subtitles);
     Ok(())
 }

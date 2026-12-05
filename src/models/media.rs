@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&media).unwrap(), stored);
         // Read lazily: the list columns come from it, and an untouched column writes back as it was read.
         let mut lazy: Stored = serde_json::from_value(stored.clone()).expect("a stored row reads back lazily");
-        assert_eq!(crate::models::Item::media_columns(Some(&lazy)), (Some(String::from("mkv")), true, Some(2)));
+        assert_eq!(crate::models::Item::media_columns(Some(&lazy)), (Some(String::from("mkv")), true, Some(2), None));
         assert_eq!(serde_json::to_value(&lazy).unwrap(), stored);
         assert_eq!(*lazy, media);
         lazy.container = Some(String::from("mp4"));

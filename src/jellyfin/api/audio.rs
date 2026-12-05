@@ -19,7 +19,7 @@ pub struct Universal {
 /// `GET /audio/{id}/universal`: the file as stored when its container is in `Container`, else HLS when
 /// `TranscodingProtocol` is `hls`, else a transcode in `TranscodingContainer` (mp3 unless aac or opus).
 pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     // Jellyfin's ArgumentException for an item without media sources is a 400.
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
@@ -42,7 +42,7 @@ pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, t
 
 /// `GET /audio/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
 pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
-    file_response(&Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?)
+    file_response(&Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?)
 }
 
 /// `GET /audio/{id}/stream.{container}`: the container in the path is only a hint for players.
@@ -68,7 +68,7 @@ async fn part(id: &str, n: &str, format: &str, ffmpeg: &str) -> laravel::Result<
 }
 
 fn container(item: &Item) -> &str {
-    item.media.as_ref().and_then(|m| m.container.as_deref()).unwrap_or_default()
+    item.media_data().and_then(|m| m.container.as_deref()).unwrap_or_default()
 }
 
 /// One `Container` entry: `mp3`, or `webm|opus` for a container with the codec after the bar.

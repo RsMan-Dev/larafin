@@ -5,14 +5,14 @@ use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
 use laravel::db;
 
-use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, Hooks, join_row, model};
+use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, Hooks, create, join_row, model, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::{Str, Uuid};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{Genre, Image, Library, Person, Stored};
+use crate::models::{Document, Genre, Image, Library, Media, Person, Stored};
 
 #[model(searchable, hooks)]
 pub struct Item {
@@ -53,9 +53,10 @@ pub struct Item {
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
+    /// The document holding the probe's `Media`, read through `media`.
     #[serde(skip)]
-    pub media: Option<Stored>,
-    /// `media`'s format, else its container, kept by the hooks with `has_subtitles` and `part_count` for lists.
+    pub media_id: Option<i64>,
+    /// `media`'s format, else its container, kept by `save_media` with the columns below for lists.
     #[serde(skip)]
     pub container: Option<String>,
     #[serde(skip)]
@@ -64,6 +65,9 @@ pub struct Item {
     /// The files of a multi-part item, 1 for a single file.
     #[serde(skip)]
     pub part_count: Option<i32>,
+    /// The probe's exact duration, which `RunTimeTicks` prefers to `runtime_seconds`.
+    #[serde(skip)]
+    pub duration_ticks: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     /// A playlist anyone may read, not only those it is shared with.
@@ -87,6 +91,9 @@ pub struct Item {
 
     #[belongs_to]
     pub library: BelongsTo<Option<Library>>,
+    /// Only the routes of one item load it (`.with(Item::media)`); lists read the columns kept from it.
+    #[belongs_to]
+    pub media: BelongsTo<Option<Document>>,
     #[belongs_to_many]
     pub genres: BelongsToMany<Genre>,
     #[belongs_to_many]
@@ -114,12 +121,6 @@ impl Hooks for Item {
         if let Some(Some(tags)) = item.get(Item::tags) {
             item.set(Item::clean_tags, Some(Item::clean_tags_of(&tags)));
         }
-        if let Some(media) = item.get(Item::media) {
-            let (container, has_subtitles, part_count) = Item::media_columns(media.as_ref());
-            item.set(Item::container, container);
-            item.set(Item::has_subtitles, has_subtitles);
-            item.set(Item::part_count, part_count);
-        }
         Ok(())
     }
 
@@ -130,19 +131,37 @@ impl Hooks for Item {
         if changes.has(Item::tags) {
             self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags));
         }
-        if changes.has(Item::media) {
-            (self.container, self.has_subtitles, self.part_count) = Item::media_columns(self.media.as_ref());
-        }
         Ok(())
     }
 }
 
 impl Item {
-    /// The `container`, `has_subtitles` and `part_count` columns of a `media` value.
-    pub fn media_columns(media: Option<&Stored>) -> (Option<String>, bool, Option<i32>) {
-        let Some(media) = media else { return (None, false, None) };
+    /// The `container`, `has_subtitles`, `part_count` and `duration_ticks` columns of a `media` value.
+    pub fn media_columns(media: Option<&Stored>) -> (Option<String>, bool, Option<i32>, Option<i64>) {
+        let Some(media) = media else { return (None, false, None, None) };
         let container = media.format.clone().or_else(|| media.container.clone());
-        (container, media.streams.iter().any(|s| s.kind == "Subtitle"), Some(media.additional_parts.len() as i32 + 1))
+        (container, media.streams.iter().any(|s| s.kind == "Subtitle"), Some(media.additional_parts.len() as i32 + 1), media.duration_ticks)
+    }
+
+    /// The probe's media, from the loaded `media` document: reading it unloaded panics, naming the missing `.with`.
+    pub fn media_data(&self) -> Option<&Media> {
+        (*self.media).as_ref().map(|document| &*document.data)
+    }
+
+    /// Stores the item's media in its document, and in the item the columns lists read of it.
+    pub async fn save_media(&mut self, media: impl Into<Stored>) -> laravel::Result<()> {
+        let data = media.into();
+        let (container, has_subtitles, part_count, duration_ticks) = Item::media_columns(Some(&data));
+        let document = match self.media_id {
+            Some(id) => {
+                let mut document = Document::find_or_fail(id).await?;
+                update!(document { data: data }).await?;
+                document
+            }
+            None => create!(Document { data: data }).await?,
+        };
+        update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks }).await?;
+        Ok(())
     }
 
     /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
@@ -238,16 +257,16 @@ impl Item {
 
     /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
     pub fn codec(&self, kind: &str) -> &str {
-        self.media.iter().flat_map(|m| &m.streams).find(|s| s.kind == kind).and_then(|s| s.codec.as_deref()).unwrap_or("")
+        self.media_data().into_iter().flat_map(|m| &m.streams).find(|s| s.kind == kind).and_then(|s| s.codec.as_deref()).unwrap_or("")
     }
 
     /// Whether a browser plays the file as stored: MP4 or WebM with codecs every browser decodes.
     pub fn browser_playable(&self) -> bool {
         let codec = |kind| self.codec(kind);
         if self.kind == "Audio" {
-            return matches!(self.media.as_ref().and_then(|m| m.container.as_deref()), Some("mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "webm"));
+            return matches!(self.media_data().and_then(|m| m.container.as_deref()), Some("mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "webm"));
         }
-        match self.media.as_ref().and_then(|m| m.container.as_deref()) {
+        match self.media_data().and_then(|m| m.container.as_deref()) {
             Some("mp4" | "m4v") => codec("Video") == "h264" && matches!(codec("Audio"), "aac" | "mp3" | ""),
             Some("webm") => matches!(codec("Video"), "vp8" | "vp9" | "av1") && matches!(codec("Audio"), "opus" | "vorbis" | ""),
             _ => false,
@@ -257,7 +276,7 @@ impl Item {
     /// The file as stored, with byte ranges for seeking.
     pub fn stream(&self) -> laravel::Result<Response> {
         let path = self.path.as_deref().or_abort(404)?;
-        let content_type = match self.media.as_ref().and_then(|m| m.container.as_deref()) {
+        let content_type = match self.media_data().and_then(|m| m.container.as_deref()) {
             Some("mkv") => "video/x-matroska",
             Some("mp4" | "m4v") => "video/mp4",
             Some("webm") => "video/webm",
