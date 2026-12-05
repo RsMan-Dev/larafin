@@ -1,4 +1,5 @@
 import { router } from 'inertia-adapter-solid';
+import { api, userId } from './api';
 
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
@@ -173,14 +174,24 @@ const onPlayLink = (e: MouseEvent) => {
     const queue = link.dataset.queue?.split(',') ?? [];
     if (queue.length) sessionStorage.setItem(QUEUE, JSON.stringify(queue));
     else sessionStorage.removeItem(QUEUE);
+    // Like Jellyfin's "play all": the whole query, up to 300 items; the page shown stands in until it answers.
+    const query = link.dataset.queueQuery;
+    const whole = query
+        ? api<{ Items: { Id: string }[] }>(`/Users/${userId()}/Items`, { query: JSON.parse(query) }).then(
+              (r) => (sessionStorage.setItem(QUEUE, JSON.stringify(r.Items.map((i) => i.Id))), r.Items.map((i) => i.Id)),
+              () => queue,
+          )
+        : Promise.resolve(queue);
     if (!window.NativePlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
-    const options = { ids: queue.length ? queue : [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
-    window.NativePlayer.loadPlayer(
-        JSON.stringify(options),
-        JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
-    );
+    void whole.then((ids) => {
+        const options = { ids: ids.length ? ids : [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
+        window.NativePlayer?.loadPlayer(
+            JSON.stringify(options),
+            JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
+        );
+    });
 };
 
 export function installNavigation(): void {
