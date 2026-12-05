@@ -274,6 +274,8 @@ async fn the_user_data_of_a_series_counts_its_unplayed_episodes(app: Application
     app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("UnplayedItemCount", 1);
     let episode = format!("/UserItems/{}/UserData", episodes[1].id.simple());
     assert!(app.get(&episode).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json().get("UnplayedItemCount").is_none());
+    // Reading data never stores it: the episode never played still has no row.
+    assert!(UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(episodes[1].id)).await?.is_none());
     Ok(())
 }
 

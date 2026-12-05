@@ -199,7 +199,9 @@ async fn name_data(user: &User, id: &str) -> laravel::Result<Json<UserDataResour
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let Some(item) = visible_item(&id, &user).await? else { return name_data(&user, &id).await };
-    let mut data = UserDataResource::new(Some(&user_item(&user, item.id).await?), &item, key_parent(&item).await?.as_ref());
+    // As Jellyfin, reading data of an item never played answers the defaults without storing a row.
+    let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
+    let mut data = UserDataResource::new(row.as_ref(), &item, key_parent(&item).await?.as_ref());
     listing::folder_data(&mut data, &item, &user).await?;
     Ok(Json(data))
 }
