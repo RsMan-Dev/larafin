@@ -8,8 +8,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::items::{ItemQuery, by_score, conditions, find_visible, restricted, searched, visible};
+use crate::jellyfin::api::items::{ItemQuery, conditions, find_visible, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, ItemResource, UserDataResource, parse_id};
 use crate::models::{Genre, Item, Library, NameFavorite, Person, User};
@@ -70,12 +71,12 @@ pub struct GenreResource {
     location_type: &'static str,
     media_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    user_data: Option<UserDataResource>,
+    pub(crate) user_data: Option<UserDataResource>,
     #[serde(flatten)]
     counts: NameCounts,
 }
 
-fn genre_resource(id: Uuid, name: &str, server_id: &str) -> GenreResource {
+pub(crate) fn genre_resource(id: Uuid, name: &str, server_id: &str) -> GenreResource {
     GenreResource { name: name.to_owned(), id: id.simple().to_string(), server_id: server_id.to_owned(), kind: "Genre", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", user_data: None, counts: NameCounts::default() }
 }
 
@@ -94,7 +95,7 @@ pub struct PersonResource {
     location_type: &'static str,
     media_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    user_data: Option<UserDataResource>,
+    pub(crate) user_data: Option<UserDataResource>,
     #[serde(flatten)]
     counts: NameCounts,
 }
@@ -136,7 +137,7 @@ fn favorite_uuids(favorites: &HashSet<String>) -> Vec<Uuid> {
 #[serde(rename_all = "PascalCase")]
 pub struct StudioResource {
     name: String,
-    id: String,
+    pub(crate) id: String,
     server_id: String,
     #[serde(rename = "Type")]
     kind: &'static str,
@@ -147,12 +148,12 @@ pub struct StudioResource {
     location_type: &'static str,
     media_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    user_data: Option<UserDataResource>,
+    pub(crate) user_data: Option<UserDataResource>,
     #[serde(flatten)]
     counts: NameCounts,
 }
 
-fn studio_resource(name: &str, server_id: &str) -> StudioResource {
+pub(crate) fn studio_resource(name: &str, server_id: &str) -> StudioResource {
     StudioResource { name: name.to_owned(), id: resources::studio_id(name), server_id: server_id.to_owned(), kind: "Studio", image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", user_data: None, counts: NameCounts::default() }
 }
 
@@ -659,67 +660,23 @@ pub struct SearchHints {
     total_record_count: u64,
 }
 
-/// Jellyfin's search score of a name for a term, both as search keys: exact 100, prefix 80, word prefix 75, else 50.
-fn score(name: &str, key: &str) -> u8 {
-    let name = Item::search_key(name);
-    if name == key {
-        100
-    } else if name.starts_with(key) {
-        80
-    } else if name.contains(&format!("{key} ")) {
-        75
-    } else {
-        50
-    }
-}
-
-/// Whether the request asks for hints of this kind (genres, people and studios are never under a parent).
-fn wants(query: &ItemQuery, kind: &str) -> bool {
-    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| l.split(',').any(|k| k.trim().eq_ignore_ascii_case(kind)));
-    query.parent_id.is_none() && query.media_types.as_deref().is_none_or(str::is_empty) && !listed(&query.exclude_item_types)
-        && query.include_item_types.as_deref().is_none_or(|_| listed(&query.include_item_types))
-}
-
 /// `GET /search/hints`: the items, people, genres and studios matching the term, best match first; like Jellyfin, a missing term is a 400.
 pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
     let term = searched(&query).or_abort(400)?;
-    let key = Item::search_key(term);
-    let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let limit = page.limit.unwrap_or(20);
-    // Jellyfin breaks score ties by id, then keeps the first `limit` candidates of all kinds and counts only those.
-    let items = by_score(base.clone(), term).order_by(Item::id).limit(limit).get().await?;
-    let series_ids: Vec<Uuid> = items.iter().filter_map(|i| i.series_id).filter(|id| items.iter().all(|i| i.id != *id)).collect();
-    let mut series: HashMap<Uuid, String> = items.iter().map(|i| (i.id, i.name.clone())).collect();
-    if !series_ids.is_empty() {
-        series.extend(db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?);
-    }
-    let mut hints: Vec<(u8, String, SearchHint)> = items.iter().map(|i| (score(&i.name, &key), i.id.simple().to_string(), SearchHint::of(i, i.series_id.and_then(|id| series.get(&id).cloned())))).collect();
-    let mut named = Vec::new();
-    if wants(&query, "Person") {
-        let people = Person::query()
-            .filter(Person::search_name.contains(&key))
-            .order_by(db::expr(Person::search_name.eq(key.as_str())).desc())
-            .order_by(db::expr(Person::search_name.starts_with(&key)).desc())
-            .order_by(db::expr(Person::search_name.contains(format!("{key} "))).desc())
-            .order_by(Person::id)
-            .limit(limit).get().await?;
-        for p in people {
-            named.push((score(&p.name, &key), p.id.simple().to_string(), SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag))));
-        }
-    }
-    if wants(&query, "Genre") {
-        let genres = all_genres().await?;
-        named.extend(genres.iter().filter(|(_, name)| Item::search_key(name).contains(&key)).map(|(id, name)| (score(name, &key), id.simple().to_string(), SearchHint::named(id.simple().to_string(), name, "Genre", None))));
-    }
-    if wants(&query, "Studio") {
-        let studios = all_studio_names().await?;
-        named.extend(studios.iter().filter(|n| Item::search_key(n).contains(&key)).map(|n| (score(n, &key), resources::studio_id(n), SearchHint::named(resources::studio_id(n), n, "Studio", None))));
-    }
-    hints.extend(named);
-    hints.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-    hints.truncate(limit as usize);
+    let mut found = crate::jellyfin::api::search::candidates(&user, &query, term, limit).await?;
+    // Jellyfin keeps its item query's order, by sort name, within a score.
+    found.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.sort.cmp(&b.sort)));
+    let series_ids: Vec<Uuid> = found.iter().filter_map(|c| match &c.hit { Hit::Item(i) => i.series_id, _ => None }).collect();
+    let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
+    let hints: Vec<SearchHint> = found.into_iter().map(|c| match c.hit {
+        Hit::Item(i) => SearchHint::of(&i, i.series_id.and_then(|id| series.get(&id).cloned())),
+        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag)),
+        Hit::Genre(id, name) => SearchHint::named(id.simple().to_string(), &name, "Genre", None),
+        Hit::Studio(name) => SearchHint::named(resources::studio_id(&name), &name, "Studio", None),
+    }).collect();
     let found = hints.len() as u64;
-    let search_hints = hints.into_iter().map(|(_, _, hint)| hint).collect();
+    let search_hints = hints;
     Ok(Json(SearchHints { search_hints, total_record_count: found }))
 }
 
@@ -746,7 +703,7 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
 pub(crate) fn distinct_tags(lists: &[Option<db::Json<Vec<String>>>]) -> Vec<String> {
     let mut tags = std::collections::BTreeMap::<String, String>::new();
     for tag in lists.iter().flatten().flat_map(|list| list.iter()) {
-        tags.entry(Item::clean_value(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
+        tags.entry(Item::search_key(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
     }
     let mut tags: Vec<String> = tags.into_values().collect();
     tags.sort_unstable();
@@ -767,7 +724,7 @@ pub(crate) async fn all_studio_names() -> laravel::Result<std::collections::BTre
 
 /// Every genre by id and name, for search hints: Genre has no search key column, so the match runs here.
 // shortcut: a genre added by a scan shows up to a minute late, as studios do.
-async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
+pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
     laravel::cache::store("memory")?.remember("jellyfin.genres", 1.minutes(), || async { Ok(Genre::query().get().await?.into_iter().map(|g| (g.id, g.name)).collect()) }).await
 }
 

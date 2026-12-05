@@ -178,6 +178,7 @@ pub enum Detail {
 pub enum Listing {
     Roots(Paged<View>),
     Items(Page),
+    Found(Paged<super::search::Found>),
 }
 
 #[laravel::query]
@@ -197,8 +198,8 @@ pub struct ItemQuery {
     recursive: Option<bool>,
     pub(crate) sort_by: Option<String>,
     pub(crate) sort_order: Option<String>,
-    start_index: Option<u64>,
-    limit: Option<u64>,
+    pub(crate) start_index: Option<u64>,
+    pub(crate) limit: Option<u64>,
     pub(crate) media_types: Option<String>,
     pub(crate) exclude_item_types: Option<String>,
     group_items: Option<bool>,
@@ -226,7 +227,7 @@ impl ItemQuery {
     }
 
     /// Whether the query narrows the result, as `InternalItemsQuery.HasFilters`; only the criteria this server reads.
-    fn has_filters(&self) -> bool {
+    pub(crate) fn has_filters(&self) -> bool {
         let some = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.is_empty());
         [&self.search_term, &self.include_item_types, &self.exclude_item_types, &self.genres, &self.tags, &self.studios, &self.studio_ids, &self.person_ids, &self.artist_ids,
             &self.album_artist_ids, &self.contributing_artist_ids, &self.album_ids, &self.artists, &self.audio_languages, &self.subtitle_languages, &self.years,
@@ -369,18 +370,14 @@ pub(crate) fn searched(query: &ItemQuery) -> Option<&str> {
     query.search_term.as_deref().map(str::trim).filter(|t| !t.is_empty())
 }
 
-/// Orders matches as Jellyfin scores a search: exact name, name prefix, word prefix, then the rest, each by sort name.
-pub(crate) fn by_relevance(items: db::Builder<Item>, term: &str) -> db::Builder<Item> {
-    by_score(items, term).order_by(Item::sort_name)
-}
-
 /// Exact names first, then prefixes, then word prefixes, then the rest: the tiers of Jellyfin's search score.
 pub(crate) fn by_score(items: db::Builder<Item>, term: &str) -> db::Builder<Item> {
     let key = Item::search_key(term);
     items
         .order_by(db::expr(Item::search_name.eq(key.as_str())).desc())
         .order_by(db::expr(Item::search_name.starts_with(&key)).desc())
-        .order_by(db::expr(Item::search_name.contains(format!("{key} "))).desc())
+        // A prefix outranks a word prefix whether or not it is one too.
+        .order_by(db::expr(Item::search_name.starts_with(&key) | Item::search_name.contains(format!("{key} "))).desc())
 }
 
 /// The user's filters as conditions on items, one per clause.
@@ -422,7 +419,10 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        conds.push(Item::id.is_in(Item::search(Item::search_key(term)).keys().await?));
+        let found = Item::id.is_in(Item::search(Item::search_key(term)).keys().await?);
+        // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez").
+        let shape = Item::sort_key(term);
+        conds.push(if shape.is_empty() { found } else { found | Item::sort_name.contains(shape) });
     }
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));
@@ -449,7 +449,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     // Jellyfin matches the item's own tags by CleanValue, not those it inherits.
     if let Some(tags) = query.tags.as_deref() {
-        conds.push(tags.split('|').map(|t| Item::clean_tags.json_contains(Item::clean_value(t))).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
+        conds.push(tags.split('|').map(|t| Item::clean_tags.json_contains(Item::search_key(t))).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
     if let Some(ids) = query.studio_ids.as_deref() {
@@ -620,7 +620,7 @@ fn rated_as(ratings: &[String]) -> Condition {
 /// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.
 /// Matched on `clean_tags`, as Jellyfin's `CleanValue`: case, accents and punctuation do not count.
 fn inherits_tag(tags: &[String]) -> Option<Condition> {
-    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::clean_tags.json_contains(Item::clean_value(t))).reduce(|a, b| a | b)?;
+    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::clean_tags.json_contains(Item::search_key(t))).reduce(|a, b| a | b)?;
     let ids = || Item::query().filter(tagged.clone()).select_column(Item::id);
     let grandparents = Item::query().filter(Item::parent_id.is_in(ids())).select_column(Item::id);
     // The null guards keep the negation true for an item without series or parent.
@@ -720,6 +720,9 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         let total_record_count = items.len() as u64;
         return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })));
     }
+    if let Some(term) = searched(&query) {
+        return Ok(Json(Listing::Found(super::search::items(&user, &query, term, &shape, &server.id).await?)));
+    }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let first = query.sort_by.as_deref().and_then(|s| s.split(',').next());
@@ -734,10 +737,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         _ => "sort_name",
     };
     let start_index = query.start_index.unwrap_or(0);
-    // Jellyfin ranks a search by relevance whatever SortBy says.
-    let items = if let Some(term) = searched(&query) {
-        by_relevance(base, term)
-    } else if first == Some("Random") {
+    let items = if first == Some("Random") {
         base.order_by(db::random())
     } else {
         let by = |c| if descending { col(c).desc() } else { col(c).asc() };

@@ -22,7 +22,7 @@ pub struct Item {
     pub series_id: Option<Uuid>,
     pub kind: String,
     pub name: String,
-    /// `name` lowercased without diacritics, kept by the hooks: what a search term is matched against.
+    /// `name` as `search_key` cleans it, kept by the hooks: what a search term is matched against.
     #[search]
     #[default]
     pub search_name: String,
@@ -47,7 +47,7 @@ pub struct Item {
     pub size: Option<i64>,
     pub studios: Option<db::Json<Vec<String>>>,
     pub tags: Option<db::Json<Vec<String>>>,
-    /// `tags` through `clean_value`, kept by the hooks: what blocked and allowed tags are matched against.
+    /// `tags` through `search_key`, kept by the hooks: what blocked and allowed tags are matched against.
     #[serde(skip)]
     pub clean_tags: Option<db::Json<Vec<String>>>,
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
@@ -120,9 +120,11 @@ impl Hooks for Item {
 }
 
 impl Item {
-    /// Lowercase with Latin diacritics removed, as Jellyfin's `RemoveDiacritics().ToLowerInvariant()`; other scripts stay as they are.
+    /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
+    /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {
-        Self::remove_diacritics(text.trim()).to_lowercase()
+        let key: String = Self::remove_diacritics(text).to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+        key.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     /// Jellyfin's `GetSortName` with the default rules: lowercase, the words "the", "a" and "an" dropped, then [`Item::sort_filter`].
@@ -173,15 +175,10 @@ impl Item {
         text.chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect()
     }
 
-    /// Jellyfin's `GetCleanValue`: no diacritics, lowercase, anything but letters and digits a space, spaces collapsed.
-    pub fn clean_value(text: &str) -> String {
-        let key: String = Item::search_key(text).chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
-        key.split_whitespace().collect::<Vec<_>>().join(" ")
-    }
 
-    /// `tags` as `clean_value` reads them.
+    /// `tags` as `search_key` cleans them.
     pub fn clean_tags_of(tags: &[String]) -> db::Json<Vec<String>> {
-        db::Json(tags.iter().map(|t| Item::clean_value(t)).collect())
+        db::Json(tags.iter().map(|t| Item::search_key(t)).collect())
     }
 
     /// The file on this server, for tools such as ffmpeg that need a path.
@@ -251,6 +248,7 @@ mod tests {
         assert_eq!(Item::sort_key("Pirates of the Caribbean: At World's End"), "pirates of caribbean: at worlds end");
         assert_eq!(Item::sort_key("Alien 3"), "alien 0000000003");
         assert_eq!(Item::sort_key("Amélie"), "amelie");
+        assert_eq!(Item::search_key(" Spider-Man : Été "), "spider man ete");
         assert_eq!(Item::sort_key("Mr. & Mrs. Smith"), "mr   mrs  smith");
         assert_eq!(Item::sort_key_of("Season", "Saison 2", None, Some(2)), "0002");
         assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");

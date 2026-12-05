@@ -26,6 +26,7 @@ pub mod recommendations;
 pub mod recordings;
 pub mod remote;
 pub mod remote_search;
+pub mod search;
 pub mod subtitles;
 pub mod trickplay;
 pub mod shows;
