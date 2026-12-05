@@ -121,6 +121,8 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
     }
     // Still served by Jellyfin 12 (hidden from its OpenAPI), behind sign-in.
     app.get("/Tmdb/ClientConfiguration").await.assert_status(401);
+    let config = app.get("/Tmdb/ClientConfiguration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
+    config.assert_status(200).assert_json_path("SecureBaseUrl", "https://image.tmdb.org/t/p/");
     Ok(())
 }
 

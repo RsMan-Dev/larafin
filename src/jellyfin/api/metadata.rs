@@ -70,6 +70,19 @@ struct ClientConfig {
 }
 
 pub async fn client_configuration(Authenticated(_): Authenticated<User>, tmdb: Section<Tmdb>) -> laravel::Result<Json<ImageConfig>> {
+    if tmdb.key.is_none() {
+        // Jellyfin's plugin ships its own key, so it always answers: without one, serve TMDB's (stable) image configuration.
+        let sizes = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect();
+        return Ok(Json(ImageConfig {
+            base_url: "http://image.tmdb.org/t/p/".into(),
+            secure_base_url: "https://image.tmdb.org/t/p/".into(),
+            backdrop_sizes: sizes(&["w300", "w780", "w1280", "original"]),
+            logo_sizes: sizes(&["w45", "w92", "w154", "w185", "w300", "w500", "original"]),
+            poster_sizes: sizes(&["w92", "w154", "w185", "w342", "w500", "w780", "original"]),
+            profile_sizes: sizes(&["w45", "w185", "h632", "original"]),
+            still_sizes: sizes(&["w92", "w185", "w300", "original"]),
+        }));
+    }
     let config: ClientConfig = serde_json::from_value(fetch(&tmdb, "configuration", &[]).await?).map_err(|_| laravel::abort(502))?;
     Ok(Json(config.images))
 }
