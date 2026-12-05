@@ -60,6 +60,7 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
     app.get("/Environment/ParentPath?path=/media/movies").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json(json!("/media"));
     app.post("/Environment/ValidatePath").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Path": "/media/nope" })).await.assert_not_found();
     app.get("/Environment/DirectoryContents?path=/media/../etc").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.get("/Environment/DirectoryContents").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
     app.post("/Library/VirtualFolders?name=Films&collectionType=movies&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{}\"", t))
         .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }], "TypeOptions": [{ "Type": "Movie" }] } })).await.assert_no_content();
     app.post("/Library/VirtualFolders/Paths").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();

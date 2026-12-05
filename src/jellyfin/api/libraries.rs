@@ -276,7 +276,8 @@ pub struct Browse {
 /// `GET /Environment/DirectoryContents?path=`: folders (and files if asked) under `/media`.
 pub async fn contents(Authenticated(me): Authenticated<User>, Query(q): Query<Browse>) -> laravel::Result<Json<Vec<Entry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let dir = relative(q.path.as_deref().unwrap_or(ROOT))?;
+    // As Jellyfin, `path` is required.
+    let dir = relative(q.path.as_deref().or_abort(400)?)?;
     let disk = storage::disk("media")?;
     let mut entries = Vec::new();
     if q.include_directories.unwrap_or(true) {
