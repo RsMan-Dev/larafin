@@ -16,8 +16,9 @@ fn database(env: &Env) -> Database {
         database.add_connection("jellyfin", ConnectionConfig::new(url));
     }
 
+    // A read-only database (Jellyfin's, for the import) refuses these writes, so it's left as it is.
     // In WAL, NORMAL skips the fsync of each commit: commits survive an app crash, only a power loss may drop the last ones.
-    let sqlite: Vec<String> = database.connections.iter().filter(|(_, c)| matches!(&c.source, Source::Url(url) if url.starts_with("sqlite:"))).map(|(name, _)| name.clone()).collect();
+    let sqlite: Vec<String> = database.connections.iter().filter(|(_, c)| matches!(&c.source, Source::Url(url) if url.starts_with("sqlite:") && !url.contains("mode=ro"))).map(|(name, _)| name.clone()).collect();
     for name in sqlite {
         if let Some(connection) = database.connections.remove(&name) {
             // Without statistics on new indexes the planner picked (kind, premiere_date) and sorted every movie (6400 to 4100 req/s);
