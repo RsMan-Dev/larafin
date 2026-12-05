@@ -364,14 +364,14 @@ impl ItemResource {
         let album_tags = item.parent_id.filter(|_| item.kind == "Audio").and_then(|id| tags.get(&id));
         // A track's album artists are its album's; an album's are its own.
         let album_source = if item.kind == "Audio" { album } else { Some(item) };
-        let glance = item.media.as_ref().map(|m| m.glance()).unwrap_or_default();
-        let streams = &glance.streams;
+        // The media JSON is read only for fields lists do not ask for: lists use the item's own columns.
+        let media = ["Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f)).then(|| item.media.as_deref()).flatten();
         let shown = |kind: &str| shape.image_limit(kind) > 0;
         let backdrops = shape.image_limit("Backdrop");
         let parent_backdrops: &[String] = series_tags.map_or(&[], |t| t.backdrops.as_slice());
         let parent_logo = series_tags.and_then(|t| t.logo.clone());
         let parent_thumb = series_tags.and_then(|t| t.thumb.clone());
-        let video = streams.iter().find(|s| s.kind == "Video");
+        let video = media.and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
         let mut blur_hashes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
         for image in images(item) {
@@ -440,8 +440,8 @@ impl ItemResource {
             parent_backdrop_image_tags: (!parent_backdrops.is_empty()).then(|| parent_backdrops.to_vec()),
             parent_logo_item_id,
             parent_logo_image_tag: parent_logo,
-            container: glance.format.clone().or_else(|| glance.container.clone()),
-            has_subtitles: streams.iter().any(|s| s.kind == "Subtitle"),
+            container: item.container.clone(),
+            has_subtitles: item.has_subtitles,
             video_type: (media_type == "Video").then_some("VideoFile"),
             child_count,
             air_days: (item.kind == "Series").then(Vec::new),
@@ -450,7 +450,7 @@ impl ItemResource {
             image_tags: shape.images().then_some(image_tags),
             backdrop_image_tags: (backdrops > 0).then_some(backdrop_image_tags),
             image_blur_hashes: blur_hashes,
-            trickplay: shape.has("Trickplay").then(|| crate::jellyfin::api::trickplay::info(item.id, glance.trickplay.as_ref()).or_else(|| (playable && item.kind != "Audio").then(HashMap::new))).flatten(),
+            trickplay: shape.has("Trickplay").then(|| crate::jellyfin::api::trickplay::info(item.id, media.and_then(|m| m.trickplay.as_ref())).or_else(|| (playable && item.kind != "Audio").then(HashMap::new))).flatten(),
             primary_image_aspect_ratio: shape.has("PrimaryImageAspectRatio").then(|| image(item, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))).flatten(),
             location_type: "FileSystem",
             media_type,
@@ -463,7 +463,7 @@ impl ItemResource {
             media_sources: None,
             media_streams: None,
             chapters: None,
-            part_count: Some(glance.additional_parts.len()).filter(|&n| n > 0).map(|n| n + 1),
+            part_count: item.part_count.filter(|&n| n > 1).map(|n| n as usize),
             can_download: shape.has("CanDownload").then_some(playable),
             play_access: shape.has("PlayAccess").then_some("Full"),
             display_preferences_id: shape.has("DisplayPreferencesId").then(|| item.id.simple().to_string()),

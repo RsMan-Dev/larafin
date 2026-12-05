@@ -21,6 +21,8 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     let viewer = User::factory().create().await?;
     let film = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;
     let (id, token, other) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &viewer).await);
+    let columns = |item: Item| (item.container, item.has_subtitles, item.part_count);
+    assert_eq!(columns(film.clone()), (Some(String::from("mkv")), false, Some(1)));
     let srt = "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n";
     let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode(srt) });
     app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", other)).json(body.clone()).await.assert_forbidden();
@@ -28,11 +30,13 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     app.post(format!("/items/{id}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.MediaStreams.1.IsExternal", true)
         .assert_json_path("MediaSources.0.MediaStreams.1.Language", "fra");
+    assert_eq!(columns(Item::find(film.id).await?.unwrap()), (Some(String::from("mkv")), true, Some(1)));
     let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?ApiKey={token}")));
     app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
     app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(Item::find(film.id).await?.unwrap().media.unwrap().streams.len(), 1);
+    assert!(!Item::find(film.id).await?.unwrap().has_subtitles);
     Ok(())
 }
 

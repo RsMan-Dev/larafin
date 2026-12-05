@@ -55,6 +55,15 @@ pub struct Item {
     pub images: Option<db::Json<Vec<Image>>>,
     #[serde(skip)]
     pub media: Option<Stored>,
+    /// `media`'s format, else its container, kept by the hooks with `has_subtitles` and `part_count` for lists.
+    #[serde(skip)]
+    pub container: Option<String>,
+    #[serde(skip)]
+    #[default]
+    pub has_subtitles: bool,
+    /// The files of a multi-part item, 1 for a single file.
+    #[serde(skip)]
+    pub part_count: Option<i32>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
     /// A playlist anyone may read, not only those it is shared with.
@@ -105,6 +114,12 @@ impl Hooks for Item {
         if let Some(Some(tags)) = item.get(Item::tags) {
             item.set(Item::clean_tags, Some(Item::clean_tags_of(&tags)));
         }
+        if let Some(media) = item.get(Item::media) {
+            let (container, has_subtitles, part_count) = Item::media_columns(media.as_ref());
+            item.set(Item::container, container);
+            item.set(Item::has_subtitles, has_subtitles);
+            item.set(Item::part_count, part_count);
+        }
         Ok(())
     }
 
@@ -115,11 +130,21 @@ impl Hooks for Item {
         if changes.has(Item::tags) {
             self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags));
         }
+        if changes.has(Item::media) {
+            (self.container, self.has_subtitles, self.part_count) = Item::media_columns(self.media.as_ref());
+        }
         Ok(())
     }
 }
 
 impl Item {
+    /// The `container`, `has_subtitles` and `part_count` columns of a `media` value.
+    pub fn media_columns(media: Option<&Stored>) -> (Option<String>, bool, Option<i32>) {
+        let Some(media) = media else { return (None, false, None) };
+        let container = media.format.clone().or_else(|| media.container.clone());
+        (container, media.streams.iter().any(|s| s.kind == "Subtitle"), Some(media.additional_parts.len() as i32 + 1))
+    }
+
     /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
     /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {

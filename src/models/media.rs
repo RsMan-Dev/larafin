@@ -148,41 +148,6 @@ pub struct Stored {
     media: OnceLock<Media>,
 }
 
-/// What a listed item shows of its media: the container, each stream's type and size, the seek thumbnails.
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct Glance {
-    pub container: Option<String>,
-    pub format: Option<String>,
-    pub additional_parts: Vec<String>,
-    pub streams: Vec<GlanceStream>,
-    pub trickplay: Option<Trickplay>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-pub struct GlanceStream {
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub width: Option<i64>,
-    pub height: Option<i64>,
-}
-
-impl Stored {
-    pub fn glance(&self) -> Glance {
-        match (self.media.get(), &self.raw) {
-            (None, Some(raw)) => serde_json::from_str(raw.get()).unwrap_or_default(),
-            _ => Glance {
-                container: self.container.clone(),
-                format: self.format.clone(),
-                additional_parts: self.additional_parts.clone(),
-                streams: self.streams.iter().map(|s| GlanceStream { kind: s.kind.clone(), width: s.width, height: s.height }).collect(),
-                trickplay: self.trickplay.clone(),
-            },
-        }
-    }
-}
-
 impl From<Media> for Stored {
     fn from(media: Media) -> Self {
         Self { raw: None, media: OnceLock::from(media) }
@@ -266,10 +231,9 @@ mod tests {
         assert_eq!(media.streams[1].channels, Some(6));
         assert_eq!(media.streams[3].path.as_deref(), Some("subtitles/uploaded/x-3.srt"));
         assert_eq!(serde_json::to_value(&media).unwrap(), stored);
-        // Read lazily: the glance and the full media agree, and an untouched column writes back as it was read.
+        // Read lazily: the list columns come from it, and an untouched column writes back as it was read.
         let mut lazy: Stored = serde_json::from_value(stored.clone()).expect("a stored row reads back lazily");
-        let glance = lazy.glance();
-        assert_eq!((glance.container.as_deref(), glance.streams.len(), glance.streams[0].width, glance.trickplay.map(|t| t.count)), (Some("mkv"), 5, Some(1920), Some(25)));
+        assert_eq!(crate::models::Item::media_columns(Some(&lazy)), (Some(String::from("mkv")), true, Some(2)));
         assert_eq!(serde_json::to_value(&lazy).unwrap(), stored);
         assert_eq!(*lazy, media);
         lazy.container = Some(String::from("mp4"));
