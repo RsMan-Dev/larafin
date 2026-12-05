@@ -114,11 +114,13 @@ async fn a_known_path_with_the_wrong_method_is_405_with_no_body(app: Application
 async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = login(&app, &user).await;
-    for path in ["/Environment/NetworkShares", "/Items/00000000000000000000000000000001/CriticReviews", "/Tmdb/ClientConfiguration"] {
+    for path in ["/Environment/NetworkShares", "/Items/00000000000000000000000000000001/CriticReviews"] {
         let response = app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
         response.assert_status(404);
         assert!(response.text().is_empty(), "{path}");
     }
+    // Still served by Jellyfin 12 (hidden from its OpenAPI), behind sign-in.
+    app.get("/Tmdb/ClientConfiguration").await.assert_status(401);
     Ok(())
 }
 

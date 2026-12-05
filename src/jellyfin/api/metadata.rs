@@ -8,7 +8,7 @@ use laravel::db;
 use laravel::http::client;
 use laravel::model::row;
 use laravel::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -49,6 +49,29 @@ pub(crate) async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> 
         return Err(laravel::abort(if response.status() == 404 { 404 } else { 502 }));
     }
     response.json::<Value>().map_err(|_| laravel::abort(502))
+}
+
+/// The image part of TMDB's configuration, as Jellyfin's TMDb plugin serves it.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all(serialize = "PascalCase"))]
+pub struct ImageConfig {
+    base_url: String,
+    secure_base_url: String,
+    backdrop_sizes: Vec<String>,
+    logo_sizes: Vec<String>,
+    poster_sizes: Vec<String>,
+    profile_sizes: Vec<String>,
+    still_sizes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct ClientConfig {
+    images: ImageConfig,
+}
+
+pub async fn client_configuration(Authenticated(_): Authenticated<User>, tmdb: Section<Tmdb>) -> laravel::Result<Json<ImageConfig>> {
+    let config: ClientConfig = serde_json::from_value(fetch(&tmdb, "configuration", &[]).await?).map_err(|_| laravel::abort(502))?;
+    Ok(Json(config.images))
 }
 
 pub(crate) async fn language(server: &Server) -> laravel::Result<String> {

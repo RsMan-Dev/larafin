@@ -185,6 +185,7 @@ pub fn routes(route: &mut Router) {
         route.get("/items/{id}/remote_images", metadata::images);
         route.post("/items/{id}/remote_images/download", metadata::download);
         route.get("/items/{id}/external_id_infos", metadata::external_ids);
+        route.get("/tmdb/client_configuration", metadata::client_configuration);
         route.post("/items/remote_search/apply/{id}", remote_search::apply);
         route.post("/items/remote_search/{kind}", remote_search::search);
         route.get("/items/{id}/similar", browse::similar);
