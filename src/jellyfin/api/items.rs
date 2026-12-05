@@ -419,10 +419,14 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        let found = Item::id.is_in(Item::search(Item::search_key(term)).keys().await?);
-        // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez").
+        let mut found = Item::search(Item::search_key(term)).keys().await?;
+        // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
+        // read apart so that an empty match leaves the filtered query nothing to scan.
         let shape = Item::sort_key(term);
-        conds.push(if shape.is_empty() { found } else { found | Item::sort_name.contains(shape) });
+        if !shape.is_empty() {
+            found.extend(Item::query().filter(Item::sort_name.contains(shape)).pluck(Item::id).await?);
+        }
+        conds.push(Item::id.is_in(found));
     }
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));

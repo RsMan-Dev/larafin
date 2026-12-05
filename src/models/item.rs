@@ -123,8 +123,28 @@ impl Item {
     /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
     /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {
-        let key: String = Self::remove_diacritics(text).to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
-        key.split_whitespace().collect::<Vec<_>>().join(" ")
+        // One pass, allocating only for non-ASCII characters: searches clean every genre and studio name.
+        fn push(key: &mut String, c: char) {
+            for l in c.to_lowercase() {
+                if l.is_alphanumeric() {
+                    key.push(l);
+                } else if !key.is_empty() && !key.ends_with(' ') {
+                    key.push(' ');
+                }
+            }
+        }
+        let mut key = String::with_capacity(text.len());
+        for c in text.chars() {
+            if c.is_ascii() {
+                push(&mut key, c);
+            } else {
+                Self::remove_diacritics(c.encode_utf8(&mut [0; 4])).chars().for_each(|d| push(&mut key, d));
+            }
+        }
+        if key.ends_with(' ') {
+            key.pop();
+        }
+        key
     }
 
     /// Jellyfin's `GetSortName` with the default rules: lowercase, the words "the", "a" and "an" dropped, then [`Item::sort_filter`].
@@ -249,6 +269,7 @@ mod tests {
         assert_eq!(Item::sort_key("Alien 3"), "alien 0000000003");
         assert_eq!(Item::sort_key("Amélie"), "amelie");
         assert_eq!(Item::search_key(" Spider-Man : Été "), "spider man ete");
+        assert_eq!(Item::search_key("Æon  Flux/Œuvre ½"), Item::remove_diacritics("Æon  Flux/Œuvre ½").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
         assert_eq!(Item::sort_key("Mr. & Mrs. Smith"), "mr   mrs  smith");
         assert_eq!(Item::sort_key_of("Season", "Saison 2", None, Some(2)), "0002");
         assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");
