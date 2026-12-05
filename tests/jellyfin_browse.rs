@@ -85,6 +85,8 @@ async fn search_term_matches_items_and_persons_through_the_search_index(app: App
     create!(Person { name: "Sigourney Weaver" }).await?;
     let token = token(&app, &user).await;
     app.get("/Items?SearchTerm=lie&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "Charlie Chaplin").assert_json_path("Items.1.Name", "Alien");
+    app.get("/Items?SearchTerm=lie&Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Alien");
     app.get("/Persons?SearchTerm=lie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Charlie Chaplin");
