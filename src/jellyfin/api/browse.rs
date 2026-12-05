@@ -543,15 +543,20 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     if !genres.is_empty() {
         add(db::table("genre_item").filter(col("genre_id").is_in(genres)).pluck("item_id").await?, 10);
     }
-    for (values, column) in [(&item.tags, Item::tags), (&item.studios, Item::studios)] {
-        for value in values.as_ref().map(|v| v.0.as_slice()).unwrap_or_default() {
-            add(Item::query().filter(column.json_contains(value.as_str())).pluck(Item::id).await?, 5);
+    // One query per column: the items sharing any value, then 5 per value they share.
+    for (values, column, name) in [(&item.tags, Item::tags, "tags"), (&item.studios, Item::studios, "studios")] {
+        let values = values.as_ref().map(|v| v.0.as_slice()).unwrap_or_default();
+        let Some(any) = values.iter().map(|v| column.json_contains(v.as_str())).reduce(|a, b| a | b) else { continue };
+        let rows: Vec<(Uuid, Option<db::Json<Vec<String>>>)> = db::table("items").filter(any).select(["id", name]).get().await?;
+        for (id, theirs) in rows {
+            let shared = theirs.map_or(0, |t| t.0.iter().filter(|v| values.contains(v)).count() as i32);
+            add(vec![id], 5 * shared);
         }
     }
     for (kinds, weight) in [(&["Director"][..], 50), (&["Actor", "GuestStar"][..], 15)] {
         let people: Vec<Uuid> = db::table("item_person").filter(col("item_id").eq(item.id) & col("kind").is_in(kinds.to_vec())).pluck("person_id").await?;
-        for person in people {
-            add(db::table("item_person").filter(col("person_id").eq(person)).pluck("item_id").await?, weight);
+        if !people.is_empty() {
+            add(db::table("item_person").filter(col("person_id").is_in(people)).pluck("item_id").await?, weight);
         }
     }
     scores.remove(&item.id);
