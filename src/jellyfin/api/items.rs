@@ -757,14 +757,14 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         // Jellyfin's later sort fields take the first order when SortOrder has one; SortName settles ties.
         ordered.order_by(by("sort_name"))
     };
-    let items = match query.limit {
+    let mut items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
         None => items.offset(start_index),
     }
     .get()
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
-    let items = listing::resources(&items, &user, &server.id, &shape).await?;
+    let items = listing::resources(&mut items, &user, &server.id, &shape).await?;
     Ok(Json(Listing::Items(Page { items, total_record_count, start_index })))
 }
 
@@ -772,7 +772,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
-    let item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
+    let mut item = match Item::query().with(Item::genres).with(Item::people).find(id).await? {
         Some(item) if may_see(&user, &item).await? => item,
         Some(_) => return Err(laravel::abort(404)),
         None => {
@@ -806,7 +806,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         }
     };
     let deletable = super::deletion::can_delete(&user, &item).await?;
-    let mut resource = listing::resources_with(std::slice::from_ref(&item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
+    let mut resource = listing::resources_with(std::slice::from_mut(&mut item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
     let media = if let Some(media) = &item.media {
         let culture = resources::culture(&request).await?;
         let versions = super::versions::of(&item).await?;
@@ -890,7 +890,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             None => items.push(members.swap_remove(0)),
         }
     }
-    let mut resources = listing::resources(&items, &user, &server.id, &shape).await?;
+    let mut resources = listing::resources(&mut items, &user, &server.id, &shape).await?;
     for resource in &mut resources {
         if let Some(count) = counts.get(&resource.id) {
             resource.child_count = Some(*count);
@@ -1036,8 +1036,8 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
     let total_record_count = if shape.total() { found.len() } else { start + page.len() } as u64;
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let items: Vec<Item> = page.iter().filter_map(|id| by_id.remove(id)).collect();
-    let items = listing::resources(&items, &user, &server.id, &shape).await?;
+    let mut items: Vec<Item> = page.iter().filter_map(|id| by_id.remove(id)).collect();
+    let items = listing::resources(&mut items, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
 }
 

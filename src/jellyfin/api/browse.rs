@@ -415,25 +415,25 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: &Shape,
     let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
     let found = base.order_by(Item::sort_name).offset(start_index);
-    let artists = match page.limit {
+    let mut artists = match page.limit {
         Some(limit) => found.limit(limit),
         None => found,
     }
     .get()
     .await?;
     let total_record_count = listing::total_for(shape, &counted, start_index, page.limit, artists.len()).await?;
-    let items = listing::resources(&artists, user, server_id, shape).await?;
+    let items = listing::resources(&mut artists, user, server_id, shape).await?;
     Ok(Json(Page { items, total_record_count, start_index }))
 }
 
 /// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
 pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
-    let Some(item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
+    let Some(mut item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
         let resource = GenreResource { kind: "MusicArtist", user_data: Some(name_user_data("Artist", &name, &id.simple().to_string(), false)), counts: NameCounts::of(Some(&Tally::new()), ""), ..genre_resource(id, &name, &server.id) };
         return Ok(Json(name_detail(resource, &name).await?).into_response());
     };
-    let resources = listing::resources(std::slice::from_ref(&item), &user, &server.id, &Shape::full()).await?;
+    let resources = listing::resources(std::slice::from_mut(&mut item), &user, &server.id, &Shape::full()).await?;
     Ok(Json(resources.into_iter().next().or_abort(404)?).into_response())
 }
 
@@ -532,7 +532,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
     };
     found.truncate(limit);
     let total_record_count = found.len() as u64;
-    let items = listing::resources(&found, &user, &server.id, &shape).await?;
+    let items = listing::resources(&mut found, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 

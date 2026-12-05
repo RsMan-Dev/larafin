@@ -110,8 +110,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<Rec
     }
     chosen.sort_by_key(|r| r.0);
     let mut out = Vec::with_capacity(chosen.len());
-    for (kind, name, id, items) in chosen {
-        let items = listing::resources(&items, &user, &server.id, &shape).await?;
+    for (kind, name, id, mut items) in chosen {
+        let items = listing::resources(&mut items, &user, &server.id, &shape).await?;
         out.push(Recommendation { items, recommendation_type: KINDS[kind], baseline_item_name: name, category_id: id.simple().to_string() });
     }
     Ok(Json(out))

@@ -119,9 +119,9 @@ async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: &Shape) -> laravel::Result<Json<Page>> {
     let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres))).order_by(db::random()).limit(limit + 1).get().await?;
     let head_id = head.as_ref().map(|h| h.id);
-    let items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
+    let mut items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
-    let items = listing::resources(&items, user, server_id, shape).await?;
+    let items = listing::resources(&mut items, user, server_id, shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: 0 }))
 }
 

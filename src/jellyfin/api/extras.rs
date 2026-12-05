@@ -97,14 +97,14 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     let counted = matching.clone();
     let start_index = query.start_index.unwrap_or(0);
     let random = matching.order_by(laravel::db::random()).offset(start_index);
-    let items = match query.limit {
+    let mut items = match query.limit {
         Some(limit) => random.limit(limit),
         None => random,
     }
     .get()
     .await?;
     let total_record_count = if query.enable_total_record_count == Some(true) { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
-    Ok(Json(Page { items: listing::resources(&items, &user, &server.id, &Shape::full_with_sources()).await?, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items: listing::resources(&mut items, &user, &server.id, &Shape::full_with_sources()).await?, total_record_count, start_index: 0 }))
 }
 
 /// The id of the user's root folder, parent of the libraries.
@@ -146,7 +146,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         parents.push(found.clone());
         item = found;
     }
-    let mut out: Vec<Ancestor> = listing::resources(&parents, &user, &server.id, &Shape::full()).await?.into_iter().map(Ancestor::Item).collect();
+    let mut out: Vec<Ancestor> = listing::resources(&mut parents, &user, &server.id, &Shape::full()).await?.into_iter().map(Ancestor::Item).collect();
     if let Some(library) = item.library_id.map(Library::find) {
         if let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
@@ -219,14 +219,14 @@ const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
 pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<OwnedPage> {
     let mut owner = visible(user, id).await?;
     loop {
-        let themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+        let mut themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
         // shortcut: the walk stops below the library, which never owns extras here.
         let parent = match owner.parent_id {
             Some(parent) if inherit && themes.is_empty() => Item::find(parent).await?,
             _ => None,
         };
         let Some(parent) = parent else {
-            let items = listing::resources(&themes, user, server_id, &Shape::full()).await?;
+            let items = listing::resources(&mut themes, user, server_id, &Shape::full()).await?;
             // Jellyfin's walk ends on the AggregateFolder root when no ancestor has themes.
             let owner_id = if inherit && items.is_empty() { AGGREGATE_ROOT_ID.to_owned() } else { owner.id.simple().to_string() };
             return Ok(OwnedPage { total_record_count: items.len() as u64, items, start_index: 0, owner_id });
@@ -387,8 +387,8 @@ pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)):
 /// The extras of a visible item matching `kind`, with every field as Jellyfin's `new DtoOptions()`.
 async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Json<Vec<ItemResource>>> {
     let owner = visible(user, id).await?;
-    let extras = Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name).get().await?;
-    Ok(Json(listing::resources(&extras, user, server_id, &Shape::full()).await?))
+    let mut extras = Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+    Ok(Json(listing::resources(&mut extras, user, server_id, &Shape::full()).await?))
 }
 
 /// `GET /user_views/grouping_options`: the user's movie and show libraries, by name.

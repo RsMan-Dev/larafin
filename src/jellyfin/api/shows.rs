@@ -49,7 +49,7 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
     let mut seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
-    let items = listing::resources(&seasons, &user, &server.id, &shape).await?;
+    let items = listing::resources(&mut seasons, &user, &server.id, &shape).await?;
     Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))
 }
 
@@ -97,9 +97,9 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let start = filters.start_index.unwrap_or(0) as usize;
     let page: Vec<usize> = order.iter().skip(start).take(filters.limit.map_or(usize::MAX, |l| l as usize)).copied().collect();
     let mut all: Vec<Option<Item>> = all.into_iter().map(Some).collect();
-    let episodes: Vec<Item> = page.iter().filter_map(|&i| all[i].take()).collect();
+    let mut episodes: Vec<Item> = page.iter().filter_map(|&i| all[i].take()).collect();
     let total_record_count = if shape.total() { order.len() } else { start + episodes.len() } as u64;
-    let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
+    let items = listing::resources(&mut episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
 }
 
@@ -152,15 +152,15 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     };
     let total_record_count = if filters.enable_total_record_count == Some(false) { 0 } else { total };
     let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
-    let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
+    let mut episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
+    let items = listing::resources(&mut episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { items, total_record_count, start_index: start }))
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
 pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
-    let episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
-    let items = listing::resources(&episodes, &user, &server.id, &shape).await?;
+    let mut episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
+    let items = listing::resources(&mut episodes, &user, &server.id, &shape).await?;
     Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items }))
 }

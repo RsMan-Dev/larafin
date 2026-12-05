@@ -473,14 +473,14 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
     let found = base.order_by(Item::created_at.desc()).offset(start_index);
-    let found = match q.limit {
+    let mut found = match q.limit {
         Some(limit) => found.limit(limit),
         None => found,
     }
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
-    let items = super::listing::resources(&found, &user, &server.id, &shape).await?;
+    let items = super::listing::resources(&mut found, &user, &server.id, &shape).await?;
     Ok(Json(Paged { items, total_record_count, start_index }))
 }
 

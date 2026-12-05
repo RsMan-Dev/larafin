@@ -86,12 +86,12 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));
     let total_record_count = base.clone().count().await?;
     let found = base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index.unwrap_or(0));
-    let sets = match query.limit {
+    let mut sets = match query.limit {
         Some(limit) => found.limit(limit),
         None => found,
     }
     .get()
     .await?;
-    let items = listing::resources(&sets, &user, &server.id, &shape).await?;
+    let items = listing::resources(&mut sets, &user, &server.id, &shape).await?;
     Ok(Json(Holders { items, total_record_count, start_index: query.start_index.unwrap_or(0) }))
 }

@@ -133,7 +133,7 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: &Sh
             other => order.push(Some(other)),
         }
     }
-    let mut rendered = listing::resources(&kept, user, server_id, shape).await?.into_iter();
+    let mut rendered = listing::resources(&mut kept, user, server_id, shape).await?.into_iter();
     let favorites = if kept.len() == order.len() || !shape.user_data() { Default::default() } else { favorite_names(user).await? };
     let data = |kind: &str, name: &str, id: &str| shape.user_data().then(|| name_user_data(kind, name, id, favorites.contains(id)));
     let items = order.into_iter().filter_map(|hit| match hit {

@@ -19,30 +19,23 @@ pub struct Page {
 }
 
 /// Item resources with the properties `shape` asks for: user data, series, seasons and child counts, in a few queries.
-pub async fn resources(items: &[Item], user: &User, server_id: &str, shape: &Shape) -> laravel::Result<Vec<ItemResource>> {
+pub async fn resources(items: &mut [Item], user: &User, server_id: &str, shape: &Shape) -> laravel::Result<Vec<ItemResource>> {
     resources_with(items, user, server_id, shape, |_| false).await
 }
 
 /// `resources`, with `CanDelete` decided per item by `can_delete`.
-pub async fn resources_with(items: &[Item], user: &User, server_id: &str, shape: &Shape, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
+pub async fn resources_with(items: &mut [Item], user: &User, server_id: &str, shape: &Shape, can_delete: impl Fn(&Item) -> bool) -> laravel::Result<Vec<ItemResource>> {
     if items.is_empty() {
         return Ok(Vec::new());
     }
     // Genres and people sit in their own tables: one query loads them for the items that lack them.
-    let (genres, people) = (shape.has("Genres"), shape.has("People"));
-    let mut reloaded: Vec<Item>;
-    let items = if (genres && items.iter().any(|i| i.genres.try_loaded().is_none())) || (people && items.iter().any(|i| i.people.try_loaded().is_none())) {
-        reloaded = items.to_vec();
-        if genres {
-            reloaded.load_missing(Item::genres).await?;
-        }
-        if people {
-            reloaded.load_missing(Item::people).await?;
-        }
-        reloaded.as_slice()
-    } else {
-        items
-    };
+    if shape.has("Genres") {
+        items.load_missing(Item::genres).await?;
+    }
+    if shape.has("People") {
+        items.load_missing(Item::people).await?;
+    }
+    let items = &*items;
     let ids: Vec<Uuid> = items.iter().map(|i| i.id).collect();
     let mut related_ids: Vec<Uuid> = items.iter().flat_map(|i| [i.series_id, i.owner_id, i.parent_id.filter(|_| matches!(i.kind.as_str(), "Episode" | "Audio"))]).flatten().collect();
     // Every episode names its series and season: 2236 parameters for 24 rows on a long show.
