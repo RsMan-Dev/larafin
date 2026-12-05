@@ -1,6 +1,6 @@
 use app::config::server::Server;
 use app::jellyfin::api::dashboard::section;
-use app::jellyfin::api::tasks::due;
+use app::jellyfin::api::tasks::{Trigger, due};
 use app::models::{Item, Library, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -115,19 +115,22 @@ async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> larav
 
 #[test]
 fn triggers_fire_at_their_time() {
+    let trigger = |v| serde_json::from_value::<Trigger>(v).unwrap();
     let at = |s: &str| s.parse::<laravel::time::ZonedDateTime>().unwrap();
     let monday_3am = at("2026-11-30T03:00:00+00:00[UTC]");
-    let daily = json!({ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 });
-    assert!(due(&daily, monday_3am.clone(), None));
-    assert!(!due(&daily, at("2026-11-30T03:01:00+00:00[UTC]"), None));
-    let weekly = json!({ "Type": "WeeklyTrigger", "DayOfWeek": "Monday", "TimeOfDayTicks": 108_000_000_000_i64 });
-    assert!(due(&weekly, monday_3am.clone(), None));
-    assert!(!due(&weekly, at("2026-12-01T03:00:00+00:00[UTC]"), None));
-    let hourly = json!({ "Type": "IntervalTrigger", "IntervalTicks": 36_000_000_000_i64 });
+    let daily = trigger(json!({ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 }));
+    assert!(due(&daily, &monday_3am, None, false));
+    assert!(!due(&daily, &at("2026-11-30T03:01:00+00:00[UTC]"), None, false));
+    let weekly = trigger(json!({ "Type": "WeeklyTrigger", "DayOfWeek": "Monday", "TimeOfDayTicks": 108_000_000_000_i64 }));
+    assert!(due(&weekly, &monday_3am, None, false));
+    assert!(!due(&weekly, &at("2026-12-01T03:00:00+00:00[UTC]"), None, false));
+    let hourly = trigger(json!({ "Type": "IntervalTrigger", "IntervalTicks": 36_000_000_000_i64 }));
     let now = monday_3am.timestamp().as_second();
-    assert!(due(&hourly, monday_3am.clone(), None));
-    assert!(!due(&hourly, monday_3am.clone(), Some(now - 1800)));
-    assert!(due(&hourly, monday_3am, Some(now - 3600)));
+    assert!(due(&hourly, &monday_3am, None, false));
+    assert!(!due(&hourly, &monday_3am, Some(now - 1800), false));
+    assert!(due(&hourly, &monday_3am, Some(now - 3600), false));
+    assert!(!due(&hourly, &monday_3am, None, true) && due(&trigger(json!({ "Type": "StartupTrigger" })), &monday_3am, None, true));
+    assert!(serde_json::from_value::<Trigger>(json!({ "Type": "WeeklyTrigger", "DayOfWeek": "Someday" })).is_err());
 }
 
 #[laravel::test]

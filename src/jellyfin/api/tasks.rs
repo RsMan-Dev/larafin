@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::dashboard::{save, section};
@@ -29,32 +29,32 @@ struct Spec {
     job: &'static str,
     description: &'static str,
     category: &'static str,
-    triggers: &'static [Builtin],
+    triggers: &'static [Trigger],
 }
 
-const fn spec(id: &'static str, name: &'static str, key: &'static str, job: &'static str, category: &'static str, triggers: &'static [Builtin]) -> Spec {
+const fn spec(id: &'static str, name: &'static str, key: &'static str, job: &'static str, category: &'static str, triggers: &'static [Trigger]) -> Spec {
     Spec { id, name, key, job, description: "", category, triggers }
 }
 
 const LIBRARY: &str = "TasksLibraryCategory";
 const MAINTENANCE: &str = "TasksMaintenanceCategory";
-const DAY: &[Builtin] = &[Builtin::IntervalTrigger { interval_ticks: 24 * HOUR }];
-const STARTUP_AND_DAY: &[Builtin] = &[Builtin::StartupTrigger, Builtin::IntervalTrigger { interval_ticks: 24 * HOUR }];
+const DAY: &[Trigger] = &[Trigger::IntervalTrigger { interval_ticks: 24 * HOUR, max_runtime_ticks: None }];
+const STARTUP_AND_DAY: &[Trigger] = &[Trigger::StartupTrigger { max_runtime_ticks: None }, Trigger::IntervalTrigger { interval_ticks: 24 * HOUR, max_runtime_ticks: None }];
 
 /// Jellyfin's tasks, in its order; the description key is the name key followed by `Description`.
 const TASKS: [Spec; 20] = [
     spec("AudioNormalization", "TaskAudioNormalization", "AudioNormalization", "RunTask", LIBRARY, DAY),
-    spec("RefreshChapterImages", "TaskRefreshChapterImages", "RefreshChapterImages", "RunTask", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 2 * HOUR, max_runtime_ticks: Some(4 * HOUR) }]),
+    spec("RefreshChapterImages", "TaskRefreshChapterImages", "RefreshChapterImages", "RunTask", LIBRARY, &[Trigger::DailyTrigger { time_of_day_ticks: 2 * HOUR, max_runtime_ticks: Some(4 * HOUR) }]),
     spec("CleanActivityLog", "TaskCleanActivityLog", "CleanActivityLog", "RunTask", MAINTENANCE, &[]),
     spec("CleanupUserDataTask", "CleanupUserDataTask", "CleanupUserDataTask", "RunTask", MAINTENANCE, &[]),
     spec("DeleteCacheFiles", "TaskCleanCache", "DeleteCacheFiles", "RunTask", MAINTENANCE, DAY),
     spec("CleanLogFiles", "TaskCleanLogs", "CleanLogFiles", "RunTask", MAINTENANCE, DAY),
     spec("DeleteTranscodeFiles", "TaskCleanTranscode", "DeleteTranscodeFiles", "RunTask", MAINTENANCE, STARTUP_AND_DAY),
-    spec("TaskExtractMediaSegments", "TaskExtractMediaSegments", "TaskExtractMediaSegments", "RunTask", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
-    spec("OptimizeDatabaseTask", "TaskOptimizeDatabase", "OptimizeDatabaseTask", "RunTask", MAINTENANCE, &[Builtin::IntervalTrigger { interval_ticks: 6 * HOUR }]),
-    spec("RefreshPeople", "TaskRefreshPeople", "RefreshPeople", "RunTask", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }]),
+    spec("TaskExtractMediaSegments", "TaskExtractMediaSegments", "TaskExtractMediaSegments", "RunTask", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 12 * HOUR, max_runtime_ticks: None }]),
+    spec("OptimizeDatabaseTask", "TaskOptimizeDatabase", "OptimizeDatabaseTask", "RunTask", MAINTENANCE, &[Trigger::IntervalTrigger { interval_ticks: 6 * HOUR, max_runtime_ticks: None }]),
+    spec("RefreshPeople", "TaskRefreshPeople", "RefreshPeople", "RunTask", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }]),
     spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "RunTask", "TasksApplicationCategory", STARTUP_AND_DAY),
-    spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Builtin::IntervalTrigger { interval_ticks: 12 * HOUR }]),
+    spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 12 * HOUR, max_runtime_ticks: None }]),
     spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "RunTask", LIBRARY, &[]),
     // Jellyfin leaves the guide and TMDb tasks untranslated; an unknown key reads as itself.
     Spec { description: "Downloads channel information from live tv services.", ..spec("guide", "Refresh Guide", "RefreshGuide", "RefreshGuide", "Live TV", DAY) },
@@ -62,9 +62,9 @@ const TASKS: [Spec; 20] = [
     spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "RunTask", LIBRARY, DAY),
     Spec {
         description: "Checks TheMovieDb for newly announced episodes and creates virtual entries for unaired and missing episodes, according to the TMDb plugin settings. When both options are disabled, removes any virtual entries previously created.",
-        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "RunTask", "Library", &[Builtin::IntervalTrigger { interval_ticks: 168 * HOUR }])
+        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "RunTask", "Library", &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }])
     },
-    spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Builtin::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
+    spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Trigger::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
     spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "RunTask", MAINTENANCE, &[]),
     spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "RunTask", LIBRARY, DAY),
 ];
@@ -132,25 +132,57 @@ struct LastResult {
     id: String,
 }
 
-/// A trigger built in, shown with Jellyfin's field names.
-#[derive(Serialize)]
+/// Jellyfin's TaskTriggerInfo, built in or saved by the admin; an unknown `Type` or day is refused.
+#[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "Type", rename_all_fields = "PascalCase")]
-enum Builtin {
-    IntervalTrigger { interval_ticks: i64 },
-    DailyTrigger {
-        time_of_day_ticks: i64,
-        #[serde(skip_serializing_if = "Option::is_none")]
+pub enum Trigger {
+    IntervalTrigger {
+        #[serde(default)]
+        interval_ticks: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         max_runtime_ticks: Option<i64>,
     },
-    StartupTrigger,
+    DailyTrigger {
+        #[serde(default)]
+        time_of_day_ticks: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_runtime_ticks: Option<i64>,
+    },
+    WeeklyTrigger {
+        #[serde(default)]
+        time_of_day_ticks: i64,
+        day_of_week: DayOfWeek,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_runtime_ticks: Option<i64>,
+    },
+    StartupTrigger {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_runtime_ticks: Option<i64>,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+pub enum DayOfWeek {
+    Sunday,
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+}
+
+/// The triggers the admin saved for a task, if any.
+fn saved(stored: &Value, id: &str) -> Option<Vec<Trigger>> {
+    serde_json::from_value(stored["triggers"].get(id)?.clone()).ok()
 }
 
 /// Jellyfin's triggers until the admin saves a list for the task; a saved empty list stays empty.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum Shown {
-    Saved(Vec<Value>),
-    Default(&'static [Builtin]),
+    Saved(Vec<Trigger>),
+    Default(&'static [Trigger]),
 }
 
 /// The payloads of the queued jobs, read once per request: a task is `Running` when its job appears in one.
@@ -186,8 +218,8 @@ async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<Sche
         "RefreshInternetChannels" => true,
         _ => false,
     };
-    let triggers = match stored["triggers"][id].as_array() {
-        Some(list) => Shown::Saved(list.clone()),
+    let triggers = match saved(stored, id) {
+        Some(list) => Shown::Saved(list),
         None => Shown::Default(triggers),
     };
     let outcome = match job {
@@ -291,39 +323,29 @@ pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = describe(&id)?.id;
-    let list: Value = request.json()?;
-    let valid = list.as_array().is_some_and(|l| l.iter().all(|t| ["DailyTrigger", "WeeklyTrigger", "IntervalTrigger", "StartupTrigger"].contains(&t["Type"].as_str().unwrap_or_default())));
-    if !valid {
-        return Err(laravel::abort(400));
-    }
+    // shortcut: Trigger is an enum with data, which the form decoder can't take; read the body then type it.
+    let body: Value = request.json()?;
+    let list: Vec<Trigger> = serde_json::from_value(body).map_err(|_| laravel::abort(400))?;
     let mut stored = section("tasks", &server).await?;
-    stored["triggers"][id] = list;
+    stored["triggers"][id] = json!(list);
     save("tasks", &stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Whether a trigger fires at `minute` (server local time); intervals count from the last run.
-pub fn due(trigger: &Value, now: laravel::time::ZonedDateTime, last_run: Option<i64>) -> bool {
+/// Whether a trigger fires at this minute (server local time): startup ones only at boot, intervals from the last run.
+pub fn due(trigger: &Trigger, now: &laravel::time::ZonedDateTime, last_run: Option<i64>, boot: bool) -> bool {
     let minute_of_day = i64::from(now.hour()) * 60 + i64::from(now.minute());
-    let at = trigger["TimeOfDayTicks"].as_i64().unwrap_or(0) / TICKS_PER_SECOND / 60;
-    match trigger["Type"].as_str() {
-        Some("DailyTrigger") => minute_of_day == at,
-        Some("WeeklyTrigger") => minute_of_day == at && trigger["DayOfWeek"].as_str() == Some(&format!("{:?}", now.weekday())),
-        Some("IntervalTrigger") => {
-            let every = (trigger["IntervalTicks"].as_i64().unwrap_or(0) / TICKS_PER_SECOND).max(60);
+    match *trigger {
+        Trigger::StartupTrigger { .. } => boot,
+        _ if boot => false,
+        Trigger::DailyTrigger { time_of_day_ticks, .. } => minute_of_day == time_of_day_ticks / TICKS_PER_SECOND / 60,
+        Trigger::WeeklyTrigger { time_of_day_ticks, day_of_week, .. } => {
+            minute_of_day == time_of_day_ticks / TICKS_PER_SECOND / 60 && format!("{day_of_week:?}") == format!("{:?}", now.weekday())
+        }
+        Trigger::IntervalTrigger { interval_ticks, .. } => {
+            let every = (interval_ticks / TICKS_PER_SECOND).max(60);
             last_run.is_none_or(|last| now.timestamp().as_second() - last >= every)
         }
-        _ => false,
-    }
-}
-
-/// The same rules as `due`, for the built-in triggers.
-fn due_builtin(trigger: &Builtin, now: &laravel::time::ZonedDateTime, last_run: Option<i64>, boot: bool) -> bool {
-    match *trigger {
-        Builtin::StartupTrigger => boot,
-        _ if boot => false,
-        Builtin::IntervalTrigger { interval_ticks } => last_run.is_none_or(|last| now.timestamp().as_second() - last >= interval_ticks / TICKS_PER_SECOND),
-        Builtin::DailyTrigger { time_of_day_ticks, .. } => i64::from(now.hour()) * 60 + i64::from(now.minute()) == time_of_day_ticks / TICKS_PER_SECOND / 60,
     }
 }
 
@@ -347,9 +369,9 @@ async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
     let mut ran = false;
     for &Spec { id, triggers, .. } in &TASKS {
         let last = stored["last_run"][id].as_i64();
-        let fires = match stored["triggers"][id].as_array() {
-            Some(list) => list.iter().any(|t| if boot { t["Type"].as_str() == Some("StartupTrigger") } else { due(t, now.clone(), last) }),
-            None => triggers.iter().any(|t| due_builtin(t, &now, last, boot)),
+        let fires = match saved(&stored, id) {
+            Some(list) => list.iter().any(|t| due(t, &now, last, boot)),
+            None => triggers.iter().any(|t| due(t, &now, last, boot)),
         };
         if fires {
             start(id).await?;
