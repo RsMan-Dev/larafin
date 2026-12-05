@@ -539,15 +539,18 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
 pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
     let mut scores: HashMap<Uuid, i32> = HashMap::new();
     let mut add = |ids: Vec<Uuid>, weight: i32| ids.into_iter().for_each(|i| *scores.entry(i).or_default() += weight);
+    // Jellyfin ranks only the wanted kinds: episodes sharing an actor would crowd the movies out.
+    let kinds = || Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null();
+    let pool = || Item::query().filter(kinds()).select_column(Item::id);
     let genres: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(item.id)).pluck("genre_id").await?;
     if !genres.is_empty() {
-        add(db::table("genre_item").filter(col("genre_id").is_in(genres)).pluck("item_id").await?, 10);
+        add(db::table("genre_item").filter(col("genre_id").is_in(genres) & col("item_id").is_in(pool())).pluck("item_id").await?, 10);
     }
     // One query per column: the items sharing any value, then 5 per value they share.
     for (values, column, name) in [(&item.tags, Item::tags, "tags"), (&item.studios, Item::studios, "studios")] {
         let values = values.as_ref().map(|v| v.0.as_slice()).unwrap_or_default();
         let Some(any) = values.iter().map(|v| column.json_contains(v.as_str())).reduce(|a, b| a | b) else { continue };
-        let rows: Vec<(Uuid, Option<db::Json<Vec<String>>>)> = db::table("items").filter(any).select(["id", name]).get().await?;
+        let rows: Vec<(Uuid, Option<db::Json<Vec<String>>>)> = db::table("items").filter(kinds() & any).select(["id", name]).get().await?;
         for (id, theirs) in rows {
             let shared = theirs.map_or(0, |t| t.0.iter().filter(|v| values.contains(v)).count() as i32);
             add(vec![id], 5 * shared);
@@ -556,7 +559,7 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     for (kinds, weight) in [(&["Director"][..], 50), (&["Actor", "GuestStar"][..], 15)] {
         let people: Vec<Uuid> = db::table("item_person").filter(col("item_id").eq(item.id) & col("kind").is_in(kinds.to_vec())).pluck("person_id").await?;
         if !people.is_empty() {
-            add(db::table("item_person").filter(col("person_id").is_in(people)).pluck("item_id").await?, weight);
+            add(db::table("item_person").filter(col("person_id").is_in(people) & col("item_id").is_in(pool())).pluck("item_id").await?, weight);
         }
     }
     scores.remove(&item.id);
@@ -564,7 +567,7 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     best.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     best.truncate(limit * 3);
     let rank: HashMap<Uuid, usize> = best.iter().enumerate().map(|(n, (i, _))| (*i, n)).collect();
-    let mut query = Item::query().filter(Item::id.is_in(best.into_iter().map(|(i, _)| i).collect::<Vec<_>>()) & Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null());
+    let mut query = Item::query().filter(Item::id.is_in(best.into_iter().map(|(i, _)| i).collect::<Vec<_>>()) & kinds());
     if restricted(user) {
         query = query.filter(visible(user).await?);
     }
