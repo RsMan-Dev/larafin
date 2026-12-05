@@ -14,19 +14,37 @@ pub async fn framed_cookies(request: Request, next: Next) -> Response {
     let framed = request.is_secure()
         && (request.cookie(MARK).is_some()
             || (request.header("sec-fetch-dest") == Some("iframe") && request.header("sec-fetch-site") == Some("cross-site")));
+    let legacy = old_webos(request.header("user-agent").unwrap_or_default());
     let mut response = next.run(request).await;
-    if framed {
-        let headers = response.headers_mut();
-        let mut cookies: Vec<String> = headers.get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(cross_site).collect();
-        cookies.push(cross_site(&format!("{MARK}=1; Path=/; HttpOnly")));
-        headers.remove("set-cookie");
-        for cookie in cookies {
-            if let Ok(value) = cookie.parse() {
-                headers.append("set-cookie", value);
-            }
-        }
+    if legacy {
+        rewrite(&mut response, without_same_site, None);
+    } else if framed {
+        rewrite(&mut response, cross_site, Some(cross_site(&format!("{MARK}=1; Path=/; HttpOnly"))));
     }
     response
+}
+
+/// webOS before 6 runs Chromium < 80, which sends no Sec-Fetch headers but treats a cookie without
+/// `SameSite` as `None`, over HTTP too; Chromium 51-66 would reject an explicit `None`.
+fn old_webos(agent: &str) -> bool {
+    let chrome = agent.split("Chrome/").nth(1).and_then(|v| v.split('.').next()?.parse::<u32>().ok());
+    (agent.contains("Web0S") || agent.contains("webOS")) && chrome.is_none_or(|major| major < 80)
+}
+
+fn rewrite(response: &mut Response, change: fn(&str) -> String, extra: Option<String>) {
+    let headers = response.headers_mut();
+    let mut cookies: Vec<String> = headers.get_all("set-cookie").iter().filter_map(|v| v.to_str().ok()).map(change).collect();
+    cookies.extend(extra);
+    headers.remove("set-cookie");
+    for cookie in cookies {
+        if let Ok(value) = cookie.parse() {
+            headers.append("set-cookie", value);
+        }
+    }
+}
+
+fn without_same_site(cookie: &str) -> String {
+    cookie.split(';').map(str::trim).filter(|part| !part.to_ascii_lowercase().starts_with("samesite=")).collect::<Vec<_>>().join("; ")
 }
 
 fn cross_site(cookie: &str) -> String {
@@ -42,5 +60,16 @@ mod tests {
     #[test]
     fn cookies_become_cross_site() {
         assert_eq!(super::cross_site("s=1; Path=/; Secure; HttpOnly; SameSite=Lax"), "s=1; Path=/; HttpOnly; SameSite=None; Secure");
+    }
+
+    #[test]
+    fn old_webos_cookies_lose_same_site() {
+        let webos5 = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/68.0.3440.106 Safari/537.36 WebAppManager";
+        let webos22 = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.88 Safari/537.36 WebAppManager";
+        assert!(super::old_webos(webos5));
+        assert!(super::old_webos("Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/538.2 (KHTML, like Gecko) Large Screen WebAppManager Safari/538.2"));
+        assert!(!super::old_webos(webos22));
+        assert!(!super::old_webos("Mozilla/5.0 (X11; Linux x86_64) Chrome/68.0 Safari/537.36"));
+        assert_eq!(super::without_same_site("s=1; Path=/; HttpOnly; SameSite=Lax"), "s=1; Path=/; HttpOnly");
     }
 }
