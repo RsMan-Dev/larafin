@@ -502,7 +502,14 @@ fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> Pers
 
 /// Studios have no table: their id is Jellyfin's, derived from the name, so filters can map it back.
 pub fn studio_id(name: &str) -> String {
-    crate::jellyfin::name_id::name_id("Studio", name).simple().to_string()
+    // Hashing the name costs more than the rest of a studio's entry; a library has a few hundred studios at most.
+    static IDS: std::sync::LazyLock<std::sync::RwLock<std::collections::HashMap<String, String>>> = std::sync::LazyLock::new(Default::default);
+    if let Some(id) = IDS.read().unwrap_or_else(std::sync::PoisonError::into_inner).get(name) {
+        return id.clone();
+    }
+    let id = crate::jellyfin::name_id::name_id("Studio", name).simple().to_string();
+    IDS.write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(name.to_owned(), id.clone());
+    id
 }
 
 #[derive(Clone, Serialize)]
