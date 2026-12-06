@@ -293,3 +293,15 @@ async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Applica
     assert!(User::first_where(User::name.eq("carol")).await?.unwrap().is_admin);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_dashboard_section_returns_the_keys_it_does_not_read(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let sent = json!({ "Theme": "elegantfin", "FutureKey": { "Nested": [1, "two", null] }, "Flag": false });
+    app.post("/System/Configuration/webtheme").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(sent.clone()).await.assert_no_content();
+    let back = app.get("/System/Configuration/webtheme").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(back, sent);
+    Ok(())
+}

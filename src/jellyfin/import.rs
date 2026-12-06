@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::services::Jellyfin;
 use crate::jellyfin::api::browse::name_key;
@@ -444,7 +444,7 @@ fn media_rel(path: &str) -> Option<&str> {
 fn stream(mut s: StreamRow) -> MediaStream {
     s.Path = s.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let mut value = serde_json::to_value(&s).expect("plain fields serialize");
-    value["type"] = json!(STREAM_TYPES.get(s.StreamType as usize));
+    value["type"] = serde_json::to_value(STREAM_TYPES.get(s.StreamType as usize)).expect("a type name serializes");
     let fields = value.as_object().expect("struct serializes to an object");
     let fields = fields.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (super::case::snake(k), v.clone())).collect();
     serde_json::from_value(Value::Object(fields)).expect("stream fields match MediaStream")
@@ -513,7 +513,7 @@ fn library(l: &Library, tvshows: bool) -> Values {
         id: l.id,
         name: l.name.clone(),
         kind: if l.boxsets { "boxsets" } else if tvshows { "tvshows" } else { "movies" },
-        paths: json!(l.paths),
+        paths: db::Json(l.paths.clone()),
         created_at: now(),
         updated_at: now(),
     }

@@ -1,13 +1,14 @@
 //! Scheduled tasks: Jellyfin's list. The library scan, trickplay and the guide queue their own jobs; every other task
 //! runs as one `RunTask` job (see `task_work`), which keeps its progress and outcome.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
@@ -172,9 +173,21 @@ pub enum DayOfWeek {
     Saturday,
 }
 
-/// The triggers the admin saved for a task, if any.
-fn saved(stored: &Value, id: &str) -> Option<Vec<Trigger>> {
-    serde_json::from_value(stored["triggers"].get(id)?.clone()).ok()
+/// The `tasks` section: when each task last ran, and the triggers the admin saved for it.
+#[derive(Serialize, Deserialize, Default)]
+struct TaskState {
+    #[serde(default)]
+    last_run: BTreeMap<String, i64>,
+    #[serde(default)]
+    triggers: BTreeMap<String, Vec<Trigger>>,
+}
+
+async fn load_state(server: &Server) -> laravel::Result<TaskState> {
+    Ok(serde_json::from_value(section("tasks", server).await?)?)
+}
+
+async fn save_state(state: &TaskState) -> laravel::Result<()> {
+    save("tasks", &serde_json::to_value(state)?).await
 }
 
 /// Jellyfin's triggers until the admin saves a list for the task; a saved empty list stays empty.
@@ -197,7 +210,7 @@ fn of_task(payload: &str, id: &str, job: &str) -> bool {
 }
 
 /// `Running` while the task's jobs wait in the queue or its `RunTask` works; `Cancelling` once stopped meanwhile.
-async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<ScheduledTask> {
+async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<ScheduledTask> {
     let &Spec { id, name, key, job, description, category, triggers } = describe(id)?;
     let description = match description {
         "" if name == "TaskCleanLogs" => strings::server("TaskCleanLogsDescription", &[&section("system", server).await?["LogFileRetentionDays"].to_string()]).await?,
@@ -218,13 +231,13 @@ async fn task(id: &str, stored: &Value, server: &Server) -> laravel::Result<Sche
         "RefreshInternetChannels" => true,
         _ => false,
     };
-    let triggers = match saved(stored, id) {
+    let triggers = match stored.triggers.get(id).cloned() {
         Some(list) => Shown::Saved(list),
         None => Shown::Default(triggers),
     };
     let outcome = match job {
         "RunTask" => laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await?,
-        _ => stored["last_run"][id].as_i64().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
+        _ => stored.last_run.get(id).copied().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
             start_time_utc: at.to_string(),
             end_time_utc: at.to_string(),
             status: "Completed".to_owned(),
@@ -245,7 +258,7 @@ pub struct Filter {
 /// `GET /ScheduledTasks`
 pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<Filter>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let stored = section("tasks", &server).await?;
+    let stored = load_state(&server).await?;
     let mut list = Vec::new();
     for spec in &TASKS {
         let task = task(spec.id, &stored, &server).await?;
@@ -260,7 +273,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<
 /// `GET /ScheduledTasks/{id}`
 pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ScheduledTask>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(task(&id, &section("tasks", &server).await?, &server).await?))
+    Ok(Json(task(&id, &load_state(&server).await?, &server).await?))
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
@@ -268,9 +281,9 @@ pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<Stri
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = describe(&id)?.id;
     start(id).await?;
-    let mut stored = section("tasks", &server).await?;
-    stored["last_run"][id] = json!(laravel::now().timestamp().as_second());
-    save("tasks", &stored).await?;
+    let mut stored = load_state(&server).await?;
+    stored.last_run.insert(id.to_owned(), laravel::now().timestamp().as_second());
+    save_state(&stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -329,9 +342,9 @@ pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params
     // shortcut: Trigger is an enum with data, which the form decoder can't take; read the body then type it.
     let body: Value = request.json()?;
     let list: Vec<Trigger> = serde_json::from_value(body).map_err(|_| laravel::abort(400))?;
-    let mut stored = section("tasks", &server).await?;
-    stored["triggers"][id] = json!(list);
-    save("tasks", &stored).await?;
+    let mut stored = load_state(&server).await?;
+    stored.triggers.insert(id.to_owned(), list);
+    save_state(&stored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -367,23 +380,23 @@ pub async fn boot() -> laravel::Result<()> {
 }
 
 async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
-    let mut stored = section("tasks", server).await?;
+    let mut stored = load_state(server).await?;
     let now = laravel::now().with_time_zone(laravel::time::tz::TimeZone::system());
     let mut ran = false;
     for &Spec { id, triggers, .. } in &TASKS {
-        let last = stored["last_run"][id].as_i64();
-        let fires = match saved(&stored, id) {
+        let last = stored.last_run.get(id).copied();
+        let fires = match stored.triggers.get(id) {
             Some(list) => list.iter().any(|t| due(t, &now, last, boot)),
             None => triggers.iter().any(|t| due(t, &now, last, boot)),
         };
         if fires {
             start(id).await?;
-            stored["last_run"][id] = json!(now.timestamp().as_second());
+            stored.last_run.insert(id.to_owned(), now.timestamp().as_second());
             ran = true;
         }
     }
     if ran {
-        save("tasks", &stored).await?;
+        save_state(&stored).await?;
     }
     Ok(())
 }

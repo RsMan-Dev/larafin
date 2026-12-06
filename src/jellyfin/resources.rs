@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn image_tags_keep_their_value() {
         let image = crate::models::Image { disk: "local".into(), path: "a/b.jpg".into(), modified: Some(42), ..Default::default() };
-        let old = format!("{}{}{}", serde_json::json!(image.disk), serde_json::json!(image.path), serde_json::json!(image.modified));
+        let old = format!("{}{}{}", serde_json::to_string(&image.disk).unwrap(), serde_json::to_string(&image.path).unwrap(), serde_json::to_string(&image.modified).unwrap());
         assert_eq!(super::image_tag(&image), hex::encode(&<sha2::Sha256 as sha2::Digest>::digest(old)[..16]));
     }
 }

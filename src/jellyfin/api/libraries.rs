@@ -6,8 +6,8 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
-use serde::Serialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
 
 use crate::jellyfin::resources;
 use crate::jobs::ScanLibrary;
@@ -59,21 +59,53 @@ pub struct Folder {
 pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<VirtualFolder>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let libraries = Library::query().order_by(Library::name).get().await?;
-    Ok(Json(libraries.iter().map(|l| {
+    let folders = libraries.iter().map(|l| -> laravel::Result<VirtualFolder> {
         let locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
         // Value: the library options are the client's free-form document, kept as sent.
         let mut options = defaults();
         if let (Some(all), Some(Value::Object(sent))) = (options.as_object_mut(), l.options.clone()) { all.extend(sent); }
         // Jellyfin writes JSON with WhenWritingNull: absent options are omitted, not null.
         if let Some(all) = options.as_object_mut() { all.retain(|_, v| !v.is_null()); }
-        options["PathInfos"] = json!(locations.iter().map(|p| json!({ "Path": p })).collect::<Vec<_>>());
+        let path_infos: Vec<ShownPath> = locations.iter().map(|p| ShownPath { path: p.clone() }).collect();
+        options["PathInfos"] = serde_json::to_value(path_infos)?;
         // shortcut: only the entries the client sent get the TypeOptions() default lists, not one per content type, upgrade when types are modelled
-        if options["TypeOptions"].is_null() { options["TypeOptions"] = json!([]); }
-        for t in options["TypeOptions"].as_array_mut().into_iter().flatten() {
-            for key in ["MetadataFetchers", "MetadataFetcherOrder", "ImageFetchers", "ImageFetcherOrder", "ImageOptions", "SimilarItemProviders", "SimilarItemProviderOrder"] { if t[key].is_null() { t[key] = json!([]); } }
-        }
-        VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" }
-    }).collect()))
+        let type_options: Option<Vec<TypeOption>> = serde_json::from_value(options["TypeOptions"].take())?;
+        options["TypeOptions"] = serde_json::to_value(type_options.unwrap_or_default())?;
+        Ok(VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" })
+    }).collect::<laravel::Result<Vec<_>>>()?;
+    Ok(Json(folders))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ShownPath {
+    path: String,
+}
+
+/// A `TypeOptions` entry: the fetcher lists are empty when the client sent none or null; other keys pass through.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct TypeOption {
+    #[serde(default, deserialize_with = "or_empty")]
+    metadata_fetchers: Vec<String>,
+    #[serde(default, deserialize_with = "or_empty")]
+    metadata_fetcher_order: Vec<String>,
+    #[serde(default, deserialize_with = "or_empty")]
+    image_fetchers: Vec<String>,
+    #[serde(default, deserialize_with = "or_empty")]
+    image_fetcher_order: Vec<String>,
+    #[serde(default, deserialize_with = "or_empty")]
+    image_options: Vec<Value>,
+    #[serde(default, deserialize_with = "or_empty")]
+    similar_item_providers: Vec<String>,
+    #[serde(default, deserialize_with = "or_empty")]
+    similar_item_provider_order: Vec<String>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+fn or_empty<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, D::Error> {
+    Ok(Option::<Vec<T>>::deserialize(d)?.unwrap_or_default())
 }
 
 /// Jellyfin's `LibraryOptions` constructor: what a library reports for every key the client never sent.

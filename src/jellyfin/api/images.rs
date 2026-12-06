@@ -9,7 +9,6 @@ use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
-use serde_json::json;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use tokio::sync::Semaphore;
@@ -156,7 +155,7 @@ pub async fn splash_destroy(Authenticated(me): Authenticated<User>, server: Sect
     if let Some(old) = resources::as_image(&dashboard::section("splashscreen", &server).await?) {
         forget(&old).await?;
     }
-    dashboard::save("splashscreen", &json!({})).await?;
+    dashboard::save("splashscreen", &serde_json::Value::Object(Default::default())).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
