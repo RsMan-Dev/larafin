@@ -318,3 +318,27 @@ async fn latest_in_a_tv_library_shows_a_season_a_series_or_an_episode_as_jellyfi
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn items_sort_by_every_field_given(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let music = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let zulu = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Zulu", sort_name: "zulu", year: 2001, album_artist_list: Some(laravel::db::Json(vec!["Abba".to_owned()])) }).await?;
+    let alpha = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Alpha", sort_name: "alpha", year: 2001, album_artist_list: Some(laravel::db::Json(vec!["Muse".to_owned()])) }).await?;
+    for (album, name, sort) in [(&zulu, "Un", "0001 - un"), (&alpha, "Deux", "0002 - deux"), (&alpha, "Trois", "0001 - trois")] {
+        create!(Item { library_id: music.id, parent_id: album.id, kind: "Audio", name: name, sort_name: sort }).await?;
+    }
+    let names = |url: &'static str| {
+        let app = &app;
+        let token = token.clone();
+        async move {
+            let body = app.get(url).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().json();
+            body["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=Audio&SortBy=Album,SortName").await, ["Trois", "Deux", "Un"]);
+    assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=AlbumArtist,SortName").await, ["Zulu", "Alpha"]);
+    assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=ProductionYear,SortName&SortOrder=Ascending,Descending").await, ["Zulu", "Alpha"]);
+    Ok(())
+}

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
-use laravel::db::{self, Condition, col};
+use laravel::db::{self, Condition, IntoExpr, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -557,34 +557,21 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
-    let first = query.sort_by.as_deref().and_then(|s| s.split(',').next());
-    let descending = query.sort_order.as_deref().and_then(|s| s.split(',').next()) == Some("Descending");
-    let column = match first {
-        Some("DateCreated") => "created_at",
-        Some("PremiereDate") => "premiere_date",
-        Some("ProductionYear") => "year",
-        Some("CommunityRating") => "community_rating",
-        Some("CriticRating") => "critic_rating",
-        Some("Runtime") => "runtime_seconds",
-        _ => "sort_name",
-    };
+    let fields: Vec<&str> = query.sort_by.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
+    let orders: Vec<&str> = query.sort_order.as_deref().unwrap_or_default().split(',').map(str::trim).collect();
+    // Jellyfin's later sort fields take the first order when SortOrder has fewer.
+    let descending = |i: usize| orders.get(i).or(orders.first()) == Some(&"Descending");
     let start_index = query.start_index.unwrap_or(0);
-    let items = if first == Some("Random") {
-        base.order_by(db::random())
-    } else {
-        let by = |c| if descending { col(c).desc() } else { col(c).asc() };
-        let ordered = match first {
-            // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.
-            Some(field @ ("DatePlayed" | "PlayCount")) => {
-                let stat = if field == "PlayCount" { col("play_count") } else { col("last_played_at") };
-                let played = db::table("user_item").select([stat.max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id));
-                base.order_by(if descending { played.desc() } else { played.asc() })
-            }
-            _ => base.order_by(by(column)),
-        };
-        // Jellyfin's later sort fields take the first order when SortOrder has one; SortName settles ties.
-        ordered.order_by(by("sort_name"))
-    };
+    let mut items = base;
+    for (i, field) in fields.iter().enumerate() {
+        if *field == "Random" {
+            items = items.order_by(db::random());
+        } else if let Some(key) = sort_key(field, &user) {
+            items = items.order_by(if descending(i) { key.desc() } else { key.asc() });
+        }
+    }
+    // SortName settles ties.
+    let items = items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() });
     let mut items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
         None => items.offset(start_index),
@@ -594,6 +581,33 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
     let view = listing::view(&mut items, &user, &server.id, shape).await?;
     Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index })).into_response()))
+}
+
+/// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
+fn sort_key(field: &str, user: &User) -> Option<db::Expr> {
+    // A track's album is its parent; an album answers for itself.
+    let album = |c: &str| db::table("items as up").select([col(format!("up.{c}"))]).filter(col("up.kind").eq("MusicAlbum") & (col("up.id").eq(col("items.id")) | col("up.id").eq(col("items.parent_id")))).limit(1).into_expr();
+    let mine = |c: &str| db::table("user_item").select([col(c).max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id)).into_expr();
+    Some(match field {
+        "SortName" | "Name" => col("sort_name").into_expr(),
+        "DateCreated" => col("created_at").into_expr(),
+        "PremiereDate" => col("premiere_date").into_expr(),
+        "ProductionYear" => col("year").into_expr(),
+        "CommunityRating" => col("community_rating").into_expr(),
+        "CriticRating" => col("critic_rating").into_expr(),
+        "OfficialRating" => col("official_rating").into_expr(),
+        "Runtime" => col("runtime_seconds").into_expr(),
+        "IndexNumber" => col("index_number").into_expr(),
+        "ParentIndexNumber" => col("parent_index_number").into_expr(),
+        "Artist" => col("artists->[0]").into_expr(),
+        "Album" => album("sort_name"),
+        "AlbumArtist" => album("album_artist_list->[0]"),
+        // shortcut: plays recorded on an alternate version are not counted; join the versions if clients mind.
+        "DatePlayed" => mine("last_played_at"),
+        "PlayCount" => mine("play_count"),
+        "IsFavoriteOrLiked" => mine("is_favorite"),
+        _ => return None,
+    })
 }
 
 /// `GET /items/{id}`: one item with its genres.
