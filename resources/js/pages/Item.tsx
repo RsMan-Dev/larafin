@@ -1,4 +1,4 @@
-import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { api, itemCalls, userId } from '../lib/api';
 import { detailBackdrop, imageUrl } from '../lib/items';
 import AppShell from '../components/templates/AppShell';
@@ -22,46 +22,32 @@ const shapeOf = (type: string): CardShape =>
 function Kind(props: { item: BaseItem }) {
     const user = userId();
 
-    return (
-        <Switch>
-            <Match when={props.item.Type === 'Series'}>
+    const type = createMemo(() => props.item.Type);
+    const kinds: Record<string, () => JSX.Element> = {
+        Series: () => (
+            <>
                 <Series item={props.item} />
                 <Schedule item={props.item} />
-            </Match>
-            <Match when={props.item.Type === 'Season'}>
-                <Episodes item={props.item} />
-            </Match>
-            <Match when={props.item.Type === 'Episode'}>
-                <Shelf
-                    title="Autres épisodes de la saison"
-                    path={`/Shows/${props.item.SeriesId}/Episodes`}
-                    query={{ SeasonId: props.item.SeasonId ?? '', userId: user }}
-                    shape="backdrop"
-                />
-            </Match>
-            <Match when={props.item.Type === 'Person'}>
-                <Related id={props.item.Id} by="PersonIds" />
-            </Match>
-            <Match when={props.item.Type === 'Genre'}>
-                <Related id={props.item.Id} by="GenreIds" />
-            </Match>
-            <Match when={props.item.Type === 'Studio'}>
-                <Related id={props.item.Id} by="StudioIds" />
-            </Match>
-            <Match when={props.item.Type === 'BoxSet'}>
-                <Children id={props.item.Id} />
-            </Match>
-            <Match when={props.item.Type === 'Playlist'}>
-                <Playlist id={props.item.Id} />
-            </Match>
-            <Match when={props.item.Type === 'MusicAlbum'}>
-                <Tracks id={props.item.Id} />
-            </Match>
-            <Match when={props.item.Type === 'MusicArtist'}>
-                <Albums id={props.item.Id} />
-            </Match>
-        </Switch>
-    );
+            </>
+        ),
+        Season: () => <Episodes item={props.item} />,
+        Episode: () => (
+            <Shelf
+                title="Autres épisodes de la saison"
+                path={`/Shows/${props.item.SeriesId}/Episodes`}
+                query={{ SeasonId: props.item.SeasonId ?? '', userId: user }}
+                shape="backdrop"
+            />
+        ),
+        Person: () => <Related id={props.item.Id} by="PersonIds" />,
+        Genre: () => <Related id={props.item.Id} by="GenreIds" />,
+        Studio: () => <Related id={props.item.Id} by="StudioIds" />,
+        BoxSet: () => <Children id={props.item.Id} />,
+        Playlist: () => <Playlist id={props.item.Id} />,
+        MusicAlbum: () => <Tracks id={props.item.Id} />,
+        MusicArtist: () => <Albums id={props.item.Id} />,
+    };
+    return <>{kinds[type()]?.()}</>;
 }
 
 /** Loads one item and lays out its page; the page keys it by id so a new item starts clean. */

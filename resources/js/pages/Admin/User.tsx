@@ -1,5 +1,5 @@
 import { router, useSearchParams } from '../../lib/inertia';
-import { For, Match, Show, Switch, createResource, createSignal } from 'solid-js';
+import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
@@ -242,6 +242,12 @@ function Form(props: { user: AdminUser }) {
     };
     const savePolicy = () => save([api(`/Users/${props.user.Id}/Policy`, { method: 'POST', body: { ...unwrap(policy) } })]);
 
+    const panes: Record<string, () => JSX.Element> = {
+        profile: () => <Profile user={props.user} policy={policy} set={set} save={save} />,
+        access: () => <Access policy={policy} set={set} save={savePolicy} />,
+        parental: () => <Parental user={props.user} policy={policy} set={set} save={savePolicy} />,
+        password: () => <Password user={props.user} save={(r) => save([r])} />,
+    };
     return (
         <>
             <Alert text={error()} />
@@ -260,20 +266,7 @@ function Form(props: { user: AdminUser }) {
                     )}
                 </For>
             </nav>
-            <Switch>
-                <Match when={tab() === 'profile'}>
-                    <Profile user={props.user} policy={policy} set={set} save={save} />
-                </Match>
-                <Match when={tab() === 'access'}>
-                    <Access policy={policy} set={set} save={savePolicy} />
-                </Match>
-                <Match when={tab() === 'parental'}>
-                    <Parental user={props.user} policy={policy} set={set} save={savePolicy} />
-                </Match>
-                <Match when={tab() === 'password'}>
-                    <Password user={props.user} save={(r) => save([r])} />
-                </Match>
-            </Switch>
+            {panes[tab()]?.()}
             <Toast text={toast()} />
         </>
     );

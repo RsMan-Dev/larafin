@@ -1,4 +1,4 @@
-import { createResource, For, Match, Show, Switch, lazy } from 'solid-js';
+import { createResource, For, lazy, Show, type JSX } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import { listItems } from '../../../lib/items';
 import Row from '../../molecules/Row';
@@ -44,35 +44,27 @@ export default function Feed() {
     const sections = () => DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs[`homesection${i}`] || fallback);
     const mine = () => (views() ?? []).filter((v) => !config()?.MyMediaExcludes?.includes(v.Id));
 
+    const home: Record<string, () => JSX.Element> = {
+        smallLibraryTiles: () => <Row title="Mes médias" shape="backdrop" items={mine()} />,
+        resume: () => <Resume title="Reprendre" media="Video" shape="backdrop" />,
+        resumeaudio: () => <Resume title="Reprendre l'écoute" media="Audio" shape="square" />,
+        resumebook: () => <Resume title="Reprendre la lecture" media="Book" shape="portrait" />,
+        livetv: () => (
+            <Show when={views()?.some((v) => v.CollectionType === 'livetv')}>
+                <LiveTvSection />
+            </Show>
+        ),
+        nextup: () => <Shelf title="À suivre" shape="backdrop" res={next} />,
+        latestmedia: () => (
+            <For each={mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id))}>
+                {(view) => <Latest view={view} hidePlayed={config()?.HidePlayedInLatest} />}
+            </For>
+        ),
+    };
+
     return (
         <Show when={settings.state !== 'pending'}>
-            <For each={sections()}>
-                {(section) => (
-                    <Switch>
-                        <Match when={section === 'smallLibraryTiles'}>
-                            <Row title="Mes médias" shape="backdrop" items={mine()} />
-                        </Match>
-                        <Match when={section === 'resume'}>
-                            <Resume title="Reprendre" media="Video" shape="backdrop" />
-                        </Match>
-                        <Match when={section === 'resumeaudio'}>
-                            <Resume title="Reprendre l'écoute" media="Audio" shape="square" />
-                        </Match>
-                        <Match when={section === 'resumebook'}>
-                            <Resume title="Reprendre la lecture" media="Book" shape="portrait" />
-                        </Match>
-                        <Match when={section === 'livetv' && (views() ?? []).some((v) => v.CollectionType === 'livetv')}>
-                            <LiveTvSection />
-                        </Match>
-                        <Match when={section === 'nextup'}>
-                            <Shelf title="À suivre" shape="backdrop" res={next} />
-                        </Match>
-                        <Match when={section === 'latestmedia'}>
-                            <For each={mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id))}>{(view) => <Latest view={view} hidePlayed={config()?.HidePlayedInLatest} />}</For>
-                        </Match>
-                    </Switch>
-                )}
-            </For>
+            <For each={sections()}>{(section) => home[section]?.()}</For>
         </Show>
     );
 }

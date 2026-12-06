@@ -1,4 +1,4 @@
-import { For, Match, Switch, createSignal } from 'solid-js';
+import { For, createMemo, createSignal, type JSX } from 'solid-js';
 import { api } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import type { Dialog, VirtualFolder } from '../../molecules/LibraryCard';
@@ -21,33 +21,27 @@ type Done = (call: Promise<unknown>, reload?: boolean) => void;
 export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualFolder[]; close: () => void; done: Done }) {
     const name = () => ('name' in props.dialog ? props.dialog.name : '');
     const folder = () => props.folders.find((f) => f.Name === name());
+    const kind = createMemo(() => props.dialog.kind);
+    const panes: Record<Dialog['kind'], () => JSX.Element> = {
+        add: () => <Add done={props.done} close={props.close} />,
+        rename: () => <Rename name={name()} done={props.done} close={props.close} />,
+        delete: () => (
+            <div class="grid gap-4">
+                <p>Supprimer la bibliothèque « {name()} » ?</p>
+                <button type="button" class="btn danger justify-self-start" data-nav onClick={() => {
+                    props.done(api('/Library/VirtualFolders', { method: 'DELETE', query: { name: name() } }));
+                    props.close();
+                }}>
+                    Supprimer
+                </button>
+            </div>
+        ),
+        options: () => <LibraryOptions folder={folder()} done={props.done} />,
+        paths: () => <Paths name={name()} locations={folder()?.Locations ?? []} done={props.done} />,
+    };
     return (
         <BaseDialog title={TITLES[props.dialog.kind]} onClose={props.close} footer={<button type="button" data-nav onClick={props.close}>Fermer</button>}>
-            <Switch>
-                <Match when={props.dialog.kind === 'add'}>
-                    <Add done={props.done} close={props.close} />
-                </Match>
-                <Match when={props.dialog.kind === 'rename'}>
-                    <Rename name={name()} done={props.done} close={props.close} />
-                </Match>
-                <Match when={props.dialog.kind === 'delete'}>
-                    <div class="grid gap-4">
-                        <p>Supprimer la bibliothèque « {name()} » ?</p>
-                        <button type="button" class="btn danger justify-self-start" data-nav onClick={() => {
-                            props.done(api('/Library/VirtualFolders', { method: 'DELETE', query: { name: name() } }));
-                            props.close();
-                        }}>
-                            Supprimer
-                        </button>
-                    </div>
-                </Match>
-                <Match when={props.dialog.kind === 'options'}>
-                    <LibraryOptions folder={folder()} done={props.done} />
-                </Match>
-                <Match when={props.dialog.kind === 'paths'}>
-                    <Paths name={name()} locations={folder()?.Locations ?? []} done={props.done} />
-                </Match>
-            </Switch>
+            {panes[kind()]()}
         </BaseDialog>
     );
 }

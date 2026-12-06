@@ -1,4 +1,4 @@
-import { createResource, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createMemo, createResource, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
 import { useSearchParams } from '../lib/inertia';
 import { api, userId } from '../lib/api';
 import AppShell from '../components/templates/AppShell';
@@ -19,9 +19,28 @@ export default function Library(props: { id: string }) {
     const tabs = () => TABS[view()?.CollectionType ?? ''] ?? DEFAULT_TABS;
     const [prefs] = createResource(() => loadDisplay().catch(() => undefined));
     const landing = () => prefs()?.CustomPrefs[`landing-${props.id}`];
-    const tab = () => params().get('tab') ?? (landing() && tabs().some((t) => t[0] === landing()) ? landing()! : tabs()[0][0]);
+    // A memo: a sort or filter change in the URL must not rebuild the tab.
+    const tab = createMemo(() => params().get('tab') ?? (landing() && tabs().some((t) => t[0] === landing()) ? landing()! : tabs()[0][0]));
     const type = () => ITEM_TYPE[view()?.CollectionType ?? ''];
 
+    const panes: Record<string, (v: Accessor<BaseItem>) => JSX.Element> = {
+        suggestions: (v) => (
+            <Show when={v().CollectionType === 'music'} fallback={<Suggestions view={v()} />}>
+                <MusicSuggestions view={v()} />
+            </Show>
+        ),
+        upcoming: (v) => <Upcoming view={v()} />,
+        favorites: (v) => <Browse view={v()} params={params} types={type()} favorite />,
+        collections: (v) => <Browse view={v()} params={params} types="BoxSet" />,
+        genres: (v) => <Genres view={v()} types={type()} />,
+        studios: (v) => <Studios view={v()} />,
+        artists: (v) => <Artists view={v()} />,
+        albumartists: (v) => <Artists view={v()} album />,
+        playlists: () => <Playlists />,
+        episodes: (v) => <Browse view={v()} params={params} types="Episode" defaultView="thumb" sorts={EPISODE_SORTS} />,
+        songs: (v) => <Browse view={v()} params={params} types="Audio" defaultView="list" sorts={AUDIO_SORTS} />,
+    };
+    const browse = (v: Accessor<BaseItem>) => <Browse view={v()} params={params} types={type()} recursive={v().CollectionType !== 'homevideos'} sorts={v().CollectionType === 'music' ? AUDIO_SORTS : undefined} />;
     return (
         <AppShell
             title={view()?.Name}
@@ -32,45 +51,8 @@ export default function Library(props: { id: string }) {
                 <p class="mb-4 rounded-lg bg-red-500/20 px-4 py-2 text-sm text-red-200">{error()}</p>
             </Show>
             <Show when={view()}>
-                {(v) => (
-                    <Switch fallback={<Browse view={v()} params={params} types={type()} recursive={v().CollectionType !== 'homevideos'} sorts={v().CollectionType === 'music' ? AUDIO_SORTS : undefined} />}>
-                        <Match when={tab() === 'suggestions'}>
-                            <Show when={v().CollectionType === 'music'} fallback={<Suggestions view={v()} />}>
-                                <MusicSuggestions view={v()} />
-                            </Show>
-                        </Match>
-                        <Match when={tab() === 'upcoming'}>
-                            <Upcoming view={v()} />
-                        </Match>
-                        <Match when={tab() === 'favorites'}>
-                            <Browse view={v()} params={params} types={type()} favorite />
-                        </Match>
-                        <Match when={tab() === 'collections'}>
-                            <Browse view={v()} params={params} types="BoxSet" />
-                        </Match>
-                        <Match when={tab() === 'genres'}>
-                            <Genres view={v()} types={type()} />
-                        </Match>
-                        <Match when={tab() === 'studios'}>
-                            <Studios view={v()} />
-                        </Match>
-                        <Match when={tab() === 'artists'}>
-                            <Artists view={v()} />
-                        </Match>
-                        <Match when={tab() === 'albumartists'}>
-                            <Artists view={v()} album />
-                        </Match>
-                        <Match when={tab() === 'playlists'}>
-                            <Playlists />
-                        </Match>
-                        <Match when={tab() === 'episodes'}>
-                            <Browse view={v()} params={params} types="Episode" defaultView="thumb" sorts={EPISODE_SORTS} />
-                        </Match>
-                        <Match when={tab() === 'songs'}>
-                            <Browse view={v()} params={params} types="Audio" defaultView="list" sorts={AUDIO_SORTS} />
-                        </Match>
-                    </Switch>
-                )}
+                {/* The fragment tracks tab(): Show runs its callback untracked. */}
+                {(v) => <>{(panes[tab()] ?? browse)(v)}</>}
             </Show>
         </AppShell>
     );
