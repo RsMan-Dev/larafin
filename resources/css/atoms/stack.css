@@ -1,0 +1,8 @@
+/* Vertical list with an even gutter. */
+.stack {
+    display: flex;
+    flex-direction: column;
+}
+.stack > * + * {
+    margin-top: 0.5rem;
+}

@@ -1,8 +1,10 @@
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../../inertia';
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { relative } from '../../components/organisms/Admin/shared';
 import type { SharedProps } from '../../types';
 
 type LogFile = { Name: string; Size: number; DateModified?: string | null };
@@ -26,7 +28,7 @@ export default function Logs() {
         <AdminLayout section="logs" title="Journaux">
             <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_2fr]">
                 <div class="min-w-0">
-                    <Notice text={logs.error && message(logs.error)} />
+                    <Alert text={logs.error && message(logs.error)} />
                     <ul class="grid gap-1">
                         <For each={logs()}>
                             {(f) => (
@@ -49,7 +51,7 @@ export default function Logs() {
                     </ul>
                 </div>
                 <div class="min-w-0">
-                    <Notice text={text.error && message(text.error)} />
+                    <Alert text={text.error && message(text.error)} />
                     <pre
                         class="focusable max-h-[70vh] overflow-auto surface p-4 font-mono text-xs whitespace-pre text-soft"
                         tabIndex={0}

@@ -1,0 +1,95 @@
+import { router } from '../../../inertia';
+import { api, userId } from '../../../api';
+import type { BaseItem, ItemsResult } from '../../../types';
+import { player } from '../Player/controller';
+
+// Same session keys as native.ts and Reader/slides.ts: the player pages read them when they open.
+const QUEUE = 'larafin_queue';
+const TRACKS = 'larafin_tracks';
+const SLIDESHOW = 'larafin_slideshow';
+
+/** Plays the ids in order: songs in the now-playing bar, videos on the player page with the rest queued. */
+export function playIds(ids: string[]) {
+    if (ids.length) void player.play(ids);
+}
+
+/** Opens the slideshow on the first photo; `auto` starts the timed advance. */
+export function playPhotos(ids: string[], auto = true) {
+    if (!ids.length) return;
+    sessionStorage.setItem(QUEUE, JSON.stringify(ids));
+    sessionStorage.setItem(SLIDESHOW, auto ? 'auto' : '');
+    router.visit(`/web/items/${ids[0]}/slideshow`);
+}
+
+/** Photo ids directly under the parent, as the photo album lists them. */
+const photoIds = async (query: Record<string, string | number | boolean | undefined>) =>
+    (await api<ItemsResult>(`/Users/${userId()}/Items`, { query: { IncludeItemTypes: 'Photo', Recursive: false, Limit: 1000, Fields: '', ...query } })).Items.map((i) => i.Id);
+
+/** The version picked on the item page: each version is its own item, the player plays the picked one. */
+const versionOf = (id: string) =>
+    document.querySelector<HTMLSelectElement>(`select[name=MediaSourceId][data-item="${id}"]`)?.value || id;
+
+/** The player URL of the picked version, from the start when asked. */
+export function playHref(id: string, fromStart = false): string {
+    return `/web/items/${versionOf(id)}/play${fromStart ? '?start=0' : ''}`;
+}
+
+/** Remembers the version, audio and subtitle tracks picked on the item page before the player opens. */
+export function rememberPicks(id: string) {
+    const pick = (name: string) => document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
+    const sub = pick('SubtitleStreamIndex');
+    const audio = pick('AudioStreamIndex');
+    sessionStorage.setItem(
+        TRACKS,
+        JSON.stringify({
+            // the player reads the tracks only for the item it opens, i.e. the picked version
+            id: versionOf(id),
+            mediaSourceId: pick('MediaSourceId'),
+            audioStreamIndex: audio === undefined ? undefined : Number(audio),
+            subtitleStreamIndex: sub === undefined ? undefined : sub === '' ? -1 : Number(sub),
+        }),
+    );
+}
+
+const shuffled = <T>(list: T[]): T[] => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+};
+
+/** "Mélanger": every playable descendant (or the item itself), in random order. */
+export async function shuffle(item: BaseItem) {
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'Random' }), true);
+    const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
+    const query: Record<string, string | number | boolean> = { Recursive: true, IncludeItemTypes: media, Limit: 300, Fields: '' };
+    if (item.Type === 'MusicArtist') query.ArtistIds = item.Id;
+    else if (item.Type === 'MusicGenre') query.GenreIds = item.Id;
+    else query.ParentId = item.Id;
+    const found = await api<ItemsResult>(`/Users/${userId()}/Items`, { query });
+    playIds(shuffled(found.Items.map((i) => i.Id)));
+}
+
+/** "Lire" on a photo or photo album opens the slideshow; `shuffle` starts its timed advance. */
+export async function playItem(item: BaseItem, opts?: { shuffle?: boolean }) {
+    const auto = !!opts?.shuffle;
+    if (item.MediaType === 'Photo') {
+        if (!item.ParentId) return playPhotos([item.Id], auto);
+        const ids = await photoIds({ ParentId: item.ParentId, SortBy: 'SortName' });
+        const at = Math.max(0, ids.indexOf(item.Id));
+        // shortcut: the queue is rotated to start on the picked photo, so the ones before it come last
+        return playPhotos([...ids.slice(at), ...ids.slice(0, at)], auto);
+    }
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'SortName' }), auto);
+    if (item.Type === 'Book') return router.visit(`/web/items/${item.Id}/read`);
+    playIds([item.Id]);
+}
+
+/** "Mix instantané": the server's mix built from the item. */
+export async function instantMix(item: BaseItem) {
+    const path = item.Type === 'MusicAlbum' ? 'Albums' : item.Type === 'MusicArtist' ? 'Artists' : 'Items';
+    const found = await api<ItemsResult>(`/${path}/${item.Id}/InstantMix`, { query: { userId: userId(), Limit: 100 } });
+    playIds(found.Items.map((i) => i.Id));
+}

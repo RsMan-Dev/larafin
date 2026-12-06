@@ -1,0 +1,3 @@
+.label {
+    @apply text-xs font-semibold tracking-wide text-muted uppercase;
+}

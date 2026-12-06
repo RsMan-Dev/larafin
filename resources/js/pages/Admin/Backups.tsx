@@ -1,11 +1,13 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
-import Dialog from '../../components/Dialog';
-import { Check } from '../../components/Admin/B/Field';
-import { loaded } from '../../components/Admin/C/ConfigForm';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import CheckField from '../../components/molecules/CheckField';
+import { relative } from '../../components/organisms/Admin/shared';
+import Dialog from '../../components/molecules/Dialog';
+import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 type Options = { Metadata: boolean; Trickplay: boolean; Subtitles: boolean; Database: boolean };
 type Backup = { ServerVersion: string; DateCreated: string; Path: string; Options: Options };
@@ -42,13 +44,13 @@ export default function Backups() {
     return (
         <AdminLayout section="backups" title="Sauvegardes">
             <div class="grid max-w-3xl gap-4">
-                <Notice text={error() || (backups.error && message(backups.error))} />
+                <Alert text={error() || (backups.error && message(backups.error))} />
                 <Show when={notice()}>
                     <p role="status" class="text-sm text-soft">{notice()}</p>
                 </Show>
                 <button
                     type="button"
-                    class="btn primary justify-self-start"
+                    class="primary justify-self-start"
                     data-nav
                     onClick={() => setCreating({ Database: true, Metadata: false, Subtitles: false, Trickplay: false })}
                 >
@@ -64,7 +66,7 @@ export default function Backups() {
                                         {when(b.DateCreated)} · version {b.ServerVersion} · {contents(b.Options)}
                                     </p>
                                 </div>
-                                <button type="button" class="btn" data-nav onClick={() => setRestoring(b)}>
+                                <button type="button" data-nav onClick={() => setRestoring(b)}>
                                     Restaurer
                                 </button>
                             </li>
@@ -74,9 +76,9 @@ export default function Backups() {
             </div>
             <Show when={creating()}>
                 {(o) => (
-                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" class="btn" data-nav onClick={() => setCreating()}>Fermer</button>}>
+                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>Fermer</button>}>
                         <For each={PARTS}>
-                            {([key, label]) => <Check label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
+                            {([key, label]) => <CheckField label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>
                         <button
                             type="button"

@@ -1,0 +1,11 @@
+/* Wrapping row with an even gutter: flex gap is unknown to Chrome 61. */
+.wrap {
+    display: flex;
+    flex-wrap: wrap;
+    margin-left: -0.5rem;
+    margin-bottom: -0.5rem;
+}
+.wrap > * {
+    margin-left: 0.5rem;
+    margin-bottom: 0.5rem;
+}

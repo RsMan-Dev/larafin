@@ -1,7 +1,7 @@
 import { createResource } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin/C/ConfigForm';
+import AdminLayout from '../../components/templates/AdminLayout';
+import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
 
 const PORTS: Field[] = [
     { key: 'BaseUrl', label: 'Adresse de base du serveur', kind: 'text' },

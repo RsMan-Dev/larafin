@@ -1,9 +1,11 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
-import type { Paged } from '../../components/Admin/A/shared';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { relative } from '../../components/organisms/Admin/shared';
+import type { Paged } from '../../components/organisms/Admin/shared';
 
 type Device = {
     Id: string;
@@ -44,7 +46,7 @@ export default function Devices() {
             <div class="mb-4 flex justify-end">
                 <button
                     type="button"
-                    class="btn danger"
+                    class="danger"
                     data-nav
                     disabled={others().length === 0}
                     onClick={() => setRemoving({ ids: others().map((d) => d.Id), name: 'tous les appareils' })}
@@ -52,12 +54,12 @@ export default function Devices() {
                     Tout supprimer
                 </button>
             </div>
-            <Notice text={devices.error && message(devices.error)} />
-            <Notice text={error()} />
+            <Alert text={devices.error && message(devices.error)} />
+            <Alert text={error()} />
             <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <For each={devices()?.Items}>
                     {(d) => (
-                        <li class="flex flex-col space-y-2 surface p-4">
+                        <li class="stack surface p-4">
                             <p class="font-medium">{d.CustomName || d.Name}</p>
                             <p class="text-sm text-muted">
                                 {d.AppName} {d.AppVersion}
@@ -72,7 +74,6 @@ export default function Devices() {
                                     <div class="mt-auto flex space-x-2 pt-2">
                                         <button
                                             type="button"
-                                            class="btn"
                                             data-nav
                                             onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
                                         >
@@ -81,7 +82,6 @@ export default function Devices() {
                                         <Show when={d.Id !== CURRENT}>
                                             <button
                                                 type="button"
-                                                class="btn"
                                                 data-nav
                                                 onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
                                             >
@@ -92,7 +92,7 @@ export default function Devices() {
                                 }
                             >
                                 <form
-                                    class="mt-auto flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2 pt-2"
+                                    class="mt-auto wrap pt-2"
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         void save(d.Id, renaming()?.value.trim() ?? '');
@@ -103,14 +103,14 @@ export default function Devices() {
                                     </label>
                                     <input
                                         id={`device-${d.Id}`}
-                                        class="field mb-2 min-w-0 flex-1"
+                                        class="mb-2 min-w-0 flex-1"
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="btn primary mb-2" data-nav>
+                                    <button type="submit" class="primary mb-2" data-nav>
                                         Enregistrer
                                     </button>
-                                    <button type="button" class="btn" data-nav onClick={() => setRenaming(null)}>
+                                    <button type="button" data-nav onClick={() => setRenaming(null)}>
                                         Annuler
                                     </button>
                                 </form>

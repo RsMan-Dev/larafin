@@ -1,9 +1,12 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Check, Input, Save } from '../../components/Admin/B/Field';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import { pickFolder } from '../../components/Admin/FolderBrowser';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import TextField from '../../components/molecules/TextField';
+import CheckField from '../../components/molecules/CheckField';
+import Toast, { flash } from '../../components/atoms/Toast';
+import { pickFolder } from '../../components/organisms/Admin/FolderBrowser';
 
 type Config = Record<string, unknown>;
 const PATHS: [string, string][] = [
@@ -38,23 +41,23 @@ export default function LiveTvRecordings() {
     return (
         <AdminLayout section="livetv-dvr" title="Enregistrements">
             <div class="grid max-w-xl gap-4">
-                <Banner error={error() ?? (config.error ? message(config.error) : null)} />
+                <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 {PATHS.map(([key, label]) => (
                     <div class="flex items-end space-x-2">
                         <div class="grow">
-                            <Input label={label} value={text(key)} onInput={(v) => set(key, v)} />
+                            <TextField label={label} value={text(key)} onInput={(v) => set(key, v)} />
                         </div>
-                        <button type="button" class="btn" data-nav onClick={() => browse(key)}>
+                        <button type="button" data-nav onClick={() => browse(key)}>
                             Parcourir
                         </button>
                     </div>
                 ))}
-                <Input label="Marge avant (secondes)" type="number" min={0} value={text('PrePaddingSeconds')} onInput={(v) => set('PrePaddingSeconds', Number(v) || 0)} />
-                <Input label="Marge après (secondes)" type="number" min={0} value={text('PostPaddingSeconds')} onInput={(v) => set('PostPaddingSeconds', Number(v) || 0)} />
-                <Check label="Créer des sous-dossiers par émission" checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
-                <Check label="Enregistrer les métadonnées NFO" checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
-                <Check label="Enregistrer les images" checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
-                <Save onClick={save} />
+                <TextField label="Marge avant (secondes)" type="number" min={0} value={text('PrePaddingSeconds')} onInput={(v) => set('PrePaddingSeconds', Number(v) || 0)} />
+                <TextField label="Marge après (secondes)" type="number" min={0} value={text('PostPaddingSeconds')} onInput={(v) => set('PostPaddingSeconds', Number(v) || 0)} />
+                <CheckField label="Créer des sous-dossiers par émission" checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
+                <CheckField label="Enregistrer les métadonnées NFO" checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
+                <CheckField label="Enregistrer les images" checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
+                <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
             </div>
             <Toast text={toast()} />
         </AdminLayout>

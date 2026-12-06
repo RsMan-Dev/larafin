@@ -1,0 +1,4 @@
+/* Normal flow keeps a long text beside its box; flex-wrap would push the whole text under it. */
+.check { @apply block text-sm text-soft; }
+.check > input { margin-right: 0.75rem; vertical-align: middle; }
+.check > small { display: block; margin-top: 0.25rem; }

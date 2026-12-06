@@ -1,8 +1,10 @@
-import { router, useForm } from 'inertia-adapter-solid';
+import { router } from '../inertia';
+import { useForm } from '../form';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
-import Logo from '../components/Logo';
+import Alert from '../components/atoms/Alert';
+import Logo from '../components/atoms/Logo';
+import CheckField from '../components/molecules/CheckField';
 import { api } from '../api';
-import { signIn } from '../native';
 
 type Candidate = { Name: string };
 type QuickStatus = { Code: string; Secret: string; Authenticated: boolean };
@@ -68,11 +70,7 @@ export default function Login() {
     return (
         <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
             <Logo />
-            <Show when={error()}>
-                <p role="alert" class="alert w-full max-w-sm">
-                    {error()}
-                </p>
-            </Show>
+            <Alert text={error()} />
             <Show when={users()?.length}>
                 <ul aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
@@ -81,7 +79,7 @@ export default function Login() {
                                 <button
                                     type="button"
                                     data-nav
-                                    class="focusable flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
+                                    class="bare focusable flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
                                     onClick={() => pick(u.Name)}
                                 >
                                     <span class="flex size-20 items-center justify-center rounded-full bg-raised text-2xl font-semibold text-white">
@@ -98,50 +96,40 @@ export default function Login() {
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
-                    await signIn(form.data.name, form.data.password).catch(() => undefined);
+                    if (window.NativeShell) await import('../native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
                     form.post('/web/login');
                 }}
             >
                 <h1 class="text-xl font-semibold">Connexion</h1>
-                <label class="flex flex-col space-y-2">
+                <label class="stack">
                     <span class="label">Utilisateur</span>
                     <input
                         type="text"
                         value={form.data.name}
                         onInput={(e) => form.setData('name', e.currentTarget.value)}
-                        class="field"
                     />
                     <Show when={form.errors.name}>
                         <span class="text-sm text-red-400">{form.errors.name}</span>
                     </Show>
                 </label>
-                <label class="flex flex-col space-y-2">
+                <label class="stack">
                     <span class="label">Mot de passe</span>
                     <input
                         type="password"
                         ref={password}
                         value={form.data.password}
                         onInput={(e) => form.setData('password', e.currentTarget.value)}
-                        class="field"
                     />
                     <Show when={form.errors.password}>
                         <span class="text-sm text-red-400">{form.errors.password}</span>
                     </Show>
                 </label>
-                <label class="flex items-center space-x-2 text-sm text-soft">
-                    <input
-                        type="checkbox"
-                        checked={form.data.remember}
-                        onChange={(e) => form.setData('remember', e.currentTarget.checked)}
-                        class="size-4 accent-accent"
-                    />
-                    Se souvenir de moi
-                </label>
-                <button type="submit" disabled={form.processing} class="btn primary w-full">
+                <CheckField label="Se souvenir de moi" checked={form.data.remember} onChange={(v) => form.setData('remember', v)} />
+                <button type="submit" disabled={form.processing} class="primary w-full">
                     Se connecter
                 </button>
                 <Show when={enabled()}>
-                    <button type="button" data-nav class="btn w-full" onClick={startQuick}>
+                    <button type="button" data-nav class="w-full" onClick={startQuick}>
                         Connexion rapide
                     </button>
                 </Show>

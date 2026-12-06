@@ -1,6 +1,5 @@
-import { router } from 'inertia-adapter-solid';
-import { player } from './components/Player/controller';
-import { isTv } from './nav';
+import { player } from './components/organisms/Player/controller';
+import { isTv } from './appearance';
 
 // Seek steps in ticks (10 000 000 per second), as components/Player/remote.ts.
 const BACK = 100_000_000;
@@ -37,20 +36,6 @@ const MEDIA_CODES: Record<number, string> = {
     10233: 'MediaTrackNext',
 };
 
-// Gamepad codes, mapped to the keys the navigation already handles.
-const ALIAS: Record<number, string> = {
-    195: 'Enter',
-    196: 'Escape',
-    203: 'ArrowLeft',
-    204: 'ArrowUp',
-    205: 'ArrowRight',
-    206: 'ArrowDown',
-    211: 'ArrowLeft',
-    212: 'ArrowUp',
-    213: 'ArrowRight',
-    214: 'ArrowDown',
-};
-
 /** Runs the action of a key; returns false when the key is not ours. */
 function handle(e: KeyboardEvent): boolean {
     const name = MEDIA[e.key] ? e.key : MEDIA_CODES[e.keyCode];
@@ -60,16 +45,10 @@ function handle(e: KeyboardEvent): boolean {
         MEDIA[name]();
         return true;
     }
-    if (e.key === 'Find') void router.visit('/web/search');
-    else if (e.key === 'BrowserHome') void router.visit('/web');
-    else if (ALIAS[e.keyCode] && isTv()) {
-        if (ALIAS[e.keyCode] === 'Enter') (document.activeElement as HTMLElement | null)?.click();
-        else (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: ALIAS[e.keyCode], bubbles: true }));
-    } else return false;
-    return true;
+    return false;
 }
 
-/** Remote, media and gamepad keys; one window listener, the player page keeps its own keys. */
+/** Media keys, armed by the player on its first playback; the player page keeps its own keys. */
 export function installKeys(): void {
     window.addEventListener('keydown', (e: KeyboardEvent) => {
         if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || location.pathname.endsWith('/play')) return;

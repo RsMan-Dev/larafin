@@ -1,0 +1,70 @@
+import { createResource, createSignal, For, Show } from 'solid-js';
+import { api, userId } from '../../../api';
+import type { BaseItem, ItemsResult } from '../../../types';
+import { openLayer } from './host';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
+import Dialog from '../../molecules/Dialog';
+
+const NEW = '';
+const AUDIO = ['Audio', 'MusicAlbum', 'MusicArtist', 'MusicGenre'];
+
+type Target = 'BoxSet' | 'Playlist';
+
+/** Picks an existing collection/playlist or names a new one, then adds the items; resolves true when done. */
+function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
+    const playlist = target === 'Playlist';
+    return openLayer<boolean>((done) => {
+        const [lists] = createResource(() =>
+            api<ItemsResult>('/Items', {
+                query: { IncludeItemTypes: target, Recursive: true, SortBy: 'SortName', userId: userId() },
+            }).then((r) => r.Items),
+        );
+        const [chosen, setChosen] = createSignal(NEW);
+        const [name, setName] = createSignal('');
+        const [pub, setPub] = createSignal(false);
+        const [error, setError] = createSignal('');
+        const ids = items.map((i) => i.Id);
+        const run = () => {
+            const base = playlist ? '/Playlists' : '/Collections';
+            const request = chosen()
+                ? api(`${base}/${chosen()}/Items`, { method: 'POST', query: { ids: ids.join(','), userId: userId() } })
+                : playlist
+                  ? api(base, {
+                        method: 'POST',
+                        body: { Name: name(), Ids: ids, UserId: userId(), IsPublic: pub(), MediaType: AUDIO.includes(items[0]?.Type) ? 'Audio' : 'Video' },
+                    })
+                  : api(base, { method: 'POST', query: { name: name(), ids: ids.join(',') } });
+            return request.then(() => done(true), () => setError('L’ajout a échoué.'));
+        };
+        return (
+            <Dialog
+                title={playlist ? 'Ajouter à une playlist' : 'Ajouter à une collection'}
+                onClose={() => done(false)}
+                footer={
+                    <>
+                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="primary" data-nav disabled={!chosen() && !name().trim()} onClick={() => void run()}>
+                            {chosen() ? 'Ajouter' : 'Créer'}
+                        </button>
+                    </>
+                }
+            >
+                <select class="w-full" data-nav aria-label="Destination" value={chosen()} onChange={(e) => setChosen(e.currentTarget.value)}>
+                    <option value={NEW}>{playlist ? 'Nouvelle playlist' : 'Nouvelle collection'}</option>
+                    <For each={lists()}>{(l) => <option value={l.Id}>{l.Name}</option>}</For>
+                </select>
+                <Show when={!chosen()}>
+                    <input class="w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                    <Show when={playlist}>
+                        <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />
+                    </Show>
+                </Show>
+                <Alert text={error()} />
+            </Dialog>
+        );
+    });
+}
+
+export const addToCollection = (items: BaseItem[]) => addTo('BoxSet', items);
+export const addToPlaylist = (items: BaseItem[]) => addTo('Playlist', items);

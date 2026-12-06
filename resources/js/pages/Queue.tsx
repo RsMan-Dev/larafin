@@ -1,17 +1,17 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../inertia';
 import { For, Show, createMemo, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { imageUrl } from '../api';
-import AppShell from '../components/AppShell';
-import Icon from '../components/Icon';
-import { addToPlaylist } from '../components/ItemMenu/AddTo';
-import { clock } from '../components/Player/Osd';
-import { player } from '../components/Player/controller';
-import { keyHandler } from '../components/Player/keys';
-import { nowPlaying } from '../components/Player/nowplaying';
-import QueueList from '../components/Player/QueueList';
-import { sendCommand, target } from '../components/Player/target';
-import Tracks from '../components/Player/Tracks';
+import { imageUrl } from '../items';
+import AppShell from '../components/templates/AppShell';
+import Icon from '../components/atoms/Icon';
+import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';
+import { clock } from '../time';
+import { player } from '../components/organisms/Player/controller';
+import { keyHandler } from '../components/organisms/Player/keys';
+import { nowPlaying } from '../components/organisms/Player/nowplaying';
+import QueueList from '../components/organisms/Player/QueueList';
+import { sendCommand, target } from '../components/organisms/Player/target';
+import Tracks from '../components/organisms/Player/Tracks';
 import type { BaseItem } from '../types';
 
 // Music and album fields that BaseItem does not declare.
@@ -32,7 +32,7 @@ function Btn(props: { icon: string; label: string; active?: boolean; onClick: ()
             data-nav
             aria-label={props.label}
             title={props.label}
-            class={`btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 ${props.active ? 'text-accent' : ''}`}
+            class={`icon big ${props.active ? 'text-accent' : ''}`}
             onClick={props.onClick}
         >
             <Icon name={props.icon} size={24} />
@@ -68,7 +68,7 @@ export default function Queue() {
         <AppShell title="Lecture en cours" back>
             <Show
                 when={item() || target()}
-                fallback={<p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Rien n'est en cours de lecture</p>}
+                fallback={<p class="empty">Rien n'est en cours de lecture</p>}
             >
                 <div class="mx-auto max-w-2xl space-y-6 p-6">
                     <Show when={item()}>
@@ -146,7 +146,7 @@ export default function Queue() {
                             <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
                         </Show>
                         <Show when={item()?.MediaType === 'Audio'}>
-                            <Link href="/web/lyrics" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
+                            <Link href="/web/lyrics" class="btn icon big max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
                                 <Icon name="lyrics" size={24} />
                             </Link>
                         </Show>

@@ -1,10 +1,11 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Icon from '../../components/Icon';
-import Dialog from '../../components/Dialog';
-import TriggerForm, { type Trigger, triggerLabel } from '../../components/Admin/D/TriggerForm';
-import { loaded } from '../../components/Admin/C/ConfigForm';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Icon from '../../components/atoms/Icon';
+import Alert from '../../components/atoms/Alert';
+import Dialog from '../../components/molecules/Dialog';
+import TriggerForm, { type Trigger, triggerLabel } from '../../components/organisms/Admin/TriggerForm';
+import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 type Task = { Id: string; Name: string; Description: string; Category: string; State: string; Triggers: Trigger[] };
 
@@ -39,9 +40,7 @@ export default function Tasks() {
 
     return (
         <AdminLayout section="tasks" title="Tâches planifiées">
-            <Show when={error() || tasks.error}>
-                <p role="alert" class="mb-6 alert">{error() || `Erreur : ${tasks.error}`}</p>
-            </Show>
+            <Alert text={error() || (tasks.error && `Erreur : ${tasks.error}`)} />
             <div class="grid gap-8">
                 <For each={groups()}>
                     {([category, items]) => (
@@ -51,7 +50,7 @@ export default function Tasks() {
                                 <For each={items}>
                                     {(task) => (
                                         <li class="flex items-center space-x-4 px-4 py-3">
-                                            <button type="button" class="focusable min-w-0 flex-1 text-left" data-nav onClick={() => setOpenId(task.Id)}>
+                                            <button type="button" class="bare focusable min-w-0 flex-1 text-left" data-nav onClick={() => setOpenId(task.Id)}>
                                                 <span class="block truncate">{task.Name}</span>
                                                 <span class="block truncate text-sm text-muted">{task.Description}</span>
                                             </button>
@@ -60,7 +59,7 @@ export default function Tasks() {
                                             </Show>
                                             <button
                                                 type="button"
-                                                class="btn icon"
+                                                class="icon"
                                                 data-nav
                                                 aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
                                                 onClick={() =>
@@ -83,7 +82,7 @@ export default function Tasks() {
             </div>
             <Show when={current()}>
                 {(task) => (
-                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" class="btn" data-nav onClick={() => setOpenId()}>Fermer</button>}>
+                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" data-nav onClick={() => setOpenId()}>Fermer</button>}>
                         <Show when={task().Triggers.length} fallback={<p class="text-muted">Aucun déclencheur.</p>}>
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
@@ -92,7 +91,7 @@ export default function Tasks() {
                                             <span>{triggerLabel(t)}</span>
                                             <button
                                                 type="button"
-                                                class="btn icon"
+                                                class="icon"
                                                 data-nav
                                                 aria-label="Supprimer le déclencheur"
                                                 onClick={() =>

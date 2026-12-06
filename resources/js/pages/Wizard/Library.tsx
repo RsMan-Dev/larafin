@@ -1,8 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import type { VirtualFolder } from '../../components/Admin/C/LibraryCard';
-import LibraryDialog from '../../components/Admin/C/LibraryDialog';
-import Step, { goNext, message, restoreApi } from '../../components/Wizard/Step';
+import type { VirtualFolder } from '../../components/molecules/LibraryCard';
+import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
+import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 
 /** Media libraries: the add dialog of the administration, then the list made so far. */
 export default function Library() {
@@ -23,7 +23,7 @@ export default function Library() {
                     )}
                 </For>
             </ul>
-            <button type="button" class="btn justify-self-start" data-nav onClick={() => setAdding(true)}>
+            <button type="button" class="justify-self-start" data-nav onClick={() => setAdding(true)}>
                 Ajouter une bibliothèque
             </button>
             <Show when={adding()}>

@@ -1,4 +1,5 @@
-import { localPref } from './components/Preferences/fields';
+import { localPref } from './api';
+import { isTv } from './appearance';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
@@ -13,12 +14,6 @@ const isField = (el: EventTarget | null): boolean =>
 const center = (el: Element): [number, number] => {
     const r = el.getBoundingClientRect();
     return [r.left + r.width / 2, r.top + r.height / 2];
-};
-
-/** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
-export const isTv = (): boolean => {
-    const layout = localPref('layout', 'auto');
-    return layout === 'tv' || ((layout === 'auto' || layout === 'experimental') && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
 };
 
 // The smooth-scroll preference only animates focus-follow scrolling, and only in the TV layout.
@@ -47,7 +42,8 @@ export function installNav(): () => void {
     if (isTv()) autofocus(20);
     const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Backspace' || e.key === 'Escape') {
-            if (!isField(e.target)) history.back();
+            // An open <dialog> takes Escape for itself (cancel).
+            if (!isField(e.target) && !document.querySelector('dialog[open]')) history.back();
             return;
         }
         const dir = DIRS[e.key];

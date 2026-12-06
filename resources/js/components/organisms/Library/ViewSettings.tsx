@@ -1,0 +1,73 @@
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { createEffect, createSignal, For, Show } from 'solid-js';
+import Icon from '../../atoms/Icon';
+import CheckField from '../../molecules/CheckField';
+import SelectField from '../../molecules/SelectField';
+import type { ViewSettings, ViewTab } from './viewSettings';
+import { imageTypeVisible } from './viewSettings';
+
+const VIEW_MODES: [ViewSettings['ViewMode'], string][] = [
+    ['grid', 'Vue grille'],
+    ['list', 'Vue liste'],
+];
+const IMAGE_TYPES: [ViewSettings['ImageType'], string][] = [
+    ['Primary', 'Principale (Affiche)'],
+    ['Banner', 'Bannière'],
+    ['Disc', 'Disque'],
+    ['Logo', 'Logo'],
+    ['Thumb', 'Vignette'],
+];
+
+/** Toolbar button opening the view settings of a library tab; each change is saved by the caller. */
+export default function ViewSettingsButton(props: { tab: ViewTab; settings: ViewSettings; onChange: (next: ViewSettings) => void }) {
+    const [open, setOpen] = createSignal(false);
+    let root!: HTMLDivElement;
+    const set = <K extends keyof ViewSettings>(key: K, value: ViewSettings[K]) => props.onChange({ ...props.settings, [key]: value });
+
+    // Closing listeners exist only while the panel is open.
+    createEffect(() => {
+        if (!open()) return;
+        const onDown = (e: MouseEvent) => {
+            if (!root.contains(e.target as Node)) setOpen(false);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setOpen(false);
+        };
+        makeEventListener(document, 'mousedown', onDown);
+        makeEventListener(document, 'keydown', onKey);
+    });
+
+    return (
+        <div ref={root} class="relative">
+            <button type="button" class="icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
+                <Icon name="tune" />
+            </button>
+            <Show when={open()}>
+                <div class="popover absolute right-0 top-full z-30 mt-1 w-64">
+                    <For each={VIEW_MODES}>
+                        {([mode, label]) => (
+                            <button type="button" class="menu-item" data-nav aria-pressed={props.settings.ViewMode === mode} onClick={() => set('ViewMode', mode)}>
+                                <span class="flex-1">{label}</span>
+                                <Show when={props.settings.ViewMode === mode}>
+                                    <Icon name="check" />
+                                </Show>
+                            </button>
+                        )}
+                    </For>
+                    <Show when={props.settings.ViewMode === 'grid'}>
+                        <div class="mt-2 space-y-2 border-t border-white/10 px-3 pt-2 text-sm">
+                            <Show when={imageTypeVisible(props.tab)}>
+                                <SelectField label="Type d'image" value={props.settings.ImageType} options={IMAGE_TYPES} onChange={(v) => set('ImageType', v as ViewSettings['ImageType'])} />
+                            </Show>
+                            <CheckField label="Afficher le titre" checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
+                            <Show when={imageTypeVisible(props.tab)}>
+                                <CheckField label="Afficher l'année" checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
+                            </Show>
+                            <CheckField label="Mise en page en cartes" checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
+                        </div>
+                    </Show>
+                </div>
+            </Show>
+        </div>
+    );
+}

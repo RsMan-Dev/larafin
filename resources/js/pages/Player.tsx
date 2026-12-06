@@ -1,32 +1,34 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
-import { router } from 'inertia-adapter-solid';
+import { router } from '../inertia';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, endsAt, userId, yearLine } from '../api';
-import { player } from '../components/Player/controller';
-import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../components/Player/prefs';
-import { pickTrick } from '../components/Player/Trickplay';
-import type { TrickSource } from '../components/Player/Trickplay';
-import { localPref } from '../components/Preferences/fields';
-import type { Segment } from '../components/Player/prefs';
-import { connectRemote } from '../components/Player/remote';
-import Popup, { label } from '../components/Player/popup';
-import { keyHandler, neighbourSpeed, ratioKeys } from '../components/Player/keys';
-import type { KeyActions } from '../components/Player/keys';
-import { createStream } from '../components/Player/stream';
-import Osd, { clamp } from '../components/Player/Osd';
-import type { MenuName } from '../components/Player/Osd';
-import Menu from '../components/Player/Menu';
-import RecordButton from '../components/Player/RecordButton';
-import Stats from '../components/Player/Stats';
-import SubtitleSync from '../components/Player/SubtitleSync';
-import { OFFSET_STEP, offsetAt, shiftCues } from '../components/Player/offset';
-import { createSubs, kindOf } from '../components/Player/subtitles';
-import type { Attachment } from '../components/Player/subtitles';
-import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../components/Player/settings';
-import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
-import { bindPlayer, pickedTracks, queuedAfter, queuedBefore } from '../native';
+import { api, userId } from '../api';
+import { endsAt, yearLine } from '../items';
+import { player } from '../components/organisms/Player/controller';
+import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../components/organisms/Player/prefs';
+import { pickTrick } from '../components/organisms/Player/Trickplay';
+import type { TrickSource } from '../components/organisms/Player/Trickplay';
+import { localPref } from '../api';
+import type { Segment } from '../components/organisms/Player/prefs';
+import { connectRemote } from '../components/organisms/Player/remote';
+import Popup, { label } from '../components/organisms/Player/popup';
+import { keyHandler, neighbourSpeed, ratioKeys } from '../components/organisms/Player/keys';
+import type { KeyActions } from '../components/organisms/Player/keys';
+import { createStream } from '../components/organisms/Player/stream';
+import Osd, { clamp } from '../components/organisms/Player/Osd';
+import type { MenuName } from '../components/organisms/Player/Osd';
+import Menu from '../components/organisms/Player/Menu';
+import RecordButton from '../components/organisms/Player/RecordButton';
+import Stats from '../components/organisms/Player/Stats';
+import SubtitleSync from '../components/organisms/Player/SubtitleSync';
+import { OFFSET_STEP, offsetAt, shiftCues } from '../components/organisms/Player/offset';
+import { createSubs, kindOf } from '../components/organisms/Player/subtitles';
+import type { Attachment } from '../components/organisms/Player/subtitles';
+import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../components/organisms/Player/settings';
+import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/organisms/Player/chapters';
+import { pickedTracks, queuedAfter, queuedBefore } from '../playLink';
+import { watchMouseIdle } from '../mouseIdle';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
@@ -303,6 +305,7 @@ export default function Player(props: PlayerProps) {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
+        onCleanup(watchMouseIdle());
         subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         void api<BaseItem>(props.live ? `/LiveTv/Channels/${props.item.Id}` : `/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
@@ -339,12 +342,16 @@ export default function Player(props: PlayerProps) {
         makeEventListener(window, 'keydown', onKey);
         makeEventListener(window, 'wheel', onWheel);
         makeEventListener(document, 'fullscreenchange', onFullscreenChange);
-        const unbind = bindPlayer(video, props.item);
+        // The Android app's media session and back button, only inside the app.
+        let unbind = () => undefined as void;
+        let gone = false;
+        if (window.NativeShell) void import('../native').then((m) => gone || (unbind = m.bindPlayer(video, props.item)));
         const detach = player.attachVideo(video, props.item.Id);
         connectRemote();
         wake();
 
         onCleanup(() => {
+            gone = true;
             unbind();
             detach();
             hideLater.clear();
@@ -451,7 +458,7 @@ export default function Player(props: PlayerProps) {
             <style>{cueCss(prefs())}</style>
             <Show when={asked()}>
                 {(seg) => (
-                    <button type="button" data-nav class="focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
+                    <button type="button" data-nav class="bare focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
                         {seg().Type === 'Intro' ? "Passer l'intro" : seg().Type === 'Outro' ? 'Passer le générique' : 'Passer'}
                     </button>
                 )}
@@ -462,7 +469,7 @@ export default function Player(props: PlayerProps) {
                     <button
                         type="button"
                         data-nav
-                        class="btn primary"
+                        class="primary"
                         onClick={playNext}
                     >
                         Lire
@@ -470,7 +477,7 @@ export default function Player(props: PlayerProps) {
                     <button
                         type="button"
                         data-nav
-                        class="focusable h-12 rounded px-4"
+                        class="bare focusable h-12 rounded px-4"
                         onClick={() => setNextCancelled(true)}
                     >
                         Annuler
@@ -495,7 +502,7 @@ export default function Player(props: PlayerProps) {
                                     type="button"
                                     data-nav
                                     ref={(el) => queueMicrotask(() => el.focus())}
-                                    class="btn primary"
+                                    class="primary"
                                     onClick={() => {
                                         setError(null);
                                         load(source());
@@ -506,7 +513,7 @@ export default function Player(props: PlayerProps) {
                                 <button
                                     type="button"
                                     data-nav
-                                    class="focusable h-12 rounded px-4"
+                                    class="bare focusable h-12 rounded px-4"
                                     onClick={() => history.back()}
                                 >
                                     Retour

@@ -1,11 +1,13 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Input } from '../../components/Admin/B/Field';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import type { Paged } from '../../components/Admin/B/types';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import TextField from '../../components/molecules/TextField';
+import Toast, { flash } from '../../components/atoms/Toast';
+import type { Paged } from '../../components/organisms/Admin/types';
+import Icon from '../../components/atoms/Icon';
 
 type ApiKey = { AccessToken: string; AppName: string; DateCreated: string };
 
@@ -46,22 +48,22 @@ export default function Keys() {
 
     return (
         <AdminLayout section="keys" title="Clés d'API">
-            <Banner error={error() ?? (keys.error ? message(keys.error) : null)} />
+            <Alert text={error() ?? (keys.error ? message(keys.error) : null)} />
             <div class="mb-6 flex items-center space-x-4">
                 <button
                     type="button"
                     data-nav
                     aria-label="Nouvelle clé d'API"
                     aria-expanded={adding()}
-                    class="btn icon"
+                    class="icon"
                     onClick={() => setAdding(!adding())}
                 >
                     <Icon name="add" />
                 </button>
                 <Show when={adding()}>
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
-                        <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
-                        <button type="submit" data-nav class="btn primary">
+                        <TextField label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
+                        <button type="submit" data-nav class="primary">
                             Créer
                         </button>
                     </form>
@@ -89,7 +91,7 @@ export default function Keys() {
                                             type="button"
                                             data-nav
                                             aria-label={`Révoquer ${key.AppName}`}
-                                            class="btn icon text-red-400"
+                                            class="icon text-red-400"
                                             onClick={() => setDoomed(key)}
                                         >
                                             <Icon name="delete" />

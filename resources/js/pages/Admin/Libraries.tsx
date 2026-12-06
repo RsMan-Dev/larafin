@@ -1,12 +1,13 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin/C/ConfigForm';
-import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/Admin/C/LibraryCard';
-import LibraryDialog from '../../components/Admin/C/LibraryDialog';
-import { locales } from '../../components/Admin/C/locales';
-import NfoSettings from '../../components/Admin/D/NfoSettings';
-import SubTabs from '../../components/Admin/C/SubTabs';
+import AdminLayout from '../../components/templates/AdminLayout';
+import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/molecules/LibraryCard';
+import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
+import { locales } from '../../components/organisms/Admin/locales';
+import NfoSettings from '../../components/organisms/Admin/NfoSettings';
+import SubTabs from '../../components/molecules/SubTabs';
+import Alert from '../../components/atoms/Alert';
 
 type Tab = 'folders' | 'display' | 'metadata' | 'nfo';
 const TABS: [Tab, string][] = [
@@ -55,16 +56,14 @@ export default function Libraries() {
         <AdminLayout section="libraries" title="Bibliothèques">
             <div class="grid gap-6">
                 <SubTabs tabs={TABS} current={tab()} pick={setTab} />
-                <Show when={error() || folders.error}>
-                    <p role="alert" class="alert">{error() || `Erreur : ${folders.error}`}</p>
-                </Show>
+                <Alert text={error() || (folders.error && `Erreur : ${folders.error}`)} />
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
-                        <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
-                            <button type="button" class="btn primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
+                        <div class="wrap">
+                            <button type="button" class="primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
-                            <button type="button" class="btn mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
+                            <button type="button" class="mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
                                 Actualiser toutes les médiathèques
                             </button>
                         </div>

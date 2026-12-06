@@ -1,0 +1,14 @@
+/* One focus ring for every interactive atom. */
+.focusable,
+.nav-link,
+button,
+.btn {
+    outline: none;
+}
+.focusable:focus,
+.nav-link:focus,
+button:focus,
+.btn:focus {
+    outline: 2px solid rgb(var(--c-fg));
+    outline-offset: 2px;
+}

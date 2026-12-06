@@ -1,7 +1,6 @@
-import type { BaseItem, ItemsResult, SharedProps, UserData } from './types';
+import type { BaseItem, ItemsResult, SharedProps } from './types';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
-export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner' | 'Disc';
 
 export const FIELDS =
     'PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,MediaSourceCount,BasicSyncInfo';
@@ -72,109 +71,19 @@ export const itemCalls = (id: string) => ({
     similar: api<ItemsResult>(`/Items/${id}/Similar`, { query: { userId: userId(), Limit: 12 } }),
 });
 
-// Pressing a link to an item starts its calls while Inertia fetches the page: they no longer wait for it.
-document.addEventListener(
-    'pointerdown',
-    (e) => {
-        const id = (e.target as Element).closest?.('a[href]')?.getAttribute('href')?.match(/^\/web\/items\/([0-9a-f-]+)$/)?.[1];
-        if (!id || !auth) return;
-        stash = early;
-        try {
-            itemCalls(id);
-        } finally {
-            stash = null;
-        }
-        setTimeout(() => early.clear(), 5000);
-    },
-    true,
-);
-
-/** Image URL with jellyfin-web fallbacks to the parent item, or null when no tag exists. */
-/** jellyfin-web's details backdrop: the item's own backdrop, else its thumb, never a parent's. */
-export function detailBackdrop(item: BaseItem): string | null {
-    if (item.BackdropImageTags?.length) return imageUrl(item, 'Backdrop', 1920);
-    return item.ImageTags?.Thumb ? imageUrl(item, 'Thumb', 1920) : null;
-}
-
-export function imageUrl(item: BaseItem, kind: ImageKind, maxWidth: number): string | null {
-    const url = (id: string | undefined, tag: string | undefined) =>
-        id && tag
-            ? `/Items/${id}/Images/${kind === 'Backdrop' ? 'Backdrop/0' : kind}?fillWidth=${maxWidth}&quality=96&tag=${tag}`
-            : null;
-    const tags = item.ImageTags ?? {};
-    switch (kind) {
-        case 'Primary':
-            return url(item.Id, tags.Primary) ?? url(item.SeriesId, item.SeriesPrimaryImageTag);
-        case 'Backdrop':
-            return (
-                url(item.Id, item.BackdropImageTags?.[0]) ??
-                url(item.ParentBackdropItemId, item.ParentBackdropImageTags?.[0])
-            );
-        case 'Thumb':
-            return (
-                url(item.Id, tags.Thumb) ??
-                url(item.ParentThumbItemId, item.ParentThumbImageTag) ??
-                imageUrl(item, 'Backdrop', maxWidth)
-            );
-        case 'Logo':
-            return url(item.Id, tags.Logo) ?? url(item.ParentLogoItemId, item.ParentLogoImageTag);
-        default:
-            return url(item.Id, tags.Banner);
+/** Runs `start` with its GETs kept for the first identical call within 5 s: a page's preload. */
+export function prefetching(start: () => void): void {
+    if (!auth) return;
+    stash = early;
+    try {
+        start();
+    } finally {
+        stash = null;
     }
+    setTimeout(() => early.clear(), 5000);
 }
 
-export function itemHref(item: BaseItem): string {
-    if (item.CollectionType === 'livetv') return '/web/livetv/programs';
-    // plain folders and photo albums open as a list of their children, as Jellyfin's list view
-    return ['CollectionFolder', 'UserView', 'Folder', 'PhotoAlbum'].includes(item.Type)
-        ? `/web/libraries/${item.Id}`
-        : `/web/items/${item.Id}`;
-}
+export const localKey = (key: string) => `larafin-${userId()}-${key}`;
 
-const TICKS_PER_MINUTE = 600_000_000;
-
-export function ticksToMinutes(ticks?: number): number {
-    return Math.round((ticks ?? 0) / TICKS_PER_MINUTE);
-}
-
-/** « 1 h 52 min » or « 41 min ». */
-export function formatRuntime(ticks?: number): string {
-    const minutes = ticksToMinutes(ticks);
-    const hours = Math.floor(minutes / 60);
-    return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
-}
-
-/** « Se terminera à 12:53 » for the time left after the playback position, or null without a runtime. */
-export function endsAt(ticks?: number, positionTicks?: number): string | null {
-    if (ticks == null) return null;
-    const end = new Date(Date.now() + (ticks - (positionTicks ?? 0)) / 10_000);
-    const time = end.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    return `Se terminera à ${time}`;
-}
-
-export function yearLine(item: BaseItem): string | null {
-    if (item.Type === 'Series') {
-        const end = item.Status === 'Continuing' ? 'En production' : item.EndDate?.slice(0, 4);
-        return [item.ProductionYear, end].filter(Boolean).join(' - ') || null;
-    }
-    if (item.Type === 'Episode' && item.ParentIndexNumber != null && item.IndexNumber != null) {
-        return `S${item.ParentIndexNumber}:E${item.IndexNumber} - ${item.Name}`;
-    }
-    return item.ProductionYear != null ? String(item.ProductionYear) : null;
-}
-
-async function toggle(item: BaseItem, collection: string, flag: 'IsFavorite' | 'Played'): Promise<UserData> {
-    const current = item.UserData?.[flag] ?? false;
-    const data = await api<UserData | undefined>(`/Users/${userId()}/${collection}/${item.Id}`, {
-        method: current ? 'DELETE' : 'POST',
-    });
-    return data ?? ({ ...item.UserData, [flag]: !current } as UserData);
-}
-
-export function toggleFavorite(item: BaseItem): Promise<UserData> {
-    return toggle(item, 'FavoriteItems', 'IsFavorite');
-}
-
-export function togglePlayed(item: BaseItem): Promise<UserData> {
-    return toggle(item, 'PlayedItems', 'Played');
-}
+/** A browser-local setting (the part of the reference that never leaves the device), as a string. */
+export const localPref = (key: string, def = ''): string => localStorage.getItem(localKey(key)) ?? def;

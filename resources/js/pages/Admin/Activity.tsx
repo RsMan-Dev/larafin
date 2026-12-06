@@ -1,9 +1,11 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
-import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
+import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
+import Icon from '../../components/atoms/Icon';
 
 const PAGE = 50;
 const FILTERS = [
@@ -52,7 +54,7 @@ export default function Activity() {
                     </span>
                     <button
                         type="button"
-                        class="btn icon"
+                        class="icon"
                         data-nav
                         aria-label="Page précédente"
                         disabled={start() === 0}
@@ -62,7 +64,7 @@ export default function Activity() {
                     </button>
                     <button
                         type="button"
-                        class="btn icon"
+                        class="icon"
                         data-nav
                         aria-label="Page suivante"
                         disabled={start() + PAGE >= total()}
@@ -72,7 +74,7 @@ export default function Activity() {
                     </button>
                 </div>
             </div>
-            <Notice text={log.error && message(log.error)} />
+            <Alert text={log.error && message(log.error)} />
             <div class="surface overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-muted">

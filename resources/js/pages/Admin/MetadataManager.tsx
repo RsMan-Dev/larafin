@@ -1,10 +1,11 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, message } from '../../components/Admin/A/shared';
-import { openEditor } from '../../components/Editors';
-import type { EditorKind } from '../../components/Editors';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { openEditor } from '../../components/organisms/Editors';
+import type { EditorKind } from '../../components/organisms/Editors';
+import Icon from '../../components/atoms/Icon';
 import type { BaseItem } from '../../types';
 
 const ACTIONS: [EditorKind, string][] = [
@@ -25,7 +26,7 @@ function Node(props: { item: BaseItem; depth: number; pick: (item: BaseItem) => 
         <li>
             <div class="flex items-center" style={{ 'padding-left': `${props.depth * 16}px` }}>
                 <Show when={folder()} fallback={<span class="w-9 shrink-0" />}>
-                    <button type="button" class="btn icon" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
+                    <button type="button" class="icon" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
                         <Icon name={open() ? 'expand_more' : 'chevron_right'} size={20} />
                     </button>
                 </Show>
@@ -59,7 +60,7 @@ export default function MetadataManager() {
         <AdminLayout section="metadata" title="Gestionnaire de métadonnées">
             <div class="grid gap-6 md:grid-cols-2">
                 <div class="grid content-start gap-2">
-                    <Notice text={roots.error && message(roots.error)} />
+                    <Alert text={roots.error && message(roots.error)} />
                     <ul class="surface max-h-[70vh] overflow-y-auto p-2">
                         <For each={roots.error ? [] : roots()}>{(item) => <Node item={item} depth={0} pick={setPicked} picked={picked()?.Id} />}</For>
                     </ul>
@@ -70,10 +71,10 @@ export default function MetadataManager() {
                             <>
                                 <h2 class="text-lg font-semibold">{item().Name}</h2>
                                 <p class="text-sm text-muted">{item().Type}</p>
-                                <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                                <div class="wrap">
                                     <For each={ACTIONS}>
                                         {([kind, label]) => (
-                                            <button type="button" class="btn mb-2" data-nav onClick={() => edit(kind)}>
+                                            <button type="button" class="mb-2" data-nav onClick={() => edit(kind)}>
                                                 {label}
                                             </button>
                                         )}

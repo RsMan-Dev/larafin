@@ -1,12 +1,14 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import Sessions from '../../components/Admin/A/Sessions';
-import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
-import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
-import Storage from '../../components/Admin/D/Storage';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import Sessions from '../../components/organisms/Admin/Sessions';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
+import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
+import Storage from '../../components/organisms/Admin/Storage';
+import Icon from '../../components/atoms/Icon';
 
 type Info = {
     ServerName: string;
@@ -54,7 +56,7 @@ export default function Dashboard() {
             <div class="grid gap-6 lg:grid-cols-2">
                 <section class="surface p-4">
                     <h2 class="section-title">Serveur</h2>
-                    <Notice text={info.error && message(info.error)} />
+                    <Alert text={info.error && message(info.error)} />
                     <Show when={info()}>
                         {(i) => (
                             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
@@ -75,14 +77,14 @@ export default function Dashboard() {
                             </dl>
                         )}
                     </Show>
-                    <div class="mt-4 flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
-                        <button type="button" class="btn primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                    <div class="mt-4 wrap">
+                        <button type="button" class="primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>
                         <button
                             type="button"
-                            class="btn danger mb-2"
+                            class="danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -99,7 +101,7 @@ export default function Dashboard() {
                         </button>
                         <button
                             type="button"
-                            class="btn danger mb-2"
+                            class="danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -118,7 +120,7 @@ export default function Dashboard() {
                     <Show when={notice()}>
                         <p class="mt-4 text-sm text-soft">{notice()}</p>
                     </Show>
-                    <Notice text={error()} />
+                    <Alert text={error()} />
                 </section>
 
                 <Show when={info()?.HasPendingRestart || info()?.HasUpdateAvailable}>
@@ -137,7 +139,7 @@ export default function Dashboard() {
 
                 <section class="surface p-4">
                     <h2 class="section-title">Activité récente</h2>
-                    <Notice text={activity.error && message(activity.error)} />
+                    <Alert text={activity.error && message(activity.error)} />
                     <ul class="grid gap-4">
                         <For each={activity()?.Items}>
                             {(e) => (
@@ -161,7 +163,7 @@ export default function Dashboard() {
 
                 <section class="surface p-4 lg:col-span-2">
                     <h2 class="section-title">Tâches en cours</h2>
-                    <Notice text={tasks.error && message(tasks.error)} />
+                    <Alert text={tasks.error && message(tasks.error)} />
                     <ul class="grid gap-2 text-sm">
                         <For each={tasks()?.filter((t) => t.State === 'Running')} fallback={<li class="text-muted">Aucune tâche en cours</li>}>
                             {(t) => <li>{t.Name}</li>}

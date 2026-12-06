@@ -1,0 +1,36 @@
+@keyframes fadein {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes scaleup {
+    from {
+        transform: scale(0.92);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+.anim-fade {
+    animation: fadein 200ms ease-out both;
+}
+.anim-pop {
+    animation: scaleup 140ms ease-out both;
+}
+.anim-backdrop {
+    animation: fadein 800ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .anim-fade,
+    .anim-pop,
+    .anim-backdrop,
+    dialog[open],
+    dialog[open]::backdrop {
+        animation: none;
+    }
+}

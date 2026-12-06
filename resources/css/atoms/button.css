@@ -1,0 +1,50 @@
+/* Every <button> is a button; `.btn` gives the same look to a link or a label. `bare` opts out (cards, overlays). */
+button,
+.btn {
+    @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
+}
+button:hover,
+button:focus,
+.btn:hover,
+.btn:focus {
+    @apply bg-veil/20;
+}
+.primary {
+    @apply bg-accent text-accent-on;
+}
+.primary:hover,
+.primary:focus {
+    @apply bg-accent-strong;
+}
+.danger {
+    @apply bg-red-500/15 text-red-300;
+}
+.danger:hover,
+.danger:focus {
+    @apply bg-red-500/30;
+}
+/* Space between an icon and its text: flex gap is unknown to Chrome 61. */
+button > * + *,
+.btn > * + * {
+    margin-left: 0.5rem;
+}
+.bare {
+    display: inline-block;
+    justify-content: normal;
+    align-items: normal;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    font-size: inherit;
+    font-weight: inherit;
+    white-space: normal;
+    color: inherit;
+    text-align: inherit;
+}
+.bare:hover,
+.bare:focus {
+    background: none;
+}
+.bare > * + * {
+    margin-left: 0;
+}

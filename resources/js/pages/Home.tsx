@@ -1,11 +1,11 @@
-import { createResource, For, Match, Show, Switch, onCleanup, onMount } from 'solid-js';
+import { createResource, For, Match, Show, Switch, lazy, onCleanup, onMount } from 'solid-js';
 import type { Resource } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
-import AppShell from '../components/AppShell';
-import { SIZE } from '../components/Card';
-import { loadDisplay, loadUser } from '../components/Preferences/common';
-import LiveTvSection from '../components/LiveTv/HomeSection';
-import Row from '../components/Row';
+import AppShell from '../components/templates/AppShell';
+import { SIZE } from '../components/molecules/Card';
+import { loadDisplay, loadUser } from '../components/organisms/Preferences/common';
+const LiveTvSection = lazy(() => import('../components/organisms/LiveTv/HomeSection'));
+import Row from '../components/molecules/Row';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 
@@ -138,7 +138,7 @@ function Favorites() {
             <For each={rows}>{(r) => <Shelf title={r.title} shape={r.shape} res={r.res} />}</For>
             <Shelf title="Personnes" shape="portrait" res={persons} />
             <Show when={empty()}>
-                <p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun favori</p>
+                <p class="empty">Aucun favori</p>
             </Show>
         </>
     );

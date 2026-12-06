@@ -1,11 +1,12 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../inertia';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Banner, message } from '../../components/Admin/B/Notice';
-import type { AdminUser } from '../../components/Admin/B/types';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import type { AdminUser } from '../../components/organisms/Admin/types';
+import Icon from '../../components/atoms/Icon';
 
 const activity = (date: string | null) => (date ? `Dernière activité ${date.slice(0, 10)}` : 'Jamais connecté');
 
@@ -29,7 +30,7 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
                 <button
                     type="button"
                     data-nav
-                    class="btn icon"
+                    class="icon"
                     aria-label={`Options de ${props.user.Name}`}
                     aria-expanded={props.open}
                     onClick={props.onMenu}
@@ -72,7 +73,7 @@ export default function Users() {
 
     return (
         <AdminLayout section="users" title="Utilisateurs">
-            <Banner error={error() ?? (users.error ? message(users.error) : null)} />
+            <Alert text={error() ?? (users.error ? message(users.error) : null)} />
             <Link href="/web/admin/users/new" data-nav aria-label="Nouvel utilisateur" class="btn icon mb-6">
                 <Icon name="add" />
             </Link>

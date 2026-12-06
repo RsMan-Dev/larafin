@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../api';
-import Step, { message, rememberApi, restoreApi } from '../../components/Wizard/Step';
+import Step, { message, rememberApi, restoreApi } from '../../components/templates/WizardStep';
 
 /** The end: closes the wizard, then leaves for the sign-in page. */
 export default function Finish() {

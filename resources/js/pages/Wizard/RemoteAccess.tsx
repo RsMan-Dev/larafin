@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../api';
-import Step, { goNext, message, restoreApi } from '../../components/Wizard/Step';
+import CheckField from '../../components/molecules/CheckField';
+import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 
 /** Remote access and automatic port mapping. */
 export default function RemoteAccess() {
@@ -15,14 +16,8 @@ export default function RemoteAccess() {
         );
     return (
         <Step step="remoteaccess" title="Accès distant" error={error()} next={next}>
-            <label class="flex items-center space-x-3">
-                <input type="checkbox" checked={remote()} onChange={(e) => setRemote(e.currentTarget.checked)} />
-                Autoriser les connexions à distance à ce serveur
-            </label>
-            <label class="flex items-center space-x-3">
-                <input type="checkbox" checked={mapping()} onChange={(e) => setMapping(e.currentTarget.checked)} />
-                Activer le mappage automatique des ports
-            </label>
+            <CheckField label="Autoriser les connexions à distance à ce serveur" checked={remote()} onChange={setRemote} />
+            <CheckField label="Activer le mappage automatique des ports" checked={mapping()} onChange={setMapping} />
         </Step>
     );
 }

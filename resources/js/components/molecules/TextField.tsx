@@ -1,0 +1,33 @@
+import { Show } from 'solid-js';
+
+/** A labelled input with an optional hint. */
+export default function TextField(props: {
+    label: string;
+    value: string | number | null | undefined;
+    type?: string;
+    min?: number;
+    max?: number;
+    required?: boolean;
+    placeholder?: string;
+    help?: string;
+    onInput: (value: string) => void;
+}) {
+    return (
+        <label class="stack text-sm text-soft">
+            {props.label}
+            <input
+                type={props.type ?? 'text'}
+                min={props.min}
+                max={props.max}
+                required={props.required}
+                placeholder={props.placeholder}
+                value={props.value ?? ''}
+                data-nav
+                onInput={(e) => props.onInput(e.currentTarget.value)}
+            />
+            <Show when={props.help}>
+                <small>{props.help}</small>
+            </Show>
+        </label>
+    );
+}

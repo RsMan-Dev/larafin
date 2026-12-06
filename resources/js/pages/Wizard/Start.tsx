@@ -1,8 +1,8 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { locales } from '../../components/Admin/C/locales';
-import Select from '../../components/Wizard/Select';
-import Step, { goNext, message, rememberApi } from '../../components/Wizard/Step';
+import { locales } from '../../components/organisms/Admin/locales';
+import SelectField from '../../components/molecules/SelectField';
+import Step, { goNext, message, rememberApi } from '../../components/templates/WizardStep';
 
 type Language = { UICulture?: string };
 
@@ -19,7 +19,7 @@ export default function Start() {
     return (
         <Step step="start" title="Bienvenue sur larafin" error={error()} next={next}>
             <p class="text-soft">Quelques étapes pour configurer votre serveur. Commencez par choisir votre langue.</p>
-            <Select label="Langue d'affichage" value={value()} options={lang.ui()} onChange={setChosen} />
+            <SelectField label="Langue d'affichage" value={value()} options={[['', ''], ...lang.ui()]} onChange={setChosen} />
         </Step>
     );
 }

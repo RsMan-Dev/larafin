@@ -1,11 +1,12 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
-import { Link, router } from 'inertia-adapter-solid';
-import { api, FIELDS, IMAGE_QUERY, itemHref, userId } from '../api';
-import AppShell from '../components/AppShell';
-import Icon from '../components/Icon';
-import Row from '../components/Row';
+import { Link, router } from '../inertia';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
+import { itemHref } from '../items';
+import AppShell from '../components/templates/AppShell';
+import Icon from '../components/atoms/Icon';
+import Row from '../components/molecules/Row';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 
@@ -52,7 +53,7 @@ function Results(props: { term: () => string; kind: () => string }) {
                 {(r) => <Row title={r.title} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
             </For>
             <Show when={none()}>
-                <p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun résultat</p>
+                <p class="empty">Aucun résultat</p>
             </Show>
         </>
     );
@@ -122,7 +123,7 @@ export default function Search(props: { q: string | null }) {
                 <div class="mb-6 flex flex-wrap">
                     <For each={['', ...ROWS.map((r) => r[0])]}>
                         {(label) => (
-                            <button type="button" data-nav aria-pressed={kind() === label} class={`focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
+                            <button type="button" data-nav aria-pressed={kind() === label} class={`bare focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
                                 {label || 'Tout'}
                             </button>
                         )}

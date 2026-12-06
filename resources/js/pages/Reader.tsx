@@ -1,8 +1,8 @@
 import { lazy, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { Component } from 'solid-js';
-import { progressReporter } from '../components/Reader/base';
-import type { Format, ReaderProps } from '../components/Reader/base';
+import { progressReporter } from '../components/organisms/Reader/base';
+import type { Format, ReaderProps } from '../components/organisms/Reader/base';
 
 type Props = {
     item: { Id: string; Name: string };
@@ -12,10 +12,10 @@ type Props = {
 };
 
 // Only the reader for the format is downloaded, like hls.js for the video player.
-const comics = lazy(() => import('../components/Reader/Comics'));
+const comics = lazy(() => import('../components/organisms/Reader/Comics'));
 const views: Record<Format, Component<ReaderProps>> = {
-    epub: lazy(() => import('../components/Reader/Epub')),
-    pdf: lazy(() => import('../components/Reader/Pdf')),
+    epub: lazy(() => import('../components/organisms/Reader/Epub')),
+    pdf: lazy(() => import('../components/organisms/Reader/Pdf')),
     cbz: comics,
     cbr: comics,
     cb7: comics,
