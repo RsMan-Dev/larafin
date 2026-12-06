@@ -1,8 +1,8 @@
 import Menu from './Menu';
 import type { MenuName } from './Osd';
+import { SPEEDS } from './keys';
 import type { Stream } from './stream';
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export const label = (s: { DisplayTitle?: string; Index: number }) => s.DisplayTitle ?? `Piste ${s.Index}`;
 

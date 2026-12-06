@@ -9,7 +9,7 @@ import { localPref } from '../components/Preferences/fields';
 import type { Segment } from '../components/Player/prefs';
 import { connectRemote } from '../components/Player/remote';
 import Popup, { label } from '../components/Player/popup';
-import { keyHandler } from '../components/Player/keys';
+import { keyHandler, neighbourSpeed, ratioKeys } from '../components/Player/keys';
 import type { KeyActions } from '../components/Player/keys';
 import { createStream } from '../components/Player/stream';
 import Osd, { clamp } from '../components/Player/Osd';
@@ -18,12 +18,12 @@ import Menu from '../components/Player/Menu';
 import RecordButton from '../components/Player/RecordButton';
 import Stats from '../components/Player/Stats';
 import SubtitleSync from '../components/Player/SubtitleSync';
-import { shiftCues } from '../components/Player/offset';
+import { OFFSET_STEP, offsetAt, shiftCues } from '../components/Player/offset';
 import { createSubs, kindOf } from '../components/Player/subtitles';
 import type { Attachment } from '../components/Player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
-import { bindPlayer, pickedTracks, queuedAfter } from '../native';
+import { bindPlayer, pickedTracks, queuedAfter, queuedBefore } from '../native';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
@@ -136,6 +136,11 @@ export default function Player(props: PlayerProps) {
     const playNext = () => {
         if (next()) void router.visit(`/web/items/${next()}/play`);
     };
+    const playPrevious = () => {
+        const prev = queuedBefore(props.item.Id);
+        if (prev) void router.visit(`/web/items/${prev}/play`);
+        else seek(0);
+    };
 
     // A new subtitle track starts unshifted.
     createEffect(() => (subStream(), setSubOffset(0)));
@@ -227,6 +232,8 @@ export default function Player(props: PlayerProps) {
         hideTimer = window.setTimeout(hide, HIDE_AFTER_MS);
     };
 
+    // Live TV has no position to move: skips and chapter jumps do nothing there.
+    const unlessLive = (f: () => void) => () => props.live || f();
     const actions: KeyActions = {
         Escape: () => (openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
@@ -241,8 +248,29 @@ export default function Player(props: PlayerProps) {
         F: toggleFullscreen,
         m: toggleMute,
         M: toggleMute,
+        j: unlessLive(() => jump(-1)),
+        J: unlessLive(() => jump(-1)),
+        l: unlessLive(() => jump(1)),
+        L: unlessLive(() => jump(1)),
+        ...ratioKeys((r) => props.live || seek(total() * r)),
+        N: playNext,
+        P: playPrevious,
+        '>': () => setRate(neighbourSpeed(video.playbackRate, 1)),
+        '<': () => setRate(neighbourSpeed(video.playbackRate, -1)),
+        PageUp: unlessLive(() => chapterJump(1)),
+        PageDown: unlessLive(() => chapterJump(-1)),
+        g: () => (setShowOffset(true), setOffset(offsetAt(subOffset() - OFFSET_STEP))),
+        G: () => (setShowOffset(true), setOffset(offsetAt(subOffset() - OFFSET_STEP))),
+        h: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
+        H: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
     };
     const onKey = keyHandler(() => actions, wake);
+    // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
+    const onWheel = (e: WheelEvent) => {
+        if (openMenu() || !e.deltaY) return;
+        setVol(video.volume - Math.sign(e.deltaY) * 0.1);
+        wake();
+    };
 
     let lastTap = { at: 0, side: 0 };
     const onSurface = (e: PointerEvent) => {
@@ -308,6 +336,7 @@ export default function Player(props: PlayerProps) {
         video.addEventListener('ended', onEnded);
         events.forEach((ev) => video.addEventListener(ev, sync));
         window.addEventListener('keydown', onKey);
+        window.addEventListener('wheel', onWheel);
         document.addEventListener('fullscreenchange', onFullscreenChange);
         const unbind = bindPlayer(video, props.item);
         const detach = player.attachVideo(video, props.item.Id);
@@ -326,6 +355,7 @@ export default function Player(props: PlayerProps) {
             video.removeEventListener('ended', onEnded);
             events.forEach((ev) => video.removeEventListener(ev, sync));
             window.removeEventListener('keydown', onKey);
+            window.removeEventListener('wheel', onWheel);
             document.removeEventListener('fullscreenchange', onFullscreenChange);
         });
     });

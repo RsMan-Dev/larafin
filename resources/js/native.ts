@@ -152,6 +152,12 @@ export const queuedAfter = (id: string): string | null => {
     const at = queue.indexOf(id.replace(/-/g, ''));
     return at < 0 ? null : (queue[at + 1] ?? null);
 };
+/** The item before `id` in that queue. */
+export const queuedBefore = (id: string): string | null => {
+    const queue = JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]') as string[];
+    const at = queue.indexOf(id.replace(/-/g, ''));
+    return at > 0 ? queue[at - 1] : null;
+};
 // The item page's pickers; the empty "none" subtitle option is -1, as in jellyfin-web.
 const picked = (id: string, name: string) => {
     const value = document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
