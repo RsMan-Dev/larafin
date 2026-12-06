@@ -17,6 +17,7 @@ pub struct EpisodeFilters {
     season_id: Option<Uuid>,
     season: Option<i32>,
     adjacent_to: Option<Uuid>,
+    start_item_id: Option<Uuid>,
     start_index: Option<u64>,
     limit: Option<u64>,
 }
@@ -83,6 +84,13 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
         let ids: Vec<Uuid> = query.pluck(Item::id).await?;
         let near = ids.iter().position(|&id| id == at).map_or(&[][..], |p| &ids[p.saturating_sub(1)..(p + 2).min(ids.len())]);
         query = query.filter(Item::id.is_in(near));
+    }
+    // `startItemId`: the list from that episode on (inclusive), before the paging; an unlisted one changes nothing.
+    if let Some(from) = filters.start_item_id {
+        let ids: Vec<Uuid> = query.pluck(Item::id).await?;
+        if let Some(p) = ids.iter().position(|&id| id == from) {
+            query = query.filter(Item::id.is_in(&ids[p..]));
+        }
     }
     let start = filters.start_index.unwrap_or(0);
     let total = if shape.total() { Some(query.count().await?) } else { None };

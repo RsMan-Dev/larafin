@@ -436,3 +436,17 @@ async fn adjacent_to_keeps_the_episode_and_its_neighbours(app: Application) -> l
     app.get(url(&series)).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn episodes_start_item_id(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let (series, eps) = show("Start", 5).await?;
+    let url = |start: &Item| format!("/Shows/{}/Episodes?startItemId={}", series.id.simple(), start.id.simple());
+    app.get(url(&eps[1])).header("authorization", auth(&token)).await.assert_ok()
+        .assert_json_count_at("Items", 4)
+        .assert_json_path("TotalRecordCount", 4)
+        .assert_json_path("Items.0.Name", "Episode 2");
+    app.get(url(&series)).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 5);
+    Ok(())
+}

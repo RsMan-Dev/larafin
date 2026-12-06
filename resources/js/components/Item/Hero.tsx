@@ -158,7 +158,7 @@ export default function Hero(props: {
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
                     <Show when={book() && it().CanDownload}>
-                        <a class={ROUND} data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download>
+                        <a class={ROUND} data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
                     </Show>

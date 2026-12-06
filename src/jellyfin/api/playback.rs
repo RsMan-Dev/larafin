@@ -400,10 +400,58 @@ pub(crate) async fn resume() -> laravel::Result<Resume> {
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TrackEvent {
+    id: String,
+    text: String,
+    start_position_ticks: i64,
+    end_position_ticks: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct TrackEvents {
+    track_events: Vec<TrackEvent>,
+}
+
+/// The cues of an SRT as Jellyfin's `TrackEvent`s, numbered from 1; a cue with a bad time line is skipped.
+fn track_events(srt: &str) -> Vec<TrackEvent> {
+    let srt = srt.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    let mut events = Vec::new();
+    for block in srt.split("\n\n").map(str::trim).filter(|b| !b.is_empty()) {
+        let lines: Vec<&str> = block.lines().collect();
+        let Some(at) = lines.iter().position(|l| l.contains("-->")) else { continue };
+        let Some((start, end)) = lines[at].split_once("-->") else { continue };
+        let end = end.split_whitespace().next().unwrap_or_default();
+        let (Some(start_position_ticks), Some(end_position_ticks)) = (ticks(start), ticks(end)) else { continue };
+        events.push(TrackEvent { id: (events.len() + 1).to_string(), text: lines[at + 1..].join("\n"), start_position_ticks, end_position_ticks });
+    }
+    events
+}
+
+/// `00:00:02,000` as ticks of 100 ns: 20000000.
+fn ticks(time: &str) -> Option<i64> {
+    let (hms, ms) = time.trim().split_once([',', '.'])?;
+    let [h, m, s]: [i64; 3] = hms.split(':').map(|p| p.parse().ok()).collect::<Option<Vec<_>>>()?.try_into().ok()?;
+    Some(((h * 3600 + m * 60 + s) * 1000 + ms.parse::<i64>().ok()?) * 10_000)
+}
+
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
 pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    let mime = match format.as_str() {
+        "vtt" => "text/vtt",
+        "srt" => "application/x-subrip",
+        "ass" | "ssa" => "text/x-ssa",
+        "js" => "application/json",
+        "sup" => "application/octet-stream",
+        _ => "text/plain",
+    };
+    // The JSON events are made from the SRT of the track, so both formats share one cached file.
+    let js = format == "js";
+    let format = if js { "srt" } else { format.as_str() };
     let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     let stream = streams.iter().find(|s| s.kind == "Subtitle" && s.index == Some(i64::from(index))).or_abort(404)?;
     let (path, index) = match stream.path.as_deref().filter(|_| stream.is_external) {
@@ -421,16 +469,31 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
             .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
         cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
-    let mime = match format.as_str() {
-        "vtt" => "text/vtt; charset=utf-8",
-        "sup" => "application/octet-stream",
-        _ => "text/plain; charset=utf-8",
-    };
-    Ok(cache.get(&key).await?.with_header("content-type", mime))
+    let bytes = cache.get(&key).await?;
+    if js {
+        let events = track_events(&String::from_utf8_lossy(&bytes.to_vec()));
+        return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime));
+    }
+    Ok(bytes.with_header("content-type", mime))
 }
 
 
 /// The same route with the start position, which we ignore: players seek within the whole track.
 pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     subtitles(Params((id, source, index, file)), transcoding).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::track_events;
+
+    #[test]
+    fn srt_cues_become_numbered_track_events_in_ticks() {
+        let events = track_events("\u{feff}1\r\n00:00:02,000 --> 00:00:06,000\r\nBonjour\r\nLa suite\r\n\r\n2\n00:01:00,500 --> 00:01:01,000 X1:0\nSalut\n");
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].id, "1");
+        assert_eq!((events[0].start_position_ticks, events[0].end_position_ticks), (20_000_000, 60_000_000));
+        assert_eq!(events[0].text, "Bonjour\nLa suite");
+        assert_eq!((events[1].id.as_str(), events[1].start_position_ticks), ("2", 605_000_000));
+    }
 }

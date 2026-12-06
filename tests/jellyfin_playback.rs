@@ -174,3 +174,40 @@ async fn a_report_on_a_hidden_item_is_refused(app: Application) -> laravel::Resu
     assert!(UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.is_none());
     Ok(())
 }
+
+/// A fake ffmpeg that writes one SubRip cue to each `.srt` output, and the test films' media root.
+fn subtitle_app() -> Application {
+    static SETUP: std::sync::Once = std::sync::Once::new();
+    let dir = std::env::temp_dir().join("larafin-playback-test");
+    SETUP.call_once(|| {
+        std::fs::create_dir_all(&dir).unwrap();
+        let ffmpeg = r#"#!/bin/sh
+for a in "$@"; do case "$a" in *.srt) printf '1\n00:00:02,000 --> 00:00:06,000\nBonjour\nLa suite\n\n' > "$a";; esac; done
+"#;
+        std::fs::write(dir.join("ffmpeg"), ffmpeg).unwrap();
+        std::fs::set_permissions(dir.join("ffmpeg"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    });
+    app::testing::configure()
+        .with_envs([("FFMPEG", dir.join("ffmpeg").display().to_string()), ("MEDIA_ROOT", dir.display().to_string())])
+        .create()
+}
+
+#[laravel::test(app = subtitle_app)]
+async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100, path: "sub.mkv" }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264" }, { "index": 2, "type": "Subtitle", "codec": "subrip" }] })).unwrap()).await?;
+    let id = movie.id.simple();
+    // Jellyfin's TrackEvents: ticks of 100 ns, the same route with and without the start position.
+    for path in [format!("/Videos/{id}/{id}/Subtitles/2/Stream.js"), format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.js")] {
+        app.get(path).await.assert_ok().assert_header("content-type", "application/json")
+            .assert_json_path("TrackEvents.0.Id", "1")
+            .assert_json_path("TrackEvents.0.StartPositionTicks", 20_000_000)
+            .assert_json_path("TrackEvents.0.EndPositionTicks", 60_000_000)
+            .assert_json_path("TrackEvents.0.Text", "Bonjour\nLa suite");
+    }
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt")).await.assert_ok().assert_header("content-type", "text/vtt");
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.srt")).await.assert_ok().assert_header("content-type", "application/x-subrip");
+    Ok(())
+}

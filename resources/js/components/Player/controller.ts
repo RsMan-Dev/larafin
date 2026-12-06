@@ -36,6 +36,13 @@ const audioUrl = (id: string) =>
 const fetchItems = (query: Record<string, string | number | boolean>) =>
     api<ItemsResult>(`/Users/${userId()}/Items`, { query: { Fields: FIELDS, ...query } }).then((r) => r.Items);
 
+/** A show plays from its next unplayed episode on, like Jellyfin; all its episodes when none is next. */
+const showEpisodes = async (seriesId: string): Promise<BaseItem[]> => {
+    const next = (await api<ItemsResult>('/Shows/NextUp', { query: { SeriesId: seriesId, UserId: userId(), Limit: 1 } })).Items[0]?.Id;
+    const query = { UserId: userId(), Fields: FIELDS, IsMissing: false, IsVirtualUnaired: false, Limit: 100, startItemId: next };
+    return (await api<ItemsResult>(`/Shows/${seriesId}/Episodes`, { query })).Items;
+};
+
 /** Folders (album, playlist, artist, series…) stand for the playable items inside them. */
 async function expand(ids: string[]): Promise<BaseItem[]> {
     const items = ids.length ? await fetchItems({ Ids: ids.join(',') }) : [];
@@ -46,6 +53,7 @@ async function expand(ids: string[]): Promise<BaseItem[]> {
             out.push(...(await api<ItemsResult>(`/Playlists/${item.Id}/Items`, { query: { UserId: userId(), Fields: FIELDS } })).Items);
         else if (item.Type === 'MusicArtist')
             out.push(...(await fetchItems({ ArtistIds: item.Id, Recursive: true, IncludeItemTypes: 'Audio', SortBy: 'Album,ParentIndexNumber,IndexNumber,SortName' })));
+        else if (item.Type === 'Series') out.push(...(await showEpisodes(item.Id)));
         else if (item.IsFolder)
             out.push(...(await fetchItems({ ParentId: item.Id, Recursive: true, IncludeItemTypes: 'Audio,Episode,Movie,Video', SortBy: 'ParentIndexNumber,IndexNumber,SortName' })));
         else out.push(item);
