@@ -4,7 +4,7 @@ import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import Logo from '../../atoms/Logo';
 import { api, userId } from '../../../api';
 import type { ItemsResult } from '../../../types';
-import { localPref } from '../Preferences/fields';
+import { localPref } from '../../../api';
 
 type Mode = 'none' | 'backdrop' | 'logo';
 type Slide = { url: string; name: string };

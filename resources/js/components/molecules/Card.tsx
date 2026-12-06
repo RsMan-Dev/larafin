@@ -3,7 +3,6 @@ import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId, yearLine } from '../../api';
 import type { ImageKind } from '../../api';
 import type { BaseItem, CardShape, UserData } from '../../types';
-import { playable } from './CardMenu';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../nav';
@@ -11,6 +10,9 @@ import { createLongPress } from '../../longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
 import type { CardLook } from '../organisms/Library/viewSettings';
+
+export const playable = (item: BaseItem) =>
+    ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
 

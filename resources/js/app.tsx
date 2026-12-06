@@ -9,7 +9,6 @@ import type { Component } from 'solid-js';
 import { render } from 'solid-js/web';
 import { applyAppearance, watchMouseIdle } from './appearance';
 import { setApi } from './api';
-import { initNotifications } from './components/organisms/Notifications/notifications';
 import { announce, installNavigation } from './native';
 import type { SharedProps } from './types';
 import { loadPage } from './routes';
@@ -18,7 +17,8 @@ const wrapped: Record<string, Component> = {};
 
 installNavigation();
 watchMouseIdle();
-initNotifications();
+// The socket (notifications, remote control) starts beside the first page, not before it.
+void import('./components/organisms/Notifications/notifications').then((m) => m.initNotifications());
 void announce().catch(() => undefined);
 
 void createInertiaApp({

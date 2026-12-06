@@ -8,7 +8,7 @@ import { player } from '../components/organisms/Player/controller';
 import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../components/organisms/Player/prefs';
 import { pickTrick } from '../components/organisms/Player/Trickplay';
 import type { TrickSource } from '../components/organisms/Player/Trickplay';
-import { localPref } from '../components/organisms/Preferences/fields';
+import { localPref } from '../api';
 import type { Segment } from '../components/organisms/Player/prefs';
 import { connectRemote } from '../components/organisms/Player/remote';
 import Popup, { label } from '../components/organisms/Player/popup';

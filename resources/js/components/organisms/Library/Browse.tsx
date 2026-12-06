@@ -2,7 +2,7 @@ import { Link } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, formatRuntime, userId, yearLine } from '../../../api';
 import type { BaseItem } from '../../../types';
-import { localPref } from '../Preferences/fields';
+import { localPref } from '../../../api';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';

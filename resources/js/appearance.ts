@@ -1,4 +1,4 @@
-import { localPref } from './components/organisms/Preferences/fields';
+import { localPref } from './api';
 import { isTv } from './nav';
 
 const PALETTES = ['appletv', 'blueradiance', 'dark', 'light', 'purplehaze', 'wmc'];

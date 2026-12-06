@@ -10,8 +10,7 @@ import type { BaseItem, ItemsResult, SharedProps } from '../../types';
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
 const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
-import AudioBar from '../organisms/Player/AudioBar';
-import { player } from '../organisms/Player/controller';
+const AudioBar = lazy(() => import('../organisms/Player/AudioBar'));
 const CastMenu = lazy(() => import('../organisms/Player/CastMenu'));
 
 export type Tab = { label: string; href: string; icon?: string; current?: boolean };
@@ -168,9 +167,6 @@ export default function AppShell(props: {
             </header>
 
             <main class={`anim-fade px-[3.3vw] pt-[5.5rem] pb-12 ${props.tabs ? 'max-md:pt-[8.75rem]' : ''}`}>{props.children}</main>
-            <Show when={player.current()}>
-                <div class="h-24" />
-            </Show>
             <AudioBar />
 
             <div

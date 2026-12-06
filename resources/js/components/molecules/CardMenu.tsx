@@ -2,10 +2,9 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { Link } from 'inertia-adapter-solid';
 import { Show, createSignal, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../../api';
+import { playable } from './Card';
 import type { BaseItem, UserData } from '../../types';
 
-export const playable = (item: BaseItem) =>
-    ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
 
 /** The "more" popover of a card; closes on an outside click or Escape. */

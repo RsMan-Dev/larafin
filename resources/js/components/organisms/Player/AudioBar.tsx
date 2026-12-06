@@ -23,6 +23,8 @@ export default function AudioBar() {
     return (
         <Show when={np().item}>
             {(song) => (
+                <>
+                <div class="h-24" />
                 <section class="fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl" aria-label="Lecture en cours">
                     <Show when={panel() === 'queue'}>
                         <QueueList />
@@ -85,6 +87,7 @@ export default function AudioBar() {
                         </button>
                     </div>
                 </section>
+                </>
             )}
         </Show>
     );

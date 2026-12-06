@@ -1,11 +1,6 @@
 import type { Component } from 'solid-js';
 import { prefetching } from './api';
-import ErrorPage from './pages/Error';
 import Home from './pages/Home';
-import Item from './pages/Item';
-import Library from './pages/Library';
-import Login from './pages/Login';
-import Search from './pages/Search';
 
 /** A page may declare the GETs it starts first, from its URL's parameters, so a link can start them early. */
 // Inertia passes each page its own props at runtime.
@@ -13,9 +8,14 @@ import Search from './pages/Search';
 export type Page = Component<any> & { preload?: (...params: string[]) => void };
 type Module = { default: Page };
 
-// Browsing pages ship in the entry; the rest load on first visit.
-const eager: Record<string, Page> = { Error: ErrorPage, Home, Item, Library, Login, Search };
+// Only the home page ships in the entry; the others load on first visit or on link intent.
+const eager: Record<string, Page> = { Home };
 const lazy: Record<string, () => Promise<Module>> = {
+    Error: () => import('./pages/Error'),
+    Item: () => import('./pages/Item'),
+    Library: () => import('./pages/Library'),
+    Login: () => import('./pages/Login'),
+    Search: () => import('./pages/Search'),
     ForgotPassword: () => import('./pages/ForgotPassword'),
     LiveTv: () => import('./pages/LiveTv'),
     Lyrics: () => import('./pages/Lyrics'),
@@ -59,6 +59,8 @@ const links: [RegExp, string][] = [
     [/^\/web\/items\/[0-9a-f-]+\/play$/, 'Player'],
     [/^\/web\/items\/[0-9a-f-]+\/slideshow$/, 'Slideshow'],
     [/^\/web\/items\/[0-9a-f-]+\/read$/, 'Reader'],
+    [/^\/web\/libraries\/[0-9a-f-]+$/, 'Library'],
+    [/^\/web\/search$/, 'Search'],
     [/^\/web\/queue$/, 'Queue'],
     [/^\/web\/lyrics$/, 'Lyrics'],
     [/^\/web\/livetv/, 'LiveTv'],

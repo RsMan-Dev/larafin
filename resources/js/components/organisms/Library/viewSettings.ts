@@ -1,4 +1,4 @@
-import { localPref } from '../Preferences/fields';
+import { localPref } from '../../../api';
 import { userId } from '../../../api';
 
 export type ViewSettings = {

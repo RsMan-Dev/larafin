@@ -2,10 +2,8 @@ import { router } from 'inertia-adapter-solid';
 import { makePersisted } from '@solid-primitives/storage';
 import { createSignal } from 'solid-js';
 import { api, userId } from './api';
-import { sendPlay, target } from './components/organisms/Player/target';
-import { installGamepad } from './gamepad';
-import { installKeys } from './keys';
-import { installMediaSession } from './mediaSession';
+type Remote = typeof import('./components/organisms/Player/target');
+let remote: Remote | undefined;
 
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
@@ -195,10 +193,11 @@ const onPlayLink = (e: MouseEvent) => {
           )
         : Promise.resolve(queue);
     // A controlled session is selected: the click starts playback there and the page stays.
-    if (target()) {
+    const r = remote;
+    if (r?.target()) {
         e.preventDefault();
         e.stopPropagation();
-        void whole.then((ids) => sendPlay(ids.length ? ids : [id], { startTicks: Number(link.dataset.ticks ?? 0), ...tracks }));
+        void whole.then((ids) => r.sendPlay(ids.length ? ids : [id], { startTicks: Number(link.dataset.ticks ?? 0), ...tracks }));
         return;
     }
     if (!window.NativePlayer?.isEnabled()) return;
@@ -215,9 +214,11 @@ const onPlayLink = (e: MouseEvent) => {
 
 export function installNavigation(): void {
     document.addEventListener('click', onPlayLink, true);
-    installKeys();
-    installMediaSession();
-    installGamepad();
+    // Remote keys, gamepad and media keys wait for their chunks: none acts before the first page is up.
+    void import('./keys').then((m) => m.installKeys());
+    void import('./mediaSession').then((m) => m.installMediaSession());
+    void import('./gamepad').then((m) => m.installGamepad());
+    void import('./components/organisms/Player/target').then((m) => (remote = m));
     const goBack = () => (history.length > 1 ? history.back() : window.NativeShell?.AppHost?.exit?.());
     window.NavigationHelper = { goBack, playbackManager: IDLE };
     window.Emby = { Page: { canGoBack: () => history.length > 1, back: goBack, goHome: () => router.visit('/web') } };

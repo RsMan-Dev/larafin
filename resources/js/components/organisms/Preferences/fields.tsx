@@ -1,7 +1,7 @@
 import { For, Show, createResource } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { userId } from '../../../api';
+import { localKey } from '../../../api';
 import { Form, Loaded, loadDisplay, loadUser, saveDisplay, saveUser } from './common';
 import type { DisplayPrefs, UserDto } from './common';
 import CheckField from '../../molecules/CheckField';
@@ -24,10 +24,6 @@ export type Field = {
 
 export type State = { get: (key: string) => any; set: (key: string, value: unknown) => void };
 
-const localKey = (key: string) => `larafin-${userId()}-${key}`;
-
-/** A browser-local setting (the part of the reference that never leaves the device), as a string. */
-export const localPref = (key: string, def = ''): string => localStorage.getItem(localKey(key)) ?? def;
 
 function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unknown {
     const raw = f.where === 'user' ? user?.Configuration[f.key] : f.where === 'display' ? prefs?.CustomPrefs[f.key] : localStorage.getItem(localKey(f.key));

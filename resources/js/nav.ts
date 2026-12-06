@@ -1,4 +1,4 @@
-import { localPref } from './components/organisms/Preferences/fields';
+import { localPref } from './api';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],

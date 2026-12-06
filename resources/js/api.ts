@@ -175,3 +175,8 @@ export function toggleFavorite(item: BaseItem): Promise<UserData> {
 export function togglePlayed(item: BaseItem): Promise<UserData> {
     return toggle(item, 'PlayedItems', 'Played');
 }
+
+export const localKey = (key: string) => `larafin-${userId()}-${key}`;
+
+/** A browser-local setting (the part of the reference that never leaves the device), as a string. */
+export const localPref = (key: string, def = ''): string => localStorage.getItem(localKey(key)) ?? def;
