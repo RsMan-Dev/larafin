@@ -26,6 +26,8 @@ async fn a_video_is_an_item_of_its_album(_app: Application) -> laravel::Result<(
     let album = Item::query().filter(Item::kind.eq("PhotoAlbum")).first_or_fail().await?;
     let photo = Item::query().filter(Item::kind.eq("Photo")).first_or_fail().await?;
     assert_eq!(photo.parent_id, Some(album.id));
+    // The album shows its first photo, as Jellyfin's album picture.
+    assert_eq!(album.images.as_deref().and_then(|i| i.first()).map(|i| i.path.as_str()), Some("photos/Vacances/a.jpg"));
     let video = Item::query().filter(Item::kind.eq("Video")).first_or_fail().await?;
     assert_eq!((video.name.as_str(), video.parent_id), ("clip", Some(album.id)));
 

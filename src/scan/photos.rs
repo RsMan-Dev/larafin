@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::tz::TimeZone;
@@ -51,6 +51,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: facts.taken.unwrap_or_else(|| laravel::now().timestamp()), photo: (facts.info != PhotoInfo::default()).then(|| db::Json(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
+        items.push(photo);
     }
 
     for (_, file) in found.iter().filter(|(_, f)| super::is_video(f) && !known.contains(f.as_str())) {
@@ -60,6 +61,19 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         video.save_media(media).await?;
         counts.added += 1;
         counts.added_ids.push(video.id);
+    }
+
+    // Jellyfin draws an album's picture from its photos: here the first one, sub-albums included.
+    for album in items.iter().filter(|i| i.kind == "PhotoAlbum").map(|a| (a.id, a.path.clone().unwrap_or_default(), cover_path(a))).collect::<Vec<_>>() {
+        let (id, dir, current) = album;
+        if current.as_deref().is_some_and(|p| listed.contains(p)) {
+            continue;
+        }
+        let first = items.iter().filter(|i| i.kind == "Photo" && i.path.as_deref().is_some_and(|p| listed.contains(p) && p.starts_with(&format!("{dir}/")))).min_by(|a, b| a.path.cmp(&b.path));
+        let Some(image) = first.and_then(|p| p.images.as_deref()?.first().cloned()) else { continue };
+        if let Some(album) = items.iter_mut().find(|i| i.id == id) {
+            update!(album { images: Some(db::Json(vec![image])) }).await?;
+        }
     }
 
     // An unmounted share lists nothing: only roots that listed a file may lose photos.
@@ -81,6 +95,10 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
 async fn facts_of(file: &str) -> exif::Facts {
     let Ok(path) = media_file(file) else { return exif::Facts::default() };
     tokio::task::spawn_blocking(move || exif::read(&path)).await.unwrap_or_default()
+}
+
+fn cover_path(album: &Item) -> Option<String> {
+    album.images.as_deref()?.first().map(|i| i.path.clone())
 }
 
 /// The folder of a file, as a path below the disk root.
