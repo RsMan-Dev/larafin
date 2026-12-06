@@ -43,8 +43,6 @@ export default function Feed() {
     const config = () => settings()?.[0].Configuration;
     const sections = () => DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs[`homesection${i}`] || fallback);
     const mine = () => (views() ?? []).filter((v) => !config()?.MyMediaExcludes?.includes(v.Id));
-    const latest = () =>
-        mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id));
 
     return (
         <Show when={settings.state !== 'pending'}>
@@ -70,7 +68,7 @@ export default function Feed() {
                             <Shelf title="À suivre" shape="backdrop" res={next} />
                         </Match>
                         <Match when={section === 'latestmedia'}>
-                            <For each={latest()}>{(view) => <Latest view={view} hidePlayed={config()?.HidePlayedInLatest} />}</For>
+                            <For each={mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id))}>{(view) => <Latest view={view} hidePlayed={config()?.HidePlayedInLatest} />}</For>
                         </Match>
                     </Switch>
                 )}

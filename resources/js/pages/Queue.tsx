@@ -46,9 +46,6 @@ export default function Queue() {
     const item = () => np().item as Music | undefined;
     const cmds = () => target()?.supportedCommands ?? [];
     // A remote target only gets the volume and mute controls it can act on; the local player always has them.
-    const canVolume = () => !target() || cmds().includes('SetVolume');
-    const canMute = () => !target() || cmds().includes('Mute');
-    const canFullscreen = () => !!target() && cmds().includes('ToggleFullscreen') && item()?.MediaType === 'Video';
 
     const seek = (ticks: number) => player.seek(Math.max(0, Math.min(ticks, np().runtimeTicks || Infinity)));
     const nudge = (e: KeyboardEvent) => {
@@ -126,10 +123,10 @@ export default function Queue() {
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center space-x-2">
-                        <Show when={canMute()}>
+                        <Show when={!target() || cmds().includes('Mute')}>
                             <Btn icon={np().muted ? 'volume_off' : 'volume_up'} label={np().muted ? 'Réactiver le son' : 'Muet'} onClick={() => player.setMuted(!np().muted)} />
                         </Show>
-                        <Show when={canVolume()}>
+                        <Show when={!target() || cmds().includes('SetVolume')}>
                             <input
                                 type="range"
                                 min="0"
@@ -142,7 +139,7 @@ export default function Queue() {
                         </Show>
                         <Tracks kind="Audio" />
                         <Tracks kind="Subtitle" />
-                        <Show when={canFullscreen()}>
+                        <Show when={!!target() && cmds().includes('ToggleFullscreen') && item()?.MediaType === 'Video'}>
                             <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
                         </Show>
                         <Show when={item()?.MediaType === 'Audio'}>

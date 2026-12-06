@@ -28,7 +28,6 @@ export default function Hero(props: {
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
     const book = () => it().Type === 'Book';
-    const logo = () => (logoFailed() ? null : imageUrl(it(), 'Logo', 600));
     const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
     // seconds to resume from; folders have no position to resume
     const resume = () => (it().IsFolder ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
@@ -42,8 +41,6 @@ export default function Hero(props: {
         e.preventDefault();
         router.visit(href);
     };
-    const ends = () =>
-        it().MediaType === 'Video' ? endsAt(it().RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null;
 
     return (
         <section class="relative">
@@ -71,7 +68,7 @@ export default function Hero(props: {
                 <Show
                     when={it().Type === 'Episode'}
                     fallback={
-                        <Show when={logo()} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
+                        <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
                             {(src) => (
                                 <img
                                     src={src()}
@@ -125,7 +122,7 @@ export default function Hero(props: {
                     <Show when={it().CriticRating}>
                         {(r) => <span aria-label="Critique">🍅 {Math.round(r())} %</span>}
                     </Show>
-                    <Show when={ends()}>{(e) => <span>{e()}</span>}</Show>
+                    <Show when={it().MediaType === 'Video' ? endsAt(it().RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null}>{(e) => <span>{e()}</span>}</Show>
                 </p>
                 <div class="mt-6 flex flex-wrap items-center justify-center">
                     <Link

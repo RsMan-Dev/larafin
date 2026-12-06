@@ -91,7 +91,6 @@ export default function Player(props: PlayerProps) {
 
     const total = () => length() || (info()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
     const remaining = () => total() - time();
-    const upNext = () => Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS;
     const title = () => {
         const item = info();
         if (!item) return props.item.Name;
@@ -103,7 +102,6 @@ export default function Player(props: PlayerProps) {
         chaptersOf(info()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
     const airingId = () => (info()?.Type === 'TvChannel' ? (info() as { CurrentProgram?: { Id?: string } }).CurrentProgram?.Id : undefined);
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
-    const textSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text');
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
     const attachments = () => (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? [];
 
@@ -367,7 +365,7 @@ export default function Player(props: PlayerProps) {
             onPointerDown={wake}
         >
             <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full">
-                <Show when={textSubtitle()} keyed>
+                <Show when={tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text')} keyed>
                     {(s) => (
                         <track
                             kind="subtitles"
@@ -463,7 +461,7 @@ export default function Player(props: PlayerProps) {
                     </button>
                 )}
             </Show>
-            <Show when={upNext()}>
+            <Show when={Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS}>
                 <div class="popover absolute right-4 bottom-36 flex items-center space-x-3">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
                     <button

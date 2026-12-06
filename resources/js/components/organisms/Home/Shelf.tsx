@@ -7,13 +7,12 @@ const SKELETON = Array.from({ length: 6 }, (_, i) => ({ Id: `${i}`, Name: '', Ty
 
 /** A shelf fed by a resource: skeleton cards while loading, nothing when empty. */
 export function Shelf(props: { title: string; href?: string; shape: CardShape; res: Resource<BaseItem[]> }) {
-    const items = () => (props.res.loading ? SKELETON : (props.res() ?? []));
     return (
         <Row
             title={props.title}
             href={props.href}
             shape={props.shape}
-            items={items()}
+            items={props.res.loading ? SKELETON : (props.res() ?? [])}
             card={props.res.loading ? () => <Skeleton shape={props.shape} /> : undefined}
         />
     );

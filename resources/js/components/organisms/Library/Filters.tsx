@@ -86,11 +86,10 @@ export default function Filters(props: { parent: string; types?: string; p: URLS
         api<Options>('/Items/Filters', { query: { ParentId: props.parent, IncludeItemTypes: props.types } }).catch((e) => (fail(e), {} as Options)),
     );
     const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
-    const isVideo = () => !['Audio', 'MusicAlbum', 'MusicArtist', 'Playlist', 'BoxSet'].includes(props.types ?? '');
     return (
         <>
             <Group title="Statut" param="filters" items={FLAGS} p={props.p} />
-            <Show when={isVideo()}>
+            <Show when={!['Audio', 'MusicAlbum', 'MusicArtist', 'Playlist', 'BoxSet'].includes(props.types ?? '')}>
                 <Group title="Fonctionnalités" param="features" items={FEATURES} p={props.p} />
                 <Group title="Type de vidéo" param="features" items={VIDEO_TYPES} p={props.p} />
             </Show>

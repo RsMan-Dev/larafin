@@ -82,9 +82,6 @@ export default function Card(props: {
     const count = () => info().UnplayedItemCount ?? 0;
     const pct = () => info().PlayedPercentage ?? 0;
     // Without an image the name stays in the caption; with one, a framed look may move it onto the picture.
-    const overlay = () => !!look && !look.title && !!image();
-    const titled = () => (look ? look.title || !image() : (props.title ?? true));
-    const yeared = () => (look ? look.year : (props.subtitle ?? true));
 
     return (
         <div
@@ -139,7 +136,7 @@ export default function Card(props: {
                         />
                     )}
                 </Show>
-                <Show when={overlay()}>
+                <Show when={!!look && !look.title && !!image()}>
                     <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
                         {name()}
                     </div>
@@ -203,10 +200,10 @@ export default function Card(props: {
             {/* ElegantFin hides library captions: the tile carries the name */}
             <Show when={!library}>
                 <div class="mt-3 px-2 text-center">
-                    <Show when={titled()}>
+                    <Show when={look ? look.title || !image() : (props.title ?? true)}>
                         <div class="truncate">{name()}</div>
                     </Show>
-                    <Show when={yeared()}>
+                    <Show when={look ? look.year : (props.subtitle ?? true)}>
                         <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>
                     </Show>
                 </div>

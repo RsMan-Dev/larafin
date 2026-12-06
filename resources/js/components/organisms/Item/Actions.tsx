@@ -9,7 +9,6 @@ import { instantMix, playIds, shuffle } from './playback';
 export default function Actions(props: { item: BaseItem; fail: (e: unknown) => void }) {
     const it = () => props.item;
     const run = (fn: () => Promise<unknown>) => () => fn().catch(props.fail);
-    const music = () => ['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type);
     const folder = () => it().IsFolder || ['MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type);
     const program = () => it().Type === 'Program';
     const [timer, setTimer] = createSignal<string | null | undefined>(undefined);
@@ -52,7 +51,7 @@ export default function Actions(props: { item: BaseItem; fail: (e: unknown) => v
                     <Icon name="shuffle" />
                 </button>
             </Show>
-            <Show when={music()}>
+            <Show when={['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type)}>
                 <button type="button" class="icon action" data-nav aria-label="Mix instantané" onClick={run(() => instantMix(it()))}>
                     <Icon name="explore" />
                 </button>

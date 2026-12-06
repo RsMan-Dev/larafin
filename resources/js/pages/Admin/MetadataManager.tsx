@@ -21,11 +21,10 @@ const children = (parentId?: string) =>
 function Node(props: { item: BaseItem; depth: number; pick: (item: BaseItem) => void; picked?: string }) {
     const [open, setOpen] = createSignal(false);
     const [items] = createResource(() => (open() ? props.item.Id : undefined), children);
-    const folder = () => !!props.item.ChildCount || ['Series', 'Season', 'BoxSet', 'Folder', 'CollectionFolder', 'MusicAlbum', 'MusicArtist', 'Playlist'].includes(props.item.Type);
     return (
         <li>
             <div class="flex items-center" style={{ 'padding-left': `${props.depth * 16}px` }}>
-                <Show when={folder()} fallback={<span class="w-9 shrink-0" />}>
+                <Show when={!!props.item.ChildCount || ['Series', 'Season', 'BoxSet', 'Folder', 'CollectionFolder', 'MusicAlbum', 'MusicArtist', 'Playlist'].includes(props.item.Type)} fallback={<span class="w-9 shrink-0" />}>
                     <button type="button" class="icon" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
                         <Icon name={open() ? 'expand_more' : 'chevron_right'} size={20} />
                     </button>

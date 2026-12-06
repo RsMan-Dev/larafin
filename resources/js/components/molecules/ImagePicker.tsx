@@ -18,7 +18,6 @@ export default function ImagePicker(props: { path: string; show: string; round?:
     const [has, setHas] = createSignal(!props.empty);
     const [file, setFile] = createSignal<File>();
     const [error, setError] = createSignal('');
-    const url = () => `${props.show}${props.show.includes('?') ? '&' : '?'}tag=${stamp()}`;
     const upload = async () => {
         const picked = file();
         if (!picked) return;
@@ -48,7 +47,7 @@ export default function ImagePicker(props: { path: string; show: string; round?:
         <div class="grid gap-3">
             <Alert text={error()} />
             <Show when={has()} fallback={<Icon name="image" size={48} class={`grid ${shape} w-24 place-items-center bg-raised text-muted`} />}>
-                <img src={url()} alt="" class={`${shape} object-cover`} onError={() => setHas(false)} />
+                <img src={`${props.show}${props.show.includes('?') ? '&' : '?'}tag=${stamp()}`} alt="" class={`${shape} object-cover`} onError={() => setHas(false)} />
             </Show>
             <input type="file" accept="image/*" class="focusable text-sm text-soft" data-nav onChange={(e) => setFile(e.currentTarget.files?.[0])} />
             <div class="flex space-x-2">

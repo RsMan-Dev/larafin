@@ -9,13 +9,12 @@ import type { Program } from '../organisms/LiveTv/data';
 export default function ProgramCard(props: { program: Program }) {
     const [open, setOpen] = createSignal(false);
     const p = () => props.program;
-    const image = () => imageUrl(p(), 'Primary', 640);
 
     return (
         <div class="relative shrink-0" style={{ width: 'var(--card-backdrop)' }}>
             <button type="button" class="bare focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onPointerEnter={() => ProgramDialog.preload()} onFocus={() => ProgramDialog.preload()} onClick={() => setOpen(true)} />
             <div class="surface relative overflow-hidden" style={{ 'aspect-ratio': '16 / 9' }}>
-                <Show when={image()} fallback={<Icon name="live_tv" size={48} class="absolute inset-0 grid place-items-center text-white/25" />}>
+                <Show when={imageUrl(p(), 'Primary', 640)} fallback={<Icon name="live_tv" size={48} class="absolute inset-0 grid place-items-center text-white/25" />}>
                     {(src) => <img src={src()} alt="" loading="lazy" class="h-full w-full object-cover" />}
                 </Show>
                 <Show when={timerOf(p())}>
