@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::auth::DeviceTokens;
-use crate::models::User;
+use crate::models::{User, UserPolicy};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -122,7 +122,9 @@ pub async fn store_user(server: Section<Server>, request: Request) -> laravel::R
         }
         return Ok(StatusCode::NO_CONTENT);
     }
-    create!(User { name: name, password: &input.password, is_admin: true }).await?;
+    // Jellyfin's first user may delete media and control other users' sessions.
+    let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
+    create!(User { name: name, password: &input.password, is_admin: true, policy: policy }).await?;
     mark_running(&server, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }

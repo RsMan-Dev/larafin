@@ -201,6 +201,8 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     app.post("/Startup/User").json(json!({ "Name": "eve", "Password": "x" })).await.assert_unauthorized();
     let root = User::first_where(User::name.eq("root")).await?.unwrap();
     assert!(root.is_admin);
+    let policy = root.policy.clone().unwrap_or_default();
+    assert!(policy.enable_content_deletion && policy.enable_remote_control_of_other_users);
     token(&app, &root).await;
     Ok(())
 }
