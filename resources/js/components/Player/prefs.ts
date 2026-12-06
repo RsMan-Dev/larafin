@@ -1,6 +1,9 @@
-import { api } from '../../api';
+import { api, userId } from '../../api';
 import { loadDisplay } from '../Preferences/common';
 import { localPref } from '../Preferences/fields';
+
+/** Writes a browser-local setting, under the same key as `localPref` reads. */
+export const setLocalPref = (key: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key}`, value);
 
 export type Segment = { Id?: string; Type: string; StartTicks: number; EndTicks: number };
 

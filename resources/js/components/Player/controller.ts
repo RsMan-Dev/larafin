@@ -2,6 +2,7 @@ import { router } from 'inertia-adapter-solid';
 import { createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
+import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
 export type PlayerState = { itemId?: string; paused: boolean; positionTicks: number; rate: number; volume?: number; muted?: boolean; buffering?: boolean; ended?: boolean };
 export type Repeat = 'none' | 'all' | 'one';
@@ -14,6 +15,7 @@ const QUEUE_KEY = 'larafin_queue';
 const START_KEY = 'larafin_start';
 const CONTAINERS = 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma,wav,ogg';
 const FIELDS = 'PrimaryImageAspectRatio,MediaSources,Genres';
+const REPEAT_MODE: Record<Repeat, string> = { none: 'RepeatNone', all: 'RepeatAll', one: 'RepeatOne' };
 
 const [queue, setQueue] = createSignal<BaseItem[]>([]);
 const [index, setIndex] = createSignal(-1);
@@ -72,7 +74,19 @@ const report = (kind: 'Playing' | 'Playing/Progress' | 'Playing/Stopped', item =
     if (!item) return;
     void api(`/Sessions/${kind}`, {
         method: 'POST',
-        body: { ItemId: item.Id, MediaSourceId: item.Id, PositionTicks: Math.floor(audio.currentTime * TICKS), IsPaused: audio.paused, PlayMethod: 'DirectPlay', CanSeek: true },
+        body: {
+            ItemId: item.Id,
+            MediaSourceId: item.Id,
+            PositionTicks: Math.floor(audio.currentTime * TICKS),
+            IsPaused: audio.paused,
+            PlayMethod: 'DirectPlay',
+            CanSeek: true,
+            VolumeLevel: Math.round(audio.volume * 100),
+            IsMuted: audio.muted,
+            RepeatMode: REPEAT_MODE[repeat()],
+            PlaybackOrder: shuffled() ? 'Shuffle' : 'Default',
+            NowPlayingQueue: queue().map((x, n) => ({ Id: x.Id, PlaylistItemId: `${x.Id}-${n}` })),
+        },
     }).catch(() => undefined);
 };
 
@@ -120,7 +134,7 @@ for (const ev of ['play', 'pause', 'ratechange', 'volumechange', 'durationchange
     audio.addEventListener(ev, () => {
         if (video) return;
         snapshot();
-        if (ev === 'pause' || ev === 'play') report('Playing/Progress');
+        if (['play', 'pause', 'volumechange'].includes(ev)) report('Playing/Progress');
     });
 audio.addEventListener('timeupdate', () => {
     if (video) return;
@@ -146,7 +160,8 @@ export const player = {
     /** Items or folders by id: audio goes to the persistent queue, video opens the player page. */
     /** Optional hook (SyncPlay): returning true takes over the launch. */
     intercept: undefined as ((itemIds: string[], startTicks: number) => boolean) | undefined,
-    async play(itemIds: string[], startTicks = 0) {
+    async play(itemIds: string[], startTicks = 0, startIndex = 0) {
+        if (remoteTarget()) return sendPlay(itemIds, { startTicks, startIndex });
         if (player.intercept?.(itemIds, startTicks)) return;
         const items = await expand(itemIds.map(plain));
         if (!items.length) return;
@@ -159,10 +174,11 @@ export const player = {
         original = songs;
         setShuffled(false);
         setQueue(songs);
-        load(0, startTicks);
+        load(startIndex, startTicks);
     },
     /** Appends (or inserts after the current one) to the audio queue; starts it when idle. */
     async enqueue(itemIds: string[], next = false) {
+        if (remoteTarget()) return sendPlay(itemIds, { command: next ? 'PlayNext' : 'PlayLast' });
         const items = (await expand(itemIds.map(plain))).filter((i) => i.MediaType === 'Audio');
         if (!items.length) return;
         if (index() < 0) return player.play(itemIds);
@@ -172,26 +188,30 @@ export const player = {
     },
     playNext: (itemIds: string[]) => player.enqueue(itemIds, true),
     clearQueue: clear,
-    pause: () => target().pause(),
-    unpause: () => void target().play().catch(() => undefined),
-    togglePause: () => (target().paused ? player.unpause() : player.pause()),
-    seek: (ticks: number) => (target().currentTime = ticks / TICKS),
+    pause: () => (remoteTarget() ? sendState('Pause') : target().pause()),
+    unpause: () => (remoteTarget() ? sendState('Unpause') : void target().play().catch(() => undefined)),
+    togglePause: () => (remoteTarget() ? sendState('PlayPause') : target().paused ? player.unpause() : player.pause()),
+    seek: (ticks: number) => (remoteTarget() ? sendState('Seek', ticks) : (target().currentTime = ticks / TICKS)),
     setRate: (rate: number) => (target().playbackRate = rate),
     setVolume(v: number) {
+        if (remoteTarget()) return sendCommand('SetVolume', { Volume: Math.round(v * 100) });
         target().volume = Math.min(1, Math.max(0, v));
         target().muted = false;
     },
-    setMuted: (m: boolean) => (target().muted = m),
+    setMuted: (m: boolean) => (remoteTarget() ? sendCommand(m ? 'Mute' : 'Unmute') : (target().muted = m)),
     /** Next / previous track of the audio queue (a video page handles its own). */
     next() {
+        if (remoteTarget()) return sendState('NextTrack');
         if (!video && index() >= 0) advance();
     },
     previous() {
+        if (remoteTarget()) return sendState('PreviousTrack');
         if (video || index() < 0) return;
         if (audio.currentTime > 3 || index() === 0) audio.currentTime = 0;
         else load(index() - 1);
     },
     stop() {
+        if (remoteTarget()) return sendState('Stop');
         if (video) return video.pause();
         clear();
     },
@@ -216,6 +236,7 @@ export const player = {
         setIndex(list.indexOf(playing));
     },
     toggleShuffle() {
+        if (remoteTarget()) return sendCommand('SetShuffleQueue', { ShuffleMode: remoteSession()?.PlayState?.PlaybackOrder === 'Shuffle' ? 'Sorted' : 'Shuffle' });
         const playing = queue()[index()];
         if (!shuffled()) {
             original = queue();
@@ -224,7 +245,14 @@ export const player = {
         setIndex(queue().indexOf(playing));
         setShuffled(!shuffled());
     },
-    cycleRepeat: () => setRepeat(repeat() === 'none' ? 'all' : repeat() === 'all' ? 'one' : 'none'),
+    setRepeat: (m: Repeat) => setRepeat(m),
+    cycleRepeat() {
+        if (remoteTarget()) {
+            const mode = remoteSession()?.PlayState?.RepeatMode;
+            return sendCommand('SetRepeatMode', { RepeatMode: mode === 'RepeatNone' ? 'RepeatAll' : mode === 'RepeatAll' ? 'RepeatOne' : 'RepeatNone' });
+        }
+        setRepeat(repeat() === 'none' ? 'all' : repeat() === 'all' ? 'one' : 'none');
+    },
     /** The video page hands its element over so remote commands reach it; returns the detach. */
     attachVideo(el: HTMLVideoElement, itemId: string) {
         if (index() >= 0) clear();

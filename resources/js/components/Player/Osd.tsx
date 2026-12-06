@@ -1,6 +1,8 @@
 import { For, Show, createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
+import { Thumb } from './Trickplay';
+import type { TrickInfo } from './Trickplay';
 
 export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters';
 
@@ -32,6 +34,10 @@ export default function Osd(props: {
     pip: boolean;
     next: boolean;
     chapters: { name: string; ratio: number }[];
+    itemId: string;
+    trick: TrickInfo | null;
+    remaining: boolean;
+    onToggleRemaining: () => void;
     popup: JSX.Element;
     onBack: () => void;
     onTogglePlay: () => void;
@@ -55,6 +61,11 @@ export default function Osd(props: {
     // Position of the bar as a ratio of the total, following the drag while it lasts.
     const ratio = () => drag() ?? (props.total ? props.time / props.total : 0);
     const shown = () => ratio() * props.total;
+    // The bubble's centre, kept so that the thumbnail stays inside the bar's width.
+    const bubbleX = () => {
+        const half = props.trick ? props.trick.Width / 2 : 0;
+        return clamp((hover() ?? 0) * bar.clientWidth, half, bar.clientWidth - half);
+    };
     const at = (e: PointerEvent) => {
         const r = bar.getBoundingClientRect();
         return clamp((e.clientX - r.left) / r.width, 0, 1);
@@ -123,16 +134,23 @@ export default function Osd(props: {
                             style={{ left: `${ratio() * 100}%` }}
                         />
                         <Show when={hover() !== null}>
-                            <span
-                                class="pointer-events-none absolute -top-8 -translate-x-1/2 rounded bg-black/80 px-2 py-1 text-xs"
-                                style={{ left: `${(hover() ?? 0) * 100}%` }}
+                            <div
+                                class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center space-y-1"
+                                style={{ left: `${bubbleX()}px` }}
                             >
-                                {clock((hover() ?? 0) * props.total)}
-                                {many() && chapterAt(hover() ?? 0) ? ` · ${chapterAt(hover() ?? 0)}` : ''}
-                            </span>
+                                <Show when={props.trick}>
+                                    {(t) => <Thumb id={props.itemId} info={t()} seconds={(hover() ?? 0) * props.total} />}
+                                </Show>
+                                <span class="rounded bg-black/80 px-2 py-1 text-xs">
+                                    {clock((hover() ?? 0) * props.total)}
+                                    {many() && chapterAt(hover() ?? 0) ? ` · ${chapterAt(hover() ?? 0)}` : ''}
+                                </span>
+                            </div>
                         </Show>
                     </div>
-                    <span class="w-14 tabular-nums">-{clock(props.total - shown())}</span>
+                    <button type="button" data-nav class="focusable w-14 tabular-nums" onClick={props.onToggleRemaining}>
+                        {props.remaining ? `-${clock(props.total - shown())}` : clock(props.total)}
+                    </button>
                 </div>
                 <div class="relative flex items-center space-x-1 sm:space-x-2">
                     {props.popup}

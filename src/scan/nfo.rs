@@ -24,6 +24,7 @@ pub struct Nfo {
     pub studios: Vec<String>,
     pub provider_ids: Vec<(String, String)>,
     pub actors: Vec<(String, Option<String>)>,
+    pub trailer: Option<String>,
 }
 
 /// The NFO file at `path`, None when it cannot be read.
@@ -59,6 +60,7 @@ fn parse(xml: &str) -> Nfo {
                 };
                 nfo.provider_ids.extend(text.filter(|_| !key.is_empty()).map(|id| (key.to_owned(), id)));
             }
+            "trailer" => nfo.trailer = text.and_then(|t| trailer_url(&t)),
             "tmdbid" => nfo.provider_ids.extend(text.map(|id| ("Tmdb".to_owned(), id))),
             "imdbid" => nfo.provider_ids.extend(text.map(|id| ("Imdb".to_owned(), id))),
             "actor" => {
@@ -73,6 +75,15 @@ fn parse(xml: &str) -> Nfo {
 
 fn some(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// A Kodi plugin trailer (`plugin://…videoid=ID`) becomes its watch page; a web address stays as it is.
+fn trailer_url(text: &str) -> Option<String> {
+    if text.starts_with("plugin://") {
+        let id = text.split("videoid=").nth(1)?.split('&').next()?;
+        return some(id).map(|id| format!("https://www.youtube.com/watch?v={id}"));
+    }
+    (text.starts_with("http://") || text.starts_with("https://")).then(|| text.to_owned())
 }
 
 #[cfg(test)]
@@ -107,6 +118,14 @@ mod tests {
         assert_eq!(nfo.studios, ["20th Century Fox"]);
         assert_eq!(nfo.provider_ids, [("Imdb".to_owned(), "tt0078748".to_owned()), ("Tmdb".to_owned(), "348".to_owned())]);
         assert_eq!(nfo.actors, [("Sigourney Weaver".to_owned(), Some("Ripley".to_owned())), ("Tom Skerritt".to_owned(), None)]);
+    }
+
+    #[test]
+    fn reads_trailer_kinds() {
+        let trailer = |t: &str| parse(&format!("<movie><trailer>{t}</trailer></movie>")).trailer;
+        assert_eq!(trailer("plugin://plugin.video.youtube/?action=play_video&amp;videoid=abc123").as_deref(), Some("https://www.youtube.com/watch?v=abc123"));
+        assert_eq!(trailer("https://example.com/teaser.mp4").as_deref(), Some("https://example.com/teaser.mp4"));
+        assert_eq!(trailer(""), None);
     }
 
     #[test]

@@ -2,9 +2,10 @@ import { router } from 'inertia-adapter-solid';
 import { api, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
 
-// Same session keys as native.ts: the player page reads them when it opens.
+// Same session keys as native.ts and Reader/slides.ts: the player pages read them when they open.
 const QUEUE = 'larafin_queue';
 const TRACKS = 'larafin_tracks';
+const SLIDESHOW = 'larafin_slideshow';
 
 /** Opens the player on the first id; the rest wait in the queue the player moves through. */
 export function playIds(ids: string[]) {
@@ -12,6 +13,18 @@ export function playIds(ids: string[]) {
     sessionStorage.setItem(QUEUE, JSON.stringify(ids));
     router.visit(`/web/items/${ids[0]}/play`);
 }
+
+/** Opens the slideshow on the first photo; `auto` starts the timed advance. */
+export function playPhotos(ids: string[], auto = true) {
+    if (!ids.length) return;
+    sessionStorage.setItem(QUEUE, JSON.stringify(ids));
+    sessionStorage.setItem(SLIDESHOW, auto ? 'auto' : '');
+    router.visit(`/web/items/${ids[0]}/slideshow`);
+}
+
+/** Photo ids directly under the parent, as the photo album lists them. */
+const photoIds = async (query: Record<string, string | number | boolean | undefined>) =>
+    (await api<ItemsResult>(`/Users/${userId()}/Items`, { query: { IncludeItemTypes: 'Photo', Recursive: false, Limit: 1000, Fields: '', ...query } })).Items.map((i) => i.Id);
 
 /** The version picked on the item page: each version is its own item, the player plays the picked one. */
 const versionOf = (id: string) =>
@@ -50,6 +63,7 @@ const shuffled = <T>(list: T[]): T[] => {
 
 /** "Mélanger": every playable descendant (or the item itself), in random order. */
 export async function shuffle(item: BaseItem) {
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'Random' }), true);
     const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
     const query: Record<string, string | number | boolean> = { Recursive: true, IncludeItemTypes: media, Limit: 300, Fields: '' };
     if (item.Type === 'MusicArtist') query.ArtistIds = item.Id;
@@ -57,6 +71,21 @@ export async function shuffle(item: BaseItem) {
     else query.ParentId = item.Id;
     const found = await api<ItemsResult>(`/Users/${userId()}/Items`, { query });
     playIds(shuffled(found.Items.map((i) => i.Id)));
+}
+
+/** "Lire" on a photo or photo album opens the slideshow; `shuffle` starts its timed advance. */
+export async function playItem(item: BaseItem, opts?: { shuffle?: boolean }) {
+    const auto = !!opts?.shuffle;
+    if (item.MediaType === 'Photo') {
+        if (!item.ParentId) return playPhotos([item.Id], auto);
+        const ids = await photoIds({ ParentId: item.ParentId, SortBy: 'SortName' });
+        const at = Math.max(0, ids.indexOf(item.Id));
+        // shortcut: the queue is rotated to start on the picked photo, so the ones before it come last
+        return playPhotos([...ids.slice(at), ...ids.slice(0, at)], auto);
+    }
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'SortName' }), auto);
+    if (item.Type === 'Book') return router.visit(`/web/items/${item.Id}/read`);
+    playIds([item.Id]);
 }
 
 /** "Mix instantané": the server's mix built from the item. */

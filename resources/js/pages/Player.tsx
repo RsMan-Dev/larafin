@@ -2,7 +2,10 @@ import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
 import { player } from '../components/Player/controller';
-import { cueCss, customPrefs, loadSegments, segmentAction } from '../components/Player/prefs';
+import { cueCss, customPrefs, loadSegments, segmentAction, setLocalPref } from '../components/Player/prefs';
+import { pickTrick } from '../components/Player/Trickplay';
+import type { TrickSource } from '../components/Player/Trickplay';
+import { localPref } from '../components/Preferences/fields';
 import type { Segment } from '../components/Player/prefs';
 import { connectRemote } from '../components/Player/remote';
 import Popup, { label } from '../components/Player/popup';
@@ -31,6 +34,12 @@ const DOUBLE_TAP_MS = 300;
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
     const [info, setInfo] = createSignal<BaseItem | null>(null);
+    const [showRemaining, setShowRemaining] = createSignal(localPref('enableVideoRemainingTime') === 'true');
+    const trick = () => pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id);
+    const toggleRemaining = () => {
+        setShowRemaining(!showRemaining());
+        setLocalPref('enableVideoRemainingTime', String(showRemaining()));
+    };
     const [error, setError] = createSignal<string | null>(null);
     const [time, setTime] = createSignal(0);
     const [length, setLength] = createSignal(0);
@@ -316,6 +325,10 @@ export default function Player(props: PlayerProps) {
                 pip={document.pictureInPictureEnabled}
                 next={Boolean(next())}
                 chapters={chapters()}
+                itemId={props.item.Id}
+                trick={trick()}
+                remaining={showRemaining()}
+                onToggleRemaining={toggleRemaining}
                 popup={
                     <>
                         <Popup

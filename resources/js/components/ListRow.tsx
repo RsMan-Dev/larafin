@@ -84,7 +84,7 @@ export default function ListRow(props: {
         addEventListener('pointermove', move);
     };
     const play = (cls: string) => (
-        <button type="button" class={`pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label="Lire" onClick={() => props.onPlay?.()}>
+        <button type="button" class={`pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={`Lire ${props.item.Name ?? ""}`} onClick={() => props.onPlay?.()}>
             <Icon name="play_arrow" />
         </button>
     );

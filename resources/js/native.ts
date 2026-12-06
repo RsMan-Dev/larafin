@@ -1,5 +1,6 @@
 import { router } from 'inertia-adapter-solid';
 import { api, userId } from './api';
+import { sendPlay, target } from './components/Player/target';
 
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
@@ -182,6 +183,13 @@ const onPlayLink = (e: MouseEvent) => {
               () => queue,
           )
         : Promise.resolve(queue);
+    // A controlled session is selected: the click starts playback there and the page stays.
+    if (target()) {
+        e.preventDefault();
+        e.stopPropagation();
+        void whole.then((ids) => sendPlay(ids.length ? ids : [id], { startTicks: Number(link.dataset.ticks ?? 0), ...tracks }));
+        return;
+    }
     if (!window.NativePlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();

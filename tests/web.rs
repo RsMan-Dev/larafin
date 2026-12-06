@@ -24,6 +24,11 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.get(format!("/web/items/{}/play", movie.id)).acting_as(&user).await.assert_inertia().component("Player")
         .equals("position_seconds", 600);
     app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").equals("q", "hea");
+    app.get("/web/queue").acting_as(&user).await.assert_inertia().component("Queue");
+    app.get("/web/lyrics").acting_as(&user).await.assert_inertia().component("Lyrics");
+    let guest = app.get("/web/search").await.status();
+    assert_eq!(app.get("/web/queue").await.status(), guest);
+    assert_eq!(app.get("/web/lyrics").await.status(), guest);
     app.get("/web/preferences/display").acting_as(&user).await.assert_inertia().component("Preferences").equals("section", "display");
     app.get("/web/preferences/nope").acting_as(&user).await.assert_not_found();
     app.get("/web/livetv/guide").acting_as(&user).await.assert_inertia().component("LiveTv").equals("tab", "guide");

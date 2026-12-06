@@ -133,6 +133,15 @@ pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) ->
     inertia::render("Search", props! { q => query.q.unwrap_or_default() })
 }
 
+/// The queue and lyrics pages read the playing item client-side, so they take no props.
+pub async fn queue(_: Authenticated<User>) -> Page {
+    inertia::render("Queue", ())
+}
+
+pub async fn lyrics(_: Authenticated<User>) -> Page {
+    inertia::render("Lyrics", ())
+}
+
 /// The user's Live TV page: one of its six tabs.
 pub async fn live_tv(Params(tab): Params<String>) -> laravel::Result<Page> {
     if !["programs", "guide", "channels", "recordings", "schedule", "series"].contains(&tab.as_str()) {

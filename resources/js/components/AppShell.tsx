@@ -10,6 +10,7 @@ import Icon from './Icon';
 import SyncPlayButton from './SyncPlay/Menu';
 import AudioBar from './Player/AudioBar';
 import { player } from './Player/controller';
+import CastMenu from './Player/CastMenu';
 
 export type Tab = { label: string; href: string; icon?: string; current?: boolean };
 
@@ -145,6 +146,7 @@ export default function AppShell(props: {
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
                     <div class="ml-auto flex items-center space-x-1">
                         <SyncPlayButton class={iconButton} />
+                        <CastMenu />
                         <Link href="/web/search" class={iconButton} data-nav aria-label="Recherche">
                             <Icon name="search" />
                         </Link>

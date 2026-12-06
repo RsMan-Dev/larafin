@@ -21,7 +21,7 @@ use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::socket;
 use crate::jellyfin::strings;
-use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, media_file};
+use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Trailer, media_file};
 
 pub mod books;
 pub mod extras;
@@ -347,7 +347,8 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let runtime = nfo.runtime_minutes.map(|m| m * 60).or(item.runtime_seconds);
     let studios = (!nfo.studios.is_empty()).then(|| db::Json(nfo.studios.clone()));
     let provider_ids = (!nfo.provider_ids.is_empty()).then(|| db::Json(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
-    update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, original_language: nfo.original_language, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids }).await?;
+    let trailers = item.remote_trailers.take().or_else(|| nfo.trailer.map(|url| db::Json(vec![Trailer { url, name: Some("Trailer".to_owned()) }])));
+    update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, original_language: nfo.original_language, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids, remote_trailers: trailers }).await?;
     sync_genres(&item, &nfo.genres).await?;
     attach_cast(&item, &nfo.actors).await?;
     Ok(item)

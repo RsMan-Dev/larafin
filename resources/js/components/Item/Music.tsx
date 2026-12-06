@@ -1,8 +1,8 @@
 import { createResource, For, Show } from 'solid-js';
-import { Link } from 'inertia-adapter-solid';
 import { api, formatRuntime, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
-import Icon from '../Icon';
+import ListRow from '../ListRow';
+import { start } from '../Library/selectionStore';
 import { playIds } from './playback';
 import Shelf from './Shelf';
 
@@ -18,6 +18,11 @@ export function Tracks(props: { id: string }) {
     const discs = () => new Set((tracks() ?? []).map((t) => t.ParentIndexNumber ?? 1));
     const multi = () => discs().size > 1;
     const from = (at: number) => () => playIds((tracks() ?? []).slice(at).map((t) => t.Id));
+    // The track's artists, named only when they differ from the album artist (as jellyfin-web does).
+    const credit = (t: BaseItem) => {
+        const names = ((t.ArtistItems ?? []) as Named[]).map((a) => a.Name).join(', ');
+        return names !== t.AlbumArtist ? names : null;
+    };
 
     return (
         <Show when={tracks()?.length}>
@@ -30,17 +35,16 @@ export function Tracks(props: { id: string }) {
                                 <Show when={multi() && (i() === 0 || (tracks()![i() - 1].ParentIndexNumber ?? 1) !== (t.ParentIndexNumber ?? 1))}>
                                     <li class="px-3 pb-1 pt-4 font-semibold text-soft">Disque {t.ParentIndexNumber ?? 1}</li>
                                 </Show>
-                                <li class="flex items-center">
-                                    <button type="button" class="focusable grid h-10 w-10 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10" data-nav aria-label={`Lire ${t.Name}`} onClick={from(i())}>
-                                        <Icon name="play_arrow" />
-                                    </button>
-                                    <Link href={`/web/items/${t.Id}`} class="focusable flex min-w-0 flex-1 justify-between space-x-4 px-3 py-2" data-nav>
-                                        <span class="truncate">
-                                            {t.IndexNumber != null ? `${t.IndexNumber}. ` : ''}
-                                            {t.Name}
-                                        </span>
-                                        <span class="shrink-0 text-muted">{formatRuntime(t.RunTimeTicks)}</span>
-                                    </Link>
+                                <li>
+                                    <ListRow
+                                        item={t}
+                                        image="none"
+                                        index={t.IndexNumber}
+                                        onPlay={from(i())}
+                                        lines={[t.Name, credit(t)]}
+                                        side={[formatRuntime(t.RunTimeTicks)]}
+                                        menu={{ inList: true, siblings: tracks(), onSelect: () => start(t) }}
+                                    />
                                 </li>
                             </>
                         )}

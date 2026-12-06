@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::{Paged, PersonView, favorite_names};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, TunerHost, User, UserItem};
+use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, Trailer, TunerHost, User, UserItem};
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -84,7 +84,7 @@ pub struct View {
     #[serde(skip_serializing_if = "Option::is_none")]
     people: Option<[&'static str; 0]>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    remote_trailers: Option<[&'static str; 0]>,
+    remote_trailers: Option<Vec<Trailer>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     studios: Option<[&'static str; 0]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -294,7 +294,7 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
         genres: Some([]),
         genre_items: Some([]),
         people: Some([]),
-        remote_trailers: Some([]),
+        remote_trailers: Some(Vec::new()),
         studios: Some([]),
         taglines: Some([]),
         tags: Some([]),

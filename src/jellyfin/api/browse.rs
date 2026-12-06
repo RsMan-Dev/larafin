@@ -662,7 +662,7 @@ impl SearchHint {
             "Movie" | "Episode" | "Video" | "Trailer" => "Video",
             _ => "Unknown",
         };
-        hint.is_folder = (!matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer")).then_some(true);
+        hint.is_folder = (!matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer" | "Photo" | "Book")).then_some(true);
         hint.thumb_image_tag = tag("Thumb");
         hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");
