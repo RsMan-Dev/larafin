@@ -25,3 +25,19 @@ input[type='color'] {
     background: none;
     box-shadow: none;
 }
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+    accent-color: rgb(var(--c-accent));
+}
+input[type='checkbox'],
+input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+}
+/* A hint under a field. */
+label > small,
+fieldset > small {
+    @apply text-muted;
+}

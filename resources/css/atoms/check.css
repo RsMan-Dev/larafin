@@ -1,0 +1,11 @@
+/* A checkbox with its text, and an optional hint on the next line. */
+.check {
+    @apply flex flex-wrap items-center text-sm text-soft;
+}
+.check > input {
+    margin-right: 0.75rem;
+}
+.check > small {
+    width: 100%;
+    margin-top: 0.25rem;
+}
