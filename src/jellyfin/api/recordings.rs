@@ -500,7 +500,7 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
-    let view = SeriesTimerView { server_id: server.id.clone(), ..Default::default() };
+    let view = SeriesTimerView { server_id: server.id.clone() };
     Ok(view.scope(|| Json(Paged { items: series, total_record_count, start_index }).into_response()))
 }
 
@@ -520,7 +520,7 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
 /// `GET /live_tv/series_timers/{id}`
 pub async fn series_timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let view = SeriesTimerView { server_id: server.id.clone(), ..Default::default() };
+    let view = SeriesTimerView { server_id: server.id.clone() };
     Ok(view.scope(|| Json(series).into_response()))
 }
 

@@ -93,12 +93,11 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
 /// The dashboard's live session list, as `GET /sessions` would answer it.
 async fn push_sessions(user: Uuid, out: UnboundedSender<String>, every_ms: u64, server: Server) {
     loop {
-        if let Ok(Some(me)) = crate::models::User::find(user).await {
-            if let Ok((view, list)) = crate::jellyfin::api::dashboard::session_list(&me, None, &server).await {
-                if out.send(view.scope(|| message("Sessions", list))).is_err() {
-                    return;
-                }
-            }
+        if let Ok(Some(me)) = crate::models::User::find(user).await
+            && let Ok((view, list)) = crate::jellyfin::api::dashboard::session_list(&me, None, &server).await
+            && out.send(view.scope(|| message("Sessions", list))).is_err()
+        {
+            return;
         }
         tokio::time::sleep(Duration::from_millis(every_ms)).await;
     }

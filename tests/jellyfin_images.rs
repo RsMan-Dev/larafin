@@ -77,7 +77,7 @@ async fn a_tagged_image_once_cached_is_served_from_the_url_alone(app: Applicatio
     again.assert_ok().assert_header_contains("content-type", "image/jpeg");
     assert_eq!(again.text(), first.text());
     // A tag that is not a hex digest never reaches the disk.
-    app.get(&format!("/Items/{}/Images/Primary?fillWidth=10&tag=..%2F..%2Fx", item.id.simple())).await.assert_not_found();
+    app.get(format!("/Items/{}/Images/Primary?fillWidth=10&tag=..%2F..%2Fx", item.id.simple())).await.assert_not_found();
     Ok(())
 }
 

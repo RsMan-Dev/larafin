@@ -437,7 +437,7 @@ async fn store_tuner_hosts() -> laravel::Result<()> {
 /// Writes the guide providers into `livetv.json`'s `ListingProviders`, where the dashboard lists them from.
 async fn store_listing_providers() -> laravel::Result<()> {
     let providers: Vec<ListingsProviderInfo> = ListingProvider::query().get().await?.into_iter().map(|p| ListingsProviderInfo { id: p.id.simple().to_string(), kind: p.kind, path: p.path }).collect();
-    let mut stored = dashboard::section("livetv", &laravel::config().section::<Server>()).await?;
+    let mut stored = dashboard::section("livetv", laravel::config().section::<Server>()).await?;
     stored["ListingProviders"] = serde_json::to_value(providers)?;
     dashboard::save("livetv", &stored).await
 }

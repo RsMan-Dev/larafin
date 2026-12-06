@@ -90,7 +90,7 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
     let (server, transcoding) = (config.section::<Server>(), config.section::<Transcoding>());
     match id {
         "CleanActivityLog" => clean_activity_log(&server).await,
-        "DeleteCacheFiles" => delete_cache_files(&server, progress).await,
+        "DeleteCacheFiles" => delete_cache_files(server, progress).await,
         "CleanLogFiles" => {
             let days = section("system", &server).await?["LogFileRetentionDays"].as_u64().unwrap_or(3);
             // The logger rotates its own `laravel.*` files, as Serilog its `log_*` ones Jellyfin leaves alone.
