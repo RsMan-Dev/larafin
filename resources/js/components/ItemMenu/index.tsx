@@ -1,6 +1,6 @@
-import { For, onMount } from 'solid-js';
-import { makeEventListener } from '@solid-primitives/event-listener';
+import { For } from 'solid-js';
 import type { BaseItem } from '../../types';
+import Dialog from '../Dialog';
 import Icon from '../Icon';
 import { player } from '../Player/controller';
 import { access } from './access';
@@ -12,21 +12,9 @@ export type { MenuContext } from './commands';
 export type { Outcome } from './actions';
 
 function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: string) => void }) {
-    let root!: HTMLDivElement;
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && props.onPick();
-    onMount(() => {
-        makeEventListener(document, 'keydown', escape);
-        root.querySelector<HTMLElement>('button')?.focus();
-    });
     return (
-        <div class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => props.onPick()}>
-            <div
-                ref={root}
-                role="menu"
-                aria-label={props.item.Name}
-                class="anim-pop max-h-[85vh] w-full max-w-sm overflow-y-auto rounded-lg bg-panel py-2 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog label={props.item.Name} sheet onClose={() => props.onPick()}>
+            <div role="menu" class="py-2">
                 <For each={props.commands}>
                     {(c) => (
                         <button
@@ -42,7 +30,7 @@ function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: strin
                     )}
                 </For>
             </div>
-        </div>
+        </Dialog>
     );
 }
 

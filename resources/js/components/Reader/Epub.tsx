@@ -1,12 +1,12 @@
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { makePersisted } from '@solid-primitives/storage';
 import type { Book, Rendition } from 'epubjs';
 import Bar from './Bar';
 import Icon from '../Icon';
 import Toc from './Toc';
 import type { NavItem } from './Toc';
 import type { ReaderProps } from './base';
-import { localPref } from '../Preferences/fields';
 import { loadDisplay } from '../Preferences/common';
 import { userId } from '../../api';
 
@@ -27,12 +27,22 @@ export default function Epub(props: ReaderProps) {
     let gone = false;
     let rtl = false;
     const [ready, setReady] = createSignal(false);
-    const [theme, setTheme] = createSignal('dark');
-    const [font, setFont] = createSignal('medium');
+    // A saved choice wins; until one is made, the book follows the app's theme (known once the book loads).
+    const [storedTheme, setStoredTheme] = makePersisted(createSignal<string>(), {
+        name: `larafin-${userId()}-epubTheme`,
+        serialize: String,
+        deserialize: (raw) => (THEME_ORDER.includes(raw) ? raw : undefined),
+    });
+    const [appTheme, setAppTheme] = createSignal('dark');
+    const theme = () => storedTheme() ?? appTheme();
+    const [storedFont, setStoredFont] = makePersisted(createSignal<string>(), {
+        name: `larafin-${userId()}-epubFont`,
+        serialize: String,
+        deserialize: (raw) => (FONT_SIZES.includes(raw) ? raw : undefined),
+    });
+    const font = () => storedFont() ?? 'medium';
     const [toc, setToc] = createSignal<NavItem[]>([]);
     const [tocOpen, setTocOpen] = createSignal(false);
-
-    const save = (key: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key}`, value);
 
     const turn = (forward: boolean) => (forward !== rtl ? rendition?.next() : rendition?.prev());
     const keys: Record<string, () => void> = {
@@ -51,15 +61,13 @@ export default function Epub(props: ReaderProps) {
 
     const cycleTheme = () => {
         const next = THEME_ORDER[(THEME_ORDER.indexOf(theme()) + 1) % THEME_ORDER.length];
-        setTheme(next);
-        save('epubTheme', next);
+        setStoredTheme(next);
         rendition?.themes.select(next);
     };
     const sizeStep = (delta: number) => {
         const i = FONT_SIZES.indexOf(font()) + delta;
         if (i < 0 || i >= FONT_SIZES.length) return;
-        setFont(FONT_SIZES[i]);
-        save('epubFont', FONT_SIZES[i]);
+        setStoredFont(FONT_SIZES[i]);
         rendition?.themes.fontSize(FONT_SIZES[i]);
     };
 
@@ -92,12 +100,9 @@ export default function Epub(props: ReaderProps) {
             // The typings omit the OPF direction attribute, which epubjs does expose.
             rtl = ((await b.loaded.metadata) as { direction?: string }).direction === 'rtl';
             b.loaded.navigation.then((nav) => setToc(nav.toc));
-            const appTheme = await loadDisplay().then((p) => p.CustomPrefs.appTheme, () => undefined);
+            const app = await loadDisplay().then((p) => p.CustomPrefs.appTheme, () => undefined);
             if (gone) return;
-            const saved = localPref('epubTheme');
-            setTheme(THEME_ORDER.includes(saved) ? saved : appTheme === 'light' ? 'light' : 'dark');
-            const savedFont = localPref('epubFont');
-            setFont(FONT_SIZES.includes(savedFont) ? savedFont : 'medium');
+            setAppTheme(app === 'light' ? 'light' : 'dark');
             r.themes.select(theme());
             r.themes.fontSize(font());
 

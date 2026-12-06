@@ -2,7 +2,7 @@ import { Link, router, usePage } from 'inertia-adapter-solid';
 import { For, Show, createEffect, createSignal, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
-import banner from '../../images/banner.png';
+import Logo from './Logo';
 import { api, itemHref, userId } from '../api';
 import { forget } from '../native';
 import type { BaseItem, ItemsResult, SharedProps } from '../types';
@@ -136,7 +136,7 @@ export default function AppShell(props: {
                             when={props.title}
                             fallback={
                                 <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label="Accueil">
-                                    <img src={banner} alt="larafin" class="h-[1.75rem] w-auto" />
+                                    <Logo />
                                 </Link>
                             }
                         >

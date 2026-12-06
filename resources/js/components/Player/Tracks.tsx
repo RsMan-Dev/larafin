@@ -1,6 +1,6 @@
-import { makeEventListener } from '@solid-primitives/event-listener';
-import { For, Show, onMount } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { BaseItem } from '../../types';
+import Dialog from '../Dialog';
 import Icon from '../Icon';
 import { openLayer } from '../ItemMenu/host';
 import { remoteSession, sendCommand, target } from './target';
@@ -17,21 +17,9 @@ const button =
     'focusable flex h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10';
 
 function Sheet(props: { label: string; choices: Choice[]; onPick: (index?: number) => void }) {
-    let root!: HTMLDivElement;
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && props.onPick();
-    onMount(() => {
-        makeEventListener(document, 'keydown', escape);
-        root.querySelector<HTMLElement>('button')?.focus();
-    });
     return (
-        <div class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => props.onPick()}>
-            <div
-                ref={root}
-                role="menu"
-                aria-label={props.label}
-                class="anim-pop max-h-[85vh] w-full max-w-sm overflow-y-auto rounded-lg bg-panel py-2 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-            >
+        <Dialog label={props.label} sheet onClose={() => props.onPick()}>
+            <div role="menu" class="py-2">
                 <For each={props.choices}>
                     {(c) => (
                         <button
@@ -48,7 +36,7 @@ function Sheet(props: { label: string; choices: Choice[]; onPick: (index?: numbe
                     )}
                 </For>
             </div>
-        </div>
+        </Dialog>
     );
 }
 

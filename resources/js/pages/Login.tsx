@@ -1,6 +1,6 @@
 import { router, useForm } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
-import banner from '../../images/banner.png';
+import Logo from '../components/Logo';
 import { api } from '../api';
 import { signIn } from '../native';
 
@@ -67,7 +67,7 @@ export default function Login() {
 
     return (
         <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
-            <img src={banner} alt="larafin" class="h-7 w-auto" />
+            <Logo />
             <Show when={error()}>
                 <p role="alert" class="w-full max-w-sm rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
                     {error()}

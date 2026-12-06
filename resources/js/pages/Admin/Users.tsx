@@ -2,7 +2,7 @@ import { Link } from 'inertia-adapter-solid';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/B/Confirm';
+import Confirm from '../../components/Confirm';
 import { Banner, message } from '../../components/Admin/B/Notice';
 import type { AdminUser } from '../../components/Admin/B/types';
 import Icon from '../../components/Icon';
@@ -94,10 +94,11 @@ export default function Users() {
             <Show when={doomed()}>
                 {(user) => (
                     <Confirm
+                        title="Confirmation"
                         text={`Supprimer l'utilisateur ${user().Name} ?`}
-                        yes="Supprimer"
-                        onYes={() => remove(user())}
-                        onNo={() => setDoomed(null)}
+                        action="Supprimer"
+                        onConfirm={() => remove(user())}
+                        onClose={() => setDoomed(null)}
                     />
                 )}
             </Show>

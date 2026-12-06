@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/B/Confirm';
+import Confirm from '../../components/Confirm';
 import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
 import MappingDialog from '../../components/Admin/LiveTv/MappingDialog';
 import ProviderDialog from '../../components/Admin/LiveTv/ProviderDialog';
@@ -99,7 +99,7 @@ export default function LiveTv() {
             </Show>
             <Show when={mapping()}>{(id) => <MappingDialog providerId={id()} onClose={() => setMapping(null)} />}</Show>
             <Show when={doomed()}>
-                <Confirm text="Supprimer cet élément ?" yes="Supprimer" onYes={remove} onNo={() => setDoomed(null)} />
+                <Confirm title="Confirmation" text="Supprimer cet élément ?" action="Supprimer" onConfirm={remove} onClose={() => setDoomed(null)} />
             </Show>
             <Toast text={toast()} />
         </AdminLayout>

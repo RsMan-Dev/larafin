@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/B/Confirm';
+import Confirm from '../../components/Confirm';
 import { Input } from '../../components/Admin/B/Field';
 import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
 import type { Paged } from '../../components/Admin/B/types';
@@ -61,7 +61,7 @@ export default function Keys() {
                 <Show when={adding()}>
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                         <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
-                        <button type="submit" data-nav class="focusable rounded-full bg-accent px-5 py-2 font-medium text-white">
+                        <button type="submit" data-nav class="focusable rounded-full bg-accent px-5 py-2 font-medium text-accent-on">
                             Créer
                         </button>
                     </form>
@@ -107,10 +107,11 @@ export default function Keys() {
             <Show when={doomed()}>
                 {(key) => (
                     <Confirm
+                        title="Confirmation"
                         text={`Révoquer la clé de ${key().AppName} ?`}
-                        yes="Révoquer"
-                        onYes={() => revoke(key())}
-                        onNo={() => setDoomed(null)}
+                        action="Révoquer"
+                        onConfirm={() => revoke(key())}
+                        onClose={() => setDoomed(null)}
                     />
                 )}
             </Show>

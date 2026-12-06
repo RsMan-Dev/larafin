@@ -49,6 +49,7 @@ export default defineConfig({
                 DEFAULT: 'rgba(var(--c-accent),%alpha)',
                 strong: 'rgba(var(--c-accent-strong),%alpha)',
                 deep: 'rgba(var(--c-accent-deep),%alpha)',
+                on: 'rgba(var(--c-on-accent),%alpha)',
             },
             play: { DEFAULT: 'rgba(var(--c-play),%alpha)', edge: 'rgba(var(--c-play-edge),%alpha)' },
             badge: 'rgba(var(--c-badge),%alpha)',

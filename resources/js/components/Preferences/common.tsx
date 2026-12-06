@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
+import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
 import { api, userId } from '../../api';
 
@@ -66,6 +67,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal('');
     const [saved, setSaved] = createSignal(false);
+    const clearSaved = debounce(() => setSaved(false), 2000);
     const submit = async (e: SubmitEvent) => {
         e.preventDefault();
         setBusy(true);
@@ -74,7 +76,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
         try {
             await props.onSave();
             setSaved(true);
-            setTimeout(() => setSaved(false), 2000);
+            clearSaved();
         } catch (err) {
             setError(errorText(err));
         } finally {
@@ -87,7 +89,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <Alert message={error()} />
             </Show>
             {props.children}
-            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-white" data-nav disabled={busy()}>
+            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-accent-on" data-nav disabled={busy()}>
                 Enregistrer
             </button>
             <Show when={saved()}>

@@ -25,7 +25,7 @@ export function Banner(props: { error: string | null }) {
 export function Toast(props: { text: string | null }) {
     return (
         <Show when={props.text}>
-            <p role="status" class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-accent px-5 py-2 font-medium text-white">
+            <p role="status" class="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-accent px-5 py-2 font-medium text-accent-on">
                 {props.text}
             </p>
         </Show>

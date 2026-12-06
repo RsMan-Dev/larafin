@@ -1,9 +1,9 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { makePersisted } from '@solid-primitives/storage';
 import Bar from './Bar';
 import Icon from '../Icon';
 import Pager from './Pager';
-import { localPref } from '../Preferences/fields';
 import { userId } from '../../api';
 import type { ReaderProps } from './base';
 
@@ -16,12 +16,17 @@ export default function Comics(props: ReaderProps) {
     const [status, setStatus] = createSignal<'loading' | 'ready' | 'error'>('loading');
     const [urls, setUrls] = createSignal<string[]>([]);
     const [index, setIndex] = createSignal(0);
-    const [rtl, setRtl] = createSignal(localPref(key('rtl'), 'ltr') === 'rtl');
-    const [perView, setPerView] = createSignal<1 | 2>(localPref(key('pages'), '1') === '2' ? 2 : 1);
+    const [rtl, setRtl] = makePersisted(createSignal(false), {
+        name: `larafin-${userId()}-${key('rtl')}`,
+        serialize: (on) => (on ? 'rtl' : 'ltr'),
+        deserialize: (raw) => raw === 'rtl',
+    });
+    const [perView, setPerView] = makePersisted(createSignal<1 | 2>(1), {
+        name: `larafin-${userId()}-${key('pages')}`,
+        serialize: String,
+        deserialize: (raw) => (raw === '2' ? 2 : 1),
+    });
     let alive = true;
-
-    // localPref has no setter: the key prefix is rebuilt here, as in Library/viewSettings.
-    const save = (name: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key(name)}`, value);
 
     const load = async () => {
         const { Archive } = await import('libarchive.js');
@@ -60,12 +65,10 @@ export default function Comics(props: ReaderProps) {
 
     const toggleRtl = () => {
         setRtl(!rtl());
-        save('rtl', rtl() ? 'rtl' : 'ltr');
     };
     const togglePages = () => {
         const n = perView() === 1 ? 2 : 1;
         setPerView(n);
-        save('pages', String(n));
     };
 
     return (

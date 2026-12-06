@@ -2,7 +2,7 @@ import { createSignal } from 'solid-js';
 import { api } from '../../../api';
 import { Input, Save } from '../B/Field';
 import { Banner, message } from '../B/Notice';
-import Modal from '../C/Modal';
+import Dialog from '../../Dialog';
 import { pickFolder } from '../FolderBrowser';
 import type { Tuner } from './types';
 
@@ -34,7 +34,7 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
     };
 
     return (
-        <Modal title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose}>
+        <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error()} />
             <label class="flex flex-col space-y-2 text-sm text-muted">
                 Type de tuner
@@ -55,6 +55,6 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
             <Input label="Nom affiché (facultatif)" value={name()} onInput={setName} />
             {kind() === 'm3u' && <Input label="Nombre de tuners simultanés (0 : illimité)" type="number" min={0} value={count()} onInput={(v) => setCount(Number(v) || 0)} />}
             <Save onClick={save} />
-        </Modal>
+        </Dialog>
     );
 }

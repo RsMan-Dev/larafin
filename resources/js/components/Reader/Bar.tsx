@@ -1,25 +1,22 @@
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { createSignal, onMount } from 'solid-js';
+import { debounce } from '@solid-primitives/scheduled';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
 
 export default function Bar(props: { title: string; onClose: () => void; children?: JSX.Element }) {
     const [visible, setVisible] = createSignal(true);
-    let timer: number | undefined;
+    const hide = debounce(() => setVisible(false), 3000);
 
     // Any pointer movement shows the bar; it hides again after 3 s without movement.
     const show = () => {
         setVisible(true);
-        window.clearTimeout(timer);
-        timer = window.setTimeout(() => setVisible(false), 3000);
+        hide();
     };
 
     onMount(() => {
         show();
         makeEventListener(window, 'pointermove', show);
-    });
-    onCleanup(() => {
-        window.clearTimeout(timer);
     });
 
     return (

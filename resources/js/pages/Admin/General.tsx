@@ -33,7 +33,7 @@ const THEME: Field[] = [
         label: 'Thème de l’interface web',
         kind: 'select',
         options: [
-            ['jellyfin', 'Jellyfin'],
+            ['jellyfin', 'Classique'],
             ['elegantfin', 'ElegantFin'],
         ],
     },

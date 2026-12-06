@@ -7,12 +7,24 @@
 /* Jellyfin's dark theme by default; ElegantFin when chosen in the general settings. */
 :root {
     --font: 'Noto Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Noto Color Emoji';
-    --c-accent: 0, 164, 220;
-    --c-accent-strong: 31, 186, 240;
-    --c-accent-deep: 0, 118, 160;
-    --c-play: 0, 164, 220;
-    --c-play-edge: 31, 186, 240;
-    --c-badge: 0, 164, 220;
+    /* Material amber tonal palette: the accent of every palette and theme. */
+    --m-amber-50: 255, 248, 225;
+    --m-amber-100: 255, 236, 179;
+    --m-amber-200: 255, 224, 130;
+    --m-amber-300: 255, 213, 79;
+    --m-amber-400: 255, 202, 40;
+    --m-amber-500: 255, 193, 7;
+    --m-amber-600: 255, 179, 0;
+    --m-amber-700: 255, 160, 0;
+    --m-amber-800: 255, 143, 0;
+    --m-amber-900: 255, 111, 0;
+    --c-accent: var(--m-amber-500);
+    --c-accent-strong: var(--m-amber-300);
+    --c-accent-deep: var(--m-amber-800);
+    --c-on-accent: 0, 0, 0;
+    --c-play: var(--c-accent);
+    --c-play-edge: var(--c-accent-strong);
+    --c-badge: var(--c-accent);
     --c-ink: 16, 16, 16;
     --c-panel: 32, 32, 32;
     --c-header: 32, 32, 32;
@@ -26,12 +38,8 @@
 }
 html[data-theme='elegantfin'] {
     --font: Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Noto Color Emoji';
-    --c-accent: 93, 85, 231;
-    --c-accent-strong: 117, 111, 226;
-    --c-accent-deep: 61, 54, 178;
     --c-play: 41, 154, 93;
     --c-play-edge: 50, 167, 105;
-    --c-badge: 31, 80, 189;
     --c-ink: 17, 24, 39;
     --c-panel: 29, 38, 53;
     --c-header: 30, 40, 54;
@@ -123,7 +131,7 @@ body {
     @apply bg-veil/20;
 }
 .btn.primary {
-    @apply border border-accent-strong bg-accent-deep text-fg;
+    @apply bg-accent text-accent-on;
 }
 .btn.primary:hover,
 .btn.primary:focus {
@@ -189,10 +197,57 @@ body {
 .anim-backdrop {
     animation: fadein 800ms ease-out both;
 }
+/* Native modal: components/Dialog.tsx. The padding stays 0 so a click on the box edge is not a backdrop click. */
+dialog {
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    width: calc(100% - 2rem);
+    max-width: 28rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    background: rgb(var(--c-panel));
+    color: rgb(var(--c-soft));
+}
+dialog[data-wide] {
+    max-width: 48rem;
+}
+dialog[data-sheet] {
+    max-width: 24rem;
+}
+dialog[data-sheet] > * {
+    margin: 0;
+}
+dialog[open] {
+    animation: scaleup 140ms ease-out both;
+}
+dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+}
+dialog[open]::backdrop {
+    animation: fadein 200ms ease-out both;
+}
+dialog > h2 {
+    margin: 0;
+    padding: 1rem 1.25rem 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+dialog > :not(h2):not(footer) {
+    margin: 0.75rem 1.25rem;
+}
+dialog > footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem 1.25rem;
+}
 @media (prefers-reduced-motion: reduce) {
     .anim-fade,
     .anim-pop,
-    .anim-backdrop {
+    .anim-backdrop,
+    dialog[open],
+    dialog[open]::backdrop {
         animation: none;
     }
 }

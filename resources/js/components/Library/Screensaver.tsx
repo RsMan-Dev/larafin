@@ -1,7 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeTimer } from '@solid-primitives/timer';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
-import banner from '../../../images/banner.png';
+import Logo from '../Logo';
 import { api, userId } from '../../api';
 import type { ItemsResult } from '../../types';
 import { localPref } from '../Preferences/fields';
@@ -159,9 +159,8 @@ export default function Screensaver() {
                         </>
                     }
                 >
-                    <img
-                        src={banner}
-                        alt=""
+                    <Logo
+                        aria-hidden="true"
                         class="absolute left-0 top-0 h-16 w-auto transition-transform duration-[8000ms] ease-linear"
                         style={{ transform: `translate(${pos()[0] * 0.01 * innerWidth}px, ${pos()[1] * 0.01 * innerHeight}px)` }}
                     />

@@ -1,4 +1,6 @@
 import { router } from 'inertia-adapter-solid';
+import { makePersisted } from '@solid-primitives/storage';
+import { createSignal } from 'solid-js';
 import { api, userId } from './api';
 import { sendPlay, target } from './components/Player/target';
 import { installGamepad } from './gamepad';
@@ -75,18 +77,14 @@ const loaded = () =>
     });
 
 // Desktop shells omit some AppHost methods, so each field falls back to a safe value.
-const fallbackId = () => {
-    const id = localStorage.getItem('larafin_device_id') ?? crypto.randomUUID();
-    localStorage.setItem('larafin_device_id', id);
-    return id;
-};
+const [deviceId] = makePersisted(createSignal<string>(crypto.randomUUID()), { name: 'larafin_device_id', serialize: String, deserialize: (raw) => raw });
 
 const authorization = (token?: string) => {
     const host = shell().AppHost;
     const fields: Record<string, string> = {
         Client: host?.appName?.() ?? 'Jellyfin Web',
         Device: host?.deviceName?.() ?? 'Browser',
-        DeviceId: host?.deviceId?.() ?? fallbackId(),
+        DeviceId: host?.deviceId?.() ?? deviceId(),
         Version: host?.appVersion?.() ?? '1.0.0',
         ...(token ? { Token: token } : {}),
     };
@@ -98,7 +96,9 @@ const authorization = (token?: string) => {
     );
 };
 
-const credentials = (): Server | undefined => JSON.parse(localStorage.getItem(KEY) ?? 'null')?.Servers?.[0];
+const [creds, setCreds] = makePersisted(createSignal<{ Servers: Server[] } | null>(null), { name: KEY });
+
+const credentials = (): Server | undefined => creds()?.Servers?.[0];
 
 const toMs = (seconds: number) => (Number.isFinite(seconds) ? Math.round(seconds * 1000) : 0);
 
@@ -120,7 +120,7 @@ export async function signIn(name: string, password: string): Promise<void> {
         UserId: body.User.Id,
         AccessToken: body.AccessToken,
     };
-    localStorage.setItem(KEY, JSON.stringify({ Servers: [server] }));
+    setCreds({ Servers: [server] });
     await announce();
 }
 
@@ -139,7 +139,7 @@ export async function announce(): Promise<void> {
     });
 }
 
-export const forget = (): void => localStorage.removeItem(KEY);
+export const forget = (): void => void setCreds(null);
 
 type Tracks = { audioStreamIndex?: number; subtitleStreamIndex?: number };
 const TRACKS = 'larafin_tracks';

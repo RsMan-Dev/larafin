@@ -1,4 +1,5 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
@@ -226,12 +227,10 @@ export default function Player(props: PlayerProps) {
         startAt = video.currentTime || startAt;
         load(source());
     };
-    let hideTimer = 0;
-    const hide = () => (openMenu() || video.paused ? wake() : setVisible(false));
+    const hideLater = debounce(() => (openMenu() || video.paused ? wake() : setVisible(false)), HIDE_AFTER_MS);
     const wake = () => {
         setVisible(true);
-        clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(hide, HIDE_AFTER_MS);
+        hideLater();
     };
 
     // Live TV has no position to move: skips and chapter jumps do nothing there.
@@ -348,7 +347,7 @@ export default function Player(props: PlayerProps) {
         onCleanup(() => {
             unbind();
             detach();
-            clearTimeout(hideTimer);
+            hideLater.clear();
             destroy();
             subs.dispose();
         });
@@ -463,7 +462,7 @@ export default function Player(props: PlayerProps) {
                     <button
                         type="button"
                         data-nav
-                        class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                        class="focusable h-12 rounded bg-accent px-4 font-medium text-accent-on"
                         onClick={playNext}
                     >
                         Lire
@@ -496,7 +495,7 @@ export default function Player(props: PlayerProps) {
                                     type="button"
                                     data-nav
                                     ref={(el) => queueMicrotask(() => el.focus())}
-                                    class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                                    class="focusable h-12 rounded bg-accent px-4 font-medium text-accent-on"
                                     onClick={() => {
                                         setError(null);
                                         load(source());

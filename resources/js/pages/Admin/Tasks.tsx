@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
 import Icon from '../../components/Icon';
-import Modal from '../../components/Admin/C/Modal';
+import Dialog from '../../components/Dialog';
 import TriggerForm, { type Trigger, triggerLabel } from '../../components/Admin/D/TriggerForm';
 import { loaded } from '../../components/Admin/C/ConfigForm';
 
@@ -83,7 +83,7 @@ export default function Tasks() {
             </div>
             <Show when={current()}>
                 {(task) => (
-                    <Modal title={task().Name} onClose={() => setOpenId()}>
+                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" class="btn" data-nav onClick={() => setOpenId()}>Fermer</button>}>
                         <Show when={task().Triggers.length} fallback={<p class="text-muted">Aucun déclencheur.</p>}>
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
@@ -110,7 +110,7 @@ export default function Tasks() {
                             </ul>
                         </Show>
                         <TriggerForm add={(t) => act(api(`/ScheduledTasks/${task().Id}/Triggers`, { method: 'POST', body: [...task().Triggers, t] }))} />
-                    </Modal>
+                    </Dialog>
                 )}
             </Show>
         </AdminLayout>

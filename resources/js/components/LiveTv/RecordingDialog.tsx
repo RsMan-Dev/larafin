@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api } from '../../api';
-import Modal from '../Admin/C/Modal';
+import Dialog from '../Dialog';
 import { cancelSeriesTimer, cancelTimer, defaults, refresh } from './data';
 import type { Program, SeriesTimer, Timer } from './data';
 
@@ -85,7 +85,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
     const title = () => (props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer');
 
     return (
-        <Modal title={title()} onClose={props.onClose}>
+        <Dialog title={title()} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
                 <Show when={props.program?.IsSeries && !existing()}>
@@ -136,6 +136,6 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                     </button>
                 </div>
             </form>
-        </Modal>
+        </Dialog>
     );
 }

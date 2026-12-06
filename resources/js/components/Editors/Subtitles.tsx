@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem } from '../../types';
-import { Choice, Dialog, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Choice, Notice, type EditorProps } from './Dialog';
 
 type Stream = NonNullable<BaseItem['MediaStreams']>[number] & { IsExternal?: boolean; Path?: string; IsForced?: boolean };
 type Culture = { DisplayName: string; ThreeLetterISOLanguageName: string };
@@ -70,7 +71,7 @@ export default function Subtitles(props: EditorProps) {
         );
 
     return (
-        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error()} empty={item.loading && 'Chargement…'} />
             <For each={streams()}>
                 {(s) => (

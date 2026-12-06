@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/A/Confirm';
+import Confirm from '../../components/Confirm';
 import { Notice, message, relative } from '../../components/Admin/A/shared';
 import type { Paged } from '../../components/Admin/A/shared';
 
@@ -107,7 +107,7 @@ export default function Devices() {
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="focusable mb-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-white" data-nav>
+                                    <button type="submit" class="focusable mb-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-on" data-nav>
                                         Enregistrer
                                     </button>
                                     <button type="button" class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm" data-nav onClick={() => setRenaming(null)}>

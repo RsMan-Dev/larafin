@@ -7,6 +7,7 @@ import { playable } from './CardMenu';
 import Icon from './Icon';
 import { openItemMenu } from './ItemMenu';
 import { isTv } from '../nav';
+import { createLongPress } from '../longPress';
 import type { MenuContext } from './ItemMenu/commands';
 import { mountSelectionBar } from './Library/Selection';
 import { active, gone as isGone, has, patched, register, start, toggle as toggleSelect } from './Library/selectionStore';
@@ -67,31 +68,9 @@ export default function Card(props: {
     // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
     const select = () => (sel() ? menu().onSelect : undefined);
     let touch = false;
-    const hold = (e: PointerEvent) => {
-        touch = e.pointerType === 'touch';
-        const onSelect = select();
-        if (!onSelect || e.button > 0 || (touch && !SAFARI)) return;
-        const [x, y] = [e.clientX, e.clientY];
-        const move = (m: PointerEvent) => (Math.abs(m.clientX - x) >= 5 || Math.abs(m.clientY - y) >= 5) && stop();
-        const stop = () => {
-            clearTimeout(timer);
-            removeEventListener('pointerup', stop);
-            removeEventListener('pointercancel', stop);
-            removeEventListener('pointermove', move);
-        };
-        const timer = setTimeout(() => {
-            stop();
-            onSelect();
-            // The release that ends the hold must not open the card nor untick it.
-            const swallow = (c: Event) => (c.preventDefault(), c.stopPropagation());
-            addEventListener('click', swallow, true);
-            addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true });
-        }, 550);
-        addEventListener('pointerup', stop);
-        addEventListener('pointercancel', stop);
-        addEventListener('pointermove', move);
-    };
+    const track = (e: PointerEvent) => (touch = e.pointerType === 'touch');
     let el!: HTMLDivElement;
+    createLongPress(() => el, () => select()?.(), 550, (e) => !!select() && e.button === 0 && !(e.pointerType === 'touch' && !SAFARI));
     onMount(() => {
         if (sel()) onCleanup(register(el, props.item));
     });
@@ -116,7 +95,7 @@ export default function Card(props: {
             ref={el}
             class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'rounded-2xl border border-edge bg-raised p-2' : ''}`}
             style={{ width }}
-            onPointerDown={hold}
+            onPointerDown={track}
             onContextMenu={(e) => {
                 e.preventDefault();
                 const onSelect = select();
@@ -173,12 +152,12 @@ export default function Card(props: {
                         </div>
                     </Show>
                     <Show when={info().Played}>
-                        <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-white">
+                        <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
                             <Icon name="check" size={16} />
                         </span>
                     </Show>
                     <Show when={!info().Played && count() > 0}>
-                        <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-white">
+                        <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-accent-on">
                             {count() > 99 ? '99+' : count()}
                         </span>
                     </Show>
@@ -198,7 +177,7 @@ export default function Card(props: {
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
                                 data-media={props.item.MediaType}
-                                class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-white"
+                                class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-accent-on"
                                 data-nav
                                 aria-label="Lire"
                             >

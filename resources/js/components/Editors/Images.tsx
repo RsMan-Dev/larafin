@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { Choice, Dialog, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Choice, Notice, type EditorProps } from './Dialog';
 
 type Info = { ImageType: string; ImageIndex: number; ImageTag: string; Width?: number; Height?: number; Size: number };
 type Remote = {
@@ -58,7 +59,7 @@ export default function Images(props: EditorProps) {
         run(() => api(`/Items/${id}/Images/${i.ImageType}/${i.ImageIndex}/Index`, { method: 'POST', query: { newIndex: to } }));
 
     return (
-        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error() ?? (images.error ? 'Chargement impossible.' : null)} empty={images.loading && 'Chargement…'} />
             <For each={KINDS}>
                 {([kind, name]) => {
@@ -155,8 +156,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             }),
     );
     return (
-        <div class="anim-fade fixed inset-0 z-[80] grid place-items-center bg-black/80 p-3" onClick={props.onClose}>
-            <div class="anim-pop flex max-h-full w-full max-w-4xl flex-col rounded-lg bg-panel p-4" onClick={(e) => e.stopPropagation()}>
+        <Dialog title="Choisir une image" wide onClose={props.onClose}>
                 <div class="flex items-end space-x-3">
                     <Choice
                         label="Source"
@@ -209,7 +209,6 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                         Annuler
                     </button>
                 </div>
-            </div>
-        </div>
+        </Dialog>
     );
 }

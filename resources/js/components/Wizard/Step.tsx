@@ -1,6 +1,6 @@
 import { router } from 'inertia-adapter-solid';
 import { type JSX, Show } from 'solid-js';
-import banner from '../../../images/banner.png';
+import Logo from '../Logo';
 import { setApi } from '../../api';
 
 const STEPS = ['start', 'user', 'library', 'settings', 'remoteaccess', 'finish'];
@@ -33,7 +33,7 @@ export default function Step(props: {
     const at = STEPS.indexOf(props.step);
     return (
         <main class="page flex flex-col items-center justify-center space-y-6 px-4 py-10">
-            <img src={banner} alt="larafin" class="h-7 w-auto" />
+            <Logo />
             <form
                 class="grid w-full max-w-md gap-4"
                 onSubmit={(e) => {
@@ -54,7 +54,7 @@ export default function Step(props: {
                             Précédent
                         </button>
                     </Show>
-                    <button type="submit" class="focusable rounded bg-accent px-4 py-2 font-medium text-white disabled:opacity-40" data-nav disabled={props.busy}>
+                    <button type="submit" class="focusable rounded bg-accent px-4 py-2 font-medium text-accent-on disabled:opacity-40" data-nav disabled={props.busy}>
                         {props.nextLabel ?? 'Suivant'}
                     </button>
                 </div>

@@ -1,9 +1,9 @@
 import { Link } from 'inertia-adapter-solid';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { makePersisted } from '@solid-primitives/storage';
 import { For, Show, createResource, createSignal, onMount } from 'solid-js';
 import { userId } from '../../api';
 import Icon from '../Icon';
-import { localPref } from '../Preferences/fields';
 import { listTargets, sendCommand, setTarget, target, type Target } from './target';
 
 // Same look as the header's icon buttons in AppShell (not exported there to avoid an import cycle).
@@ -16,7 +16,11 @@ export default function CastMenu() {
     const [open, setOpen] = createSignal(false);
     const [ask, setAsk] = createSignal(false);
     const [dup, setDup] = createSignal(false);
-    const [auto, setAuto] = createSignal(localPref('autoCast', 'false') === 'true');
+    const [auto, setAuto] = makePersisted(createSignal(false), {
+        name: `larafin-${userId()}-autoCast`,
+        serialize: String,
+        deserialize: (raw) => raw === 'true',
+    });
     const [list] = createResource(() => open() && !target(), (go) => (go ? listTargets().catch(() => [] as Target[]) : []));
 
     onMount(() => {
@@ -33,7 +37,6 @@ export default function CastMenu() {
     };
     const toggleAuto = () => {
         setAuto(!auto());
-        localStorage.setItem(`larafin-${userId()}-autoCast`, String(auto()));
     };
 
     return (

@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { Dialog, Input, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Input, Notice, type EditorProps } from './Dialog';
 
 type Match = {
     Name?: string;
@@ -63,7 +64,7 @@ export default function Identify(props: EditorProps) {
     };
 
     return (
-        <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <p class="text-soft">Saisissez au moins une information pour rechercher l'élément en ligne.</p>
             <div class="grid grid-cols-2 gap-3">
                 <Input label="Nom" value={name()} onInput={setName} />

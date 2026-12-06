@@ -2,7 +2,7 @@ import { For, Show, createResource, createSignal, onCleanup, onMount } from 'sol
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { api } from '../../../api';
 import Icon from '../../Icon';
-import Modal from '../C/Modal';
+import Dialog from '../../Dialog';
 import { Notice, message } from './shared';
 
 export type Session = {
@@ -99,7 +99,7 @@ export default function Sessions() {
             </ul>
             <Show when={target()}>
                 {(s) => (
-                    <Modal title="Envoyer un message" onClose={() => setTarget()}>
+                    <Dialog title="Envoyer un message" onClose={() => setTarget()} footer={<button type="button" class="btn" data-nav onClick={() => setTarget()}>Fermer</button>}>
                         <form
                             class="grid gap-4"
                             onSubmit={(e) => {
@@ -113,9 +113,9 @@ export default function Sessions() {
                                 Message pour {s().DeviceName}
                                 <input class="focusable rounded bg-raised px-3 py-2" required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
                             </label>
-                            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white" data-nav>Envoyer</button>
+                            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-accent-on" data-nav>Envoyer</button>
                         </form>
-                    </Modal>
+                    </Dialog>
                 )}
             </Show>
         </section>

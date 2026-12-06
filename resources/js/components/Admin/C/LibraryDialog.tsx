@@ -4,10 +4,10 @@ import Icon from '../../Icon';
 import type { Dialog, VirtualFolder } from './LibraryCard';
 import { pickFolder } from '../FolderBrowser';
 import LibraryOptions from '../D/LibraryOptions';
-import Modal from './Modal';
+import BaseDialog from '../../Dialog';
 
 const input = 'rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
-const button = 'focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white';
+const button = 'focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-accent-on';
 const TITLES: Record<Dialog['kind'], string> = {
     add: 'Ajouter une bibliothèque',
     rename: 'Renommer',
@@ -24,7 +24,7 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
     const name = () => ('name' in props.dialog ? props.dialog.name : '');
     const folder = () => props.folders.find((f) => f.Name === name());
     return (
-        <Modal title={TITLES[props.dialog.kind]} onClose={props.close}>
+        <BaseDialog title={TITLES[props.dialog.kind]} onClose={props.close} footer={<button type="button" class="btn" data-nav onClick={props.close}>Fermer</button>}>
             <Switch>
                 <Match when={props.dialog.kind === 'add'}>
                     <Add done={props.done} close={props.close} />
@@ -50,7 +50,7 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
                     <Paths name={name()} locations={folder()?.Locations ?? []} done={props.done} />
                 </Match>
             </Switch>
-        </Modal>
+        </BaseDialog>
     );
 }
 

@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/A/Confirm';
+import Confirm from '../../components/Confirm';
 import Sessions from '../../components/Admin/A/Sessions';
 import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
 import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
@@ -78,7 +78,7 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
-                        <button type="button" class={`${button} mb-2 bg-accent text-white`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class={`${button} mb-2 bg-accent text-accent-on`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>

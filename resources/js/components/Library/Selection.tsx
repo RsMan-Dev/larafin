@@ -3,6 +3,7 @@ import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { api, userId } from '../../api';
 import type { ItemsResult, UserData } from '../../types';
+import Dialog from '../Dialog';
 import Icon from '../Icon';
 import { access } from '../ItemMenu/access';
 import { deleteItems } from '../ItemMenu/Delete';
@@ -27,13 +28,8 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const base = playlist ? '/Playlists' : '/Collections';
     const add = (id: string) => run(api(`${base}/${id}/Items`, { method: 'POST', query: { Ids: ids, UserId: userId() } }));
     const create = () => run(api(base, { method: 'POST', query: { Name: name().trim(), Ids: ids, UserId: userId() } }));
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && props.onDone();
-    onMount(() => makeEventListener(document, 'keydown', escape));
-
     return (
-        <div class="fixed inset-0 z-[60] grid place-items-center bg-black/60" onClick={props.onDone}>
-            <div class="anim-pop w-80 max-w-[90vw] rounded-lg bg-panel p-4" role="dialog" onClick={(e) => e.stopPropagation()}>
-                <h2 class="mb-3 text-lg">{playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'}</h2>
+        <Dialog title={playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'} onClose={props.onDone}>
                 <div class="mb-3 max-h-56 overflow-y-auto">
                     <For each={existing() ?? []}>
                         {(item) => (
@@ -49,11 +45,10 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
                     value={name()}
                     onInput={(e) => setName(e.currentTarget.value)}
                 />
-                <button type="button" class={`${row} bg-accent text-white disabled:opacity-40`} data-nav disabled={!name().trim()} onClick={() => void create()}>
+                <button type="button" class={`${row} bg-accent text-accent-on disabled:opacity-40`} data-nav disabled={!name().trim()} onClick={() => void create()}>
                     Créer
                 </button>
-            </div>
-        </div>
+        </Dialog>
     );
 }
 

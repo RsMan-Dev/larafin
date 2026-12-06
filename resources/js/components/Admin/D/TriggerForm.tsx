@@ -67,7 +67,7 @@ export default function TriggerForm(props: { add: (trigger: Trigger) => void }) 
                 Durée maximale en heures (0 = illimitée)
                 <input type="number" min="0" step="0.5" class={field} value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
             </label>
-            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white" data-nav>Ajouter</button>
+            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-accent-on" data-nav>Ajouter</button>
         </form>
     );
 }

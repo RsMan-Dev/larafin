@@ -153,7 +153,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                                 </div>
                             )}
                         </For>
-                        <button type="button" class="focusable justify-self-start rounded bg-accent px-5 py-2 font-medium text-white" data-nav onClick={saveProviders}>
+                        <button type="button" class="focusable justify-self-start rounded bg-accent px-5 py-2 font-medium text-accent-on" data-nav onClick={saveProviders}>
                             Enregistrer les fournisseurs
                         </button>
                     </section>

@@ -87,7 +87,7 @@ export function Save(props: { children?: JSX.Element; onClick: () => void }) {
         <button
             type="button"
             data-nav
-            class="focusable mt-4 self-start rounded-full bg-accent px-6 py-2 font-medium text-white"
+            class="focusable mt-4 self-start rounded-full bg-accent px-6 py-2 font-medium text-accent-on"
             onClick={props.onClick}
         >
             {props.children ?? 'Enregistrer'}

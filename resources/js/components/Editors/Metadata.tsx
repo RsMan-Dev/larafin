@@ -2,7 +2,8 @@ import { For, Show, createEffect, createResource, createSignal } from 'solid-js'
 import { createStore } from 'solid-js/store';
 import { api, userId } from '../../api';
 import type { BaseItem } from '../../types';
-import { Choice, Dialog, Input, Notice, Tags, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Choice, Input, Notice, Tags, type EditorProps } from './Dialog';
 
 type Person = { Name: string; Type: string; Role?: string };
 type Options = {
@@ -101,9 +102,12 @@ export default function Metadata(props: EditorProps) {
             title={`Modifier les métadonnées : ${props.item.Name}`}
             onClose={props.onClose}
             footer={
+                <>
                 <button type="button" class="btn primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
                     Enregistrer
                 </button>
+                    <button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>
+                </>
             }
         >
             <Notice error={error() ?? (data.error ? 'Chargement impossible.' : null)} empty={data.loading && 'Chargement…'} />

@@ -1,7 +1,8 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
-import { Dialog, Input, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Input, Notice, type EditorProps } from './Dialog';
 
 export default function Merge(props: EditorProps) {
     const id = props.item.Id;
@@ -42,6 +43,7 @@ export default function Merge(props: EditorProps) {
             title={`Versions : ${props.item.Name}`}
             onClose={props.onClose}
             footer={
+                <>
                 <button
                     type="button"
                     class="btn primary"
@@ -51,6 +53,8 @@ export default function Merge(props: EditorProps) {
                 >
                     Fusionner les versions
                 </button>
+                    <button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>
+                </>
             }
         >
             <Notice error={error()} />

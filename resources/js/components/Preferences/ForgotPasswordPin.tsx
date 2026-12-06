@@ -6,7 +6,7 @@ type Start = { Action: string; PinFile?: string; PinExpirationDate?: string };
 type Done = { Success: boolean; UsersReset: string[] };
 
 const input = 'focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]';
-const button = 'focusable rounded-lg bg-accent py-3 font-semibold text-white';
+const button = 'focusable rounded-lg bg-accent py-3 font-semibold text-accent-on';
 const REFUSALS: Record<string, string> = {
     InNetworkRequired: "La réinitialisation n'est possible que depuis le réseau local.",
     ContactAdmin: "Compte introuvable : contactez l'administrateur du serveur.",

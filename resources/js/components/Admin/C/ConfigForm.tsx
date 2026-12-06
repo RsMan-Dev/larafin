@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
+import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { api } from '../../../api';
 
@@ -44,6 +45,7 @@ function Fields(props: Props & { value: Obj }) {
     const [draft, setDraft] = createSignal<Obj>(structuredClone(props.value));
     const [busy, setBusy] = createSignal(false);
     const [saved, setSaved] = createSignal(false);
+    const clearSaved = debounce(() => setSaved(false), 2500);
     const [error, setError] = createSignal('');
     const part = () => (props.sub ? (draft()[props.sub] ?? {}) : draft());
     const set = (key: string, v: unknown) =>
@@ -57,7 +59,7 @@ function Fields(props: Props & { value: Obj }) {
             await (props.save ? props.save(draft()) : api(props.path, { method: 'POST', body: draft() }));
             props.onSaved(draft());
             setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
+            clearSaved();
         } catch (err) {
             setError(`Erreur : ${err}`);
         } finally {
@@ -106,7 +108,7 @@ function Fields(props: Props & { value: Obj }) {
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
             <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
-                <button type="submit" disabled={busy()} class="focusable mb-4 rounded bg-accent px-5 py-2 font-medium text-white disabled:opacity-50" data-nav>
+                <button type="submit" disabled={busy()} class="focusable mb-4 rounded bg-accent px-5 py-2 font-medium text-accent-on disabled:opacity-50" data-nav>
                     Sauvegarder
                 </button>
                 <Show when={error()}>

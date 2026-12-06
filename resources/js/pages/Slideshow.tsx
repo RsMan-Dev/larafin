@@ -1,6 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
-import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, on, onMount, Show } from 'solid-js';
 import { authToken } from '../api';
 import Icon from '../components/Icon';
 import Pager from '../components/Reader/Pager';
@@ -41,11 +42,10 @@ export default function Slideshow(props: { id: string }) {
             () => undefined,
         );
 
-    let hideTimer = 0;
+    const hideLater = debounce(() => setIdle(true), HIDE_AFTER_MS);
     const wake = () => {
         setIdle(false);
-        clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(() => setIdle(true), HIDE_AFTER_MS);
+        hideLater();
     };
     const onKey = (e: KeyboardEvent) => {
         wake();
@@ -62,7 +62,6 @@ export default function Slideshow(props: { id: string }) {
         makeEventListener(document, 'keydown', onKey);
         makeEventListener(document, 'fullscreenchange', onFullscreenChange);
     });
-    onCleanup(() => clearTimeout(hideTimer));
 
     const hidden = () => (idle() ? 'invisible opacity-0' : '');
 

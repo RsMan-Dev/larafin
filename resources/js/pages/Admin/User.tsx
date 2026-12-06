@@ -60,7 +60,7 @@ function NewUser() {
                 type="submit"
                 disabled={busy()}
                 data-nav
-                class="focusable mt-2 self-start rounded-full bg-accent px-6 py-2 font-medium text-white"
+                class="focusable mt-2 self-start rounded-full bg-accent px-6 py-2 font-medium text-accent-on"
             >
                 Créer
             </button>

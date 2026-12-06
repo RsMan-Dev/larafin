@@ -1,7 +1,7 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../../api';
 import { Banner, message } from '../B/Notice';
-import Modal from '../C/Modal';
+import Dialog from '../../Dialog';
 import type { MappingOptions } from './types';
 
 /** Pairs each tuner channel with a channel of the guide; a pick is saved at once. */
@@ -20,7 +20,7 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
     };
 
     return (
-        <Modal title="Mappage des chaînes" onClose={props.onClose}>
+        <Dialog title="Mappage des chaînes" onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error() ?? (options.error ? message(options.error) : null)} />
             <div class="grid max-h-96 gap-3 overflow-y-auto">
                 <For each={options()?.TunerChannels}>
@@ -41,6 +41,6 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
                     )}
                 </For>
             </div>
-        </Modal>
+        </Dialog>
     );
 }

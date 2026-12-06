@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { Dialog, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Notice, type EditorProps } from './Dialog';
 
 type Lines = { Lyrics: { Text?: string; Start?: number }[] };
 type Found = { Id: string; ProviderName: string; Lyrics: Lines & { Metadata?: { Artist?: string; Album?: string; Title?: string } } };
@@ -32,7 +33,7 @@ export default function Lyrics(props: EditorProps) {
     };
 
     return (
-        <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error()} empty={current.loading && 'Chargement…'} />
             <Show when={!current.loading}>
                 <Show when={current()} fallback={<p class="text-soft">Aucune parole.</p>}>
