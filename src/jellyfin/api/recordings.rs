@@ -22,7 +22,7 @@ use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
 use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
-use crate::models::{Channel, Genre, Item, Program, Recording, SeriesTimer, Timer, User};
+use crate::models::{Channel, Genre, Item, Program, Recording, SeriesTimer, Timer, User, UserItem};
 use crate::policies::AdminPolicy;
 
 /// A timer as the dashboard sends it; the dates are RFC 3339 text.
@@ -650,6 +650,110 @@ async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
     Ok(Item::query().filter(Item::library_id.is_in(ids) & Item::kind.is_in(["Movie", "Episode", "Video"])))
 }
 
+/// A recording still being written, as Jellyfin's `RecordingInfoDto` shows it: its programme's flags, the timer's ids.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct InProgress {
+    backdrop_image_tags: Vec<String>,
+    can_download: bool,
+    channel_id: String,
+    channel_name: String,
+    completion_percentage: u8,
+    end_date: String,
+    id: String,
+    image_blur_hashes: HashMap<&'static str, String>,
+    image_tags: HashMap<&'static str, String>,
+    is_folder: bool,
+    is_kids: bool,
+    is_live: bool,
+    is_movie: bool,
+    is_news: bool,
+    is_premiere: bool,
+    is_repeat: bool,
+    is_series: bool,
+    is_sports: bool,
+    location_type: &'static str,
+    media_type: &'static str,
+    name: String,
+    server_id: String,
+    start_date: String,
+    status: String,
+    timer_id: Option<String>,
+    #[serde(rename = "Type")]
+    kind: &'static str,
+    user_data: resources::UserDataResource,
+    video_type: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    episode_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    series_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_index_number: Option<i32>,
+}
+
+/// A list entry: the item of a finished recording, or the recording of one still in progress, which Jellyfin shows as such.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum RecordingEntry {
+    Item(Item),
+    Live(InProgress),
+}
+
+/// The recording in progress as Jellyfin shows it: the programme's flags and episode numbers, and the series' only without one.
+async fn in_progress(item: &Item, recording: &Recording, user: &User, server_id: &str) -> laravel::Result<InProgress> {
+    let timer = match recording.timer_id {
+        Some(id) => Timer::find(id).await?,
+        None => None,
+    };
+    let program = match timer.as_ref().and_then(|t| t.program_id) {
+        Some(id) => Program::find(id).await?,
+        None => None,
+    };
+    let channel = match recording.channel_id {
+        Some(id) => Channel::find(id).await?,
+        None => None,
+    };
+    let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
+    let p = program.as_ref();
+    let series = p.filter(|p| p.is_series);
+    Ok(InProgress {
+        backdrop_image_tags: Vec::new(),
+        can_download: false,
+        channel_id: recording.channel_id.unwrap_or(Uuid::nil()).simple().to_string(),
+        channel_name: channel.map(|c| c.name).unwrap_or_default(),
+        completion_percentage: 0,
+        end_date: ticks_text(p.map_or(&recording.end_date, |p| &p.end_date)),
+        id: item.id.simple().to_string(),
+        image_blur_hashes: HashMap::new(),
+        image_tags: HashMap::new(),
+        is_folder: false,
+        is_kids: p.is_some_and(|p| p.is_kids),
+        is_live: false,
+        is_movie: p.is_some_and(|p| p.is_movie),
+        is_news: p.is_some_and(|p| p.is_news),
+        is_premiere: p.is_some_and(|p| p.is_premiere),
+        is_repeat: p.is_some_and(|p| p.is_repeat),
+        is_series: p.map_or(recording.series_timer_id.is_some(), |p| p.is_series),
+        is_sports: p.is_some_and(|p| p.is_sports),
+        location_type: "FileSystem",
+        media_type: "Video",
+        name: recording.name.clone(),
+        server_id: server_id.to_owned(),
+        start_date: ticks_text(p.map_or(&recording.start_date, |p| &p.start_date)),
+        status: recording.status.clone(),
+        timer_id: recording.timer_id.map(|id| id.simple().to_string()),
+        kind: "Recording",
+        user_data: resources::UserDataResource::new(row.as_ref(), item, None),
+        video_type: "VideoFile",
+        episode_title: series.and_then(|_| recording.episode_title.clone()),
+        series_name: series.map(|_| recording.name.clone()),
+        index_number: series.and_then(|p| p.episode_number),
+        parent_index_number: series.and_then(|p| p.season_number),
+    })
+}
+
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
 pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
@@ -680,13 +784,36 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
     let view = super::listing::view(&mut found, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Paged { items: found, total_record_count, start_index }).into_response()))
+    let paths: Vec<String> = found.iter().filter_map(|i| i.path.clone()).collect();
+    let live: HashMap<String, Recording> = Recording::query().filter(Recording::path.is_in(paths) & Recording::status.eq("InProgress")).get().await?.into_iter().map(|r| (r.path.clone(), r)).collect();
+    let mut entries = Vec::new();
+    for item in found {
+        match item.path.as_ref().and_then(|p| live.get(p)) {
+            Some(recording) => entries.push(RecordingEntry::Live(in_progress(&item, recording, &user, &server.id).await?)),
+            None => entries.push(RecordingEntry::Item(item)),
+        }
+    }
+    Ok(view.scope(|| Json(Paged { items: entries, total_record_count, start_index }).into_response()))
 }
 
-/// `GET /live_tv/recordings/{id}`: a recording is an item.
-pub async fn recording(user: Authenticated<User>, id: Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+/// `GET /live_tv/recordings/{id}`: a recording is an item, one still in progress is shown as its recording.
+pub async fn recording(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
-    items::show(user, id, server, request).await
+    if let Some(item) = match resources::parse_id(&id) {
+        Some(id) => Item::find(id).await?,
+        None => None,
+    } {
+        let live = match item.path.clone() {
+            Some(path) => Recording::first_where(Recording::path.eq(path) & Recording::status.eq("InProgress")).await?,
+            None => None,
+        };
+        if let Some(recording) = live {
+            if items::may_see(&user, &item).await? {
+                return Ok(Json(in_progress(&item, &recording, &user, &server.id).await?).into_response());
+            }
+        }
+    }
+    items::show(Authenticated(user), Params(id), server, request).await
 }
 
 /// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.

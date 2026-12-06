@@ -4,7 +4,7 @@ import Icon from '../Icon';
 import { Thumb } from './Trickplay';
 import type { TrickInfo } from './Trickplay';
 
-export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect';
+export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect' | 'repeat';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 

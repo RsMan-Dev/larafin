@@ -140,7 +140,7 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     recorder::tick().await?;
     let recordings = app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(recordings["TotalRecordCount"], 1, "{recordings}");
-    assert_eq!(recordings["Items"][0]["Type"], "Movie", "{recordings}");
+    assert_eq!(recordings["Items"][0]["Type"], "Recording", "{recordings}");
     let id = recordings["Items"][0]["Id"].as_str().unwrap().to_owned();
     app.get("/LiveTv/Recordings?IsInProgress=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
     finish_recording().await?;
@@ -174,6 +174,40 @@ async fn a_finished_recording_is_probed_again_for_its_runtime(app: Application) 
     finish_recording().await?;
     let item = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(item["RunTimeTicks"], 120_000_000, "{item}");
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn an_episode_being_recorded_is_listed_and_shown_as_a_recording(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    let channel = channel(&[]).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
+    let program = create!(Program { channel_id: channel.id, title: "Feuilleton".to_owned(), episode_title: Some("Épisode 2".to_owned()), overview: None, start_date: start, end_date: end, categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1), episode_number: Some(2) }).await?;
+    let timer = create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Feuilleton".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    recorder::tick().await?;
+
+    let list = app.get("/LiveTv/Recordings").header("authorization", &auth).await.assert_ok().json();
+    let id = list["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let detail = app.get(format!("/LiveTv/Recordings/{id}")).header("authorization", &auth).await.assert_ok().json();
+    for shown in [&list["Items"][0], &detail] {
+        assert_eq!(shown["Type"], "Recording", "{shown}");
+        assert_eq!(shown["Status"], "InProgress", "{shown}");
+        assert_eq!(shown["Name"], "Feuilleton", "{shown}");
+        assert_eq!(shown["EpisodeTitle"], "Épisode 2", "{shown}");
+        assert_eq!(shown["SeriesName"], "Feuilleton", "{shown}");
+        assert_eq!(shown["IsSeries"], true, "{shown}");
+        assert_eq!(shown["IsMovie"], false, "{shown}");
+        assert_eq!(shown["TimerId"], timer.id.simple().to_string(), "{shown}");
+        assert_eq!(shown["ChannelName"], "News One", "{shown}");
+        assert_eq!(shown["CanDownload"], false, "{shown}");
+        assert_eq!(shown["CompletionPercentage"], 0, "{shown}");
+        assert!(shown["StartDate"].as_str().unwrap().ends_with(".0000000Z"), "{shown}");
+    }
+    finish_recording().await?;
     Ok(())
 }
 

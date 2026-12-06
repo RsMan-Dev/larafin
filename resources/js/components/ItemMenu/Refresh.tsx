@@ -27,6 +27,7 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [mode, setMode] = createSignal('missing');
         const [images, setImages] = createSignal(false);
+        const [trickplay, setTrickplay] = createSignal(false);
         const start = () => {
             const scan = mode() === 'scan';
             return Promise.all(items.map((item) => api(`/Items/${item.Id}/Refresh`, {
@@ -36,6 +37,7 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
                     ImageRefreshMode: scan ? 'None' : 'FullRefresh',
                     MetadataRefreshMode: scan ? 'ValidationOnly' : 'FullRefresh',
                     ReplaceAllImages: !scan && images(),
+                    RegenerateTrickplay: !scan && trickplay(),
                     ReplaceAllMetadata: mode() === 'all',
                 },
             }).then(() => true, () => false))).then((queued) => done(queued.some(Boolean)));
@@ -57,6 +59,10 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
                 <label class="flex items-center space-x-2 text-sm">
                     <input type="checkbox" data-nav disabled={mode() === 'scan'} checked={images()} onChange={(e) => setImages(e.currentTarget.checked)} />
                     <span>Remplacer les images existantes</span>
+                </label>
+                <label class="flex items-center space-x-2 text-sm">
+                    <input type="checkbox" data-nav disabled={mode() === 'scan'} checked={trickplay()} onChange={(e) => setTrickplay(e.currentTarget.checked)} />
+                    <span>Remplacer les images trickplay existantes</span>
                 </label>
             </Dialog>
         );

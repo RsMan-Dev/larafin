@@ -21,7 +21,7 @@ import SubtitleSync from '../components/Player/SubtitleSync';
 import { OFFSET_STEP, offsetAt, shiftCues } from '../components/Player/offset';
 import { createSubs, kindOf } from '../components/Player/subtitles';
 import type { Attachment } from '../components/Player/subtitles';
-import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
+import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter, queuedBefore } from '../native';
 import type { BaseItem } from '../types';
@@ -149,13 +149,18 @@ export default function Player(props: PlayerProps) {
         if (s && segmentAction(prefs(), s.Type) === 'Skip') skipHere();
     });
 
-    const onEnded = () =>
-        send(true)
+    const onEnded = () => {
+        if (player.repeat() === 'one' || (player.repeat() === 'all' && !next())) {
+            video.currentTime = 0;
+            return void video.play().catch(fail);
+        }
+        void send(true)
             .catch(() => undefined)
             .finally(() => {
                 if (!next()) history.back();
                 else if (!nextCancelled()) playNext();
             });
+    };
 
     const togglePlay = () => {
         if (video.paused) void video.play().catch(fail);
@@ -424,17 +429,22 @@ export default function Player(props: PlayerProps) {
                         </Show>
                         <Show when={openMenu() === 'settings'}>
                             <Menu title="Réglages" items={[
+                                { label: `Format d'image : ${ASPECTS.find((a) => a.id === localPref('aspectRatio', 'auto'))?.label ?? 'Auto'}`, onPick: () => setOpenMenu('aspect') },
+                                { label: `Vitesse de lecture : ${speed()}x`, onPick: () => setOpenMenu('speed') },
                                 { label: `Qualité : ${qualities().find((q) => q.active)?.label ?? 'Auto'}`, onPick: () => setOpenMenu('quality') },
-                                { label: "Rapport d'aspect", onPick: () => setOpenMenu('aspect') },
-                                { label: 'Statistiques de lecture', active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
+                                ...(total() ? [{ label: `Mode de répétition : ${REPEATS.find((r) => r.id === player.repeat())!.label}`, onPick: () => setOpenMenu('repeat') }] : []),
+                                { label: 'Données de lecture', active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
                                 ...(subtitle() === -1 ? [] : [{ label: 'Décalage des sous-titres', active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
                             ]} />
                         </Show>
                         <Show when={openMenu() === 'quality'}>
                             <Menu title="Qualité" items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
                         </Show>
+                        <Show when={openMenu() === 'repeat'}>
+                            <Menu title="Mode de répétition" items={REPEATS.map((r) => ({ label: r.label, active: r.id === player.repeat(), onPick: () => (player.setRepeat(r.id), setOpenMenu(null)) }))} />
+                        </Show>
                         <Show when={openMenu() === 'aspect'}>
-                            <Menu title="Rapport d'aspect" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
+                            <Menu title="Format d'image" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
                         </Show>
                     </>
                 }

@@ -142,3 +142,15 @@ async fn without_a_key_searches_are_empty(app: Application) -> laravel::Result<(
     http.assert_not_sent(|r| r.url().contains("tmdb.test"));
     Ok(())
 }
+
+#[laravel::test]
+async fn refresh_passes_regenerate_trickplay_to_the_job(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/Items/{}/Refresh?MetadataRefreshMode=FullRefresh&RegenerateTrickplay=true", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    app.post(format!("/Items/{}/Refresh", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    assert_eq!(queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| p.job().regenerate_trickplay).collect::<Vec<_>>(), [true, false]);
+    Ok(())
+}

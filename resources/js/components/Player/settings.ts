@@ -36,3 +36,9 @@ export const ASPECTS = [
 export function applyAspect(video: HTMLVideoElement, id: string) {
     video.style.objectFit = id === 'auto' ? '' : id;
 }
+
+export const REPEATS: { id: 'none' | 'all' | 'one'; label: string }[] = [
+    { id: 'none', label: 'Aucun' },
+    { id: 'all', label: 'Répéter tous les médias en boucle' },
+    { id: 'one', label: 'Répéter ce média en boucle' },
+];

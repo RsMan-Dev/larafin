@@ -22,6 +22,9 @@ pub struct RefreshItem {
     /// `MetadataRefreshMode=FullRefresh`: music artists and albums ask their online providers for what they miss.
     #[serde(default)]
     pub full_refresh: bool,
+    /// `RegenerateTrickplay`: the seek thumbnails of each video are made again.
+    #[serde(default)]
+    pub regenerate_trickplay: bool,
 }
 
 #[job]
@@ -66,6 +69,9 @@ impl RefreshItem {
             }
             update!(item { runtime_seconds: runtime, size: size }).await?;
             item.save_media(media).await?;
+            if self.regenerate_trickplay {
+                super::GenerateTrickplay { item_id: item.id }.dispatch().await?;
+            }
         }
         Ok(())
     }
