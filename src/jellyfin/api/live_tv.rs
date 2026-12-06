@@ -120,6 +120,7 @@ pub struct GuideInfo {
 }
 
 /// The body of `POST /live_tv/programs`: the same filters, in Jellyfin's PascalCase, with the channel ids as an array.
+// Not merged with `ProgramQuery`: the query extractor needs `QueryInput`, `Validate` rejects `deserialize_with`, and `Newtype` needs a DB-bindable inner type.
 #[laravel::input]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase", default)]

@@ -381,7 +381,7 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
         let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or(Value::Null);
-        let (m, r) = media_from_probe(&info, &part.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase()));
+        let (m, r) = if n == 0 { read_media(ffprobe, part, &info).await } else { media_from_probe(&info, &extension(part)) };
         if n == 0 {
             media = m;
         }
@@ -391,8 +391,23 @@ async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Opti
         media.duration_ticks = None;
     }
     media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
-    sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, files[0]).await);
     Ok((media, runtime, size))
+}
+
+/// One file read by ffprobe: its `media`, sidecar subtitles first, and its runtime. An unreadable file is an error.
+pub(crate) async fn media_of_file(ffprobe: &str, path: &str) -> laravel::Result<(Media, Option<i32>)> {
+    let info = probe(ffprobe, &media_file(path)?, true).await?;
+    Ok(read_media(ffprobe, path, &info).await)
+}
+
+async fn read_media(ffprobe: &str, path: &str, info: &Value) -> (Media, Option<i32>) {
+    let (mut media, runtime) = media_from_probe(info, &extension(path));
+    sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, path).await);
+    (media, runtime)
+}
+
+fn extension(path: &str) -> String {
+    path.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase())
 }
 
 /// Writes what a NFO says over an item, with its genres, studios and cast. Without a NFO the item is returned as it is.

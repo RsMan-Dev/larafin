@@ -1,47 +1,20 @@
-//! Real-time monitoring of the library folders (Jellyfin's `EnableRealtimeMonitor`): a change queues one scan,
-//! once the folders have been quiet for `SETTLE`.
+//! Real-time monitoring of the library folders (Jellyfin's `EnableRealtimeMonitor`): a change queues a `LibraryChanged`,
+//! which debounces the scan.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use laravel::str::Uuid;
 use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::{self, UnboundedSender};
 
-use crate::jobs::ScanLibrary;
+use crate::jobs::LibraryChanged;
 use crate::models::{Library, disk_file};
 
-/// Jellyfin waits this long after the last change before it scans.
-pub const SETTLE: Duration = Duration::from_secs(60);
 static STARTED: AtomicBool = AtomicBool::new(false);
-
-/// Libraries with changes not yet scanned, by the time of their last change.
-#[derive(Default)]
-pub struct Pending {
-    last: HashMap<Uuid, Instant>,
-}
-
-impl Pending {
-    pub fn touch(&mut self, library: Uuid, now: Instant) {
-        self.last.insert(library, now);
-    }
-
-    /// The libraries quiet for `SETTLE`; each is returned once per burst of changes.
-    pub fn due(&mut self, now: Instant) -> Vec<Uuid> {
-        let mut due = Vec::new();
-        self.last.retain(|id, last| {
-            let quiet = now.duration_since(*last) >= SETTLE;
-            if quiet {
-                due.push(*id);
-            }
-            !quiet
-        });
-        due
-    }
-}
 
 /// Watched roots and watcher of each library, replaced when its folders or option change.
 type Watches = HashMap<Uuid, (Vec<PathBuf>, RecommendedWatcher)>;
@@ -107,17 +80,12 @@ pub async fn start() -> laravel::Result<()> {
     let (tx, mut rx) = mpsc::unbounded_channel();
     laravel::task::spawn(async move {
         let mut watches = Watches::new();
-        let mut pending = Pending::default();
-        let mut settle = tokio::time::interval(Duration::from_secs(1));
         let mut reload = tokio::time::interval(Duration::from_secs(60));
         loop {
             tokio::select! {
-                Some(id) = rx.recv() => pending.touch(id, Instant::now()),
-                _ = settle.tick() => {
-                    for library_id in pending.due(Instant::now()) {
-                        if let Err(error) = (ScanLibrary { library_id }).dispatch().await {
-                            tracing::error!(%error, "realtime scan not queued");
-                        }
+                Some(library_id) = rx.recv() => {
+                    if let Err(error) = (LibraryChanged { library_id }).dispatch().await {
+                        tracing::error!(%error, "realtime scan not queued");
                     }
                 }
                 _ = reload.tick() => {
