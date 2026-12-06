@@ -468,9 +468,11 @@ pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Para
         return Ok(Json(name_detail(resource, &name).await?).into_response());
     };
     // Jellyfin counts the tracks the artist sings or heads, and the albums it heads.
-    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::album_artist_list.json_contains(name.as_str()))).count().await?;
     let heads = Item::album_artist_list.json_contains(name.as_str()) | (Item::album_artist_list.is_null() & Item::artists.json_contains(name.as_str()));
-    let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & heads).count().await?;
+    let headed: Vec<Uuid> = Item::query().filter(Item::kind.eq("MusicAlbum") & heads).pluck(Item::id).await?;
+    let albums = headed.len() as u64;
+    // A track's album artists are its album's.
+    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(headed))).count().await?;
     let mut view = listing::view(std::slice::from_mut(&mut item), &user, &server.id, Shape::full()).await?;
     view.artist_counts.insert(item.id, (songs, albums));
     Ok(view.scope(|| Json(item).into_response()))

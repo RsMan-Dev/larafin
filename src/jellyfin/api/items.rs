@@ -326,7 +326,8 @@ async fn live_tv_view(user: &User, server_id: &str) -> laravel::Result<Option<Vi
     let first = TunerHost::query().order_by(TunerHost::created_at).first().await?;
     let Some(tuner) = first.filter(|_| resources::policy(user).enable_live_tv_access) else { return Ok(None) };
     let id = crate::jellyfin::name_id::name_id("UserView", "livetv").simple().to_string();
-    Ok(Some(folder(id, "Live TV", "UserView", Some("livetv"), tuner.created_at.to_string(), 0, server_id)))
+    let name = crate::jellyfin::strings::server("HeaderLiveTV", &[]).await?;
+    Ok(Some(folder(id, &name, "UserView", Some("livetv"), crate::jellyfin::item_attributes::ticks_text(&tuner.created_at), 0, server_id)))
 }
 
 /// One `CollectionFolder` per library, by name.
@@ -611,7 +612,8 @@ fn sort_keys(field: &str, user: &User) -> Vec<db::Expr> {
         "CommunityRating" => col("community_rating").into_expr(),
         "CriticRating" => col("critic_rating").into_expr(),
         "OfficialRating" => col("official_rating").into_expr(),
-        "Runtime" => col("runtime_seconds").into_expr(),
+        // Jellyfin orders by exact ticks; the seconds stay first for items without them.
+        "Runtime" => return vec![col("runtime_seconds").into_expr(), col("duration_ticks").into_expr()],
         "IndexNumber" => col("index_number").into_expr(),
         "ParentIndexNumber" => col("parent_index_number").into_expr(),
         "Artist" => col("artists->[0]").into_expr(),

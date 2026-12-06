@@ -345,3 +345,15 @@ async fn items_sort_by_every_field_given(app: Application) -> laravel::Result<()
     assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=PremiereDate,SortName").await, ["Alpha", "Zulu"]);
     Ok(())
 }
+
+#[laravel::test]
+async fn runtime_sorts_by_exact_ticks(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Zed", sort_name: "Zed", runtime_seconds: 90, duration_ticks: 900_000_000i64 }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Abe", sort_name: "Abe", runtime_seconds: 90, duration_ticks: 900_230_000i64 }).await?;
+    let token = token(&app, &user).await;
+    let list = app.get("/Items?Recursive=true&IncludeItemTypes=Movie&SortBy=Runtime&SortOrder=Descending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
+    assert_eq!(list["Items"][0]["Name"], "Abe", "{list}");
+    Ok(())
+}

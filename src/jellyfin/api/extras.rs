@@ -388,7 +388,7 @@ pub async fn grouping_options(Authenticated(user): Authenticated<User>) -> larav
     Ok(Json(
         libraries
             .into_iter()
-            .filter(|l| matches!(l.kind.as_str(), "movies" | "tvshows") && items::library_allowed(&user, Some(l.id)))
+            .filter(|l| matches!(l.kind.as_str(), "movies" | "tvshows" | "") && items::library_allowed(&user, Some(l.id)))
             .map(|l| NameId { name: l.name, id: l.id.simple().to_string() })
             .collect(),
     ))

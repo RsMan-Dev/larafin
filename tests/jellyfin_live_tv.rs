@@ -49,6 +49,12 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let news = channels["Items"][0]["Id"].as_str().unwrap().to_owned();
     let tag = channels["Items"][0]["ImageTags"]["Primary"].as_str().unwrap().to_owned();
     assert!(!tag.contains("http"), "{channels}");
+    let single = app.get(format!("/LiveTv/Channels/{news}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(single["DisplayPreferencesId"], "b5f10d1557c81848cb2d3b2fda19134d", "{single}");
+    assert_eq!(single["ParentId"].as_str().unwrap().len(), 32, "{single}");
+    assert_eq!(single["MediaSources"][0]["Type"], "Placeholder", "{single}");
+    let created = single["DateCreated"].as_str().unwrap();
+    assert!(created.ends_with('Z') && created.split('.').nth(1).unwrap().len() == 8, "{single}");
     app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
     app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_redirect_to("https://tuner.test/stream/1");
     app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
@@ -58,6 +64,8 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     assert_eq!(programs["Items"][0]["Name"], "Evening");
     assert_eq!(programs["Items"][0]["Genres"], json!(["News"]));
     assert_eq!(programs["Items"][0]["IsNews"], true);
+    assert_eq!(programs["Items"][0]["UserData"]["Played"], false, "{programs}");
+    assert_eq!(programs["Items"][0]["BackdropImageTags"], json!([]), "{programs}");
     let program = programs["Items"][0]["Id"].as_str().unwrap();
     assert!(programs["Items"][0]["ImageTags"]["Primary"].is_string(), "{programs}");
     app.get(format!("/Items/{program}/Images/Primary")).await.assert_redirect_to("https://img.test/evening.png");

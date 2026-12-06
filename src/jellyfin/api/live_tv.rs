@@ -9,22 +9,23 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use larafin_macros::serialize_extension;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
-use crate::jellyfin::api::browse::{Paged, Paging, name_user_data};
+use crate::jellyfin::api::browse::{Paged, Paging};
 use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
-use crate::jellyfin::item_attributes::{ticks_text, ticks_time};
+use crate::jellyfin::item_attributes::ticks_time;
 use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources::{self, NameId};
-use crate::jellyfin::resources::UserDataResource;
 use crate::jobs::RefreshGuide;
 use crate::models::{Channel, ListingProvider, NameFavorite, Program, SeriesTimer, Timer, TunerHost, User};
 use crate::policies::AdminPolicy;
+
+mod views;
+pub use views::{ChannelView, ProgramView};
 
 /// A tuner as the dashboard sends and reads it; `Type` is `m3u` or `hdhomerun`.
 #[laravel::input]
@@ -118,229 +119,6 @@ pub struct GuideInfo {
     end_date: Timestamp,
 }
 
-/// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.
-#[derive(Default)]
-pub struct ChannelView {
-    server_id: String,
-    favorites: Option<HashSet<String>>,
-    airing: HashMap<Uuid, Program>,
-    /// The channel of `GET /LiveTv/Channels/{id}`, which shows its detail; a list does not.
-    detail: bool,
-}
-
-impl ChannelView {
-    pub fn visible(&self, key: &str) -> bool {
-        key != "Detail" || self.detail
-    }
-}
-
-/// What a programme response knows beyond the programmes: the server, and the timers that record them.
-#[derive(Default)]
-pub struct ProgramView {
-    pub server_id: String,
-    /// By programme id: the timer id, the series timer id and the status a timer shows.
-    pub timers: HashMap<Uuid, (Option<String>, Option<String>, Option<String>)>,
-    /// Lists show Genres only when `Fields` asks for them, as Jellyfin's.
-    pub hide_genres: bool,
-    /// By channel id, the names a single programme or a timer's programme shows; lists show none, as Jellyfin's.
-    pub channel_names: Option<HashMap<Uuid, String>>,
-}
-
-impl ProgramView {
-    /// The view of `programs`, each marked with its timer and with the series timer of its title, as Jellyfin's guide marks them.
-    pub async fn of<'a>(server_id: &str, programs: impl IntoIterator<Item = &'a Program>, hide_genres: bool) -> laravel::Result<Self> {
-        let programs: Vec<&Program> = programs.into_iter().collect();
-        let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
-        let titles: Vec<String> = programs.iter().map(|p| p.title.clone()).collect();
-        let booked: HashMap<Uuid, Timer> = Timer::query().filter(Timer::program_id.is_in(&ids) & Timer::status.ne("Cancelled")).get().await?.into_iter().filter_map(|t| Some((t.program_id?, t))).collect();
-        let series: HashMap<String, Uuid> = SeriesTimer::query().filter(SeriesTimer::name.is_in(titles)).get().await?.into_iter().map(|s| (s.name, s.id)).collect();
-        let timers = programs.iter().filter_map(|p| {
-            let timer = booked.get(&p.id);
-            let series = series.get(&p.title).copied().or(timer.and_then(|t| t.series_timer_id));
-            let status = timer.map(|t| t.status.clone()).filter(|s| s != "Error");
-            (timer.is_some() || series.is_some()).then(|| (p.id, (timer.map(|t| t.id.simple().to_string()), series.map(|s| s.simple().to_string()), status)))
-        });
-        Ok(Self { server_id: server_id.to_owned(), timers: timers.collect(), hide_genres, channel_names: None })
-    }
-
-    pub fn visible(&self, key: &str) -> bool {
-        key != "Genres" || !self.hide_genres
-    }
-}
-
-/// What a channel's detail adds to its list entry, as Jellyfin's item of a channel shows it: empty lists and fixed flags.
-#[derive(Default, Serialize)]
-#[serde(rename_all = "PascalCase")]
-struct ChannelDetail {
-    sort_name: String,
-    tags: Vec<String>,
-    genres: Vec<String>,
-    genre_items: Vec<String>,
-    people: Vec<String>,
-    studios: Vec<String>,
-    taglines: Vec<String>,
-    external_urls: Vec<String>,
-    remote_trailers: Vec<String>,
-    chapters: Vec<String>,
-    media_streams: Vec<String>,
-    locked_fields: Vec<String>,
-    provider_ids: HashMap<&'static str, &'static str>,
-    can_delete: bool,
-    can_download: bool,
-    lock_data: bool,
-    play_access: &'static str,
-    enable_media_source_display: bool,
-    local_trailer_count: u32,
-    special_feature_count: u32,
-}
-
-#[serialize_extension(view = ChannelView, rename_all = "PascalCase")]
-impl Channel {
-    #[append]
-    fn server_id(&self, view: &ChannelView) -> String {
-        view.server_id.clone()
-    }
-
-    #[append(rename = "Type")]
-    fn kind(&self) -> &'static str {
-        "TvChannel"
-    }
-
-    #[append]
-    fn media_type(&self) -> &'static str {
-        "Video"
-    }
-
-    #[append]
-    fn is_folder(&self) -> bool {
-        false
-    }
-
-    #[append]
-    fn channel_type(&self) -> &'static str {
-        "TV"
-    }
-
-    #[append]
-    fn channel_number(&self) -> Option<&str> {
-        self.number.as_deref()
-    }
-
-    #[append(null)]
-    fn channel_id(&self) -> Option<&str> {
-        None
-    }
-
-    #[append]
-    fn location_type(&self) -> &'static str {
-        "Remote"
-    }
-
-    #[append]
-    fn backdrop_image_tags(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    #[append]
-    fn image_blur_hashes(&self) -> HashMap<&'static str, String> {
-        HashMap::new()
-    }
-
-    /// The logo's address as its tag, as `images::item` serves it.
-    #[append]
-    fn image_tags(&self) -> HashMap<&'static str, String> {
-        self.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect()
-    }
-
-    #[append(null)]
-    fn current_program(&self, view: &ChannelView) -> Option<Program> {
-        view.airing.get(&self.id).cloned()
-    }
-
-    #[append]
-    fn user_data(&self, view: &ChannelView) -> Option<UserDataResource> {
-        let favorites = view.favorites.as_ref()?;
-        let id = self.id.simple().to_string();
-        let mut data = name_user_data("TvChannel", &self.name, &id, favorites.contains(&id));
-        data.key = self.id.hyphenated().to_string();
-        Some(data)
-    }
-
-    #[append(when = "Detail", flatten)]
-    fn detail(&self) -> ChannelDetail {
-        ChannelDetail {
-            sort_name: format!("-{}", self.name),
-            tags: self.group_title.iter().cloned().collect(),
-            provider_ids: HashMap::from([("ExternalServiceId", "Emby")]),
-            play_access: "Full",
-            enable_media_source_display: true,
-            ..Default::default()
-        }
-    }
-}
-
-#[serialize_extension(view = ProgramView, rename_all = "PascalCase")]
-impl Program {
-    #[append]
-    fn server_id(&self, view: &ProgramView) -> String {
-        view.server_id.clone()
-    }
-
-    #[append(rename = "Type")]
-    fn kind(&self) -> &'static str {
-        "Program"
-    }
-
-    #[append]
-    fn media_type(&self, view: &ProgramView) -> &'static str {
-        if view.channel_names.is_some() { "Video" } else { "Unknown" }
-    }
-
-    #[append(when)]
-    fn channel_name(&self, view: &ProgramView) -> Option<String> {
-        view.channel_names.as_ref()?.get(&self.channel_id).cloned()
-    }
-
-    #[append(rename = "StartDate")]
-    fn start_text(&self) -> String {
-        ticks_text(&self.start_date)
-    }
-
-    #[append(rename = "EndDate")]
-    fn end_text(&self) -> String {
-        ticks_text(&self.end_date)
-    }
-
-    #[append]
-    fn run_time_ticks(&self) -> i64 {
-        (self.end_date.as_second() - self.start_date.as_second()) * 10_000_000
-    }
-
-    #[append(when)]
-    fn genres(&self) -> Vec<String> {
-        self.categories.0.clone()
-    }
-
-    #[append]
-    fn image_tags(&self) -> HashMap<&'static str, String> {
-        self.image_url.iter().map(|url| ("Primary", logo_tag(url))).collect()
-    }
-
-    #[append]
-    fn timer_id(&self, view: &ProgramView) -> Option<String> {
-        view.timers.get(&self.id)?.0.clone()
-    }
-
-    #[append]
-    fn series_timer_id(&self, view: &ProgramView) -> Option<String> {
-        view.timers.get(&self.id)?.1.clone()
-    }
-
-    #[append]
-    fn status(&self, view: &ProgramView) -> Option<String> {
-        view.timers.get(&self.id)?.2.clone()
-    }
-}
 /// The body of `POST /live_tv/programs`: the same filters, in Jellyfin's PascalCase, with the channel ids as an array.
 #[laravel::input]
 #[derive(Default)]

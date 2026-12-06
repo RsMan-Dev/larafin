@@ -55,3 +55,17 @@ async fn tracks_carry_their_album_and_artists(app: Application) -> laravel::Resu
         .assert_json_path("SongCount", 2).assert_json_path("AlbumCount", 1).assert_json_path("ArtistCount", 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_compilation_artist_counts_the_tracks_of_its_albums(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
+    let various = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Various Artists", sort_name: "various artists" }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: various.id, name: "Hits", sort_name: "hits", artists: Some(db::Json(vec!["Singer".into()])), album_artist_list: Some(db::Json(vec!["Various Artists".into()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: "Song", sort_name: "song", artists: Some(db::Json(vec!["Singer".into()])) }).await?;
+    let token = token(&app, &user).await;
+    // Jellyfin gives a track its album's artists, so the compilation artist counts it.
+    app.get("/Artists/Various%20Artists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("SongCount", 1).assert_json_path("AlbumCount", 1).assert_json_path("ChildCount", 2);
+    Ok(())
+}

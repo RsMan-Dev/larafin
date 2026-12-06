@@ -80,8 +80,11 @@ async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()
     assert_eq!((trailers[1]["Type"].as_str(), trailers[1]["ExtraType"].as_str(), trailers[1]["MediaType"].as_str()), (Some("Trailer"), Some("Trailer"), Some("Video")));
     get(format!("/Users/{}/Items/{id}/SpecialFeatures", user.id.simple())).await.assert_ok()
         .assert_json_path("0.Name", "Making of").assert_json_path("0.ExtraType", "Featurette").assert_json_path("0.Type", "Video");
+    // Jellyfin groups movies, shows and folders without a type, as its recordings folder.
+    let mixed = create!(Library { name: "Recordings", kind: "", paths: laravel::db::Json(vec!["recordings".into()]) }).await?;
+    create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
     let options = get("/UserViews/GroupingOptions".into()).await.assert_ok().json();
-    assert_eq!(options, serde_json::json!([{ "Name": "Films", "Id": films.id.simple().to_string() }]));
+    assert_eq!(options, serde_json::json!([{ "Name": "Films", "Id": films.id.simple().to_string() }, { "Name": "Recordings", "Id": mixed.id.simple().to_string() }]));
 
     // A vanished extra goes at the next scan; the movie stays.
     std::fs::remove_file(media_root().join("movies/Alien (1979)/Alien-trailer.mkv"))?;
