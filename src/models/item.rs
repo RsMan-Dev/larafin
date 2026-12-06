@@ -123,6 +123,10 @@ pub struct Item {
     #[default]
     #[serde(skip)]
     pub artists: Option<db::Json<Vec<String>>>,
+    /// An album's own artists (its `AlbumArtist`), where `artists` is the union of its tracks'.
+    #[default]
+    #[serde(skip)]
+    pub album_artist_list: Option<db::Json<Vec<String>>>,
     /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
     #[default]
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]

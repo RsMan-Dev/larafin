@@ -98,7 +98,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     if matches!(library.kind.as_str(), "photos" | "books") {
         let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
         return match library.kind.as_str() {
-            "photos" => photos::scan_photos(library, &found, &mut items).await,
+            "photos" => photos::scan_photos(library, ffprobe, &found, &mut items).await,
             _ => books::scan_books(library, &found, &mut items).await,
         };
     }

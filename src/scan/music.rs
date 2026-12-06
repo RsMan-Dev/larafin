@@ -18,6 +18,7 @@ const COVERS: [&str; 5] = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", 
 /// Adds the tracks of a music library that have no item yet, then removes the tracks whose files are gone.
 pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String)], items: &mut Vec<Item>) -> laravel::Result<Counts> {
     let mut counts = Counts::default();
+    let mut touched = HashSet::new();
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let known: HashSet<String> = items.iter().filter(|i| i.kind == "Audio").filter_map(|i| i.path.clone()).collect();
     let disk = storage::disk("media")?;
@@ -52,7 +53,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             Some(album) => album.id,
             None => {
                 let cover = COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())).map(|path| Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, ..Default::default() });
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), album_artist_list: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -61,11 +62,36 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
 
         let title = tags.title.clone().unwrap_or_else(|| place.title.to_owned());
         let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists.clone() };
+        for name in &artists {
+            if !items.iter().any(|i| i.kind == "MusicArtist" && &i.name == name) {
+                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: name.clone(), sort_name: Item::sort_key(name) }).await?;
+                items.push(item);
+            }
+        }
         let mut track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key(&title), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
+        touched.insert(album);
         counts.added += 1;
         counts.added_ids.push(track.id);
+    }
+
+    // An album's artists, runtime and genres come from its tracks, so they are recomputed once the loop has added them.
+    for id in touched {
+        let mut tracks = Item::query().with(Item::genres).filter(Item::kind.eq("Audio") & Item::parent_id.eq(id)).get().await?;
+        tracks.sort_by(|a, b| (a.index_number, &a.name).cmp(&(b.index_number, &b.name)));
+        let mut artists: Vec<String> = Vec::new();
+        for name in tracks.iter().flat_map(|t| t.artists.iter().flat_map(|a| a.0.iter())) {
+            if !artists.contains(name) {
+                artists.push(name.clone());
+            }
+        }
+        let genres: Vec<String> = tracks.iter().flat_map(|t| t.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone())).collect();
+        let runtimes: Vec<i32> = tracks.iter().filter_map(|t| t.runtime_seconds).collect();
+        let runtime = (!runtimes.is_empty()).then(|| runtimes.iter().sum::<i32>());
+        let Some(album) = items.iter_mut().find(|i| i.id == id) else { continue };
+        update!(album { artists: Some(db::Json(artists)), runtime_seconds: runtime }).await?;
+        sync_genres(album, &genres).await?;
     }
 
     // An unmounted share lists nothing: only roots that listed a file may lose tracks.

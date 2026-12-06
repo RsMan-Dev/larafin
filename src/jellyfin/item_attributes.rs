@@ -180,6 +180,11 @@ impl Item {
         self.parent.try_loaded().and_then(Option::as_ref).filter(|_| self.kind == "Audio")
     }
 
+    /// A track's album, or a photo's folder album: Jellyfin names both, a home video's neither.
+    fn named_album(&self) -> Option<&Item> {
+        self.album_row().or_else(|| self.parent.try_loaded().and_then(Option::as_ref).filter(|p| self.kind == "Photo" && p.kind == "PhotoAlbum"))
+    }
+
     fn owner_row(&self) -> Option<&Item> {
         self.owner.try_loaded().and_then(Option::as_ref)
     }
@@ -518,23 +523,23 @@ impl Item {
 
     #[append]
     pub fn album_artists(&self, view: &ItemView) -> Option<Vec<ArtistRef>> {
-        let refs = self.album_source().map(|a| resources::artist_refs(resources::artist_names(a), &view.artists));
+        let refs = self.album_source().map(|a| resources::artist_refs(resources::album_artist_names(a), &view.artists));
         refs.filter(|refs| !refs.is_empty())
     }
 
     #[append]
     pub fn album_artist(&self) -> Option<&String> {
-        self.album_source().and_then(|a| resources::artist_names(a).first())
+        self.album_source().and_then(|a| resources::album_artist_names(a).first())
     }
 
     #[append(rename = "Album")]
     pub fn album_name(&self) -> Option<&String> {
-        self.album_row().map(|a| &a.name)
+        self.named_album().map(|a| &a.name)
     }
 
     #[append]
     pub fn album_id(&self) -> Option<String> {
-        self.album_row().map(|a| a.id.simple().to_string())
+        self.named_album().map(|a| a.id.simple().to_string())
     }
 
     #[append]

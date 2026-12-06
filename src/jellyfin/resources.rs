@@ -177,6 +177,11 @@ pub(crate) fn artist_names(item: &Item) -> &[String] {
     item.artists.as_deref().map_or(&[], Vec::as_slice)
 }
 
+/// An album's own artists, or its `artists` when the album predates `album_artist_list`.
+pub(crate) fn album_artist_names(item: &Item) -> &[String] {
+    item.album_artist_list.as_deref().or(item.artists.as_deref()).map_or(&[], Vec::as_slice)
+}
+
 pub(crate) fn artist_refs(names: &[String], artists: &HashMap<String, Uuid>) -> Vec<ArtistRef> {
     names.iter().map(|name| ArtistRef { name: name.clone(), id: artists.get(name).copied() }).collect()
 }

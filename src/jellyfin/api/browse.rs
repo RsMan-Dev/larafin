@@ -432,6 +432,11 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     if with_album {
         // An album hangs under its artist.
         conds.push(Item::id.is_in(Item::query().filter(Item::kind.eq("MusicAlbum")).select_column(Item::parent_id)));
+    } else {
+        // Jellyfin's artists are those of the tracks; an album's `Various Artists` is no artist of its own.
+        // No `distinct()`: a JSON column has no equality in Postgres, so the names are deduplicated here.
+        let names: HashSet<String> = Item::query().filter(Item::kind.eq("Audio")).pluck(Item::artists).await?.into_iter().flatten().flat_map(|j| j.0).collect();
+        conds.push(Item::name.is_in(names.into_iter().collect::<Vec<String>>()));
     }
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();

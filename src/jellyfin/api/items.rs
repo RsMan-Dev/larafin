@@ -527,9 +527,11 @@ fn with_artist(names: &[String]) -> Condition {
     names.iter().map(|n| Item::artists.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()))
 }
 
-/// The albums of these artists, and their tracks.
+/// The albums of these artists, and their tracks; an album not migrated yet has its `artists` as album artists.
 fn with_album_artist(names: &[String]) -> Condition {
-    let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & with_artist(names)).select_column(Item::id);
+    let own = names.iter().map(|n| Item::album_artist_list.json_contains(n.as_str()) | (Item::album_artist_list.is_null() & Item::artists.json_contains(n.as_str()))).reduce(|a, b| a | b);
+    let own = own.unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()));
+    let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & own).select_column(Item::id);
     Item::id.is_in(albums.clone()) | Item::parent_id.is_in(albums)
 }
 
