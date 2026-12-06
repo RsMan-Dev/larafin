@@ -3,97 +3,55 @@
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
-/// Jellyfin's `UserPolicy`, defaults included. Snake_case keys stored before this type still read back.
+/// Jellyfin's `UserPolicy`, defaults included.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserPolicy {
-    #[serde(alias = "is_administrator")]
     pub is_administrator: bool,
-    #[serde(alias = "is_disabled")]
     pub is_disabled: bool,
-    #[serde(alias = "is_hidden")]
     pub is_hidden: bool,
-    #[serde(alias = "enable_collection_management")]
     pub enable_collection_management: bool,
-    #[serde(alias = "enable_subtitle_management")]
     pub enable_subtitle_management: bool,
-    #[serde(alias = "enable_lyric_management")]
     pub enable_lyric_management: bool,
-    #[serde(alias = "blocked_tags")]
     pub blocked_tags: Vec<String>,
-    #[serde(alias = "allowed_tags")]
     pub allowed_tags: Vec<String>,
-    #[serde(alias = "enable_user_preference_access")]
     pub enable_user_preference_access: bool,
-    #[serde(alias = "access_schedules")]
     pub access_schedules: Vec<AccessSchedule>,
-    #[serde(alias = "block_unrated_items")]
     pub block_unrated_items: Vec<String>,
-    #[serde(alias = "max_parental_rating", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_parental_rating: Option<i32>,
-    #[serde(alias = "max_parental_sub_rating", skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_parental_sub_rating: Option<i32>,
-    #[serde(alias = "enable_remote_control_of_other_users")]
     pub enable_remote_control_of_other_users: bool,
-    #[serde(alias = "enable_shared_device_control")]
     pub enable_shared_device_control: bool,
-    #[serde(alias = "enable_remote_access")]
     pub enable_remote_access: bool,
-    #[serde(alias = "enable_live_tv_management")]
     pub enable_live_tv_management: bool,
-    #[serde(alias = "enable_live_tv_access")]
     pub enable_live_tv_access: bool,
-    #[serde(alias = "enable_media_playback")]
     pub enable_media_playback: bool,
-    #[serde(alias = "enable_audio_playback_transcoding")]
     pub enable_audio_playback_transcoding: bool,
-    #[serde(alias = "enable_video_playback_transcoding")]
     pub enable_video_playback_transcoding: bool,
-    #[serde(alias = "enable_playback_remuxing")]
     pub enable_playback_remuxing: bool,
-    #[serde(alias = "force_remote_source_transcoding")]
     pub force_remote_source_transcoding: bool,
-    #[serde(alias = "enable_content_deletion")]
     pub enable_content_deletion: bool,
-    #[serde(alias = "enable_content_deletion_from_folders")]
     pub enable_content_deletion_from_folders: Vec<String>,
-    #[serde(alias = "enable_content_downloading")]
     pub enable_content_downloading: bool,
-    #[serde(alias = "enable_sync_transcoding")]
     pub enable_sync_transcoding: bool,
-    #[serde(alias = "enable_media_conversion")]
     pub enable_media_conversion: bool,
-    #[serde(alias = "enabled_devices")]
     pub enabled_devices: Vec<String>,
-    #[serde(alias = "enable_all_devices")]
     pub enable_all_devices: bool,
-    #[serde(alias = "enabled_channels")]
     pub enabled_channels: Vec<String>,
-    #[serde(alias = "enable_all_channels")]
     pub enable_all_channels: bool,
-    #[serde(alias = "enabled_folders")]
     pub enabled_folders: Vec<String>,
-    #[serde(alias = "enable_all_folders")]
     pub enable_all_folders: bool,
-    #[serde(alias = "invalid_login_attempt_count")]
     pub invalid_login_attempt_count: i64,
-    #[serde(alias = "login_attempts_before_lockout")]
     pub login_attempts_before_lockout: i64,
-    #[serde(alias = "max_active_sessions")]
     pub max_active_sessions: i64,
-    #[serde(alias = "enable_public_sharing")]
     pub enable_public_sharing: bool,
-    #[serde(alias = "blocked_media_folders")]
     pub blocked_media_folders: Vec<String>,
-    #[serde(alias = "blocked_channels")]
     pub blocked_channels: Vec<String>,
-    #[serde(alias = "remote_client_bitrate_limit")]
     pub remote_client_bitrate_limit: i64,
-    #[serde(alias = "authentication_provider_id")]
     pub authentication_provider_id: String,
-    #[serde(alias = "password_reset_provider_id")]
     pub password_reset_provider_id: String,
-    #[serde(alias = "sync_play_access")]
     pub sync_play_access: String,
 }
 
@@ -162,16 +120,6 @@ impl Default for UserPolicy {
 #[cfg(test)]
 mod tests {
     use super::UserPolicy;
-
-    #[test]
-    fn snake_case_policy_reads_back_with_its_values() {
-        let stored = r#"{"enable_content_deletion": true, "sync_play_access": "None", "blocked_tags": ["adult"]}"#;
-        let policy: UserPolicy = serde_json::from_str(stored).unwrap();
-        assert!(policy.enable_content_deletion);
-        assert_eq!(policy.sync_play_access, "None");
-        assert_eq!(policy.blocked_tags, ["adult"]);
-        assert!(policy.enable_media_playback);
-    }
 
     #[test]
     fn empty_policy_reads_back_jellyfin_defaults() {
