@@ -1,13 +1,15 @@
-//! Scans the book libraries: each book file becomes a Book, without its cover.
+//! Scans the book libraries: each book file becomes a Book, with its cover when the file has one.
 
 use std::collections::HashSet;
 
-use laravel::model::create;
+use laravel::db;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
 
-use super::Counts;
-use crate::models::{Item, Library};
+use super::{Counts, covers};
+use crate::jellyfin::api::images::store_bytes;
+use crate::models::{Item, Library, media_file};
 
 const EXTENSIONS: [&str; 6] = ["epub", "pdf", "cbz", "cbr", "cb7", "cbt"];
 
@@ -20,7 +22,13 @@ pub async fn scan_books(library: &Library, found: &[(&str, String)], items: &[It
     for (_, file) in found.iter().filter(|(_, f)| is_book(f) && !known.contains(f.as_str())) {
         let size = disk.size(file).await? as i64;
         let name = super::stem_of(file).to_owned();
-        let book = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size }).await?;
+        let mut book = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size }).await?;
+        // An unreadable picture leaves the book without a cover, not the scan without the book.
+        if let Some(bytes) = cover_of(file).await {
+            if let Ok(image) = store_bytes(bytes, "Primary", &book.id.simple().to_string()).await {
+                update!(book { images: Some(db::Json(vec![image])) }).await?;
+            }
+        }
         counts.added += 1;
         counts.added_ids.push(book.id);
     }
@@ -37,6 +45,12 @@ pub async fn scan_books(library: &Library, found: &[(&str, String)], items: &[It
         counts.removed_ids = gone;
     }
     Ok(counts)
+}
+
+/// The cover of a book file, read off the async threads; None when the file has none.
+async fn cover_of(file: &str) -> Option<Vec<u8>> {
+    let path = media_file(file).ok()?;
+    tokio::task::spawn_blocking(move || covers::cover(&path)).await.ok().flatten()
 }
 
 fn is_book(file: &str) -> bool {
