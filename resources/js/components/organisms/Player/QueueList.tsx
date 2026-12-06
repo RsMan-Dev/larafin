@@ -2,7 +2,7 @@ import { For, Show, createMemo, onCleanup, onMount } from 'solid-js';
 import type { BaseItem } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu';
-import { clock } from './Osd';
+import { clock } from '../../../time';
 import { nowPlaying, queueOps } from './nowplaying';
 import { reorderable } from './reorder';
 

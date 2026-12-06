@@ -3,7 +3,7 @@ import { createSignal, Show } from 'solid-js';
 import { endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../api';
 import type { BaseItem, UserData } from '../../../types';
 import Icon from '../../atoms/Icon';
-import { clock } from '../Player/Osd';
+import { clock } from '../../../time';
 import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
 import { openItemMenu, type Outcome } from '../ItemMenu';

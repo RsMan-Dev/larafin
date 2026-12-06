@@ -1,6 +1,6 @@
 import { createResource, For, Show } from 'solid-js';
 import { api, userId } from '../../../api';
-import { clock } from '../Player/Osd';
+import { clock } from '../../../time';
 import type { BaseItem, ItemsResult } from '../../../types';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';

@@ -3,7 +3,7 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { imageUrl } from '../../../api';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu';
-import { clock } from './Osd';
+import { clock } from '../../../time';
 import LyricsView from './LyricsView';
 import QueueList from './QueueList';
 import { player } from './controller';

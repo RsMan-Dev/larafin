@@ -5,7 +5,7 @@ import { imageUrl } from '../api';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';
-import { clock } from '../components/organisms/Player/Osd';
+import { clock } from '../time';
 import { player } from '../components/organisms/Player/controller';
 import { keyHandler } from '../components/organisms/Player/keys';
 import { nowPlaying } from '../components/organisms/Player/nowplaying';
