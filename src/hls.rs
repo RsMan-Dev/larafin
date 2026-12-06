@@ -361,12 +361,13 @@ fn audio_bitrate(asked: Option<i64>, input: i64, output: i64) -> i64 {
 
 /// Segments of `runtime` seconds cut every `length` seconds, for an encoded video.
 fn equal_cuts(runtime: f64, length: f64) -> Vec<Cut> {
-    let count = (runtime / length).ceil().max(1.0) as usize;
+    // A tail under half a second joins the segment before: encoded apart, it would hold no video frame and stall the end.
+    let count = ((runtime - 0.5) / length).ceil().max(1.0) as usize;
     (0..count)
-        .map(|n| n as f64 * length)
-        .map(|start| Cut {
+        .map(|n| (n, n as f64 * length))
+        .map(|(n, start)| Cut {
             start,
-            end: (start + length).min(runtime).max(start + 0.1),
+            end: if n + 1 == count { runtime } else { start + length }.max(start + 0.1),
             seek: start,
             packets: 0,
         })
@@ -428,7 +429,7 @@ fn runtime_of(ticks: Option<i64>, seconds: Option<i32>) -> Option<f64> {
 /// The segments of `item`: on key frames read once by ffprobe for a copied video, kept with the file's size and date.
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.copy_video {
-        // As Jellyfin: the exact runtime in ticks, so 30.021 s makes eleven 3 s segments, not ten.
+        // The exact runtime in ticks: 30.021 s ends on a 3.021 s segment, 30.6 s on a 0.6 s one.
         return Ok(equal_cuts(runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?, plan.segment_ms as f64 / 1000.0));
     }
     let key = keyframes(ffprobe, item).await?;
@@ -893,9 +894,12 @@ mod tests {
     }
 
     #[test]
-    fn a_probed_runtime_past_a_whole_segment_adds_a_short_one() {
+    fn a_tail_under_half_a_second_joins_the_last_segment() {
         let runtime = super::runtime_of(Some(300_210_000), Some(30)).unwrap();
-        assert_eq!((runtime, super::equal_cuts(runtime, 3.0).len(), super::runtime_of(None, Some(30))), (30.021, 11, Some(30.0)));
+        let cuts = super::equal_cuts(runtime, 3.0);
+        assert_eq!((runtime, cuts.len(), cuts[9].end, super::runtime_of(None, Some(30))), (30.021, 10, 30.021, Some(30.0)));
+        let cuts = super::equal_cuts(30.6, 3.0);
+        assert_eq!((cuts.len(), cuts[9].end, cuts[10].start, cuts[10].end), (11, 30.0, 30.0, 30.6));
         assert_eq!(super::muxer_of("subrip"), Some("srt"));
     }
 
