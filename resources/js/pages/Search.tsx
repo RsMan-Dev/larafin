@@ -3,9 +3,9 @@ import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { Link, router } from 'inertia-adapter-solid';
 import { api, FIELDS, IMAGE_QUERY, itemHref, userId } from '../api';
-import AppShell from '../components/AppShell';
-import Icon from '../components/Icon';
-import Row from '../components/Row';
+import AppShell from '../components/templates/AppShell';
+import Icon from '../components/atoms/Icon';
+import Row from '../components/molecules/Row';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 

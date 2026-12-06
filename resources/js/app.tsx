@@ -9,7 +9,7 @@ import type { Component } from 'solid-js';
 import { render } from 'solid-js/web';
 import { applyAppearance, watchMouseIdle } from './appearance';
 import { setApi } from './api';
-import { initNotifications } from './components/Notifications/notifications';
+import { initNotifications } from './components/organisms/Notifications/notifications';
 import { announce, installNavigation } from './native';
 import type { SharedProps } from './types';
 

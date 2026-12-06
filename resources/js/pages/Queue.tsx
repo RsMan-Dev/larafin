@@ -2,16 +2,16 @@ import { Link } from 'inertia-adapter-solid';
 import { For, Show, createMemo, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { imageUrl } from '../api';
-import AppShell from '../components/AppShell';
-import Icon from '../components/Icon';
-import { addToPlaylist } from '../components/ItemMenu/AddTo';
-import { clock } from '../components/Player/Osd';
-import { player } from '../components/Player/controller';
-import { keyHandler } from '../components/Player/keys';
-import { nowPlaying } from '../components/Player/nowplaying';
-import QueueList from '../components/Player/QueueList';
-import { sendCommand, target } from '../components/Player/target';
-import Tracks from '../components/Player/Tracks';
+import AppShell from '../components/templates/AppShell';
+import Icon from '../components/atoms/Icon';
+import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';
+import { clock } from '../components/organisms/Player/Osd';
+import { player } from '../components/organisms/Player/controller';
+import { keyHandler } from '../components/organisms/Player/keys';
+import { nowPlaying } from '../components/organisms/Player/nowplaying';
+import QueueList from '../components/organisms/Player/QueueList';
+import { sendCommand, target } from '../components/organisms/Player/target';
+import Tracks from '../components/organisms/Player/Tracks';
 import type { BaseItem } from '../types';
 
 // Music and album fields that BaseItem does not declare.

@@ -1,0 +1,84 @@
+import { usePage } from 'inertia-adapter-solid';
+import { For, Show, createEffect, createResource, createSignal, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { loadUser } from '../Preferences/common';
+import type { SharedProps } from '../../../types';
+import Icon from '../../atoms/Icon';
+import Settings from './Settings';
+import { connect, group, groups, join, notice, post } from './sync';
+
+/** The header's SyncPlay button and its menu; absent when the user's policy gives no access. */
+export default function SyncPlayButton(props: { class: string }) {
+    const page = usePage<SharedProps>();
+    const [open, setOpen] = createSignal(false);
+    const [settings, setSettings] = createSignal(false);
+    const [access] = createResource(() => loadUser().then((u) => String(u.Policy.SyncPlayAccess ?? 'None'), () => 'None'));
+    const [list, { refetch }] = createResource(open, (o) => (o ? groups() : []));
+
+    onMount(() => {
+        const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+        makeEventListener(window, 'keydown', key);
+    });
+    const enabled = () => access() && access() !== 'None';
+    createEffect(() => enabled() && page.props.api && connect(page.props.api.token));
+    const act = (fn: () => Promise<unknown>) => void fn().then(() => (setOpen(false), refetch()));
+
+    return (
+        <Show when={enabled()}>
+            <button type="button" class={props.class} data-nav aria-label="SyncPlay" onClick={() => setOpen(!open())}>
+                <Icon name="groups" class={group() ? 'text-accent' : ''} />
+            </button>
+            <Show when={open()}>
+                <div class="fixed inset-0 z-50" onClick={() => setOpen(false)} />
+                <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
+                    <Show
+                        when={group()}
+                        fallback={
+                            <>
+                                <p class="px-3 py-1 text-xs text-muted">SyncPlay</p>
+                                <For each={list()} fallback={<p class="px-3 py-2 text-sm text-muted">Aucun groupe disponible</p>}>
+                                    {(g) => (
+                                        <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => join(g.GroupId))}>
+                                            <Icon name="group" class="mr-3 text-muted" />
+                                            <span class="truncate">{g.GroupName}</span>
+                                            <span class="ml-auto pl-2 text-xs text-muted">{g.Participants.length}</span>
+                                        </button>
+                                    )}
+                                </For>
+                                <Show when={access() === 'CreateAndJoinGroups'}>
+                                    <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post('new'))}>
+                                        <Icon name="add" class="mr-3 text-muted" />
+                                        Créer un nouveau groupe
+                                    </button>
+                                </Show>
+                            </>
+                        }
+                    >
+                        {(g) => (
+                            <>
+                                <p class="truncate px-3 pt-1 text-sm">{g().GroupName}</p>
+                                <p class="truncate px-3 pb-1 text-xs text-muted">{g().Participants.join(', ')}</p>
+                                <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => (setOpen(false), setSettings(true))}>
+                                    <Icon name="settings" class="mr-3 text-muted" />
+                                    Paramètres
+                                </button>
+                                <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post('leave'))}>
+                                    <Icon name="exit_to_app" class="mr-3 text-muted" />
+                                    Quitter le groupe
+                                </button>
+                            </>
+                        )}
+                    </Show>
+                </div>
+            </Show>
+            <Show when={settings()}>
+                <Settings onClose={() => setSettings(false)} />
+            </Show>
+            <Show when={notice()}>
+                <p class="anim-fade fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-header px-4 py-2 text-sm shadow-xl" role="status">
+                    {notice()}
+                </p>
+            </Show>
+        </Show>
+    );
+}

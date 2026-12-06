@@ -1,5 +1,5 @@
 import { Link } from 'inertia-adapter-solid';
-import Logo from '../components/Logo';
+import Logo from '../components/atoms/Logo';
 
 interface Props {
     error: { status: number; message: string };

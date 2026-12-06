@@ -1,6 +1,6 @@
 import { router, useForm } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
-import Logo from '../components/Logo';
+import Logo from '../components/atoms/Logo';
 import { api } from '../api';
 import { signIn } from '../native';
 

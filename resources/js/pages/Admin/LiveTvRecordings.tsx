@@ -1,9 +1,9 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Check, Input, Save } from '../../components/Admin/B/Field';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import { pickFolder } from '../../components/Admin/FolderBrowser';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { Check, Input, Save } from '../../components/organisms/Admin/Field';
+import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import { pickFolder } from '../../components/organisms/Admin/FolderBrowser';
 
 type Config = Record<string, unknown>;
 const PATHS: [string, string][] = [

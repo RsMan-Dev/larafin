@@ -1,10 +1,10 @@
 import { Match, Switch, onCleanup, onMount } from 'solid-js';
-import AppShell from '../components/AppShell';
-import Channels from '../components/LiveTv/Channels';
-import Guide from '../components/LiveTv/Guide';
-import Programs from '../components/LiveTv/Programs';
-import Recordings from '../components/LiveTv/Recordings';
-import { Schedule, SeriesRules } from '../components/LiveTv/Timers';
+import AppShell from '../components/templates/AppShell';
+import Channels from '../components/organisms/LiveTv/Channels';
+import Guide from '../components/organisms/LiveTv/Guide';
+import Programs from '../components/organisms/LiveTv/Programs';
+import Recordings from '../components/organisms/LiveTv/Recordings';
+import { Schedule, SeriesRules } from '../components/organisms/LiveTv/Timers';
 import { installNav } from '../nav';
 
 const TABS: [string, string, string][] = [

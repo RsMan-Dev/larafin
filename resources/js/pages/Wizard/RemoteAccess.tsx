@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../api';
-import Step, { goNext, message, restoreApi } from '../../components/Wizard/Step';
+import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 
 /** Remote access and automatic port mapping. */
 export default function RemoteAccess() {

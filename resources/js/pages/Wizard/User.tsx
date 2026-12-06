@@ -1,6 +1,6 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import Step, { goNext, message, rememberApi } from '../../components/Wizard/Step';
+import Step, { goNext, message, rememberApi } from '../../components/templates/WizardStep';
 
 type Signed = { AccessToken: string; User: { Id: string } };
 

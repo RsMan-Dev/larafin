@@ -1,10 +1,10 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, message } from '../../components/Admin/A/shared';
-import { openEditor } from '../../components/Editors';
-import type { EditorKind } from '../../components/Editors';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { Notice, message } from '../../components/organisms/Admin/shared';
+import { openEditor } from '../../components/organisms/Editors';
+import type { EditorKind } from '../../components/organisms/Editors';
+import Icon from '../../components/atoms/Icon';
 import type { BaseItem } from '../../types';
 
 const ACTIONS: [EditorKind, string][] = [

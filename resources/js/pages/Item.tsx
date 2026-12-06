@@ -1,15 +1,15 @@
 import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { api, detailBackdrop, imageUrl, itemCalls, userId } from '../api';
-import AppShell from '../components/AppShell';
-import Cast from '../components/Item/Cast';
-import { Albums, Children, Playlist, Related } from '../components/Item/Collection';
-import Episodes from '../components/Item/Episodes';
-import { Scenes, Schedule, Specials } from '../components/Item/Extras';
-import Hero from '../components/Item/Hero';
-import Info from '../components/Item/Info';
-import { MoreFromArtist, Tracks } from '../components/Item/Music';
-import Series from '../components/Item/Series';
-import Shelf from '../components/Item/Shelf';
+import AppShell from '../components/templates/AppShell';
+import Cast from '../components/organisms/Item/Cast';
+import { Albums, Children, Playlist, Related } from '../components/organisms/Item/Collection';
+import Episodes from '../components/organisms/Item/Episodes';
+import { Scenes, Schedule, Specials } from '../components/organisms/Item/Extras';
+import Hero from '../components/organisms/Item/Hero';
+import Info from '../components/organisms/Item/Info';
+import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
+import Series from '../components/organisms/Item/Series';
+import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult, UserData } from '../types';
 

@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
-import type { Paged } from '../../components/Admin/A/shared';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { Notice, message, relative } from '../../components/organisms/Admin/shared';
+import type { Paged } from '../../components/organisms/Admin/shared';
 
 type Device = {
     Id: string;

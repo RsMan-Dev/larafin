@@ -1,8 +1,8 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { locales } from '../../components/Admin/C/locales';
-import Select from '../../components/Wizard/Select';
-import Step, { goNext, message, rememberApi } from '../../components/Wizard/Step';
+import { locales } from '../../components/organisms/Admin/locales';
+import Select from '../../components/organisms/Wizard/Select';
+import Step, { goNext, message, rememberApi } from '../../components/templates/WizardStep';
 
 type Language = { UICulture?: string };
 

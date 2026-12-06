@@ -1,11 +1,11 @@
 import { Link } from 'inertia-adapter-solid';
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Banner, message } from '../../components/Admin/B/Notice';
-import type { AdminUser } from '../../components/Admin/B/types';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { Banner, message } from '../../components/organisms/Admin/Notice';
+import type { AdminUser } from '../../components/organisms/Admin/types';
+import Icon from '../../components/atoms/Icon';
 
 const activity = (date: string | null) => (date ? `Dernière activité ${date.slice(0, 10)}` : 'Jamais connecté');
 

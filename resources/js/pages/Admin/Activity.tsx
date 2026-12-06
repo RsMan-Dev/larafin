@@ -1,9 +1,9 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
-import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { Notice, SEVERITY_ICON, message, relative } from '../../components/organisms/Admin/shared';
+import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
+import Icon from '../../components/atoms/Icon';
 
 const PAGE = 50;
 const FILTERS = [

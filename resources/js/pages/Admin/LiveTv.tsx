@@ -1,12 +1,12 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import MappingDialog from '../../components/Admin/LiveTv/MappingDialog';
-import ProviderDialog from '../../components/Admin/LiveTv/ProviderDialog';
-import TunerDialog from '../../components/Admin/LiveTv/TunerDialog';
-import type { LiveTvConfig, Provider, Tuner } from '../../components/Admin/LiveTv/types';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import MappingDialog from '../../components/organisms/Admin/LiveTv/MappingDialog';
+import ProviderDialog from '../../components/organisms/Admin/LiveTv/ProviderDialog';
+import TunerDialog from '../../components/organisms/Admin/LiveTv/TunerDialog';
+import type { LiveTvConfig, Provider, Tuner } from '../../components/organisms/Admin/LiveTv/types';
 
 const KIND: Record<string, string> = { hdhomerun: 'HD Homerun', m3u: 'M3U', xmltv: 'XMLTV' };
 

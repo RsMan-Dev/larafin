@@ -1,11 +1,11 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Input } from '../../components/Admin/B/Field';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import type { Paged } from '../../components/Admin/B/types';
-import Icon from '../../components/Icon';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { Input } from '../../components/organisms/Admin/Field';
+import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import type { Paged } from '../../components/organisms/Admin/types';
+import Icon from '../../components/atoms/Icon';
 
 type ApiKey = { AccessToken: string; AppName: string; DateCreated: string };
 

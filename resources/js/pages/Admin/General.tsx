@@ -1,9 +1,9 @@
 import { createMemo, createResource } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin/C/ConfigForm';
-import ImagePicker from '../../components/Admin/D/ImagePicker';
-import { locales } from '../../components/Admin/C/locales';
+import AdminLayout from '../../components/templates/AdminLayout';
+import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import ImagePicker from '../../components/molecules/ImagePicker';
+import { locales } from '../../components/organisms/Admin/locales';
 
 const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
     { key: 'ServerName', label: 'Nom du serveur', kind: 'text' },

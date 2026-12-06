@@ -1,10 +1,10 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Icon from '../../components/Icon';
-import Dialog from '../../components/Dialog';
-import TriggerForm, { type Trigger, triggerLabel } from '../../components/Admin/D/TriggerForm';
-import { loaded } from '../../components/Admin/C/ConfigForm';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Icon from '../../components/atoms/Icon';
+import Dialog from '../../components/molecules/Dialog';
+import TriggerForm, { type Trigger, triggerLabel } from '../../components/organisms/Admin/TriggerForm';
+import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 type Task = { Id: string; Name: string; Description: string; Category: string; State: string; Triggers: Trigger[] };
 

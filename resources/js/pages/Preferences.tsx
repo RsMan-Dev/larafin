@@ -1,15 +1,15 @@
 import { usePage } from 'inertia-adapter-solid';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import AppShell from '../components/AppShell';
-import Controls from '../components/Preferences/Controls';
-import Display from '../components/Preferences/Display';
-import HomeSections from '../components/Preferences/HomeSections';
-import Menu from '../components/Preferences/Menu';
-import Playback from '../components/Preferences/Playback';
-import Profile from '../components/Preferences/Profile';
-import QuickConnect from '../components/Preferences/QuickConnect';
-import Subtitles from '../components/Preferences/Subtitles';
+import AppShell from '../components/templates/AppShell';
+import Controls from '../components/organisms/Preferences/Controls';
+import Display from '../components/organisms/Preferences/Display';
+import HomeSections from '../components/organisms/Preferences/HomeSections';
+import Menu from '../components/organisms/Preferences/Menu';
+import Playback from '../components/organisms/Preferences/Playback';
+import Profile from '../components/organisms/Preferences/Profile';
+import QuickConnect from '../components/organisms/Preferences/QuickConnect';
+import Subtitles from '../components/organisms/Preferences/Subtitles';
 import type { SharedProps } from '../types';
 
 const PAGES = {

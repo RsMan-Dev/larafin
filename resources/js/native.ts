@@ -2,7 +2,7 @@ import { router } from 'inertia-adapter-solid';
 import { makePersisted } from '@solid-primitives/storage';
 import { createSignal } from 'solid-js';
 import { api, userId } from './api';
-import { sendPlay, target } from './components/Player/target';
+import { sendPlay, target } from './components/organisms/Player/target';
 import { installGamepad } from './gamepad';
 import { installKeys } from './keys';
 import { installMediaSession } from './mediaSession';

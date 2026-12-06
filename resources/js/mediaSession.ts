@@ -1,5 +1,5 @@
 import { imageUrl } from './api';
-import { player, type PlayerState } from './components/Player/controller';
+import { player, type PlayerState } from './components/organisms/Player/controller';
 
 const TICKS = 10_000_000;
 let shown: string | undefined;

@@ -1,12 +1,12 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin/C/ConfigForm';
-import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/Admin/C/LibraryCard';
-import LibraryDialog from '../../components/Admin/C/LibraryDialog';
-import { locales } from '../../components/Admin/C/locales';
-import NfoSettings from '../../components/Admin/D/NfoSettings';
-import SubTabs from '../../components/Admin/C/SubTabs';
+import AdminLayout from '../../components/templates/AdminLayout';
+import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/molecules/LibraryCard';
+import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
+import { locales } from '../../components/organisms/Admin/locales';
+import NfoSettings from '../../components/organisms/Admin/NfoSettings';
+import SubTabs from '../../components/molecules/SubTabs';
 
 type Tab = 'folders' | 'display' | 'metadata' | 'nfo';
 const TABS: [Tab, string][] = [

@@ -1,8 +1,8 @@
 import { usePage } from 'inertia-adapter-solid';
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { Notice, message, relative } from '../../components/organisms/Admin/shared';
 import type { SharedProps } from '../../types';
 
 type LogFile = { Name: string; Size: number; DateModified?: string | null };

@@ -2,11 +2,11 @@ import { router } from 'inertia-adapter-solid';
 import { For, Match, Show, Switch, createResource, createSignal } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import { Check, Input, Save, Tags } from '../../components/Admin/B/Field';
-import ImagePicker from '../../components/Admin/D/ImagePicker';
-import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
-import type { AdminUser, BoolKey, Paged, Policy, Schedule } from '../../components/Admin/B/types';
+import AdminLayout from '../../components/templates/AdminLayout';
+import { Check, Input, Save, Tags } from '../../components/organisms/Admin/Field';
+import ImagePicker from '../../components/molecules/ImagePicker';
+import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import type { AdminUser, BoolKey, Paged, Policy, Schedule } from '../../components/organisms/Admin/types';
 
 const TABS = [
     ['profile', 'Profil'],

@@ -3,9 +3,9 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { createEffect, createResource, createSignal, on, onMount, Show } from 'solid-js';
 import { authToken } from '../api';
-import Icon from '../components/Icon';
-import Pager from '../components/Reader/Pager';
-import { canDownload, loadSlides, photoUrl } from '../components/Reader/slides';
+import Icon from '../components/atoms/Icon';
+import Pager from '../components/organisms/Reader/Pager';
+import { canDownload, loadSlides, photoUrl } from '../components/organisms/Reader/slides';
 
 const SLIDE_MS = 3000;
 const HIDE_AFTER_MS = 3000;

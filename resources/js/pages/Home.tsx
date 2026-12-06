@@ -1,11 +1,11 @@
 import { createResource, For, Match, Show, Switch, onCleanup, onMount } from 'solid-js';
 import type { Resource } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
-import AppShell from '../components/AppShell';
-import { SIZE } from '../components/Card';
-import { loadDisplay, loadUser } from '../components/Preferences/common';
-import LiveTvSection from '../components/LiveTv/HomeSection';
-import Row from '../components/Row';
+import AppShell from '../components/templates/AppShell';
+import { SIZE } from '../components/molecules/Card';
+import { loadDisplay, loadUser } from '../components/organisms/Preferences/common';
+import LiveTvSection from '../components/organisms/LiveTv/HomeSection';
+import Row from '../components/molecules/Row';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 

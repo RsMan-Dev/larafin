@@ -1,11 +1,11 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Confirm';
-import { Notice, message, relative } from '../../components/Admin/A/shared';
-import Dialog from '../../components/Dialog';
-import { Check } from '../../components/Admin/B/Field';
-import { loaded } from '../../components/Admin/C/ConfigForm';
+import AdminLayout from '../../components/templates/AdminLayout';
+import Confirm from '../../components/molecules/Confirm';
+import { Notice, message, relative } from '../../components/organisms/Admin/shared';
+import Dialog from '../../components/molecules/Dialog';
+import { Check } from '../../components/organisms/Admin/Field';
+import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 type Options = { Metadata: boolean; Trickplay: boolean; Subtitles: boolean; Database: boolean };
 type Backup = { ServerVersion: string; DateCreated: string; Path: string; Options: Options };
