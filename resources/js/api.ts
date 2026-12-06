@@ -125,7 +125,8 @@ export function imageUrl(item: BaseItem, kind: ImageKind, maxWidth: number): str
 
 export function itemHref(item: BaseItem): string {
     if (item.CollectionType === 'livetv') return '/web/livetv/programs';
-    return item.Type === 'CollectionFolder' || item.Type === 'UserView'
+    // plain folders and photo albums open as a list of their children, as Jellyfin's list view
+    return ['CollectionFolder', 'UserView', 'Folder', 'PhotoAlbum'].includes(item.Type)
         ? `/web/libraries/${item.Id}`
         : `/web/items/${item.Id}`;
 }
