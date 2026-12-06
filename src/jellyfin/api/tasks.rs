@@ -283,7 +283,10 @@ pub async fn start(id: &str) -> laravel::Result<()> {
             }
         }
         "trickplay" => {
-            for item in Item::query().with(Item::media).filter(Item::runtime_seconds.gt(0)).get().await? {
+            // Jellyfin extracts trickplay only for libraries whose options turn it on.
+            let enabled: Vec<_> = Library::query().get().await?.into_iter()
+                .filter(|l| l.options.as_ref().is_some_and(|o| o["EnableTrickplayImageExtraction"].as_bool() == Some(true))).map(|l| l.id).collect();
+            for item in Item::query().with(Item::media).filter(Item::runtime_seconds.gt(0)).filter(Item::library_id.is_in(enabled)).get().await? {
                 if item.media_data().is_some_and(|m| m.trickplay.is_none()) {
                     GenerateTrickplay { item_id: item.id }.dispatch().await?;
                 }

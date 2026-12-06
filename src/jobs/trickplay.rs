@@ -28,10 +28,13 @@ impl GenerateTrickplay {
         let height = (WIDTH * h / w + 1) / 2 * 2;
         let dir = std::env::temp_dir().join(format!("larafin-trickplay-{}", laravel::str::uuid().simple()));
         std::fs::create_dir_all(&dir)?;
-        let filter = format!("fps=1000/{INTERVAL_MS},scale={WIDTH}:{height},tile={TILES}x{TILES}");
+        let filter = format!("fps=1000/{INTERVAL_MS},scale={WIDTH}:{height}:out_range=full,tile={TILES}x{TILES},format=yuvj420p");
         let file = item.local_path()?;
         let out = dir.join("%d.jpg");
-        let head = [transcoding.ffmpeg.as_str(), "-nostdin", "-v", "error", "-skip_frame", "nokey", "-i"];
+        let system = crate::jellyfin::api::dashboard::section("system", laravel::config().section::<crate::config::server::Server>()).await?;
+        // Key frames only is faster but drops every thumbnail of a video with a single key frame; Jellyfin's default decodes all.
+        let skip: &[&str] = if system["TrickplayOptions"]["EnableKeyFrameOnlyExtraction"].as_bool() == Some(true) { &["-skip_frame", "nokey"] } else { &[] };
+        let head = [transcoding.ffmpeg.as_str(), "-nostdin", "-v", "error"].into_iter().chain(skip.iter().copied()).chain(["-i"]).collect::<Vec<_>>();
         let tail = ["-an", "-sn", "-vf", &filter, "-q:v", "4", "-start_number", "0"];
         let args: Vec<&std::ffi::OsStr> = head.iter().map(|a| a.as_ref())
             .chain([file.as_os_str()])

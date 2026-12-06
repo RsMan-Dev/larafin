@@ -244,3 +244,20 @@ async fn a_running_task_shows_its_progress_and_stops_on_request(app: Application
     assert_eq!(status(&app, &auth, "CleanLogFiles").await["State"], "Cancelling");
     Ok(())
 }
+
+#[laravel::test]
+async fn trickplay_runs_only_for_libraries_that_enable_it(app: Application) -> laravel::Result<()> {
+    let auth = admin_auth(&app).await;
+    let on = create!(Library { name: "On", kind: "movies", paths: db::Json(vec!["".into()]), options: Some(json!({ "EnableTrickplayImageExtraction": true })) }).await?;
+    let off = create!(Library { name: "Off", kind: "movies", paths: db::Json(vec!["".into()]) }).await?;
+    let mut ids = Vec::new();
+    for library in [&on, &off] {
+        let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "A", sort_name: "a", path: "a.mkv", runtime_seconds: 60 }).await?;
+        item.save_media(serde_json::from_value::<app::models::Stored>(json!({ "streams": [{ "index": 0, "type": "Video" }] })).unwrap()).await?;
+        ids.push(item.id);
+    }
+    let queue = laravel::queue::fake();
+    app.post("/ScheduledTasks/Running/trickplay").header("authorization", &auth).await.assert_no_content();
+    assert_eq!(queue.pushed::<app::jobs::GenerateTrickplay>().iter().map(|p| p.job().item_id).collect::<Vec<_>>(), [ids[0]]);
+    Ok(())
+}
