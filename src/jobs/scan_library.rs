@@ -3,6 +3,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
 use crate::config::transcoding::Transcoding;
+use crate::jobs::ExtractPrimary;
 use crate::models::Library;
 use crate::scan;
 
@@ -15,7 +16,10 @@ pub struct ScanLibrary {
 impl ScanLibrary {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let library = Library::find_or_fail(self.library_id).await?;
-        scan::scan(&library, &transcoding.ffprobe).await?;
+        let counts = scan::scan(&library, &transcoding.ffprobe).await?;
+        for item_id in counts.added_ids {
+            ExtractPrimary { item_id }.dispatch().await?;
+        }
         Ok(())
     }
 }
