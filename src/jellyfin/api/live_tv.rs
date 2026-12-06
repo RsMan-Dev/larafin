@@ -22,7 +22,7 @@ use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources::{self, NameId};
 use crate::jellyfin::resources::UserDataResource;
 use crate::jobs::RefreshGuide;
-use crate::models::{Channel, ListingProvider, NameFavorite, Program, TunerHost, User};
+use crate::models::{Channel, ListingProvider, NameFavorite, Program, SeriesTimer, Timer, TunerHost, User};
 use crate::policies::AdminPolicy;
 
 /// A tuner as the dashboard sends and reads it; `Type` is `m3u` or `hdhomerun`.
@@ -134,12 +134,28 @@ impl ChannelView {
 pub struct ProgramView {
     pub server_id: String,
     /// By programme id: the timer id, the series timer id and the status a timer shows.
-    pub timers: HashMap<Uuid, (String, Option<String>, Option<String>)>,
+    pub timers: HashMap<Uuid, (Option<String>, Option<String>, Option<String>)>,
     /// Lists show Genres only when `Fields` asks for them, as Jellyfin's.
     pub hide_genres: bool,
 }
 
 impl ProgramView {
+    /// The view of `programs`, each marked with its timer and with the series timer of its title, as Jellyfin's guide marks them.
+    pub async fn of<'a>(server_id: &str, programs: impl IntoIterator<Item = &'a Program>, hide_genres: bool) -> laravel::Result<Self> {
+        let programs: Vec<&Program> = programs.into_iter().collect();
+        let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
+        let titles: Vec<String> = programs.iter().map(|p| p.title.clone()).collect();
+        let booked: HashMap<Uuid, Timer> = Timer::query().filter(Timer::program_id.is_in(&ids) & Timer::status.ne("Cancelled")).get().await?.into_iter().filter_map(|t| Some((t.program_id?, t))).collect();
+        let series: HashMap<String, Uuid> = SeriesTimer::query().filter(SeriesTimer::name.is_in(titles)).get().await?.into_iter().map(|s| (s.name, s.id)).collect();
+        let timers = programs.iter().filter_map(|p| {
+            let timer = booked.get(&p.id);
+            let series = series.get(&p.title).copied().or(timer.and_then(|t| t.series_timer_id));
+            let status = timer.map(|t| t.status.clone()).filter(|s| s != "Error");
+            (timer.is_some() || series.is_some()).then(|| (p.id, (timer.map(|t| t.id.simple().to_string()), series.map(|s| s.simple().to_string()), status)))
+        });
+        Ok(Self { server_id: server_id.to_owned(), timers: timers.collect(), hide_genres })
+    }
+
     pub fn visible(&self, key: &str) -> bool {
         key != "Genres" || !self.hide_genres
     }
@@ -240,7 +256,7 @@ impl Program {
 
     #[append]
     fn timer_id(&self, view: &ProgramView) -> Option<String> {
-        view.timers.get(&self.id).map(|t| t.0.clone())
+        view.timers.get(&self.id)?.0.clone()
     }
 
     #[append]
@@ -562,7 +578,7 @@ pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section
     let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
     update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
     let view = channel_view(std::slice::from_ref(&channel), &server.id, None).await?;
-    let programs = ProgramView { server_id: server.id.to_owned(), ..Default::default() };
+    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
     Ok(programs.scope(|| view.scope(|| Json(&channel).into_response())))
 }
 
@@ -595,7 +611,7 @@ pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query
     let start_index = page.start_index.unwrap_or(0);
     let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(page.limit.map_or(usize::MAX, |l| l as usize)).collect();
     let view = channel_view(&page, &server.id, Some(&me)).await?;
-    let programs = ProgramView { server_id: server.id.to_owned(), ..Default::default() };
+    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
     Ok(programs.scope(|| view.scope(|| Json(Paged { items: page, total_record_count, start_index }).into_response())))
 }
 
@@ -623,7 +639,7 @@ pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
     let view = channel_view(std::slice::from_ref(&channel), &server.id, Some(&me)).await?;
-    let programs = ProgramView { server_id: server.id.to_owned(), ..Default::default() };
+    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
     Ok(programs.scope(|| view.scope(|| Json(&channel).into_response())))
 }
 
@@ -681,7 +697,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, programs.len()).await?;
     let hide_genres = !q.fields.as_deref().unwrap_or_default().split(',').any(|f| f.trim().eq_ignore_ascii_case("Genres"));
-    let view = ProgramView { server_id: server_id.to_owned(), hide_genres, ..Default::default() };
+    let view = ProgramView::of(server_id, &programs, hide_genres).await?;
     Ok(view.scope(|| Json(Paged { items: programs, total_record_count, start_index }).into_response()))
 }
 
@@ -698,7 +714,7 @@ pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
-    let view = ProgramView { server_id: server.id.to_owned(), ..Default::default() };
+    let view = ProgramView::of(&server.id, [&program], false).await?;
     Ok(view.scope(|| Json(&program).into_response()))
 }
 

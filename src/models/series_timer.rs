@@ -33,6 +33,8 @@ pub struct SeriesTimer {
     #[serde(skip_serializing)]
     pub start_date: Option<Timestamp>,
     #[serde(skip_serializing)]
+    pub end_date: Option<Timestamp>,
+    #[serde(skip_serializing)]
     pub created_at: Timestamp,
     #[serde(skip_serializing)]
     pub updated_at: Timestamp,

@@ -64,6 +64,8 @@ pub struct SeriesTimerInput {
     pub priority: i32,
     #[serde(skip_serializing)]
     pub start_date: Option<String>,
+    #[serde(skip_serializing)]
+    pub end_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program_id: Option<String>,
 }
@@ -91,6 +93,7 @@ impl Default for SeriesTimerInput {
             keep_up_to: 0,
             priority: 0,
             start_date: None,
+            end_date: None,
             program_id: None,
         }
     }
@@ -108,6 +111,7 @@ impl SeriesTimerInput {
 pub struct SeriesTimerForm {
     server_id: String,
     program: Option<Program>,
+    channel_name: Option<String>,
 }
 
 impl SeriesTimerForm {
@@ -161,6 +165,11 @@ impl SeriesTimerInput {
     #[append(rename = "EndDate")]
     fn end_text(&self, view: &SeriesTimerForm) -> String {
         view.program.as_ref().map_or_else(|| NO_DATE.to_owned(), |p| p.end_date.to_string())
+    }
+
+    #[append(when)]
+    fn channel_name(&self, view: &SeriesTimerForm) -> Option<String> {
+        view.channel_name.clone()
     }
 
     #[append]
@@ -307,7 +316,7 @@ async fn timer_view(timers: &[Timer], server_id: &str) -> laravel::Result<(Timer
     for t in timers {
         if let Some(p) = t.program_id.and_then(|id| programs.get(&id)) {
             let status = Some(t.status.clone()).filter(|s| s != "Cancelled" && s != "Error");
-            program_view.timers.insert(p.id, (t.id.simple().to_string(), t.series_timer_id.map(|s| s.simple().to_string()), status));
+            program_view.timers.insert(p.id, (Some(t.id.simple().to_string()), t.series_timer_id.map(|s| s.simple().to_string()), status));
         }
     }
     Ok((TimerView { server_id: server_id.to_owned(), channels, programs }, program_view))
@@ -317,6 +326,7 @@ async fn timer_view(timers: &[Timer], server_id: &str) -> laravel::Result<(Timer
 #[derive(Default)]
 pub struct SeriesTimerView {
     server_id: String,
+    channels: HashMap<Uuid, String>,
 }
 
 impl SeriesTimerView {
@@ -366,11 +376,22 @@ impl SeriesTimer {
     fn start_text(&self) -> Option<String> {
         self.start_date.map(|d| d.to_string())
     }
+
+    #[append(when, rename = "EndDate")]
+    fn end_text(&self) -> Option<String> {
+        self.end_date.map(|d| d.to_string())
+    }
+
+    #[append(when)]
+    fn channel_name(&self, view: &SeriesTimerView) -> Option<String> {
+        view.channels.get(&self.channel_id?).cloned()
+    }
 }
 
 /// `GET /live_tv/timers`: the timers by start, filtered by channel, series, and whether they are active or scheduled.
 pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Response> {
-    let mut base = Timer::query().filter(Timer::status.ne("Completed"));
+    // Jellyfin deletes a cancelled timer, but keeps one its series would book again.
+    let mut base = Timer::query().filter(Timer::status.ne("Completed") & (Timer::status.ne("Cancelled") | Timer::series_timer_id.is_not_null()));
     if let Some(id) = q.channel_id.as_deref().and_then(resources::parse_id) {
         base = base.filter(Timer::channel_id.eq(id));
     }
@@ -445,7 +466,11 @@ pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Que
         form.skip_episodes_in_library = !program.is_repeat;
         form.program_id = Some(program.id.simple().to_string());
     }
-    Ok(SeriesTimerForm { server_id: server.id.clone(), program }.scope(|| Json(form).into_response()))
+    let channel_name = match &program {
+        Some(p) => Channel::find(p.channel_id).await?.map(|c| c.name),
+        None => None,
+    };
+    Ok(SeriesTimerForm { server_id: server.id.clone(), program, channel_name }.scope(|| Json(form).into_response()))
 }
 
 /// `GET /live_tv/timers/{id}`
@@ -500,8 +525,15 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
-    let view = SeriesTimerView { server_id: server.id.clone() };
+    let view = series_view(&series, &server.id).await?;
     Ok(view.scope(|| Json(Paged { items: series, total_record_count, start_index }).into_response()))
+}
+
+/// The series timers' channel names.
+async fn series_view(series: &[SeriesTimer], server_id: &str) -> laravel::Result<SeriesTimerView> {
+    let ids: Vec<Uuid> = series.iter().filter_map(|s| s.channel_id).collect();
+    let channels = Channel::query().filter(Channel::id.is_in(ids)).get().await?.into_iter().map(|c| (c.id, c.name)).collect();
+    Ok(SeriesTimerView { server_id: server_id.to_owned(), channels })
 }
 
 /// `POST /live_tv/series_timers`: books the timers of the programmes to come with its title.
@@ -511,7 +543,8 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
     let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
-    let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date }).await?;
+    let end_date = info.end_date.as_deref().map(time).transpose()?;
+    let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date }).await?;
     series.schedule().await?;
     Timer::notify("SeriesTimerCreated", series.id, program_id).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -520,7 +553,7 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
 /// `GET /live_tv/series_timers/{id}`
 pub async fn series_timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let view = SeriesTimerView { server_id: server.id.clone() };
+    let view = series_view(std::slice::from_ref(&series), &server.id).await?;
     Ok(view.scope(|| Json(series).into_response()))
 }
 
@@ -531,7 +564,8 @@ pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(
     let info: SeriesTimerInput = request.parse()?;
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
-    update!(series { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date }).await?;
+    let end_date = info.end_date.as_deref().map(time).transpose()?;
+    update!(series { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date }).await?;
     series.schedule().await?;
     Ok(StatusCode::NO_CONTENT)
 }

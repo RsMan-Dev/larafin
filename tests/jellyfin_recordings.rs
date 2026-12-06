@@ -72,6 +72,8 @@ async fn an_admin_books_and_cancels_a_timer(app: Application) -> laravel::Result
     app.delete(format!("/LiveTv/Timers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     let timer = app.get(format!("/LiveTv/Timers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timer["Status"], "Cancelled", "{timer}");
+    // As Jellyfin's, a cancelled timer no series would book again leaves the list.
+    app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
 
@@ -80,17 +82,21 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-02T18:00:00Z"), ("Morning", "2099-01-01T06:00:00Z")]).await?;
-    let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
+    let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "EndDate": "2099-01-01T19:00:00Z" });
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 2, "{timers}");
     assert!(timers["Items"].as_array().unwrap().iter().all(|t| t["Name"] == "Evening"), "{timers}");
+    let programs = app.get("/LiveTv/Programs").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let marked: Vec<(bool, bool)> = programs["Items"].as_array().unwrap().iter().map(|p| (p["TimerId"].is_string(), p["SeriesTimerId"].is_string())).collect();
+    assert_eq!(marked, [(false, false), (true, true), (true, true)], "{programs}");
 
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
     app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
 
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
+    assert_eq!((series["Items"][0]["ChannelName"].as_str(), series["Items"][0]["EndDate"].as_str()), (Some("News One"), Some("2099-01-01T19:00:00Z")), "{series}");
     // Obsolete in Jellyfin: always empty.
     app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     app.get("/LiveTv/Recordings/Groups/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
