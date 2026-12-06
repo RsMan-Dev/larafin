@@ -29,15 +29,22 @@ pub fn info(id: Uuid, trickplay: Option<&Trickplay>) -> Option<HashMap<String, H
     Some(HashMap::from([(id.simple().to_string(), HashMap::from([(t.width.to_string(), info)]))]))
 }
 
-async fn generated(id: &str, width: i64) -> laravel::Result<(Item, Trickplay)> {
+#[laravel::query]
+pub struct Source {
+    media_source_id: Option<String>,
+}
+
+/// The trickplay of the version `MediaSourceId` names, as Jellyfin's; the item's own without one.
+async fn generated(id: &str, width: i64, source: Option<&str>) -> laravel::Result<(Item, Trickplay)> {
+    let id = source.filter(|s| !s.is_empty()).unwrap_or(id);
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(id).or_abort(404)?)).first().await?.or_abort(404)?;
     let t = item.media_data().and_then(|m| m.trickplay.clone()).filter(|t| t.width == width).or_abort(404)?;
     Ok((item, t))
 }
 
 /// `GET /videos/{id}/trickplay/{width}/tiles.m3u8`: an image-only HLS playlist, one tile per entry.
-pub async fn playlist(Params((id, width)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
-    let (item, t) = generated(&id, width).await?;
+pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<Response> {
+    let (item, t) = generated(&id, width, q.media_source_id.as_deref()).await?;
     let query = request.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let (per_tile, count) = (TILES * TILES, t.count);
     let runtime = f64::from(item.runtime_seconds.unwrap_or(0));
@@ -53,8 +60,8 @@ pub async fn playlist(Params((id, width)): Params<(String, i64)>, request: Reque
 }
 
 /// `GET /videos/{id}/trickplay/{width}/{index}.jpg`
-pub async fn tile(Params((id, width, file)): Params<(String, i64, String)>) -> laravel::Result<Response> {
-    let (item, _) = generated(&id, width).await?;
+pub async fn tile(Params((id, width, file)): Params<(String, i64, String)>, Query(q): Query<Source>) -> laravel::Result<Response> {
+    let (item, _) = generated(&id, width, q.media_source_id.as_deref()).await?;
     let index: u32 = file.trim_end_matches(".jpg").parse().ok().or_abort(404)?;
     let bytes = laravel::storage::disk("local")?.get(&format!("trickplay/{}/{width}/{index}.jpg", item.id.simple())).await.ok().or_abort(404)?;
     Ok(bytes.with_header("content-type", "image/jpeg"))

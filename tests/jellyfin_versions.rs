@@ -43,6 +43,11 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let mut keyed: Vec<_> = shown["Trickplay"].as_object().unwrap().keys().cloned().collect();
     keyed.sort();
     assert_eq!(keyed, { let mut both = vec![s.clone(), l.clone()]; both.sort(); both });
+    let local = laravel::storage::disk("local")?;
+    local.put(&format!("trickplay/{s}/320/0.jpg"), b"small tile".to_vec()).await?;
+    local.put(&format!("trickplay/{l}/320/0.jpg"), b"large tile".to_vec()).await?;
+    assert_eq!(app.get(format!("/Videos/{l}/Trickplay/320/0.jpg?MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small tile");
+    assert_eq!(app.get(format!("/Videos/{l}/Trickplay/320/0.jpg?ApiKey={t}")).await.assert_ok().text(), "large tile");
     let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
     assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small");
