@@ -18,6 +18,8 @@ import Menu from '../components/Player/Menu';
 import Stats from '../components/Player/Stats';
 import SubtitleSync from '../components/Player/SubtitleSync';
 import { shiftCues } from '../components/Player/offset';
+import { createSubs, kindOf } from '../components/Player/subtitles';
+import type { Attachment } from '../components/Player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
@@ -37,6 +39,7 @@ const DOUBLE_TAP_MS = 300;
 
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
+    let subs!: ReturnType<typeof createSubs>;
     const [info, setInfo] = createSignal<BaseItem | null>(null);
     const [showRemaining, setShowRemaining] = createSignal(localPref('enableVideoRemainingTime') === 'true');
     const trick = () => pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id);
@@ -61,6 +64,7 @@ export default function Player(props: PlayerProps) {
     const setOffset = (v: number) => {
         Array.from(video.textTracks).filter((t) => t.mode === 'showing').forEach((t) => shiftCues(t, subOffset(), v));
         setSubOffset(v);
+        subs.setOffset(v);
     };
     const [segments, setSegments] = createSignal<Segment[]>([]);
     const [prefs, setPrefs] = createSignal<Record<string, string>>({});
@@ -91,14 +95,18 @@ export default function Player(props: PlayerProps) {
     const chapters = () =>
         chaptersOf(info()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
-    const textSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle() && s.IsTextSubtitleStream);
+    const textSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text');
+    const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
+    const attachments = () => (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? [];
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    const [forceBurn, setForceBurn] = createSignal(false);
     const { audio, setAudio, subtitle, setSubtitle, source, load, destroy } = createStream({
         video: () => video,
         itemId: props.item.Id,
         direct: props.stream,
         tracks,
+        forceBurn,
         fail,
     });
 
@@ -126,7 +134,7 @@ export default function Player(props: PlayerProps) {
     };
 
     // A new subtitle track starts unshifted.
-    createEffect(() => (textSubtitle(), setSubOffset(0)));
+    createEffect(() => (subStream(), setSubOffset(0)));
     createEffect(() => {
         const s = here();
         if (s && segmentAction(prefs(), s.Type) === 'Skip') skipHere();
@@ -192,6 +200,7 @@ export default function Player(props: PlayerProps) {
         const before = source();
         setAudio(a);
         setSubtitle(s);
+        subs.show(subStream(), attachments());
         setOpenMenu(null);
         if (source() === before) return;
         startAt = video.currentTime || startAt;
@@ -261,6 +270,7 @@ export default function Player(props: PlayerProps) {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
+        subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
             setInfo(item);
@@ -278,6 +288,7 @@ export default function Player(props: PlayerProps) {
         void loadSegments(props.item.Id).then(setSegments);
         load(props.stream);
         applyAspect(video, localPref('aspectRatio', 'auto'));
+        subs.setAspect(localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
         const onMeta = () => {
             video.currentTime = startAt;
@@ -305,6 +316,7 @@ export default function Player(props: PlayerProps) {
             clearInterval(timer);
             clearTimeout(hideTimer);
             destroy();
+            subs.dispose();
             video.removeEventListener('loadedmetadata', onMeta);
             video.removeEventListener('pause', onPause);
             video.removeEventListener('ended', onEnded);
@@ -387,7 +399,7 @@ export default function Player(props: PlayerProps) {
                             <Menu title="Qualité" items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
                         </Show>
                         <Show when={openMenu() === 'aspect'}>
-                            <Menu title="Rapport d'aspect" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
+                            <Menu title="Rapport d'aspect" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
                         </Show>
                     </>
                 }

@@ -99,7 +99,7 @@ export default function Card(props: {
     const [loaded, setLoaded] = createSignal(false);
     const backdrop = shape === 'backdrop';
     const library = props.item.Type === 'CollectionFolder';
-    const kind: ImageKind = look ? (look.image === 'Disc' ? 'Primary' : look.image) : backdrop && !library ? 'Thumb' : 'Primary';
+    const kind: ImageKind = look ? (look.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : look.image) : backdrop && !library ? 'Thumb' : 'Primary';
     const image = () =>
         failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind, backdrop || shape === 'banner' ? 640 : 400);
     const name = () => (props.item.Type === 'Episode' ? props.item.SeriesName : props.item.Name);

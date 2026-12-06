@@ -1,7 +1,7 @@
 import type { BaseItem, ItemsResult, SharedProps, UserData } from './types';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
-export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner';
+export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner' | 'Disc';
 
 export const FIELDS =
     'PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,MediaSourceCount,BasicSyncInfo';

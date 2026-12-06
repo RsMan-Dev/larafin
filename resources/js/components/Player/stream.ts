@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import type { BaseItem } from '../../types';
 import { maxBitrate, maxWidth } from './prefs';
+import { kindOf } from './subtitles';
 
 export type Stream = NonNullable<BaseItem['MediaStreams']>[number];
 
@@ -9,6 +10,7 @@ type StreamOptions = {
     itemId: string;
     direct: string;
     tracks: (type: string) => Stream[];
+    forceBurn: () => boolean;
     fail: (e: unknown) => void;
 };
 
@@ -16,12 +18,12 @@ export function createStream(opts: StreamOptions) {
     const [audio, setAudio] = createSignal<number | null>(null);
     const [subtitle, setSubtitle] = createSignal(-1);
     const chosenSubtitle = () => opts.tracks('Subtitle').find((s) => s.Index === subtitle());
-    const textSubtitle = () => (chosenSubtitle()?.IsTextSubtitleStream ? chosenSubtitle() : undefined);
-    // The direct stream plays the file's default audio and no subtitle: another audio track or a drawn (image) subtitle needs HLS.
+    // The direct stream plays the file's default audio and no subtitle: another audio track or a burned-in subtitle needs HLS.
     const source = () => {
         const audios = opts.tracks('Audio');
         const fileAudio = (audios.find((s) => s.IsDefault) ?? audios[0])?.Index;
-        const burn = chosenSubtitle() && !textSubtitle();
+        const chosen = chosenSubtitle();
+        const burn = chosen && (opts.forceBurn() || kindOf(chosen) === 'burn');
         // A bitrate or size cap below the file's own needs the transcode.
         const vtrack = opts.tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
         const capped =
