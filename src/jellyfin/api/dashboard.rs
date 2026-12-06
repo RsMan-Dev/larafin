@@ -21,6 +21,7 @@ use crate::jellyfin::{auth, resources};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::socket;
 use crate::jellyfin::api::remote::SessionUser;
+use crate::jellyfin::api::listing::Page;
 use crate::models::{Activity, Device, Item, Library, User};
 use crate::policies::AdminPolicy;
 
@@ -154,14 +155,6 @@ pub async fn update_named(Authenticated(me): Authenticated<User>, Params(key): P
 
 fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
     t.map(|t| t.to_string())
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct Paged<T> {
-    items: Vec<T>,
-    total_record_count: u64,
-    start_index: u64,
 }
 
 /// What a client reported it can do (`POST /Sessions/Capabilities`), kept per session.
@@ -372,7 +365,7 @@ pub async fn device_index(Authenticated(me): Authenticated<User>, server: Sectio
     };
     let mut seen = std::collections::HashSet::new();
     let items: Vec<Device> = devices().await?.into_iter().filter(|d| seen.insert(d.device_id.clone())).collect();
-    Ok(view.scope(|| Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }).into_response()))
+    Ok(view.scope(|| Json(Page { total_record_count: items.len() as u64, start_index: 0, items, owner_id: None }).into_response()))
 }
 
 /// `GET /Devices/Info?id=`
@@ -508,7 +501,7 @@ pub struct ActivityEntry {
 }
 
 /// `GET /System/ActivityLog/Entries`: Jellyfin's filters; text ones match as `%x%`; no overview is stored, so that filter finds none.
-pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Paged<ActivityEntry>>> {
+pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Page<Vec<ActivityEntry>>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut query = Activity::query();
     if let Some(has) = q.has_user_id {
@@ -542,23 +535,23 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     let total = query.clone().count().await?;
     let mut ordered = query;
     // Each field takes its order from sortOrder at its position, or the first one.
-    let orders: Vec<&str> = q.sort_order.as_deref().unwrap_or_default().split(',').collect();
-    for (i, field) in q.sort_by.as_deref().unwrap_or_default().split(',').enumerate() {
-        let column = match field {
+    let orders = resources::csv(q.sort_order.as_deref().unwrap_or_default());
+    for (i, field) in resources::csv(q.sort_by.as_deref().unwrap_or_default()).iter().enumerate() {
+        let column = match field.as_str() {
             "Name" => "name",
             "ShortOverview" => "short_overview",
             "Type" => "kind",
             "DateCreated" => "created_at",
             _ => continue,
         };
-        let descending = orders.get(i).or(orders.first()).is_some_and(|o| *o == "Descending");
+        let descending = orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
         ordered = ordered.order_by(if descending { col(column).desc() } else { col(column).asc() });
     }
     let start = q.start_index.unwrap_or(0);
     let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.unwrap_or(100).min(500)).get().await?;
     let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.short_overview.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
         severity: severity(&a.kind), user_id: a.user_id.unwrap_or_default().simple().to_string(), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
-    Ok(Json(Paged { items, total_record_count: total, start_index: start }))
+    Ok(Json(Page { items, total_record_count: total, start_index: start, owner_id: None }))
 }
 
 #[laravel::query]
@@ -637,11 +630,11 @@ pub struct ApiKey {
 }
 
 /// `GET /Auth/Keys`: each key acts as the admin who created it.
-pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Paged<ApiKey>>> {
+pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<Vec<ApiKey>>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let items: Vec<ApiKey> = keys().await?.iter().map(|d| ApiKey { id: d.id, access_token: d.api_key.as_deref().map(|k| k.to_string()), app_name: d.app_name.clone(),
         date_created: d.created_at.to_string(), date_last_activity: d.last_activity_at.map(|t| t.to_string()) }).collect();
-    Ok(Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }))
+    Ok(Json(Page { total_record_count: items.len() as u64, start_index: 0, items, owner_id: None }))
 }
 
 /// `POST /Auth/Keys?app=`

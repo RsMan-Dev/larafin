@@ -93,7 +93,7 @@ pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(quer
 async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>, shape: Shape) -> laravel::Result<Response> {
     // Jellyfin answers an empty mix for any other kind, such as a film, not a 404.
     if !["Audio", "MusicAlbum", "MusicArtist", "Playlist"].contains(&item.kind.as_str()) {
-        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0 }).into_response());
+        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }).into_response());
     }
     let genres = genres_of(tracks_of(&item).await?).await?;
     let head = (item.kind == "Audio").then_some(item);
@@ -127,7 +127,7 @@ async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>
     let mut items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
     let view = listing::view(&mut items, user, server_id, shape).await?;
-    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0 }).into_response()))
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0, owner_id: None }).into_response()))
 }
 
 /// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, or 404.

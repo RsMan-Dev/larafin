@@ -243,7 +243,7 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
 fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
     let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
-    let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || l.split(',').any(|v| v.eq_ignore_ascii_case(value)));
+    let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
     let audio = item.kind == "Audio";
     let kind = if audio { "Audio" } else { "Video" };
     profiles.iter().any(|p| {

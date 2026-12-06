@@ -9,6 +9,7 @@ use laravel::stream::TryStreamExt;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::jellyfin::resources;
 use crate::jobs::ScanLibrary;
 use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
@@ -168,7 +169,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folde
     }
     let mut options = body["LibraryOptions"].clone();
     let infos = options["PathInfos"].as_array().cloned().unwrap_or_default();
-    let mut paths: Vec<String> = q.paths.iter().flat_map(|p| p.split(',')).filter(|p| !p.is_empty()).map(relative).collect::<laravel::Result<_>>()?;
+    let mut paths: Vec<String> = q.paths.iter().flat_map(|p| resources::csv(p)).map(|p| relative(&p)).collect::<laravel::Result<_>>()?;
     for info in infos.iter().filter_map(|i| i["Path"].as_str()) {
         paths.push(relative(info)?);
     }

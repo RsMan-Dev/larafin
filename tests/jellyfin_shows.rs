@@ -400,6 +400,9 @@ async fn next_up_pages_and_counts_as_asked(app: Application) -> laravel::Result<
         .assert_json_count_at("Items", 2)
         .assert_json_path("TotalRecordCount", 5)
         .assert_json_path("StartIndex", 2);
+    app.get("/Shows/NextUp?page=2&per_page=2").header("authorization", auth(&token)).await.assert_ok()
+        .assert_json_count_at("Items", 2)
+        .assert_json_path("StartIndex", 2);
     app.get("/Shows/NextUp?Limit=0").header("authorization", auth(&token)).await.assert_ok()
         .assert_json_count_at("Items", 5);
     app.get("/Shows/NextUp?EnableTotalRecordCount=false").header("authorization", auth(&token)).await.assert_ok()

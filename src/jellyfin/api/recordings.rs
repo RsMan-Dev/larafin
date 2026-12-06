@@ -14,7 +14,8 @@ use larafin_macros::serialize_extension;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{Paged, Paging};
+use crate::jellyfin::api::browse::Paging;
+use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
 use crate::jellyfin::item_attributes::ticks_text;
@@ -472,7 +473,7 @@ pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<Time
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, timers.len()).await?;
     let (view, programs) = timer_view(&timers, &server.id).await?;
-    Ok(programs.scope(|| view.scope(|| Json(Paged { items: timers, total_record_count, start_index }).into_response())))
+    Ok(programs.scope(|| view.scope(|| Json(Page { items: timers, total_record_count, start_index, owner_id: None }).into_response())))
 }
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
@@ -582,7 +583,7 @@ pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): 
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
     let view = series_view(&series, &server.id).await?;
-    Ok(view.scope(|| Json(Paged { items: series, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items: series, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// The series timers' channel names.
@@ -757,7 +758,7 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
     let view = super::listing::view(&mut found, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Paged { items: found, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items: found, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// `GET /live_tv/recordings/{id}`: a recording is an item; one still being written shows its recording, as every item does.
@@ -775,20 +776,20 @@ pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id
 }
 
 /// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
-pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<items::View>>> {
+pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<items::View>>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut out = Vec::new();
     for library in Options::load().await?.ensure_libraries().await?.iter().filter(|l| items::library_allowed(&user, Some(l.id))) {
         let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
         out.push(items::view(library, children as i64, &server.id));
     }
-    Ok(Json(Paged { total_record_count: out.len() as u64, items: out, start_index: 0 }))
+    Ok(Json(Page { total_record_count: out.len() as u64, items: out, start_index: 0, owner_id: None }))
 }
 
 /// `GET /live_tv/recordings/groups` and `/series`: obsolete in Jellyfin, always empty.
-pub async fn groups(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Paged<BaseItem>>> {
+pub async fn groups(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<Vec<BaseItem>>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    Ok(Json(Paged { items: Vec::new(), total_record_count: 0, start_index: 0 }))
+    Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None }))
 }
 
 /// `GET /live_tv/recordings/groups/{id}`: obsolete in Jellyfin, always 404.

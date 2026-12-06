@@ -37,25 +37,6 @@ pub struct PersonFilter {
     filters: Option<String>,
 }
 
-/// Jellyfin's paged list of typed resources: `{Items, TotalRecordCount, StartIndex}`.
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct Paged<T> {
-    pub items: Vec<T>,
-    pub total_record_count: u64,
-    pub start_index: u64,
-}
-
-/// A list with no items, shaped like a theme or owner result.
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct OwnedPage {
-    pub(crate) items: Vec<Item>,
-    pub(crate) total_record_count: u64,
-    pub(crate) start_index: u64,
-    pub(crate) owner_id: String,
-}
-
 /// A genre, music genre, artist or studio known by name, or a year, as Jellyfin's name resource.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
@@ -179,7 +160,7 @@ fn favorite_uuids(favorites: &HashSet<String>) -> Vec<Uuid> {
 /// Holds for a genre of at least one of the `matching` items. EXISTS stops at each genre's first video (0.05 ms for movies,
 /// where IN walks them all, 0.7 ms); tracks and albums are rarer, so IN walks only them (2.4 to 0.02 ms without music).
 pub(crate) fn tagging(matching: db::Builder<Item>, query: &ItemQuery) -> db::Condition {
-    let music = query.include_item_types.as_deref().is_some_and(|kinds| kinds.split(',').all(|k| k.trim().eq_ignore_ascii_case("Audio") || k.trim().eq_ignore_ascii_case("MusicAlbum")));
+    let music = query.include_item_types.as_deref().is_some_and(|kinds| { let kinds = resources::csv(kinds); !kinds.is_empty() && kinds.iter().all(|k| k.eq_ignore_ascii_case("Audio") || k.eq_ignore_ascii_case("MusicAlbum")) });
     if music {
         return Genre::id.is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.select_column(Item::id))));
     }
@@ -361,12 +342,12 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
     let counted = counts_asked(&query, &shape);
     genres_of(auth, query, page, shape, server, counted).await
 }
 
-async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>, counted_asked: bool) -> laravel::Result<Json<Paged<Named>>> {
+async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>, counted_asked: bool) -> laravel::Result<Json<Page<Vec<Named>>>> {
     let (favorite, query) = query.take_favorite();
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let mut base = Genre::query().filter(tagging(matching, &query));
@@ -390,7 +371,7 @@ async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query
         let id = g.id.simple().to_string();
         Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Genre", id, &g.name, &server.id) }
     }).collect();
-    Ok(Json(Paged { items, total_record_count, start_index }))
+    Ok(Json(Page { items, total_record_count, start_index, owner_id: None }))
 }
 
 /// `GET /genres/{name}`: one genre with its counts; an unknown name is a genre without items, as Jellyfin makes one.
@@ -409,7 +390,7 @@ async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, 
 }
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
-pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
     // Jellyfin counts a music genre's items only when asked: the kinds forced here are not a request for counts.
     let counted = shape.has("ItemCounts");
     query.include_item_types = Some("Audio,MusicAlbum".to_owned());
@@ -470,7 +451,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
         }
     }
     view.artist_run_ticks = artists.iter().filter_map(|a| run_ticks.get(&a.name).map(|t| (a.id, *t))).collect();
-    Ok(view.scope(|| Json(Page { items: artists, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items: artists, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
@@ -496,7 +477,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     let favorites = favorite_names(&user).await?;
     let mut base = Person::query();
     let credited = |c: db::Condition| Person::id.is_in(db::table("item_person").select(["person_id"]).filter(c));
-    let list = |s: &Option<String>| s.as_deref().unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+    let list = |s: &Option<String>| resources::csv(s.as_deref().unwrap_or_default());
     let (types, excluded) = (list(&filter.person_types), list(&filter.exclude_person_types));
     if !types.is_empty() {
         base = base.filter(credited(col("kind").is_in(types)));
@@ -507,7 +488,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     if let Some(item) = filter.appears_in_item_id.as_deref().and_then(parse_id) {
         base = base.filter(credited(col("item_id").eq(item)));
     }
-    let favorite = filter.is_favorite.or(filter.filters.as_deref().unwrap_or_default().split(',').any(|f| f == "IsFavorite").then_some(true));
+    let favorite = filter.is_favorite.or(resources::csv(filter.filters.as_deref().unwrap_or_default()).iter().any(|f| f == "IsFavorite").then_some(true));
     if let Some(favorite) = favorite {
         let ids = favorite_uuids(&favorites);
         base = base.filter(if favorite { Person::id.is_in(ids) } else { Person::id.is_not_in(ids) });
@@ -545,7 +526,7 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
     let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
     let tally = if shape.has("ItemCounts") { Some(person_counts(&user, &ids).await?) } else { None };
     let view = PersonView { server_id: server.id.clone(), favorites, user_data: shape.user_data(), tally };
-    Ok(view.scope(|| Json(Paged { items: people, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items: people, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// `GET /persons/{name}`: one person, or 404.
@@ -572,7 +553,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
                 let has = Item::tags.json_contains(tag.as_str());
                 shared = Some(match shared { Some(c) => c | has, None => has });
             }
-            let Some(shared) = shared else { return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0 }).into_response()) };
+            let Some(shared) = shared else { return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }).into_response()) };
             let mut query = Item::query().filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & shared);
             if restricted(&user) {
                 query = query.filter(visible(&user).await?);
@@ -584,7 +565,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
     found.truncate(limit);
     let total_record_count = found.len() as u64;
     let view = listing::view(&mut found, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: found, total_record_count, start_index: 0 }).into_response()))
+    Ok(view.scope(|| Json(Page { items: found, total_record_count, start_index: 0, owner_id: None }).into_response()))
 }
 
 /// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
@@ -780,7 +761,7 @@ pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
-pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
     let (favorite, query) = query.take_favorite();
     let matching = conditions(&user, &query).await?;
     let favorites = favorite_names(&user).await?;
@@ -794,7 +775,7 @@ pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Que
         let id = resources::studio_id(n);
         Named { counts: NameCounts::of(tally.as_ref(), &id), user_data: shape.user_data().then(|| name_user_data("Studio", n, &id, favorites.contains(&id))), ..Named::new("Studio", id, n, &server.id) }
     }).collect();
-    Ok(Json(Paged { items, total_record_count: names.len() as u64, start_index }))
+    Ok(Json(Page { items, total_record_count: names.len() as u64, start_index, owner_id: None }))
 }
 
 /// `GET /studios/{name}`: one studio with its counts; an unknown name is a studio without items, as Jellyfin makes one.
@@ -857,7 +838,7 @@ struct KindCount {
 
 /// Media segments, intros and channels: an empty page.
 pub async fn empty_page() -> Json<Page> {
-    Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 })
+    Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None })
 }
 
 /// Special features and local trailers: an empty array.
@@ -868,9 +849,9 @@ pub async fn empty_list() -> Json<Vec<Value>> {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ThemeMedia {
-    theme_videos_result: OwnedPage,
-    theme_songs_result: OwnedPage,
-    soundtrack_songs_result: OwnedPage,
+    theme_videos_result: Page,
+    theme_songs_result: Page,
+    soundtrack_songs_result: Page,
 }
 
 /// `GET /items/{id}/theme_media`: the theme videos and songs; soundtracks are not kept, as in Jellyfin.
@@ -878,7 +859,7 @@ pub async fn theme_media(Authenticated(user): Authenticated<User>, Params(id): P
     let inherit = query.inherit_from_parent();
     let mut theme_videos_result = super::extras::theme_page(&user, &id, "ThemeVideo", inherit, &server.id).await?;
     let mut theme_songs_result = super::extras::theme_page(&user, &id, "ThemeSong", inherit, &server.id).await?;
-    let soundtrack_songs_result = OwnedPage { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: Uuid::nil().simple().to_string() };
+    let soundtrack_songs_result = Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: Some(Uuid::nil().simple().to_string()) };
     // One view for both lists: their items load together, then go back to their list.
     let videos = theme_videos_result.items.len();
     let mut all = std::mem::take(&mut theme_videos_result.items);

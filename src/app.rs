@@ -33,6 +33,7 @@ pub fn configure() -> ApplicationBuilder {
             // Like Jellyfin, no X-Frame-Options: the webOS app shows the web pages inside its own frame.
             middleware.remove::<laravel::http::middleware::SecurityHeaders>();
             middleware.append(crate::jellyfin::resources::content_language);
+            middleware.append(crate::jellyfin::resources::page_numbers);
             middleware.append(framed_cookies);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))

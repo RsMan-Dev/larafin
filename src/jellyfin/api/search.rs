@@ -3,9 +3,9 @@ use laravel::db;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::api::browse::{Named, PersonView, Paged, all_genres, all_studio_names, favorite_names, name_user_data};
+use crate::jellyfin::api::browse::{Named, PersonView, all_genres, all_studio_names, favorite_names, name_user_data};
 use crate::jellyfin::api::items::{ItemQuery, by_score, conditions};
-use crate::jellyfin::api::listing;
+use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
@@ -42,7 +42,7 @@ fn score(name: &str, key: &str) -> u8 {
 
 /// Whether the request lets in results of this kind (genres, people and studios are never under a parent).
 fn wants(query: &ItemQuery, kind: &str) -> bool {
-    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| l.split(',').any(|k| k.trim().eq_ignore_ascii_case(kind)));
+    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| resources::csv(l).iter().any(|k| k.eq_ignore_ascii_case(kind)));
     query.parent_id.is_none() && query.media_types.as_deref().is_none_or(str::is_empty) && !listed(&query.exclude_item_types)
         && query.include_item_types.as_deref().is_none_or(|_| listed(&query.include_item_types))
 }
@@ -117,7 +117,7 @@ pub enum Found {
 
 /// `/Items?SearchTerm` as 12.4 answers it: three times `Limit` candidates (100 without one), by score then sort name,
 /// counted and paged after.
-pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Paged<Found>)> {
+pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Page<Vec<Found>>)> {
     let mut found = candidates(user, query, term, query.limit.map_or(100, |l| l * 3)).await?;
     found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), collation_key(&c.sort)));
     let total_record_count = found.len() as u64;
@@ -153,5 +153,5 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
         }
     }).collect();
     let persons = PersonView { server_id: server_id.to_owned(), favorites, user_data, tally: None };
-    Ok((view, persons, Paged { items, total_record_count, start_index }))
+    Ok((view, persons, Page { items, total_record_count, start_index, owner_id: None }))
 }

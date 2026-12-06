@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 
-use crate::jellyfin::resources::{MediaSourceJson, MediaStreamJson};
+use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
@@ -174,13 +174,9 @@ pub fn contains_container(profile: Option<&str>, input: Option<&str>) -> bool {
 fn contains_list(list: Option<&str>, negative: bool, input: Option<&str>) -> bool {
     let Some(input) = input.filter(|s| !s.is_empty()) else { return negative };
     let Some(list) = list.filter(|s| !s.is_empty()) else { return true };
-    let list = split(Some(list));
-    let found = split(Some(input)).iter().any(|i| list.iter().any(|p| p.eq_ignore_ascii_case(i)));
+    let list = resources::csv(list);
+    let found = resources::csv(input).iter().any(|i| list.iter().any(|p| p.eq_ignore_ascii_case(i)));
     found != negative
-}
-
-pub fn split(list: Option<&str>) -> Vec<String> {
-    list.unwrap_or_default().split(',').filter(|s| !s.is_empty()).map(str::to_owned).collect()
 }
 
 pub const CONTAINER_NOT_SUPPORTED: u32 = 1 << 0;

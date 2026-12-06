@@ -51,7 +51,7 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
     let total_record_count = seasons.len() as u64;
     let view = listing::view(&mut seasons, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: seasons, total_record_count, start_index: 0 }).into_response()))
+    Ok(view.scope(|| Json(Page { items: seasons, total_record_count, start_index: 0, owner_id: None }).into_response()))
 }
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
@@ -97,7 +97,7 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let mut episodes = query.offset(start).when(filters.limit.is_some(), |q| q.limit(filters.limit.unwrap_or(0))).get().await?;
     let total_record_count = total.unwrap_or(start + episodes.len() as u64);
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: start }).into_response()))
+    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: start, owner_id: None }).into_response()))
 }
 
 /// `GET /Shows/NextUp`: per show whose last episode was finished, the next unplayed one, most recent first.
@@ -151,7 +151,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let mut episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: start }).into_response()))
+    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: start, owner_id: None }).into_response()))
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
@@ -160,5 +160,5 @@ pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): 
     let mut episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
     let total_record_count = episodes.len() as u64;
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: 0 }).into_response()))
+    Ok(view.scope(|| Json(Page { items: episodes, total_record_count, start_index: 0, owner_id: None }).into_response()))
 }
