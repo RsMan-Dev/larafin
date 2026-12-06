@@ -20,13 +20,6 @@ const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(na
 
 type Shape = CardShape | 'banner';
 
-export const SIZE: Record<Shape, [number, number]> = {
-    portrait: [200, 300],
-    backdrop: [320, 180],
-    square: [200, 200],
-    banner: [1000, 185],
-};
-
 const ICONS: Record<string, string> = {
     Movie: 'movie',
     Series: 'tv',
@@ -55,7 +48,6 @@ export default function Card(props: {
 }) {
     const look = props.look;
     const shape = look?.shape ?? props.shape ?? 'portrait';
-    const [w, h] = SIZE[shape];
     const [data, setData] = createSignal<UserData | undefined>(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
@@ -93,13 +85,12 @@ export default function Card(props: {
     const overlay = () => !!look && !look.title && !!image();
     const titled = () => (look ? look.title || !image() : (props.title ?? true));
     const yeared = () => (look ? look.year : (props.subtitle ?? true));
-    const width = shape === 'banner' ? '100%' : `var(--card-${shape})`;
 
     return (
         <div
             ref={el}
             class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
-            style={{ width }}
+            data-shape={shape}
             onPointerDown={track}
             onContextMenu={(e) => {
                 e.preventDefault();
@@ -120,8 +111,8 @@ export default function Card(props: {
                 }}
             />
             <div
-                class={`card-frame pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
-                style={{ 'aspect-ratio': `${w} / ${h}`, contain: 'layout paint' }}
+                class={`card-frame aspect-[var(--card-ratio)] pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
+                style={{ contain: 'layout paint' }}
             >
                 <Show
                     when={image()}
@@ -141,8 +132,6 @@ export default function Card(props: {
                             src={src()}
                             alt=""
                             loading="lazy"
-                            width={w}
-                            height={h}
                             class="poster h-full w-full object-cover"
                             style={{ opacity: loaded() ? 1 : 0 }}
                             onLoad={() => setLoaded(true)}

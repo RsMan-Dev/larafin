@@ -12,3 +12,12 @@
     background-image: linear-gradient(0deg, rgb(var(--c-ink)), 25%, rgb(var(--c-panel)));
     box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.3);
 }
+
+/* Each card shape sets its width and image ratio; children read them through var(). */
+[data-shape='portrait'] { --card-width: var(--card-portrait); --card-ratio: 2 / 3; }
+[data-shape='backdrop'] { --card-width: var(--card-backdrop); --card-ratio: 16 / 9; }
+[data-shape='square'] { --card-width: var(--card-square); --card-ratio: 1; }
+[data-shape='banner'] { --card-width: 100%; --card-ratio: 200 / 37; }
+[data-shape] {
+    width: var(--card-width);
+}
