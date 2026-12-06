@@ -12,7 +12,7 @@ fn fake_app() -> Application {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
-        let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\nfor a in \"$@\"; do case \"$a\" in *.vtt) echo sub > \"$a\";; esac; done\ncase \"$*\" in *'-f mp4'*) printf '\\000\\000\\000\\010moov\\000\\000\\000\\010moof';; *) echo segment;; esac\n");
+        let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\nfor a in \"$@\"; do case \"$a\" in *.vtt|*.srt) echo sub > \"$a\";; esac; done\ncase \"$*\" in *'-f mp4'*) printf '\\000\\000\\000\\010moov\\000\\000\\000\\010moof';; *) echo segment;; esac\n");
         let keyframes = "packet,0.000000,K__\npacket,3.000000,___\npacket,7.000000,K__\npacket,10.000000,___\npacket,13.000000,K__\nformat,0.000000,16.000000";
         let ffprobe = format!("#!/bin/sh\necho \"ffprobe $*\" >> '{calls}'\nprintf '{keyframes}\\n'\n");
         for (name, body) in [("ffmpeg", ffmpeg), ("ffprobe", ffprobe)] {
@@ -30,7 +30,7 @@ fn fake_app() -> Application {
         .create()
 }
 
-/// Calls logged so far whose arguments contain every one of `markers`: `mpegts` for segments, `webvtt` for subtitles.
+/// Calls logged so far whose arguments contain every one of `markers`: `mpegts` for segments, `srt` for subtitles.
 fn calls(markers: &[&str]) -> Vec<String> {
     let log = std::fs::read_to_string(std::env::temp_dir().join("larafin-hls-test/calls")).unwrap_or_default();
     log.lines()
@@ -97,11 +97,11 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={token}"))
         .await
         .assert_ok();
-    assert_eq!(calls(&["once.mkv", "webvtt"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "srt"]).len(), 1);
     app.get(format!("/Videos/{id}/{id}/Subtitles/3/0/Stream.vtt?ApiKey={token}"))
         .await
         .assert_ok();
-    assert_eq!(calls(&["once.mkv", "webvtt"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "srt"]).len(), 1);
     assert_eq!(calls(&["once.mkv", "mpegts"]).len(), 1);
     Ok(())
 }

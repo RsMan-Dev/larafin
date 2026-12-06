@@ -18,6 +18,7 @@ use crate::models::{Item, MediaStream};
 
 mod hardware;
 mod master;
+mod vtt;
 
 pub use master::master_playlist;
 
@@ -755,6 +756,10 @@ pub async fn subtitles(
     texts: &[u32],
     format: &str,
 ) -> laravel::Result<Vec<u8>> {
+    if format == "vtt" {
+        let srt = Box::pin(subtitles(ffmpeg, file, item, index, texts, "srt")).await?;
+        return Ok(vtt::from_srt(&String::from_utf8_lossy(&srt)).into_bytes());
+    }
     let muxer = muxer_of(format).or_abort(404)?;
     let Some(index) = index else {
         let mut args: Vec<&std::ffi::OsStr> = vec![
