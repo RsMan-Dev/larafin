@@ -1,5 +1,3 @@
-import { Show } from 'solid-js';
-
 export type Paged<T> = { Items: T[]; TotalRecordCount: number; StartIndex: number };
 
 export type ActivityEntry = {
@@ -12,8 +10,6 @@ export type ActivityEntry = {
 };
 
 export const SEVERITY_ICON: Record<string, string> = { Information: 'notifications', Warning: 'warning', Error: 'error' };
-
-export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
     ['day', 86400],
@@ -28,15 +24,4 @@ export function relative(iso: string): string {
     const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
     const [unit, size] = UNITS.find(([, n]) => Math.abs(s) >= n) ?? UNITS[3];
     return rtf.format(Math.round(s / size), unit);
-}
-
-/** The error band: small and red, never silent. */
-export function Notice(props: { text?: string | null }) {
-    return (
-        <Show when={props.text}>
-            <p role="alert" class="alert mb-4">
-                {props.text}
-            </p>
-        </Show>
-    );
 }

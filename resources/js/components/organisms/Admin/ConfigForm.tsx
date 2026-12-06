@@ -2,6 +2,8 @@ import { For, Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { api } from '../../../api';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
 
 export type Obj = Record<string, any>;
 export type Field = {
@@ -32,9 +34,7 @@ export const loaded = <T,>(r: Resource<T>) => (r.error ? undefined : r());
 export default function ConfigForm(props: Props) {
     return (
         <>
-            <Show when={props.error}>
-                <p role="alert" class="alert">{String(props.error)}</p>
-            </Show>
+            <Alert text={props.error ? String(props.error) : null} />
             <Show when={props.value}>{(value) => <Fields {...props} value={value()} />}</Show>
         </>
     );
@@ -71,10 +71,7 @@ function Fields(props: Props & { value: Obj }) {
         const kind = f.kind ?? 'text';
         if (kind === 'bool') {
             return (
-                <label class="flex items-center space-x-3 py-1">
-                    <input type="checkbox" class="h-5 w-5 accent-accent" checked={!!v()} onChange={(e) => set(f.key, e.currentTarget.checked)} />
-                    {f.label}
-                </label>
+                <CheckField label={f.label} checked={!!v()} onChange={(c) => set(f.key, c)} />
             );
         }
         const field =
@@ -110,9 +107,7 @@ function Fields(props: Props & { value: Obj }) {
                 <button type="submit" disabled={busy()} class="primary mb-4" data-nav>
                     Sauvegarder
                 </button>
-                <Show when={error()}>
-                    <p role="alert" class="mb-4 alert">{error()}</p>
-                </Show>
+                <Alert text={error()} />
             </div>
             <Show when={saved()}>
                 <p role="status" class="fixed right-6 bottom-6 rounded bg-raised px-4 py-2 shadow-lg">Enregistré</p>

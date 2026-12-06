@@ -1,8 +1,10 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { BaseItem } from '../../../types';
+import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
-import { Choice, Notice, type EditorProps } from './Dialog';
+import SelectField from '../../molecules/SelectField';
+import type { EditorProps } from './Dialog';
 
 type Stream = NonNullable<BaseItem['MediaStreams']>[number] & { IsExternal?: boolean; Path?: string; IsForced?: boolean };
 type Culture = { DisplayName: string; ThreeLetterISOLanguageName: string };
@@ -34,7 +36,7 @@ export default function Subtitles(props: EditorProps) {
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
     const streams = () => (item()?.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle') as Stream[];
-    const options = () => (cultures() ?? []).map((c) => ({ value: c.ThreeLetterISOLanguageName, name: c.DisplayName }));
+    const options = () => (cultures() ?? []).map((c): [string, string] => [c.ThreeLetterISOLanguageName, c.DisplayName]);
 
     const run = async (work: () => Promise<unknown>, changed = true) => {
         setBusy(true);
@@ -72,7 +74,10 @@ export default function Subtitles(props: EditorProps) {
 
     return (
         <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Notice error={error()} empty={item.loading && 'Chargement…'} />
+            <Alert text={error()} />
+            <Show when={item.loading}>
+                <p class="text-soft">Chargement…</p>
+            </Show>
             <ul>
                 <For each={streams()}>
                     {(s) => (
@@ -94,7 +99,7 @@ export default function Subtitles(props: EditorProps) {
                 <p class="text-soft">Aucun sous-titre.</p>
             </Show>
             <div class="flex items-end space-x-2">
-                <Choice label="Langue" value={language()} options={options()} onInput={setLanguage} />
+                <SelectField label="Langue" value={language()} options={options()} onChange={setLanguage} />
                 <button type="button" class="primary" data-nav disabled={busy()} onClick={() => void search()}>
                     Rechercher
                 </button>
@@ -112,7 +117,9 @@ export default function Subtitles(props: EditorProps) {
                     />
                 </label>
             </div>
-            <Notice empty={found()?.length === 0 && 'Aucun sous-titre trouvé.'} />
+            <Show when={found()?.length === 0}>
+                <p class="text-soft">Aucun sous-titre trouvé.</p>
+            </Show>
             <ul>
                 <For each={found() ?? []}>
                     {(s) => (

@@ -1,7 +1,7 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import { locales } from '../../components/organisms/Admin/locales';
-import Select from '../../components/organisms/Wizard/Select';
+import SelectField from '../../components/molecules/SelectField';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 
 type Language = { PreferredMetadataLanguage?: string; MetadataCountryCode?: string };
@@ -25,8 +25,8 @@ export default function Settings() {
     return (
         <Step step="settings" title="Langue des métadonnées" error={error()} next={next}>
             <p class="text-soft">Choisissez la langue et le pays des informations téléchargées sur vos médias.</p>
-            <Select label="Langue préférée" value={language() ?? saved()?.PreferredMetadataLanguage ?? ''} options={lang.language()} onChange={setLanguage} />
-            <Select label="Pays/Région" value={country() ?? saved()?.MetadataCountryCode ?? ''} options={lang.country()} onChange={setCountry} />
+            <SelectField label="Langue préférée" value={language() ?? saved()?.PreferredMetadataLanguage ?? ''} options={[['', ''], ...lang.language()]} onChange={setLanguage} />
+            <SelectField label="Pays/Région" value={country() ?? saved()?.MetadataCountryCode ?? ''} options={[['', ''], ...lang.country()]} onChange={setCountry} />
         </Step>
     );
 }

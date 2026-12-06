@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../../api';
+import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
-import { Notice, type EditorProps } from './Dialog';
+import type { EditorProps } from './Dialog';
 
 type Lines = { Lyrics: { Text?: string; Start?: number }[] };
 type Found = { Id: string; ProviderName: string; Lyrics: Lines & { Metadata?: { Artist?: string; Album?: string; Title?: string } } };
@@ -34,7 +35,10 @@ export default function Lyrics(props: EditorProps) {
 
     return (
         <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Notice error={error()} empty={current.loading && 'Chargement…'} />
+            <Alert text={error()} />
+            <Show when={current.loading}>
+                <p class="text-soft">Chargement…</p>
+            </Show>
             <Show when={!current.loading}>
                 <Show when={current()} fallback={<p class="text-soft">Aucune parole.</p>}>
                     {(l) => (
@@ -74,7 +78,9 @@ export default function Lyrics(props: EditorProps) {
                     />
                 </label>
             </div>
-            <Notice empty={found()?.length === 0 && 'Aucune parole trouvée.'} />
+            <Show when={found()?.length === 0}>
+                <p class="text-soft">Aucune parole trouvée.</p>
+            </Show>
             <ul>
                 <For each={found() ?? []}>
                     {(f) => (

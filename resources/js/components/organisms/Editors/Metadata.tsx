@@ -2,8 +2,13 @@ import { For, Show, createEffect, createResource, createSignal } from 'solid-js'
 import { createStore } from 'solid-js/store';
 import { api, userId } from '../../../api';
 import type { BaseItem } from '../../../types';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
-import { Choice, Input, Notice, Tags, type EditorProps } from './Dialog';
+import SelectField from '../../molecules/SelectField';
+import TagInput from '../../molecules/TagInput';
+import TextField from '../../molecules/TextField';
+import type { EditorProps } from './Dialog';
 
 type Person = { Name: string; Type: string; Role?: string };
 type Options = {
@@ -40,7 +45,7 @@ const NO_PEOPLE = ['Person', 'Genre', 'MusicGenre', 'Studio', 'Playlist', 'Colle
 
 const day = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
-const sorted = (opts: { value: string; name: string }[]) => [{ value: '', name: '' }, ...opts];
+const sorted = (opts: { value: string; name: string }[]): [string, string][] => [['', ''], ...opts.map((o): [string, string] => [o.value, o.name])];
 
 export default function Metadata(props: EditorProps) {
     const kind = props.item.Type;
@@ -112,31 +117,34 @@ export default function Metadata(props: EditorProps) {
                 </>
             }
         >
-            <Notice error={error() ?? (data.error ? 'Chargement impossible.' : null)} empty={data.loading && 'Chargement…'} />
+            <Alert text={error() ?? (data.error ? 'Chargement impossible.' : null)} />
+            <Show when={data.loading}>
+                <p class="text-soft">Chargement…</p>
+            </Show>
             <Show when={ready() && data()}>
                 {(d) => (
                     <>
-                        <Input label="Nom" value={form.Name} onInput={(v) => setForm('Name', v)} />
-                        <Input label="Titre original" value={form.OriginalTitle} onInput={(v) => setForm('OriginalTitle', v)} />
-                        <Input label="Titre de tri" value={form.ForcedSortName as string} onInput={(v) => setForm('ForcedSortName', v)} />
-                        <Input label="Date d'ajout" type="date" value={day(form.DateCreated)} onInput={(v) => setForm('DateCreated', v)} />
+                        <TextField label="Nom" value={form.Name} onInput={(v) => setForm('Name', v)} />
+                        <TextField label="Titre original" value={form.OriginalTitle} onInput={(v) => setForm('OriginalTitle', v)} />
+                        <TextField label="Titre de tri" value={form.ForcedSortName as string} onInput={(v) => setForm('ForcedSortName', v)} />
+                        <TextField label="Date d'ajout" type="date" value={day(form.DateCreated)} onInput={(v) => setForm('DateCreated', v)} />
                         <div class="grid grid-cols-2 gap-3">
-                            <Input label="Date de sortie" type="date" value={day(form.PremiereDate)} onInput={(v) => setForm('PremiereDate', v)} />
-                            <Input label="Année" type="number" value={form.ProductionYear} onInput={(v) => setForm('ProductionYear', num(v))} />
+                            <TextField label="Date de sortie" type="date" value={day(form.PremiereDate)} onInput={(v) => setForm('PremiereDate', v)} />
+                            <TextField label="Année" type="number" value={form.ProductionYear} onInput={(v) => setForm('ProductionYear', num(v))} />
                             <Show when={isSeries}>
-                                <Input label="Date de fin" type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
-                                <Choice
+                                <TextField label="Date de fin" type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
+                                <SelectField
                                     label="Statut"
                                     value={form.Status}
-                                    options={STATUSES.map((s) => ({ value: s, name: s }))}
-                                    onInput={(v) => setForm('Status', v)}
+                                    options={STATUSES.map((s): [string, string] => [s, s])}
+                                    onChange={(v) => setForm('Status', v)}
                                 />
-                                <Input label="Heure de diffusion" type="time" value={form.AirTime} onInput={(v) => setForm('AirTime', v)} />
+                                <TextField label="Heure de diffusion" type="time" value={form.AirTime} onInput={(v) => setForm('AirTime', v)} />
                             </Show>
                             <Show when={numbered}>
-                                <Input label="Numéro" type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
+                                <TextField label="Numéro" type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
                                 <Show when={kind !== 'Season'}>
-                                    <Input
+                                    <TextField
                                         label="Numéro de saison / disque"
                                         type="number"
                                         value={form.ParentIndexNumber}
@@ -144,13 +152,13 @@ export default function Metadata(props: EditorProps) {
                                     />
                                 </Show>
                             </Show>
-                            <Input label="Note du public" type="number" value={form.CommunityRating} onInput={(v) => setForm('CommunityRating', num(v))} />
-                            <Input label="Note de la critique" type="number" value={form.CriticRating} onInput={(v) => setForm('CriticRating', num(v))} />
+                            <TextField label="Note du public" type="number" value={form.CommunityRating} onInput={(v) => setForm('CommunityRating', num(v))} />
+                            <TextField label="Note de la critique" type="number" value={form.CriticRating} onInput={(v) => setForm('CriticRating', num(v))} />
                         </div>
                         <Show when={isSeries}>
                             <div>
                                 <span class="label">Jours de diffusion</span>
-                                <div class="mt-1 flex flex-wrap">
+                                <div class="mt-1 flex flex-wrap [&>*]:mr-4">
                                     <For each={DAYS}>
                                         {(name, i) => (
                                             <button
@@ -166,13 +174,13 @@ export default function Metadata(props: EditorProps) {
                                 </div>
                             </div>
                         </Show>
-                        <Choice
+                        <SelectField
                             label="Classification d'âge"
                             value={form.OfficialRating}
                             options={sorted(d().options.ParentalRatingOptions.map((r) => ({ value: r.Name, name: r.Name })))}
-                            onInput={(v) => setForm('OfficialRating', v)}
+                            onChange={(v) => setForm('OfficialRating', v)}
                         />
-                        <Tags label="Slogans" value={form.Taglines ?? []} onChange={(v) => setForm('Taglines', v)} />
+                        <TagInput label="Slogans" values={form.Taglines ?? []} onChange={(v) => setForm('Taglines', v)} />
                         <label class="block">
                             <span class="label">Résumé</span>
                             <textarea
@@ -182,60 +190,53 @@ export default function Metadata(props: EditorProps) {
                                 onInput={(e) => setForm('Overview', e.currentTarget.value)}
                             />
                         </label>
-                        <Tags label="Genres" value={form.Genres ?? []} onChange={(v) => setForm('Genres', v)} />
-                        <Tags label="Tags" value={form.Tags ?? []} onChange={(v) => setForm('Tags', v)} />
-                        <Tags
+                        <TagInput label="Genres" values={form.Genres ?? []} onChange={(v) => setForm('Genres', v)} />
+                        <TagInput label="Tags" values={form.Tags ?? []} onChange={(v) => setForm('Tags', v)} />
+                        <TagInput
                             label="Studios"
-                            value={(form.Studios ?? []).map((s) => s.Name)}
+                            values={(form.Studios ?? []).map((s) => s.Name)}
                             onChange={(v) => setForm('Studios', v.map((Name) => ({ Name, Id: '' })))}
                         />
                         <Show when={!NO_PEOPLE.includes(kind)}>
                             <PeopleList people={(form.People ?? []) as Person[]} onChange={(v) => setForm('People', v as never)} />
                         </Show>
                         <div class="grid grid-cols-2 gap-3">
-                            <Choice
+                            <SelectField
                                 label="Langue des métadonnées"
                                 value={form.PreferredMetadataLanguage}
                                 options={sorted(d().options.Cultures.map((c) => ({ value: c.TwoLetterISOLanguageName, name: c.DisplayName })))}
-                                onInput={(v) => setForm('PreferredMetadataLanguage', v)}
+                                onChange={(v) => setForm('PreferredMetadataLanguage', v)}
                             />
-                            <Choice
+                            <SelectField
                                 label="Pays des métadonnées"
                                 value={form.PreferredMetadataCountryCode}
                                 options={sorted(d().options.Countries.map((c) => ({ value: c.TwoLetterISORegionName, name: c.DisplayName })))}
-                                onInput={(v) => setForm('PreferredMetadataCountryCode', v)}
+                                onChange={(v) => setForm('PreferredMetadataCountryCode', v)}
                             />
                         </div>
                         <Show when={isSeries || kind === 'Season'}>
-                            <Input label="Ordre d'affichage" value={form.DisplayOrder} onInput={(v) => setForm('DisplayOrder', v)} />
+                            <TextField label="Ordre d'affichage" value={form.DisplayOrder} onInput={(v) => setForm('DisplayOrder', v)} />
                         </Show>
                         <For each={d().options.ExternalIdInfos.filter((x) => !x.Type || x.Type === kind)}>
                             {(info) => (
-                                <Input
+                                <TextField
                                     label={`Identifiant ${info.Name}`}
                                     value={form.ProviderIds?.[info.Key]}
                                     onInput={(v) => setForm('ProviderIds', info.Key, v)}
                                 />
                             )}
                         </For>
-                        <label class="flex items-center space-x-2">
-                            <input type="checkbox" data-nav checked={!!form.LockData} onChange={(e) => setForm('LockData', e.currentTarget.checked)} />
-                            <span>Verrouiller l'élément pour empêcher toute modification</span>
-                        </label>
+                        <CheckField label="Verrouiller l'élément pour empêcher toute modification" checked={!!form.LockData} onChange={(v) => setForm('LockData', v)} />
                         <div>
                             <span class="label">Champs verrouillés</span>
-                            <div class="mt-1 flex flex-wrap">
+                            <div class="mt-1 flex flex-wrap [&>*]:mr-4">
                                 <For each={LOCKS}>
                                     {([key, name]) => (
-                                        <label class="mr-3 mb-2 flex items-center space-x-1">
-                                            <input
-                                                type="checkbox"
-                                                data-nav
-                                                checked={form.LockedFields?.includes(key)}
-                                                onChange={() => setForm('LockedFields', toggle(form.LockedFields, key))}
-                                            />
-                                            <span>{name}</span>
-                                        </label>
+                                        <CheckField
+                                            label={name}
+                                            checked={!!form.LockedFields?.includes(key)}
+                                            onChange={() => setForm('LockedFields', toggle(form.LockedFields, key))}
+                                        />
                                     )}
                                 </For>
                             </div>

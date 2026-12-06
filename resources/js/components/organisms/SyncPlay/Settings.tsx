@@ -1,4 +1,5 @@
 import { For } from 'solid-js';
+import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import { type Settings as Values, change, settings } from './settings';
 
@@ -24,10 +25,7 @@ export default function Settings(props: { onClose: () => void }) {
                 <For each={FLAGS}>
                     {([key, label]) => (
                         <li>
-                            <label class={box}>
-                                {label}
-                                <input type="checkbox" class="focusable" checked={settings[key] as boolean} onChange={(e) => change(key, e.currentTarget.checked as never)} />
-                            </label>
+                            <CheckField label={label} checked={settings[key] as boolean} onChange={(v) => change(key, v as never)} />
                         </li>
                     )}
                 </For>

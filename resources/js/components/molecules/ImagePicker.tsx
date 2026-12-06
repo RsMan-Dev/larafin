@@ -1,7 +1,8 @@
 import { Show, createSignal } from 'solid-js';
 import { api, authToken } from '../../api';
 import Icon from '../atoms/Icon';
-import { Notice, message } from '../organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../atoms/Alert';
 
 const base64 = (file: File) =>
     new Promise<string>((resolve, reject) => {
@@ -45,7 +46,7 @@ export default function ImagePicker(props: { path: string; show: string; round?:
 
     return (
         <div class="grid gap-3">
-            <Notice text={error()} />
+            <Alert text={error()} />
             <Show when={has()} fallback={<Icon name="image" size={48} class={`grid ${shape} w-24 place-items-center bg-raised text-muted`} />}>
                 <img src={url()} alt="" class={`${shape} object-cover`} onError={() => setHas(false)} />
             </Show>

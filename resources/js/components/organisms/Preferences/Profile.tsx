@@ -3,7 +3,8 @@ import { Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
-import { Alert, Form, Heading, Loaded, forgetUser, loadUser } from './common';
+import Alert from '../../atoms/Alert';
+import { Form, Loaded, forgetUser, loadUser } from './common';
 import type { UserDto } from './common';
 
 /** Avatar and password, the two forms of the profile. */
@@ -61,7 +62,7 @@ function Avatar(props: { tag?: string; token: string }) {
     };
     return (
         <Form onSave={upload}>
-            <Heading>Avatar</Heading>
+            <h2 class="text-xl font-semibold">Avatar</h2>
             <div class="flex items-center space-x-6">
                 <Show
                     when={tag()}
@@ -83,7 +84,7 @@ function Avatar(props: { tag?: string; token: string }) {
                 </div>
             </div>
             <Show when={error()}>
-                <Alert message={error()} />
+                <Alert text={error()} />
             </Show>
         </Form>
     );
@@ -104,7 +105,7 @@ function Password() {
                 setNext('');
             }}
         >
-            <Heading>Mot de passe</Heading>
+            <h2 class="text-xl font-semibold">Mot de passe</h2>
             <label class="stack text-sm text-soft">
                 Mot de passe actuel
                 <input type="password" autocomplete="current-password" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />

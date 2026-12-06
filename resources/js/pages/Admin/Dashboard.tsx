@@ -3,7 +3,9 @@ import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import Sessions from '../../components/organisms/Admin/Sessions';
-import { Notice, SEVERITY_ICON, message, relative } from '../../components/organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
 import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
 import Storage from '../../components/organisms/Admin/Storage';
 import Icon from '../../components/atoms/Icon';
@@ -54,7 +56,7 @@ export default function Dashboard() {
             <div class="grid gap-6 lg:grid-cols-2">
                 <section class="surface p-4">
                     <h2 class="section-title">Serveur</h2>
-                    <Notice text={info.error && message(info.error)} />
+                    <Alert text={info.error && message(info.error)} />
                     <Show when={info()}>
                         {(i) => (
                             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
@@ -118,7 +120,7 @@ export default function Dashboard() {
                     <Show when={notice()}>
                         <p class="mt-4 text-sm text-soft">{notice()}</p>
                     </Show>
-                    <Notice text={error()} />
+                    <Alert text={error()} />
                 </section>
 
                 <Show when={info()?.HasPendingRestart || info()?.HasUpdateAvailable}>
@@ -137,7 +139,7 @@ export default function Dashboard() {
 
                 <section class="surface p-4">
                     <h2 class="section-title">Activité récente</h2>
-                    <Notice text={activity.error && message(activity.error)} />
+                    <Alert text={activity.error && message(activity.error)} />
                     <ul class="grid gap-4">
                         <For each={activity()?.Items}>
                             {(e) => (
@@ -161,7 +163,7 @@ export default function Dashboard() {
 
                 <section class="surface p-4 lg:col-span-2">
                     <h2 class="section-title">Tâches en cours</h2>
-                    <Notice text={tasks.error && message(tasks.error)} />
+                    <Alert text={tasks.error && message(tasks.error)} />
                     <ul class="grid gap-2 text-sm">
                         <For each={tasks()?.filter((t) => t.State === 'Running')} fallback={<li class="text-muted">Aucune tâche en cours</li>}>
                             {(t) => <li>{t.Name}</li>}

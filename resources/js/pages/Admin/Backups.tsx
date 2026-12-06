@@ -2,9 +2,11 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { Notice, message, relative } from '../../components/organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import CheckField from '../../components/molecules/CheckField';
+import { relative } from '../../components/organisms/Admin/shared';
 import Dialog from '../../components/molecules/Dialog';
-import { Check } from '../../components/organisms/Admin/Field';
 import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 type Options = { Metadata: boolean; Trickplay: boolean; Subtitles: boolean; Database: boolean };
@@ -42,7 +44,7 @@ export default function Backups() {
     return (
         <AdminLayout section="backups" title="Sauvegardes">
             <div class="grid max-w-3xl gap-4">
-                <Notice text={error() || (backups.error && message(backups.error))} />
+                <Alert text={error() || (backups.error && message(backups.error))} />
                 <Show when={notice()}>
                     <p role="status" class="text-sm text-soft">{notice()}</p>
                 </Show>
@@ -76,7 +78,7 @@ export default function Backups() {
                 {(o) => (
                     <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>Fermer</button>}>
                         <For each={PARTS}>
-                            {([key, label]) => <Check label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
+                            {([key, label]) => <CheckField label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>
                         <button
                             type="button"

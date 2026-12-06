@@ -2,7 +2,8 @@ import { createSignal } from 'solid-js';
 import { api } from '../../../api';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
-import { Dialog } from './ui';
+import CheckField from '../../molecules/CheckField';
+import Dialog from '../../molecules/Dialog';
 
 /** Renames a playlist and sets whether it is public; resolves true when saved. */
 export function editPlaylist(item: BaseItem): Promise<boolean> {
@@ -23,10 +24,7 @@ export function editPlaylist(item: BaseItem): Promise<boolean> {
                 }
             >
                 <input class="w-full" data-nav aria-label="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
-                <label class="flex items-center space-x-2 text-sm">
-                    <input type="checkbox" data-nav checked={pub()} onChange={(e) => setPub(e.currentTarget.checked)} />
-                    <span>Playlist publique</span>
-                </label>
+                <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />
             </Dialog>
         );
     });

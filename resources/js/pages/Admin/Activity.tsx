@@ -1,7 +1,9 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
-import { Notice, SEVERITY_ICON, message, relative } from '../../components/organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
 import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
 import Icon from '../../components/atoms/Icon';
 
@@ -72,7 +74,7 @@ export default function Activity() {
                     </button>
                 </div>
             </div>
-            <Notice text={log.error && message(log.error)} />
+            <Alert text={log.error && message(log.error)} />
             <div class="surface overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-muted">

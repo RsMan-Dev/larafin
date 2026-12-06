@@ -3,7 +3,8 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { Banner, message } from '../../components/organisms/Admin/Notice';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
 import type { AdminUser } from '../../components/organisms/Admin/types';
 import Icon from '../../components/atoms/Icon';
 
@@ -72,7 +73,7 @@ export default function Users() {
 
     return (
         <AdminLayout section="users" title="Utilisateurs">
-            <Banner error={error() ?? (users.error ? message(users.error) : null)} />
+            <Alert text={error() ?? (users.error ? message(users.error) : null)} />
             <Link href="/web/admin/users/new" data-nav aria-label="Nouvel utilisateur" class="btn icon mb-6">
                 <Icon name="add" />
             </Link>

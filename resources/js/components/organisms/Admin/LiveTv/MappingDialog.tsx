@@ -1,6 +1,7 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../../../api';
-import { Banner, message } from '../Notice';
+import Alert from '../../../atoms/Alert';
+import { message } from '../../../../errors';
 import Dialog from '../../../molecules/Dialog';
 import type { MappingOptions } from './types';
 
@@ -21,7 +22,7 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
 
     return (
         <Dialog title="Mappage des chaînes" onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Banner error={error() ?? (options.error ? message(options.error) : null)} />
+            <Alert text={error() ?? (options.error ? message(options.error) : null)} />
             <div class="grid max-h-96 gap-3 overflow-y-auto">
                 <For each={options()?.TunerChannels}>
                     {(channel) => (

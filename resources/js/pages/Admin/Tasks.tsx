@@ -2,6 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Icon from '../../components/atoms/Icon';
+import Alert from '../../components/atoms/Alert';
 import Dialog from '../../components/molecules/Dialog';
 import TriggerForm, { type Trigger, triggerLabel } from '../../components/organisms/Admin/TriggerForm';
 import { loaded } from '../../components/organisms/Admin/ConfigForm';
@@ -39,9 +40,7 @@ export default function Tasks() {
 
     return (
         <AdminLayout section="tasks" title="Tâches planifiées">
-            <Show when={error() || tasks.error}>
-                <p role="alert" class="mb-6 alert">{error() || `Erreur : ${tasks.error}`}</p>
-            </Show>
+            <Alert text={error() || (tasks.error && `Erreur : ${tasks.error}`)} />
             <div class="grid gap-8">
                 <For each={groups()}>
                     {([category, items]) => (

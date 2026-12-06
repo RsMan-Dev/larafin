@@ -2,7 +2,9 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { Notice, message, relative } from '../../components/organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import { relative } from '../../components/organisms/Admin/shared';
 import type { Paged } from '../../components/organisms/Admin/shared';
 
 type Device = {
@@ -52,8 +54,8 @@ export default function Devices() {
                     Tout supprimer
                 </button>
             </div>
-            <Notice text={devices.error && message(devices.error)} />
-            <Notice text={error()} />
+            <Alert text={devices.error && message(devices.error)} />
+            <Alert text={error()} />
             <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <For each={devices()?.Items}>
                     {(d) => (

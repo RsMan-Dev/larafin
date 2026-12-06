@@ -1,7 +1,10 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../../api';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
-import { Choice, Notice, type EditorProps } from './Dialog';
+import SelectField from '../../molecules/SelectField';
+import type { EditorProps } from './Dialog';
 
 type Info = { ImageType: string; ImageIndex: number; ImageTag: string; Width?: number; Height?: number; Size: number };
 type Remote = {
@@ -60,7 +63,10 @@ export default function Images(props: EditorProps) {
 
     return (
         <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Notice error={error() ?? (images.error ? 'Chargement impossible.' : null)} empty={images.loading && 'Chargement…'} />
+            <Alert text={error() ?? (images.error ? 'Chargement impossible.' : null)} />
+            <Show when={images.loading}>
+                <p class="text-soft">Chargement…</p>
+            </Show>
             <For each={KINDS}>
                 {([kind, name]) => {
                     const list = () => (images() ?? []).filter((i) => i.ImageType === kind);
@@ -158,18 +164,18 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
     return (
         <Dialog title="Choisir une image" wide onClose={props.onClose}>
             <div class="flex items-end space-x-3">
-                <Choice
+                <SelectField
                     label="Source"
                     value={provider()}
-                    options={[{ value: '', name: 'Toutes' }, ...(result()?.Providers ?? []).map((p) => ({ value: p, name: p }))]}
-                    onInput={(v) => (setPage(0), setProvider(v))}
+                    options={[['', 'Toutes'], ...(result()?.Providers ?? []).map((p): [string, string] => [p, p])]}
+                    onChange={(v) => (setPage(0), setProvider(v))}
                 />
-                <label class="flex items-center space-x-1 pb-3">
-                    <input type="checkbox" data-nav onChange={(e) => (setPage(0), setAllLanguages(e.currentTarget.checked))} />
-                    <span>Toutes les langues</span>
-                </label>
+                <CheckField label="Toutes les langues" checked={allLanguages()} onChange={(v) => (setPage(0), setAllLanguages(v))} />
             </div>
-            <Notice error={result.error ? 'Recherche impossible.' : null} empty={result.loading && 'Chargement…'} />
+            <Alert text={result.error ? 'Recherche impossible.' : null} />
+            <Show when={result.loading}>
+                <p class="text-soft">Chargement…</p>
+            </Show>
             <Show when={result() && !result.loading && result()!.Images.length === 0}>
                 <p class="py-6 text-soft">Aucune image trouvée.</p>
             </Show>

@@ -2,7 +2,8 @@ import { For, createResource } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Icon from '../../atoms/Icon';
-import { Check, Heading, Loaded } from './common';
+import { Loaded } from './common';
+import CheckField from '../../molecules/CheckField';
 import { FieldsForm } from './fields';
 import type { Field, State } from './fields';
 
@@ -55,13 +56,13 @@ function Libraries(props: { views: BaseItem[]; state: State }) {
     const hide = (id: string, hidden: boolean) => props.state.set('MyMediaExcludes', hidden ? [...excludes(), id] : excludes().filter((v) => v !== id));
     return (
         <>
-            <Heading>Mes médias : ordre et dossiers masqués</Heading>
+            <h2 class="text-xl font-semibold">Mes médias : ordre et dossiers masqués</h2>
             <ul class="stack">
                 <For each={order()}>
                     {(view, i) => (
                         <li class="flex items-center space-x-2">
                             <div class="flex-1">
-                                <Check label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => hide(view.Id, v)} />
+                                <CheckField label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => hide(view.Id, v)} />
                             </div>
                             <button type="button" class="icon" data-nav aria-label="Monter" disabled={i() === 0} onClick={() => move(i(), -1)}>
                                 <Icon name="arrow_upward" />

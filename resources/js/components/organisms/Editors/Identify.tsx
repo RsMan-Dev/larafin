@@ -1,7 +1,10 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../../api';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
-import { Input, Notice, type EditorProps } from './Dialog';
+import TextField from '../../molecules/TextField';
+import type { EditorProps } from './Dialog';
 
 type Match = {
     Name?: string;
@@ -67,11 +70,11 @@ export default function Identify(props: EditorProps) {
         <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <p class="text-soft">Saisissez au moins une information pour rechercher l'élément en ligne.</p>
             <div class="grid grid-cols-2 gap-3">
-                <Input label="Nom" value={name()} onInput={setName} />
-                <Input label="Année" type="number" value={year()} onInput={setYear} />
+                <TextField label="Nom" value={name()} onInput={setName} />
+                <TextField label="Année" type="number" value={year()} onInput={setYear} />
                 <For each={(infos() ?? []).filter((x) => !x.Type || x.Type === kind)}>
                     {(info) => (
-                        <Input
+                        <TextField
                             label={`Identifiant ${info.Name}`}
                             value={ids()[info.Key]}
                             onInput={(v) => setIds({ ...ids(), [info.Key]: v })}
@@ -83,12 +86,12 @@ export default function Identify(props: EditorProps) {
                 <button type="button" class="primary" data-nav disabled={busy()} onClick={() => void search()}>
                     Rechercher
                 </button>
-                <label class="flex items-center space-x-2">
-                    <input type="checkbox" data-nav onChange={(e) => setReplaceImages(e.currentTarget.checked)} />
-                    <span>Remplacer les images existantes</span>
-                </label>
+                <CheckField label="Remplacer les images existantes" checked={replaceImages()} onChange={setReplaceImages} />
             </div>
-            <Notice error={error()} empty={matches()?.length === 0 && 'Aucun résultat.'} />
+            <Alert text={error()} />
+            <Show when={matches()?.length === 0}>
+                <p class="text-soft">Aucun résultat.</p>
+            </Show>
             <ul>
                 <For each={matches() ?? []}>
                     {(m) => (

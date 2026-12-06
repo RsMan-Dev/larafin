@@ -1,9 +1,11 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { api } from '../../../api';
 import type { VirtualFolder } from '../../molecules/LibraryCard';
+import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
 import { locales } from './locales';
-import { Notice, message } from './shared';
+import { message } from '../../../errors';
+import Alert from '../../atoms/Alert';
 
 type Choice = { Name: string; DefaultEnabled: boolean };
 type Available = {
@@ -59,16 +61,11 @@ function Providers(props: { title: string; all: string[]; on: string[]; change: 
             <legend class="text-sm text-muted">{props.title}</legend>
             <For each={props.all}>
                 {(name) => (
-                    <label class="flex items-center space-x-3 py-1">
-                        <input
-                            type="checkbox"
-                            class="focusable h-5 w-5 accent-accent"
-                            data-nav
-                            checked={props.on.includes(name)}
-                            onChange={(e) => props.change(props.all.filter((n) => (n === name ? e.currentTarget.checked : props.on.includes(n))))}
-                        />
-                        {name}
-                    </label>
+                    <CheckField
+                        label={name}
+                        checked={props.on.includes(name)}
+                        onChange={(on) => props.change(props.all.filter((n) => (n === name ? on : props.on.includes(n))))}
+                    />
                 )}
             </For>
         </fieldset>
@@ -109,7 +106,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
 
     return (
         <div class="grid max-h-[65vh] gap-6 overflow-y-auto pr-1">
-            <Notice text={error() || (available.error && message(available.error))} />
+            <Alert text={error() || (available.error && message(available.error))} />
             <ConfigForm
                 path=""
                 value={{ PreferredMetadataLanguage: '', MetadataCountryCode: '', ...current() }}

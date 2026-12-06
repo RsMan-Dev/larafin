@@ -1,6 +1,7 @@
 import { For, createResource } from 'solid-js';
 import { api } from '../../../api';
-import { Notice, message } from './shared';
+import { message } from '../../../errors';
+import Alert from '../../atoms/Alert';
 
 type Folder = { Path: string; FreeSpace: number; UsedSpace: number; StorageType?: string };
 type Info = Record<string, Folder | { Id: string; Name: string; Folders: Folder[] }[]>;
@@ -37,7 +38,7 @@ export default function Storage() {
     return (
         <section class="surface p-4 lg:col-span-2">
             <h2 class="section-title">Stockage</h2>
-            <Notice text={info.error && message(info.error)} />
+            <Alert text={info.error && message(info.error)} />
             <ul class="grid gap-4 md:grid-cols-2">
                 <For each={info.error ? [] : folders()}>
                     {([label, f]) => (

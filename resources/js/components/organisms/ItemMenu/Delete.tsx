@@ -1,8 +1,9 @@
-import { createSignal, Show } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { api } from '../../../api';
 import type { BaseItem } from '../../../types';
+import Alert from '../../atoms/Alert';
+import Dialog from '../../molecules/Dialog';
 import { openLayer } from './host';
-import { Dialog } from './ui';
 
 /** Confirms, then deletes the item from disk and library; resolves true once deleted. */
 export function deleteItem(item: BaseItem): Promise<boolean> {
@@ -28,7 +29,7 @@ export function deleteItem(item: BaseItem): Promise<boolean> {
                         ? 'Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?'
                         : 'Cela supprimera le fichier du disque et de votre bibliothèque. Continuer ?'}
                 </p>
-                <Show when={error()}>{(e) => <p class="text-red-400">{e()}</p>}</Show>
+                <Alert text={error()} />
             </Dialog>
         );
     });
@@ -65,7 +66,7 @@ export function deleteItems(items: BaseItem[]): Promise<string[]> {
                           ? 'Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?'
                           : 'Cela supprimera le fichier du disque et de votre bibliothèque. Continuer ?'}
                 </p>
-                <Show when={error()}>{(e) => <p class="text-red-400">{e()}</p>}</Show>
+                <Alert text={error()} />
             </Dialog>
         );
     });

@@ -3,7 +3,8 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { api } from '../../../api';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
-import { Notice, message } from './shared';
+import { message } from '../../../errors';
+import Alert from '../../atoms/Alert';
 
 export type Session = {
     Id: string;
@@ -54,7 +55,7 @@ export default function Sessions() {
     return (
         <section class="surface p-4 lg:col-span-2">
             <h2 class="section-title">Appareils actifs</h2>
-            <Notice text={error() || (sessions.error && message(sessions.error))} />
+            <Alert text={error() || (sessions.error && message(sessions.error))} />
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <For each={sessions()} fallback={<li class="text-muted">Aucun appareil actif</li>}>
                     {(s) => (

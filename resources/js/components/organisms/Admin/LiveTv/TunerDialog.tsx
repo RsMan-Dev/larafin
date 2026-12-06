@@ -1,7 +1,8 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../../../api';
-import { Input, Save } from '../Field';
-import { Banner, message } from '../Notice';
+import TextField from '../../../molecules/TextField';
+import Alert from '../../../atoms/Alert';
+import { message } from '../../../../errors';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
 import type { Tuner } from './types';
@@ -35,7 +36,7 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
 
     return (
         <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Banner error={error()} />
+            <Alert text={error()} />
             <label class="stack text-sm text-muted">
                 Type de tuner
                 <select class="w-full" data-nav value={kind()} disabled={!!props.tuner} onChange={(e) => setKind(e.currentTarget.value)}>
@@ -46,15 +47,15 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
                     ))}
                 </select>
             </label>
-            <Input label={kind() === 'hdhomerun' ? 'Adresse de l’appareil' : 'Adresse ou chemin de la liste M3U'} value={url()} onInput={setUrl} />
+            <TextField label={kind() === 'hdhomerun' ? 'Adresse de l’appareil' : 'Adresse ou chemin de la liste M3U'} value={url()} onInput={setUrl} />
             {kind() === 'm3u' && (
                 <button type="button" class="self-start" data-nav onClick={browse}>
                     Parcourir le serveur
                 </button>
             )}
-            <Input label="Nom affiché (facultatif)" value={name()} onInput={setName} />
-            {kind() === 'm3u' && <Input label="Nombre de tuners simultanés (0 : illimité)" type="number" min={0} value={count()} onInput={(v) => setCount(Number(v) || 0)} />}
-            <Save onClick={save} />
+            <TextField label="Nom affiché (facultatif)" value={name()} onInput={setName} />
+            {kind() === 'm3u' && <TextField label="Nombre de tuners simultanés (0 : illimité)" type="number" min={0} value={count()} onInput={(v) => setCount(Number(v) || 0)} />}
+            <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
         </Dialog>
     );
 }

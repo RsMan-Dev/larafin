@@ -2,7 +2,7 @@ import { createResource, For, Show } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
-import { Dialog } from './ui';
+import Dialog from '../../molecules/Dialog';
 
 type Stream = Record<string, unknown> & { Type: string; Index: number };
 type Source = { Name?: string; Path?: string; Container?: string; Size?: number; Bitrate?: number; MediaStreams?: Stream[] };

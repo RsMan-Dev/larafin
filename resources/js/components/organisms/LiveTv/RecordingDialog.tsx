@@ -1,6 +1,9 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api } from '../../../api';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
+import SelectField from '../../molecules/SelectField';
 import { cancelSeriesTimer, cancelTimer, defaults, refresh } from './data';
 import type { Program, SeriesTimer, Timer } from './data';
 
@@ -18,15 +21,6 @@ const KEEP: [string, string][] = [
     ['UntilSpaceNeeded', 'Jusqu\'à manque de place'],
     ['UntilWatched', 'Jusqu\'à visionnage'],
 ];
-
-function Check(props: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-    return (
-        <label class="flex items-center space-x-3 text-sm">
-            <input type="checkbox" class="focusable h-4 w-4" data-nav checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
-            <span>{props.label}</span>
-        </label>
-    );
-}
 
 /** The recording options of a programme (new), of a timer or of a series timer (existing); padding is shown in minutes. */
 export default function RecordingDialog(props: { program?: Program; timer?: Timer; series?: SeriesTimer; onClose: () => void }) {
@@ -87,7 +81,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
                 <Show when={props.program?.IsSeries && !existing()}>
-                    <Check label="Enregistrer la série" checked={asSeries()} onChange={loadRule} />
+                    <CheckField label="Enregistrer la série" checked={asSeries()} onChange={loadRule} />
                 </Show>
                 <label class="grid gap-1 text-sm">
                     Marge avant (minutes)
@@ -100,19 +94,14 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                 <Show when={isSeries() ? rule() : undefined}>
                     {(r) => (
                         <>
-                            <Check label="Seulement les nouveaux épisodes" checked={r().RecordNewOnly} onChange={(v) => patch({ RecordNewOnly: v })} />
-                            <Check label="Ignorer les épisodes déjà dans la bibliothèque" checked={r().SkipEpisodesInLibrary} onChange={(v) => patch({ SkipEpisodesInLibrary: v })} />
-                            <Check label="Toutes les chaînes" checked={r().RecordAnyChannel} onChange={(v) => patch({ RecordAnyChannel: v })} />
-                            <Check label="À toute heure" checked={r().RecordAnyTime} onChange={(v) => patch({ RecordAnyTime: v })} />
+                            <CheckField label="Seulement les nouveaux épisodes" checked={r().RecordNewOnly} onChange={(v) => patch({ RecordNewOnly: v })} />
+                            <CheckField label="Ignorer les épisodes déjà dans la bibliothèque" checked={r().SkipEpisodesInLibrary} onChange={(v) => patch({ SkipEpisodesInLibrary: v })} />
+                            <CheckField label="Toutes les chaînes" checked={r().RecordAnyChannel} onChange={(v) => patch({ RecordAnyChannel: v })} />
+                            <CheckField label="À toute heure" checked={r().RecordAnyTime} onChange={(v) => patch({ RecordAnyTime: v })} />
                             <div class="grid grid-cols-4 gap-x-4 gap-y-2">
-                                <For each={DAYS}>{([d, label]) => <Check label={label} checked={r().Days.includes(d)} onChange={(v) => toggleDay(d, v)} />}</For>
+                                <For each={DAYS}>{([d, label]) => <CheckField label={label} checked={r().Days.includes(d)} onChange={(v) => toggleDay(d, v)} />}</For>
                             </div>
-                            <label class="grid gap-1 text-sm">
-                                Conserver
-                                <select data-nav value={r().KeepUntil} onChange={(e) => patch({ KeepUntil: e.currentTarget.value })}>
-                                    <For each={KEEP}>{([v, label]) => <option value={v}>{label}</option>}</For>
-                                </select>
-                            </label>
+                            <SelectField label="Conserver" value={r().KeepUntil} options={KEEP} onChange={(v) => patch({ KeepUntil: v })} />
                             <label class="grid gap-1 text-sm">
                                 Nombre maximal d'enregistrements (0 : illimité)
                                 <input type="number" min="0" data-nav value={r().KeepUpTo} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
@@ -120,9 +109,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                         </>
                     )}
                 </Show>
-                <Show when={error()}>
-                    <p role="alert" class="alert">{error()}</p>
-                </Show>
+                <Alert text={error()} />
                 <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={existing()}>
                         <button type="button" class="danger" data-nav onClick={remove}>

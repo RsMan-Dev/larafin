@@ -3,7 +3,8 @@ import { render } from 'solid-js/web';
 import { api } from '../../../api';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
-import { Notice, message } from './shared';
+import { message } from '../../../errors';
+import Alert from '../../atoms/Alert';
 
 type Entry = { Name: string; Path: string; Type: string };
 type Options = { title?: string; includeFiles?: boolean; initialPath?: string };
@@ -36,7 +37,7 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
                     <input class="min-w-0 flex-1" data-nav aria-label="Chemin" value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
                     <button type="submit" data-nav>Aller</button>
                 </form>
-                <Notice text={failure() && message(failure())} />
+                <Alert text={failure() && message(failure())} />
                 <ul class="surface grid min-h-40 overflow-y-auto">
                     <li>
                         <button type="button" class="menu-item" data-nav onClick={up}>

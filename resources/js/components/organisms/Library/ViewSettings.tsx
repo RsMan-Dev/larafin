@@ -1,6 +1,8 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import Icon from '../../atoms/Icon';
+import CheckField from '../../molecules/CheckField';
+import SelectField from '../../molecules/SelectField';
 import type { ViewSettings, ViewTab } from './viewSettings';
 import { imageTypeVisible } from './viewSettings';
 
@@ -55,31 +57,17 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
                     <Show when={props.settings.ViewMode === 'grid'}>
                         <div class="mt-2 space-y-2 border-t border-white/10 px-3 pt-2 text-sm">
                             <Show when={imageTypeVisible(props.tab)}>
-                                <label class="block">
-                                    <span class="text-soft">Type d'image</span>
-                                    <select class="w-full" data-nav value={props.settings.ImageType} onChange={(e) => set('ImageType', e.currentTarget.value as ViewSettings['ImageType'])}>
-                                        <For each={IMAGE_TYPES}>{([value, label]) => <option value={value}>{label}</option>}</For>
-                                    </select>
-                                </label>
+                                <SelectField label="Type d'image" value={props.settings.ImageType} options={IMAGE_TYPES} onChange={(v) => set('ImageType', v as ViewSettings['ImageType'])} />
                             </Show>
-                            <Check label="Afficher le titre" checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
+                            <CheckField label="Afficher le titre" checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
                             <Show when={imageTypeVisible(props.tab)}>
-                                <Check label="Afficher l'année" checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
+                                <CheckField label="Afficher l'année" checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
                             </Show>
-                            <Check label="Mise en page en cartes" checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
+                            <CheckField label="Mise en page en cartes" checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
                         </div>
                     </Show>
                 </div>
             </Show>
         </div>
-    );
-}
-
-function Check(props: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-    return (
-        <label class="flex items-center space-x-2">
-            <input type="checkbox" data-nav checked={props.checked} onChange={(e) => props.onChange(e.currentTarget.checked)} />
-            <span>{props.label}</span>
-        </label>
     );
 }

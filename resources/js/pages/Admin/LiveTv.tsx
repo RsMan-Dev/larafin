@@ -2,7 +2,9 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import Toast, { flash } from '../../components/atoms/Toast';
 import MappingDialog from '../../components/organisms/Admin/LiveTv/MappingDialog';
 import ProviderDialog from '../../components/organisms/Admin/LiveTv/ProviderDialog';
 import TunerDialog from '../../components/organisms/Admin/LiveTv/TunerDialog';
@@ -43,7 +45,7 @@ export default function LiveTv() {
     return (
         <AdminLayout section="livetv" title="Live TV">
             <div class="grid gap-6">
-                <Banner error={error() ?? (config.error ? message(config.error) : null)} />
+                <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
                         <h2 class="text-lg font-semibold">Tuners</h2>

@@ -1,6 +1,6 @@
 import { Show, createSignal } from 'solid-js';
 import { api } from '../../../api';
-import { Alert } from './common';
+import Alert from '../../atoms/Alert';
 
 type Start = { Action: string; PinFile?: string; PinExpirationDate?: string };
 type Done = { Success: boolean; UsersReset: string[] };
@@ -40,7 +40,7 @@ export default function ForgotPasswordPin() {
         <main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center space-y-4 p-6">
             <h1 class="text-xl font-semibold">Mot de passe oublié</h1>
             <Show when={error()}>
-                <Alert message={error()} />
+                <Alert text={error()} />
             </Show>
             <Show
                 when={!done()}

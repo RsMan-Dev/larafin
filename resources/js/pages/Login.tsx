@@ -1,6 +1,8 @@
 import { router, useForm } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
+import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
+import CheckField from '../components/molecules/CheckField';
 import { api } from '../api';
 import { signIn } from '../native';
 
@@ -68,11 +70,7 @@ export default function Login() {
     return (
         <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
             <Logo />
-            <Show when={error()}>
-                <p role="alert" class="alert w-full max-w-sm">
-                    {error()}
-                </p>
-            </Show>
+            <Alert text={error()} />
             <Show when={users()?.length}>
                 <ul aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
@@ -126,15 +124,7 @@ export default function Login() {
                         <span class="text-sm text-red-400">{form.errors.password}</span>
                     </Show>
                 </label>
-                <label class="flex items-center space-x-2 text-sm text-soft">
-                    <input
-                        type="checkbox"
-                        checked={form.data.remember}
-                        onChange={(e) => form.setData('remember', e.currentTarget.checked)}
-                        class="size-4 accent-accent"
-                    />
-                    Se souvenir de moi
-                </label>
+                <CheckField label="Se souvenir de moi" checked={form.data.remember} onChange={(v) => form.setData('remember', v)} />
                 <button type="submit" disabled={form.processing} class="primary w-full">
                     Se connecter
                 </button>

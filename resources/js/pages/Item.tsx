@@ -9,6 +9,7 @@ import Hero from '../components/organisms/Item/Hero';
 import Info from '../components/organisms/Item/Info';
 import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
 import Series from '../components/organisms/Item/Series';
+import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult, UserData } from '../types';
@@ -85,13 +86,7 @@ function Detail(props: { id: string }) {
             {(it) => (
                 <>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
-                    <Show when={error()}>
-                        {(msg) => (
-                            <p role="alert" class="mb-6 rounded-lg bg-red-950 px-4 py-3 text-sm text-red-200">
-                                {msg()}
-                            </p>
-                        )}
-                    </Show>
+                    <Alert text={error()} />
                     <div class="relative -mt-[5.5rem]">
                         <Show when={backdrop()}>
                             {(src) => (

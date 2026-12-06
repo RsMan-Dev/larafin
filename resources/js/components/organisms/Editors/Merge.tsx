@@ -1,8 +1,10 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
+import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
-import { Input, Notice, type EditorProps } from './Dialog';
+import TextField from '../../molecules/TextField';
+import type { EditorProps } from './Dialog';
 
 export default function Merge(props: EditorProps) {
     const id = props.item.Id;
@@ -59,7 +61,7 @@ export default function Merge(props: EditorProps) {
                 </>
             }
         >
-            <Notice error={error()} />
+            <Alert text={error()} />
             <Show when={versions > 1}>
                 <p class="text-soft">Cet élément regroupe {versions} versions.</p>
                 <button
@@ -75,13 +77,15 @@ export default function Merge(props: EditorProps) {
             <p class="text-soft">Cherchez les autres fichiers à regrouper avec cet élément.</p>
             <div class="flex items-end space-x-2">
                 <div class="flex-1" onKeyDown={(e) => e.key === 'Enter' && void search()}>
-                    <Input label="Recherche" value={term()} onInput={setTerm} />
+                    <TextField label="Recherche" value={term()} onInput={setTerm} />
                 </div>
                 <button type="button" data-nav onClick={() => void search()}>
                     Rechercher
                 </button>
             </div>
-            <Notice empty={results()?.length === 0 && 'Aucun résultat.'} />
+            <Show when={results()?.length === 0}>
+                <p class="text-soft">Aucun résultat.</p>
+            </Show>
             <ul>
                 <For each={results() ?? []}>
                     {(i) => (

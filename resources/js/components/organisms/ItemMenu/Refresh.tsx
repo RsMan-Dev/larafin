@@ -2,7 +2,8 @@ import { createSignal, For } from 'solid-js';
 import { api } from '../../../api';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
-import { Dialog } from './ui';
+import CheckField from '../../molecules/CheckField';
+import Dialog from '../../molecules/Dialog';
 
 const MODES: [string, string][] = [
     ['scan', 'Rechercher les fichiers nouveaux ou modifiés'],
@@ -56,14 +57,8 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
                 <select class="w-full" data-nav aria-label="Mode" value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
                     <For each={MODES}>{([value, label]) => <option value={value}>{label}</option>}</For>
                 </select>
-                <label class="flex items-center space-x-2 text-sm">
-                    <input type="checkbox" data-nav disabled={mode() === 'scan'} checked={images()} onChange={(e) => setImages(e.currentTarget.checked)} />
-                    <span>Remplacer les images existantes</span>
-                </label>
-                <label class="flex items-center space-x-2 text-sm">
-                    <input type="checkbox" data-nav disabled={mode() === 'scan'} checked={trickplay()} onChange={(e) => setTrickplay(e.currentTarget.checked)} />
-                    <span>Remplacer les images trickplay existantes</span>
-                </label>
+                <CheckField label="Remplacer les images existantes" disabled={mode() === 'scan'} checked={images()} onChange={setImages} />
+                <CheckField label="Remplacer les images trickplay existantes" disabled={mode() === 'scan'} checked={trickplay()} onChange={setTrickplay} />
             </Dialog>
         );
     });

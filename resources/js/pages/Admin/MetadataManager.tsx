@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
-import { Notice, message } from '../../components/organisms/Admin/shared';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
 import { openEditor } from '../../components/organisms/Editors';
 import type { EditorKind } from '../../components/organisms/Editors';
 import Icon from '../../components/atoms/Icon';
@@ -59,7 +60,7 @@ export default function MetadataManager() {
         <AdminLayout section="metadata" title="Gestionnaire de métadonnées">
             <div class="grid gap-6 md:grid-cols-2">
                 <div class="grid content-start gap-2">
-                    <Notice text={roots.error && message(roots.error)} />
+                    <Alert text={roots.error && message(roots.error)} />
                     <ul class="surface max-h-[70vh] overflow-y-auto p-2">
                         <For each={roots.error ? [] : roots()}>{(item) => <Node item={item} depth={0} pick={setPicked} picked={picked()?.Id} />}</For>
                     </ul>

@@ -1,6 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import { api, userId } from '../../../api';
-import { Alert, Heading } from './common';
+import Alert from '../../atoms/Alert';
 
 /** Approves a quick-connect code shown on another device. */
 export default function QuickConnect() {
@@ -21,7 +21,7 @@ export default function QuickConnect() {
     };
     return (
         <form class="flex flex-col space-y-6" onSubmit={submit}>
-            <Heading>Connexion rapide</Heading>
+            <h2 class="text-xl font-semibold">Connexion rapide</h2>
             <p class="text-soft">
                 Pour utiliser la connexion rapide, appuyez sur le bouton 'Connexion rapide' de l'appareil à connecter et entrez le
                 code affiché ci-dessous.
@@ -39,7 +39,7 @@ export default function QuickConnect() {
                 Autoriser
             </button>
             <Show when={error()}>
-                <Alert message={error()} />
+                <Alert text={error()} />
             </Show>
             <Show when={done()}>
                 <p role="status" class="text-soft">Appareil autorisé.</p>

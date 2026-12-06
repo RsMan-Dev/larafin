@@ -1,7 +1,8 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../../../api';
-import { Input, Save } from '../Field';
-import { Banner, message } from '../Notice';
+import TextField from '../../../molecules/TextField';
+import Alert from '../../../atoms/Alert';
+import { message } from '../../../../errors';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
 
@@ -25,12 +26,12 @@ export default function ProviderDialog(props: { onClose: () => void; onSaved: ()
 
     return (
         <Dialog title="Ajouter un fournisseur de guide (XMLTV)" onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Banner error={error()} />
-            <Input label="Adresse ou chemin du fichier XMLTV" value={path()} onInput={setPath} />
+            <Alert text={error()} />
+            <TextField label="Adresse ou chemin du fichier XMLTV" value={path()} onInput={setPath} />
             <button type="button" class="self-start" data-nav onClick={browse}>
                 Parcourir le serveur
             </button>
-            <Save onClick={save} />
+            <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
         </Dialog>
     );
 }

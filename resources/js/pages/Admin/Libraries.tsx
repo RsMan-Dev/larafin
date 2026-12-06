@@ -7,6 +7,7 @@ import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import { locales } from '../../components/organisms/Admin/locales';
 import NfoSettings from '../../components/organisms/Admin/NfoSettings';
 import SubTabs from '../../components/molecules/SubTabs';
+import Alert from '../../components/atoms/Alert';
 
 type Tab = 'folders' | 'display' | 'metadata' | 'nfo';
 const TABS: [Tab, string][] = [
@@ -55,9 +56,7 @@ export default function Libraries() {
         <AdminLayout section="libraries" title="Bibliothèques">
             <div class="grid gap-6">
                 <SubTabs tabs={TABS} current={tab()} pick={setTab} />
-                <Show when={error() || folders.error}>
-                    <p role="alert" class="alert">{error() || `Erreur : ${folders.error}`}</p>
-                </Show>
+                <Alert text={error() || (folders.error && `Erreur : ${folders.error}`)} />
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
                         <div class="wrap">

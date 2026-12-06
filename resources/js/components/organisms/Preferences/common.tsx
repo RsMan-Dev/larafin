@@ -1,7 +1,8 @@
-import { For, Show, createSignal } from 'solid-js';
+import { Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
 import { api, userId } from '../../../api';
+import Alert from '../../atoms/Alert';
 
 export type UserConfig = {
     [key: string]: unknown;
@@ -48,15 +49,11 @@ export const LANGUAGES: [string, string][] = [
 
 const errorText =(err: unknown) => (err instanceof Error ? err.message : String(err));
 
-export function Alert(props: { message: string }) {
-    return <p role="alert" class="alert">{props.message}</p>;
-}
-
 /** Shows a red banner on load failure, otherwise renders the children with the loaded data. */
 export function Loaded<T>(props: { res: Resource<T>; children: (data: T) => JSX.Element }) {
     return (
         <>
-            <Show when={props.res.error}>{(err) => <Alert message={errorText(err())} />}</Show>
+            <Show when={props.res.error}>{(err) => <Alert text={errorText(err())} />}</Show>
             <Show when={!props.res.error && props.res()}>{(data) => props.children(data() as T)}</Show>
         </>
     );
@@ -86,7 +83,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
     return (
         <form class="flex flex-col space-y-6" onSubmit={submit}>
             <Show when={error()}>
-                <Alert message={error()} />
+                <Alert text={error()} />
             </Show>
             {props.children}
             <button type="submit" class="primary" data-nav disabled={busy()}>
@@ -96,48 +93,5 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <output class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-raised px-5 py-3 text-sm">Enregistré</output>
             </Show>
         </form>
-    );
-}
-
-export function Heading(props: { children: JSX.Element }) {
-    return <h2 class="text-xl font-semibold">{props.children}</h2>;
-}
-
-export function Select(props: { label: string; value: string; options: [string, string][]; help?: string; onChange: (v: string) => void }) {
-    return (
-        <label class="stack text-sm text-soft">
-            {props.label}
-            <select
-                data-nav
-                onChange={(e) => props.onChange(e.currentTarget.value)}
-            >
-                <For each={props.options}>
-                    {([value, text]) => <option value={value} selected={value === props.value}>{text}</option>}
-                </For>
-            </select>
-            <Show when={props.help}>
-                <span class="text-muted">{props.help}</span>
-            </Show>
-        </label>
-    );
-}
-
-export function Check(props: { label: string; checked: boolean; help?: string; onChange: (v: boolean) => void }) {
-    return (
-        <label class="flex flex-col space-y-1 text-sm text-soft">
-            <span class="flex items-center space-x-3">
-                <input
-                    type="checkbox"
-                    class="focusable h-5 w-5 accent-accent"
-                    data-nav
-                    checked={props.checked}
-                    onChange={(e) => props.onChange(e.currentTarget.checked)}
-                />
-                {props.label}
-            </span>
-            <Show when={props.help}>
-                <span class="text-muted">{props.help}</span>
-            </Show>
-        </label>
     );
 }

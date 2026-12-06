@@ -2,8 +2,10 @@ import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { Input } from '../../components/organisms/Admin/Field';
-import { Banner, Toast, flash, message } from '../../components/organisms/Admin/Notice';
+import { message } from '../../errors';
+import Alert from '../../components/atoms/Alert';
+import TextField from '../../components/molecules/TextField';
+import Toast, { flash } from '../../components/atoms/Toast';
 import type { Paged } from '../../components/organisms/Admin/types';
 import Icon from '../../components/atoms/Icon';
 
@@ -46,7 +48,7 @@ export default function Keys() {
 
     return (
         <AdminLayout section="keys" title="Clés d'API">
-            <Banner error={error() ?? (keys.error ? message(keys.error) : null)} />
+            <Alert text={error() ?? (keys.error ? message(keys.error) : null)} />
             <div class="mb-6 flex items-center space-x-4">
                 <button
                     type="button"
@@ -60,7 +62,7 @@ export default function Keys() {
                 </button>
                 <Show when={adding()}>
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
-                        <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
+                        <TextField label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
                         <button type="submit" data-nav class="primary">
                             Créer
                         </button>

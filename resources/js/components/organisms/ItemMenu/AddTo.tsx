@@ -2,7 +2,9 @@ import { createResource, createSignal, For, Show } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { openLayer } from './host';
-import { Dialog } from './ui';
+import Alert from '../../atoms/Alert';
+import CheckField from '../../molecules/CheckField';
+import Dialog from '../../molecules/Dialog';
 
 const NEW = '';
 const AUDIO = ['Audio', 'MusicAlbum', 'MusicArtist', 'MusicGenre'];
@@ -55,13 +57,10 @@ function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
                 <Show when={!chosen()}>
                     <input class="w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
                     <Show when={playlist}>
-                        <label class="flex items-center space-x-2 text-sm">
-                            <input type="checkbox" data-nav checked={pub()} onChange={(e) => setPub(e.currentTarget.checked)} />
-                            <span>Playlist publique</span>
-                        </label>
+                        <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />
                     </Show>
                 </Show>
-                <Show when={error()}>{(e) => <p class="text-red-400">{e()}</p>}</Show>
+                <Alert text={error()} />
             </Dialog>
         );
     });

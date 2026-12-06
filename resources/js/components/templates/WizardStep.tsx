@@ -1,5 +1,6 @@
 import { router } from 'inertia-adapter-solid';
 import { type JSX, Show } from 'solid-js';
+import Alert from '../atoms/Alert';
 import Logo from '../atoms/Logo';
 import { setApi } from '../../api';
 
@@ -41,11 +42,7 @@ export default function Step(props: {
                 }}
             >
                 <h1 class="text-xl font-semibold">{props.title}</h1>
-                <Show when={props.error}>
-                    <p role="alert" class="alert">
-                        {props.error}
-                    </p>
-                </Show>
+                <Alert text={props.error} />
                 {props.children}
                 <div class="flex justify-between">
                     <Show when={at > 1} fallback={<span />}>
