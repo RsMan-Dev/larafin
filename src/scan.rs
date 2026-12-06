@@ -411,7 +411,10 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
     let folder = dir.rsplit('/').next().unwrap_or_default();
     if dir != root {
         if let Some(label) = version_label(stem, folder) {
-            return ((2, dir.to_owned()), i32::from(!label.is_empty()));
+            // As Jellyfin's VideoListResolver: the plain name, then resolutions ("1080p") highest first, then the rest.
+            let height = label.strip_suffix(['p', 'i', 'P', 'I']).and_then(|h| h.parse::<i32>().ok()).filter(|h| (1..10_000).contains(h));
+            let rank = if label.is_empty() { 0 } else { height.map_or(20_000, |h| 10_000 - h) };
+            return ((2, dir.to_owned()), rank);
         }
     }
     ((0, file.to_owned()), 0)
@@ -864,6 +867,8 @@ mod tests {
         assert_eq!(group_key("movies", "movies/Film (2020)/Film cd2.mkv", false).0, group_key("movies", "movies/Film (2020)/Film cd1.mkv", false).0);
         assert_eq!(group_key("movies", "movies/Film (2020)/Film (2020) - 4K.mkv", false).0, group_key("movies", "movies/Film (2020)/Film (2020).mkv", false).0);
         assert_ne!(group_key("movies", "movies/Film (2020)/Film (2020) - 4K.mkv", false).0, group_key("movies", "movies/Heat (1995)/Heat (1995) - 4K.mkv", false).0);
+        let rank = |f: &str| group_key("movies", &format!("movies/Film (2020)/Film (2020){f}.mkv"), false).1;
+        assert!(rank("") < rank(" - 1080p") && rank(" - 1080p") < rank(" - 720p") && rank(" - 720p") < rank(" - Director's Cut"));
     }
 
     #[test]

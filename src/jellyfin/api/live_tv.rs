@@ -653,8 +653,10 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     if let Some(at) = when(&q.max_end_date)? {
         base = base.filter(Program::end_date.le(at));
     }
-    if q.has_aired == Some(true) {
-        base = base.filter(Program::end_date.le(now));
+    match q.has_aired {
+        Some(true) => base = base.filter(Program::end_date.le(now)),
+        Some(false) => base = base.filter(Program::end_date.gt(now)),
+        None => {}
     }
     if q.is_airing == Some(true) {
         base = base.filter(Program::start_date.le(now) & Program::end_date.gt(now));
@@ -679,12 +681,11 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
-pub async fn recommended(Authenticated(_): Authenticated<User>, Query(q): Query<Limit>, server: Section<Server>) -> laravel::Result<Response> {
-    let now = laravel::now().timestamp();
-    let found = Program::query().filter(Program::end_date.gt(now)).order_by(Program::start_date).limit(q.limit.unwrap_or(20)).get().await?;
-    let total_record_count = found.len() as u64;
-    let view = ProgramView { server_id: server.id.to_owned(), ..Default::default() };
-    Ok(view.scope(|| Json(Paged { items: found, total_record_count, start_index: 0 }).into_response()))
+pub async fn recommended(Authenticated(_): Authenticated<User>, Query(mut q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    // The home page's "On now" row sends IsAiring and the genre flags; only aired programmes are never recommended.
+    q.has_aired = q.has_aired.or(Some(false));
+    q.limit = q.limit.or(Some(20));
+    list(q, &server.id).await
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
