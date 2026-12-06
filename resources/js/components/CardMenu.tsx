@@ -4,7 +4,7 @@ import { toggleFavorite, togglePlayed } from '../api';
 import type { BaseItem, UserData } from '../types';
 
 export const playable = (item: BaseItem) =>
-    item.MediaType === 'Video' || item.MediaType === 'Audio' || ['Series', 'Season', 'BoxSet'].includes(item.Type);
+    ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
 const ITEM = 'focusable flex w-full items-center whitespace-nowrap px-3 py-2 text-left text-sm text-soft hover:bg-white/10';
 
@@ -42,7 +42,7 @@ export default function CardMenu(props: {
             class={`anim-pop pointer-events-auto absolute ${flip() ? 'left-2' : 'right-2'} bottom-12 z-20 w-56 overflow-hidden rounded-lg bg-panel py-1 shadow-xl`}
         >
             <Show when={playable(props.item)}>
-                <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} class={ITEM} data-nav>
+                <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} data-media={props.item.MediaType} class={ITEM} data-nav>
                     Lire
                 </Link>
             </Show>

@@ -125,7 +125,8 @@ export default function Card(props: {
             }}
         >
             <Link
-                href={props.href ?? itemHref(props.item)}
+                href={props.href ?? (props.item.MediaType === 'Photo' ? `/web/items/${props.item.Id}/play` : itemHref(props.item))}
+                data-media={props.item.MediaType}
                 class="focusable absolute inset-0 z-0 rounded-2xl"
                 data-nav
                 onClick={(e) => {
@@ -196,6 +197,7 @@ export default function Card(props: {
                             <Link
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
+                                data-media={props.item.MediaType}
                                 class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-white"
                                 data-nav
                                 aria-label="Lire"

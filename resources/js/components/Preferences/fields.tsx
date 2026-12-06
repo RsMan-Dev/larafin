@@ -60,13 +60,13 @@ function Input(props: { field: Field; value: string; onChange: (v: string) => vo
 }
 
 /** One form for any mix of settings: each field is read from and saved to its own store, only the loaded ones. */
-export function FieldsForm(props: { fields: Field[]; extra?: (state: State) => JSX.Element; after?: (state: State) => JSX.Element }) {
+export function FieldsForm(props: { fields: Field[]; extra?: (state: State) => JSX.Element; after?: (state: State) => JSX.Element; onSaved?: () => void }) {
     const has = (where: Where) => props.fields.some((f) => f.where === where);
     const [res] = createResource(() => Promise.all([has('user') ? loadUser() : null, has('display') ? loadDisplay() : null]));
-    return <Loaded res={res}>{([user, prefs]) => <Body fields={props.fields} user={user} prefs={prefs} extra={props.extra} after={props.after} />}</Loaded>;
+    return <Loaded res={res}>{([user, prefs]) => <Body fields={props.fields} user={user} prefs={prefs} extra={props.extra} after={props.after} onSaved={props.onSaved} />}</Loaded>;
 }
 
-function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPrefs | null; extra?: (s: State) => JSX.Element; after?: (s: State) => JSX.Element }) {
+function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPrefs | null; extra?: (s: State) => JSX.Element; after?: (s: State) => JSX.Element; onSaved?: () => void }) {
     const [values, setValues] = createStore<Record<string, unknown>>(Object.fromEntries(props.fields.map((f) => [f.key, read(f, props.user, props.prefs)])));
     const state: State = { get: (key) => values[key], set: (key, value) => setValues(key, value) };
     const save = async () => {
@@ -79,6 +79,7 @@ function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPref
             tasks.push(saveDisplay({ ...props.prefs, CustomPrefs: { ...props.prefs.CustomPrefs, ...custom } }));
         }
         await Promise.all(tasks);
+        props.onSaved?.();
     };
     return (
         <Form onSave={save}>

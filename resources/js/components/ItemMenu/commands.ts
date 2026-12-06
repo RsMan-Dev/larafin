@@ -33,11 +33,12 @@ export function getCommands(item: BaseItem, a: Access, ctx: MenuContext = {}): C
         if (when) out.push({ id, name, icon, danger });
     };
     const type = item.Type;
-    const playable = item.MediaType === 'Video' || item.MediaType === 'Audio' || (!!item.IsFolder && !view(item) && !isLiveTv(item));
+    const playable = item.MediaType === 'Video' || item.MediaType === 'Audio' || item.MediaType === 'Book' || (!!item.IsFolder && !view(item) && !isLiveTv(item));
     const downloadable = !!item.CanDownload && a.download;
     const inPlaylist = !!ctx.playlistId && !!item.PlaylistItemId;
 
     add(playable && item.MediaType !== 'Photo', 'resume', 'Lire', 'play_arrow');
+    add(type === 'PhotoAlbum', 'slideshow', 'Diaporama', 'slideshow');
     add(ctx.inList && playable && type !== 'Program' && type !== 'TvChannel', 'playallfromhere', 'Lire à partir d’ici', 'playlist_play');
     add(ctx.playerActive, 'stop', 'Arrêter la lecture', 'stop');
     add(ctx.playerActive, 'clearqueue', 'Vider la file d’attente', 'clear_all');

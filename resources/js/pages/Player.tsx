@@ -15,6 +15,7 @@ import { createStream } from '../components/Player/stream';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import Menu from '../components/Player/Menu';
+import Stats from '../components/Player/Stats';
 import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
@@ -420,6 +421,9 @@ export default function Player(props: PlayerProps) {
                         Annuler
                     </button>
                 </div>
+            </Show>
+            <Show when={showStats()}>
+                <Stats video={video} item={info()} url={source()} onClose={() => setShowStats(false)} />
             </Show>
             <Show when={error()}>
                 {(msg) => (

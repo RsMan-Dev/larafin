@@ -169,6 +169,8 @@ export const pickedTracks = (id: string): Tracks | null => {
 const onPlayLink = (e: MouseEvent) => {
     const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href$="/play"]') : null;
     if (!link) return;
+    // photos and books open in the WebView, not in ExoPlayer
+    if (link.dataset.media === 'Photo' || link.dataset.media === 'Book') return;
     const id = link.pathname.split('/').at(-2) ?? '';
     const tracks = {
         audioStreamIndex: picked(id, 'AudioStreamIndex'),

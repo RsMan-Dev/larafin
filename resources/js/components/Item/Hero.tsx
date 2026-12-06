@@ -127,6 +127,7 @@ export default function Hero(props: {
                     <Link
                         href={`/web/items/${it().Id}/play`}
                         data-ticks={it().UserData?.PlaybackPositionTicks}
+                        data-media={it().MediaType}
                         class={PLAY}
                         data-nav
                         data-autofocus
@@ -140,6 +141,7 @@ export default function Hero(props: {
                         <Link
                             href={`/web/items/${it().Id}/play`}
                             data-ticks={0}
+                            data-media={it().MediaType}
                             class={`${PLAY} ml-3`}
                             data-nav
                             onClick={(e) => play(e, true)}

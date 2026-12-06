@@ -8,6 +8,7 @@ import type { MenuContext } from './commands';
 import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
 import { editPlaylist } from './PlaylistEdit';
+import { playItem } from '../Item/playback';
 import { refreshItem } from './Refresh';
 
 /** What the host should do afterwards: nothing, reload the item, or drop it from its list. */
@@ -51,6 +52,8 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
     const ids = () => (item.IsFolder ? expand(item, false) : Promise.resolve([item.Id]));
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
+        case 'slideshow':
+            return await playItem(item), 'none';
         case 'resume':
             return visit(`/web/items/${item.Id}/play`), 'none';
         case 'playallfromhere': {
