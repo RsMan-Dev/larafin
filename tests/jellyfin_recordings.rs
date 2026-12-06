@@ -206,7 +206,13 @@ async fn an_episode_being_recorded_is_listed_and_shown_as_a_recording(app: Appli
         assert_eq!(shown["CanDownload"], false, "{shown}");
         assert_eq!(shown["CompletionPercentage"], 0, "{shown}");
         assert!(shown["StartDate"].as_str().unwrap().ends_with(".0000000Z"), "{shown}");
+        assert!(shown.get("RunTimeTicks").is_none(), "{shown}");
+        assert!(shown["SeriesId"].is_string() && shown["SeasonName"].is_string(), "{shown}");
     }
+    // The detail is the whole item, as Jellyfin's, and any item route shows the recording.
+    assert!(detail["MediaSources"].is_array() && detail["Path"].is_string(), "{detail}");
+    let item = app.get(format!("/Items/{id}")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(item["Type"], "Recording", "{item}");
     finish_recording().await?;
     Ok(())
 }

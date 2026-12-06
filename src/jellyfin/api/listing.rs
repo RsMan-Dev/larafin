@@ -34,6 +34,9 @@ pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape
     let kinds: std::collections::HashSet<String> = items.iter().map(|i| i.kind.clone()).collect();
     let any = |kind: &str| kinds.contains(kind);
     let sources = shape.has("MediaSources");
+    if any("Episode") || any("Movie") || any("Video") {
+        view.live = super::recordings::active(items).await?;
+    }
     if shape.has("Genres") {
         items.load_missing(Item::genres).await?;
     }

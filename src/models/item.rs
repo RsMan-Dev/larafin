@@ -27,8 +27,9 @@ pub struct Item {
     pub parent_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_id")]
     pub series_id: Option<Uuid>,
-    #[serde(rename = "Type")]
+    #[serde(rename = "Type", skip_serializing)]
     pub kind: String,
+    #[serde(skip_serializing)]
     pub name: String,
     /// `name` as `search_key` cleans it, kept by the hooks: what a search term is matched against.
     #[search]

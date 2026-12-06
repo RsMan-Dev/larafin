@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 
 use serde::{Serialize, Serializer};
 
+use crate::jellyfin::api::recordings::Live;
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
 use crate::jellyfin::shape::Shape;
@@ -36,6 +37,8 @@ pub struct ItemView {
     pub artist_run_ticks: HashMap<Uuid, i64>,
     /// The user is an administrator: `Path` is shown.
     pub admin: bool,
+    /// The page's items whose file a recording is still writing, with what Jellyfin shows of the recording.
+    pub live: HashMap<Uuid, Live>,
 }
 
 impl ItemView {
@@ -127,6 +130,26 @@ impl Item {
     /// Always null: no item comes from a channel.
     #[append]
     fn channel_id(&self) {}
+
+    /// A file still being recorded is a `Recording`, named after its series, as Jellyfin's `BaseItemDto` shows it.
+    #[append(rename = "Type")]
+    fn json_type(&self, view: &ItemView) -> &str {
+        if view.live.contains_key(&self.id) { "Recording" } else { &self.kind }
+    }
+
+    #[append(rename = "Name")]
+    fn json_name(&self, view: &ItemView) -> &str {
+        match self.series_name() {
+            Some(series) if view.live.contains_key(&self.id) => series,
+            _ => &self.name,
+        }
+    }
+
+    /// The recording's timer, dates and flags, as Jellyfin's `AddInfoToRecordingDto`.
+    #[append(flatten)]
+    fn recording(&self, view: &ItemView) -> Option<Live> {
+        view.live.get(&self.id).cloned()
+    }
 
     #[append]
     fn location_type(&self) -> &'static str {
@@ -258,6 +281,9 @@ impl Item {
         if self.kind == "MusicArtist" {
             return Some(view.artist_run_ticks.get(&self.id).copied().unwrap_or(0));
         }
+        if view.live.contains_key(&self.id) {
+            return None;
+        }
         resources::run_time_ticks(self)
     }
 
@@ -353,7 +379,7 @@ impl Item {
 
     #[append(rename = "Path")]
     pub fn server_path(&self, view: &ItemView) -> Option<String> {
-        (view.admin && view.shape.has("Path")).then(|| resources::server_path(self)).flatten()
+        (view.admin && (view.detail || view.shape.has("Path"))).then(|| resources::server_path(self)).flatten()
     }
 
     #[append(rename = "HasLyrics")]
@@ -549,9 +575,11 @@ impl Item {
         self.part_count.filter(|&n| n > 1).map(|n| n as usize)
     }
 
-    #[append(when)]
-    pub fn can_download(&self) -> bool {
-        self.leaf()
+    /// Jellyfin forbids downloading a file still being recorded, and says so in every response.
+    #[append]
+    pub fn can_download(&self, view: &ItemView) -> Option<bool> {
+        let live = view.live.contains_key(&self.id);
+        (live || view.visible("CanDownload")).then(|| self.leaf() && !live)
     }
 
     #[append(when)]
