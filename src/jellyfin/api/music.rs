@@ -138,12 +138,15 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
     let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
     clear(&item).await?;
     storage::disk("local")?.put(&format!("lyrics/{}.{ext}", item.id.simple()), body.to_vec()).await?;
+    sync_stream(item).await?;
     Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
 }
 
 /// `DELETE /audio/{id}/lyrics`: removes the uploaded text only.
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
-    clear(&editable(&user, &id).await?).await?;
+    let item = editable(&user, &id).await?;
+    clear(&item).await?;
+    sync_stream(item).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -170,6 +173,21 @@ async fn text_of(item: &Item) -> laravel::Result<Option<String>> {
         }
     }
     Ok(None)
+}
+
+/// Lists a Lyric stream on the track while some lyrics text exists for it, as `HasLyrics` reads.
+async fn sync_stream(item: Item) -> laravel::Result<()> {
+    let has = text_of(&item).await?.is_some();
+    let Some(mut item) = Item::query().with(Item::media).filter(Item::id.eq(item.id)).first().await? else { return Ok(()) };
+    let mut media = item.media_data().cloned().unwrap_or_default();
+    if has == media.streams.iter().any(|s| s.kind == "Lyric") {
+        return Ok(());
+    }
+    media.streams.retain(|s| s.kind != "Lyric");
+    if has {
+        media.streams.push(crate::scan::music::lyric_stream(media.streams.len()));
+    }
+    item.save_media(media).await
 }
 
 async fn clear(item: &Item) -> laravel::Result<()> {

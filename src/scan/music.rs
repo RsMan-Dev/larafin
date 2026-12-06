@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::{Counts, below, digits, media_from_probe, probe, prune};
 use crate::jellyfin::api::edit::sync_genres;
-use crate::models::{Image, Item, Library, media_file};
+use crate::models::{Image, Item, Library, MediaStream, media_file};
 
 const AUDIO_EXTENSIONS: [&str; 14] = ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "wma", "ape", "wv", "alac", "aiff", "dsf"];
 const COVERS: [&str; 5] = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"];
@@ -26,7 +26,10 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
     for (root, file) in found.iter().filter(|(_, f)| is_audio(f) && super::stem_of(f) != "theme" && !known.contains(f.as_str())) {
         let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
         let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or(Value::Null);
-        let (media, runtime) = media_from_probe(&info, &ext);
+        let (mut media, runtime) = media_from_probe(&info, &ext);
+        if ["lrc", "txt"].iter().any(|e| listed.contains(std::path::Path::new(file).with_extension(e).to_string_lossy().as_ref())) {
+            media.streams.push(lyric_stream(media.streams.len()));
+        }
         let size = disk.size(file).await? as i64;
         let tags = tags(&info);
         let place = place(root, file);
@@ -138,6 +141,11 @@ impl Tags {
         let ids: BTreeMap<String, String> = keys.iter().filter_map(|(k, v)| Some((k.to_string(), (*v).clone()?))).collect();
         (!ids.is_empty()).then_some(db::Json(ids))
     }
+}
+
+/// The stream Jellyfin lists for a track's lyrics file, after its audio streams.
+pub(crate) fn lyric_stream(index: usize) -> MediaStream {
+    MediaStream { index: Some(index as i64), kind: "Lyric".to_owned(), ..Default::default() }
 }
 
 fn tags(probe: &Value) -> Tags {

@@ -316,6 +316,11 @@ impl Item {
         }
     }
 
+    #[append(rename = "HasLyrics")]
+    pub fn lyrics(&self) -> Option<bool> {
+        (self.kind == "Audio").then_some(self.has_lyrics)
+    }
+
     #[append(rename = "HasSubtitles")]
     pub fn subtitles(&self) -> Option<bool> {
         self.has_subtitles.then_some(true)

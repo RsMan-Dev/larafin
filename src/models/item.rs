@@ -94,6 +94,9 @@ pub struct Item {
     #[serde(skip)]
     #[default]
     pub has_subtitles: bool,
+    #[serde(skip)]
+    #[default]
+    pub has_lyrics: bool,
     /// The files of a multi-part item, 1 for a single file.
     #[serde(skip)]
     pub part_count: Option<i32>,
@@ -262,6 +265,7 @@ impl Item {
     pub async fn save_media(&mut self, media: impl Into<Stored>) -> laravel::Result<()> {
         let data = media.into();
         let (container, has_subtitles, part_count, duration_ticks) = Item::media_columns(Some(&data));
+        let has_lyrics = data.streams.iter().any(|s| s.kind == "Lyric");
         let document = match self.media_id {
             Some(id) => {
                 let mut document = Document::find_or_fail(id).await?;
@@ -270,7 +274,7 @@ impl Item {
             }
             None => create!(Document { data: data }).await?,
         };
-        update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks }).await?;
+        update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks, has_lyrics: has_lyrics }).await?;
         Ok(())
     }
 
