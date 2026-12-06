@@ -130,13 +130,16 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     let body = json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": true, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
     app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
-    assert_eq!(timers["TotalRecordCount"], 1, "only the new episode is booked: {timers}");
-    assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");
+    // Jellyfin books the new episode and lists the repeat as a cancelled timer.
+    let status = |t: &serde_json::Value, id: &serde_json::Value| t["Items"].as_array().unwrap().iter().find(|x| x["ProgramId"] == *id).map(|x| x["Status"].clone());
+    assert_eq!(timers["TotalRecordCount"], 2, "{timers}");
+    assert_eq!((status(&timers, &new["Id"]), status(&timers, &repeat["Id"])), (Some(json!("New")), Some(json!("Cancelled"))), "{timers}");
+    let first = timers["Items"][0]["ProgramId"].clone();
 
     guide::refresh().await?;
     assert_eq!(list(&app).await.assert_ok().json()["Items"][1]["Id"], new["Id"], "a refresh keeps programme ids");
     let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
-    assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");
+    assert_eq!((timers["TotalRecordCount"].clone(), timers["Items"][0]["ProgramId"].clone()), (json!(2), first), "{timers}");
 
     // As Jellyfin, a rule change cancels or books again its episodes, but never one a user cancelled.
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", &auth).await.assert_ok().json()["Items"][0]["Id"].clone();

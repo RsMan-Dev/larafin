@@ -42,14 +42,14 @@ pub struct SeriesTimer {
     pub updated_at: Timestamp,
 }
 
-/// Whether two instants start at the same time of day in `zone`, five minutes apart at most.
+/// Whether two instants start at the same time of day in `zone`, less than ten minutes apart (ShouldCancelTimerForSeriesTimer).
 fn near_time_of_day(a: Timestamp, b: Timestamp, zone: &TimeZone) -> bool {
     let of_day = |t: Timestamp| {
         let z = t.to_zoned_datetime(zone.clone());
         i64::from(z.hour()) * 3600 + i64::from(z.minute()) * 60 + i64::from(z.second())
     };
     let gap = (of_day(a) - of_day(b)).rem_euclid(86_400);
-    gap.min(86_400 - gap) <= 300
+    gap.min(86_400 - gap) < 600
 }
 
 impl SeriesTimer {
@@ -66,18 +66,19 @@ impl SeriesTimer {
             Some(start) if !self.record_any_time => near_time_of_day(p.start_date, start, &zone),
             _ => true,
         };
-        // DefaultLiveTvService.cs:644-669: a "new episodes only" rule skips the repeats.
-        let wanted = |p: &Program| on_day(p) && at_time(p) && !(self.record_new_only && p.is_repeat);
-        let mut programs: Vec<Program> = query.get().await?.into_iter().filter(wanted).collect();
+        let programs: Vec<Program> = query.get().await?.into_iter().filter(on_day).collect();
+        let mut in_library = HashSet::new();
         if self.skip_episodes_in_library {
             let titles: Vec<String> = programs.iter().map(|p| p.title.clone()).collect();
             let series: HashMap<Uuid, String> = Item::query().filter(Item::kind.eq("Series") & Item::name.is_in(titles)).get().await?.into_iter().map(|s| (s.id, s.name)).collect();
             let ids: Vec<Uuid> = series.keys().copied().collect();
             let episodes = Item::query().filter(Item::kind.eq("Episode") & Item::series_id.is_in(ids)).get().await?;
-            let in_library: HashSet<(String, i32, i32)> = episodes.iter().filter_map(|e| Some((series.get(&e.series_id?)?.clone(), e.parent_index_number?, e.index_number?))).collect();
-            programs.retain(|p| !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e))));
+            in_library = episodes.iter().filter_map(|e| Some((series.get(&e.series_id?)?.clone(), e.parent_index_number?, e.index_number?))).collect();
         }
-        let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
+        // DefaultLiveTvService.cs:644-669: a programme off the rule's time, a repeat for a "new only" rule, an episode in the library get a cancelled timer.
+        let wanted = |p: &Program| at_time(p) && !(self.record_new_only && p.is_repeat) && !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e)));
+        let all: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
+        let ids: Vec<Uuid> = programs.iter().filter(|p| wanted(p)).map(|p| p.id).collect();
         // UpdateTimersForSeriesTimer: a rule change cancels the episodes it no longer wants and books again those it alone had cancelled.
         for mut timer in Timer::query().filter(Timer::series_timer_id.eq(self.id) & Timer::status.is_in(["New", "Cancelled"])).get().await? {
             let wanted = timer.program_id.is_some_and(|p| ids.contains(&p));
@@ -90,9 +91,13 @@ impl SeriesTimer {
             }
         }
         // A timer cancelled with its series is gone in Jellyfin: it books nothing.
-        let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter(|t| t.status != "Cancelled" || t.series_timer_id.is_some()).filter_map(|t| t.program_id).collect();
+        let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&all)).get().await?.iter().filter(|t| t.status != "Cancelled" || t.series_timer_id.is_some()).filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {
-            create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?.announce("TimerCreated").await?;
+            let new = ids.contains(&program.id);
+            let timer = create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: if new { "New" } else { "Cancelled" }.to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?;
+            if new {
+                timer.announce("TimerCreated").await?;
+            }
         }
         Ok(())
     }

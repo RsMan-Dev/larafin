@@ -371,8 +371,9 @@ async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> 
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordAnyTime": false, "RecordNewOnly": false, "SkipEpisodesInLibrary": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "StartDate": "2099-01-01T18:00:00Z" });
     app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json();
-    assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
-    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-01T18:00:00.0000000Z", "{timers}");
+    // Jellyfin lists the other time as a cancelled timer.
+    let times: Vec<(&str, &str)> = timers["Items"].as_array().unwrap().iter().map(|x| (x["StartDate"].as_str().unwrap(), x["Status"].as_str().unwrap())).collect();
+    assert_eq!(times, [("2099-01-01T06:00:00.0000000Z", "Cancelled"), ("2099-01-01T18:00:00.0000000Z", "New")], "{timers}");
     Ok(())
 }
 
@@ -481,8 +482,9 @@ async fn a_series_timer_skips_the_episodes_already_in_the_library(_app: Applicat
     create!(Item { kind: "Episode", name: "Pilot", sort_name: "pilot", series_id: series.id, parent_index_number: 1, index_number: 2 }).await?;
     let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0, program_id: None }).await?;
     timer.schedule().await?;
-    let booked: Vec<Timestamp> = Timer::query().pluck(Timer::start_date).await?;
-    assert_eq!(booked, ["2099-01-02T18:00:00Z".parse::<Timestamp>()?]);
+    // The episode in the library gets a cancelled timer, as Jellyfin's.
+    let booked: Vec<(Timestamp, String)> = Timer::query().get().await?.into_iter().map(|t| (t.start_date, t.status)).collect();
+    assert_eq!(booked, [("2099-01-01T18:00:00Z".parse::<Timestamp>()?, "Cancelled".to_owned()), ("2099-01-02T18:00:00Z".parse::<Timestamp>()?, "New".to_owned())]);
     Ok(())
 }
 
