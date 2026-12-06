@@ -1,5 +1,7 @@
 //! The web interface: Inertia pages signed in with the session guard, reading the Jellyfin API with the session's token.
 
+use std::path::Path;
+
 use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
 use laravel::hash::Password;
@@ -36,6 +38,12 @@ pub struct SearchQuery {
     // jellyfin-web links to its search page with ?query=
     #[serde(alias = "query")]
     q: Option<String>,
+}
+
+#[laravel::query]
+pub struct PlayQuery {
+    // the item page's "Depuis le début" asks for ?start=0 over the saved position
+    start: Option<i32>,
 }
 
 /// Until the server has an account, the sign-in pages give way to the setup wizard.
@@ -101,6 +109,26 @@ pub async fn item(_: Authenticated<User>, Params(id): Params<Uuid>) -> Page {
     inertia::render("Item", props! { id => id.simple().to_string() })
 }
 
+pub async fn slideshow(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let item = Item::find(id).await?.or_abort(404)?;
+    if item.kind != "Photo" {
+        return Err(laravel::abort(404));
+    }
+    Ok(inertia::render("Slideshow", props! { id => id.simple().to_string() }))
+}
+
+/// The book reader: the file is streamed as stored, so only the formats the reader opens are served.
+pub async fn reader(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+    let item = Item::find(id).await?.or_abort(404)?;
+    if item.kind != "Book" {
+        return Err(laravel::abort(404));
+    }
+    let format = item.path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(|e| e.to_ascii_lowercase()).filter(|e| ["epub", "pdf", "cbz", "cbr", "cb7", "cbt"].contains(&e.as_str())).or_abort(404)?;
+    let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
+    let stream = format!("/web/items/{id}/stream");
+    Ok(inertia::render("Reader", props! { item, stream, format, position_seconds }))
+}
+
 pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) -> Page {
     inertia::render("Search", props! { q => query.q.unwrap_or_default() })
 }
@@ -124,10 +152,17 @@ pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Pag
     Ok(inertia::render("Preferences", props! { section => Some(section) }))
 }
 
-pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
+pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(query): Query<PlayQuery>) -> laravel::Result<Response> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
+    if item.kind == "Photo" {
+        return Ok(Redirect::to(format!("/web/items/{id}/slideshow")).into_response());
+    }
+    if item.kind == "Book" {
+        return Ok(Redirect::to(format!("/web/items/{id}/read")).into_response());
+    }
     item.media_data().or_abort(404)?;
-    let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
+    let saved = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
+    let position_seconds = query.start.unwrap_or(saved);
     let next = match (item.kind.as_str(), item.series_id) {
         ("Episode", Some(series)) => Item::query()
             .filter(Item::series_id.eq(series) & Item::kind.eq("Episode") & (Item::parent_index_number.gt(item.parent_index_number.unwrap_or(0)) | (Item::parent_index_number.eq(item.parent_index_number.unwrap_or(0)) & Item::index_number.gt(item.index_number.unwrap_or(0)))))
@@ -139,7 +174,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
         _ => None,
     };
     let stream = if item.browser_playable() { format!("/web/items/{id}/stream") } else { format!("/web/items/{id}/hls/main.m3u8") };
-    Ok(inertia::render("Player", props! { item, stream, position_seconds, next }))
+    Ok(inertia::render("Player", props! { item, stream, position_seconds, next }).into_response())
 }
 
 pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {

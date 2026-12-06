@@ -1,16 +1,15 @@
-import { api, userId } from '../../api';
+import { api } from '../../api';
+import { loadDisplay } from '../Preferences/common';
 import { localPref } from '../Preferences/fields';
 
-type Display = { CustomPrefs: Record<string, string> };
 export type Segment = { Id?: string; Type: string; StartTicks: number; EndTicks: number };
 
-let display: Promise<Record<string, string>> | undefined;
-/** The user's display preferences (custom values), fetched once per page load. */
+/** The user's display preferences (custom values). */
 export const customPrefs = () =>
-    (display ??= api<Display>('/DisplayPreferences/usersettings', { query: { userId: userId(), client: 'emby' } }).then(
-        (d) => d.CustomPrefs ?? {},
-        () => ({}),
-    ));
+    loadDisplay().then(
+        (d) => (d.CustomPrefs ?? {}) as Record<string, string>,
+        () => ({}) as Record<string, string>,
+    );
 
 /** Skip action for a segment type: None, AskToSkip or Skip. */
 export const segmentAction = (prefs: Record<string, string>, type: string) =>

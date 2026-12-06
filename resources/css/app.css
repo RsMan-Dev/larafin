@@ -21,6 +21,8 @@
     --c-soft: 221, 221, 221;
     --c-line: 60, 60, 60;
     --c-edge: 41, 41, 41;
+    --c-fg: 255, 255, 255;
+    --c-veil: 255, 255, 255;
 }
 html[data-theme='elegantfin'] {
     --font: Inter, ui-sans-serif, system-ui, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Noto Color Emoji';
@@ -38,6 +40,8 @@ html[data-theme='elegantfin'] {
     --c-soft: 209, 213, 219;
     --c-line: 71, 80, 92;
     --c-edge: 49, 55, 63;
+    --c-fg: 255, 255, 255;
+    --c-veil: 255, 255, 255;
 }
 
 :root {
@@ -98,7 +102,7 @@ body {
 .focusable:focus,
 .nav-link:focus,
 .btn:focus {
-    outline: 2px solid #fff;
+    outline: 2px solid rgb(var(--c-fg));
     outline-offset: 2px;
 }
 .nav-link {
@@ -106,20 +110,20 @@ body {
 }
 .nav-link:hover,
 .nav-link:focus {
-    @apply bg-white/10 text-white;
+    @apply bg-veil/10 text-fg;
 }
 .nav-link[aria-current='page'] {
-    @apply bg-white text-ink;
+    @apply bg-fg text-ink;
 }
 .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-full bg-white/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-white transition-colors disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
 }
 .btn:hover,
 .btn:focus {
-    @apply bg-white/20;
+    @apply bg-veil/20;
 }
 .btn.primary {
-    @apply border border-accent-strong bg-accent-deep text-white;
+    @apply border border-accent-strong bg-accent-deep text-fg;
 }
 .btn.primary:hover,
 .btn.primary:focus {
@@ -133,7 +137,7 @@ body {
     @apply bg-red-500/30;
 }
 .field {
-    @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-white placeholder:text-muted;
+    @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-fg placeholder:text-muted;
     outline: none;
 }
 .field:focus {
@@ -147,10 +151,10 @@ body {
     @apply rounded-2xl border border-line bg-panel/80;
 }
 .section-title {
-    @apply mb-4 text-lg font-semibold tracking-tight text-white sm:text-xl;
+    @apply mb-4 text-lg font-semibold tracking-tight text-fg sm:text-xl;
 }
 .chip {
-    @apply rounded-full border border-line bg-white/5 px-3 py-1 text-xs font-medium text-soft;
+    @apply rounded-full border border-line bg-veil/5 px-3 py-1 text-xs font-medium text-soft;
 }
 .scroller {
     scrollbar-width: none;

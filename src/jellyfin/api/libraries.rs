@@ -158,7 +158,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folde
     // Value: the library options are the client's free-form document, kept as sent.
     let body: Value = request.parse().unwrap_or_default();
     let name = q.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
-    let kind = q.collection_type.as_deref().filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets")).or_abort(400)?;
+    let kind = q.collection_type.as_deref().filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets" | "photos" | "books")).or_abort(400)?;
     if Library::first_where(Library::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));
     }

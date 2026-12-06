@@ -11,6 +11,7 @@ use laravel::storage;
 use laravel::str::{Str, Uuid};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{Document, Genre, Image, Library, Media, Person, Stored, UserItem};
 
@@ -78,6 +79,10 @@ pub struct Item {
     pub clean_tags: Option<db::Json<Vec<String>>>,
     #[serde(skip)]
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
+    /// Jellyfin's `RemoteTrailers` of a movie or series, kept by the import; null when there are none.
+    #[default]
+    #[serde(skip)]
+    pub remote_trailers: Option<db::Json<Vec<Trailer>>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
     /// The document holding the probe's `Media`, read through `media`.
@@ -195,6 +200,14 @@ pub struct ItemPerson {
     pub role: Option<String>,
     #[default]
     pub position: i32,
+}
+
+/// A remote trailer as Jellyfin's `RemoteTrailers` holds it: `Url` points to a video site.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Trailer {
+    pub url: String,
+    pub name: Option<String>,
 }
 
 impl laravel::search::Searchable for Item {}
@@ -362,12 +375,23 @@ impl Item {
     /// The file as stored, with byte ranges for seeking.
     pub fn stream(&self) -> laravel::Result<Response> {
         let path = self.path.as_deref().or_abort(404)?;
+        let extension = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
         let content_type = match self.media_data().and_then(|m| m.container.as_deref()) {
             Some("mkv") => "video/x-matroska",
             Some("mp4" | "m4v") => "video/mp4",
             Some("webm") => "video/webm",
             Some("avi") => "video/x-msvideo",
-            _ => "application/octet-stream",
+            _ => match extension.as_str() {
+                "jpg" | "jpeg" => "image/jpeg",
+                "png" => "image/png",
+                "gif" => "image/gif",
+                "webp" => "image/webp",
+                "avif" => "image/avif",
+                "bmp" => "image/bmp",
+                "epub" => "application/epub+zip",
+                "pdf" => "application/pdf",
+                _ => "application/octet-stream",
+            },
         };
         Ok(storage::disk("media")?.response(path)?.content_type(content_type).into_response())
     }

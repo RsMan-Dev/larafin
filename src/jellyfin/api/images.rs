@@ -87,9 +87,6 @@ pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>
 pub struct UserImageQuery {
     user_id: Option<String>,
 }
-/// Path parameters of the old sized form: id, type, index, tag, format, max width, max height, percent played, unplayed count.
-type SizedPath = (String, String, usize, String, String, u32, u32, String, String);
-
 
 /// `GET /items/{id}/images/{type}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}`: the old form, sizes in the path.
 pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>) -> laravel::Result<Response> {

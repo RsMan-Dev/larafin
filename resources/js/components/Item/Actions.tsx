@@ -1,5 +1,6 @@
 import { createResource, createSignal, Show } from 'solid-js';
 import { api, userId } from '../../api';
+import { loadUser } from '../Preferences/common';
 import type { BaseItem } from '../../types';
 import Icon from '../Icon';
 import { instantMix, playIds, shuffle } from './playback';
@@ -18,7 +19,7 @@ export default function Actions(props: { item: BaseItem; fail: (e: unknown) => v
     const timerId = () => (timer() === undefined ? ((it().TimerId as string | undefined) ?? null) : timer());
     const [managed] = createResource(
         () => program(),
-        (on) => (on ? api<{ Policy: { EnableLiveTvManagement?: boolean } }>(`/Users/${userId()}`).then((u) => !!u.Policy.EnableLiveTvManagement, () => false) : false),
+        (on) => (on ? loadUser().then((u) => !!u.Policy.EnableLiveTvManagement, () => false) : false),
     );
 
     const trailers = async () => {

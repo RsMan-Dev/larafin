@@ -45,3 +45,23 @@ async fn a_session_shows_its_item_and_its_added_users(app: Application) -> larav
     assert_eq!(list(&app).await.assert_ok().json()[0]["AdditionalUsers"], json!([]));
     Ok(())
 }
+
+#[laravel::test]
+async fn a_session_shows_the_queue_its_progress_reports(app: Application) -> laravel::Result<()> {
+    let me = User::factory().create().await?;
+    let (token, _) = session(&app, &me, "a").await;
+    let auth = format!("MediaBrowser Token=\"{token}\"");
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Sessions/Viewing?itemId={id}")).header("authorization", auth.clone()).await.assert_no_content();
+    let queue = json!([{ "Id": id, "PlaylistItemId": "p1" }, { "Id": id, "PlaylistItemId": "p2" }]);
+    app.post("/Sessions/Playing/Progress").header("authorization", auth.clone())
+        .json(json!({ "ItemId": id, "PositionTicks": 0, "NowPlayingQueue": queue, "PlaylistItemId": "p1" })).await.assert_no_content();
+
+    let sessions = app.get("/Sessions").header("authorization", auth).await.assert_ok().json();
+    assert_eq!(sessions[0]["NowPlayingQueue"].as_array().unwrap().len(), 2);
+    assert_eq!(sessions[0]["PlaylistItemId"], "p1");
+    Ok(())
+}

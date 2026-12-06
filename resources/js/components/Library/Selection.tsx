@@ -1,12 +1,18 @@
-import { usePage } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { render } from 'solid-js/web';
 import { api, userId } from '../../api';
-import type { ItemsResult, SharedProps } from '../../types';
+import type { ItemsResult, UserData } from '../../types';
 import Icon from '../Icon';
+import { access } from '../ItemMenu/access';
+import { deleteItems } from '../ItemMenu/Delete';
+import { canRefreshMetadata, refreshItems } from '../ItemMenu/Refresh';
+import { active, clear, markGone, patch, refresh, selectAll, selected } from './selectionStore';
 import { fail } from './state';
 
 const action = 'focusable flex shrink-0 items-center space-x-2 rounded-full px-3 py-1.5 text-sm hover:bg-white/10';
 const row = 'focusable block w-full rounded px-3 py-2 text-left text-sm hover:bg-white/10';
+const panel = 'absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto rounded-lg bg-panel p-2 shadow-xl';
+const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 
 /** Dialog listing the user's collections or playlists, with a field to create a new one. */
 function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () => void }) {
@@ -51,46 +57,94 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     );
 }
 
-/** The bar shown while items are selected: played, favorite, collection and playlist actions. */
-export default function SelectionBar(props: { ids: string[]; onDone: (reload: boolean) => void }) {
-    const page = usePage<SharedProps>();
+/** The bar shown while items are selected: cancel, count and a "more" menu of actions. */
+export default function SelectionBar() {
+    const [rights] = createResource(() => access().catch(() => null));
     const [target, setTarget] = createSignal<'BoxSet' | 'Playlist' | null>(null);
-    const each = (segment: string, method: string) =>
-        Promise.all(props.ids.map((id) => api(`/Users/${userId()}/${segment}/${id}`, { method }))).then(() => props.onDone(true), fail);
+    const [more, setMore] = createSignal(false);
+    const ids = () => selected().map((i) => i.Id);
+    const run = (fn: () => void) => () => (setMore(false), fn());
+    const mark = (segment: 'PlayedItems' | 'FavoriteItems', method: 'POST' | 'DELETE', data: Partial<UserData>) => {
+        const list = ids();
+        Promise.all(list.map((id) => api(`/Users/${userId()}/${segment}/${id}`, { method }))).then(() => (patch(list, data), clear()), fail);
+    };
+    const merge = () => {
+        if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');
+        void api('/Videos/MergeVersions', { method: 'POST', query: { Ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
+    };
+    const remove = () => {
+        void deleteItems(selected()).then((deleted) => {
+            if (!deleted.length) return;
+            markGone(deleted);
+            clear();
+            refresh();
+        });
+    };
+    const reload = () => {
+        void refreshItems(selected()).then((queued) => {
+            if (!queued) return;
+            clear();
+            refresh();
+        });
+    };
+    const refreshable = () => {
+        const first = selected()[0];
+        return !!first && canRefreshMetadata(first, !!rights()?.admin);
+    };
+    const escape = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || !active()) return;
+        if (more()) setMore(false);
+        else clear();
+    };
+    onMount(() => document.addEventListener('keydown', escape));
+    onCleanup(() => document.removeEventListener('keydown', escape));
+
+    const item = (icon: string, label: string, onClick: () => void) => (
+        <button type="button" class={option} data-nav onClick={run(onClick)}>
+            <Icon name={icon} size={20} />
+            <span>{label}</span>
+        </button>
+    );
 
     return (
-        <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 overflow-x-auto bg-header px-4">
-            <button type="button" class={action} data-nav aria-label="Annuler" onClick={() => props.onDone(false)}>
-                <Icon name="close" />
-            </button>
-            <span class="mr-4 shrink-0">{props.ids.length} sélectionné(s)</span>
-            <button type="button" class={action} data-nav onClick={() => void each('PlayedItems', 'POST')}>
-                <Icon name="check" size={20} />
-                <span>Vu</span>
-            </button>
-            <button type="button" class={action} data-nav onClick={() => void each('PlayedItems', 'DELETE')}>
-                <Icon name="remove_done" size={20} />
-                <span>Non vu</span>
-            </button>
-            <button type="button" class={action} data-nav onClick={() => void each('FavoriteItems', 'POST')}>
-                <Icon name="favorite" size={20} />
-                <span>Favori</span>
-            </button>
-            <button type="button" class={action} data-nav onClick={() => void each('FavoriteItems', 'DELETE')}>
-                <Icon name="heart_broken" size={20} />
-                <span>Retirer des favoris</span>
-            </button>
-            <Show when={page.props.is_admin}>
-                <button type="button" class={action} data-nav onClick={() => setTarget('BoxSet')}>
-                    <Icon name="video_library" size={20} />
-                    <span>Collection</span>
+        <Show when={active()}>
+            <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
+                <button type="button" class={action} data-nav aria-label="Annuler" onClick={() => clear()}>
+                    <Icon name="close" />
                 </button>
-            </Show>
-            <button type="button" class={action} data-nav onClick={() => setTarget('Playlist')}>
-                <Icon name="playlist_add" size={20} />
-                <span>Playlist</span>
-            </button>
-            <Show when={target()}>{(kind) => <Target kind={kind()} ids={props.ids} onDone={() => (setTarget(null), props.onDone(false))} />}</Show>
-        </div>
+                <span class="mr-4 shrink-0">{selected().length} sélectionné(s)</span>
+                <div class="relative ml-auto">
+                    <button type="button" class={action} data-nav aria-label="Plus" onClick={() => setMore(!more())}>
+                        <Icon name="more_vert" size={20} />
+                    </button>
+                    <Show when={more()}>
+                        <div class={panel}>
+                            {item('select_all', 'Tout sélectionner', selectAll)}
+                            <Show when={rights()?.collections}>{item('video_library', 'Ajouter à la collection', () => setTarget('BoxSet'))}</Show>
+                            {item('playlist_add', 'Ajouter à la playlist', () => setTarget('Playlist'))}
+                            <Show when={rights()?.deletion}>{item('delete', 'Supprimer', remove)}</Show>
+                            <Show when={rights()?.admin}>{item('merge_type', 'Regrouper les versions', merge)}</Show>
+                            {item('check', 'Vu', () => mark('PlayedItems', 'POST', { Played: true }))}
+                            {item('remove_done', 'Non vu', () => mark('PlayedItems', 'DELETE', { Played: false }))}
+                            {item('favorite', 'Favori', () => mark('FavoriteItems', 'POST', { IsFavorite: true }))}
+                            {item('heart_broken', 'Retirer des favoris', () => mark('FavoriteItems', 'DELETE', { IsFavorite: false }))}
+                            <Show when={refreshable()}>{item('refresh', 'Actualiser les métadonnées', reload)}</Show>
+                        </div>
+                    </Show>
+                </div>
+                <Show when={target()}>
+                    {(kind) => <Target kind={kind()} ids={ids()} onDone={() => (setTarget(null), clear())} />}
+                </Show>
+            </div>
+        </Show>
     );
+}
+
+let mounted = false;
+
+/** Mounts the bar once, in its own node under body, so it floats above any page. */
+export function mountSelectionBar() {
+    if (mounted) return;
+    mounted = true;
+    render(() => <SelectionBar />, document.body.appendChild(document.createElement('div')));
 }

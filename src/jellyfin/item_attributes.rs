@@ -159,9 +159,9 @@ impl Item {
         []
     }
 
-    #[append(when)]
-    fn remote_trailers(&self) -> [u8; 0] {
-        []
+    #[append(when, rename = "RemoteTrailers")]
+    fn json_remote_trailers(&self) -> &[crate::models::Trailer] {
+        self.remote_trailers.as_deref().map_or(&[], |t| t.as_slice())
     }
 
     fn leaf(&self) -> bool {
@@ -360,6 +360,8 @@ impl Item {
         match self.kind.as_str() {
             "Audio" => "Audio",
             "Movie" | "Episode" | "Video" | "Trailer" => "Video",
+            "Photo" => "Photo",
+            "Book" => "Book",
             _ => "Unknown",
         }
     }

@@ -63,9 +63,10 @@ impl Default for Resume {
 /// Jellyfin's `UserDataManager.UpdatePlayState`: the position kept, and whether the item was played to completion.
 fn play_state(kind: &str, position: i64, runtime: i64, resume: &Resume) -> (i64, bool) {
     match kind {
+        // A book has no runtime: its position is a page or a fraction, never a completion.
+        "Book" => (position, false),
         _ if runtime <= 0 => (0, true),
         _ if position <= 0 => (position, false),
-        "Book" => (position, false),
         "AudioBook" if position < resume.min_audiobook_minutes * 60 => (0, false),
         "AudioBook" if runtime - position < resume.max_audiobook_minutes * 60 || position >= runtime => (0, true),
         "AudioBook" => (position, false),
@@ -114,5 +115,15 @@ impl UserItem {
             SeriesProgress::sync(user_id, series).await?;
         }
         Ok(row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Resume, play_state};
+
+    #[test]
+    fn book_keeps_its_position_without_runtime() {
+        assert_eq!(play_state("Book", 417, 0, &Resume::default()), (417, false));
     }
 }

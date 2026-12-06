@@ -1,6 +1,7 @@
 import { usePage } from 'inertia-adapter-solid';
 import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, userId } from '../../api';
+import { loadUser } from '../Preferences/common';
 import type { SharedProps } from '../../types';
 import Icon from '../Icon';
 import Settings from './Settings';
@@ -13,7 +14,7 @@ export default function SyncPlayButton(props: { class: string }) {
     const page = usePage<SharedProps>();
     const [open, setOpen] = createSignal(false);
     const [settings, setSettings] = createSignal(false);
-    const [access] = createResource(() => api<{ Policy: { SyncPlayAccess?: string } }>(`/Users/${userId()}`).then((u) => u.Policy.SyncPlayAccess ?? 'None', () => 'None'));
+    const [access] = createResource(() => loadUser().then((u) => String(u.Policy.SyncPlayAccess ?? 'None'), () => 'None'));
     const [list, { refetch }] = createResource(open, (o) => (o ? groups() : []));
 
     onMount(() => {

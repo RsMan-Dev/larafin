@@ -740,6 +740,8 @@ fn muxer_of(format: &str) -> Option<&str> {
     match format {
         "vtt" => Some("webvtt"),
         "srt" | "ass" => Some(format),
+        "ssa" => Some("ass"),
+        "sup" => Some("sup"),
         "subrip" => Some("srt"),
         _ => None,
     }
@@ -890,6 +892,11 @@ mod tests {
         let runtime = super::runtime_of(Some(300_210_000), Some(30)).unwrap();
         assert_eq!((runtime, super::equal_cuts(runtime, 3.0).len(), super::runtime_of(None, Some(30))), (30.021, 11, Some(30.0)));
         assert_eq!(super::muxer_of("subrip"), Some("srt"));
+    }
+
+    #[test]
+    fn ssa_and_pgs_urls_map_to_their_muxers() {
+        assert_eq!((super::muxer_of("ssa"), super::muxer_of("sup"), super::muxer_of("xyz")), (Some("ass"), Some("sup"), None));
     }
 
     #[test]

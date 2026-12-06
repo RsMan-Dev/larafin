@@ -3,7 +3,7 @@ import { Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { SharedProps } from '../../types';
 import Icon from '../Icon';
-import { Alert, Form, Heading, Loaded, loadUser } from './common';
+import { Alert, Form, Heading, Loaded, forgetUser, loadUser } from './common';
 import type { UserDto } from './common';
 
 const input = 'focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]';
@@ -47,6 +47,7 @@ function Avatar(props: { tag?: string; token: string }) {
         });
         const res = await fetch(`/UserImage?userId=${userId()}`, { method: 'POST', headers: headers(picked.type), body: base64 });
         if (!res.ok) throw new Error(`${res.status} /UserImage`);
+        forgetUser();
         setTag(String(Date.now()));
         setFile(undefined);
     };
@@ -54,6 +55,7 @@ function Avatar(props: { tag?: string; token: string }) {
         setError('');
         try {
             await api('/UserImage', { method: 'DELETE', query: { userId: userId() } });
+            forgetUser();
             setTag(undefined);
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));

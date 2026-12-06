@@ -1,13 +1,18 @@
 import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
-import Menu from '../components/Player/Menu';
 import { player } from '../components/Player/controller';
-import { cueCss, customPrefs, loadSegments, maxBitrate, maxWidth, segmentAction } from '../components/Player/prefs';
+import { cueCss, customPrefs, loadSegments, segmentAction } from '../components/Player/prefs';
 import type { Segment } from '../components/Player/prefs';
 import { connectRemote } from '../components/Player/remote';
+import Popup, { label } from '../components/Player/popup';
+import { keyHandler } from '../components/Player/keys';
+import type { KeyActions } from '../components/Player/keys';
+import { createStream } from '../components/Player/stream';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
+import Menu from '../components/Player/Menu';
+import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
 import type { BaseItem } from '../types';
 
@@ -18,7 +23,6 @@ type PlayerProps = {
     next: string | null;
 };
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const TICKS_PER_SECOND = 10_000_000;
 const HIDE_AFTER_MS = 3000;
 const NEXT_BEFORE_SECONDS = 30;
@@ -64,29 +68,19 @@ export default function Player(props: PlayerProps) {
             ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ')
             : item.Name;
     };
+    const chapters = () =>
+        chaptersOf(info()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
-    const [audio, setAudio] = createSignal<number | null>(null);
-    const [subtitle, setSubtitle] = createSignal(-1);
-    const chosenSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle());
-    const textSubtitle = () => (chosenSubtitle()?.IsTextSubtitleStream ? chosenSubtitle() : undefined);
-    // The direct stream plays the file's default audio and no subtitle: another audio track or a drawn (image) subtitle needs HLS.
-    const source = () => {
-        const audios = tracks('Audio');
-        const fileAudio = (audios.find((s) => s.IsDefault) ?? audios[0])?.Index;
-        const burn = chosenSubtitle() && !textSubtitle();
-        // A bitrate or size cap below the file's own needs the transcode.
-        const video = tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
-        const capped = (maxBitrate() > 0 && (video?.BitRate ?? 0) > maxBitrate()) || (maxWidth() > 0 && (video?.Width ?? 0) > maxWidth());
-        if (!burn && !capped && (audio() === null || audio() === fileAudio)) return props.stream;
-        const query = new URLSearchParams();
-        if (capped && maxBitrate()) query.set('VideoBitRate', String(maxBitrate()));
-        if (capped && maxWidth()) query.set('MaxWidth', String(maxWidth()));
-        if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
-        if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
-        return `/web/items/${props.item.Id}/hls/main.m3u8?${query}`;
-    };
+    const textSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle() && s.IsTextSubtitleStream);
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy } = createStream({
+        video: () => video,
+        itemId: props.item.Id,
+        direct: props.stream,
+        tracks,
+        fail,
+    });
 
     const send = (stopped = false) => {
         const body = { position_seconds: Math.floor(video.currentTime) };
@@ -132,6 +126,12 @@ export default function Player(props: PlayerProps) {
         video.currentTime = clamp(sec, 0, total() || Infinity);
     };
     const skip = (sec: number) => seek(video.currentTime + sec);
+    const chapterJump = (dir: -1 | 1) => {
+        const list = chaptersOf(info());
+        const target = dir > 0 ? nextChapterStart(list, ticks()) : previousChapterStart(list, ticks());
+        if (target !== null) seek(target / TICKS_PER_SECOND);
+        else (dir > 0 ? playNext() : seek(0));
+    };
     // Only the direction counts: the lengths are the user's skip preferences, as in jellyfin-web.
     const jump = (dir: number) =>
         skip(dir < 0 ? -(Number(prefs().skipBackLength) || 10000) / 1000 : (Number(prefs().skipForwardLength) || 30000) / 1000);
@@ -163,30 +163,9 @@ export default function Player(props: PlayerProps) {
         setOpenMenu(null);
     };
 
-    let hls: { destroy(): void } | undefined;
     // A start asked of `player.play` (remote control, SyncPlay) wins over the saved position.
     const startAsked = player.takeStart(props.item.Id);
     let startAt = startAsked ? startAsked / TICKS_PER_SECOND : props.position_seconds;
-    const load = (url: string) => {
-        hls?.destroy();
-        hls = undefined;
-        if (!url.includes('.m3u8')) {
-            video.src = url;
-            return;
-        }
-        // As Jellyfin, hls.js wherever MSE exists: the native HLS of Android WebViews seeks and switches badly.
-        void import('hls.js').then(({ default: Hls }) => {
-            if (!Hls.isSupported()) {
-                video.src = url;
-                return;
-            }
-            const player = new Hls();
-            player.on(Hls.Events.ERROR, (_, data) => data.fatal && fail(data.details));
-            player.loadSource(url);
-            player.attachMedia(video);
-            hls = player;
-        }, fail);
-    };
     const pick = (a: number | null, s: number) => {
         const before = source();
         setAudio(a);
@@ -196,47 +175,6 @@ export default function Player(props: PlayerProps) {
         startAt = video.currentTime || startAt;
         load(source());
     };
-    const label = (s: { DisplayTitle?: string; Index: number }) => s.DisplayTitle ?? `Piste ${s.Index}`;
-
-    const popup = () => {
-        switch (openMenu()) {
-            case 'speed':
-                return (
-                    <Menu
-                        title="Vitesse"
-                        items={SPEEDS.map((s) => ({ label: `${s}x`, active: s === speed(), onPick: () => setRate(s) }))}
-                    />
-                );
-            case 'audio':
-                return (
-                    <Menu
-                        title="Pistes audio"
-                        items={tracks('Audio').map((s) => ({
-                            label: label(s),
-                            active: s.Index === audio(),
-                            onPick: () => pick(s.Index, subtitle()),
-                        }))}
-                    />
-                );
-            case 'subtitle':
-                return (
-                    <Menu
-                        title="Sous-titres"
-                        items={[
-                            { label: 'Aucun', active: subtitle() === -1, onPick: () => pick(audio(), -1) },
-                            ...tracks('Subtitle').map((s) => ({
-                                label: label(s),
-                                active: s.Index === subtitle(),
-                                onPick: () => pick(audio(), s.Index),
-                            })),
-                        ]}
-                    />
-                );
-            default:
-                return null;
-        }
-    };
-
     let hideTimer = 0;
     const hide = () => (openMenu() || video.paused ? wake() : setVisible(false));
     const wake = () => {
@@ -245,7 +183,7 @@ export default function Player(props: PlayerProps) {
         hideTimer = window.setTimeout(hide, HIDE_AFTER_MS);
     };
 
-    const keys: Record<string, () => void> = {
+    const actions: KeyActions = {
         Escape: () => (openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
         ' ': togglePlay,
@@ -260,15 +198,7 @@ export default function Player(props: PlayerProps) {
         m: toggleMute,
         M: toggleMute,
     };
-    const onKey = (e: KeyboardEvent) => {
-        wake();
-        const action = keys[e.key];
-        // Inputs keep their own keys (volume slider); Space on a focused button clicks it.
-        if (!action || e.target instanceof HTMLInputElement || (e.key === ' ' && e.target instanceof HTMLButtonElement))
-            return;
-        e.preventDefault();
-        action();
-    };
+    const onKey = keyHandler(() => actions, wake);
 
     let lastTap = { at: 0, side: 0 };
     const onSurface = (e: PointerEvent) => {
@@ -342,7 +272,7 @@ export default function Player(props: PlayerProps) {
             detach();
             clearInterval(timer);
             clearTimeout(hideTimer);
-            hls?.destroy();
+            destroy();
             video.removeEventListener('loadedmetadata', onMeta);
             video.removeEventListener('pause', onPause);
             video.removeEventListener('ended', onEnded);
@@ -385,7 +315,31 @@ export default function Player(props: PlayerProps) {
                 fullscreen={fullscreen()}
                 pip={document.pictureInPictureEnabled}
                 next={Boolean(next())}
-                popup={popup()}
+                chapters={chapters()}
+                popup={
+                    <>
+                        <Popup
+                            menu={openMenu()}
+                            speed={speed()}
+                            audio={audio()}
+                            subtitle={subtitle()}
+                            tracks={tracks}
+                            onRate={setRate}
+                            onAudio={(a) => pick(a, subtitle())}
+                            onSubtitle={(s) => pick(audio(), s)}
+                        />
+                        <Show when={openMenu() === 'chapters'}>
+                            <Menu
+                                title="Chapitres"
+                                items={chapters().map((c, i) => ({
+                                    label: c.name,
+                                    active: i === chapters().filter((x) => x.ticks <= ticks()).length - 1,
+                                    onPick: () => (seek(c.ticks / TICKS_PER_SECOND), setOpenMenu(null)),
+                                }))}
+                            />
+                        </Show>
+                    </>
+                }
                 onBack={() => void stop()}
                 onTogglePlay={togglePlay}
                 onSkip={jump}
@@ -393,6 +347,7 @@ export default function Player(props: PlayerProps) {
                 onVolume={setVol}
                 onMute={toggleMute}
                 onNext={playNext}
+                onChapter={chapterJump}
                 onMenu={(m) => setOpenMenu(openMenu() === m ? null : m)}
                 onFullscreen={() => void toggleFullscreen()}
                 onPip={() => void togglePip()}

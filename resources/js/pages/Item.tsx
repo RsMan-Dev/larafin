@@ -1,8 +1,8 @@
 import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { api, detailBackdrop, imageUrl, userId } from '../api';
+import { api, detailBackdrop, imageUrl, itemCalls, userId } from '../api';
 import AppShell from '../components/AppShell';
 import Cast from '../components/Item/Cast';
-import { Albums, Children, Related } from '../components/Item/Collection';
+import { Albums, Children, Playlist, Related } from '../components/Item/Collection';
 import Episodes from '../components/Item/Episodes';
 import { Scenes, Schedule, Specials } from '../components/Item/Extras';
 import Hero from '../components/Item/Hero';
@@ -11,7 +11,7 @@ import { MoreFromArtist, Tracks } from '../components/Item/Music';
 import Series from '../components/Item/Series';
 import Shelf from '../components/Item/Shelf';
 import { installNav } from '../nav';
-import type { BaseItem, CardShape, UserData } from '../types';
+import type { BaseItem, CardShape, ItemsResult, UserData } from '../types';
 
 const shapeOf = (type: string): CardShape =>
     type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait';
@@ -49,6 +49,9 @@ function Kind(props: { item: BaseItem }) {
             <Match when={props.item.Type === 'BoxSet'}>
                 <Children id={props.item.Id} />
             </Match>
+            <Match when={props.item.Type === 'Playlist'}>
+                <Playlist id={props.item.Id} />
+            </Match>
             <Match when={props.item.Type === 'MusicAlbum'}>
                 <Tracks id={props.item.Id} />
             </Match>
@@ -61,7 +64,14 @@ function Kind(props: { item: BaseItem }) {
 
 /** Loads one item and lays out its page; the page keys it by id so a new item starts clean. */
 function Detail(props: { id: string }) {
-    const [item, { mutate, refetch }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${props.id}`));
+    const calls = itemCalls(props.id);
+    calls.similar.catch(() => undefined);
+    let first: Promise<BaseItem> | null = calls.item;
+    const [item, { mutate, refetch }] = createResource(() => {
+        const pending = first ?? api<BaseItem>(`/Users/${userId()}/Items/${props.id}`);
+        first = null;
+        return pending;
+    });
     const [error, setError] = createSignal('');
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const changed = (outcome: string) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined);
@@ -109,6 +119,7 @@ function Detail(props: { id: string }) {
                         title="Plus comme ceci"
                         path={`/Items/${it().Id}/Similar`}
                         query={{ userId: userId(), Limit: 12 }}
+                        items={calls.similar}
                         shape={shapeOf(it().Type)}
                     />
                 </>

@@ -225,6 +225,14 @@ pub struct PlayState {
     pub live_stream_id: Option<String>,
 }
 
+/// One entry of a session's queue: the item, and its PlaylistItemId in the playlist it came from.
+#[derive(Serialize, Deserialize, Clone, laravel::validation::Validate)]
+#[serde(rename_all = "PascalCase")]
+pub struct QueueItem {
+    pub id: String,
+    pub playlist_item_id: String,
+}
+
 impl Default for PlayState {
     fn default() -> Self {
         Self { position_ticks: None, can_seek: false, is_paused: false, is_muted: false, volume_level: None, audio_stream_index: None, subtitle_stream_index: None,
@@ -256,7 +264,9 @@ pub struct Session {
     #[serde(skip_serializing_if = "Option::is_none")]
     now_viewing_item: Option<Item>,
     additional_users: Vec<SessionUser>,
-    now_playing_queue: Vec<String>,
+    now_playing_queue: Vec<QueueItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    playlist_item_id: Option<String>,
     playable_media_types: Vec<String>,
     supported_commands: Vec<String>,
 }
@@ -296,8 +306,8 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
     // One query renders both the viewed and the played items.
     let (view, mut viewing) = super::remote::now_viewing_of(&shown_ids, me, server).await?;
     let now_playing = viewing.split_off(ids.len());
-    let states = playing.iter_mut().map(|p| p.take().map(|p| (p.state, p.checked_in)).unwrap_or_else(|| (PlayState::default(), resources::NEVER.to_owned())));
-    let list = visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in)))| Session {
+    let states = playing.iter_mut().map(|p| p.take().map(|p| (p.state, p.checked_in, p.queue, p.playlist_item_id)).unwrap_or_else(|| (PlayState::default(), resources::NEVER.to_owned(), Vec::new(), None)));
+    let list = visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in, now_playing_queue, playlist_item_id)))| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
         device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server.id.clone(),
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
@@ -305,7 +315,7 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
         play_state, now_playing_item,
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
-        capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(),
+        capabilities, now_viewing_item, additional_users, now_playing_queue, playlist_item_id,
     }).collect();
     Ok((view, list))
 }

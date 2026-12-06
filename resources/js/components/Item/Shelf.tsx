@@ -11,8 +11,10 @@ export default function Shelf(props: {
     query: Record<string, string | number | boolean>;
     shape?: CardShape;
     grid?: boolean;
+    /** The same call, already started by the page so it runs alongside the page's own. */
+    items?: Promise<ItemsResult>;
 }) {
-    const [res] = createResource(() => api<ItemsResult>(props.path, { query: props.query }).then((r) => r.Items, () => []));
+    const [res] = createResource(() => (props.items ?? api<ItemsResult>(props.path, { query: props.query })).then((r) => r.Items, () => []));
 
     return (
         <Show when={props.grid} fallback={<Row title={props.title} items={res() ?? []} shape={props.shape} />}>

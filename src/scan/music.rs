@@ -65,6 +65,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
         counts.added += 1;
+        counts.added_ids.push(track.id);
     }
 
     // An unmounted share lists nothing: only roots that listed a file may lose tracks.
@@ -75,7 +76,8 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
-        counts.removed = Item::destroy(gone).await?;
+        counts.removed = Item::destroy(gone.clone()).await?;
+        counts.removed_ids = gone;
         prune(library, "MusicAlbum", &HashSet::new()).await?;
         prune(library, "MusicArtist", &HashSet::new()).await?;
     }

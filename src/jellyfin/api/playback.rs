@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
-use crate::jellyfin::api::dashboard::PlayState;
+use crate::jellyfin::api::dashboard::{PlayState, QueueItem};
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
 use crate::jellyfin::device_profile::DeviceProfile;
@@ -37,6 +37,8 @@ pub struct Report {
     repeat_mode: Option<String>,
     playback_order: Option<String>,
     live_stream_id: Option<String>,
+    now_playing_queue: Option<Vec<QueueItem>>,
+    playlist_item_id: Option<String>,
 }
 
 impl Report {
@@ -300,7 +302,7 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<
 pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let report: Report = request.parse()?;
     let item = save(&user, &report, Event::Start).await?;
-    playing(&request, &item, report.state()).await?;
+    store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     log(&user, &item, &request, false).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -309,7 +311,7 @@ pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -
 pub async fn progress(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let report: Report = request.parse()?;
     let item = save(&user, &report, Event::Progress).await?;
-    playing(&request, &item, report.state()).await?;
+    store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -323,8 +325,13 @@ pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request)
 
 /// Keeps what the caller's session plays for `/Sessions`; Jellyfin stops a playback silent for 5 minutes.
 pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) -> laravel::Result<()> {
+    store_playing(request, item, state, Vec::new(), None).await
+}
+
+/// As `playing`, with the queue and the PlaylistItemId the report carried.
+pub(crate) async fn store_playing(request: &Request, item: &Item, state: PlayState, queue: Vec<QueueItem>, playlist_item_id: Option<String>) -> laravel::Result<()> {
     let session = auth::session(request).await?.id;
-    let now = Playing { item: item.id, state, checked_in: laravel::now().timestamp().to_string() };
+    let now = Playing { item: item.id, state, checked_in: laravel::now().timestamp().to_string(), queue, playlist_item_id };
     cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
     Ok(())
 }
@@ -407,12 +414,17 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     let cache = laravel::storage::disk("local")?;
     let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream.index.unwrap_or_default());
     if !cache.exists(&key).await? {
+        // A PGS track cannot be muxed beside text tracks: the sup batch holds only the requested track.
         let texts: Vec<u32> = streams.iter()
-            .filter(|s| s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
+            .filter(|s| format != "sup" && s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
             .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
         cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
-    let mime = if format == "vtt" { "text/vtt; charset=utf-8" } else { "text/plain; charset=utf-8" };
+    let mime = match format.as_str() {
+        "vtt" => "text/vtt; charset=utf-8",
+        "sup" => "application/octet-stream",
+        _ => "text/plain; charset=utf-8",
+    };
     Ok(cache.get(&key).await?.with_header("content-type", mime))
 }
 

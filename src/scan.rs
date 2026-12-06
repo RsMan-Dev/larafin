@@ -13,18 +13,22 @@ use laravel::process::Process;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::stream::TryStreamExt;
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
+use crate::jellyfin::socket;
 use crate::jellyfin::strings;
 use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, media_file};
 
+pub mod books;
 pub mod extras;
 pub mod music;
 pub mod naming;
 pub mod nfo;
+pub mod photos;
 pub mod sidecar;
 use nfo::{Nfo, read_nfo};
 
@@ -33,12 +37,49 @@ use nfo::{Nfo, read_nfo};
 pub struct Counts {
     pub added: u64,
     pub removed: u64,
+    /// The items a scan created, rewrote or removed; `announce` tells the open clients of them.
+    pub added_ids: Vec<Uuid>,
+    pub updated_ids: Vec<Uuid>,
+    pub removed_ids: Vec<Uuid>,
+}
+
+/// Jellyfin's `LibraryChanged` data: lists of item ids, PascalCase as the other models.
+#[derive(Serialize, Default)]
+#[serde(rename_all = "PascalCase")]
+struct LibraryChanged {
+    items_added: Vec<String>,
+    items_updated: Vec<String>,
+    items_removed: Vec<String>,
+    folders_added_to: Vec<String>,
+    folders_removed_from: Vec<String>,
+    collection_folders: Vec<String>,
+}
+
+/// Sends the changes to every open session; the web client reads only the first 12 added items.
+fn announce(counts: &Counts) {
+    let ids = |list: &[Uuid]| list.iter().map(|id| id.simple().to_string()).collect::<Vec<_>>();
+    let change = LibraryChanged {
+        items_added: ids(&counts.added_ids[..counts.added_ids.len().min(12)]),
+        items_updated: ids(&counts.updated_ids),
+        items_removed: ids(&counts.removed_ids),
+        ..Default::default()
+    };
+    if change.items_added.is_empty() && change.items_updated.is_empty() && change.items_removed.is_empty() {
+        return;
+    }
+    socket::send_all("LibraryChanged", change);
 }
 
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
+    let counts = scan_library(library, ffprobe).await?;
+    announce(&counts);
+    Ok(counts)
+}
+
+async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let mut counts = Counts::default();
-    if !matches!(library.kind.as_str(), "movies" | "tvshows" | "music") {
+    if !matches!(library.kind.as_str(), "movies" | "tvshows" | "music" | "photos" | "books") {
         return Ok(counts);
     }
     let disk = storage::disk("media")?;
@@ -53,13 +94,20 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
         return music::scan_music(library, ffprobe, &found, &mut items).await;
     }
+    if matches!(library.kind.as_str(), "photos" | "books") {
+        let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
+        return match library.kind.as_str() {
+            "photos" => photos::scan_photos(library, &found, &mut items).await,
+            _ => books::scan_books(library, &found, &mut items).await,
+        };
+    }
 
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
     let tv = library.kind == "tvshows";
     // A show file must sit in a series folder, not at the library root.
     let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
-    counts.added = add_items(library, ffprobe, &listed, &videos, &mut items).await?;
+    add_items(library, ffprobe, &listed, &videos, &mut items, &mut counts).await?;
     let kept = if tv { folder_seasons(library, &found, &videos, &mut items).await? } else { HashSet::new() };
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
@@ -80,6 +128,7 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
             let head = *heads.entry(old).or_insert(v.id);
             Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
         }
+        counts.removed_ids = gone.clone();
         counts.removed = Item::destroy(gone).await?;
     }
     // Every scan: a season folder that lost its extras goes too.
@@ -106,7 +155,7 @@ pub async fn refresh_statistics() -> laravel::Result<()> {
 
 /// Adds the movies or episodes of a library. A group (stacked parts, or versions of one movie or episode) shares one
 /// item: a file that joins a known group joins its item, and a stack whose parts changed is rewritten.
-async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, videos: &[(&str, &str)], items: &mut Vec<Item>) -> laravel::Result<u64> {
+async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, videos: &[(&str, &str)], items: &mut Vec<Item>, counts: &mut Counts) -> laravel::Result<()> {
     let tv = library.kind == "tvshows";
     let owners: HashMap<String, usize> = items
         .iter()
@@ -119,7 +168,6 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         let (key, rank) = group_key(root, file, tv);
         groups.entry(key).or_default().push((rank, root, file));
     }
-    let mut added = 0;
     for ((kind, _), mut members) in groups {
         members.sort();
         let root = members[0].1;
@@ -127,11 +175,15 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         let known = members.iter().find_map(|m| owners.get(m.2).copied());
         if kind == 1 {
             match known {
-                Some(n) if stored_files(&items[n]) != files => refresh_stack(ffprobe, items[n].id, &files).await?,
+                Some(n) if stored_files(&items[n]) != files => {
+                    refresh_stack(ffprobe, items[n].id, &files).await?;
+                    counts.updated_ids.push(items[n].id);
+                }
                 Some(_) => {}
                 None => {
-                    create_item(library, ffprobe, listed, items, root, &files, None, None).await?;
-                    added += 1;
+                    let id = create_item(library, ffprobe, listed, items, root, &files, None, None).await?;
+                    counts.added += 1;
+                    counts.added_ids.push(id);
                 }
             }
             continue;
@@ -141,10 +193,11 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         for (i, m) in members.iter().enumerate().filter(|(_, m)| !owners.contains_key(m.2)) {
             let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], primary, names[i].clone()).await?;
             primary = primary.or(Some(id));
-            added += 1;
+            counts.added += 1;
+            counts.added_ids.push(id);
         }
     }
-    Ok(added)
+    Ok(())
 }
 
 /// Rewrites a stack's item for the parts now on disk: the first is its file, the others its `additional_parts`.
@@ -167,6 +220,7 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     if series_root.is_some() {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
     }
+    announce(&Counts { added_ids: vec![id], ..Default::default() });
     Ok(id)
 }
 
@@ -432,7 +486,8 @@ async fn scan_libraries(console: &mut Console) -> laravel::Result<u8> {
     let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
     for library in Library::query().order_by(Library::name).get().await? {
         let counts = scan(&library, &ffprobe).await?;
-        console.line(format!("{}: {counts:?}", library.name));
+        // The id lists would flood the console: the counts only.
+        console.line(format!("{}: added {}, removed {}", library.name, counts.added, counts.removed));
     }
     Ok(0)
 }

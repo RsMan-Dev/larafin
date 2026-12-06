@@ -42,6 +42,12 @@ pub fn send_to_user(user: Uuid, kind: &str, data: impl Serialize) {
     OPEN.lock().unwrap().values().filter(|(u, _)| *u == user).for_each(|(_, out)| drop(out.send(text.clone())));
 }
 
+/// Sends to every open session, whoever its user (server-wide notices such as a restart or a library change).
+pub fn send_all(kind: &str, data: impl Serialize) {
+    let text = message(kind, data);
+    OPEN.lock().unwrap().values().for_each(|(_, out)| drop(out.send(text.clone())));
+}
+
 pub fn connected(session: i64) -> bool {
     OPEN.lock().unwrap().contains_key(&session)
 }

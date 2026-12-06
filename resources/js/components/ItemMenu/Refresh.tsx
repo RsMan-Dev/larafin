@@ -10,14 +10,26 @@ const MODES: [string, string][] = [
     ['all', 'Remplacer toutes les métadonnées'],
 ];
 
-/** Asks how to refresh, then starts the refresh; resolves true when it was queued. */
+/** Whether the metadata of the item can be refreshed; mirrors jellyfin-web canRefreshMetadata. */
+export const canRefreshMetadata = (item: BaseItem, admin: boolean): boolean =>
+    admin &&
+    item.CollectionType !== 'livetv' &&
+    !['Timer', 'SeriesTimer', 'Program', 'TvChannel'].includes(item.Type) &&
+    !(item.Type === 'Recording' && item.Status !== 'Completed') &&
+    item.Id.indexOf('local') !== 0;
+
 export function refreshItem(item: BaseItem): Promise<boolean> {
+    return refreshItems([item]);
+}
+
+/** Asks how to refresh the items, then starts the refresh; resolves true when at least one was queued. */
+export function refreshItems(items: BaseItem[]): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [mode, setMode] = createSignal('missing');
         const [images, setImages] = createSignal(false);
         const start = () => {
             const scan = mode() === 'scan';
-            return api(`/Items/${item.Id}/Refresh`, {
+            return Promise.all(items.map((item) => api(`/Items/${item.Id}/Refresh`, {
                 method: 'POST',
                 query: {
                     Recursive: true,
@@ -26,7 +38,7 @@ export function refreshItem(item: BaseItem): Promise<boolean> {
                     ReplaceAllImages: !scan && images(),
                     ReplaceAllMetadata: mode() === 'all',
                 },
-            }).then(() => done(true), () => done(false));
+            }).then(() => true, () => false))).then((queued) => done(queued.some(Boolean)));
         };
         return (
             <Dialog

@@ -60,6 +60,8 @@ export default defineConfig({
             soft: 'rgba(var(--c-soft),%alpha)',
             line: 'rgba(var(--c-line),%alpha)',
             edge: 'rgba(var(--c-edge),%alpha)',
+            fg: 'rgba(var(--c-fg),%alpha)',
+            veil: 'rgba(var(--c-veil),%alpha)',
         },
     },
 });

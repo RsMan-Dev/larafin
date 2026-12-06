@@ -15,15 +15,26 @@ export type UserConfig = {
 
 export type DisplayPrefs = { CustomPrefs: Record<string, string | null>; [key: string]: unknown };
 
-export type UserDto = { Name: string; PrimaryImageTag?: string; Configuration: UserConfig };
+export type UserDto = { Name: string; PrimaryImageTag?: string; Configuration: UserConfig; Policy: Record<string, unknown> };
 
-export const loadUser = () => api<UserDto>(`/Users/${userId()}`);
-export const loadDisplay = () =>
-    api<DisplayPrefs>('/DisplayPreferences/usersettings', { query: { userId: userId(), client: 'emby' } });
+// Read once and shared by every page (the shell remounts on each visit); a save drops the copy.
+let user: Promise<UserDto> | undefined;
+let display: Promise<DisplayPrefs> | undefined;
+const once = <T,>(p: Promise<T>, drop: () => void) => (p.catch(drop), p);
+
+export const loadUser = (): Promise<UserDto> => (user ??= once(api<UserDto>(`/Users/${userId()}`), () => (user = undefined)));
+export const loadDisplay = (): Promise<DisplayPrefs> =>
+    (display ??= once(
+        api<DisplayPrefs>('/DisplayPreferences/usersettings', { query: { userId: userId(), client: 'emby' } }),
+        () => (display = undefined),
+    ));
+export const forgetUser = () => (user = undefined);
 export const saveUser = (configuration: UserConfig) =>
-    api('/Users/Configuration', { method: 'POST', query: { userId: userId() }, body: configuration });
+    api('/Users/Configuration', { method: 'POST', query: { userId: userId() }, body: configuration }).finally(() => (user = undefined));
 export const saveDisplay = (prefs: DisplayPrefs) =>
-    api('/DisplayPreferences/usersettings', { method: 'POST', query: { userId: userId(), client: 'emby' }, body: prefs });
+    api('/DisplayPreferences/usersettings', { method: 'POST', query: { userId: userId(), client: 'emby' }, body: prefs }).finally(
+        () => (display = undefined),
+    );
 
 export const LANGUAGES: [string, string][] = [
     ['', "N'importe quelle langue"],

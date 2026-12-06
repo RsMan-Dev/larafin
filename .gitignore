@@ -8,6 +8,7 @@
 # Vite build output and dev server hot file
 /public/build
 /public/hot
+/public/libraries
 
 # Vite SSR bundle
 /bootstrap/ssr

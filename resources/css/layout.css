@@ -1,0 +1,59 @@
+/* Layout modes, set on <html> by the front (data-layout = tv | mobile | desktop, never auto). */
+
+html[data-layout='tv'] {
+    font-size: 125%;
+    --card-portrait: calc((100vw - 4rem) / 6 - 0.75rem);
+    --card-square: calc((100vw - 4rem) / 6 - 0.75rem);
+    --card-backdrop: calc((100vw - 4rem) / 4 - 0.75rem);
+}
+html[data-layout='mobile'] {
+    font-size: 90%;
+    --card-portrait: calc((100vw - 2rem) / 3 - 0.5rem);
+    --card-square: calc((100vw - 2rem) / 3 - 0.5rem);
+    --card-backdrop: calc((100vw - 2rem) / 2 - 0.5rem);
+}
+
+/* Remote and touch layouts: no text selection or long-press menu on the whole page. */
+html[data-layout='tv'],
+html[data-layout='mobile'] {
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+html[data-layout='tv'] input,
+html[data-layout='tv'] textarea,
+html[data-layout='tv'] .selectable,
+html[data-layout='mobile'] input,
+html[data-layout='mobile'] textarea,
+html[data-layout='mobile'] .selectable {
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+
+/* Pointer hidden while idle on TV; the class is set by the layout script after 5 s without movement. */
+html[data-layout='tv'] body.mouse-idle,
+html[data-layout='tv'] body.mouse-idle * {
+    cursor: none !important;
+}
+
+html[data-layout='desktop'] .hide-desktop,
+html[data-layout='mobile'] .hide-mobile,
+html[data-layout='tv'] .hide-tv,
+body.mouse-idle .hide-mouse-idle,
+body.mouse-idle-tv .hide-mouse-idle-tv {
+    display: none !important;
+}
+
+/* TV has no scrollbars at all; the scroller class already hides them elsewhere. */
+html[data-layout='tv'] ::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+/* Hooks for the header and the detail backdrop, which the TV layout changes. */
+html[data-layout='tv'] .app-header {
+    position: relative;
+}
+html[data-layout='tv'] .detail-backdrop {
+    display: none;
+}

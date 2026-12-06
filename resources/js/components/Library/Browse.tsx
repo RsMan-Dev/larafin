@@ -5,7 +5,7 @@ import type { BaseItem } from '../../types';
 import Card from '../Card';
 import Icon from '../Icon';
 import Filters, { filterQuery, filtersActive } from './Filters';
-import SelectionBar from './Selection';
+import { mountSelectionBar } from './Selection';
 import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
@@ -34,6 +34,7 @@ export default function Browse(props: {
     const page = () => Number(p().get('page') ?? 1);
     const letter = () => p().get('letter') ?? undefined;
     const [menu, setMenu] = createSignal<'sort' | 'filter' | null>(null);
+    mountSelectionBar();
     const [picked, setPicked] = createSignal<string[] | null>(null);
     const pick = (id: string) => setPicked((l) => (l ? (l.includes(id) ? l.filter((v) => v !== id) : [...l, id]) : l));
 
@@ -168,17 +169,6 @@ export default function Browse(props: {
                     </For>
                 </nav>
             </div>
-            <Show when={picked()}>
-                {(ids) => (
-                    <SelectionBar
-                        ids={ids()}
-                        onDone={(reload) => {
-                            setPicked(null);
-                            if (reload) void refetch();
-                        }}
-                    />
-                )}
-            </Show>
         </>
     );
 }

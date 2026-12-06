@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::server::Server;
-use crate::jellyfin::api::dashboard::{Capabilities, PlayState};
+use crate::jellyfin::api::dashboard::{Capabilities, PlayState, QueueItem};
 use crate::jellyfin::api::listing;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
@@ -182,6 +182,10 @@ pub struct Playing {
     pub item: Uuid,
     pub state: PlayState,
     pub checked_in: String,
+    // Entries cached before the queue existed have none.
+    #[serde(default)]
+    pub queue: Vec<QueueItem>,
+    pub playlist_item_id: Option<String>,
 }
 
 /// What each of `sessions` shows (its item id, if any), the users added to it, its capabilities and what it plays, read from the cache in one query.

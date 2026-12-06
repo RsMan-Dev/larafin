@@ -146,7 +146,7 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
         return Err(laravel::abort(403));
     }
     let item = visible(&user, &id).await?;
-    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer") {
+    if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer" | "Photo" | "Book") {
         return Err(laravel::abort(400));
     }
     let device = auth::device(&request).await?;

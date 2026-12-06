@@ -13,6 +13,15 @@ export function playIds(ids: string[]) {
     router.visit(`/web/items/${ids[0]}/play`);
 }
 
+/** The version picked on the item page: each version is its own item, the player plays the picked one. */
+const versionOf = (id: string) =>
+    document.querySelector<HTMLSelectElement>(`select[name=MediaSourceId][data-item="${id}"]`)?.value || id;
+
+/** The player URL of the picked version, from the start when asked. */
+export function playHref(id: string, fromStart = false): string {
+    return `/web/items/${versionOf(id)}/play${fromStart ? '?start=0' : ''}`;
+}
+
 /** Remembers the version, audio and subtitle tracks picked on the item page before the player opens. */
 export function rememberPicks(id: string) {
     const pick = (name: string) => document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
@@ -21,7 +30,8 @@ export function rememberPicks(id: string) {
     sessionStorage.setItem(
         TRACKS,
         JSON.stringify({
-            id,
+            // the player reads the tracks only for the item it opens, i.e. the picked version
+            id: versionOf(id),
             mediaSourceId: pick('MediaSourceId'),
             audioStreamIndex: audio === undefined ? undefined : Number(audio),
             subtitleStreamIndex: sub === undefined ? undefined : sub === '' ? -1 : Number(sub),

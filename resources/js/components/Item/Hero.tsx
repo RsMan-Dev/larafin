@@ -1,14 +1,16 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link, router } from 'inertia-adapter-solid';
 import { createSignal, Show } from 'solid-js';
 import { endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../api';
 import type { BaseItem, UserData } from '../../types';
 import Icon from '../Icon';
+import { clock } from '../Player/Osd';
 import Actions from './Actions';
-import { rememberPicks } from './playback';
+import { playHref, rememberPicks } from './playback';
 import { openItemMenu, type Outcome } from '../ItemMenu';
 
 const ROUND =
     'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
+const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
 const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';
 
 /** Centred title over the backdrop, info line, action buttons, then tagline and overview. */
@@ -26,7 +28,16 @@ export default function Hero(props: {
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const logo = () => (logoFailed() ? null : imageUrl(it(), 'Logo', 600));
     const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
-    const started = () => (it().UserData?.PlaybackPositionTicks ?? 0) > 0;
+    // seconds to resume from; folders have no position to resume
+    const resume = () => (it().IsFolder ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
+    // the picked version opens in the player; a plain click on the item's own link stays a link
+    const play = (e: MouseEvent, fromStart: boolean) => {
+        rememberPicks(it().Id);
+        const href = playHref(it().Id, fromStart);
+        if (!fromStart && href === `/web/items/${it().Id}/play`) return;
+        e.preventDefault();
+        router.visit(href);
+    };
     const ends = () =>
         it().MediaType === 'Video' ? endsAt(it().RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null;
 
@@ -116,14 +127,27 @@ export default function Hero(props: {
                     <Link
                         href={`/web/items/${it().Id}/play`}
                         data-ticks={it().UserData?.PlaybackPositionTicks}
-                        class="focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
+                        class={PLAY}
                         data-nav
                         data-autofocus
-                        onClick={() => rememberPicks(it().Id)}
+                        onClick={(e) => play(e, false)}
                     >
                         <Icon name="play_arrow" class="mr-2" />
-                        {started() ? 'Reprendre' : 'Lire'}
+                        {resume() > 0 ? `Reprendre à ${clock(resume())}` : 'Lire'}
                     </Link>
+                    <Show when={resume() > 0}>
+                        {/* data-ticks 0 keeps the TV app's play link starting from the beginning too */}
+                        <Link
+                            href={`/web/items/${it().Id}/play`}
+                            data-ticks={0}
+                            class={`${PLAY} ml-3`}
+                            data-nav
+                            onClick={(e) => play(e, true)}
+                        >
+                            <Icon name="replay" class="mr-2" />
+                            Depuis le début
+                        </Link>
+                    </Show>
                     <Actions item={it()} fail={props.fail} />
                     <button
                         type="button"

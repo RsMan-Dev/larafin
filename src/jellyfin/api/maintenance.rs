@@ -12,6 +12,7 @@ use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
+use crate::jellyfin::socket;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -85,6 +86,7 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(q): Query<Name>)
 /// `POST /System/Restart`
 pub async fn restart(Authenticated(me): Authenticated<User>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    socket::send_all("ServerRestarting", ());
     RESTART.store(true, Ordering::SeqCst);
     stop()
 }
@@ -92,6 +94,7 @@ pub async fn restart(Authenticated(me): Authenticated<User>) -> laravel::Result<
 /// `POST /System/Shutdown`
 pub async fn shutdown(Authenticated(me): Authenticated<User>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    socket::send_all("ServerShuttingDown", ());
     stop()
 }
 

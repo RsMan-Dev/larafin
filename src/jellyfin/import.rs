@@ -16,7 +16,7 @@ use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::studio_id;
-use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, UserConfiguration, UserPolicy};
+use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, Trailer, UserConfiguration, UserPolicy};
 
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
@@ -356,6 +356,8 @@ struct Extra {
     chapters: HashMap<Uuid, Vec<Chapter>>,
     /// Series status (`Continuing`, `Ended`) that Jellyfin keeps in the item's `Data` JSON.
     statuses: HashMap<Uuid, String>,
+    /// Remote trailers of movies and series, from the same `Data` JSON; items without any are absent.
+    trailers: HashMap<Uuid, Vec<Trailer>>,
     /// `OriginalLanguage`, a Jellyfin 12 column: empty when importing from 10.11.
     languages: HashMap<Uuid, String>,
 }
@@ -385,11 +387,17 @@ async fn extra() -> laravel::Result<Extra> {
     }));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
     let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name })));
-    let series: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("TV.Series")).get().await?;
-    let statuses = series.into_iter()
-        .filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?["Status"].as_str()?.to_owned())))
-        .collect();
-    Ok(Extra { images, providers, streams, chapters, statuses, languages })
+    let rows: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"])
+        .filter(db::any([col("Type").ends_with("TV.Series"), col("Type").ends_with("Movies.Movie")])).get().await?;
+    let data: Vec<(Uuid, Value)> = rows.into_iter().filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?))).collect();
+    let statuses = data.iter().filter_map(|(id, d)| Some((*id, d["Status"].as_str()?.to_owned()))).collect();
+    let trailers = data.iter().map(|(id, d)| (*id, remote_trailers(d))).filter(|(_, t)| !t.is_empty()).collect();
+    Ok(Extra { images, providers, streams, chapters, statuses, trailers, languages })
+}
+
+/// The `RemoteTrailers` of an item's `Data` JSON; an entry without `Url` is dropped.
+fn remote_trailers(data: &Value) -> Vec<Trailer> {
+    data["RemoteTrailers"].as_array().into_iter().flatten().filter_map(|t| serde_json::from_value(t.clone()).ok()).collect()
 }
 
 /// Values of each key, in row order.
@@ -569,6 +577,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
         tags: tags.map(db::Json),
         provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
+        remote_trailers: x.trailers.get(&b.Id).cloned().map(db::Json),
         images: x.images.get(&b.Id).cloned().map(db::Json),
         created_at: created(b.DateCreated.as_deref()),
         updated_at: now(),

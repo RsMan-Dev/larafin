@@ -1,8 +1,8 @@
-import { Show, createSignal } from 'solid-js';
+import { For, Show, createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
 
-export type MenuName = 'subtitle' | 'audio' | 'speed';
+export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
@@ -31,6 +31,7 @@ export default function Osd(props: {
     fullscreen: boolean;
     pip: boolean;
     next: boolean;
+    chapters: { name: string; ratio: number }[];
     popup: JSX.Element;
     onBack: () => void;
     onTogglePlay: () => void;
@@ -39,6 +40,7 @@ export default function Osd(props: {
     onVolume: (v: number) => void;
     onMute: () => void;
     onNext: () => void;
+    onChapter: (dir: -1 | 1) => void;
     onMenu: (name: MenuName) => void;
     onFullscreen: () => void;
     onPip: () => void;
@@ -46,6 +48,9 @@ export default function Osd(props: {
     let bar!: HTMLDivElement;
     const [hover, setHover] = createSignal<number | null>(null);
     const [drag, setDrag] = createSignal<number | null>(null);
+    const many = () => props.chapters.length > 1;
+    // The chapter holding a ratio of the bar: the last one starting at or before it.
+    const chapterAt = (r: number) => props.chapters.filter((c) => c.ratio <= r).pop()?.name;
 
     // Position of the bar as a ratio of the total, following the drag while it lasts.
     const ratio = () => drag() ?? (props.total ? props.time / props.total : 0);
@@ -101,6 +106,14 @@ export default function Osd(props: {
                     >
                         {/* explicit top: old WebViews misplace absolute children of a flex box */}
                         <div class="absolute inset-x-0 top-1/2 -mt-[2px] h-[4px] rounded bg-white/25" />
+                        <For each={many() ? props.chapters.slice(1) : []}>
+                            {(c) => (
+                                <div
+                                    class="absolute top-1/2 -mt-[5px] h-[10px] w-[2px] bg-white/60"
+                                    style={{ left: `${c.ratio * 100}%` }}
+                                />
+                            )}
+                        </For>
                         <div
                             class="absolute left-0 top-1/2 -mt-[2px] h-[4px] rounded bg-accent"
                             style={{ width: `${ratio() * 100}%` }}
@@ -115,6 +128,7 @@ export default function Osd(props: {
                                 style={{ left: `${(hover() ?? 0) * 100}%` }}
                             >
                                 {clock((hover() ?? 0) * props.total)}
+                                {many() && chapterAt(hover() ?? 0) ? ` · ${chapterAt(hover() ?? 0)}` : ''}
                             </span>
                         </Show>
                     </div>
@@ -122,6 +136,17 @@ export default function Osd(props: {
                 </div>
                 <div class="relative flex items-center space-x-1 sm:space-x-2">
                     {props.popup}
+                    <Show when={many()}>
+                        <button
+                            type="button"
+                            data-nav
+                            aria-label="Chapitre précédent"
+                            class={button}
+                            onClick={() => props.onChapter(-1)}
+                        >
+                            <Icon name="skip_previous" />
+                        </button>
+                    </Show>
                     <button
                         type="button"
                         data-nav
@@ -149,6 +174,17 @@ export default function Osd(props: {
                     >
                         <Icon name="forward_30" />
                     </button>
+                    <Show when={many()}>
+                        <button
+                            type="button"
+                            data-nav
+                            aria-label="Chapitre suivant"
+                            class={button}
+                            onClick={() => props.onChapter(1)}
+                        >
+                            <Icon name="skip_next" />
+                        </button>
+                    </Show>
                     <Show when={props.next}>
                         <button
                             type="button"
@@ -181,6 +217,18 @@ export default function Osd(props: {
                         onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
                     />
                     <span class="flex-1" />
+                    <Show when={many()}>
+                        <button
+                            type="button"
+                            data-nav
+                            aria-label="Chapitres"
+                            aria-haspopup="menu"
+                            class={button}
+                            onClick={() => props.onMenu('chapters')}
+                        >
+                            <Icon name="list" />
+                        </button>
+                    </Show>
                     <button
                         type="button"
                         data-nav
