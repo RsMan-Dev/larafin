@@ -18,6 +18,11 @@ pub fn parse_m3u(text: &str) -> Vec<TunerChannel> {
             info = Some(rest);
         } else if !line.is_empty() && !line.starts_with('#') {
             let Some(rest) = info.take() else { continue };
+            // Jellyfin skips entries that are not HTTP: a local path would let the stream read any file.
+            let lower = line.to_ascii_lowercase();
+            if !lower.starts_with("http://") && !lower.starts_with("https://") {
+                continue;
+            }
             let (attrs, title) = split_info(rest);
             let (prefix, name) = split_number(title);
             channels.push(TunerChannel {
@@ -88,6 +93,13 @@ mod tests {
         assert_eq!(channels[0].logo.as_deref(), Some("http://img/n.png"));
         assert_eq!((channels[0].name.as_str(), channels[0].url.as_str()), ("News, One", "http://tuner/news"));
         assert_eq!((channels[1].tvg_id.clone(), channels[1].name.as_str()), (None, "Sports"));
+    }
+
+    #[test]
+    fn skips_entries_that_are_not_http() {
+        let text = "#EXTINF:-1,Local\n/etc/passwd\n#EXTINF:-1,File\nfile:///etc/passwd\n#EXTINF:-1,Web\nHTTPS://t/w\n";
+        let names: Vec<String> = parse_m3u(text).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["Web"]);
     }
 
     #[test]
