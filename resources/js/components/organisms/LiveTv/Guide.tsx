@@ -1,7 +1,7 @@
-import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
+import { For, Show, createMemo, createResource, createSignal, lazy } from 'solid-js';
 import { api, userId } from '../../../api';
 import Icon from '../../atoms/Icon';
-import ProgramDialog from './ProgramDialog';
+const ProgramDialog = lazy(() => import('./ProgramDialog'));
 import { airing, channels, day, hour, refresh, timerOf, watch } from './data';
 import type { Program } from './data';
 
@@ -94,6 +94,8 @@ export default function Guide() {
                                                 class={`bare focusable absolute top-0 flex h-16 flex-col justify-center overflow-hidden rounded-lg px-2 text-left text-xs ${airing(p) ? 'bg-accent-deep/60' : 'bg-white/10'}`}
                                                 style={place(p)}
                                                 data-nav
+                                                onPointerEnter={() => ProgramDialog.preload()}
+                                                onFocus={() => ProgramDialog.preload()}
                                                 onClick={() => setOpen(p)}
                                             >
                                                 <span class="truncate font-semibold">

@@ -5,12 +5,11 @@ import type { ImageKind } from '../../api';
 import type { BaseItem, CardShape, UserData } from '../../types';
 import { playable } from './CardMenu';
 import Icon from '../atoms/Icon';
-import { openItemMenu } from '../organisms/ItemMenu';
+import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../nav';
 import { createLongPress } from '../../longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
-import { mountSelectionBar } from '../organisms/Library/Selection';
-import { active, gone as isGone, has, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
+import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
 import type { CardLook } from '../organisms/Library/viewSettings';
 
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
@@ -60,11 +59,13 @@ export default function Card(props: {
     const pick = () => (mountSelectionBar(), start(props.item));
     const menu = (): MenuContext => ({ onSelect: sel() ? pick : undefined, ...props.menu });
     // As jellyfin-web, the menu works on the whole item: a list row lacks the media sources some commands need.
-    const openMenu = () =>
+    // The menu's chunk downloads while the item loads.
+    const openMenu = () => (
+        void loadItemMenu(),
         void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`)
             .catch(() => props.item)
             .then((item) => openItemMenu(item, menu()))
-            .then((outcome) => outcome === 'removed' && setGone(true));
+            .then((outcome) => outcome === 'removed' && setGone(true)));
     // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
     const select = () => (sel() ? menu().onSelect : undefined);
     let touch = false;

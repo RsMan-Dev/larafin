@@ -72,22 +72,19 @@ export const itemCalls = (id: string) => ({
     similar: api<ItemsResult>(`/Items/${id}/Similar`, { query: { userId: userId(), Limit: 12 } }),
 });
 
-// Pressing a link to an item starts its calls while Inertia fetches the page: they no longer wait for it.
-document.addEventListener(
-    'pointerdown',
-    (e) => {
-        const id = (e.target as Element).closest?.('a[href]')?.getAttribute('href')?.match(/^\/web\/items\/([0-9a-f-]+)$/)?.[1];
-        if (!id || !auth) return;
-        stash = early;
-        try {
-            itemCalls(id);
-        } finally {
-            stash = null;
-        }
-        setTimeout(() => early.clear(), 5000);
-    },
-    true,
-);
+/** Runs `start` with its GETs kept for the first identical call within 5 s: a page's preload. */
+export function prefetching(start: () => void): void {
+    if (!auth) return;
+    stash = early;
+    try {
+        start();
+    } finally {
+        stash = null;
+    }
+    setTimeout(() => early.clear(), 5000);
+}
+
+export const downloadUrl = (id: string) => `/Items/${id}/Download?ApiKey=${encodeURIComponent(authToken())}`;
 
 /** Image URL with jellyfin-web fallbacks to the parent item, or null when no tag exists. */
 /** jellyfin-web's details backdrop: the item's own backdrop, else its thumb, never a parent's. */

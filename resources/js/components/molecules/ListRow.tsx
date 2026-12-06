@@ -5,7 +5,7 @@ import type { BaseItem, UserData } from '../../types';
 import { isTv } from '../../nav';
 import { createLongPress } from '../../longPress';
 import Icon from '../atoms/Icon';
-import { openItemMenu } from '../organisms/ItemMenu';
+import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, has, toggle } from '../organisms/Library/selectionStore';
 
@@ -57,11 +57,12 @@ export default function ListRow(props: {
     const src = () => (failed() || kind === 'none' ? null : imageUrl(props.item, props.imageKind ?? 'Primary', kind === 'large' ? 400 : 200));
     const pct = () => data()?.PlayedPercentage ?? 0;
     // As Card: the menu works on the whole item, a list row lacks the media sources some commands need.
-    const openMenu = () =>
+    const openMenu = () => (
+        void loadItemMenu(),
         void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`)
             .catch(() => props.item)
             .then((item) => openItemMenu(item, props.menu))
-            .then((outcome) => outcome === 'removed' && setGone(true));
+            .then((outcome) => outcome === 'removed' && setGone(true)));
     let row!: HTMLDivElement;
     createLongPress(() => row, openMenu, 550, (e) => e.pointerType === 'touch' && SAFARI);
     const play = (cls: string) => (

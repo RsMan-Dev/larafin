@@ -2,7 +2,7 @@ import { createResource, For, onCleanup, Show } from 'solid-js';
 import { api, FIELDS, formatRuntime, IMAGE_QUERY, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Icon from '../../atoms/Icon';
-import { openItemMenu } from '../ItemMenu';
+import { openItemMenu } from '../ItemMenu/open';
 import { reorderable } from '../Player/reorder';
 import { playIds } from './playback';
 import Shelf from '../../molecules/Shelf';

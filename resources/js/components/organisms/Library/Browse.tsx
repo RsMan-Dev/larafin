@@ -1,5 +1,5 @@
 import { Link } from 'inertia-adapter-solid';
-import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
+import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, formatRuntime, userId, yearLine } from '../../../api';
 import type { BaseItem } from '../../../types';
 import { localPref } from '../Preferences/fields';
@@ -7,10 +7,9 @@ import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';
 import Filters, { filterQuery, filtersActive } from './Filters';
-import { mountSelectionBar } from './Selection';
-import { onRefresh, start } from './selectionStore';
+import { mountSelectionBar, onRefresh, start } from './selectionStore';
 import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
-import ViewSettingsButton from './ViewSettings';
+const ViewSettingsButton = lazy(() => import('./ViewSettings'));
 import { cardLook, loadSettings, saveSettings, viewKey, viewTab } from './viewSettings';
 import type { CardLook, ViewSettings } from './viewSettings';
 

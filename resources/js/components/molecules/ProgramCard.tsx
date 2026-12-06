@@ -1,7 +1,7 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createSignal, lazy } from 'solid-js';
 import { imageUrl } from '../../api';
 import Icon from '../atoms/Icon';
-import ProgramDialog from '../organisms/LiveTv/ProgramDialog';
+const ProgramDialog = lazy(() => import('../organisms/LiveTv/ProgramDialog'));
 import { span, timerOf } from '../organisms/LiveTv/data';
 import type { Program } from '../organisms/LiveTv/data';
 
@@ -13,7 +13,7 @@ export default function ProgramCard(props: { program: Program }) {
 
     return (
         <div class="relative shrink-0" style={{ width: 'var(--card-backdrop)' }}>
-            <button type="button" class="bare focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onClick={() => setOpen(true)} />
+            <button type="button" class="bare focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onPointerEnter={() => ProgramDialog.preload()} onFocus={() => ProgramDialog.preload()} onClick={() => setOpen(true)} />
             <div class="surface relative overflow-hidden" style={{ 'aspect-ratio': '16 / 9' }}>
                 <Show when={image()} fallback={<Icon name="live_tv" size={48} class="absolute inset-0 grid place-items-center text-white/25" />}>
                     {(src) => <img src={src()} alt="" loading="lazy" class="h-full w-full object-cover" />}

@@ -68,3 +68,6 @@ export function refresh() {
 
 // Every Inertia visit (links, back button, go() for sort and page) ends the selection: its cards change.
 router.on('start', () => clear());
+
+/** The selection bar is a chunk of its own, loaded on the first selection. */
+export const mountSelectionBar = () => void import('./Selection').then((m) => m.mountSelectionBar());

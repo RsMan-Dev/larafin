@@ -47,7 +47,8 @@ export function installNav(): () => void {
     if (isTv()) autofocus(20);
     const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Backspace' || e.key === 'Escape') {
-            if (!isField(e.target)) history.back();
+            // An open <dialog> takes Escape for itself (cancel).
+            if (!isField(e.target) && !document.querySelector('dialog[open]')) history.back();
             return;
         }
         const dir = DIRS[e.key];

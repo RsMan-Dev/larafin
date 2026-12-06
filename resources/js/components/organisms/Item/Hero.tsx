@@ -1,13 +1,13 @@
 import { Link, router } from 'inertia-adapter-solid';
 import { createSignal, Show } from 'solid-js';
-import { endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../api';
+import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../api';
 import type { BaseItem, UserData } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { clock } from '../../../time';
 import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
-import { openItemMenu, type Outcome } from '../ItemMenu';
-import { downloadUrl } from '../ItemMenu/actions';
+import type { Outcome } from '../ItemMenu';
+import { openItemMenu } from '../ItemMenu/open';
 
 const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
 const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';

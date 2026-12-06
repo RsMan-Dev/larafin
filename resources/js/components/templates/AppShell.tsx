@@ -1,17 +1,18 @@
 import { Link, router, usePage } from 'inertia-adapter-solid';
-import { For, Show, createEffect, createSignal, on, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
 import { api, itemHref, userId } from '../../api';
 import { forget } from '../../native';
 import type { BaseItem, ItemsResult, SharedProps } from '../../types';
-import Screensaver from '../organisms/Library/Screensaver';
+// Out of the entry: they render after the first paint.
+const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
-import SyncPlayButton from '../organisms/SyncPlay/Menu';
+const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
 import AudioBar from '../organisms/Player/AudioBar';
 import { player } from '../organisms/Player/controller';
-import CastMenu from '../organisms/Player/CastMenu';
+const CastMenu = lazy(() => import('../organisms/Player/CastMenu'));
 
 export type Tab = { label: string; href: string; icon?: string; current?: boolean };
 

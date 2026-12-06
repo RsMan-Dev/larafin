@@ -1,5 +1,5 @@
 import { router } from 'inertia-adapter-solid';
-import { api, authToken, userId } from '../../../api';
+import { api, downloadUrl, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../Player/controller';
@@ -27,7 +27,6 @@ type Queue = { stop?: () => void; enqueue?: (ids: string[]) => void; playNext?: 
 const queue = player as unknown as Queue;
 
 const visit = (url: string) => void router.visit(url);
-export const downloadUrl = (id: string) => `/Items/${id}/Download?ApiKey=${encodeURIComponent(authToken())}`;
 const changed = (ok: boolean): Outcome => (ok ? 'changed' : 'none');
 
 /** Items to play for a folder, artist or genre, shuffled when asked. */

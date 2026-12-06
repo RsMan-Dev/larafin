@@ -134,3 +134,5 @@ export default function Item(props: { id: string }) {
         </AppShell>
     );
 }
+
+Item.preload = (id: string) => void itemCalls(id);
