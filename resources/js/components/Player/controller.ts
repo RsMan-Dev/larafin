@@ -1,6 +1,6 @@
 import { router } from 'inertia-adapter-solid';
 import { createSignal } from 'solid-js';
-import { api, userId } from '../../api';
+import { api, authToken, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
 import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
@@ -29,8 +29,9 @@ let video: HTMLVideoElement | null = null;
 const target = (): HTMLMediaElement => video ?? audio;
 const plain = (id: string) => id.replace(/-/g, '');
 
+// An audio element sends no Authorization header: the token goes in the URL (`ApiKey`; `api_key` is legacy only).
 const audioUrl = (id: string) =>
-    `/Audio/${id}/universal?${new URLSearchParams({ UserId: userId(), Container: CONTAINERS, TranscodingContainer: 'mp3', TranscodingProtocol: 'http', AudioCodec: 'mp3' })}`;
+    `/Audio/${id}/universal?${new URLSearchParams({ UserId: userId(), Container: CONTAINERS, TranscodingContainer: 'mp3', TranscodingProtocol: 'http', AudioCodec: 'mp3', ApiKey: authToken() })}`;
 
 const fetchItems = (query: Record<string, string | number | boolean>) =>
     api<ItemsResult>(`/Users/${userId()}/Items`, { query: { Fields: FIELDS, ...query } }).then((r) => r.Items);

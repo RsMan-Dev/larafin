@@ -1,17 +1,16 @@
 import { router } from 'inertia-adapter-solid';
 import { api, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
+import { player } from '../Player/controller';
 
 // Same session keys as native.ts and Reader/slides.ts: the player pages read them when they open.
 const QUEUE = 'larafin_queue';
 const TRACKS = 'larafin_tracks';
 const SLIDESHOW = 'larafin_slideshow';
 
-/** Opens the player on the first id; the rest wait in the queue the player moves through. */
+/** Plays the ids in order: songs in the now-playing bar, videos on the player page with the rest queued. */
 export function playIds(ids: string[]) {
-    if (!ids.length) return;
-    sessionStorage.setItem(QUEUE, JSON.stringify(ids));
-    router.visit(`/web/items/${ids[0]}/play`);
+    if (ids.length) void player.play(ids);
 }
 
 /** Opens the slideshow on the first photo; `auto` starts the timed advance. */

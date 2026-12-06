@@ -1,5 +1,6 @@
 import { createResource, For, Show } from 'solid-js';
-import { api, formatRuntime, userId } from '../../api';
+import { api, userId } from '../../api';
+import { clock } from '../Player/Osd';
 import type { BaseItem, ItemsResult } from '../../types';
 import ListRow from '../ListRow';
 import { start } from '../Library/selectionStore';
@@ -42,7 +43,7 @@ export function Tracks(props: { id: string }) {
                                         index={t.IndexNumber}
                                         onPlay={from(i())}
                                         lines={[t.Name, credit(t)]}
-                                        side={[formatRuntime(t.RunTimeTicks)]}
+                                        side={t.RunTimeTicks ? [clock(t.RunTimeTicks / 1e7)] : []}
                                         menu={{ inList: true, siblings: tracks(), onSelect: () => start(t) }}
                                     />
                                 </li>

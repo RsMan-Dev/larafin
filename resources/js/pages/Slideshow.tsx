@@ -83,7 +83,7 @@ export default function Slideshow(props: { id: string }) {
                     <Icon name={playing() ? 'pause' : 'play_arrow'} />
                 </button>
                 <Show when={download()}>
-                    <a href={`/Items/${props.id}/Download?api_key=${encodeURIComponent(authToken())}`} download="" aria-label="Télécharger" data-nav class={button}>
+                    <a href={`/Items/${props.id}/Download?ApiKey=${encodeURIComponent(authToken())}`} download="" aria-label="Télécharger" data-nav class={button}>
                         <Icon name="download" />
                     </a>
                 </Show>

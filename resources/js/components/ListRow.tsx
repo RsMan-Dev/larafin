@@ -91,7 +91,7 @@ export default function ListRow(props: {
 
     return (
         <div
-            class={`relative flex items-center space-x-3 rounded-lg px-3 py-2 hover:bg-white/5 ${has(props.item.Id) ? 'bg-white/15' : ''} ${gone() ? 'hidden' : ''}`}
+            class={`group relative flex items-center space-x-3 rounded-lg px-3 py-2 hover:bg-white/5 ${has(props.item.Id) ? 'bg-white/15' : ''} ${gone() ? 'hidden' : ''}`}
             onPointerDown={hold}
             onContextMenu={(e) => (e.preventDefault(), openMenu())}
         >
@@ -123,7 +123,13 @@ export default function ListRow(props: {
                         </Show>
                     }
                 >
-                    {play('h-10 w-10 shrink-0 rounded-full text-soft hover:bg-white/10')}
+                    {/* a numbered row shows its number, the play button on hover or focus, as Jellyfin's track lists */}
+                    <Show when={props.index != null} fallback={play('h-10 w-10 shrink-0 rounded-full text-soft hover:bg-white/10')}>
+                        <span class="relative grid h-10 w-10 shrink-0 place-items-center text-muted">
+                            <span class="group-hover:invisible group-focus-within:invisible">{props.index}</span>
+                            {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 focus:opacity-100 group-hover:opacity-100')}
+                        </span>
+                    </Show>
                 </Show>
                 <div class="min-w-0 flex-1">
                     <For each={(props.lines ?? [props.item.Name]).filter(Boolean)}>

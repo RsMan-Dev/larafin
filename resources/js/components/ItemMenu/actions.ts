@@ -27,7 +27,7 @@ type Queue = { stop?: () => void; enqueue?: (ids: string[]) => void; playNext?: 
 const queue = player as unknown as Queue;
 
 const visit = (url: string) => void router.visit(url);
-const downloadUrl = (id: string) => `/Items/${id}/Download?api_key=${encodeURIComponent(authToken())}`;
+const downloadUrl = (id: string) => `/Items/${id}/Download?ApiKey=${encodeURIComponent(authToken())}`;
 const changed = (ok: boolean): Outcome => (ok ? 'changed' : 'none');
 
 /** Items to play for a folder, artist or genre, shuffled when asked. */

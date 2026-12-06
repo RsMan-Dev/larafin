@@ -5,7 +5,7 @@ import type { BaseItem, UserData } from '../../types';
 import Icon from '../Icon';
 import { clock } from '../Player/Osd';
 import Actions from './Actions';
-import { playHref, rememberPicks } from './playback';
+import { playHref, playIds, rememberPicks } from './playback';
 import { openItemMenu, type Outcome } from '../ItemMenu';
 
 const ROUND =
@@ -26,12 +26,15 @@ export default function Hero(props: {
     const [logoFailed, setLogoFailed] = createSignal(false);
     const [open, setOpen] = createSignal(false);
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
+    const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
     const logo = () => (logoFailed() ? null : imageUrl(it(), 'Logo', 600));
     const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
     // seconds to resume from; folders have no position to resume
     const resume = () => (it().IsFolder ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
     // the picked version opens in the player; a plain click on the item's own link stays a link
     const play = (e: MouseEvent, fromStart: boolean) => {
+        // a folder or a song has no player page: the controller expands it, songs go to the now-playing bar
+        if (it().IsFolder || it().MediaType === 'Audio') return void (e.preventDefault(), playIds([it().Id]));
         rememberPicks(it().Id);
         const href = playHref(it().Id, fromStart);
         if (!fromStart && href === `/web/items/${it().Id}/play`) return;
@@ -46,12 +49,12 @@ export default function Hero(props: {
             <div
                 class={`flex flex-col items-center text-center ${props.backdrop ? 'pt-[59vh] md:pt-[calc(59vh+2.6rem)]' : 'pt-[7.9rem]'}`}
             >
-                {/* without a backdrop Jellyfin shows a wide item's own image card above the title */}
-                <Show when={!props.backdrop && wide()}>
+                {/* without a backdrop Jellyfin shows a wide or square item's own image card above the title */}
+                <Show when={!props.backdrop && (wide() || square())}>
                     <div
-                        class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]`}
+                        class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-[13.1rem] w-[13.1rem] max-md:h-[7.75rem] max-md:w-[7.75rem]' : 'h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]'}`}
                     >
-                        <Icon name="tv" size={64} class="text-white/15" />
+                        <Icon name={square() ? 'album' : 'tv'} size={64} class="text-white/15" />
                         <Show when={imageUrl(it(), 'Primary', 600)}>
                             {(src) => (
                                 <img
