@@ -1,23 +1,32 @@
 import { Link } from 'inertia-adapter-solid';
-import { createResource, createSignal, For, Show } from 'solid-js';
-import { FIELDS, IMAGE_QUERY, formatRuntime, itemHref, userId, yearLine } from '../../api';
+import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
+import { FIELDS, IMAGE_QUERY, formatRuntime, userId, yearLine } from '../../api';
 import type { BaseItem } from '../../types';
+import { localPref } from '../Preferences/fields';
 import Card from '../Card';
 import Icon from '../Icon';
+import ListRow from '../ListRow';
 import Filters, { filterQuery, filtersActive } from './Filters';
 import { mountSelectionBar } from './Selection';
+import { onRefresh, start } from './selectionStore';
 import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
+import ViewSettingsButton from './ViewSettings';
+import { cardLook, loadSettings, saveSettings, viewKey, viewTab } from './viewSettings';
+import type { CardLook, ViewSettings } from './viewSettings';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-const VIEWS: [string, string, string][] = [
-    ['poster', 'Affiche', 'grid_view'],
-    ['thumb', 'Vignette', 'crop_landscape'],
-    ['list', 'Liste', 'view_list'],
-];
 const button = 'focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10 disabled:opacity-40';
 const panel = 'absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto rounded-lg bg-panel p-2 shadow-xl';
 const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';
+// Whole class names: UnoCSS only generates the classes it finds literally in the source.
+const COLUMNS: Record<CardLook['shape'], string> = {
+    portrait: 'md:grid-cols-[repeat(auto-fill,minmax(var(--card-portrait),1fr))]',
+    backdrop: 'md:grid-cols-[repeat(auto-fill,minmax(var(--card-backdrop),1fr))]',
+    square: 'md:grid-cols-[repeat(auto-fill,minmax(var(--card-square),1fr))]',
+    banner: 'md:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]',
+};
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
 /** The main grid of a library tab: toolbar, paged cards or list, and the alphabet. */
 export default function Browse(props: {
@@ -30,13 +39,24 @@ export default function Browse(props: {
     sorts?: [string, string][];
 }) {
     const p = () => props.params();
-    const mode = () => p().get('view') ?? props.defaultView ?? 'poster';
     const page = () => Number(p().get('page') ?? 1);
     const letter = () => p().get('letter') ?? undefined;
     const [menu, setMenu] = createSignal<'sort' | 'filter' | null>(null);
     mountSelectionBar();
-    const [picked, setPicked] = createSignal<string[] | null>(null);
-    const pick = (id: string) => setPicked((l) => (l ? (l.includes(id) ? l.filter((v) => v !== id) : [...l, id]) : l));
+    const tab = viewTab({ types: props.types, favorite: props.favorite });
+    const saved = localPref(viewKey(tab, props.view.Id), 'null') !== 'null';
+    // The tab's default view applies only until the user saves a choice for this library.
+    const preset: Partial<ViewSettings> = props.defaultView === 'list' ? { ViewMode: 'list' } : props.defaultView === 'thumb' ? { ImageType: 'Thumb' } : {};
+    const [settings, setSettings] = createSignal<ViewSettings>({ ...loadSettings(tab, props.view.Id), ...(saved ? {} : preset) });
+    const change = (next: ViewSettings) => {
+        saveSettings(tab, props.view.Id, next);
+        setSettings(next);
+    };
+    const look = () => cardLook(settings(), tab);
+    const lines = (item: BaseItem) =>
+        tab === 'songs' ? [item.Name, Array.isArray(item.Artists) ? item.Artists.join(', ') : str(item.AlbumArtist), str(item.Album)]
+        : tab === 'episodes' ? [str(item.SeriesName), item.Name]
+        : [item.Name, yearLine(item)];
 
     const query = () => ({
         ParentId: props.view.Id,
@@ -44,6 +64,7 @@ export default function Browse(props: {
         IncludeItemTypes: props.types,
         Fields: FIELDS,
         ...IMAGE_QUERY,
+        EnableImageTypes: 'Primary,Backdrop,Thumb,Logo,Banner',
         SortBy: p().get('sort') ?? 'SortName',
         SortOrder: p().get('order') ?? 'Ascending',
         StartIndex: (page() - 1) * PAGE_SIZE,
@@ -53,6 +74,7 @@ export default function Browse(props: {
         NameLessThan: letter() === '#' ? 'A' : undefined,
     });
     const [res, { refetch }] = createResource(query, (q) => fetchItems(`/Users/${userId()}/Items`, q));
+    onCleanup(onRefresh(() => void refetch()));
     const data = () => res() ?? { Items: [], TotalRecordCount: 0 };
     const from = () => (data().Items.length ? (page() - 1) * PAGE_SIZE + 1 : 0);
     const to = () => (page() - 1) * PAGE_SIZE + data().Items.length;
@@ -111,36 +133,16 @@ export default function Browse(props: {
                             </div>
                         </Show>
                     </div>
-                    <button type="button" class={button} data-nav aria-label="Sélectionner" aria-pressed={!!picked()} onClick={() => setPicked(picked() ? null : [])}>
-                        <Icon name="checklist" />
-                    </button>
-                    <For each={VIEWS}>
-                        {([key, label, icon]) => (
-                            <button type="button" class={button} data-nav aria-label={label} aria-pressed={mode() === key} onClick={() => go({ view: key, page: null })}>
-                                <Icon name={icon} />
-                            </button>
-                        )}
-                    </For>
+                    <ViewSettingsButton tab={tab} settings={settings()} onChange={change} />
                 </div>
             </div>
             <div class="flex space-x-4">
                 <div class="min-w-0 flex-1">
                     <Show
-                        when={mode() === 'list'}
+                        when={settings().ViewMode === 'list'}
                         fallback={
-                            <div class={mode() === 'thumb' ? `${GRID} md:grid-cols-[repeat(auto-fill,minmax(var(--card-backdrop),1fr))]` : `${GRID} md:grid-cols-[repeat(auto-fill,minmax(var(--card-portrait),1fr))]`}>
-                                <For each={data().Items}>
-                                    {(item) => (
-                                        <div class="relative">
-                                            <Card item={item} shape={mode() === 'thumb' ? 'backdrop' : 'portrait'} menu={{ inList: true, siblings: data().Items, onSelect: () => setPicked([item.Id]) }} />
-                                            <Show when={picked()}>
-                                                <button type="button" data-nav aria-label={item.Name} aria-pressed={picked()?.includes(item.Id)} class="focusable absolute inset-0 z-10 rounded-lg bg-black/30 text-left aria-pressed:ring-4 aria-pressed:ring-accent" onClick={() => pick(item.Id)}>
-                                                    <Icon name={picked()?.includes(item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="m-2 text-white" />
-                                                </button>
-                                            </Show>
-                                        </div>
-                                    )}
-                                </For>
+                            <div class={`${GRID} ${COLUMNS[look().shape]}`}>
+                                <For each={data().Items}>{(item) => <Card item={item} look={look()} menu={{ inList: true, siblings: data().Items }} />}</For>
                             </div>
                         }
                     >
@@ -148,11 +150,7 @@ export default function Browse(props: {
                             <For each={data().Items}>
                                 {(item) => (
                                     <li>
-                                        <Link href={itemHref(item)} onClick={(e: MouseEvent) => picked() && (e.preventDefault(), pick(item.Id))} class={`focusable flex items-center space-x-4 rounded-lg px-3 py-2 text-sm hover:bg-white/5 ${picked()?.includes(item.Id) ? 'bg-white/15' : ''}`} data-nav>
-                                            <span class="min-w-0 flex-1 truncate">{item.Name}</span>
-                                            <span class="hidden text-muted md:block">{yearLine(item)}</span>
-                                            <span class="w-20 text-right text-muted">{formatRuntime(item.RunTimeTicks)}</span>
-                                        </Link>
+                                        <ListRow item={item} image="small" lines={lines(item)} side={[formatRuntime(item.RunTimeTicks)]} menu={{ inList: true, siblings: data().Items, onSelect: () => start(item) }} />
                                     </li>
                                 )}
                             </For>

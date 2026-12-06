@@ -4,7 +4,7 @@ import Icon from '../Icon';
 import { Thumb } from './Trickplay';
 import type { TrickInfo } from './Trickplay';
 
-export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters';
+export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
 
@@ -288,6 +288,16 @@ export default function Osd(props: {
                             <Icon name="picture_in_picture_alt" />
                         </button>
                     </Show>
+                    <button
+                        type="button"
+                        data-nav
+                        aria-label="Réglages de lecture"
+                        aria-haspopup="menu"
+                        class={button}
+                        onClick={() => props.onMenu('settings')}
+                    >
+                        <Icon name="settings" />
+                    </button>
                     <button
                         type="button"
                         data-nav

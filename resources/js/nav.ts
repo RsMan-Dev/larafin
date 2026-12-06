@@ -18,7 +18,17 @@ const center = (el: Element): [number, number] => {
 /** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
 export const isTv = (): boolean => {
     const layout = localPref('layout', 'auto');
-    return layout === 'tv' || (layout === 'auto' && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
+    return layout === 'tv' || ((layout === 'auto' || layout === 'experimental') && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
+};
+
+// The smooth-scroll preference only animates focus-follow scrolling, and only in the TV layout.
+const follow = (el: HTMLElement) => {
+    el.focus();
+    el.scrollIntoView(
+        isTv()
+            ? { block: 'center', inline: 'center', behavior: localPref('enableSmoothScroll', 'false') === 'true' ? 'smooth' : 'auto' }
+            : { block: 'nearest', inline: 'nearest' },
+    );
 };
 
 /** Arrow-key focus navigation over every `[data-nav]` element; returns the listener remover. */
@@ -41,14 +51,14 @@ export function installNav(): () => void {
             return;
         }
         const dir = DIRS[e.key];
+        if (e.defaultPrevented) return;
         if (!dir || (isField(e.target) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) return;
 
         const items = [...document.querySelectorAll<HTMLElement>('[data-nav]')];
         const cur = items.find((el) => el === document.activeElement);
         e.preventDefault();
         if (!cur) {
-            items[0]?.focus();
-            items[0]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            if (items[0]) follow(items[0]);
             return;
         }
 
@@ -66,10 +76,7 @@ export function installNav(): () => void {
                 best = el;
             }
         }
-        if (best) {
-            best.focus();
-            best.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        }
+        if (best) follow(best);
     };
     document.addEventListener('keydown', onKey);
     return () => {

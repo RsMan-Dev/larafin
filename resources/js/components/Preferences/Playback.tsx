@@ -2,7 +2,7 @@ import { LANGUAGES } from './common';
 import { FieldsForm } from './fields';
 import type { Field } from './fields';
 
-const MBPS = [120, 80, 60, 40, 20, 15, 10, 8, 6, 4, 3, 2, 1];
+const MBPS = [120, 80, 60, 40, 20, 15, 10, 8, 6, 4, 3, 2, 1.5, 1];
 const BITRATES: [string, string][] = [['', 'Auto'], ...MBPS.map((m): [string, string] => [String(m * 1e6), `${m} Mb/s`]), ['720000', '720 kb/s'], ['420000', '420 kb/s']];
 const MUSIC: [string, string][] = [['', 'Auto'], ['320000', '320 kb/s'], ['256000', '256 kb/s'], ['192000', '192 kb/s'], ['128000', '128 kb/s'], ['96000', '96 kb/s']];
 const WIDTHS: [string, string][] = [['', 'Auto'], ['3840', '4K'], ['1920', '1080p'], ['1280', '720p'], ['854', '480p']];

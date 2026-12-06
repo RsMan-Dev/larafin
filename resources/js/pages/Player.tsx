@@ -2,7 +2,7 @@ import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
 import { player } from '../components/Player/controller';
-import { cueCss, customPrefs, loadSegments, segmentAction, setLocalPref } from '../components/Player/prefs';
+import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../components/Player/prefs';
 import { pickTrick } from '../components/Player/Trickplay';
 import type { TrickSource } from '../components/Player/Trickplay';
 import { localPref } from '../components/Preferences/fields';
@@ -15,6 +15,7 @@ import { createStream } from '../components/Player/stream';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import Menu from '../components/Player/Menu';
+import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
 import type { BaseItem } from '../types';
@@ -51,6 +52,8 @@ export default function Player(props: PlayerProps) {
     const [visible, setVisible] = createSignal(true);
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     const [nextCancelled, setNextCancelled] = createSignal(false);
+    const [showStats, setShowStats] = createSignal(false);
+    const [showOffset, setShowOffset] = createSignal(false);
     const [segments, setSegments] = createSignal<Segment[]>([]);
     const [prefs, setPrefs] = createSignal<Record<string, string>>({});
     const ticks = () => time() * TICKS_PER_SECOND;
@@ -184,6 +187,15 @@ export default function Player(props: PlayerProps) {
         startAt = video.currentTime || startAt;
         load(source());
     };
+    const qualities = () => qualityOptions((tracks('Video')[0] as { BitRate?: number } | undefined)?.BitRate ?? 0, maxBitrate());
+    // Auto is stored as '', the value Preferences > Lecture shows for it.
+    const pickBitrate = (bitrate: number) => {
+        const before = source();
+        setLocalPref('maxBitrateHome', bitrate ? String(bitrate) : ''), setOpenMenu(null);
+        if (source() === before) return;
+        startAt = video.currentTime || startAt;
+        load(source());
+    };
     let hideTimer = 0;
     const hide = () => (openMenu() || video.paused ? wake() : setVisible(false));
     const wake = () => {
@@ -255,6 +267,7 @@ export default function Player(props: PlayerProps) {
         void customPrefs().then(setPrefs);
         void loadSegments(props.item.Id).then(setSegments);
         load(props.stream);
+        applyAspect(video, localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
         const onMeta = () => {
             video.currentTime = startAt;
@@ -350,6 +363,20 @@ export default function Player(props: PlayerProps) {
                                     onPick: () => (seek(c.ticks / TICKS_PER_SECOND), setOpenMenu(null)),
                                 }))}
                             />
+                        </Show>
+                        <Show when={openMenu() === 'settings'}>
+                            <Menu title="Réglages" items={[
+                                { label: `Qualité : ${qualities().find((q) => q.active)?.label ?? 'Auto'}`, onPick: () => setOpenMenu('quality') },
+                                { label: "Rapport d'aspect", onPick: () => setOpenMenu('aspect') },
+                                { label: 'Statistiques de lecture', active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
+                                ...(subtitle() === -1 ? [] : [{ label: 'Décalage des sous-titres', active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
+                            ]} />
+                        </Show>
+                        <Show when={openMenu() === 'quality'}>
+                            <Menu title="Qualité" items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
+                        </Show>
+                        <Show when={openMenu() === 'aspect'}>
+                            <Menu title="Rapport d'aspect" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
                         </Show>
                     </>
                 }

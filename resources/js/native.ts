@@ -1,6 +1,9 @@
 import { router } from 'inertia-adapter-solid';
 import { api, userId } from './api';
 import { sendPlay, target } from './components/Player/target';
+import { installGamepad } from './gamepad';
+import { installKeys } from './keys';
+import { installMediaSession } from './mediaSession';
 
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
@@ -204,6 +207,9 @@ const onPlayLink = (e: MouseEvent) => {
 
 export function installNavigation(): void {
     document.addEventListener('click', onPlayLink, true);
+    installKeys();
+    installMediaSession();
+    installGamepad();
     const goBack = () => (history.length > 1 ? history.back() : window.NativeShell?.AppHost?.exit?.());
     window.NavigationHelper = { goBack, playbackManager: IDLE };
     window.Emby = { Page: { canGoBack: () => history.length > 1, back: goBack, goHome: () => router.visit('/web') } };
