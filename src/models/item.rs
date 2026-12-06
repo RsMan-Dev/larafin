@@ -145,7 +145,7 @@ pub struct Item {
     pub media: BelongsTo<Option<Document>>,
     #[belongs_to_many]
     #[serde(skip)]
-    pub genres: BelongsToMany<Genre>,
+    pub genres: BelongsToMany<Genre, ItemGenre>,
     #[belongs_to_many]
     #[serde(skip)]
     pub people: BelongsToMany<Person, ItemPerson>,
@@ -192,6 +192,13 @@ pub struct Item {
     #[has_many(foreign_key = "series_id", filter = Item::kind.eq("Episode"))]
     #[serde(skip)]
     pub played_episodes: HasMany<Item>,
+}
+
+/// A genre's place among its item's genres.
+#[join_row(table = "genre_item")]
+pub struct ItemGenre {
+    #[default]
+    pub position: i32,
 }
 
 #[join_row]

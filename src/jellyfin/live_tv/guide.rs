@@ -120,6 +120,8 @@ pub async fn fetch(source: &str) -> laravel::Result<String> {
         }
         return Ok(response.text().into_owned());
     }
-    let bytes = storage::disk("media")?.get(source.trim_start_matches('/')).await?;
+    // The dashboard's file picker names files as `/media/...`, like the library paths.
+    let path = source.strip_prefix("/media/").unwrap_or(source).trim_start_matches('/');
+    let bytes = storage::disk("media")?.get(path).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

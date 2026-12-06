@@ -21,8 +21,9 @@ use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::socket;
 use crate::jellyfin::strings;
-use crate::models::{Chapter, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Trailer, media_file};
+use crate::models::{Chapter, Image, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Trailer, media_file};
 
+mod artwork;
 pub mod books;
 pub mod extras;
 pub mod music;
@@ -225,13 +226,13 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
 }
 
 /// The season `number` of a series, created when missing.
-async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, number: i32) -> laravel::Result<Uuid> {
+async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, number: i32, images: Vec<Image>) -> laravel::Result<Uuid> {
     if let Some(season) = items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)) {
         return Ok(season.id);
     }
     // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
     let name = if number == 0 { "Specials".to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
-    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number }).await?;
+    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(db::Json) }).await?;
     let id = season.id;
     items.push(season);
     Ok(id)
@@ -255,11 +256,13 @@ async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(
             folders.insert((series_path, number));
         }
     }
+    let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let mut kept = HashSet::new();
     for (series_path, number) in folders {
         // shortcut: a series is made from its episodes, so a series holding only extras has no season either.
         if let Some(series) = items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
-            kept.insert(season_of(library, items, series, number).await?);
+            let images = artwork::season_images(&listed, &series_path, None, number);
+            kept.insert(season_of(library, items, series, number, images).await?);
         }
     }
     // An unmounted share lists nothing: the seasons of its series stay.
@@ -284,7 +287,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             Some(id) => id,
             None => {
                 let (name, year) = naming::tv::resolve_series(&series_path);
-                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone() }).await?;
+                let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(db::Json);
+                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
                 let series = apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")])).await?;
                 let id = series.id;
                 items.push(series);
@@ -294,11 +298,12 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let numbers = episode_of(file);
         let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
-        let season = season_of(library, items, series, number).await?;
+        let images = artwork::season_images(listed, &series_path, (parts.len() > 2).then_some(dir), number);
+        let season = season_of(library, items, series, number, images).await?;
         let name = name.unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version }).await?;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(db::Json) }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -308,7 +313,10 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         Some(folder) => (folder.to_owned(), title_and_year(folder).1),
         None => title_and_year(base),
     };
-    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version }).await?;
+    // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
+    let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
+    let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(db::Json);
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images }).await?;
     item.save_media(media).await?;
     Ok(apply_nfo(item, nfo).await?.id)
 }

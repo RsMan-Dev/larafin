@@ -235,14 +235,20 @@ impl Item {
         }
     }
 
+    fn genres_in_order(&self) -> Vec<&laravel::model::Joined<crate::models::Genre, crate::models::ItemGenre>> {
+        let mut genres: Vec<_> = self.genres.try_loaded().into_iter().flatten().collect();
+        genres.sort_by_key(|g| g.join.position);
+        genres
+    }
+
     #[append(when, rename = "Genres")]
     pub fn genre_names(&self) -> Vec<&String> {
-        self.genres.try_loaded().into_iter().flatten().map(|g| &g.name).collect()
+        self.genres_in_order().into_iter().map(|g| &g.name).collect()
     }
 
     #[append(when)]
     pub fn genre_items(&self) -> Vec<NameRef<'_>> {
-        self.genres.try_loaded().into_iter().flatten().map(|g| NameRef { name: &g.name, id: g.id.simple().to_string() }).collect()
+        self.genres_in_order().into_iter().map(|g| NameRef { name: &g.name, id: g.id.simple().to_string() }).collect()
     }
 
     #[append(when, rename = "Tags")]

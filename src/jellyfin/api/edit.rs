@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
 use laravel::db;
-use laravel::model::row;
+use laravel::model::{joined, row};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
@@ -17,7 +17,7 @@ use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization::{self, Country, Culture, Rating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
-use crate::models::{Genre, Image, Item, User};
+use crate::models::{Genre, Image, Item, ItemGenre, User};
 use crate::policies::AdminPolicy;
 
 /// The fields of the client's item the editor can change; the client sends the whole item back.
@@ -98,8 +98,8 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
 
 pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {
     let mut names: Vec<String> = names.iter().map(|g| g.trim().to_owned()).filter(|g| !g.is_empty()).collect();
-    names.sort_unstable();
-    names.dedup();
+    let mut seen = std::collections::HashSet::new();
+    names.retain(|n| seen.insert(n.clone()));
     let known: Vec<String> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::name).await?;
     let missing: Vec<String> = names.iter().filter(|n| !known.contains(n)).cloned().collect();
     Genre::insert(missing.iter().map(|name| row!(Genre { id: name_id("Genre", name), name: name.clone() }))).await?;
@@ -107,7 +107,8 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     if !missing.is_empty() {
         laravel::search::sync(Genre::query().filter(Genre::name.is_in(&missing))).await?;
     }
-    let ids: Vec<Uuid> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::id).await?;
+    let ids: std::collections::HashMap<String, Uuid> = Genre::query().filter(Genre::name.is_in(&names)).get().await?.into_iter().map(|g| (g.name, g.id)).collect();
+    let ids: Vec<_> = names.iter().enumerate().filter_map(|(i, n)| Some((*ids.get(n)?, joined!(ItemGenre { position: i as i32 })))).collect();
     item.genres().sync(ids).await?;
     Ok(())
 }

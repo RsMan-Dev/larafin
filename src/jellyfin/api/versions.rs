@@ -10,10 +10,12 @@ use crate::jellyfin::resources;
 use crate::models::{Item, User};
 use crate::policies::AdminPolicy;
 
-/// The item, then the versions merged into it.
+/// The item and the versions merged into it, widest first as Jellyfin's `GetAllItemsForMediaSources` orders them.
 pub async fn of(item: &Item) -> laravel::Result<Vec<Item>> {
     let others = Item::query().with(Item::media).filter(Item::primary_version_id.eq(item.id)).order_by(Item::name).get().await?;
-    Ok(std::iter::once(item.clone()).chain(others).collect())
+    let mut all: Vec<Item> = std::iter::once(item.clone()).chain(others).collect();
+    all.sort_by_key(|v| std::cmp::Reverse(width(v)));
+    Ok(all)
 }
 
 /// The version a client asked for with `MediaSourceId`, else the item.
