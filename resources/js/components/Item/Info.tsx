@@ -6,7 +6,6 @@ import Sources from './Sources';
 type Named = { Name: string; Id: string };
 type Source = { Path?: string; Bitrate?: number };
 
-const BOX = 'overflow-hidden rounded-[0.5rem] border border-line bg-panel/85';
 
 /** Genre, crew and studio table, stream pickers, collapsible media info and external links. */
 export default function Info(props: { item: BaseItem }) {
@@ -61,12 +60,12 @@ export default function Info(props: { item: BaseItem }) {
             </Show>
             <div class="grid gap-[1.5rem] md:grid-cols-2">
                 <Show when={rows().length > 0}>
-                    <div class={`${BOX} text-sm`}>
+                    <dl class="surface overflow-hidden text-sm">
                         <For each={rows()}>
                             {([label, list]) => (
                                 <div class="flex justify-between space-x-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
-                                    <span class="font-semibold text-soft">{label}</span>
-                                    <span class="text-right text-muted">
+                                    <dt class="font-semibold text-soft">{label}</dt>
+                                    <dd class="text-right text-muted">
                                         <For each={list}>
                                             {(x, i) => (
                                                 <>
@@ -81,18 +80,18 @@ export default function Info(props: { item: BaseItem }) {
                                                 </>
                                             )}
                                         </For>
-                                    </span>
+                                    </dd>
                                 </div>
                             )}
                         </For>
-                    </div>
+                    </dl>
                 </Show>
                 <Show when={props.item.Type !== 'Person' && !props.item.IsFolder}>
                     <Sources item={props.item} />
                 </Show>
             </div>
             <Show when={props.item.MediaSources?.length}>
-                <details class={`${BOX} px-4 py-3 text-sm`}>
+                <details class="surface overflow-hidden px-4 py-3 text-sm">
                     <summary class="focusable cursor-pointer rounded font-semibold" data-nav>
                         Infos média
                     </summary>

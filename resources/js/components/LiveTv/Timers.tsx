@@ -4,8 +4,6 @@ import RecordingDialog from './RecordingDialog';
 import { day, hour, refresh, seriesTimers, timers } from './data';
 import type { SeriesTimer, Timer } from './data';
 
-const row = 'focusable flex w-full items-center space-x-3 rounded-2xl bg-raised p-3 text-left';
-
 /** The "Planning" tab: the booked recordings by day; a click edits or cancels one. */
 export function Schedule() {
     const [open, setOpen] = createSignal<Timer>();
@@ -23,18 +21,18 @@ export function Schedule() {
             <For each={days()}>
                 {([label, items]) => (
                     <section class="mb-6">
-                        <h2 class="pb-2 text-[1.5rem] font-semibold capitalize">{label}</h2>
+                        <h2 class="section-title capitalize">{label}</h2>
                         <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                             <For each={items}>
                                 {(t) => (
-                                    <button type="button" class={row} data-nav onClick={() => setOpen(t)}>
+                                    <button type="button" class="surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(t)}>
                                         <Icon name="fiber_manual_record" class={t.Status === 'InProgress' ? 'text-red-500' : 'text-muted'} />
-                                        <div class="min-w-0">
-                                            <div class="truncate font-semibold">{t.Name}</div>
-                                            <div class="truncate text-xs text-muted">
+                                        <span class="min-w-0">
+                                            <span class="block truncate font-semibold">{t.Name}</span>
+                                            <span class="block truncate text-xs text-muted">
                                                 {hour(t.StartDate)} - {hour(t.EndDate)} {t.ChannelName}
-                                            </div>
-                                        </div>
+                                            </span>
+                                        </span>
                                     </button>
                                 )}
                             </For>
@@ -59,14 +57,14 @@ export function SeriesRules() {
             <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                 <For each={seriesTimers()}>
                     {(s) => (
-                        <button type="button" class={row} data-nav onClick={() => setOpen(s)}>
+                        <button type="button" class="surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(s)}>
                             <Icon name="video_library" class="text-muted" />
-                            <div class="min-w-0">
-                                <div class="truncate font-semibold">{s.Name}</div>
-                                <div class="truncate text-xs text-muted">
+                            <span class="min-w-0">
+                                <span class="block truncate font-semibold">{s.Name}</span>
+                                <span class="block truncate text-xs text-muted">
                                     {s.RecordAnyChannel ? 'Toutes les chaînes' : s.ChannelName} - {s.RecordNewOnly ? 'Nouveaux épisodes' : 'Tous les épisodes'}
-                                </div>
-                            </div>
+                                </span>
+                            </span>
                         </button>
                     )}
                 </For>

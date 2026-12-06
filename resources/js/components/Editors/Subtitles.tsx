@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem } from '../../types';
-import { Choice, Dialog, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Choice, Notice, type EditorProps } from './Dialog';
 
 type Stream = NonNullable<BaseItem['MediaStreams']>[number] & { IsExternal?: boolean; Path?: string; IsForced?: boolean };
 type Culture = { DisplayName: string; ThreeLetterISOLanguageName: string };
@@ -70,23 +71,25 @@ export default function Subtitles(props: EditorProps) {
         );
 
     return (
-        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error()} empty={item.loading && 'Chargement…'} />
-            <For each={streams()}>
-                {(s) => (
-                    <div class="flex items-center justify-between rounded bg-raised px-3 py-2">
-                        <span class="min-w-0">
-                            <span class="block truncate">{s.DisplayTitle ?? s.Language ?? `Piste ${s.Index}`}</span>
-                            <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? 'Externe') : 'Intégré au fichier'}</span>
-                        </span>
-                        <Show when={s.IsExternal}>
-                            <button type="button" class="btn danger" data-nav disabled={busy()} onClick={() => void remove(s)}>
-                                Supprimer
-                            </button>
-                        </Show>
-                    </div>
-                )}
-            </For>
+            <ul>
+                <For each={streams()}>
+                    {(s) => (
+                        <li class="surface flex items-center justify-between px-3 py-2">
+                            <span class="min-w-0">
+                                <span class="block truncate">{s.DisplayTitle ?? s.Language ?? `Piste ${s.Index}`}</span>
+                                <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? 'Externe') : 'Intégré au fichier'}</span>
+                            </span>
+                            <Show when={s.IsExternal}>
+                                <button type="button" class="btn danger" data-nav disabled={busy()} onClick={() => void remove(s)}>
+                                    Supprimer
+                                </button>
+                            </Show>
+                        </li>
+                    )}
+                </For>
+            </ul>
             <Show when={!item.loading && streams().length === 0}>
                 <p class="text-soft">Aucun sous-titre.</p>
             </Show>
@@ -95,7 +98,7 @@ export default function Subtitles(props: EditorProps) {
                 <button type="button" class="btn primary" data-nav disabled={busy()} onClick={() => void search()}>
                     Rechercher
                 </button>
-                <label class="btn focusable" tabindex="0" data-nav>
+                <label class="btn" tabindex="0" data-nav>
                     Envoyer un fichier
                     <input
                         type="file"
@@ -110,21 +113,23 @@ export default function Subtitles(props: EditorProps) {
                 </label>
             </div>
             <Notice empty={found()?.length === 0 && 'Aucun sous-titre trouvé.'} />
-            <For each={found() ?? []}>
-                {(s) => (
-                    <div class="flex items-center justify-between rounded bg-raised px-3 py-2">
-                        <span class="min-w-0">
-                            <span class="block truncate">{s.Name}</span>
-                            <span class="block text-xs text-muted">
-                                {s.ProviderName} · {s.Format} · {s.Author} {s.IsHashMatch ? '· correspondance exacte' : ''}
+            <ul>
+                <For each={found() ?? []}>
+                    {(s) => (
+                        <li class="surface flex items-center justify-between px-3 py-2">
+                            <span class="min-w-0">
+                                <span class="block truncate">{s.Name}</span>
+                                <span class="block text-xs text-muted">
+                                    {s.ProviderName} · {s.Format} · {s.Author} {s.IsHashMatch ? '· correspondance exacte' : ''}
+                                </span>
                             </span>
-                        </span>
-                        <button type="button" class="btn" data-nav disabled={busy()} onClick={() => void download(s)}>
-                            Télécharger
-                        </button>
-                    </div>
-                )}
-            </For>
+                            <button type="button" class="btn" data-nav disabled={busy()} onClick={() => void download(s)}>
+                                Télécharger
+                            </button>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </Dialog>
     );
 }

@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/A/Confirm';
+import Confirm from '../../components/Confirm';
 import { Notice, message, relative } from '../../components/Admin/A/shared';
-import Modal from '../../components/Admin/C/Modal';
+import Dialog from '../../components/Dialog';
 import { Check } from '../../components/Admin/B/Field';
 import { loaded } from '../../components/Admin/C/ConfigForm';
 
@@ -48,23 +48,23 @@ export default function Backups() {
                 </Show>
                 <button
                     type="button"
-                    class="focusable justify-self-start rounded-full bg-accent px-5 py-2 font-medium text-white"
+                    class="btn primary justify-self-start"
                     data-nav
                     onClick={() => setCreating({ Database: true, Metadata: false, Subtitles: false, Trickplay: false })}
                 >
                     Créer une sauvegarde
                 </button>
-                <ul class="grid divide-y divide-line rounded-lg bg-raised">
+                <ul class="surface grid divide-y divide-line">
                     <For each={loaded(backups)} fallback={<li class="px-4 py-3 text-muted">Aucune sauvegarde</li>}>
                         {(b) => (
                             <li class="flex items-center space-x-4 px-4 py-3">
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate">{fileName(b.Path)}</p>
                                     <p class="truncate text-sm text-muted">
-                                        {when(b.DateCreated)} · Jellyfin {b.ServerVersion} · {contents(b.Options)}
+                                        {when(b.DateCreated)} · version {b.ServerVersion} · {contents(b.Options)}
                                     </p>
                                 </div>
-                                <button type="button" class="focusable rounded-full bg-white/5 px-4 py-2 text-sm" data-nav onClick={() => setRestoring(b)}>
+                                <button type="button" class="btn" data-nav onClick={() => setRestoring(b)}>
                                     Restaurer
                                 </button>
                             </li>
@@ -74,13 +74,13 @@ export default function Backups() {
             </div>
             <Show when={creating()}>
                 {(o) => (
-                    <Modal title="Créer une sauvegarde" onClose={() => setCreating()}>
+                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" class="btn" data-nav onClick={() => setCreating()}>Fermer</button>}>
                         <For each={PARTS}>
                             {([key, label]) => <Check label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>
                         <button
                             type="button"
-                            class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white"
+                            class="btn primary justify-self-start"
                             data-nav
                             onClick={() => {
                                 const body = o();
@@ -90,7 +90,7 @@ export default function Backups() {
                         >
                             Créer
                         </button>
-                    </Modal>
+                    </Dialog>
                 )}
             </Show>
             <Show when={restoring()}>

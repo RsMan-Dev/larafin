@@ -1,5 +1,5 @@
 import { Show, createResource, createSignal } from 'solid-js';
-import Modal from '../Admin/C/Modal';
+import Dialog from '../Dialog';
 import Icon from '../Icon';
 import RecordingDialog from './RecordingDialog';
 import { airing, cancelSeriesTimer, cancelTimer, channels, seriesTimers, span, timerOf, watch } from './data';
@@ -20,7 +20,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
             when={!options()}
             fallback={<RecordingDialog program={p()} timer={timer()} series={rule()} onClose={() => setOptions(false)} />}
         >
-            <Modal title={title()} onClose={props.onClose}>
+            <Dialog title={title()} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
                 <p class="text-sm text-muted">
                     {names()?.get(p().ChannelId)} - {span(p().StartDate, p().EndDate)}
                 </p>
@@ -30,7 +30,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                 <Show when={genres()}>
                     <p class="text-sm text-muted">{genres()}</p>
                 </Show>
-                <div class="flex flex-wrap justify-end gap-2">
+                <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={airing(p())}>
                         <button type="button" class="btn primary" data-nav onClick={() => void watch(p().ChannelId)}>
                             <Icon name="play_arrow" size={18} />
@@ -52,7 +52,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                         {timer() ? 'Options d\'enregistrement' : 'Enregistrer'}
                     </button>
                 </div>
-            </Modal>
+            </Dialog>
         </Show>
     );
 }

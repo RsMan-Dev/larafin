@@ -14,7 +14,7 @@ export default function ProgramCard(props: { program: Program }) {
     return (
         <div class="relative shrink-0" style={{ width: 'var(--card-backdrop)' }}>
             <button type="button" class="focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onClick={() => setOpen(true)} />
-            <div class="relative overflow-hidden rounded-2xl border border-edge bg-raised" style={{ 'aspect-ratio': '16 / 9' }}>
+            <div class="surface relative overflow-hidden" style={{ 'aspect-ratio': '16 / 9' }}>
                 <Show when={image()} fallback={<Icon name="live_tv" size={48} class="absolute inset-0 grid place-items-center text-white/25" />}>
                     {(src) => <img src={src()} alt="" loading="lazy" class="h-full w-full object-cover" />}
                 </Show>
@@ -22,8 +22,8 @@ export default function ProgramCard(props: { program: Program }) {
                     <Icon name="fiber_manual_record" size={20} class="absolute top-2 right-2 text-red-500" />
                 </Show>
             </div>
-            <div class="mt-1 truncate text-sm">{p().Name}</div>
-            <div class="truncate text-xs text-muted">{p().EpisodeTitle ?? span(p().StartDate, p().EndDate)}</div>
+            <p class="mt-1 truncate text-sm">{p().Name}</p>
+            <p class="truncate text-xs text-muted">{p().EpisodeTitle ?? span(p().StartDate, p().EndDate)}</p>
             <Show when={open()}>
                 <ProgramDialog program={p()} onClose={() => setOpen(false)} />
             </Show>

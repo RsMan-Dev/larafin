@@ -1,13 +1,9 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { createEffect, createSignal, For, Show } from 'solid-js';
 import Icon from '../Icon';
-import { FIELD } from '../ItemMenu/ui';
 import type { ViewSettings, ViewTab } from './viewSettings';
 import { imageTypeVisible } from './viewSettings';
 
-const button = 'focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10';
-const panel = 'absolute right-0 top-full z-30 mt-1 w-64 rounded-lg bg-panel p-2 shadow-xl';
-const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 const VIEW_MODES: [ViewSettings['ViewMode'], string][] = [
     ['grid', 'Vue grille'],
     ['list', 'Vue liste'],
@@ -41,14 +37,14 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
 
     return (
         <div ref={root} class="relative">
-            <button type="button" class={button} data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
+            <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <Icon name="tune" />
             </button>
             <Show when={open()}>
-                <div class={panel}>
+                <div class="popover absolute right-0 top-full z-30 mt-1 w-64">
                     <For each={VIEW_MODES}>
                         {([mode, label]) => (
-                            <button type="button" class={option} data-nav aria-pressed={props.settings.ViewMode === mode} onClick={() => set('ViewMode', mode)}>
+                            <button type="button" class="menu-item" data-nav aria-pressed={props.settings.ViewMode === mode} onClick={() => set('ViewMode', mode)}>
                                 <span class="flex-1">{label}</span>
                                 <Show when={props.settings.ViewMode === mode}>
                                     <Icon name="check" />
@@ -61,7 +57,7 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
                             <Show when={imageTypeVisible(props.tab)}>
                                 <label class="block">
                                     <span class="text-soft">Type d'image</span>
-                                    <select class={FIELD} data-nav value={props.settings.ImageType} onChange={(e) => set('ImageType', e.currentTarget.value as ViewSettings['ImageType'])}>
+                                    <select class="field w-full" data-nav value={props.settings.ImageType} onChange={(e) => set('ImageType', e.currentTarget.value as ViewSettings['ImageType'])}>
                                         <For each={IMAGE_TYPES}>{([value, label]) => <option value={value}>{label}</option>}</For>
                                     </select>
                                 </label>

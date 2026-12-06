@@ -3,6 +3,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId } from '../api';
 import type { BaseItem, UserData } from '../types';
 import { isTv } from '../nav';
+import { createLongPress } from '../longPress';
 import Icon from './Icon';
 import { openItemMenu } from './ItemMenu';
 import type { MenuContext } from './ItemMenu/commands';
@@ -23,7 +24,7 @@ export const canRate = (item: BaseItem): boolean => !!item.UserData && !UNRATABL
 const action = (icon: string, label: string, on: boolean | undefined, click: () => void) => (
     <button
         type="button"
-        class={`focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
+        class={`btn icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
         data-nav
         aria-label={label}
         onClick={click}
@@ -61,28 +62,8 @@ export default function ListRow(props: {
             .catch(() => props.item)
             .then((item) => openItemMenu(item, props.menu))
             .then((outcome) => outcome === 'removed' && setGone(true));
-    const hold = (e: PointerEvent) => {
-        if (e.pointerType !== 'touch' || !SAFARI || e.button > 0) return;
-        const [x, y] = [e.clientX, e.clientY];
-        const move = (m: PointerEvent) => (Math.abs(m.clientX - x) >= 5 || Math.abs(m.clientY - y) >= 5) && stop();
-        const stop = () => {
-            clearTimeout(timer);
-            removeEventListener('pointerup', stop);
-            removeEventListener('pointercancel', stop);
-            removeEventListener('pointermove', move);
-        };
-        const timer = setTimeout(() => {
-            stop();
-            openMenu();
-            // The release that ends the hold must not open the row.
-            const swallow = (c: Event) => (c.preventDefault(), c.stopPropagation());
-            addEventListener('click', swallow, true);
-            addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true });
-        }, 550);
-        addEventListener('pointerup', stop);
-        addEventListener('pointercancel', stop);
-        addEventListener('pointermove', move);
-    };
+    let row!: HTMLDivElement;
+    createLongPress(() => row, openMenu, 550, (e) => e.pointerType === 'touch' && SAFARI);
     const play = (cls: string) => (
         <button type="button" class={`pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={`Lire ${props.item.Name ?? ""}`} onClick={() => props.onPlay?.()}>
             <Icon name="play_arrow" />
@@ -91,8 +72,8 @@ export default function ListRow(props: {
 
     return (
         <div
+            ref={row}
             class={`group relative flex items-center space-x-3 rounded-lg px-3 py-2 hover:bg-white/5 ${has(props.item.Id) ? 'bg-white/15' : ''} ${gone() ? 'hidden' : ''}`}
-            onPointerDown={hold}
             onContextMenu={(e) => (e.preventDefault(), openMenu())}
         >
             <Link
@@ -124,7 +105,7 @@ export default function ListRow(props: {
                     }
                 >
                     {/* a numbered row shows its number, the play button on hover or focus, as Jellyfin's track lists */}
-                    <Show when={props.index != null} fallback={play('h-10 w-10 shrink-0 rounded-full text-soft hover:bg-white/10')}>
+                    <Show when={props.index != null} fallback={play('btn icon')}>
                         <span class="relative grid h-10 w-10 shrink-0 place-items-center text-muted">
                             <span class="group-hover:invisible group-focus-within:invisible">{props.index}</span>
                             {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 focus:opacity-100 group-hover:opacity-100')}

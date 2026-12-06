@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { Link, router } from 'inertia-adapter-solid';
 import { api, FIELDS, IMAGE_QUERY, itemHref, userId } from '../api';
@@ -51,7 +52,7 @@ function Results(props: { term: () => string; kind: () => string }) {
                 {(r) => <Row title={r.title} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
             </For>
             <Show when={none()}>
-                <div class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun résultat</div>
+                <p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun résultat</p>
             </Show>
         </>
     );
@@ -90,17 +91,15 @@ export default function Search(props: { q: string | null }) {
     const [input, setInput] = createSignal(props.q ?? '');
     const [term, setTerm] = createSignal((props.q ?? '').trim());
     const [kind, setKind] = createSignal('');
-    let timer = 0;
-    onCleanup(() => clearTimeout(timer));
+    const search = debounce((value: string) => {
+        const q = value.trim();
+        setTerm(q);
+        router.get('/web/search', { q }, { preserveState: true, replace: true });
+    }, 300);
 
     const onInput = (value: string) => {
         setInput(value);
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-            const q = value.trim();
-            setTerm(q);
-            router.get('/web/search', { q }, { preserveState: true, replace: true });
-        }, 300);
+        search(value);
     };
 
     return (

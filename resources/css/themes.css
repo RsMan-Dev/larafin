@@ -36,12 +36,6 @@ html[data-palette='light'] {
     --c-veil: 0, 0, 0;
     --c-line: 204, 204, 204;
     --c-edge: 221, 221, 221;
-    --c-accent: 0, 164, 220;
-    --c-accent-strong: 12, 176, 232;
-    --c-accent-deep: 0, 118, 160;
-    --c-play: 0, 164, 220;
-    --c-play-edge: 12, 176, 232;
-    --c-badge: 0, 164, 220;
 }
 html[data-palette='appletv'] {
     color-scheme: light;
@@ -55,12 +49,6 @@ html[data-palette='appletv'] {
     --c-veil: 0, 0, 0;
     --c-line: 204, 204, 204;
     --c-edge: 221, 221, 221;
-    --c-accent: 0, 164, 220;
-    --c-accent-strong: 12, 176, 232;
-    --c-accent-deep: 0, 118, 160;
-    --c-play: 0, 164, 220;
-    --c-play-edge: 12, 176, 232;
-    --c-badge: 0, 164, 220;
 }
 html[data-palette='blueradiance'] {
     --c-ink: 3, 51, 97;
@@ -73,12 +61,6 @@ html[data-palette='blueradiance'] {
     --c-veil: 255, 255, 255;
     --c-line: 37, 79, 118;
     --c-edge: 3, 54, 100;
-    --c-accent: 0, 164, 220;
-    --c-accent-strong: 12, 176, 232;
-    --c-accent-deep: 0, 118, 160;
-    --c-play: 0, 164, 220;
-    --c-play-edge: 12, 176, 232;
-    --c-badge: 0, 164, 220;
 }
 html[data-palette='purplehaze'] {
     --c-ink: 35, 12, 51;
@@ -91,12 +73,6 @@ html[data-palette='purplehaze'] {
     --c-veil: 255, 255, 255;
     --c-line: 6, 37, 111;
     --c-edge: 43, 5, 43;
-    --c-accent: 72, 195, 200;
-    --c-accent-strong: 255, 119, 241;
-    --c-accent-deep: 29, 126, 131;
-    --c-play: 72, 195, 200;
-    --c-play-edge: 255, 119, 241;
-    --c-badge: 72, 195, 200;
 }
 html[data-palette='wmc'] {
     --c-ink: 15, 53, 98;
@@ -109,10 +85,4 @@ html[data-palette='wmc'] {
     --c-veil: 255, 255, 255;
     --c-line: 47, 80, 119;
     --c-edge: 12, 36, 80;
-    --c-accent: 0, 164, 220;
-    --c-accent-strong: 12, 176, 232;
-    --c-accent-deep: 0, 118, 160;
-    --c-play: 0, 164, 220;
-    --c-play-edge: 12, 176, 232;
-    --c-badge: 0, 164, 220;
 }

@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
-import Confirm from '../../components/Admin/A/Confirm';
+import Confirm from '../../components/Confirm';
 import Sessions from '../../components/Admin/A/Sessions';
 import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
 import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
@@ -32,8 +32,6 @@ const PATHS: [keyof Info, string][] = [
 type Task = { Id: string; Name: string; State: string };
 type Pending = { path: string; title: string; text: string; action: string; done: string };
 
-const button = 'focusable flex items-center rounded-full px-4 py-2 text-sm font-medium';
-
 export default function Dashboard() {
     const [info] = createResource(() => api<Info>('/System/Info'));
     const [activity] = createResource(() => api<Paged<ActivityEntry>>('/System/ActivityLog/Entries', { query: { limit: 7 } }));
@@ -54,8 +52,8 @@ export default function Dashboard() {
     return (
         <AdminLayout section="dashboard" title="Tableau de bord">
             <div class="grid gap-6 lg:grid-cols-2">
-                <section class="rounded-lg bg-raised p-4">
-                    <h2 class="mb-4 text-lg font-semibold">Serveur</h2>
+                <section class="surface p-4">
+                    <h2 class="section-title">Serveur</h2>
                     <Notice text={info.error && message(info.error)} />
                     <Show when={info()}>
                         {(i) => (
@@ -78,13 +76,13 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
-                        <button type="button" class={`${button} mb-2 bg-accent text-white`} data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class="btn primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>
                         <button
                             type="button"
-                            class={`${button} mb-2 bg-red-600 text-white`}
+                            class="btn danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -101,7 +99,7 @@ export default function Dashboard() {
                         </button>
                         <button
                             type="button"
-                            class={`${button} mb-2 bg-red-600 text-white`}
+                            class="btn danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -124,8 +122,8 @@ export default function Dashboard() {
                 </section>
 
                 <Show when={info()?.HasPendingRestart || info()?.HasUpdateAvailable}>
-                    <section class="rounded-lg bg-raised p-4 lg:col-span-2">
-                        <h2 class="mb-4 text-lg font-semibold">Alertes</h2>
+                    <section class="surface p-4 lg:col-span-2">
+                        <h2 class="section-title">Alertes</h2>
                         <ul class="grid gap-2 text-sm">
                             <Show when={info()?.HasPendingRestart}>
                                 <li class="flex items-center space-x-2"><Icon name="warning" class="text-accent" /><span>Un redémarrage du serveur est nécessaire.</span></li>
@@ -137,8 +135,8 @@ export default function Dashboard() {
                     </section>
                 </Show>
 
-                <section class="rounded-lg bg-raised p-4">
-                    <h2 class="mb-4 text-lg font-semibold">Activité récente</h2>
+                <section class="surface p-4">
+                    <h2 class="section-title">Activité récente</h2>
                     <Notice text={activity.error && message(activity.error)} />
                     <ul class="grid gap-4">
                         <For each={activity()?.Items}>
@@ -161,8 +159,8 @@ export default function Dashboard() {
 
                 <Storage />
 
-                <section class="rounded-lg bg-raised p-4 lg:col-span-2">
-                    <h2 class="mb-4 text-lg font-semibold">Tâches en cours</h2>
+                <section class="surface p-4 lg:col-span-2">
+                    <h2 class="section-title">Tâches en cours</h2>
                     <Notice text={tasks.error && message(tasks.error)} />
                     <ul class="grid gap-2 text-sm">
                         <For each={tasks()?.filter((t) => t.State === 'Running')} fallback={<li class="text-muted">Aucune tâche en cours</li>}>

@@ -56,15 +56,15 @@ export default function Libraries() {
             <div class="grid gap-6">
                 <SubTabs tabs={TABS} current={tab()} pick={setTab} />
                 <Show when={error() || folders.error}>
-                    <p role="alert" class="rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error() || `Erreur : ${folders.error}`}</p>
+                    <p role="alert" class="alert">{error() || `Erreur : ${folders.error}`}</p>
                 </Show>
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
                         <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
-                            <button type="button" class="focusable mb-2 rounded bg-accent px-4 py-2 font-medium text-white" data-nav onClick={() => setDialog({ kind: 'add' })}>
+                            <button type="button" class="btn primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
-                            <button type="button" class="focusable mb-2 rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
+                            <button type="button" class="btn mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
                                 Actualiser toutes les médiathèques
                             </button>
                         </div>

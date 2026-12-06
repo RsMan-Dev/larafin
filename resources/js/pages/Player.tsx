@@ -1,4 +1,5 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
@@ -226,12 +227,10 @@ export default function Player(props: PlayerProps) {
         startAt = video.currentTime || startAt;
         load(source());
     };
-    let hideTimer = 0;
-    const hide = () => (openMenu() || video.paused ? wake() : setVisible(false));
+    const hideLater = debounce(() => (openMenu() || video.paused ? wake() : setVisible(false)), HIDE_AFTER_MS);
     const wake = () => {
         setVisible(true);
-        clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(hide, HIDE_AFTER_MS);
+        hideLater();
     };
 
     // Live TV has no position to move: skips and chapter jumps do nothing there.
@@ -348,7 +347,7 @@ export default function Player(props: PlayerProps) {
         onCleanup(() => {
             unbind();
             detach();
-            clearTimeout(hideTimer);
+            hideLater.clear();
             destroy();
             subs.dispose();
         });
@@ -458,12 +457,12 @@ export default function Player(props: PlayerProps) {
                 )}
             </Show>
             <Show when={upNext()}>
-                <div class="absolute right-4 bottom-36 flex items-center space-x-3 rounded-lg bg-panel/95 p-3 text-sm">
+                <div class="popover absolute right-4 bottom-36 flex items-center space-x-3">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
                     <button
                         type="button"
                         data-nav
-                        class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                        class="btn primary"
                         onClick={playNext}
                     >
                         Lire
@@ -487,7 +486,7 @@ export default function Player(props: PlayerProps) {
             <Show when={error()}>
                 {(msg) => (
                     <div class="absolute inset-0 grid place-items-center bg-black/70">
-                        <div role="alert" class="anim-pop w-[28rem] max-w-[90vw] space-y-4 rounded-lg bg-panel p-6 text-center">
+                        <div role="alert" class="surface anim-pop w-[28rem] max-w-[90vw] space-y-4 p-6 text-center">
                             <h2 class="text-xl font-medium">Erreur de lecture</h2>
                             <p>Ce média ne peut pas être lu.</p>
                             <p class="text-xs text-muted">{msg()}</p>
@@ -496,7 +495,7 @@ export default function Player(props: PlayerProps) {
                                     type="button"
                                     data-nav
                                     ref={(el) => queueMicrotask(() => el.focus())}
-                                    class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                                    class="btn primary"
                                     onClick={() => {
                                         setError(null);
                                         load(source());

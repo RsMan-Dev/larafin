@@ -15,9 +15,6 @@ import { cardLook, loadSettings, saveSettings, viewKey, viewTab } from './viewSe
 import type { CardLook, ViewSettings } from './viewSettings';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-const button = 'focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10 disabled:opacity-40';
-const panel = 'absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto rounded-lg bg-panel p-2 shadow-xl';
-const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';
 // Whole class names: UnoCSS only generates the classes it finds literally in the source.
 const COLUMNS: Record<CardLook['shape'], string> = {
@@ -86,49 +83,49 @@ export default function Browse(props: {
                 <span class="mb-1 mr-2 text-soft">
                     {from()}-{to()} de {data().TotalRecordCount}
                 </span>
-                <button type="button" class={`${button} mb-1`} data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
+                <button type="button" class="btn icon h-9 w-9 mb-1" data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
                     <Icon name="chevron_left" />
                 </button>
-                <button type="button" class={`${button} mb-1`} data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
+                <button type="button" class="btn icon h-9 w-9 mb-1" data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
                     <Icon name="chevron_right" />
                 </button>
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), Fields: undefined, StartIndex: undefined, Limit: 300 })} class="focusable mb-1 ml-2 flex items-center space-x-2 rounded-full bg-accent px-3 py-1.5 font-medium text-white" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), Fields: undefined, StartIndex: undefined, Limit: 300 })} class="btn primary mb-1 ml-2" data-nav aria-label="Lire tout">
                             <Icon name="play_arrow" size={20} />
                             <span class="max-md:hidden">Lire tout</span>
                         </Link>
                     )}
                 </Show>
-                <button type="button" class={button} data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
+                <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
                     <Icon name="shuffle" />
                 </button>
                 <div class="ml-auto flex items-center space-x-1">
                     <div class="relative">
-                        <button type="button" class={button} data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
+                        <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
                         </button>
                         <Show when={menu() === 'sort'}>
-                            <div class={panel}>
+                            <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                                 <For each={props.sorts ?? SORTS}>
                                     {([key, label]) => (
-                                        <button type="button" class={option} data-nav aria-pressed={(p().get('sort') ?? 'SortName') === key} onClick={() => go({ sort: key, page: null })}>
+                                        <button type="button" class="menu-item" data-nav aria-pressed={(p().get('sort') ?? 'SortName') === key} onClick={() => go({ sort: key, page: null })}>
                                             {label}
                                         </button>
                                     )}
                                 </For>
-                                <button type="button" class={option} data-nav onClick={() => go({ order: order() === 'Ascending' ? 'Descending' : 'Ascending', page: null })}>
+                                <button type="button" class="menu-item" data-nav onClick={() => go({ order: order() === 'Ascending' ? 'Descending' : 'Ascending', page: null })}>
                                     {order() === 'Ascending' ? 'Croissant' : 'Décroissant'}
                                 </button>
                             </div>
                         </Show>
                     </div>
                     <div class="relative">
-                        <button type="button" class={button} data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
+                        <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
                             <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>
                         <Show when={menu() === 'filter'}>
-                            <div class={panel}>
+                            <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                                 <Filters parent={props.view.Id} types={props.types} p={p()} />
                             </div>
                         </Show>
@@ -160,7 +157,7 @@ export default function Browse(props: {
                 <nav class="hidden flex-col items-center text-xs md:flex" aria-label="Alphabet">
                     <For each={LETTERS}>
                         {(l) => (
-                            <button type="button" class={`focusable px-1 leading-4 ${letter() === l ? 'text-accent' : 'text-muted'}`} data-nav aria-current={letter() === l} onClick={() => go({ letter: letter() === l ? null : l, page: null })}>
+                            <button type="button" class="nav-link px-1 leading-4" data-nav aria-current={letter() === l} onClick={() => go({ letter: letter() === l ? null : l, page: null })}>
                                 {l}
                             </button>
                         )}

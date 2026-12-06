@@ -10,22 +10,22 @@ export default function Channels() {
         <div class="grid gap-3" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(18rem, 1fr))' }}>
             <For each={all()}>
                 {(c) => (
-                    <button type="button" class="focusable flex items-center space-x-3 rounded-2xl bg-raised p-3 text-left" data-nav onClick={() => void watch(c.Id)}>
-                        <div class="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-white/5">
+                    <button type="button" class="focusable surface flex items-center space-x-3 p-3 text-left" data-nav onClick={() => void watch(c.Id)}>
+                        <span class="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-white/5">
                             <Show when={imageUrl(c, 'Primary', 120)} fallback={<Icon name="live_tv" class="text-white/30" />}>
                                 {(src) => <img src={src()} alt="" loading="lazy" class="max-h-full max-w-full object-contain" />}
                             </Show>
-                        </div>
-                        <div class="min-w-0">
-                            <div class="truncate font-semibold">{[c.ChannelNumber, c.Name].filter(Boolean).join(' ')}</div>
+                        </span>
+                        <span class="min-w-0">
+                            <span class="block truncate font-semibold">{[c.ChannelNumber, c.Name].filter(Boolean).join(' ')}</span>
                             <Show when={c.CurrentProgram}>
                                 {(p) => (
-                                    <div class="truncate text-xs text-muted">
+                                    <span class="block truncate text-xs text-muted">
                                         {hour(p().StartDate)} - {hour(p().EndDate)} {p().Name}
-                                    </div>
+                                    </span>
                                 )}
                             </Show>
-                        </div>
+                        </span>
                     </button>
                 )}
             </For>

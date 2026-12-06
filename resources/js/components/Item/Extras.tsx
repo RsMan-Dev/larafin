@@ -27,32 +27,34 @@ export function Scenes(props: { item: BaseItem }) {
         <Show when={chapters()[0]?.ImageTag}>
             <section class="mb-10">
                 <h2 class="mb-3 text-[1.4rem] font-semibold">Scènes</h2>
-                <div class="scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem]">
+                <ul class="scroller flex space-x-3 overflow-x-auto py-1.5">
                     <For each={chapters()}>
                         {(c, i) => (
-                            <button
-                                type="button"
-                                class="focusable w-[16rem] shrink-0 text-left max-md:w-[11rem]"
-                                data-nav
-                                onClick={() => void player.play([props.item.Id], c.StartPositionTicks)}
-                            >
-                                <Show when={c.ImageTag}>
-                                    {(tag) => (
-                                        <img
-                                            src={`/Items/${props.item.Id}/Images/Chapter/${i()}?maxWidth=480&tag=${tag()}`}
-                                            alt=""
-                                            loading="lazy"
-                                            class="aspect-video w-full rounded-2xl border border-edge bg-raised object-cover"
-                                            onError={(e) => e.currentTarget.removeAttribute('src')}
-                                        />
-                                    )}
-                                </Show>
-                                <span class="mt-2 block truncate">{c.Name}</span>
-                                <span class="block text-[0.86rem] text-muted">{clock(c.StartPositionTicks)}</span>
-                            </button>
+                            <li>
+                                <button
+                                    type="button"
+                                    class="focusable w-[16rem] shrink-0 text-left max-md:w-[11rem]"
+                                    data-nav
+                                    onClick={() => void player.play([props.item.Id], c.StartPositionTicks)}
+                                >
+                                    <Show when={c.ImageTag}>
+                                        {(tag) => (
+                                            <img
+                                                src={`/Items/${props.item.Id}/Images/Chapter/${i()}?maxWidth=480&tag=${tag()}`}
+                                                alt=""
+                                                loading="lazy"
+                                                class="aspect-video w-full rounded-2xl border border-edge bg-raised object-cover"
+                                                onError={(e) => e.currentTarget.removeAttribute('src')}
+                                            />
+                                        )}
+                                    </Show>
+                                    <span class="mt-2 block truncate">{c.Name}</span>
+                                    <span class="block text-[0.86rem] text-muted">{clock(c.StartPositionTicks)}</span>
+                                </button>
+                            </li>
                         )}
                     </For>
-                </div>
+                </ul>
             </section>
         </Show>
     );

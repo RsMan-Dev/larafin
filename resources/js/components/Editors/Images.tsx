@@ -1,6 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import { Choice, Dialog, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Choice, Notice, type EditorProps } from './Dialog';
 
 type Info = { ImageType: string; ImageIndex: number; ImageTag: string; Width?: number; Height?: number; Size: number };
 type Remote = {
@@ -58,7 +59,7 @@ export default function Images(props: EditorProps) {
         run(() => api(`/Items/${id}/Images/${i.ImageType}/${i.ImageIndex}/Index`, { method: 'POST', query: { newIndex: to } }));
 
     return (
-        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose}>
+        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error() ?? (images.error ? 'Chargement impossible.' : null)} empty={images.loading && 'Chargement…'} />
             <For each={KINDS}>
                 {([kind, name]) => {
@@ -66,7 +67,7 @@ export default function Images(props: EditorProps) {
                     return (
                         <section>
                             <h3 class="font-semibold">{name}</h3>
-                            <div class="mt-2 flex flex-wrap gap-3">
+                            <div class="mt-2 grid grid-cols-[repeat(auto-fill,10rem)] gap-3">
                                 <For each={list()}>
                                     {(i, at) => (
                                         <div class="w-40">
@@ -100,7 +101,7 @@ export default function Images(props: EditorProps) {
                                 </For>
                             </div>
                             <div class="mt-2 flex space-x-2">
-                                <label class="btn focusable" tabindex="0" data-nav>
+                                <label class="btn" tabindex="0" data-nav>
                                     Envoyer un fichier
                                     <input
                                         type="file"
@@ -155,61 +156,59 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             }),
     );
     return (
-        <div class="anim-fade fixed inset-0 z-[80] grid place-items-center bg-black/80 p-3" onClick={props.onClose}>
-            <div class="anim-pop flex max-h-full w-full max-w-4xl flex-col rounded-lg bg-panel p-4" onClick={(e) => e.stopPropagation()}>
-                <div class="flex items-end space-x-3">
-                    <Choice
-                        label="Source"
-                        value={provider()}
-                        options={[{ value: '', name: 'Toutes' }, ...(result()?.Providers ?? []).map((p) => ({ value: p, name: p }))]}
-                        onInput={(v) => (setPage(0), setProvider(v))}
-                    />
-                    <label class="flex items-center space-x-1 pb-3">
-                        <input type="checkbox" data-nav onChange={(e) => (setPage(0), setAllLanguages(e.currentTarget.checked))} />
-                        <span>Toutes les langues</span>
-                    </label>
-                </div>
-                <Notice error={result.error ? 'Recherche impossible.' : null} empty={result.loading && 'Chargement…'} />
-                <Show when={result() && !result.loading && result()!.Images.length === 0}>
-                    <p class="py-6 text-soft">Aucune image trouvée.</p>
-                </Show>
-                <div class="mt-3 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
-                    <For each={result()?.Images ?? []}>
-                        {(img) => (
-                            <button
-                                type="button"
-                                class="focusable text-left"
-                                data-nav
-                                onClick={() => img.Url && props.onPick(img.Url, img.ProviderName)}
-                            >
-                                <img class="h-32 w-full rounded bg-raised object-contain" loading="lazy" src={img.ThumbnailUrl ?? img.Url} alt="" />
-                                <p class="text-xs text-soft">
-                                    {img.ProviderName} · {img.Width}×{img.Height} · {img.Language ?? '—'}
-                                </p>
-                            </button>
-                        )}
-                    </For>
-                </div>
-                <div class="mt-3 flex justify-between">
-                    <div class="space-x-2">
-                        <button type="button" class="btn" data-nav disabled={page() === 0} onClick={() => setPage(page() - 1)}>
-                            Précédent
-                        </button>
+        <Dialog title="Choisir une image" wide onClose={props.onClose}>
+            <div class="flex items-end space-x-3">
+                <Choice
+                    label="Source"
+                    value={provider()}
+                    options={[{ value: '', name: 'Toutes' }, ...(result()?.Providers ?? []).map((p) => ({ value: p, name: p }))]}
+                    onInput={(v) => (setPage(0), setProvider(v))}
+                />
+                <label class="flex items-center space-x-1 pb-3">
+                    <input type="checkbox" data-nav onChange={(e) => (setPage(0), setAllLanguages(e.currentTarget.checked))} />
+                    <span>Toutes les langues</span>
+                </label>
+            </div>
+            <Notice error={result.error ? 'Recherche impossible.' : null} empty={result.loading && 'Chargement…'} />
+            <Show when={result() && !result.loading && result()!.Images.length === 0}>
+                <p class="py-6 text-soft">Aucune image trouvée.</p>
+            </Show>
+            <div class="mt-3 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
+                <For each={result()?.Images ?? []}>
+                    {(img) => (
                         <button
                             type="button"
-                            class="btn"
+                            class="focusable text-left"
                             data-nav
-                            disabled={(page() + 1) * PAGE >= (result()?.TotalRecordCount ?? 0)}
-                            onClick={() => setPage(page() + 1)}
+                            onClick={() => img.Url && props.onPick(img.Url, img.ProviderName)}
                         >
-                            Suivant
+                            <img class="h-32 w-full rounded bg-raised object-contain" loading="lazy" src={img.ThumbnailUrl ?? img.Url} alt="" />
+                            <p class="text-xs text-soft">
+                                {img.ProviderName} · {img.Width}×{img.Height} · {img.Language ?? '—'}
+                            </p>
                         </button>
-                    </div>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>
-                        Annuler
+                    )}
+                </For>
+            </div>
+            <div class="mt-3 flex justify-between">
+                <div class="space-x-2">
+                    <button type="button" class="btn" data-nav disabled={page() === 0} onClick={() => setPage(page() - 1)}>
+                        Précédent
+                    </button>
+                    <button
+                        type="button"
+                        class="btn"
+                        data-nav
+                        disabled={(page() + 1) * PAGE >= (result()?.TotalRecordCount ?? 0)}
+                        onClick={() => setPage(page() + 1)}
+                    >
+                        Suivant
                     </button>
                 </div>
+                <button type="button" class="btn" data-nav onClick={props.onClose}>
+                    Annuler
+                </button>
             </div>
-        </div>
+        </Dialog>
     );
 }

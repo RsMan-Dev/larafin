@@ -7,7 +7,6 @@ import type { ReaderProps } from './base';
 import { keyHandler } from '../Player/keys';
 import type { KeyActions } from '../Player/keys';
 
-const chevron = 'focusable pointer-events-auto grid h-[2.35rem] w-[2.35rem] place-items-center rounded-full bg-black/50 text-white disabled:opacity-40';
 // Paging keys: arrows, PageUp/PageDown and the j/l pair of the video player.
 const STEPS: Record<string, number> = { ArrowRight: 1, l: 1, PageDown: 1, ArrowLeft: -1, j: -1, PageUp: -1 };
 const SWIPE_PX = 50;
@@ -136,7 +135,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
-                    class="focusable flex h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+                    class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10"
                     onClick={toggleFullscreen}
                 >
                     <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
@@ -151,7 +150,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label="Précédent"
-                    class={`${chevron} fixed left-2 top-1/2 -translate-y-1/2`}
+                    class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed left-2 top-1/2 -translate-y-1/2"
                     disabled={index() === 0}
                     onClick={() => go(index() - 1)}
                 >
@@ -161,7 +160,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label="Suivant"
-                    class={`${chevron} fixed right-2 top-1/2 -translate-y-1/2`}
+                    class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed right-2 top-1/2 -translate-y-1/2"
                     disabled={index() === total() - 1}
                     onClick={() => go(index() + 1)}
                 >

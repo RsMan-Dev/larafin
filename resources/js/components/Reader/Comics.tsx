@@ -1,27 +1,31 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { makePersisted } from '@solid-primitives/storage';
 import Bar from './Bar';
 import Icon from '../Icon';
 import Pager from './Pager';
-import { localPref } from '../Preferences/fields';
 import { userId } from '../../api';
 import type { ReaderProps } from './base';
 
 // Same extensions and image types as jellyfin-web's comicsPlayer.
 const IMAGE_FORMATS = ['jpg', 'jpeg', 'jpe', 'jif', 'jfif', 'jfi', 'png', 'avif', 'gif', 'bmp', 'dib', 'tiff', 'tif', 'webp'];
-const button = 'focusable flex h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10';
 
 export default function Comics(props: ReaderProps) {
     const key = (name: string) => `comics.${props.id}.${name}`;
     const [status, setStatus] = createSignal<'loading' | 'ready' | 'error'>('loading');
     const [urls, setUrls] = createSignal<string[]>([]);
     const [index, setIndex] = createSignal(0);
-    const [rtl, setRtl] = createSignal(localPref(key('rtl'), 'ltr') === 'rtl');
-    const [perView, setPerView] = createSignal<1 | 2>(localPref(key('pages'), '1') === '2' ? 2 : 1);
+    const [rtl, setRtl] = makePersisted(createSignal(false), {
+        name: `larafin-${userId()}-${key('rtl')}`,
+        serialize: (on) => (on ? 'rtl' : 'ltr'),
+        deserialize: (raw) => raw === 'rtl',
+    });
+    const [perView, setPerView] = makePersisted(createSignal<1 | 2>(1), {
+        name: `larafin-${userId()}-${key('pages')}`,
+        serialize: String,
+        deserialize: (raw) => (raw === '2' ? 2 : 1),
+    });
     let alive = true;
-
-    // localPref has no setter: the key prefix is rebuilt here, as in Library/viewSettings.
-    const save = (name: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key(name)}`, value);
 
     const load = async () => {
         const { Archive } = await import('libarchive.js');
@@ -60,12 +64,10 @@ export default function Comics(props: ReaderProps) {
 
     const toggleRtl = () => {
         setRtl(!rtl());
-        save('rtl', rtl() ? 'rtl' : 'ltr');
     };
     const togglePages = () => {
         const n = perView() === 1 ? 2 : 1;
         setPerView(n);
-        save('pages', String(n));
     };
 
     return (
@@ -73,10 +75,10 @@ export default function Comics(props: ReaderProps) {
             <Bar title={props.name} onClose={props.onClose}>
                 <Show when={status() === 'ready'}>
                     <span class="shrink-0 tabular-nums">{index() + 1} / {urls().length}</span>
-                    <button type="button" data-nav class={button} aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={toggleRtl}>
+                    <button type="button" data-nav class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={toggleRtl}>
                         <Icon name="swap_horiz" />
                     </button>
-                    <button type="button" data-nav class={button} aria-label="Double page" aria-pressed={perView() === 2} onClick={togglePages}>
+                    <button type="button" data-nav class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" aria-label="Double page" aria-pressed={perView() === 2} onClick={togglePages}>
                         <Icon name={perView() === 2 ? 'devices_fold' : 'import_contacts'} />
                     </button>
                 </Show>

@@ -7,7 +7,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
         <div
             role="dialog"
             aria-label="Décalage des sous-titres"
-            class="absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3 rounded-lg bg-panel/95 p-3 text-sm"
+            class="popover absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3"
         >
             <button type="button" data-nav class="focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
                 -

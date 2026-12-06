@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api } from '../../api';
-import Modal from '../Admin/C/Modal';
+import Dialog from '../Dialog';
 import { cancelSeriesTimer, cancelTimer, defaults, refresh } from './data';
 import type { Program, SeriesTimer, Timer } from './data';
 
@@ -18,8 +18,6 @@ const KEEP: [string, string][] = [
     ['UntilSpaceNeeded', 'Jusqu\'à manque de place'],
     ['UntilWatched', 'Jusqu\'à visionnage'],
 ];
-
-const field = 'rounded-xl border border-line bg-panel px-3 py-2 text-white';
 
 function Check(props: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
     return (
@@ -85,7 +83,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
     const title = () => (props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer');
 
     return (
-        <Modal title={title()} onClose={props.onClose}>
+        <Dialog title={title()} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
                 <Show when={props.program?.IsSeries && !existing()}>
@@ -93,11 +91,11 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                 </Show>
                 <label class="grid gap-1 text-sm">
                     Marge avant (minutes)
-                    <input type="number" min="0" class={field} data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
+                    <input type="number" min="0" class="field" data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
                 </label>
                 <label class="grid gap-1 text-sm">
                     Marge après (minutes)
-                    <input type="number" min="0" class={field} data-nav value={post()} onInput={(e) => setPost(Number(e.currentTarget.value))} />
+                    <input type="number" min="0" class="field" data-nav value={post()} onInput={(e) => setPost(Number(e.currentTarget.value))} />
                 </label>
                 <Show when={isSeries() ? rule() : undefined}>
                     {(r) => (
@@ -106,26 +104,26 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                             <Check label="Ignorer les épisodes déjà dans la bibliothèque" checked={r().SkipEpisodesInLibrary} onChange={(v) => patch({ SkipEpisodesInLibrary: v })} />
                             <Check label="Toutes les chaînes" checked={r().RecordAnyChannel} onChange={(v) => patch({ RecordAnyChannel: v })} />
                             <Check label="À toute heure" checked={r().RecordAnyTime} onChange={(v) => patch({ RecordAnyTime: v })} />
-                            <div class="flex flex-wrap gap-x-4 gap-y-2">
+                            <div class="grid grid-cols-4 gap-x-4 gap-y-2">
                                 <For each={DAYS}>{([d, label]) => <Check label={label} checked={r().Days.includes(d)} onChange={(v) => toggleDay(d, v)} />}</For>
                             </div>
                             <label class="grid gap-1 text-sm">
                                 Conserver
-                                <select class={field} data-nav value={r().KeepUntil} onChange={(e) => patch({ KeepUntil: e.currentTarget.value })}>
+                                <select class="field" data-nav value={r().KeepUntil} onChange={(e) => patch({ KeepUntil: e.currentTarget.value })}>
                                     <For each={KEEP}>{([v, label]) => <option value={v}>{label}</option>}</For>
                                 </select>
                             </label>
                             <label class="grid gap-1 text-sm">
                                 Nombre maximal d'enregistrements (0 : illimité)
-                                <input type="number" min="0" class={field} data-nav value={r().KeepUpTo} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
+                                <input type="number" min="0" class="field" data-nav value={r().KeepUpTo} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
                             </label>
                         </>
                     )}
                 </Show>
                 <Show when={error()}>
-                    <p role="alert" class="rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error()}</p>
+                    <p role="alert" class="alert">{error()}</p>
                 </Show>
-                <div class="flex flex-wrap justify-end gap-2">
+                <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={existing()}>
                         <button type="button" class="btn danger" data-nav onClick={remove}>
                             {props.series ? 'Annuler la série' : 'Annuler l\'enregistrement'}
@@ -136,6 +134,6 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                     </button>
                 </div>
             </form>
-        </Modal>
+        </Dialog>
     );
 }

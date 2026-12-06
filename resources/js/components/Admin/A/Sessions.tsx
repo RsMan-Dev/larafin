@@ -2,7 +2,7 @@ import { For, Show, createResource, createSignal, onCleanup, onMount } from 'sol
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { api } from '../../../api';
 import Icon from '../../Icon';
-import Modal from '../C/Modal';
+import Dialog from '../../Dialog';
 import { Notice, message } from './shared';
 
 export type Session = {
@@ -21,7 +21,6 @@ const progress = (s: Session) => {
     return total ? Math.min(100, ((s.PlayState?.PositionTicks ?? 0) / total) * 100) : 0;
 };
 
-const flat = 'focusable grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-white/10';
 
 /** Active devices, refreshed every 10 s while the tab is visible. */
 export default function Sessions() {
@@ -53,13 +52,13 @@ export default function Sessions() {
     onCleanup(stop);
 
     return (
-        <section class="rounded-lg bg-raised p-4 lg:col-span-2">
-            <h2 class="mb-4 text-lg font-semibold">Appareils actifs</h2>
+        <section class="surface p-4 lg:col-span-2">
+            <h2 class="section-title">Appareils actifs</h2>
             <Notice text={error() || (sessions.error && message(sessions.error))} />
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <For each={sessions()} fallback={<li class="text-muted">Aucun appareil actif</li>}>
                     {(s) => (
-                        <li class="flex flex-col space-y-2 rounded-lg bg-panel p-4">
+                        <li class="flex flex-col space-y-2 surface p-4">
                             <p class="font-medium">{s.UserName}</p>
                             <p class="text-sm text-muted">
                                 {s.Client} {s.ApplicationVersion}
@@ -81,14 +80,14 @@ export default function Sessions() {
                             <Show when={s.SupportsRemoteControl}>
                                 <div class="flex space-x-1">
                                     <Show when={s.NowPlayingItem}>
-                                        <button type="button" class={flat} data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
+                                        <button type="button" class="btn icon" data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
                                             <Icon name={s.PlayState?.IsPaused ? 'play_arrow' : 'pause'} />
                                         </button>
-                                        <button type="button" class={flat} data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
+                                        <button type="button" class="btn icon" data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
                                             <Icon name="stop" />
                                         </button>
                                     </Show>
-                                    <button type="button" class={flat} data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
+                                    <button type="button" class="btn icon" data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
                                         <Icon name="message" />
                                     </button>
                                 </div>
@@ -99,7 +98,7 @@ export default function Sessions() {
             </ul>
             <Show when={target()}>
                 {(s) => (
-                    <Modal title="Envoyer un message" onClose={() => setTarget()}>
+                    <Dialog title="Envoyer un message" onClose={() => setTarget()} footer={<button type="button" class="btn" data-nav onClick={() => setTarget()}>Fermer</button>}>
                         <form
                             class="grid gap-4"
                             onSubmit={(e) => {
@@ -111,11 +110,11 @@ export default function Sessions() {
                         >
                             <label class="grid gap-1 text-sm text-muted">
                                 Message pour {s().DeviceName}
-                                <input class="focusable rounded bg-raised px-3 py-2" required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+                                <input class="field" required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
                             </label>
-                            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white" data-nav>Envoyer</button>
+                            <button type="submit" class="btn primary justify-self-start" data-nav>Envoyer</button>
                         </form>
-                    </Modal>
+                    </Dialog>
                 )}
             </Show>
         </section>

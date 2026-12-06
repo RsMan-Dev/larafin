@@ -5,8 +5,6 @@ import { Alert } from './common';
 type Start = { Action: string; PinFile?: string; PinExpirationDate?: string };
 type Done = { Success: boolean; UsersReset: string[] };
 
-const input = 'focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]';
-const button = 'focusable rounded-lg bg-accent py-3 font-semibold text-white';
 const REFUSALS: Record<string, string> = {
     InNetworkRequired: "La réinitialisation n'est possible que depuis le réseau local.",
     ContactAdmin: "Compte introuvable : contactez l'administrateur du serveur.",
@@ -49,7 +47,7 @@ export default function ForgotPasswordPin() {
                 fallback={
                     <>
                         <p class="text-soft">Votre mot de passe est maintenant le code PIN saisi. Changez-le dans votre profil après connexion.</p>
-                        <a href="/web/login" class={`${button} text-center`} data-nav>Retour à la connexion</a>
+                        <a href="/web/login" class="btn primary" data-nav>Retour à la connexion</a>
                     </>
                 }
             >
@@ -57,8 +55,8 @@ export default function ForgotPasswordPin() {
                     when={started()}
                     fallback={
                         <form class="flex flex-col space-y-4" onSubmit={start}>
-                            <input class={input} data-nav placeholder="Nom d'utilisateur" value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
-                            <button type="submit" class={button} data-nav>Envoyer le code PIN</button>
+                            <input class="field" data-nav placeholder="Nom d'utilisateur" value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
+                            <button type="submit" class="btn primary" data-nav>Envoyer le code PIN</button>
                         </form>
                     }
                 >
@@ -67,8 +65,8 @@ export default function ForgotPasswordPin() {
                             <p class="text-sm text-soft">
                                 Un code PIN a été écrit dans le fichier {s().PinFile} sur le serveur (valable jusqu'au {s().PinExpirationDate}). Saisissez-le ici.
                             </p>
-                            <input class={input} data-nav placeholder="Code PIN" value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
-                            <button type="submit" class={button} data-nav>Valider</button>
+                            <input class="field" data-nav placeholder="Code PIN" value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
+                            <button type="submit" class="btn primary" data-nav>Valider</button>
                         </form>
                     )}
                 </Show>

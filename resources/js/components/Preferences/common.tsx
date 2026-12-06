@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
+import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
 import { api, userId } from '../../api';
 
@@ -48,7 +49,7 @@ export const LANGUAGES: [string, string][] = [
 const errorText =(err: unknown) => (err instanceof Error ? err.message : String(err));
 
 export function Alert(props: { message: string }) {
-    return <p role="alert" class="rounded-lg bg-red-900/40 px-4 py-3 text-sm text-red-200">{props.message}</p>;
+    return <p role="alert" class="alert">{props.message}</p>;
 }
 
 /** Shows a red banner on load failure, otherwise renders the children with the loaded data. */
@@ -66,6 +67,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal('');
     const [saved, setSaved] = createSignal(false);
+    const clearSaved = debounce(() => setSaved(false), 2000);
     const submit = async (e: SubmitEvent) => {
         e.preventDefault();
         setBusy(true);
@@ -74,7 +76,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
         try {
             await props.onSave();
             setSaved(true);
-            setTimeout(() => setSaved(false), 2000);
+            clearSaved();
         } catch (err) {
             setError(errorText(err));
         } finally {
@@ -87,7 +89,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <Alert message={error()} />
             </Show>
             {props.children}
-            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-white" data-nav disabled={busy()}>
+            <button type="submit" class="btn primary" data-nav disabled={busy()}>
                 Enregistrer
             </button>
             <Show when={saved()}>
@@ -106,7 +108,7 @@ export function Select(props: { label: string; value: string; options: [string, 
         <label class="flex flex-col space-y-2 text-sm text-soft">
             {props.label}
             <select
-                class="focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]"
+                class="field"
                 data-nav
                 onChange={(e) => props.onChange(e.currentTarget.value)}
             >

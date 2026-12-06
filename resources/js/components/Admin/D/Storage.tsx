@@ -35,8 +35,8 @@ export default function Storage() {
     const folders = () => LABELS.map(([key, label]) => [label, (info() as Info)?.[key] as Folder | undefined] as const).filter(([, f]) => f);
     const libraries = () => ((info()?.Libraries as { Id: string; Name: string; Folders: Folder[] }[]) ?? []);
     return (
-        <section class="rounded-lg bg-raised p-4 lg:col-span-2">
-            <h2 class="mb-4 text-lg font-semibold">Stockage</h2>
+        <section class="surface p-4 lg:col-span-2">
+            <h2 class="section-title">Stockage</h2>
             <Notice text={info.error && message(info.error)} />
             <ul class="grid gap-4 md:grid-cols-2">
                 <For each={info.error ? [] : folders()}>

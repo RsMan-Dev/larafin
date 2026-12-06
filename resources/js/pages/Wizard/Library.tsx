@@ -16,14 +16,14 @@ export default function Library() {
             <ul class="grid gap-2">
                 <For each={folders() ?? []}>
                     {(f) => (
-                        <li class="rounded-lg bg-raised px-4 py-3">
+                        <li class="surface px-4 py-3">
                             <p class="font-medium">{f.Name}</p>
                             <p class="truncate text-sm text-muted">{f.Locations.join(', ')}</p>
                         </li>
                     )}
                 </For>
             </ul>
-            <button type="button" class="focusable justify-self-start rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => setAdding(true)}>
+            <button type="button" class="btn justify-self-start" data-nav onClick={() => setAdding(true)}>
                 Ajouter une bibliothèque
             </button>
             <Show when={adding()}>

@@ -5,7 +5,6 @@ import type { BaseItem } from '../../types';
 type Stream = NonNullable<BaseItem['MediaStreams']>[number];
 type Source = { Id: string; Name?: string; MediaStreams?: Stream[]; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number };
 
-const SELECT = 'min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft';
 
 function Row(props: { label: string; children: JSX.Element }) {
     return (
@@ -26,13 +25,13 @@ export default function Sources(props: { item: BaseItem }) {
 
     return (
         <Show when={streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0}>
-            <div class="overflow-hidden rounded-[0.5rem] border border-line bg-panel/85 p-[1rem] text-sm">
+            <div class="surface overflow-hidden p-[1rem] text-sm">
                 <Show when={sources().length > 1}>
                     <Row label="Version">
                         <select
                             name="MediaSourceId"
                             data-item={props.item.Id}
-                            class={SELECT}
+                            class="field min-w-0 flex-1"
                             onChange={(e) => setAt(e.currentTarget.selectedIndex)}
                         >
                             <For each={sources()}>{(s) => <option value={s.Id}>{s.Name}</option>}</For>
@@ -41,14 +40,14 @@ export default function Sources(props: { item: BaseItem }) {
                 </Show>
                 <Show when={streams('Video').length}>
                     <Row label="Flux vidéo">
-                        <select class={SELECT} disabled>
+                        <select class="field min-w-0 flex-1" disabled>
                             <For each={streams('Video')}>{(s) => <option>{label(s)}</option>}</For>
                         </select>
                     </Row>
                 </Show>
                 <Show when={streams('Audio').length}>
                     <Row label="Flux audio">
-                        <select name="AudioStreamIndex" data-item={props.item.Id} class={SELECT} disabled={streams('Audio').length < 2}>
+                        <select name="AudioStreamIndex" data-item={props.item.Id} class="field min-w-0 flex-1" disabled={streams('Audio').length < 2}>
                             <For each={streams('Audio')}>
                                 {(s) => (
                                     <option value={s.Index} selected={s.Index === source().DefaultAudioStreamIndex}>
@@ -61,7 +60,7 @@ export default function Sources(props: { item: BaseItem }) {
                 </Show>
                 <Show when={streams('Subtitle').length}>
                     <Row label="Sous-titres">
-                        <select name="SubtitleStreamIndex" data-item={props.item.Id} class={SELECT}>
+                        <select name="SubtitleStreamIndex" data-item={props.item.Id} class="field min-w-0 flex-1">
                             <option value="" selected={(source().DefaultSubtitleStreamIndex ?? -1) === -1}>
                                 Désactivés
                             </option>

@@ -17,11 +17,11 @@ export default function RemoteAccess() {
         <Step step="remoteaccess" title="Accès distant" error={error()} next={next}>
             <label class="flex items-center space-x-3">
                 <input type="checkbox" checked={remote()} onChange={(e) => setRemote(e.currentTarget.checked)} />
-                <span>Autoriser les connexions à distance à ce serveur</span>
+                Autoriser les connexions à distance à ce serveur
             </label>
             <label class="flex items-center space-x-3">
                 <input type="checkbox" checked={mapping()} onChange={(e) => setMapping(e.currentTarget.checked)} />
-                <span>Activer le mappage automatique des ports</span>
+                Activer le mappage automatique des ports
             </label>
         </Step>
     );

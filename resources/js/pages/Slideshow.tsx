@@ -1,6 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
-import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, on, onMount, Show } from 'solid-js';
 import { authToken } from '../api';
 import Icon from '../components/Icon';
 import Pager from '../components/Reader/Pager';
@@ -9,7 +10,6 @@ import { canDownload, loadSlides, photoUrl } from '../components/Reader/slides';
 const SLIDE_MS = 3000;
 const HIDE_AFTER_MS = 3000;
 
-const button = 'focusable grid h-12 w-12 shrink-0 place-items-center rounded-full hover:bg-white/10';
 
 export default function Slideshow(props: { id: string }) {
     const [slides] = createResource(() => props.id, loadSlides);
@@ -41,11 +41,10 @@ export default function Slideshow(props: { id: string }) {
             () => undefined,
         );
 
-    let hideTimer = 0;
+    const hideLater = debounce(() => setIdle(true), HIDE_AFTER_MS);
     const wake = () => {
         setIdle(false);
-        clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(() => setIdle(true), HIDE_AFTER_MS);
+        hideLater();
     };
     const onKey = (e: KeyboardEvent) => {
         wake();
@@ -62,7 +61,6 @@ export default function Slideshow(props: { id: string }) {
         makeEventListener(document, 'keydown', onKey);
         makeEventListener(document, 'fullscreenchange', onFullscreenChange);
     });
-    onCleanup(() => clearTimeout(hideTimer));
 
     const hidden = () => (idle() ? 'invisible opacity-0' : '');
 
@@ -76,20 +74,20 @@ export default function Slideshow(props: { id: string }) {
                 controls={!idle()}
             />
             <div class={`absolute inset-x-0 top-0 flex items-center justify-end space-x-2 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${hidden()}`}>
-                <button type="button" data-nav aria-label={playing() ? 'Pause' : 'Lecture'} class={button} onClick={togglePlay}>
+                <button type="button" data-nav aria-label={playing() ? 'Pause' : 'Lecture'} class="btn icon h-12 w-12" onClick={togglePlay}>
                     <Icon name={playing() ? 'pause' : 'play_arrow'} />
                 </button>
                 <Show when={download()}>
-                    <a href={`/Items/${props.id}/Download?ApiKey=${encodeURIComponent(authToken())}`} download="" aria-label="Télécharger" data-nav class={button}>
+                    <a href={`/Items/${props.id}/Download?ApiKey=${encodeURIComponent(authToken())}`} download="" aria-label="Télécharger" data-nav class="btn icon h-12 w-12">
                         <Icon name="download" />
                     </a>
                 </Show>
                 <Show when={canFullscreen}>
-                    <button type="button" data-nav aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'} class={button} onClick={toggleFullscreen}>
+                    <button type="button" data-nav aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'} class="btn icon h-12 w-12" onClick={toggleFullscreen}>
                         <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
                 </Show>
-                <button type="button" data-nav aria-label="Fermer" class={button} onClick={() => history.back()}>
+                <button type="button" data-nav aria-label="Fermer" class="btn icon h-12 w-12" onClick={() => history.back()}>
                     <Icon name="close" />
                 </button>
             </div>

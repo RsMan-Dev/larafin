@@ -7,6 +7,7 @@ import { playable } from './CardMenu';
 import Icon from './Icon';
 import { openItemMenu } from './ItemMenu';
 import { isTv } from '../nav';
+import { createLongPress } from '../longPress';
 import type { MenuContext } from './ItemMenu/commands';
 import { mountSelectionBar } from './Library/Selection';
 import { active, gone as isGone, has, patched, register, start, toggle as toggleSelect } from './Library/selectionStore';
@@ -67,31 +68,9 @@ export default function Card(props: {
     // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
     const select = () => (sel() ? menu().onSelect : undefined);
     let touch = false;
-    const hold = (e: PointerEvent) => {
-        touch = e.pointerType === 'touch';
-        const onSelect = select();
-        if (!onSelect || e.button > 0 || (touch && !SAFARI)) return;
-        const [x, y] = [e.clientX, e.clientY];
-        const move = (m: PointerEvent) => (Math.abs(m.clientX - x) >= 5 || Math.abs(m.clientY - y) >= 5) && stop();
-        const stop = () => {
-            clearTimeout(timer);
-            removeEventListener('pointerup', stop);
-            removeEventListener('pointercancel', stop);
-            removeEventListener('pointermove', move);
-        };
-        const timer = setTimeout(() => {
-            stop();
-            onSelect();
-            // The release that ends the hold must not open the card nor untick it.
-            const swallow = (c: Event) => (c.preventDefault(), c.stopPropagation());
-            addEventListener('click', swallow, true);
-            addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true });
-        }, 550);
-        addEventListener('pointerup', stop);
-        addEventListener('pointercancel', stop);
-        addEventListener('pointermove', move);
-    };
+    const track = (e: PointerEvent) => (touch = e.pointerType === 'touch');
     let el!: HTMLDivElement;
+    createLongPress(() => el, () => select()?.(), 550, (e) => !!select() && e.button === 0 && !(e.pointerType === 'touch' && !SAFARI));
     onMount(() => {
         if (sel()) onCleanup(register(el, props.item));
     });
@@ -114,9 +93,9 @@ export default function Card(props: {
     return (
         <div
             ref={el}
-            class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'rounded-2xl border border-edge bg-raised p-2' : ''}`}
+            class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
             style={{ width }}
-            onPointerDown={hold}
+            onPointerDown={track}
             onContextMenu={(e) => {
                 e.preventDefault();
                 const onSelect = select();
@@ -135,62 +114,60 @@ export default function Card(props: {
                     toggleSelect(props.item);
                 }}
             />
-            <div class="pointer-events-none relative">
-                <div
-                    class={`card-frame relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
-                    style={{ 'aspect-ratio': `${w} / ${h}`, contain: 'layout paint' }}
+            <div
+                class={`card-frame pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
+                style={{ 'aspect-ratio': `${w} / ${h}`, contain: 'layout paint' }}
+            >
+                <Show
+                    when={image()}
+                    fallback={
+                        <div class="flex h-full w-full items-center justify-center p-4 text-center">
+                            <Show
+                                when={props.item.Type === 'CollectionFolder' && backdrop}
+                                fallback={<Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />}
+                            >
+                                <span class="text-2xl font-bold text-white">{props.item.Name}</span>
+                            </Show>
+                        </div>
+                    }
                 >
-                    <Show
-                        when={image()}
-                        fallback={
-                            <div class="flex h-full w-full items-center justify-center p-4 text-center">
-                                <Show
-                                    when={props.item.Type === 'CollectionFolder' && backdrop}
-                                    fallback={<Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />}
-                                >
-                                    <span class="text-2xl font-bold text-white">{props.item.Name}</span>
-                                </Show>
-                            </div>
-                        }
-                    >
-                        {(src) => (
-                            <img
-                                src={src()}
-                                alt=""
-                                loading="lazy"
-                                width={w}
-                                height={h}
-                                class="poster h-full w-full object-cover"
-                                style={{ opacity: loaded() ? 1 : 0 }}
-                                onLoad={() => setLoaded(true)}
-                                onError={() => setFailed(true)}
-                            />
-                        )}
-                    </Show>
-                    <Show when={overlay()}>
-                        <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
-                            {name()}
-                        </div>
-                    </Show>
-                    <Show when={info().Played}>
-                        <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-white">
-                            <Icon name="check" size={16} />
-                        </span>
-                    </Show>
-                    <Show when={!info().Played && count() > 0}>
-                        <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-white">
-                            {count() > 99 ? '99+' : count()}
-                        </span>
-                    </Show>
-                    <Show when={pct() > 0 && pct() < 100}>
-                        <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                            <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
-                        </div>
-                    </Show>
-                    <Show when={active()}>
-                        <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />
-                    </Show>
-                </div>
+                    {(src) => (
+                        <img
+                            src={src()}
+                            alt=""
+                            loading="lazy"
+                            width={w}
+                            height={h}
+                            class="poster h-full w-full object-cover"
+                            style={{ opacity: loaded() ? 1 : 0 }}
+                            onLoad={() => setLoaded(true)}
+                            onError={() => setFailed(true)}
+                        />
+                    )}
+                </Show>
+                <Show when={overlay()}>
+                    <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
+                        {name()}
+                    </div>
+                </Show>
+                <Show when={info().Played}>
+                    <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
+                        <Icon name="check" size={16} />
+                    </span>
+                </Show>
+                <Show when={!info().Played && count() > 0}>
+                    <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-accent-on">
+                        {count() > 99 ? '99+' : count()}
+                    </span>
+                </Show>
+                <Show when={pct() > 0 && pct() < 100}>
+                    <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                        <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
+                    </div>
+                </Show>
+                <Show when={active()}>
+                    <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />
+                </Show>
                 <Show when={!active()}>
                     <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
                         <Show when={playable(props.item)}>
@@ -198,7 +175,7 @@ export default function Card(props: {
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
                                 data-media={props.item.MediaType}
-                                class="focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full border border-play-edge bg-play text-white"
+                                class="btn icon h-[2.1rem] w-[2.1rem] border border-play-edge bg-play text-accent-on"
                                 data-nav
                                 aria-label="Lire"
                             >
@@ -216,7 +193,7 @@ export default function Card(props: {
                                 {([icon, label, on, toggle]) => (
                                     <button
                                         type="button"
-                                        class={`focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
+                                        class={`btn icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
                                         data-nav
                                         aria-label={label}
                                         onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
@@ -231,7 +208,7 @@ export default function Card(props: {
             </div>
             {/* ElegantFin hides library captions: the tile carries the name */}
             <Show when={!library}>
-                <div class="mt-[0.75rem] px-2 text-center">
+                <div class="mt-3 px-2 text-center">
                     <Show when={titled()}>
                         <div class="truncate">{name()}</div>
                     </Show>

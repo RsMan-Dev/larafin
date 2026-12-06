@@ -2,7 +2,7 @@ import { For, Show, createEffect, createResource, createSignal, onCleanup } from
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
 import Icon from '../../components/Icon';
-import Modal from '../../components/Admin/C/Modal';
+import Dialog from '../../components/Dialog';
 import TriggerForm, { type Trigger, triggerLabel } from '../../components/Admin/D/TriggerForm';
 import { loaded } from '../../components/Admin/C/ConfigForm';
 
@@ -40,14 +40,14 @@ export default function Tasks() {
     return (
         <AdminLayout section="tasks" title="Tâches planifiées">
             <Show when={error() || tasks.error}>
-                <p role="alert" class="mb-6 rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error() || `Erreur : ${tasks.error}`}</p>
+                <p role="alert" class="mb-6 alert">{error() || `Erreur : ${tasks.error}`}</p>
             </Show>
             <div class="grid gap-8">
                 <For each={groups()}>
                     {([category, items]) => (
                         <section class="grid gap-3">
-                            <h2 class="text-lg font-medium">{category}</h2>
-                            <ul class="grid divide-y divide-line rounded-lg bg-raised">
+                            <h2 class="section-title">{category}</h2>
+                            <ul class="surface grid divide-y divide-line">
                                 <For each={items}>
                                     {(task) => (
                                         <li class="flex items-center space-x-4 px-4 py-3">
@@ -60,7 +60,7 @@ export default function Tasks() {
                                             </Show>
                                             <button
                                                 type="button"
-                                                class="focusable grid h-10 w-10 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10"
+                                                class="btn icon"
                                                 data-nav
                                                 aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
                                                 onClick={() =>
@@ -83,7 +83,7 @@ export default function Tasks() {
             </div>
             <Show when={current()}>
                 {(task) => (
-                    <Modal title={task().Name} onClose={() => setOpenId()}>
+                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" class="btn" data-nav onClick={() => setOpenId()}>Fermer</button>}>
                         <Show when={task().Triggers.length} fallback={<p class="text-muted">Aucun déclencheur.</p>}>
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
@@ -92,7 +92,7 @@ export default function Tasks() {
                                             <span>{triggerLabel(t)}</span>
                                             <button
                                                 type="button"
-                                                class="focusable grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-white/10"
+                                                class="btn icon"
                                                 data-nav
                                                 aria-label="Supprimer le déclencheur"
                                                 onClick={() =>
@@ -110,7 +110,7 @@ export default function Tasks() {
                             </ul>
                         </Show>
                         <TriggerForm add={(t) => act(api(`/ScheduledTasks/${task().Id}/Triggers`, { method: 'POST', body: [...task().Triggers, t] }))} />
-                    </Modal>
+                    </Dialog>
                 )}
             </Show>
         </AdminLayout>

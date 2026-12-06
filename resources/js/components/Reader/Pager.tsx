@@ -1,5 +1,6 @@
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { debounce } from '@solid-primitives/scheduled';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
 
@@ -24,7 +25,8 @@ export default function Pager<T>(props: {
     let swipe = { x: 0, y: 0 };
     let press = { x: 0, y: 0, sx: 0, sy: 0, moved: false };
     // a first click waits 300 ms: a second click inside that delay is a double tap, not a tap
-    let tap = { time: 0, timer: 0 };
+    let tap = { time: 0 };
+    const tapLater = debounce(() => props.onTap?.(), 300);
 
     const go = (i: number) => {
         const next = Math.min(last(), Math.max(0, i));
@@ -47,9 +49,6 @@ export default function Pager<T>(props: {
         keys[e.key]();
     };
     onMount(() => makeEventListener(document, 'keydown', onKey));
-    onCleanup(() => {
-        clearTimeout(tap.timer);
-    });
     createEffect(on(() => props.index, () => setZoom(NO_ZOOM), { defer: true }));
 
     const onTouchStart = (e: TouchEvent) => {
@@ -70,13 +69,13 @@ export default function Pager<T>(props: {
     const onClick = (page: number, e: MouseEvent) => {
         if (press.moved) return;
         if (props.zoom === false) return props.onTap?.();
-        clearTimeout(tap.timer);
+        tapLater.clear();
         if (Date.now() - tap.time < 300) {
             tap.time = 0;
             return toggleZoom(page, e);
         }
         tap.time = Date.now();
-        tap.timer = window.setTimeout(() => props.onTap?.(), 300);
+        tapLater();
     };
 
     const onDown = (e: PointerEvent) => {
@@ -109,7 +108,6 @@ export default function Pager<T>(props: {
         };
     };
 
-    const chevron = 'focusable pointer-events-auto grid h-[2.35rem] w-[2.35rem] place-items-center rounded-full bg-black/50 text-white disabled:opacity-40';
 
     return (
         <div class="relative h-full w-full overflow-hidden" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -136,11 +134,11 @@ export default function Pager<T>(props: {
             </div>
             <Show when={props.controls !== false}>
                 <div class="pointer-events-none absolute inset-x-0 top-1/2 flex justify-between px-2">
-                    <button type="button" class={chevron} data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
+                    <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
                         disabled={props.rtl ? props.index >= last() : props.index <= 0} onClick={() => step(-1)}>
                         <Icon name="chevron_left" />
                     </button>
-                    <button type="button" class={chevron} data-nav aria-label={props.rtl ? 'Précédent' : 'Suivant'}
+                    <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Précédent' : 'Suivant'}
                         disabled={props.rtl ? props.index <= 0 : props.index >= last()} onClick={() => step(1)}>
                         <Icon name="chevron_right" />
                     </button>

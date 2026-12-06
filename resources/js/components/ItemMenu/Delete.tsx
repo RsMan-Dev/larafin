@@ -2,7 +2,7 @@ import { createSignal, Show } from 'solid-js';
 import { api } from '../../api';
 import type { BaseItem } from '../../types';
 import { openLayer } from './host';
-import { BTN, Dialog } from './ui';
+import { Dialog } from './ui';
 
 /** Confirms, then deletes the item from disk and library; resolves true once deleted. */
 export function deleteItem(item: BaseItem): Promise<boolean> {
@@ -16,8 +16,8 @@ export function deleteItem(item: BaseItem): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class={BTN} data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="focusable rounded-full bg-red-600 px-4 py-2 text-sm font-medium text-white" data-nav onClick={() => void remove()}>
+                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="btn danger" data-nav onClick={() => void remove()}>
                             Supprimer
                         </button>
                     </>
@@ -51,8 +51,8 @@ export function deleteItems(items: BaseItem[]): Promise<string[]> {
                 onClose={() => done([])}
                 footer={
                     <>
-                        <button type="button" class={BTN} data-nav onClick={() => done([])}>Annuler</button>
-                        <button type="button" class="focusable rounded-full bg-red-600 px-4 py-2 text-sm font-medium text-white" data-nav onClick={() => void remove()}>
+                        <button type="button" class="btn" data-nav onClick={() => done([])}>Annuler</button>
+                        <button type="button" class="btn danger" data-nav onClick={() => void remove()}>
                             Supprimer
                         </button>
                     </>

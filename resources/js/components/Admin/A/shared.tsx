@@ -34,7 +34,7 @@ export function relative(iso: string): string {
 export function Notice(props: { text?: string | null }) {
     return (
         <Show when={props.text}>
-            <p role="alert" class="mb-4 rounded-lg bg-red-500/15 px-4 py-2 text-sm text-red-200">
+            <p role="alert" class="alert mb-4">
                 {props.text}
             </p>
         </Show>

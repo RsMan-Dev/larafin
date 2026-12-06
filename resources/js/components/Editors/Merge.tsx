@@ -1,7 +1,8 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem, ItemsResult } from '../../types';
-import { Dialog, Input, Notice, type EditorProps } from './Dialog';
+import Dialog from '../Dialog';
+import { Input, Notice, type EditorProps } from './Dialog';
 
 export default function Merge(props: EditorProps) {
     const id = props.item.Id;
@@ -42,15 +43,20 @@ export default function Merge(props: EditorProps) {
             title={`Versions : ${props.item.Name}`}
             onClose={props.onClose}
             footer={
-                <button
-                    type="button"
-                    class="btn primary"
-                    data-nav
-                    disabled={busy() || chosen().length === 0}
-                    onClick={() => void run(() => api('/Videos/MergeVersions', { method: 'POST', query: { ids: [id, ...chosen()].join(',') } }))}
-                >
-                    Fusionner les versions
-                </button>
+                <>
+                    <button
+                        type="button"
+                        class="btn primary"
+                        data-nav
+                        disabled={busy() || chosen().length === 0}
+                        onClick={() => void run(() => api('/Videos/MergeVersions', { method: 'POST', query: { ids: [id, ...chosen()].join(',') } }))}
+                    >
+                        Fusionner les versions
+                    </button>
+                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                        Fermer
+                    </button>
+                </>
             }
         >
             <Notice error={error()} />
@@ -76,17 +82,21 @@ export default function Merge(props: EditorProps) {
                 </button>
             </div>
             <Notice empty={results()?.length === 0 && 'Aucun résultat.'} />
-            <For each={results() ?? []}>
-                {(i) => (
-                    <label class="flex items-center space-x-3 rounded bg-raised px-3 py-2">
-                        <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => toggle(i.Id)} />
-                        <span class="min-w-0">
-                            <span class="block truncate">{i.SeriesName ? `${i.SeriesName} · ${i.Name}` : i.Name} {i.ProductionYear ? `(${i.ProductionYear})` : ''}</span>
-                            <span class="block truncate text-xs text-muted">{String(i.Path ?? '')}</span>
-                        </span>
-                    </label>
-                )}
-            </For>
+            <ul>
+                <For each={results() ?? []}>
+                    {(i) => (
+                        <li>
+                            <label class="surface flex items-center space-x-3 px-3 py-2">
+                                <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => toggle(i.Id)} />
+                                <span class="min-w-0">
+                                    <span class="block truncate">{i.SeriesName ? `${i.SeriesName} · ${i.Name}` : i.Name} {i.ProductionYear ? `(${i.ProductionYear})` : ''}</span>
+                                    <span class="block truncate text-xs text-muted">{String(i.Path ?? '')}</span>
+                                </span>
+                            </label>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </Dialog>
     );
 }

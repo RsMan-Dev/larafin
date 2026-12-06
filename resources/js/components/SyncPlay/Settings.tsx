@@ -1,5 +1,5 @@
-import { For, onMount } from 'solid-js';
-import { makeEventListener } from '@solid-primitives/event-listener';
+import { For } from 'solid-js';
+import Dialog from '../Dialog';
 import { type Settings as Values, change, settings } from './settings';
 
 const NUMBERS: [keyof Values, string][] = [
@@ -13,44 +13,43 @@ const FLAGS: [keyof Values, string][] = [
     ['useSpeedToSync', 'Utiliser SpeedToSync'],
     ['useSkipToSync', 'Utiliser SkipToSync'],
 ];
-const box = 'flex items-center justify-between gap-4 py-1.5 text-sm';
+const box = 'flex items-center justify-between space-x-4 py-1.5 text-sm';
 
 /** SyncPlay's drift-correction settings, saved at once. */
 export default function Settings(props: { onClose: () => void }) {
-    onMount(() => {
-        const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
-        makeEventListener(window, 'keydown', key);
-    });
     return (
-        <div class="anim-fade fixed inset-0 z-50 grid place-items-center bg-black/60" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-            <div class="anim-pop max-h-[90vh] w-[28rem] max-w-[92vw] overflow-y-auto rounded-lg bg-header p-5" role="dialog" aria-label="Paramètres SyncPlay">
-                <h2 class="mb-2 text-lg">Paramètres SyncPlay</h2>
-                <p class="mb-2 text-xs text-muted">Correction de la dérive de lecture</p>
+        <Dialog title="Paramètres SyncPlay" onClose={props.onClose}>
+            <p class="mb-2 text-xs text-muted">Correction de la dérive de lecture</p>
+            <ul>
                 <For each={FLAGS}>
                     {([key, label]) => (
-                        <label class={box}>
-                            {label}
-                            <input type="checkbox" class="focusable" checked={settings[key] as boolean} onChange={(e) => change(key, e.currentTarget.checked as never)} />
-                        </label>
+                        <li>
+                            <label class={box}>
+                                {label}
+                                <input type="checkbox" class="focusable" checked={settings[key] as boolean} onChange={(e) => change(key, e.currentTarget.checked as never)} />
+                            </label>
+                        </li>
                     )}
                 </For>
                 <For each={NUMBERS}>
                     {([key, label]) => (
-                        <label class={box}>
-                            {label}
-                            <input
-                                type="number"
-                                class="focusable w-24 rounded bg-white/10 px-2 py-1 text-right"
-                                value={settings[key] as number}
-                                onChange={(e) => change(key, (Number(e.currentTarget.value) || 0) as never)}
-                            />
-                        </label>
+                        <li>
+                            <label class={box}>
+                                {label}
+                                <input
+                                    type="number"
+                                    class="field w-24 text-right"
+                                    value={settings[key] as number}
+                                    onChange={(e) => change(key, (Number(e.currentTarget.value) || 0) as never)}
+                                />
+                            </label>
+                        </li>
                     )}
                 </For>
-                <button type="button" class="focusable mt-4 ml-auto block rounded-lg bg-white/10 px-4 py-2 text-sm" data-nav onClick={props.onClose}>
-                    Fermer
-                </button>
-            </div>
-        </div>
+            </ul>
+            <button type="button" class="btn mt-4 ml-auto block" data-nav onClick={props.onClose}>
+                Fermer
+            </button>
+        </Dialog>
     );
 }

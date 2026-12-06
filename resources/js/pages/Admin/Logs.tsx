@@ -33,7 +33,7 @@ export default function Logs() {
                                 <li>
                                     <button
                                         type="button"
-                                        class={`focusable flex w-full items-center justify-between space-x-4 rounded-lg px-4 py-2.5 text-left text-sm ${name() === f.Name ? 'bg-white/10 text-white' : 'text-soft'}`}
+                                        class="nav-link flex w-full items-center justify-between space-x-4 text-left"
                                         data-nav
                                         aria-pressed={name() === f.Name}
                                         onClick={() => setName(f.Name)}
@@ -51,7 +51,7 @@ export default function Logs() {
                 <div class="min-w-0">
                     <Notice text={text.error && message(text.error)} />
                     <pre
-                        class="focusable max-h-[70vh] overflow-auto rounded-lg bg-panel p-4 font-mono text-xs whitespace-pre text-soft"
+                        class="focusable max-h-[70vh] overflow-auto surface p-4 font-mono text-xs whitespace-pre text-soft"
                         tabIndex={0}
                     >
                         {text() ?? (name() ? 'Chargement…' : 'Choisis un journal dans la liste.')}

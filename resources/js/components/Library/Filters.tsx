@@ -20,8 +20,6 @@ const STATUS: [string, string][] = [
     ['Ended', 'Terminée'],
 ];
 
-const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
-const heading = 'px-3 pt-2 pb-1 text-xs uppercase text-muted';
 
 const split = (p: URLSearchParams, key: string, sep = ',') => p.get(key)?.split(sep).filter(Boolean) ?? [];
 
@@ -61,15 +59,21 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
     };
     return (
         <Show when={props.items.length}>
-            <p class={heading}>{props.title}</p>
-            <For each={props.items}>
-                {([key, label]) => (
-                    <label class={option}>
-                        <input type="checkbox" class="focusable" data-nav checked={current().includes(key)} onChange={() => toggle(key)} />
-                        <span>{label}</span>
-                    </label>
-                )}
-            </For>
+            <section>
+                <h3 class="label px-3 pt-2 pb-1">{props.title}</h3>
+                <ul>
+                    <For each={props.items}>
+                        {([key, label]) => (
+                            <li>
+                                <label class="menu-item">
+                                    <input type="checkbox" class="focusable" data-nav checked={current().includes(key)} onChange={() => toggle(key)} />
+                                    <span>{label}</span>
+                                </label>
+                            </li>
+                        )}
+                    </For>
+                </ul>
+            </section>
         </Show>
     );
 }

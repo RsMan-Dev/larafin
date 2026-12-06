@@ -6,8 +6,6 @@ import Icon from '../Icon';
 import { Alert, Form, Heading, Loaded, forgetUser, loadUser } from './common';
 import type { UserDto } from './common';
 
-const input = 'focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]';
-
 /** Avatar and password, the two forms of the profile. */
 export default function Profile() {
     const page = usePage<SharedProps>();
@@ -79,7 +77,7 @@ function Avatar(props: { tag?: string; token: string }) {
                         data-nav
                         onChange={(e) => setFile(e.currentTarget.files?.[0])}
                     />
-                    <button type="button" class="focusable self-start rounded-lg bg-raised px-4 py-2 text-sm" data-nav onClick={remove}>
+                    <button type="button" class="btn self-start" data-nav onClick={remove}>
                         Supprimer
                     </button>
                 </div>
@@ -109,11 +107,11 @@ function Password() {
             <Heading>Mot de passe</Heading>
             <label class="flex flex-col space-y-2 text-sm text-soft">
                 Mot de passe actuel
-                <input type="password" autocomplete="current-password" class={input} data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
+                <input type="password" autocomplete="current-password" class="field" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
             </label>
             <label class="flex flex-col space-y-2 text-sm text-soft">
                 Nouveau mot de passe
-                <input type="password" autocomplete="new-password" class={input} data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
+                <input type="password" autocomplete="new-password" class="field" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
         </Form>
     );

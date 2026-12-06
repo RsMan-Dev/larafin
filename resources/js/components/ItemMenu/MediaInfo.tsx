@@ -2,7 +2,7 @@ import { createResource, For, Show } from 'solid-js';
 import { api, userId } from '../../api';
 import type { BaseItem } from '../../types';
 import { openLayer } from './host';
-import { BTN, Dialog } from './ui';
+import { Dialog } from './ui';
 
 type Stream = Record<string, unknown> & { Type: string; Index: number };
 type Source = { Name?: string; Path?: string; Container?: string; Size?: number; Bitrate?: number; MediaStreams?: Stream[] };
@@ -20,7 +20,7 @@ export function showMediaInfo(item: BaseItem): Promise<void> {
         );
         const copy = (s: Source) => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined);
         return (
-            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" class={BTN} data-nav onClick={() => done()}>Fermer</button>}>
+            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" class="btn" data-nav onClick={() => done()}>Fermer</button>}>
                 <div class="grid max-h-[65vh] gap-4 overflow-y-auto text-sm">
                     <For each={sources()}>
                         {(s) => (
@@ -29,7 +29,7 @@ export function showMediaInfo(item: BaseItem): Promise<void> {
                                 <For each={s.MediaStreams}>
                                     {(st) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
                                 </For>
-                                <button type="button" class={`${BTN} justify-self-start`} data-nav onClick={() => copy(s)}>Copier</button>
+                                <button type="button" class="btn justify-self-start" data-nav onClick={() => copy(s)}>Copier</button>
                             </div>
                         )}
                     </For>

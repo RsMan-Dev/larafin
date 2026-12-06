@@ -60,7 +60,7 @@ function NewUser() {
                 type="submit"
                 disabled={busy()}
                 data-nav
-                class="focusable mt-2 self-start rounded-full bg-accent px-6 py-2 font-medium text-white"
+                class="btn primary mt-2 self-start"
             >
                 Créer
             </button>
@@ -149,7 +149,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                 Classification maximale
                 <select
                     data-nav
-                    class="focusable w-full rounded-md bg-raised px-3 py-2 text-[#e6e9ef]"
+                    class="field w-full"
                     value={props.policy.MaxParentalRating ?? ''}
                     onChange={(e) => props.set('MaxParentalRating', e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
                 >
@@ -171,7 +171,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                             type="button"
                             data-nav
                             aria-label="Retirer la plage"
-                            class="focusable grid h-9 w-9 place-items-center rounded-full hover:bg-white/10"
+                            class="btn icon"
                             onClick={() => props.set('AccessSchedules', props.policy.AccessSchedules.filter((_, j) => j !== i()))}
                         >
                             ×
@@ -182,13 +182,13 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
             <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                 <label class="flex flex-col space-y-2 text-sm text-muted">
                     Jour
-                    <select data-nav class="focusable rounded-md bg-raised px-3 py-2 text-[#e6e9ef]" value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
+                    <select data-nav class="field" value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
                         <For each={DAYS}>{(d) => <option value={d}>{d}</option>}</For>
                     </select>
                 </label>
                 <Input label="Début (h)" type="number" min={0} max={24} value={start()} onInput={(v) => setStart(Number(v))} />
                 <Input label="Fin (h)" type="number" min={0} max={24} value={end()} onInput={(v) => setEnd(Number(v))} />
-                <button type="button" data-nav class="focusable rounded-full bg-white/10 px-4 py-2" onClick={addSchedule}>
+                <button type="button" data-nav class="btn" onClick={addSchedule}>
                     Ajouter la plage
                 </button>
             </div>
@@ -214,7 +214,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
             <Input label="Confirmation" type="password" value={confirm()} onInput={(v) => setConfirm(v)} />
             <div class="flex space-x-2">
                 <Save onClick={put} />
-                <button type="button" data-nav class="focusable mt-4 rounded-full bg-white/10 px-6 py-2" onClick={() => send('')}>
+                <button type="button" data-nav class="btn mt-4" onClick={() => send('')}>
                     Vider le mot de passe
                 </button>
             </div>
@@ -247,8 +247,8 @@ function Form(props: { user: AdminUser }) {
                         <button
                             type="button"
                             data-nav
-                            aria-current={tab() === key ? 'page' : undefined}
-                            class={`focusable shrink-0 rounded-full px-4 py-1.5 text-sm ${tab() === key ? 'bg-soft text-ink' : 'bg-white/5 text-soft'}`}
+                            aria-pressed={tab() === key}
+                            class="nav-link shrink-0"
                             onClick={() => setTab(key)}
                         >
                             {label}

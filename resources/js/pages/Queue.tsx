@@ -23,7 +23,6 @@ const FORWARD = 300_000_000;
 // Arrow keys on the seek bar: left/right 10 s, down/up 30 s.
 const STEP: Record<string, number> = { ArrowLeft: -BACK, ArrowRight: BACK, ArrowDown: -FORWARD, ArrowUp: FORWARD };
 
-const button = 'focusable grid h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 place-items-center rounded-full hover:bg-white/10';
 const link = 'focusable hover:text-accent';
 
 function Btn(props: { icon: string; label: string; active?: boolean; onClick: () => void }) {
@@ -33,7 +32,7 @@ function Btn(props: { icon: string; label: string; active?: boolean; onClick: ()
             data-nav
             aria-label={props.label}
             title={props.label}
-            class={`${button} ${props.active ? 'text-accent' : ''}`}
+            class={`btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 ${props.active ? 'text-accent' : ''}`}
             onClick={props.onClick}
         >
             <Icon name={props.icon} size={24} />
@@ -115,7 +114,7 @@ export default function Queue() {
                         <span>{clock(np().runtimeTicks / 1e7)}</span>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-center gap-2">
+                    <div class="flex flex-wrap items-center justify-center space-x-2">
                         <Btn icon="shuffle" label="Aléatoire" active={np().shuffled} onClick={() => player.toggleShuffle()} />
                         <Btn icon="skip_previous" label="Précédent" onClick={() => player.previous()} />
                         <Btn icon="replay_10" label="Reculer de 10 secondes" onClick={() => seek(np().positionTicks - BACK)} />
@@ -126,7 +125,7 @@ export default function Queue() {
                         <Btn icon={np().repeat === 'one' ? 'repeat_one' : 'repeat'} label="Répétition" active={np().repeat !== 'none'} onClick={() => player.cycleRepeat()} />
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-center gap-2">
+                    <div class="flex flex-wrap items-center justify-center space-x-2">
                         <Show when={canMute()}>
                             <Btn icon={np().muted ? 'volume_off' : 'volume_up'} label={np().muted ? 'Réactiver le son' : 'Muet'} onClick={() => player.setMuted(!np().muted)} />
                         </Show>
@@ -147,7 +146,7 @@ export default function Queue() {
                             <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
                         </Show>
                         <Show when={item()?.MediaType === 'Audio'}>
-                            <Link href="/web/lyrics" class={`${button} max-sm:hidden`} aria-label="Paroles" title="Paroles" data-nav>
+                            <Link href="/web/lyrics" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
                                 <Icon name="lyrics" size={24} />
                             </Link>
                         </Show>
@@ -156,7 +155,7 @@ export default function Queue() {
                         </Show>
                     </div>
 
-                    <section class="rounded bg-panel">
+                    <section class="surface">
                         <QueueList />
                     </section>
                 </div>
