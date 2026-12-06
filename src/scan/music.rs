@@ -71,7 +71,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                 items.push(item);
             }
         }
-        let mut track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key(&title), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
+        let mut track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
         touched.insert(album);

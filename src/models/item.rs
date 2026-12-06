@@ -342,6 +342,7 @@ impl Item {
     pub fn sort_key_of(kind: &str, name: &str, season: Option<i32>, number: Option<i32>) -> String {
         match (kind, season, number) {
             ("Season", _, Some(n)) => format!("{n:04}"),
+            ("Audio", ..) => format!("{}{}{name}", season.map(|s| format!("{s:04} - ")).unwrap_or_default(), number.map(|n| format!("{n:04} - ")).unwrap_or_default()),
             ("Episode", ..) => format!("{}{}{name}", season.map(|s| format!("{s:03} - ")).unwrap_or_default(), number.map(|n| format!("{n:04} - ")).unwrap_or_default()),
             _ => Self::sort_key(name),
         }
@@ -460,6 +461,7 @@ mod tests {
         assert_eq!(Item::sort_key("Mr. & Mrs. Smith"), "mr   mrs  smith");
         assert_eq!(Item::sort_key_of("Season", "Saison 2", None, Some(2)), "0002");
         assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");
+        assert_eq!(Item::sort_key_of("Audio", "Piste Un", None, Some(1)), "0001 - Piste Un");
         assert_eq!(Item::sort_filter("Alien 3"), "alien 0000000003");
     }
 }
