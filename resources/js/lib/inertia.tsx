@@ -48,6 +48,9 @@ export const usePage = <P,>(): Page<P> => ({
     },
 });
 
+/** The page URL's query, tracked like @solidjs/router's hook of the same name (Solid 1 has no other one). */
+export const useSearchParams = () => () => new URLSearchParams(current().url.split('?')[1] ?? '');
+
 async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void> {
     const component = await resolve(page.component, page);
     const keep = opts.preserveState && component === mounted()?.component;

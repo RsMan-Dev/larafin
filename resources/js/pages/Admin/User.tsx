@@ -1,4 +1,4 @@
-import { router } from '../../lib/inertia';
+import { router, useSearchParams } from '../../lib/inertia';
 import { For, Match, Show, Switch, createResource, createSignal } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../lib/api';
@@ -228,7 +228,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
 
 function Form(props: { user: AdminUser }) {
     const [policy, setPolicy] = createStore<Policy>({ ...props.user.Policy });
-    const [tab, setTab] = createSignal(new URLSearchParams(location.search).get('tab') ?? 'profile');
+    const [tab, setTab] = createSignal(useSearchParams()().get('tab') ?? 'profile');
     const [toast, setToast] = createSignal<string | null>(null);
     const [error, setError] = createSignal<string | null>(null);
     const set: SetPolicy = (key, value) => setPolicy(key, value as never);

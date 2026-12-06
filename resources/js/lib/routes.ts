@@ -54,6 +54,7 @@ export async function loadPage(name: string): Promise<Page> {
 // The links worth warming, as the server routes them; captures are the page's preload parameters.
 // shortcut: admin sections other than users load on click, add them here if they feel slow.
 const links: [RegExp, string][] = [
+    [/^\/web$/, 'Home'],
     [/^\/web\/items\/([0-9a-f-]+)$/, 'Item'],
     [/^\/web\/items\/[0-9a-f-]+\/play$/, 'Player'],
     [/^\/web\/items\/[0-9a-f-]+\/slideshow$/, 'Slideshow'],

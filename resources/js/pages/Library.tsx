@@ -1,5 +1,5 @@
 import { createResource, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { usePage } from '../lib/inertia';
+import { useSearchParams } from '../lib/inertia';
 import { api, userId } from '../lib/api';
 import AppShell from '../components/templates/AppShell';
 import Browse from '../components/organisms/Library/Browse';
@@ -7,12 +7,11 @@ import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upc
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { installNav } from '../input/nav';
-import type { BaseItem, SharedProps } from '../types';
+import type { BaseItem } from '../types';
 
 export default function Library(props: { id: string }) {
     onMount(() => onCleanup(installNav()));
-    const page = usePage<SharedProps>();
-    const params = () => new URLSearchParams(page.url.split('?')[1] ?? '');
+    const params = useSearchParams();
 
     const [view] = createResource(() =>
         api<BaseItem>(`/Users/${userId()}/Items/${props.id}`).catch((e) => (fail(e), undefined)),
