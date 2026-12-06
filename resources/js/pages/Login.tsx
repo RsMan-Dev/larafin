@@ -5,7 +5,6 @@ import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
 import CheckField from '../components/molecules/CheckField';
 import { api } from '../api';
-import { signIn } from '../native';
 
 type Candidate = { Name: string };
 type QuickStatus = { Code: string; Secret: string; Authenticated: boolean };
@@ -97,7 +96,7 @@ export default function Login() {
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
-                    await signIn(form.data.name, form.data.password).catch(() => undefined);
+                    if (window.NativeShell) await import('../native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
                     form.post('/web/login');
                 }}
             >

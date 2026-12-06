@@ -74,12 +74,9 @@ const frame = () => {
     requestAnimationFrame(frame);
 };
 
-/** Gamepad buttons and the left stick as keys, once a pad is connected and the preference is on. */
-export function installGamepad(): void {
-    if (!navigator.getGamepads) return;
-    window.addEventListener('gamepadconnected', () => {
-        if (running || !enabled()) return;
-        running = true;
-        requestAnimationFrame(frame);
-    });
+/** Gamepad buttons and the left stick as keys, while a pad is connected and the preference is on. */
+export function startGamepad(): void {
+    if (running || !enabled()) return;
+    running = true;
+    requestAnimationFrame(frame);
 }

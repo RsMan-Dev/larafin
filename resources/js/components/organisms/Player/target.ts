@@ -2,6 +2,7 @@ import { createSignal } from 'solid-js';
 import { api, userId } from '../../../api';
 import { onSocket } from './bus';
 import { sendSocket } from './remote';
+import type { PlayRequest } from '../../../playLink';
 
 export type Target = { id: string; name: string; client: string; deviceType?: string; supportedCommands: string[]; userName?: string };
 
@@ -42,6 +43,14 @@ export type PlayOpts = {
 const [current, setCurrent] = createSignal<Target | null>(null);
 const [session, setSession] = createSignal<Session | null>(null);
 export const target = current;
+
+// A play link clicked while a session is controlled starts playback there; the page stays.
+addEventListener('larafin:play', (e) => {
+    const { ids, ticks, tracks } = (e as CustomEvent<PlayRequest>).detail;
+    if (!current()) return;
+    e.preventDefault();
+    void ids.then((list) => sendPlay(list, { startTicks: ticks, ...tracks }));
+});
 export const remoteSession = session;
 
 let lastFrame = 0;

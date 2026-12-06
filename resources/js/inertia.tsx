@@ -1,6 +1,5 @@
 // The part of the Inertia protocol this app speaks: JSON page visits, history, scroll, the XSRF cookie and version reloads.
-import { batch, createComponent, splitProps, type Component, type JSX } from 'solid-js';
-import { createStore, reconcile } from 'solid-js/store';
+import { batch, createComponent, createSignal, splitProps, type Component, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 
 export type Page<P = Record<string, unknown>> = {
@@ -13,22 +12,50 @@ export type VisitOptions = { preserveState?: boolean; preserveScroll?: boolean; 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Resolve = (name: string, page: Page) => Promise<Component<any>>;
 
+const [current, setCurrent] = createSignal({} as Page);
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const [state, setState] = createStore({ page: {} as Page, component: undefined as Component<any> | undefined, key: 0 });
+const [mounted, setMounted] = createSignal<{ component: Component<any>; props: object }>();
+let update: (props: Record<string, unknown>) => void = () => undefined;
+
+/** One signal per prop: a kept page (search, filters) re-reads only the props that changed. */
+function live(props: Record<string, unknown>): object {
+    const out = {};
+    const sets = Object.keys(props).map((key) => {
+        const [get, set] = createSignal(props[key]);
+        Object.defineProperty(out, key, { get, enumerable: true });
+        return (next: Record<string, unknown>) => set(() => next[key]);
+    });
+    // shortcut: a prop that appears only on a later visit of a kept page is not seen; remount if one ever does.
+    update = (next) => batch(() => sets.forEach((set) => set(next)));
+    return out;
+}
 const starts = new Set<() => void>();
 let resolve: Resolve;
 let controller: AbortController | undefined;
 
-export const usePage = <P,>(): Page<P> => state.page as Page<P>;
+export const usePage = <P,>(): Page<P> => ({
+    get component() {
+        return current().component;
+    },
+    get props() {
+        return current().props as Page<P>['props'];
+    },
+    get url() {
+        return current().url;
+    },
+    get version() {
+        return current().version;
+    },
+});
 
 async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void> {
     const component = await resolve(page.component, page);
-    const keep = opts.preserveState && component === state.component;
+    const keep = opts.preserveState && component === mounted()?.component;
     batch(() => {
-        setState('component', () => component);
+        setCurrent(page);
         // A kept page sees its props change in place; a new page gets fresh ones and remounts.
-        setState('page', keep ? reconcile(page) : page);
-        if (!keep) setState('key', (k) => k + 1);
+        if (keep) update(page.props);
+        else setMounted({ component, props: live(page.props) });
     });
     if (push) {
         const same = page.url === location.pathname + location.search;
@@ -48,7 +75,7 @@ async function visit(href: string, opts: VisitOptions & { method?: string; data?
         'X-Requested-With': 'XMLHttpRequest',
         'X-Inertia': 'true',
     };
-    if (state.page.version) headers['X-Inertia-Version'] = state.page.version;
+    if (current().version) headers['X-Inertia-Version'] = current().version!;
     if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf);
     if (opts.data) headers['Content-Type'] = 'application/json';
     let res: Response;
@@ -112,5 +139,5 @@ export async function start(el: HTMLElement, resolver: Resolve): Promise<void> {
 }
 
 function View(): JSX.Element {
-    return <>{(void state.key, state.component && createComponent(state.component, state.page.props))}</>;
+    return <>{(() => { const m = mounted(); return m && createComponent(m.component, m.props); })()}</>;
 }

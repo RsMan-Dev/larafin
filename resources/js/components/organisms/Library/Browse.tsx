@@ -12,6 +12,7 @@ import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
 const ViewSettingsButton = lazy(() => import('./ViewSettings'));
 import { cardLook, loadSettings, saveSettings, viewKey, viewTab } from './viewSettings';
 import type { CardLook, ViewSettings } from './viewSettings';
+import '../../../playLink';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';

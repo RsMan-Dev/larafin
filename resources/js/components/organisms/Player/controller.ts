@@ -164,6 +164,15 @@ const shuffle = <T>(list: T[]) => {
 };
 
 /** The one playing session, driven by the player page and by remote callers (SyncPlay, session remote control). */
+let armed = false;
+// Media keys and the system media panel matter only once something plays.
+const arm = () => {
+    if (armed) return;
+    armed = true;
+    void import('../../../keys').then((m) => m.installKeys());
+    void import('../../../mediaSession').then((m) => m.installMediaSession());
+};
+
 export const player = {
     state: { paused: true, positionTicks: 0, rate: 1 } as PlayerState,
     /** Items or folders by id: audio goes to the persistent queue, video opens the player page. */
@@ -172,6 +181,7 @@ export const player = {
     async play(itemIds: string[], startTicks = 0, startIndex = 0) {
         if (remoteTarget()) return sendPlay(itemIds, { startTicks, startIndex });
         if (player.intercept?.(itemIds, startTicks)) return;
+        arm();
         const items = await expand(itemIds.map(plain));
         if (!items.length) return;
         if (items[0].MediaType !== 'Audio') {
@@ -264,6 +274,7 @@ export const player = {
     },
     /** The video page hands its element over so remote commands reach it; returns the detach. */
     attachVideo(el: HTMLVideoElement, itemId: string) {
+        arm();
         if (index() >= 0) clear();
         video = el;
         emit({ itemId });

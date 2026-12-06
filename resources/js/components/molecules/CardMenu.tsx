@@ -4,6 +4,7 @@ import { Show, createSignal, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../../api';
 import { playable } from './Card';
 import type { BaseItem, UserData } from '../../types';
+import '../../playLink';
 
 
 

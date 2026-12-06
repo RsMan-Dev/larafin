@@ -1,6 +1,5 @@
 import { Link, router } from '../../../inertia';
 import { For, Show } from 'solid-js';
-import { forget } from '../../../native';
 import Icon from '../../atoms/Icon';
 
 const SECTIONS: [string, string, string][] = [
@@ -43,7 +42,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         class="menu-item"
                         data-nav
                         onClick={() => {
-                            forget();
+                            if (window.NativeShell) void import('../../../native').then((m) => m.forget());
                             router.post('/web/logout');
                         }}
                     >

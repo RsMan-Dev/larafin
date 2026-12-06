@@ -10,6 +10,7 @@ import { createLongPress } from '../../longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
 import type { CardLook } from '../organisms/Library/viewSettings';
+import '../../playLink';
 
 export const playable = (item: BaseItem) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);

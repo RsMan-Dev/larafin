@@ -26,7 +26,7 @@ import { createSubs, kindOf } from '../components/organisms/Player/subtitles';
 import type { Attachment } from '../components/organisms/Player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../components/organisms/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/organisms/Player/chapters';
-import { bindPlayer, pickedTracks, queuedAfter, queuedBefore } from '../native';
+import { pickedTracks, queuedAfter, queuedBefore } from '../playLink';
 import { watchMouseIdle } from '../mouseIdle';
 import type { BaseItem } from '../types';
 
@@ -341,12 +341,16 @@ export default function Player(props: PlayerProps) {
         makeEventListener(window, 'keydown', onKey);
         makeEventListener(window, 'wheel', onWheel);
         makeEventListener(document, 'fullscreenchange', onFullscreenChange);
-        const unbind = bindPlayer(video, props.item);
+        // The Android app's media session and back button, only inside the app.
+        let unbind = () => undefined as void;
+        let gone = false;
+        if (window.NativeShell) void import('../native').then((m) => gone || (unbind = m.bindPlayer(video, props.item)));
         const detach = player.attachVideo(video, props.item.Id);
         connectRemote();
         wake();
 
         onCleanup(() => {
+            gone = true;
             unbind();
             detach();
             hideLater.clear();
