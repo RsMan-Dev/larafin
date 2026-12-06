@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::config::Section;
 use laravel::db::{self, col};
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
+use crate::jellyfin::defaults;
 use crate::jellyfin::strings;
 use crate::jellyfin::task_work::{self, Outcome};
 use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, ScanLibrary};
@@ -105,7 +106,7 @@ fn describe(id: &str) -> laravel::Result<&'static Spec> {
     TASKS.iter().find(|t| t.id == id || public_id(t.key) == id.to_ascii_lowercase().replace('-', "")).or_abort(404)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ScheduledTask {
     name: String,
@@ -123,7 +124,7 @@ pub struct ScheduledTask {
 }
 
 /// The last run: a `RunTask` task's own outcome; for the tasks that queue jobs, the last start, as both times.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LastResult {
     #[serde(flatten)]
@@ -134,7 +135,7 @@ struct LastResult {
 }
 
 /// Jellyfin's TaskTriggerInfo, built in or saved by the admin; an unknown `Type` or day is refused.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, schemars::JsonSchema)]
 #[serde(tag = "Type", rename_all_fields = "PascalCase")]
 pub enum Trigger {
     IntervalTrigger {
@@ -162,7 +163,7 @@ pub enum Trigger {
     },
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, schemars::JsonSchema, laravel::Enum)]
 pub enum DayOfWeek {
     Sunday,
     Monday,
@@ -173,8 +174,45 @@ pub enum DayOfWeek {
     Saturday,
 }
 
+/// A trigger as the dashboard sends it (`POST /ScheduledTasks/{id}/Triggers`), flat as Jellyfin's TaskTriggerInfo.
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+pub struct TriggerInput {
+    #[serde(rename = "Type")]
+    kind: TriggerKind,
+    #[schemars(extend("default" = 0))]
+    interval_ticks: Option<i64>,
+    #[schemars(extend("default" = 0))]
+    time_of_day_ticks: Option<i64>,
+    day_of_week: Option<DayOfWeek>,
+    max_runtime_ticks: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, schemars::JsonSchema, laravel::Enum)]
+pub enum TriggerKind {
+    IntervalTrigger,
+    DailyTrigger,
+    WeeklyTrigger,
+    StartupTrigger,
+}
+
+impl TryFrom<TriggerInput> for Trigger {
+    type Error = laravel::Error;
+
+    /// A weekly trigger without its day is refused, as the tagged form refused it.
+    fn try_from(t: TriggerInput) -> laravel::Result<Self> {
+        let max_runtime_ticks = t.max_runtime_ticks;
+        Ok(match t.kind {
+            TriggerKind::IntervalTrigger => Self::IntervalTrigger { interval_ticks: t.interval_ticks.unwrap_or(0), max_runtime_ticks },
+            TriggerKind::DailyTrigger => Self::DailyTrigger { time_of_day_ticks: t.time_of_day_ticks.unwrap_or(0), max_runtime_ticks },
+            TriggerKind::WeeklyTrigger => Self::WeeklyTrigger { time_of_day_ticks: t.time_of_day_ticks.unwrap_or(0), day_of_week: t.day_of_week.or_abort(400)?, max_runtime_ticks },
+            TriggerKind::StartupTrigger => Self::StartupTrigger { max_runtime_ticks },
+        })
+    }
+}
+
 /// The `tasks` section: when each task last ran, and the triggers the admin saved for it.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, schemars::JsonSchema)]
 struct TaskState {
     #[serde(default)]
     last_run: BTreeMap<String, i64>,
@@ -191,7 +229,7 @@ async fn save_state(state: &TaskState) -> laravel::Result<()> {
 }
 
 /// Jellyfin's triggers until the admin saves a list for the task; a saved empty list stays empty.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 enum Shown {
     Saved(Vec<Trigger>),
@@ -252,7 +290,8 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
 #[laravel::query]
 pub struct Filter {
     is_hidden: Option<bool>,
-    is_enabled: Option<bool>,
+    #[serde(default = "defaults::yes")]
+    is_enabled: bool,
 }
 
 /// `GET /ScheduledTasks`
@@ -263,7 +302,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<
     for spec in &TASKS {
         let task = task(spec.id, &stored, &server).await?;
         // Every task is enabled, as in Jellyfin.
-        if filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled != Some(false) {
+        if filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled {
             list.push(task);
         }
     }
@@ -277,14 +316,14 @@ pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<Str
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
-pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<StatusCode> {
+pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = describe(&id)?.id;
     start(id).await?;
     let mut stored = load_state(&server).await?;
     stored.last_run.insert(id.to_owned(), laravel::now().timestamp().as_second());
     save_state(&stored).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Starts the task's jobs; a `RunTask` task already queued or running is left alone, as Jellyfin does.
@@ -321,7 +360,7 @@ pub async fn start(id: &str) -> laravel::Result<()> {
 
 /// `DELETE /ScheduledTasks/Running/{id}`: drops the jobs still waiting; a running `RunTask` stops at its next
 /// progress report, other started jobs finish.
-pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let &Spec { id, job, .. } = describe(&id)?;
     if job == "RunTask" {
@@ -332,20 +371,18 @@ pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<Str
     } else {
         db::table("jobs").filter(col("payload").contains(job)).delete().await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /ScheduledTasks/{id}/Triggers` with the whole list.
-pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn triggers(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, Json(sent): Json<Vec<TriggerInput>>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = describe(&id)?.id;
-    // shortcut: Trigger is an enum with data, which the form decoder can't take; read the body then type it.
-    let body: Value = request.json()?;
-    let list: Vec<Trigger> = serde_json::from_value(body).map_err(|_| laravel::abort(400))?;
+    let list = sent.into_iter().map(Trigger::try_from).collect::<laravel::Result<Vec<_>>>()?;
     let mut stored = load_state(&server).await?;
     stored.triggers.insert(id.to_owned(), list);
     save_state(&stored).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Whether a trigger fires at this minute (server local time): startup ones only at boot, intervals from the last run.

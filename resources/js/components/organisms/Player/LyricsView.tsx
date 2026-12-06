@@ -1,11 +1,9 @@
 import { For, Show, createEffect, createMemo, createResource, on } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Music_lyrics } from '../../../api/apis/Music';
+import type { LyricLine } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { nowPlaying } from '../../../player/nowplaying';
 import { sendState } from '../../../player/target';
-
-type Line = { Text: string; Start?: number };
-type Lyrics = { Lyrics: Line[] };
 
 // Auto-scroll: 'instant' once on the first line shown, then 'smooth', 'off' after a manual scroll.
 type Scroll = 'instant' | 'smooth' | 'off';
@@ -13,7 +11,7 @@ type Scroll = 'instant' | 'smooth' | 'off';
 export default function LyricsView(props: { itemId: string; compact?: boolean }) {
     const [lyrics] = createResource(
         () => props.itemId,
-        (id) => api<Lyrics>(`/Audio/${id}/Lyrics`).catch(() => ({ Lyrics: [] }) as Lyrics),
+        (id) => Music_lyrics({ path: { id } }).catch(() => undefined),
     );
     const lines = () => lyrics()?.Lyrics ?? [];
     const synced = () => lines()[0]?.Start != null;
@@ -43,7 +41,7 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
         }),
     );
 
-    const pick = (line: Line) => {
+    const pick = (line: LyricLine) => {
         scroll = 'smooth';
         if (line.Start == null) return;
         const np = nowPlaying();

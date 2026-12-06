@@ -10,19 +10,24 @@ use crate::config::server::Server;
 use crate::jellyfin::api::browse::ranked;
 use crate::jellyfin::api::items::{restricted, visible};
 use crate::jellyfin::api::listing;
+use crate::jellyfin::defaults;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::name_id::guid;
 use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
 #[laravel::query]
 pub struct RecommendationQuery {
     parent_id: Option<String>,
-    category_limit: Option<usize>,
-    item_limit: Option<usize>,
+    #[serde(default = "defaults::size::<5>")]
+    category_limit: usize,
+    #[serde(default = "defaults::size::<8>")]
+    item_limit: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Recommendation {
     items: Vec<Item>,
@@ -36,8 +41,8 @@ const KINDS: [&str; 4] = ["SimilarToRecentlyPlayed", "SimilarToLikedItem", "HasD
 
 type Row = (usize, String, Uuid, Vec<Item>);
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
-    let (categories, per_row) = (q.category_limit.unwrap_or(5), q.item_limit.unwrap_or(8).min(1000));
+pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
+    let (categories, per_row) = (q.category_limit, q.item_limit.min(1000));
     let mut movies = Item::query().filter(Item::kind.eq("Movie") & Item::primary_version_id.is_null());
     if let Some(parent) = q.parent_id.as_deref().and_then(parse_id) {
         movies = movies.filter(Item::library_id.eq(parent));
@@ -119,5 +124,5 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<Rec
         .zip(lens)
         .map(|((kind, name, id, _), n)| Recommendation { items: all.by_ref().take(n).collect(), recommendation_type: KINDS[kind], baseline_item_name: name, category_id: id.simple().to_string() })
         .collect();
-    Ok(view.scope(|| Json(out).into_response()))
+    Ok(Scoped(view, out))
 }

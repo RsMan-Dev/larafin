@@ -1,34 +1,23 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_deviceDestroy, Dashboard_deviceIndex, Dashboard_deviceOptionsUpdate } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { relative } from '../../components/organisms/Admin/shared';
-import type { Paged } from '../../components/organisms/Admin/shared';
-
-type Device = {
-    Id: string;
-    Name: string;
-    CustomName?: string | null;
-    AppName: string;
-    AppVersion: string;
-    LastUserName: string;
-    DateLastActivity?: string | null;
-};
 
 /** The DeviceId this web client sends (see api.ts): its own device is never deleted by « Tout supprimer ». */
 const CURRENT = 'larafin-web';
 
 export default function Devices() {
-    const [devices, { refetch }] = createResource(() => api<Paged<Device>>('/Devices'));
+    const [devices, { refetch }] = createResource(() => Dashboard_deviceIndex());
     const [renaming, setRenaming] = createSignal<{ id: string; value: string } | null>(null);
     const [removing, setRemoving] = createSignal<{ ids: string[]; name: string } | null>(null);
     const [error, setError] = createSignal<string | null>(null);
     const others = () => (devices()?.Items ?? []).filter((d) => d.Id !== CURRENT);
 
     const save = (id: string, name: string) =>
-        api('/Devices/Options', { method: 'POST', query: { id }, body: { CustomName: name } }).then(
+        Dashboard_deviceOptionsUpdate({ query: { id }, body: { CustomName: name } }).then(
             () => {
                 setRenaming(null);
                 void refetch();
@@ -37,7 +26,7 @@ export default function Devices() {
         );
 
     const drop = (ids: string[]) =>
-        Promise.all(ids.map((id) => api('/Devices', { method: 'DELETE', query: { id } })))
+        Promise.all(ids.map((id) => Dashboard_deviceDestroy({ query: { id } })))
             .catch((e) => setError(message(e)))
             .finally(() => void refetch());
 

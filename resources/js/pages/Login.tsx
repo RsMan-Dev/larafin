@@ -4,17 +4,17 @@ import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
 import CheckField from '../components/molecules/CheckField';
-import { api } from '../lib/api';
+import { QuickConnect_connect, QuickConnect_enabled, QuickConnect_initiate } from '../api/apis/QuickConnect';
+import type { Status } from '../api/types.gen';
 
 type Candidate = { Name: string };
-type QuickStatus = { Code: string; Secret: string; Authenticated: boolean };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function Login() {
     const form = useForm({ name: '', password: '', remember: false });
     const [error, setError] = createSignal('');
-    const [quick, setQuick] = createSignal<QuickStatus | null>(null);
+    const [quick, setQuick] = createSignal<Status | null>(null);
     const [approved, setApproved] = createSignal(false);
     let password!: HTMLInputElement;
     let timer: number | undefined;
@@ -28,7 +28,7 @@ export default function Login() {
             }),
     );
     const [enabled] = createResource(() =>
-        api<boolean>('/QuickConnect/Enabled').catch((e) => {
+        QuickConnect_enabled().catch((e) => {
             setError(message(e));
             return false;
         }),
@@ -42,11 +42,11 @@ export default function Login() {
         setError('');
         setApproved(false);
         try {
-            const status = await api<QuickStatus>('/QuickConnect/Initiate', { method: 'POST' });
+            const status = await QuickConnect_initiate();
             setQuick(status);
             timer = window.setInterval(async () => {
                 try {
-                    const s = await api<QuickStatus>('/QuickConnect/Connect', { query: { secret: status.Secret } });
+                    const s = await QuickConnect_connect({ query: { secret: status.Secret } });
                     if (s.Authenticated) {
                         stop();
                         setApproved(true);

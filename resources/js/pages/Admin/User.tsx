@@ -2,6 +2,9 @@ import { router, useSearchParams } from '../../lib/inertia';
 import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../lib/api';
+import { Users_password, Users_policy, Users_show, Users_store, Users_update } from '../../api/apis/Users';
+import { Localization_parentalRatings } from '../../api/apis/Localization';
+import { Dashboard_deviceIndex } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
@@ -10,7 +13,8 @@ import CheckField from '../../components/molecules/CheckField';
 import TagInput from '../../components/molecules/TagInput';
 import Toast, { flash } from '../../components/atoms/Toast';
 import ImagePicker from '../../components/molecules/ImagePicker';
-import type { AdminUser, BoolKey, Paged, Policy, Schedule } from '../../components/organisms/Admin/types';
+import type { User as AdminUser, UserPolicy } from '../../api/types.gen';
+import type { Paged, Schedule } from '../../components/organisms/Admin/types';
 
 const TABS = [
     ['profile', 'Profil'],
@@ -21,6 +25,7 @@ const TABS = [
 
 const DAYS = ['Everyday', 'Weekdays', 'Weekend', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+type BoolKey = { [K in keyof UserPolicy]-?: NonNullable<UserPolicy[K]> extends boolean ? K : never }[keyof UserPolicy];
 const FLAGS: [BoolKey, string][] = [
     ['EnableRemoteAccess', 'Autoriser les connexions distantes à ce serveur'],
     ['EnableMediaPlayback', 'Autoriser la lecture de média'],
@@ -33,8 +38,7 @@ const FLAGS: [BoolKey, string][] = [
 ];
 
 type Named = { Id: string; Name: string; CustomName?: string | null };
-type Rating = { Name: string; Value?: number | null };
-type SetPolicy = <K extends keyof Policy>(key: K, value: Policy[K]) => void;
+type SetPolicy = <K extends keyof UserPolicy>(key: K, value: UserPolicy[K]) => void;
 
 function NewUser() {
     const [name, setName] = createSignal('');
@@ -47,7 +51,7 @@ function NewUser() {
         setBusy(true);
         setError(null);
         try {
-            const user = await api<AdminUser>('/Users/New', { method: 'POST', body: { Name: name(), Password: password() } });
+            const user = await Users_store({ body: { Name: name(), Password: password() } });
             router.visit(`/web/admin/users/${user.Id}`);
         } catch (err) {
             setError(message(err));
@@ -72,19 +76,19 @@ function NewUser() {
     );
 }
 
-function Profile(props: { user: AdminUser; policy: Policy; set: SetPolicy; save: (requests: Promise<unknown>[]) => void }) {
+function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; save: (requests: Promise<unknown>[]) => void }) {
     const [name, setName] = createSignal(props.user.Name);
     const num = (key: 'RemoteClientBitrateLimit' | 'LoginAttemptsBeforeLockout' | 'MaxActiveSessions', label: string) => (
-        <TextField label={label} type="number" value={props.policy[key]} onInput={(v) => props.set(key, Number(v))} />
+        <TextField label={label} type="number" value={props.policy[key] ?? 0} onInput={(v) => props.set(key, Number(v))} />
     );
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
             <ImagePicker path={`/UserImage?userId=${props.user.Id}`} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
             <TextField label="Nom" value={name()} onInput={(v) => setName(v)} />
-            <CheckField label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator} onChange={(v) => props.set('IsAdministrator', v)} />
-            <CheckField label="Désactiver cet utilisateur" checked={props.policy.IsDisabled} onChange={(v) => props.set('IsDisabled', v)} />
+            <CheckField label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
+            <CheckField label="Désactiver cet utilisateur" checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
             <For each={FLAGS}>
-                {([key, label]) => <CheckField label={label} checked={props.policy[key]} onChange={(v) => props.set(key, v)} />}
+                {([key, label]) => <CheckField label={label} checked={props.policy[key] ?? false} onChange={(v) => props.set(key, v)} />}
             </For>
             {num('RemoteClientBitrateLimit', 'Débit maximal des clients distants (bit/s, 0 = illimité)')}
             {num('LoginAttemptsBeforeLockout', 'Tentatives de connexion avant verrouillage (-1 = jamais)')}
@@ -92,8 +96,8 @@ function Profile(props: { user: AdminUser; policy: Policy; set: SetPolicy; save:
             <button type="button" class="primary self-start" data-nav
                 onClick={() =>
                     props.save([
-                        api('/Users', { method: 'POST', query: { userId: props.user.Id }, body: { Name: name() } }),
-                        api(`/Users/${props.user.Id}/Policy`, { method: 'POST', body: { ...unwrap(props.policy) } }),
+                        Users_update({ query: { user_id: props.user.Id }, body: { Name: name() } }),
+                        Users_policy({ path: { id: props.user.Id }, body: { ...unwrap(props.policy) } }),
                     ])
                 }
             >Enregistrer</button>
@@ -101,33 +105,33 @@ function Profile(props: { user: AdminUser; policy: Policy; set: SetPolicy; save:
     );
 }
 
-function Access(props: { policy: Policy; set: SetPolicy; save: () => void }) {
+function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void }) {
     const [data] = createResource(() =>
-        Promise.all([api<Paged<Named>>('/Library/MediaFolders'), api<Paged<Named>>('/Devices')]),
+        Promise.all([api<Paged<Named>>('/Library/MediaFolders'), Dashboard_deviceIndex()]),
     );
     const toggle = (key: 'EnabledFolders' | 'EnabledDevices', id: string, on: boolean) => {
-        const list = props.policy[key];
+        const list = props.policy[key] ?? [];
         props.set(key, on ? [...list, id] : list.filter((v) => v !== id));
     };
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
-            <CheckField label="Activer tous les dossiers multimédias" checked={props.policy.EnableAllFolders} onChange={(v) => props.set('EnableAllFolders', v)} />
+            <CheckField label="Activer tous les dossiers multimédias" checked={props.policy.EnableAllFolders ?? false} onChange={(v) => props.set('EnableAllFolders', v)} />
             <For each={data()?.[0].Items}>
                 {(folder) => (
                     <CheckField
                         label={folder.Name}
-                        checked={props.policy.EnabledFolders.includes(folder.Id)}
+                        checked={(props.policy.EnabledFolders ?? []).includes(folder.Id)}
                         disabled={props.policy.EnableAllFolders}
                         onChange={(v) => toggle('EnabledFolders', folder.Id, v)}
                     />
                 )}
             </For>
-            <CheckField label="Activer tous les appareils" checked={props.policy.EnableAllDevices} onChange={(v) => props.set('EnableAllDevices', v)} />
+            <CheckField label="Activer tous les appareils" checked={props.policy.EnableAllDevices ?? false} onChange={(v) => props.set('EnableAllDevices', v)} />
             <For each={data()?.[1].Items}>
                 {(device) => (
                     <CheckField
                         label={device.CustomName || device.Name}
-                        checked={props.policy.EnabledDevices.includes(device.Id)}
+                        checked={(props.policy.EnabledDevices ?? []).includes(device.Id)}
                         disabled={props.policy.EnableAllDevices}
                         onChange={(v) => toggle('EnabledDevices', device.Id, v)}
                     />
@@ -138,14 +142,14 @@ function Access(props: { policy: Policy; set: SetPolicy; save: () => void }) {
     );
 }
 
-function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save: () => void }) {
-    const [ratings] = createResource(() => api<Rating[]>('/Localization/ParentalRatings'));
+function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; save: () => void }) {
+    const [ratings] = createResource(() => Localization_parentalRatings());
     const [day, setDay] = createSignal('Everyday');
     const [start, setStart] = createSignal(0);
     const [end, setEnd] = createSignal(24);
     const addSchedule = () => {
         const next: Schedule = { Id: 0, UserId: props.user.Id, DayOfWeek: day(), StartHour: start(), EndHour: end() };
-        props.set('AccessSchedules', [...props.policy.AccessSchedules, next]);
+        props.set('AccessSchedules', [...(props.policy.AccessSchedules ?? []), next]);
     };
     return (
         <div class="flex max-w-2xl flex-col space-y-4">
@@ -163,11 +167,11 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                     </For>
                 </select>
             </label>
-            <TagInput label="Types non classés bloqués" values={props.policy.BlockUnratedItems} onChange={(v) => props.set('BlockUnratedItems', v)} />
-            <TagInput label="Tags autorisés" values={props.policy.AllowedTags} onChange={(v) => props.set('AllowedTags', v)} />
-            <TagInput label="Tags bloqués" values={props.policy.BlockedTags} onChange={(v) => props.set('BlockedTags', v)} />
+            <TagInput label="Types non classés bloqués" values={props.policy.BlockUnratedItems ?? []} onChange={(v) => props.set('BlockUnratedItems', v)} />
+            <TagInput label="Tags autorisés" values={props.policy.AllowedTags ?? []} onChange={(v) => props.set('AllowedTags', v)} />
+            <TagInput label="Tags bloqués" values={props.policy.BlockedTags ?? []} onChange={(v) => props.set('BlockedTags', v)} />
             <h3 class="mt-2 text-lg">Plages horaires</h3>
-            <For each={props.policy.AccessSchedules}>
+            <For each={props.policy.AccessSchedules ?? []}>
                 {(s, i) => (
                     <div class="flex items-center space-x-3 text-sm">
                         <span class="flex-1">{`${s.DayOfWeek} de ${s.StartHour} h à ${s.EndHour} h`}</span>
@@ -176,7 +180,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                             data-nav
                             aria-label="Retirer la plage"
                             class="icon"
-                            onClick={() => props.set('AccessSchedules', props.policy.AccessSchedules.filter((_, j) => j !== i()))}
+                            onClick={() => props.set('AccessSchedules', (props.policy.AccessSchedules ?? []).filter((_, j) => j !== i()))}
                         >
                             ×
                         </button>
@@ -205,7 +209,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
     const [pw, setPw] = createSignal('');
     const [confirm, setConfirm] = createSignal('');
     const [error, setError] = createSignal<string | null>(null);
-    const send = (newPw: string) => props.save(api('/Users/Password', { method: 'POST', query: { userId: props.user.Id }, body: { NewPw: newPw } }));
+    const send = (newPw: string) => props.save(Users_password({ query: { user_id: props.user.Id }, body: { NewPw: newPw } }));
     const put = () => {
         if (pw() !== confirm()) return setError('Les deux mots de passe ne correspondent pas.');
         setError(null);
@@ -227,7 +231,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
 }
 
 function Form(props: { user: AdminUser }) {
-    const [policy, setPolicy] = createStore<Policy>({ ...props.user.Policy });
+    const [policy, setPolicy] = createStore<UserPolicy>({ ...props.user.Policy });
     const [tab, setTab] = createSignal(useSearchParams()().get('tab') ?? 'profile');
     const [toast, setToast] = createSignal<string | null>(null);
     const [error, setError] = createSignal<string | null>(null);
@@ -240,7 +244,7 @@ function Form(props: { user: AdminUser }) {
             (e) => setError(message(e)),
         );
     };
-    const savePolicy = () => save([api(`/Users/${props.user.Id}/Policy`, { method: 'POST', body: { ...unwrap(policy) } })]);
+    const savePolicy = () => save([Users_policy({ path: { id: props.user.Id }, body: { ...unwrap(policy) } })]);
 
     const panes: Record<string, () => JSX.Element> = {
         profile: () => <Profile user={props.user} policy={policy} set={set} save={save} />,
@@ -273,7 +277,7 @@ function Form(props: { user: AdminUser }) {
 }
 
 function Edit(props: { id: string }) {
-    const [user] = createResource(() => api<AdminUser>(`/Users/${props.id}`));
+    const [user] = createResource(() => Users_show({ path: { id: props.id } }));
     return (
         <>
             <Alert text={user.error ? message(user.error) : null} />

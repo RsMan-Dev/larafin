@@ -106,7 +106,7 @@ mod tests {
 }
 
 /// One result of `/Items?SearchTerm`: an item, or a person, genre or studio as Jellyfin's item query returns them.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Found {
     Item(Box<Item>),
@@ -121,7 +121,7 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
     let mut found = candidates(user, query, term, query.limit.map_or(100, |l| l * 3)).await?;
     found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), collation_key(&c.sort)));
     let total_record_count = found.len() as u64;
-    let start_index = query.start_index.unwrap_or(0);
+    let start_index = query.start_index;
     let window: Vec<Candidate> = found.into_iter().skip(start_index as usize).take(query.limit.map_or(usize::MAX, |l| l as usize)).collect();
     // Items are rendered together; `order` keeps each hit's slot, `None` for the next item.
     let (mut kept, mut order) = (Vec::new(), Vec::new());

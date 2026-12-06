@@ -1,6 +1,8 @@
 import { usePage } from '../../../lib/inertia';
 import { Show, createResource, createSignal } from 'solid-js';
-import { api, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
+import { Images_userDestroy } from '../../../api/apis/Images';
+import { Users_password } from '../../../api/apis/Users';
 import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
 import Alert from '../../atoms/Alert';
@@ -53,7 +55,7 @@ function Avatar(props: { tag?: string; token: string }) {
     const remove = async () => {
         setError('');
         try {
-            await api('/UserImage', { method: 'DELETE', query: { userId: userId() } });
+            await Images_userDestroy({ query: { user_id: userId() } });
             forgetUser();
             setTag(undefined);
         } catch (err) {
@@ -96,9 +98,8 @@ function Password() {
     return (
         <Form
             onSave={async () => {
-                await api('/Users/Password', {
-                    method: 'POST',
-                    query: { userId: userId() },
+                await Users_password({
+                    query: { user_id: userId() },
                     body: { CurrentPw: current(), NewPw: next() },
                 });
                 setCurrent('');

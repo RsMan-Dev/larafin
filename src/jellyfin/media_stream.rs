@@ -5,7 +5,7 @@ use serde::Serialize;
 use crate::jellyfin::resources::{opt_f32, TEXT_SUBTITLE_CODECS};
 use crate::models::MediaStream;
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaStreamJson {
     #[serde(skip_serializing_if = "Option::is_none")]

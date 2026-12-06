@@ -10,7 +10,7 @@ use crate::jellyfin::shape::Shape;
 use crate::models::{Item, Library, User, UserItem};
 
 /// Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Page<T = Vec<Item>> {
     pub items: T,

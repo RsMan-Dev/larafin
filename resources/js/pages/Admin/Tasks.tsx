@@ -1,17 +1,16 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
-import { api } from '../../lib/api';
+import { Tasks_index, Tasks_run, Tasks_stop, Tasks_triggers } from '../../api/apis/Tasks';
+import type { ScheduledTask } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Icon from '../../components/atoms/Icon';
 import Alert from '../../components/atoms/Alert';
 import Dialog from '../../components/molecules/Dialog';
-import TriggerForm, { type Trigger, triggerLabel } from '../../components/organisms/Admin/TriggerForm';
+import TriggerForm, { triggerLabel } from '../../components/organisms/Admin/TriggerForm';
 import { loaded } from '../../components/organisms/Admin/ConfigForm';
-
-type Task = { Id: string; Name: string; Description: string; Category: string; State: string; Triggers: Trigger[] };
 
 /** Scheduled tasks grouped by category; running tasks refresh every 3 s, a click opens their triggers. */
 export default function Tasks() {
-    const [tasks, { refetch }] = createResource(() => api<Task[]>('/ScheduledTasks'));
+    const [tasks, { refetch }] = createResource(() => Tasks_index());
     const [openId, setOpenId] = createSignal<string>();
     const [error, setError] = createSignal('');
     const list = () => loaded(tasks) ?? [];
@@ -33,7 +32,7 @@ export default function Tasks() {
             (e) => setError(`Erreur : ${e}`),
         );
     const groups = () => {
-        const map = new Map<string, Task[]>();
+        const map = new Map<string, ScheduledTask[]>();
         for (const t of list()) map.set(t.Category, [...(map.get(t.Category) ?? []), t]);
         return [...map];
     };
@@ -63,11 +62,7 @@ export default function Tasks() {
                                                 data-nav
                                                 aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
                                                 onClick={() =>
-                                                    act(
-                                                        api(`/ScheduledTasks/Running/${task.Id}`, {
-                                                            method: task.State === 'Running' ? 'DELETE' : 'POST',
-                                                        }),
-                                                    )
+                                                    act(task.State === 'Running' ? Tasks_stop({ path: { id: task.Id } }) : Tasks_run({ path: { id: task.Id } }))
                                                 }
                                             >
                                                 <Icon name={task.State === 'Running' ? 'stop' : 'play_arrow'} />
@@ -95,10 +90,7 @@ export default function Tasks() {
                                                 data-nav
                                                 aria-label="Supprimer le déclencheur"
                                                 onClick={() =>
-                                                    act(api(`/ScheduledTasks/${task().Id}/Triggers`, {
-                                                        method: 'POST',
-                                                        body: task().Triggers.filter((_, j) => j !== i()),
-                                                    }))
+                                                    act(Tasks_triggers({ path: { id: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
                                                 }
                                             >
                                                 <Icon name="delete" />
@@ -108,7 +100,7 @@ export default function Tasks() {
                                 </For>
                             </ul>
                         </Show>
-                        <TriggerForm add={(t) => act(api(`/ScheduledTasks/${task().Id}/Triggers`, { method: 'POST', body: [...task().Triggers, t] }))} />
+                        <TriggerForm add={(t) => act(Tasks_triggers({ path: { id: task().Id }, body: [...task().Triggers, t] }))} />
                     </Dialog>
                 )}
             </Show>

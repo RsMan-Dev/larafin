@@ -1,5 +1,6 @@
 import { createResource, For, Show } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Browse_filters } from '../../../api/apis/Browse';
+import type { Filters as Options } from '../../../api/types.gen';
 import { FLAGS, fail, go } from './state';
 
 const FEATURES: [string, string][] = [
@@ -78,12 +79,10 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
     );
 }
 
-type Options = { Genres?: string[]; Tags?: string[]; OfficialRatings?: string[]; Years?: number[] };
-
 /** The filter popover: status, features, video type, genres, ratings, tags, years. */
 export default function Filters(props: { parent: string; types?: string; p: URLSearchParams }) {
     const [opts] = createResource(() =>
-        api<Options>('/Items/Filters', { query: { ParentId: props.parent, IncludeItemTypes: props.types } }).catch((e) => (fail(e), {} as Options)),
+        Browse_filters({ query: { parent_id: props.parent, include_item_types: props.types } }).catch((e) => (fail(e), undefined)),
     );
     const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
     return (

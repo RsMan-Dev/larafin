@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Recordings_storeSeriesTimer, Recordings_storeTimer, Recordings_updateSeriesTimer, Recordings_updateTimer } from '../../../api/apis/Recordings';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
@@ -53,14 +53,14 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
         const padding = { PrePaddingSeconds: pre() * 60, PostPaddingSeconds: post() * 60 };
         try {
             if (props.timer) {
-                await api(`/LiveTv/Timers/${props.timer.Id}`, { method: 'POST', body: { ...props.timer, ...padding } });
+                await Recordings_updateTimer({ path: { id: props.timer.Id }, body: { ...props.timer, ...padding } });
             } else if (isSeries()) {
                 const body = { ...rule(), ...padding };
-                await api(props.series ? `/LiveTv/SeriesTimers/${props.series.Id}` : '/LiveTv/SeriesTimers', { method: 'POST', body });
+                if (props.series) await Recordings_updateSeriesTimer({ path: { id: props.series.Id }, body });
+                else await Recordings_storeSeriesTimer({ body });
             } else if (props.program) {
                 const p = props.program;
-                await api('/LiveTv/Timers', {
-                    method: 'POST',
+                await Recordings_storeTimer({
                     body: { ChannelId: p.ChannelId, ProgramId: p.Id, Name: p.Name, StartDate: p.StartDate, EndDate: p.EndDate, ...padding },
                 });
             }

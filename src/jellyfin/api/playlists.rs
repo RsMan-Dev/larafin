@@ -1,11 +1,15 @@
+use laravel::validation::Valid;
 use std::collections::HashMap;
 
 use laravel::config::Section;
 use laravel::model::{create, row, update};
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::scoped::Scoped;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::Server;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
@@ -15,23 +19,27 @@ use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 #[laravel::query]
 pub struct PlaylistQuery {
     name: Option<String>,
-    ids: Option<String>,
+    #[serde(default)]
+    ids: String,
     position: Option<i32>,
 }
 
 #[laravel::query]
 pub struct EntryQuery {
-    entry_ids: Option<String>,
+    #[serde(default)]
+    entry_ids: String,
 }
 
 #[laravel::query]
 pub struct PageQuery {
-    start_index: Option<u64>,
+    #[serde(default)]
+    start_index: u64,
     limit: Option<u64>,
 }
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct PlaylistInput {
     name: Option<String>,
     ids: Option<Vec<String>>,
@@ -48,17 +56,18 @@ pub struct ShareInput {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct EditInput {
     can_edit: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Created {
     id: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PlaylistDetail {
     open_access: bool,
@@ -67,7 +76,7 @@ pub struct PlaylistDetail {
 }
 
 /// An item with the id of its entry in the playlist.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct EntryResource {
     #[serde(flatten)]
@@ -150,22 +159,20 @@ async fn append(list: &Item, ids: Vec<Uuid>, position: Option<i32>) -> laravel::
 }
 
 /// `POST /playlists`: the caller owns the new playlist; `Ids`, `Users` and `IsPublic` are optional.
-pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, request: Request) -> laravel::Result<Json<Created>> {
-    let input: PlaylistInput = request.parse()?;
+pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<Json<Created>> {
     let name = input.name.or(query.name).filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let list = create!(Item { kind: "Playlist", sort_name: Item::sort_key(&name), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
     create!(PlaylistUser { playlist_id: list.id, user_id: user.id, can_edit: true, is_owner: true }).await?;
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
-    let ids: Vec<Uuid> = input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).chain(csv_ids(query.ids.as_deref().unwrap_or_default())).collect();
+    let ids: Vec<Uuid> = input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).chain(csv_ids(&query.ids)).collect();
     append(&list, ids, None).await?;
     Ok(Json(Created { id: list.id.simple().to_string() }))
 }
 
 /// `POST /playlists/{id}`: `Ids` replaces every entry; sharing needs the owner.
-pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
-    let input: PlaylistInput = request.parse()?;
+pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<NoContent> {
     let mut list = match input.users.is_some() {
         true => owned(&user, &id).await?,
         false => editable(&user, &id).await?,
@@ -184,7 +191,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /playlists/{id}`: the sharing, and the item ids in order.
@@ -203,11 +210,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<EntryResource>>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
     let counted = base.clone();
-    let start_index = page.start_index.unwrap_or(0);
+    let start_index = page.start_index;
     let sorted = base.order_by(PlaylistEntry::position);
     let entries = match page.limit {
         Some(limit) => sorted.offset(start_index).limit(limit),
@@ -224,27 +231,27 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
         .iter()
         .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id)?.clone(), playlist_item_id: e.id.simple().to_string() }))
         .collect();
-    Ok(view.scope(|| Json(Page { items, total_record_count, start_index, owner_id: None }).into_response()))
+    Ok(Scoped(view, Page { items, total_record_count, start_index, owner_id: None }))
 }
 
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
-pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<StatusCode> {
+pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<NoContent> {
     let list = editable(&user, &id).await?;
-    append(&list, csv_ids(query.ids.as_deref().unwrap_or_default()), query.position).await?;
-    Ok(StatusCode::NO_CONTENT)
+    append(&list, csv_ids(&query.ids), query.position).await?;
+    Ok(NoContent)
 }
 
 /// `DELETE /playlists/{id}/items?entry_ids=`: the remaining entries are renumbered.
-pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<EntryQuery>) -> laravel::Result<StatusCode> {
+pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<EntryQuery>) -> laravel::Result<NoContent> {
     let list = editable(&user, &id).await?;
-    let gone = csv_ids(query.entry_ids.as_deref().unwrap_or_default());
+    let gone = csv_ids(&query.entry_ids);
     PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::id.is_in(&gone)).delete().await?;
     store_order(ordered(&list).await?).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /playlists/{id}/items/{entry_id}/move/{index}`: the entry lands at `index`, counted from 0.
-pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, entry_id, index)): Params<(String, String, usize)>) -> laravel::Result<StatusCode> {
+pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, entry_id, index)): Params<(String, String, usize)>) -> laravel::Result<NoContent> {
     let list = editable(&user, &id).await?;
     let entry_id = parse_id(&entry_id).or_abort(404)?;
     let mut entries = ordered(&list).await?;
@@ -257,7 +264,7 @@ pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, ent
         PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.between(low as i32, high as i32)).increment(PlaylistEntry::position, delta).await?;
         update!(entry { position: to as i32 }).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /playlists/{id}/users`: everyone with a row, the owner included.
@@ -274,24 +281,23 @@ pub async fn user(Authenticated(user): Authenticated<User>, Params((id, other)):
 }
 
 /// `POST /playlists/{id}/users/{user_id}`: shares with a user, or changes their `CanEdit`.
-pub async fn share_with(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>, request: Request) -> laravel::Result<StatusCode> {
-    let input: EditInput = request.parse()?;
+pub async fn share_with(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>, Valid(input): Valid<EditInput>) -> laravel::Result<NoContent> {
     let list = owned(&user, &id).await?;
     let target = parse_id(&other).or_abort(404)?;
     if target == user.id {
         return Err(laravel::abort(403));
     }
     set_share(&list, target, input.can_edit).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /playlists/{id}/users/{user_id}`: the owner cannot be removed.
-pub async fn unshare(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<StatusCode> {
+pub async fn unshare(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<NoContent> {
     let list = owned(&user, &id).await?;
     let target = parse_id(&other).or_abort(404)?;
     if target == user.id {
         return Err(laravel::abort(403));
     }
     PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::user_id.eq(target)).delete().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

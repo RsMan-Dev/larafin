@@ -81,17 +81,18 @@ pub fn enabled(options: Option<&serde_json::Value>, kind: &str, provider: &str) 
 #[laravel::query]
 pub struct OptionsQuery {
     library_content_type: Option<String>,
-    is_new_library: Option<bool>,
+    #[serde(default)]
+    is_new_library: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Choice {
     name: &'static str,
     default_enabled: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ImageOption {
     #[serde(rename = "Type")]
@@ -100,7 +101,7 @@ pub struct ImageOption {
     min_width: u32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct TypeOptions {
     #[serde(rename = "Type")]
@@ -112,7 +113,7 @@ pub struct TypeOptions {
     default_image_options: Vec<ImageOption>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct AvailableOptions {
     metadata_savers: Vec<Choice>,
@@ -137,7 +138,7 @@ fn similar_providers(kind: &str) -> Vec<Choice> {
 /// `GET /Libraries/AvailableOptions?LibraryContentType=&IsNewLibrary=`
 pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q): Query<OptionsQuery>) -> laravel::Result<Json<AvailableOptions>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let new = q.is_new_library.unwrap_or(false);
+    let new = q.is_new_library;
     let (kinds, local) = kinds(q.library_content_type.as_deref());
     let type_options = kinds
         .iter()

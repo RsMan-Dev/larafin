@@ -1,9 +1,10 @@
 import { createSignal } from 'solid-js';
 import { api } from '../../../lib/api';
+import { Syncplay_index } from '../../../api/apis/Syncplay';
+import type { GroupInfo } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { settings } from './settings';
 
-export type GroupInfo = { GroupId: string; GroupName: string; State: string; Participants: string[] };
 type Entry = { ItemId: string; PlaylistItemId: string };
 type Queue = { Reason: string; Playlist: Entry[]; PlayingItemIndex: number; StartPositionTicks: number };
 type Command = { Command: string; When: string; PositionTicks: number };
@@ -23,7 +24,7 @@ const [notice, setNotice] = createSignal('');
 export { group, notice };
 
 export const post = (path: string, body: object = {}) => api(`/sync_play/${path}`, { method: 'POST', body }).catch(() => {});
-export const groups = () => api<GroupInfo[]>('/sync_play/list').catch(() => [] as GroupInfo[]);
+export const groups = () => Syncplay_index().catch(() => [] as GroupInfo[]);
 export const join = (id: string) => post('join', { GroupId: id });
 
 let queue: Queue | undefined;

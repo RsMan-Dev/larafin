@@ -9,6 +9,7 @@
         "build": "vp build",
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
+        "api": "cargo run -q -- route:openapi > storage/openapi.json && openapi-ts -f tools/api/openapi-ts.config.mjs",
         "types:check": "tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
@@ -35,6 +36,7 @@
         "vite-plugin-solid": "^2.11.17"
     },
     "devDependencies": {
+        "@hey-api/openapi-ts": "^0.99.0",
         "@types/node": "^22.13.5",
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",

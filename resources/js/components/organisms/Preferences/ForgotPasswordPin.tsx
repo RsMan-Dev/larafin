@@ -1,9 +1,7 @@
 import { Show, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { PasswordReset_redeem, PasswordReset_start } from '../../../api/apis/PasswordReset';
+import type { ResetDone, ResetStart } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
-
-type Start = { Action: string; PinFile?: string; PinExpirationDate?: string };
-type Done = { Success: boolean; UsersReset: string[] };
 
 const REFUSALS: Record<string, string> = {
     InNetworkRequired: "La réinitialisation n'est possible que depuis le réseau local.",
@@ -14,8 +12,8 @@ const REFUSALS: Record<string, string> = {
 export default function ForgotPasswordPin() {
     const [name, setName] = createSignal('');
     const [pin, setPin] = createSignal('');
-    const [started, setStarted] = createSignal<Start>();
-    const [done, setDone] = createSignal<Done>();
+    const [started, setStarted] = createSignal<ResetStart>();
+    const [done, setDone] = createSignal<ResetDone>();
     const [error, setError] = createSignal('');
     const run = (action: () => Promise<void>) => async (e: SubmitEvent) => {
         e.preventDefault();
@@ -27,12 +25,12 @@ export default function ForgotPasswordPin() {
         }
     };
     const start = run(async () => {
-        const result = await api<Start>('/users/forgot_password', { method: 'POST', body: { EnteredUsername: name() } });
+        const result = await PasswordReset_start({ body: { EnteredUsername: name() } });
         if (result.Action === 'PinCode') setStarted(result);
         else setError(REFUSALS[result.Action] ?? result.Action);
     });
     const redeem = run(async () => {
-        const result = await api<Done>('/users/forgot_password/pin', { method: 'POST', body: { Pin: pin() } });
+        const result = await PasswordReset_redeem({ body: { Pin: pin() } });
         if (result.Success) setDone(result);
         else setError('Code PIN invalide ou expiré.');
     });

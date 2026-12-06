@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { System_refreshLibraries } from '../../api/apis/System';
 import Icon from '../atoms/Icon';
 
 export type VirtualFolder = { Name: string; Locations: string[]; CollectionType: string; LibraryOptions?: Record<string, any> };
@@ -39,7 +39,7 @@ export default function LibraryCard(props: {
             <ul class="grid gap-1 text-sm text-muted">
                 <For each={props.folder.Locations}>{(p) => <li class="truncate">{p}</li>}</For>
             </ul>
-            <button type="button" class="justify-self-start" data-nav onClick={() => props.act(api('/Library/Refresh', { method: 'POST' }), false)}>
+            <button type="button" class="justify-self-start" data-nav onClick={() => props.act(System_refreshLibraries(), false)}>
                 Analyser
             </button>
         </article>

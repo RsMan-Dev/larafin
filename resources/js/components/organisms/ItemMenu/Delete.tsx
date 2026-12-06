@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Deletion_destroy } from '../../../api/apis/Deletion';
 import type { BaseItem } from '../../../types';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
@@ -10,7 +10,7 @@ export function deleteItem(item: BaseItem): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [error, setError] = createSignal('');
         const remove = () =>
-            api(`/Items/${item.Id}`, { method: 'DELETE' }).then(() => done(true), () => setError('La suppression a échoué.'));
+            Deletion_destroy({ path: { id: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'));
         return (
             <Dialog
                 title={item.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer'}
@@ -41,7 +41,7 @@ export function deleteItems(items: BaseItem[]): Promise<string[]> {
         const [error, setError] = createSignal('');
         const one = items.length === 1 ? items[0] : undefined;
         const remove = () =>
-            Promise.all(items.map((item) => api(`/Items/${item.Id}`, { method: 'DELETE' }).then(() => item.Id, () => ''))).then((ids) => {
+            Promise.all(items.map((item) => Deletion_destroy({ path: { id: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
                 const deleted = ids.filter((id) => id !== '');
                 if (deleted.length < items.length) setError('La suppression a échoué.');
                 done(deleted);

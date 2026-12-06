@@ -1,6 +1,7 @@
 import { router } from '../lib/inertia';
 import { createSignal } from 'solid-js';
 import { api, authToken, userId } from '../lib/api';
+import { Playback_progress, Playback_start, Playback_stopped } from '../api/apis/Playback';
 import type { BaseItem, ItemsResult } from '../types';
 import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
@@ -38,8 +39,8 @@ const fetchItems = (query: Record<string, string | number | boolean>) =>
 
 /** A show plays from its next unplayed episode on, like Jellyfin; all its episodes when none is next. */
 const showEpisodes = async (seriesId: string): Promise<BaseItem[]> => {
-    const next = (await api<ItemsResult>('/Shows/NextUp', { query: { SeriesId: seriesId, UserId: userId(), Limit: 1 } })).Items[0]?.Id;
-    const query = { UserId: userId(), Fields: FIELDS, IsMissing: false, IsVirtualUnaired: false, Limit: 100, startItemId: next };
+    const next = (await api<ItemsResult>('/Shows/NextUp', { query: { SeriesId: seriesId, Limit: 1 } })).Items[0]?.Id;
+    const query = { Fields: FIELDS, Limit: 100, startItemId: next };
     return (await api<ItemsResult>(`/Shows/${seriesId}/Episodes`, { query })).Items;
 };
 
@@ -50,7 +51,7 @@ async function expand(ids: string[]): Promise<BaseItem[]> {
     const out: BaseItem[] = [];
     for (const item of items) {
         if (item.Type === 'Playlist')
-            out.push(...(await api<ItemsResult>(`/Playlists/${item.Id}/Items`, { query: { UserId: userId(), Fields: FIELDS } })).Items);
+            out.push(...(await api<ItemsResult>(`/Playlists/${item.Id}/Items`, { query: { Fields: FIELDS } })).Items);
         else if (item.Type === 'MusicArtist')
             out.push(...(await fetchItems({ ArtistIds: item.Id, Recursive: true, IncludeItemTypes: 'Audio', SortBy: 'Album,ParentIndexNumber,IndexNumber,SortName' })));
         else if (item.Type === 'Series') out.push(...(await showEpisodes(item.Id)));
@@ -81,8 +82,8 @@ const snapshot = () => {
 /** Playback reports of the audio queue (the video page reports through its own route). */
 const report = (kind: 'Playing' | 'Playing/Progress' | 'Playing/Stopped', item = queue()[index()]) => {
     if (!item) return;
-    void api(`/Sessions/${kind}`, {
-        method: 'POST',
+    const send = kind === 'Playing' ? Playback_start : kind === 'Playing/Progress' ? Playback_progress : Playback_stopped;
+    void send({
         body: {
             ItemId: item.Id,
             MediaSourceId: item.Id,

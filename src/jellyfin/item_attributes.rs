@@ -82,7 +82,7 @@ pub(crate) fn ticks_text(time: &Timestamp) -> String {
 }
 
 /// A name with its id, as `NameId` writes it.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct NameRef<'a> {
     name: &'a str,
@@ -90,7 +90,7 @@ pub struct NameRef<'a> {
 }
 
 /// The images an item shows of its series.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ParentImages {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,7 +110,7 @@ pub struct ParentImages {
 }
 
 /// The item's own images: tags, backdrop tags and blur hashes.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ImageMaps {
     #[serde(skip_serializing_if = "Option::is_none")]

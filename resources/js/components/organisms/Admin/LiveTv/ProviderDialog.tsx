@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../../lib/api';
+import { LiveTv_storeListingProvider } from '../../../../api/apis/LiveTv';
 import TextField from '../../../molecules/TextField';
 import Alert from '../../../atoms/Alert';
 import { message } from '../../../../lib/errors';
@@ -17,7 +17,7 @@ export default function ProviderDialog(props: { onClose: () => void; onSaved: ()
     };
     const save = async () => {
         try {
-            await api('/LiveTv/ListingProviders', { method: 'POST', body: { Type: 'xmltv', Path: path().trim() } });
+            await LiveTv_storeListingProvider({ body: { Type: 'xmltv', Path: path().trim() } });
             props.onSaved();
         } catch (e) {
             setError(message(e));

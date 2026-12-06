@@ -1,9 +1,5 @@
 import { createResource } from 'solid-js';
-import { api } from '../../../lib/api';
-
-type Culture = { Name: string; DisplayName: string; TwoLetterISOLanguageName: string };
-type Country = { DisplayName: string; TwoLetterISORegionName: string };
-type Option = { Name: string; Value: string };
+import { Localization_countries, Localization_cultures, Localization_options } from '../../../api/apis/Localization';
 
 /** UI languages (jellyfin-web's /Localization/Options), cultures and countries, fetched in one go once `on` is true; options are [value, label]. */
 export function locales(on: () => boolean) {
@@ -11,9 +7,9 @@ export function locales(on: () => boolean) {
         () => on() || undefined,
         () =>
             Promise.all([
-                api<Culture[]>('/Localization/Cultures'),
-                api<Country[]>('/Localization/Countries'),
-                api<Option[]>('/Localization/Options'),
+                Localization_cultures(),
+                Localization_countries(),
+                Localization_options(),
             ]),
     );
     const cultures = () => (data.error ? [] : (data()?.[0] ?? []));

@@ -1,5 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_liveTv } from '../../api/apis/Dashboard';
+import { LiveTv_destroyListingProvider, LiveTv_destroyTunerHost, LiveTv_resetTuner } from '../../api/apis/LiveTv';
+import type { TunerHostInfo } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
@@ -8,17 +10,16 @@ import Toast, { flash } from '../../components/atoms/Toast';
 import MappingDialog from '../../components/organisms/Admin/LiveTv/MappingDialog';
 import ProviderDialog from '../../components/organisms/Admin/LiveTv/ProviderDialog';
 import TunerDialog from '../../components/organisms/Admin/LiveTv/TunerDialog';
-import type { LiveTvConfig, Provider, Tuner } from '../../components/organisms/Admin/LiveTv/types';
 
 const KIND: Record<string, string> = { hdhomerun: 'HD Homerun', m3u: 'M3U', xmltv: 'XMLTV' };
 
 /** Live TV administration: tuners, guide providers and their channel mapping. */
 export default function LiveTv() {
-    const [config, { refetch }] = createResource(() => api<LiveTvConfig>('/System/Configuration/livetv'));
-    const [tuner, setTuner] = createSignal<Tuner | null | undefined>(undefined);
+    const [config, { refetch }] = createResource(() => Dashboard_liveTv());
+    const [tuner, setTuner] = createSignal<TunerHostInfo | null | undefined>(undefined);
     const [adding, setAdding] = createSignal(false);
     const [mapping, setMapping] = createSignal<string | null>(null);
-    const [doomed, setDoomed] = createSignal<{ url: string; label: string } | null>(null);
+    const [doomed, setDoomed] = createSignal<{ request: () => Promise<unknown> } | null>(null);
     const [error, setError] = createSignal<string | null>(null);
     const [toast, setToast] = createSignal<string | null>(null);
 
@@ -27,9 +28,9 @@ export default function LiveTv() {
         setAdding(false);
         refetch();
     };
-    const call = async (path: string, options: { method: string; query?: Record<string, string> }, done?: string) => {
+    const call = async (request: () => Promise<unknown>, done?: string) => {
         try {
-            await api(path, options);
+            await request();
             if (done) flash(setToast, done);
             refetch();
         } catch (e) {
@@ -39,7 +40,7 @@ export default function LiveTv() {
     const remove = async () => {
         const target = doomed();
         setDoomed(null);
-        if (target) await call(target.url, { method: 'DELETE', query: { id: target.label } });
+        if (target) await call(target.request);
     };
 
     return (
@@ -58,12 +59,12 @@ export default function LiveTv() {
                             <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
                                     <p class="truncate font-medium">{t.FriendlyName || t.Url}</p>
-                                    <p class="truncate text-sm text-muted">{KIND[t.Type] ?? t.Type} · {t.Url}</p>
+                                    <p class="truncate text-sm text-muted">{KIND[t.Type ?? ''] ?? t.Type} · {t.Url}</p>
                                 </div>
                                 <div class="flex space-x-2">
                                     <button type="button" data-nav onClick={() => setTuner(t)}>Modifier</button>
-                                    <button type="button" data-nav onClick={() => call(`/LiveTv/Tuners/${t.Id}/Reset`, { method: 'POST' }, 'Tuner réinitialisé')}>Réinitialiser</button>
-                                    <button type="button" data-nav onClick={() => setDoomed({ url: '/LiveTv/TunerHosts', label: t.Id ?? '' })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => call(() => LiveTv_resetTuner({ path: { id: t.Id ?? '' } }), 'Tuner réinitialisé')}>Réinitialiser</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyTunerHost({ query: { id: t.Id ?? '' } }) })}>Supprimer</button>
                                 </div>
                             </div>
                         )}
@@ -77,15 +78,15 @@ export default function LiveTv() {
                         </button>
                     </div>
                     <For each={config()?.ListingProviders} fallback={<p class="text-muted">Aucun fournisseur de guide.</p>}>
-                        {(p: Provider) => (
+                        {(p) => (
                             <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
-                                    <p class="font-medium">{KIND[p.Type] ?? p.Type}</p>
+                                    <p class="font-medium">{KIND[p.Type ?? ''] ?? p.Type}</p>
                                     <p class="truncate text-sm text-muted">{p.Path}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" data-nav onClick={() => setMapping(p.Id)}>Mapper les chaînes</button>
-                                    <button type="button" data-nav onClick={() => setDoomed({ url: '/LiveTv/ListingProviders', label: p.Id })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => setMapping(p.Id ?? null)}>Mapper les chaînes</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyListingProvider({ query: { id: p.Id ?? '' } }) })}>Supprimer</button>
                                 </div>
                             </div>
                         )}

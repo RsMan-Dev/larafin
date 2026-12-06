@@ -46,7 +46,7 @@ pub(crate) fn opt_id<S: Serializer>(id: &Option<Uuid>, serializer: S) -> Result<
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ExternalUrl {
     pub name: &'static str,
@@ -155,7 +155,7 @@ pub fn as_image(value: &Value) -> Option<Image> {
 }
 
 /// An artist's name, with the id of its music artist item when the library has one.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ArtistRef {
     pub name: String,
@@ -163,14 +163,14 @@ pub struct ArtistRef {
     pub id: Option<Uuid>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct NameId {
     pub name: String,
     pub id: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PersonRef {
     pub name: String,
@@ -219,7 +219,7 @@ pub fn studio_id(name: &str) -> String {
     id
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct UserDataResource {
     pub playback_position_ticks: i64,
@@ -333,7 +333,7 @@ fn source_name(item: &Item) -> String {
     if rest.is_empty() { stem.to_owned() } else { rest.to_owned() }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaSourceJson {
     pub protocol: &'static str,
@@ -382,7 +382,7 @@ pub struct MediaSourceJson {
     pub transcoding_container: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaAttachmentJson {
     pub index: Option<i64>,
@@ -392,7 +392,7 @@ pub struct MediaAttachmentJson {
     pub delivery_url: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ChapterJson {
     pub name: Option<String>,

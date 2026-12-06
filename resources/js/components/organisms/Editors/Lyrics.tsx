@@ -1,10 +1,11 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { Music_destroy, Music_lyrics, Music_noProvider, Music_store } from '../../../api/apis/Music';
+import type { Lyrics as Lines } from '../../../api/types.gen';
 import { api } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import type { EditorProps } from './Dialog';
 
-type Lines = { Lyrics: { Text?: string; Start?: number }[] };
 type Found = { Id: string; ProviderName: string; Lyrics: Lines & { Metadata?: { Artist?: string; Album?: string; Title?: string } } };
 
 const text = (l?: Lines) => (l?.Lyrics ?? []).map((x) => x.Text ?? '').join('\n');
@@ -12,7 +13,7 @@ const text = (l?: Lines) => (l?.Lyrics ?? []).map((x) => x.Text ?? '').join('\n'
 export default function Lyrics(props: EditorProps) {
     const id = props.item.Id;
     // A 404 means the track has no lyrics yet.
-    const [current, { refetch }] = createResource(() => api<Lines>(`/Audio/${id}/Lyrics`).catch(() => null));
+    const [current, { refetch }] = createResource(() => Music_lyrics({ path: { id } }).catch(() => null));
     const [found, setFound] = createSignal<Found[] | null>(null);
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
@@ -44,7 +45,7 @@ export default function Lyrics(props: EditorProps) {
                     {(l) => (
                         <>
                             <pre class="max-h-60 overflow-y-auto rounded bg-raised p-3 text-sm whitespace-pre-wrap">{text(l())}</pre>
-                            <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void run(() => api(`/Audio/${id}/Lyrics`, { method: 'DELETE' }))}>
+                            <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void run(() => Music_destroy({ path: { id } }))}>
                                 Supprimer
                             </button>
                         </>
@@ -71,7 +72,7 @@ export default function Lyrics(props: EditorProps) {
                             const file = e.currentTarget.files?.[0];
                             if (file)
                                 void run(async () =>
-                                    api(`/Audio/${id}/Lyrics`, { method: 'POST', query: { fileName: file.name }, raw: { data: await file.text(), type: 'text/plain' } }),
+                                    Music_store({ path: { id }, query: { file_name: file.name }, body: await file.text() }),
                                 );
                             e.currentTarget.value = '';
                         }}
@@ -93,7 +94,7 @@ export default function Lyrics(props: EditorProps) {
                                     type="button"
                                     data-nav
                                     disabled={busy()}
-                                    onClick={() => void run(() => api(`/Audio/${id}/RemoteSearch/Lyrics/${encodeURIComponent(f.Id)}`, { method: 'POST' }))}
+                                    onClick={() => void run(() => Music_noProvider({ path: { id, lyric_id: f.Id } }))}
                                 >
                                     Télécharger
                                 </button>

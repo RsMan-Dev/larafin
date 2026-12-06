@@ -4,7 +4,8 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 
 /// Jellyfin's `UserPolicy`, defaults included.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json, schemars::JsonSchema)]
+#[validate(anyone)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserPolicy {
     pub is_administrator: bool,
@@ -56,7 +57,7 @@ pub struct UserPolicy {
 }
 
 /// One allowed time window of a user; Jellyfin's `AccessSchedule`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, laravel::validation::Validate)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct AccessSchedule {
     pub id: i64,

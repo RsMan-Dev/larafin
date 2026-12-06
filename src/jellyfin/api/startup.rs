@@ -1,11 +1,13 @@
 //! jellyfin-web's first-run wizard, open without a token until the first account exists.
 
+use crate::jellyfin::configuration::ServerConfiguration;
 use laravel::auth::RequestGuard;
 use laravel::config::Section;
+use laravel::http::NoContent;
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::{Valid, ValidatesRequest};
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
@@ -13,12 +15,18 @@ use crate::jellyfin::auth::DeviceTokens;
 use crate::models::{User, UserPolicy};
 
 #[laravel::input]
-#[validate(anyone)]
 #[serde(rename_all = "PascalCase")]
 pub struct FirstUser {
     name: String,
     #[serde(default)]
     password: String,
+}
+
+impl ValidatesRequest for FirstUser {
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        open(request).await?;
+        Ok(true)
+    }
 }
 
 async fn first_run() -> laravel::Result<bool> {
@@ -50,22 +58,21 @@ async fn open(request: &Request) -> laravel::Result<bool> {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Language {
     server_name: String,
     #[serde(rename = "UICulture")]
-    ui_culture: Value,
-    metadata_country_code: Value,
-    preferred_metadata_language: Value,
+    ui_culture: Option<String>,
+    metadata_country_code: Option<String>,
+    preferred_metadata_language: Option<String>,
 }
 
 /// `GET /Startup/Configuration`
-// Value: the stored system section is free-form, so each language field is sent back exactly as stored.
 pub async fn configuration(server: Section<Server>, request: Request) -> laravel::Result<Json<Language>> {
     open(&request).await?;
-    let system = dashboard::section("system", &server).await?;
-    Ok(Json(Language { server_name: system["ServerName"].as_str().unwrap_or_default().to_owned(), ui_culture: system["UICulture"].clone(), metadata_country_code: system["MetadataCountryCode"].clone(), preferred_metadata_language: system["PreferredMetadataLanguage"].clone() }))
+    let system: ServerConfiguration = serde_json::from_value(dashboard::section("system", &server).await?)?;
+    Ok(Json(Language { server_name: system.server_name.unwrap_or_default(), ui_culture: system.ui_culture, metadata_country_code: system.metadata_country_code, preferred_metadata_language: system.preferred_metadata_language }))
 }
 
 #[laravel::input]
@@ -78,10 +85,15 @@ pub struct LanguageUpdate {
     preferred_metadata_language: Option<String>,
 }
 
+impl ValidatesRequest for LanguageUpdate {
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        open(request).await?;
+        Ok(true)
+    }
+}
+
 /// `POST /Startup/Configuration`: the three language fields, into the system settings.
-pub async fn update_configuration(server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
-    open(&request).await?;
-    let body: LanguageUpdate = request.parse()?;
+pub async fn update_configuration(server: Section<Server>, Valid(body): Valid<LanguageUpdate>) -> laravel::Result<NoContent> {
     let mut system = dashboard::section("system", &server).await?;
     for (key, value) in [("ServerName", body.server_name), ("UICulture", body.ui_culture), ("MetadataCountryCode", body.metadata_country_code), ("PreferredMetadataLanguage", body.preferred_metadata_language)] {
         if let Some(value) = value {
@@ -89,10 +101,10 @@ pub async fn update_configuration(server: Section<Server>, request: Request) -> 
         }
     }
     dashboard::save("system", &system).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct StartupUser {
     name: String,
@@ -106,9 +118,8 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 }
 
 /// `POST /Startup/User`: the first account, an administrator.
-pub async fn store_user(server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
-    let first = open(&request).await?;
-    let input: FirstUser = request.parse()?;
+pub async fn store_user(server: Section<Server>, Valid(input): Valid<FirstUser>) -> laravel::Result<NoContent> {
+    let first = first_run().await?;
     let name = input.name.trim();
     if name.is_empty() {
         return Err(laravel::abort(400));
@@ -120,22 +131,30 @@ pub async fn store_user(server: Section<Server>, request: Request) -> laravel::R
         if !input.password.is_empty() {
             update!(user { password: &input.password }).await?;
         }
-        return Ok(StatusCode::NO_CONTENT);
+        return Ok(NoContent);
     }
     // Jellyfin's first user may delete media and control other users' sessions.
     let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
     create!(User { name: name, password: &input.password, is_admin: true, policy: policy }).await?;
     mark_running(&server, true).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
+}
+
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
+pub struct RemoteAccessBody {
+    enable_remote_access: Option<bool>,
+    enable_automatic_port_mapping: Option<bool>,
 }
 
 /// `POST /Startup/RemoteAccess`: nothing to apply, the server always answers remote clients.
-pub async fn done() -> StatusCode {
-    StatusCode::NO_CONTENT
+pub async fn done(Valid(_): Valid<RemoteAccessBody>) -> NoContent {
+    NoContent
 }
 
 /// `POST /Startup/Complete`: closes the web wizard; open to all, since it only ever closes.
-pub async fn complete(server: Section<Server>) -> laravel::Result<StatusCode> {
+pub async fn complete(server: Section<Server>) -> laravel::Result<NoContent> {
     mark_running(&server, false).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Playlists_update } from '../../../api/apis/Playlists';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
 import CheckField from '../../molecules/CheckField';
@@ -11,7 +11,7 @@ export function editPlaylist(item: BaseItem): Promise<boolean> {
         const [name, setName] = createSignal(item.Name);
         const [pub, setPub] = createSignal(!!item.IsPublic);
         const save = () =>
-            api(`/Playlists/${item.Id}`, { method: 'POST', body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false));
+            Playlists_update({ path: { id: item.Id }, body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false));
         return (
             <Dialog
                 title="Modifier la playlist"

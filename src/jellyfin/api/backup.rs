@@ -1,12 +1,14 @@
 //! Backups as Jellyfin 10.11 makes them: an archive under `backups/` on the local disk, restored
 //! once the server has stopped, before it starts again.
 
+use laravel::validation::Valid;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
 use laravel::config::database::{Database, Source};
 use laravel::db;
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
@@ -63,6 +65,7 @@ async fn manifest_of(path: &Path) -> Option<Manifest> {
 #[laravel::input]
 #[derive(Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Options {
     #[serde(default)]
     metadata: bool,
@@ -92,7 +95,7 @@ impl Options {
 }
 
 // Missing fields read as empty: an archive of another layout is still listed, and refused on restore.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Manifest {
     server_version: String,
@@ -103,9 +106,8 @@ pub struct Manifest {
 }
 
 /// `POST /Backup/Create`
-pub async fn create(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<Json<Manifest>> {
+pub async fn create(Authenticated(me): Authenticated<User>, Valid(options): Valid<Options>) -> laravel::Result<Json<Manifest>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let options: Options = request.parse()?;
     let now = laravel::now();
     let name = format!("jellyfin-backup-{}.tar.gz", now.strftime("%Y%m%d%H%M%S"));
     let disk = storage::disk("local")?;
@@ -181,21 +183,22 @@ pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Ar
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct RestoreRequest {
-    archive_file_name: Option<String>,
+    #[serde(default)]
+    archive_file_name: String,
 }
 
 /// `POST /Backup/Restore` with `{ArchiveFileName}`: the server restarts and restores on its way.
-pub async fn restore(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn restore(Authenticated(me): Authenticated<User>, Valid(body): Valid<RestoreRequest>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let body: RestoreRequest = request.parse()?;
-    let path = archive(&body.archive_file_name.unwrap_or_default()).await?;
+    let path = archive(&body.archive_file_name).await?;
     let manifest = manifest_of(&path).await.or_abort(404)?;
     readable(&path).await.then_some(()).or_abort(404)?;
     (manifest.backup_engine_version == ENGINE_VERSION).then_some(()).or_abort(400)?;
     *PENDING.lock().unwrap() = Some((path, disk_file("local", "")?, target()?));
     super::maintenance::RESTART.store(true, std::sync::atomic::Ordering::SeqCst);
-    super::maintenance::stop()
+    super::maintenance::stop().map(|_| NoContent)
 }
 
 /// Run by `main` between the server's stop and its new start.

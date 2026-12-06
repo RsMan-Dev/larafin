@@ -1,13 +1,15 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
+import { Subtitles_destroy, Subtitles_downloadRemote, Subtitles_upload } from '../../../api/apis/Subtitles';
+import { Localization_cultures } from '../../../api/apis/Localization';
+import type { Culture } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import SelectField from '../../molecules/SelectField';
 import type { EditorProps } from './Dialog';
 
 type Stream = NonNullable<BaseItem['MediaStreams']>[number] & { IsExternal?: boolean; Path?: string; IsForced?: boolean };
-type Culture = { DisplayName: string; ThreeLetterISOLanguageName: string };
 type Found = {
     Id: string;
     ProviderName: string;
@@ -30,7 +32,7 @@ const base64 = (file: File) =>
 export default function Subtitles(props: EditorProps) {
     const id = props.item.Id;
     const [item, { refetch }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${id}`));
-    const [cultures] = createResource(() => api<Culture[]>('/Localization/Cultures'));
+    const [cultures] = createResource(() => Localization_cultures());
     const [language, setLanguage] = createSignal('fre');
     const [found, setFound] = createSignal<Found[] | null>(null);
     const [error, setError] = createSignal<string | null>(null);
@@ -56,12 +58,12 @@ export default function Subtitles(props: EditorProps) {
     const search = () =>
         run(async () => setFound(await api<Found[]>(`/Items/${id}/RemoteSearch/Subtitles/${language()}`)), false);
     const download = (s: Found) =>
-        run(() => api(`/Items/${id}/RemoteSearch/Subtitles/${encodeURIComponent(s.Id)}`, { method: 'POST' }));
-    const remove = (s: Stream) => run(() => api(`/Videos/${id}/Subtitles/${s.Index}`, { method: 'DELETE' }));
+        run(() => Subtitles_downloadRemote({ path: { id, language: s.Id } }));
+    const remove = (s: Stream) => run(() => Subtitles_destroy({ path: { id, index: s.Index } }));
     const upload = (file: File) =>
         run(async () =>
-            api(`/Videos/${id}/Subtitles`, {
-                method: 'POST',
+            Subtitles_upload({
+                path: { id },
                 body: {
                     Language: language(),
                     Format: file.name.split('.').pop()?.toLowerCase() ?? 'srt',

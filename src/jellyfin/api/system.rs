@@ -1,6 +1,9 @@
-use http::StatusCode;
+use laravel::validation::Valid;
+use crate::jellyfin::defaults;
+use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::model::create;
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -9,11 +12,12 @@ use std::collections::BTreeMap;
 use crate::config::server::Server;
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
+use crate::jellyfin::media;
 use crate::jobs::ScanLibrary;
 use crate::models::{DisplayPreference, Library, User};
 use crate::policies::AdminPolicy;
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PublicInfo {
     pub(crate) local_address: String,
@@ -37,7 +41,7 @@ pub fn public_info_of(server: &Server, startup_wizard_completed: bool) -> Public
     }
 }
 
-#[derive(Serialize, Clone, Copy)]
+#[derive(Serialize, Clone, Copy, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Receiver {
     pub id: &'static str,
@@ -46,7 +50,7 @@ pub struct Receiver {
 
 pub const RECEIVERS: [Receiver; 2] = [Receiver { id: "F007D354", name: "Stable" }, Receiver { id: "6F511C87", name: "Unstable" }];
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Info {
     #[serde(flatten)]
@@ -105,7 +109,7 @@ pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct WebManifest {
     name: &'static str,
     short_name: &'static str,
@@ -128,7 +132,7 @@ pub async fn ping() -> Json<&'static str> {
     Json("Jellyfin Server")
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Endpoint {
     is_local: bool,
@@ -140,14 +144,13 @@ pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Endpoint> {
 }
 
 /// `GET /Branding/Configuration`: what the dashboard's branding page stored.
-// Value: a dashboard configuration section, stored and returned with Jellyfin's keys as sent.
-pub async fn branding(server: Section<Server>) -> laravel::Result<Json<Value>> {
-    Ok(Json(super::dashboard::section("branding", &server).await?))
+pub async fn branding(server: Section<Server>) -> laravel::Result<Json<crate::jellyfin::configuration::BrandingOptionsDto>> {
+    Ok(Json(serde_json::from_value(super::dashboard::section("branding", &server).await?)?))
 }
 
-pub async fn css(server: Section<Server>) -> laravel::Result<impl IntoResponse> {
+pub async fn css(server: Section<Server>) -> laravel::Result<UseApi<Response, media::Css>> {
     let css = super::dashboard::section("branding", &server).await?["CustomCss"].as_str().unwrap_or_default().to_owned();
-    Ok(([(http::header::CONTENT_TYPE, "text/css")], css))
+    Ok(([(http::header::CONTENT_TYPE, "text/css")], css).into_response().into())
 }
 
 /// Lists we do not keep (cultures, countries, ratings, recommendations): empty.
@@ -157,18 +160,19 @@ pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Vec<Strin
 
 #[laravel::query]
 pub struct BitrateQuery {
-    size: Option<usize>,
+    #[serde(default = "defaults::size::<102_400>")]
+    size: usize,
 }
 
 /// `GET /playback/bitrate_test`: `size` bytes (at most 10 MB) the client times to estimate bandwidth.
 pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Query<BitrateQuery>) -> Vec<u8> {
-    let size = query.size.unwrap_or(102_400).min(10_000_000);
+    let size = query.size.min(10_000_000);
     // Random bytes as Jellyfin sends: a proxy that compresses would make zeros look fast.
     (0..size.div_ceil(16)).flat_map(|_| *laravel::str::uuid().as_bytes()).take(size).collect()
 }
 
 /// Display preferences as sent to clients; stored values are read back in snake_case.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, rename_all(serialize = "PascalCase"))]
 pub struct DisplayPrefs {
     id: String,
@@ -235,27 +239,25 @@ fn custom_defaults(prefs: &mut BTreeMap<String, Option<String>>, saved: bool) {
 }
 
 /// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).
-pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, request: Request) -> laravel::Result<StatusCode> {
-    // Value: custom preferences are free-form, each client stores its own keys.
-    let body: Value = request.json()?;
-    let Some(body) = body.as_object() else { return Err(laravel::abort(400)) };
-    let value = Value::Object(body.iter().map(|(k, v)| (snake(k), v.clone())).collect());
+pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, Valid(body): Valid<crate::jellyfin::configuration::DisplayPreferencesDto>) -> laravel::Result<NoContent> {
+    let Value::Object(sent) = super::dashboard::sent(body)? else { unreachable!("a struct serializes to an object") };
+    let value = Value::Object(sent.into_iter().map(|(k, v)| (snake(&k), v)).collect());
     let client = filters.client.or_abort(400)?;
     DisplayPreference::update_or_create(
         DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client),
         create!(DisplayPreference { value, .. }),
     )
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /Library/Refresh`: queues a scan of every library, for administrators.
-pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<StatusCode> {
+pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     for library in Library::query().get().await? {
         ScanLibrary { library_id: library.id }.dispatch().await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[laravel::query]
@@ -267,6 +269,7 @@ pub struct ExternalIds {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct MediaUpdates {
     updates: Vec<MediaUpdate>,
 }
@@ -278,28 +281,27 @@ pub struct MediaUpdate {
 }
 
 /// `POST /Library/Series/Added|Updated`: rescans the libraries holding the show with this TVDB id.
-pub async fn series_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<StatusCode> {
+pub async fn series_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<NoContent> {
     rescan_matching("Series", &[("Tvdb", q.tvdb_id)]).await
 }
 
 /// `POST /Library/Movies/Added|Updated`: IMDb id first, else TMDb id, as Jellyfin.
-pub async fn movies_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<StatusCode> {
+pub async fn movies_updated(Authenticated(_): Authenticated<User>, Query(q): Query<ExternalIds>) -> laravel::Result<NoContent> {
     let imdb = q.imdb_id.filter(|v| !v.trim().is_empty());
     let by = if imdb.is_some() { ("Imdb", imdb) } else { ("Tmdb", q.tmdb_id) };
     rescan_matching("Movie", &[by]).await
 }
 
 /// `POST /Library/Media/Updated`: rescans the libraries holding each reported path.
-pub async fn media_updated(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let body: MediaUpdates = request.parse()?;
+pub async fn media_updated(Authenticated(_): Authenticated<User>, Valid(body): Valid<MediaUpdates>) -> laravel::Result<NoContent> {
     let paths = body.updates.into_iter().map(|u| u.path.or_abort(400)).collect::<laravel::Result<Vec<_>>>()?;
     rescan_paths(&paths).await
 }
 
-async fn rescan_matching(kind: &str, ids: &[(&str, Option<String>)]) -> laravel::Result<StatusCode> {
-    let [(provider, Some(id))] = ids else { return Ok(StatusCode::NO_CONTENT) };
+async fn rescan_matching(kind: &str, ids: &[(&str, Option<String>)]) -> laravel::Result<NoContent> {
+    let [(provider, Some(id))] = ids else { return Ok(NoContent) };
     if id.trim().is_empty() {
-        return Ok(StatusCode::NO_CONTENT);
+        return Ok(NoContent);
     }
     let paths = crate::models::Item::query().filter(crate::models::Item::kind.eq(kind)).get().await?.into_iter()
         .filter(|i| i.provider_ids.as_ref().and_then(|p| p.get(*provider)).is_some_and(|v| v.eq_ignore_ascii_case(id)))
@@ -308,11 +310,11 @@ async fn rescan_matching(kind: &str, ids: &[(&str, Option<String>)]) -> laravel:
     rescan_paths(&paths).await
 }
 
-async fn rescan_paths(paths: &[String]) -> laravel::Result<StatusCode> {
+async fn rescan_paths(paths: &[String]) -> laravel::Result<NoContent> {
     for library in Library::query().get().await? {
         if paths.iter().any(|p| library.paths.iter().any(|root| std::path::Path::new(p).starts_with(root))) {
             ScanLibrary { library_id: library.id }.dispatch().await?;
         }
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

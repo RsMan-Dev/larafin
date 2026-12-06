@@ -1,11 +1,11 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../../lib/api';
+import { LiveTv_storeTunerHost } from '../../../../api/apis/LiveTv';
+import type { TunerHostInfo } from '../../../../api/types.gen';
 import TextField from '../../../molecules/TextField';
 import Alert from '../../../atoms/Alert';
 import { message } from '../../../../lib/errors';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
-import type { Tuner } from './types';
 
 const KINDS: [string, string][] = [
     ['hdhomerun', 'HD Homerun'],
@@ -13,7 +13,7 @@ const KINDS: [string, string][] = [
 ];
 
 /** Adds a tuner, or edits the one given; the server replaces a tuner that has the same id. */
-export default function TunerDialog(props: { tuner: Tuner | null; onClose: () => void; onSaved: () => void }) {
+export default function TunerDialog(props: { tuner: TunerHostInfo | null; onClose: () => void; onSaved: () => void }) {
     const [kind, setKind] = createSignal(props.tuner?.Type ?? 'hdhomerun');
     const [url, setUrl] = createSignal(props.tuner?.Url ?? '');
     const [name, setName] = createSignal(props.tuner?.FriendlyName ?? '');
@@ -26,8 +26,8 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
     };
     const save = async () => {
         try {
-            const body: Tuner = { Id: props.tuner?.Id, Type: kind(), Url: url().trim(), FriendlyName: name().trim() || null, TunerCount: count() };
-            await api('/LiveTv/TunerHosts', { method: 'POST', body });
+            const body = { Id: props.tuner?.Id ?? undefined, Type: kind(), Url: url().trim(), FriendlyName: name().trim() || null, TunerCount: count() };
+            await LiveTv_storeTunerHost({ body });
             props.onSaved();
         } catch (e) {
             setError(message(e));

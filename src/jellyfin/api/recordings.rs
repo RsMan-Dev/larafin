@@ -1,11 +1,13 @@
 //! Live TV timers, series timers and recordings: what the admin books, and what the recorder wrote.
 
+use laravel::validation::Valid;
 use std::collections::HashMap;
 
-use http::StatusCode;
+use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
@@ -13,6 +15,8 @@ use laravel::time::Timestamp;
 use larafin_macros::serialize_extension;
 use serde::Serialize;
 
+use crate::jellyfin::scoped::Scoped;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::Paging;
 use crate::jellyfin::api::listing::Page;
@@ -21,6 +25,7 @@ use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
 use crate::jellyfin::item_attributes::ticks_text;
 use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
+use crate::jellyfin::media;
 use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Channel, Genre, Item, Program, Recording, SeriesTimer, Timer, User};
@@ -30,6 +35,7 @@ use crate::policies::AdminPolicy;
 #[laravel::input]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase", default)]
+#[validate(anyone)]
 pub struct TimerInput {
     pub id: String,
     pub channel_id: String,
@@ -46,8 +52,9 @@ pub struct TimerInput {
 /// A series timer as the dashboard sends it and as Jellyfin's form shows it; `Name` is the programme title it books.
 #[laravel::input]
 #[larafin_macros::extend_serialize]
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
+#[validate(anyone)]
 pub struct SeriesTimerInput {
     pub id: String,
     #[serde(skip_serializing)]
@@ -122,7 +129,7 @@ impl SeriesTimerForm {
     }
 }
 
-#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase")]
+#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase", schema = false)]
 impl SeriesTimerInput {
     #[append]
     fn server_id(&self, view: &SeriesTimerForm) -> String {
@@ -200,7 +207,7 @@ fn day_pattern(days: &[String]) -> Option<&'static str> {
 }
 
 /// A folder or a series of recordings, in Jellyfin's minimal form.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct BaseItem {
     id: String,
@@ -217,18 +224,23 @@ pub struct TimerQuery {
     series_timer_id: Option<String>,
     is_active: Option<bool>,
     is_scheduled: Option<bool>,
-    start_index: Option<u64>,
+    #[serde(default)]
+    start_index: u64,
     limit: Option<u64>,
 }
 
 #[laravel::query]
 pub struct RecordingQuery {
-    is_in_progress: Option<bool>,
+    #[serde(default)]
+    is_in_progress: bool,
     is_movie: Option<bool>,
     is_series: Option<bool>,
-    is_kids: Option<bool>,
-    is_sports: Option<bool>,
-    start_index: Option<u64>,
+    #[serde(default)]
+    is_kids: bool,
+    #[serde(default)]
+    is_sports: bool,
+    #[serde(default)]
+    start_index: u64,
     limit: Option<u64>,
 }
 
@@ -442,7 +454,7 @@ impl SeriesTimer {
 }
 
 /// `GET /live_tv/timers`: the timers by start, filtered by channel, series, and whether they are active or scheduled.
-pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Scoped<(ProgramView, TimerView), Page<Vec<Timer>>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // Jellyfin deletes a cancelled timer, but keeps one its series would book again.
     let mut base = Timer::query().filter(Timer::status.ne("Completed") & (Timer::status.ne("Cancelled") | Timer::series_timer_id.is_not_null()));
@@ -463,7 +475,7 @@ pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<Time
         None => {}
     }
     let counted = base.clone();
-    let start_index = q.start_index.unwrap_or(0);
+    let start_index = q.start_index;
     let found = base.order_by(Timer::start_date).offset(start_index);
     let timers = match q.limit {
         Some(limit) => found.limit(limit),
@@ -473,14 +485,13 @@ pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<Time
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, timers.len()).await?;
     let (view, programs) = timer_view(&timers, &server.id).await?;
-    Ok(programs.scope(|| view.scope(|| Json(Page { items: timers, total_record_count, start_index, owner_id: None }).into_response())))
+    Ok(Scoped((programs, view), Page { items: timers, total_record_count, start_index, owner_id: None }))
 }
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
 /// A programme keeps one timer: a cancelled or completed one is booked again, any other timer of it is a conflict.
-pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store_timer(Authenticated(me): Authenticated<User>, Valid(info): Valid<TimerInput>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
-    let info: TimerInput = request.parse()?;
     let channel = Channel::find(resources::parse_id(&info.channel_id).or_abort(400)?).await?.or_abort(404)?;
     let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let booked = match program_id {
@@ -493,7 +504,7 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Reques
         }
         let mut timer = booked.into_iter().next().or_abort(400)?;
         update!(timer { status: "New".to_owned() }).await?;
-        return Ok(StatusCode::NO_CONTENT);
+        return Ok(NoContent);
     }
     let program = match program_id {
         Some(id) => Program::find(id).await?,
@@ -501,12 +512,12 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Reques
     };
     let name = program.as_ref().map_or(channel.name.clone(), |p| p.title.clone());
     create!(Timer { channel_id: channel.id, program_id: program.map(|p| p.id), series_timer_id: None, name, start_date: time(&info.start_date)?, end_date: time(&info.end_date)?, pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, status: "New".to_owned() }).await?.announce("TimerCreated").await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /live_tv/timers/defaults?programId=`: Jellyfin's series defaults (every day, new episodes only, the padding of the options),
 /// and with a programme, its name, times and channel, and the rule for it.
-pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerForm, SeriesTimerInput>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut form = SeriesTimerInput::defaults(&Options::load().await?);
     let program = match q.program_id.filter(|id| !id.is_empty()) {
@@ -525,11 +536,11 @@ pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Qu
         Some(p) => Channel::find(p.channel_id).await?.map(|c| c.name),
         None => None,
     };
-    Ok(SeriesTimerForm { server_id: server.id.clone(), program, channel_name }.scope(|| Json(form).into_response()))
+    Ok(Scoped(SeriesTimerForm { server_id: server.id.clone(), program, channel_name }, form))
 }
 
 /// `GET /live_tv/timers/{id}`
-pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Scoped<(ProgramView, TimerView), Option<Timer>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // Jellyfin answers an unknown timer with a 200 and a null body.
     let timer = match resources::parse_id(&id) {
@@ -540,23 +551,22 @@ pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<St
         Some(timer) => timer_view(std::slice::from_ref(timer), &server.id).await?,
         None => (TimerView::default(), ProgramView { server_id: server.id.to_owned(), ..Default::default() }),
     };
-    Ok(programs.scope(|| view.scope(|| Json(timer).into_response())))
+    Ok(Scoped((programs, view), timer))
 }
 
 /// `POST /live_tv/timers/{id}`: the times and padding of the timer.
-pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Valid(info): Valid<TimerInput>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let info: TimerInput = request.parse()?;
     // DefaultLiveTvService.UpdateTimerAsync: only the paddings change, and not while recording.
     if timer.status != "InProgress" {
         update!(timer { pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds }).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /live_tv/timers/{id}`: the timer is cancelled, and a recording of it in progress is stopped.
-pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     recorder::stop(timer.id).await?;
@@ -565,15 +575,15 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
     if changing {
         timer.announce("TimerCancelled").await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /live_tv/series_timers`
-pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerView, Page<Vec<SeriesTimer>>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let base = SeriesTimer::query();
     let counted = base.clone();
-    let start_index = page.start_index.unwrap_or(0);
+    let start_index = page.start_index;
     let found = base.order_by(SeriesTimer::name).offset(start_index);
     let series = match page.limit {
         Some(limit) => found.limit(limit),
@@ -583,7 +593,7 @@ pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): 
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
     let view = series_view(&series, &server.id).await?;
-    Ok(view.scope(|| Json(Page { items: series, total_record_count, start_index, owner_id: None }).into_response()))
+    Ok(Scoped(view, Page { items: series, total_record_count, start_index, owner_id: None }))
 }
 
 /// The series timers' channel names.
@@ -594,9 +604,8 @@ async fn series_view(series: &[SeriesTimer], server_id: &str) -> laravel::Result
 }
 
 /// `POST /live_tv/series_timers`: books the timers of the programmes to come with its title.
-pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn store_series_timer(Authenticated(me): Authenticated<User>, Valid(info): Valid<SeriesTimerInput>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
-    let info: SeriesTimerInput = request.parse()?;
     let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
@@ -604,32 +613,31 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
     let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date, program_id }).await?;
     series.schedule().await?;
     Timer::notify("SeriesTimerCreated", series.id, program_id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /live_tv/series_timers/{id}`
-pub async fn series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerView, SeriesTimer>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let view = series_view(std::slice::from_ref(&series), &server.id).await?;
-    Ok(view.scope(|| Json(series).into_response()))
+    Ok(Scoped(view, series))
 }
 
 /// `POST /live_tv/series_timers/{id}`: the rule is changed, then its timers are booked again for the programmes to come.
-pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Valid(info): Valid<SeriesTimerInput>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let mut series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let info: SeriesTimerInput = request.parse()?;
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
     let end_date = info.end_date.as_deref().map(time).transpose()?;
     update!(series { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date }).await?;
     series.schedule().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /live_tv/series_timers/{id}`: its timers still to come are cancelled; its recordings stay.
-pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let pending = Timer::query().filter(Timer::series_timer_id.eq(series.id) & Timer::status.eq("New"));
@@ -641,7 +649,7 @@ pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(
         timer.announce("TimerCancelled").await?;
     }
     Timer::notify("SeriesTimerCancelled", series_id, None).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// The items of the recordings libraries the user may open.
@@ -652,7 +660,7 @@ async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
 }
 
 /// What Jellyfin's `AddInfoToRecordingDto` adds to an item whose file a recording is still writing.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Live {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -729,7 +737,7 @@ async fn shown(recording: &Recording) -> laravel::Result<Live> {
 }
 
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
-pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut base = recorded(&user).await?;
     for (asked, kind) in [(q.is_movie, "Movie"), (q.is_series, "Episode")] {
@@ -740,15 +748,15 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
         }
     }
     // Jellyfin gathers the genres of both flags into one list: a recording with any of them matches.
-    let genres: Vec<&str> = [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])].into_iter().filter(|(asked, _)| *asked == Some(true)).flat_map(|(_, g)| g.iter().copied()).collect();
+    let genres: Vec<&str> = [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])].into_iter().filter(|(asked, _)| *asked).flat_map(|(_, g)| g.iter().copied()).collect();
     if !genres.is_empty() {
         base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres)));
     }
-    if q.is_in_progress == Some(true) {
+    if q.is_in_progress {
         base = base.filter(Item::path.is_in(Recording::query().filter(Recording::status.eq("InProgress")).select_column(Recording::path)));
     }
     let counted = base.clone();
-    let start_index = q.start_index.unwrap_or(0);
+    let start_index = q.start_index;
     let found = base.order_by(Item::created_at.desc()).offset(start_index);
     let mut found = match q.limit {
         Some(limit) => found.limit(limit),
@@ -758,21 +766,21 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
     let view = super::listing::view(&mut found, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: found, total_record_count, start_index, owner_id: None }).into_response()))
+    Ok(Scoped(view, Page { items: found, total_record_count, start_index, owner_id: None }))
 }
 
 /// `GET /live_tv/recordings/{id}`: a recording is an item; one still being written shows its recording, as every item does.
-pub async fn recording(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+pub async fn recording(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<UseApi<Response, Json<items::Detail>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     items::show(Authenticated(user), Params(id), server, request).await
 }
 
 /// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.
-pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     super::deletion::remove(item).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
@@ -793,15 +801,15 @@ pub async fn groups(Authenticated(me): Authenticated<User>) -> laravel::Result<J
 }
 
 /// `GET /live_tv/recordings/groups/{id}`: obsolete in Jellyfin, always 404.
-pub async fn group(Authenticated(me): Authenticated<User>, Params(_): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn group(Authenticated(me): Authenticated<User>, Params(_): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    None::<StatusCode>.or_abort(404)
+    None::<NoContent>.or_abort(404)
 }
 
 /// `GET /live_tv/live_recordings/{id}/stream`: the file of the timer's recording as it is so far, as MPEG-TS.
-pub async fn stream(Params(id): Params<String>) -> laravel::Result<Response> {
+pub async fn stream(Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Video>> {
     let timer_id = resources::parse_id(&id).or_abort(404)?;
     let recording = Recording::first_where(Recording::timer_id.eq(timer_id) & Recording::status.eq("InProgress")).await?.or_abort(404)?;
     let bytes = storage::disk("media")?.get(&recording.path).await?;
-    Ok(bytes.to_vec().with_header("content-type", "video/mp2t").into_response())
+    Ok(bytes.to_vec().with_header("content-type", "video/mp2t").into_response().into())
 }

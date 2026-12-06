@@ -1,9 +1,12 @@
+use laravel::validation::{Valid, ValidRequest};
 use laravel::config::Section;
 use laravel::hash;
+use laravel::http::NoContent;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::jellyfin::scoped::Scoped;
 use crate::config::server::Server;
 use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
@@ -79,16 +82,16 @@ impl User {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Credentials {
     username: String,
-    #[serde(default)]
     pw: Option<String>,
 }
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
-pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Response> {
-    let credentials: Credentials = request.parse()?;
+pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<Credentials>) -> laravel::Result<Scoped<UserView, SignIn>> {
+    let (credentials, request) = input.into_parts();
     let pw = credentials.pw.unwrap_or_default();
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
         return refused(&credentials.username, &request).await;
@@ -113,7 +116,7 @@ async fn refused<T>(name: &str, request: &Request) -> laravel::Result<T> {
 }
 
 /// Issues a device token to `user` for the client named in the request's headers.
-pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Response> {
+pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Scoped<UserView, SignIn>> {
     let header = auth::auth_header(request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     // Jellyfin 12 refuses a sign-in whose client fields are missing, as a legacy-only header leaves them.
@@ -125,7 +128,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
 
     let view = UserView { server_id: server.id.clone() };
-    Ok(view.scope(|| Json(SignIn {
+    Ok(Scoped(view, SignIn {
         user: user.clone(),
         session_info: SessionInfo {
             id: device.id.to_string(),
@@ -147,7 +150,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
         },
         access_token: token,
         server_id: server.id.clone(),
-    }).into_response()))
+    }))
 }
 
 /// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
@@ -172,7 +175,7 @@ pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str,
 }
 
 /// The body of a successful sign-in: the user, the new session and its token.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct SignIn {
     user: User,
@@ -181,7 +184,7 @@ pub struct SignIn {
     server_id: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct SessionInfo {
     id: String,
@@ -202,18 +205,18 @@ pub struct SessionInfo {
     server_id: String,
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<UserView, User>> {
     let view = UserView { server_id: server.id.clone() };
-    Ok(view.scope(|| Json(user).into_response()))
+    Ok(Scoped(view, user))
 }
 
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Scoped<UserView, User>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     me.authorize(AdminPolicy::view_user, &id).await?;
     let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
     let view = UserView { server_id: server.id.clone() };
-    Ok(view.scope(|| Json(user).into_response()))
+    Ok(Scoped(view, user))
 }
 
 /// `GET /Users/Public`: Jellyfin lists visible users on the login screen; we hide them all.
@@ -223,6 +226,7 @@ pub async fn public() -> Json<Vec<User>> {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct PasswordChange {
     #[serde(default)]
     current_pw: String,
@@ -236,8 +240,7 @@ pub struct UserChoice {
 }
 
 /// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.
-pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
-    let change: PasswordChange = request.parse()?;
+pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(change): Valid<PasswordChange>) -> laravel::Result<NoContent> {
     let mut user = target(&me, choice.user_id.as_deref()).await?;
     if user.id == me.id || !AdminPolicy::manage(&me) {
         user.upgrade_imported_password(&change.current_pw).await?;
@@ -247,15 +250,15 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
     }
     update!(user { password: &change.new_pw }).await?;
     Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /Sessions/Logout`: forgets the device token of this request.
-pub async fn logout(request: Request) -> laravel::Result<StatusCode> {
+pub async fn logout(request: Request) -> laravel::Result<NoContent> {
     let device = auth::device(&request).await?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
     session_ended(&device, Some(&request.ip().to_string())).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Jellyfin's "{user} has disconnected from {device}" line, with the address it came from.
@@ -274,14 +277,15 @@ async fn address(request: &Request) -> laravel::Result<String> {
 }
 
 /// `GET /Users`: every user for an admin, otherwise only oneself.
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
     let users = if AdminPolicy::manage(&me) { User::query().order_by(User::name).get().await? } else { vec![me] };
     let view = UserView { server_id: server.id.clone() };
-    Ok(view.scope(|| Json(users).into_response()))
+    Ok(Scoped(view, users))
 }
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct NewUser {
     name: String,
     #[serde(default)]
@@ -289,9 +293,8 @@ pub struct NewUser {
 }
 
 /// `POST /Users/New`
-pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, User>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let new: NewUser = request.parse()?;
     let name = new.name.trim();
     if name.is_empty() || User::first_where(User::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));
@@ -299,11 +302,11 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
     let user = create!(User { name: name, password: &new.password }).await?;
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     let view = UserView { server_id: server.id.clone() };
-    Ok(view.scope(|| Json(user).into_response()))
+    Ok(Scoped(view, user))
 }
 
 /// `DELETE /Users/{id}`: an admin removes anyone but themselves.
-pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = resources::parse_id(&id).or_abort(404)?;
     if id == me.id {
@@ -312,7 +315,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
     let user = User::find(id).await?.or_abort(404)?;
     User::query().filter(User::id.eq(id)).delete().await?;
     Activity::log("UserDeleted", strings::server("UserDeletedWithName", &[&user.name]).await?, None, None, None).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// The user a request targets: `userId` (or the path id) when admin or oneself, else 403.
@@ -327,20 +330,20 @@ async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Rename {
     name: Option<String>,
 }
 
 /// `POST /Users?userId=`: renames a user.
-pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(body): Valid<Rename>) -> laravel::Result<NoContent> {
     let mut user = target(&me, choice.user_id.as_deref()).await?;
-    let body: Rename = request.parse()?;
     let name = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
     if name != user.name && User::first_where(User::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));
     }
     update!(user { name: name }).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// The two flags kept in columns; a missing one keeps the user's current value.
@@ -352,11 +355,11 @@ pub struct PolicyFlags {
 }
 
 /// `POST /Users/{id}/Policy`: admin and disabled flags live in columns, the rest is kept as sent.
-pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<String>, input: ValidRequest<UserPolicy>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut user = target(&me, Some(&id)).await?;
     // Read twice: the policy keeps every field as sent, the flags fall back to the user's current values.
-    let policy: UserPolicy = request.parse()?;
+    let (policy, request) = input.into_parts();
     let flags: PolicyFlags = request.parse()?;
     let is_admin = flags.is_administrator.unwrap_or(user.is_admin);
     let is_disabled = flags.is_disabled.unwrap_or(user.is_disabled);
@@ -364,25 +367,24 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
         return Err(laravel::abort(403));
     }
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /Users/Configuration?userId=`: display and playback preferences, kept as sent but for an unknown cast receiver, which keeps the saved one.
-pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, request: Request) -> laravel::Result<StatusCode> {
-    save_configuration(&me, choice.user_id.as_deref(), request).await
+pub async fn configuration(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(configuration): Valid<UserConfiguration>) -> laravel::Result<NoContent> {
+    save_configuration(&me, choice.user_id.as_deref(), configuration).await
 }
 
 /// `POST /Users/{id}/Configuration`, Jellyfin's older route.
-pub async fn configuration_of(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
-    save_configuration(&me, Some(&id), request).await
+pub async fn configuration_of(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Valid(configuration): Valid<UserConfiguration>) -> laravel::Result<NoContent> {
+    save_configuration(&me, Some(&id), configuration).await
 }
 
-async fn save_configuration(me: &User, id: Option<&str>, request: Request) -> laravel::Result<StatusCode> {
+async fn save_configuration(me: &User, id: Option<&str>, mut configuration: UserConfiguration) -> laravel::Result<NoContent> {
     let mut user = target(me, id).await?;
-    let mut configuration: UserConfiguration = request.parse()?;
     if !RECEIVERS.iter().any(|r| configuration.cast_receiver_id.as_deref() == Some(r.id)) {
         configuration.cast_receiver_id = user.configuration.as_ref().and_then(|c| c.cast_receiver_id.clone()).or_else(|| Some(RECEIVERS[0].id.into()));
     }
     update!(user { configuration: Some(configuration) }).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

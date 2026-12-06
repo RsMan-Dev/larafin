@@ -1,9 +1,8 @@
 import { createResource } from 'solid-js';
-import { api } from '../../../lib/api';
-import ConfigForm, { type Field, type Obj, loaded } from './ConfigForm';
-
-const PATH = '/System/Configuration/xbmcmetadata';
-type User = { Id: string; Name: string };
+import { Dashboard_updateXbmcMetadata, Dashboard_xbmcMetadata } from '../../../api/apis/Dashboard';
+import { Users_index } from '../../../api/apis/Users';
+import type { User } from '../../../api/types.gen';
+import ConfigForm, { type Field, loaded } from './ConfigForm';
 
 const fields = (users: User[]): Field[] => [
     { key: 'UserId', label: 'Enregistrer les données de lecture dans les NFO pour', kind: 'select', options: [['', 'Aucun'], ...users.map((u): [string, string] => [u.Id, u.Name])] },
@@ -15,19 +14,18 @@ const fields = (users: User[]): Field[] => [
 
 /** The Kodi/NFO settings of the server. */
 export default function NfoSettings() {
-    const [config, { mutate }] = createResource(() => api<Obj>(PATH));
-    const [users] = createResource(() => api<User[]>('/Users'));
+    const [config, { mutate }] = createResource(() => Dashboard_xbmcMetadata());
+    const [users] = createResource(() => Users_index());
     const value = () => {
         const c = loaded(config);
         return c && { ...c, UserId: c.UserId ?? '' };
     };
     return (
         <ConfigForm
-            path={PATH}
             value={value()}
             error={config.error ?? users.error}
             fields={fields(users.error ? [] : (users() ?? []))}
-            save={(d) => api(PATH, { method: 'POST', body: { ...d, UserId: d.UserId || null } })}
+            save={(d) => Dashboard_updateXbmcMetadata({ body: { ...d, UserId: d.UserId || null } })}
             onSaved={(n) => mutate(n)}
         />
     );

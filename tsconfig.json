@@ -12,7 +12,8 @@
         "forceConsistentCasingInFileNames": true,
         "types": ["vite/client", "node"],
         "paths": {
-            "@/*": ["./resources/js/*"]
+            "@/*": ["./resources/js/*"],
+            "api-client": ["./resources/js/lib/api-client.ts"]
         },
         "jsxImportSource": "solid-js"
     },

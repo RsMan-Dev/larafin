@@ -11,6 +11,9 @@ import { showMediaInfo } from './MediaInfo';
 import { editPlaylist } from './PlaylistEdit';
 import { playItem } from '../Item/playback';
 import { refreshItem } from './Refresh';
+import { Collections_remove } from '../../../api/apis/Collections';
+import { Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
+import { Recordings_cancelSeriesTimer, Recordings_cancelTimer } from '../../../api/apis/Recordings';
 
 /** What the host should do afterwards: nothing, reload the item, or drop it from its list. */
 export type Outcome = 'none' | 'changed' | 'removed';
@@ -88,10 +91,10 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
         case 'editplaylist':
             return changed(await editPlaylist(item));
         case 'canceltimer':
-            await api(`/LiveTv/Timers/${item.TimerId ?? item.Id}`, { method: 'DELETE' });
+            await Recordings_cancelTimer({ path: { id: String(item.TimerId ?? item.Id) } });
             return 'changed';
         case 'cancelseriestimer':
-            await api(`/LiveTv/SeriesTimers/${item.SeriesTimerId ?? item.Id}`, { method: 'DELETE' });
+            await Recordings_cancelSeriesTimer({ path: { id: String(item.SeriesTimerId ?? item.Id) } });
             return 'changed';
         case 'download':
             return download(item.Id), 'none';
@@ -110,17 +113,17 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
         case 'refresh':
             return changed(await refreshItem(item));
         case 'removefromplaylist':
-            await api(`/Playlists/${ctx.playlistId}/Items`, { method: 'DELETE', query: { entryIds: String(item.PlaylistItemId) } });
+            await Playlists_remove({ path: { id: ctx.playlistId ?? '' }, query: { entry_ids: String(item.PlaylistItemId) } });
             return 'removed';
         case 'movetop':
         case 'movebottom': {
             const total = await api<ItemsResult>(`/Playlists/${ctx.playlistId}/Items`, { query: { userId: userId(), limit: 1 } });
             const index = id === 'movetop' ? 0 : total.TotalRecordCount - 1;
-            await api(`/Playlists/${ctx.playlistId}/Items/${item.PlaylistItemId}/Move/${index}`, { method: 'POST' });
+            await Playlists_moveItem({ path: { id: ctx.playlistId ?? '', entry_id: String(item.PlaylistItemId), new_index: index } });
             return 'changed';
         }
         case 'removefromcollection':
-            await api(`/Collections/${ctx.collectionId}/Items`, { method: 'DELETE', query: { ids: item.Id } });
+            await Collections_remove({ path: { id: ctx.collectionId ?? '' }, query: { ids: item.Id } });
             return 'removed';
         case 'albumlink':
             return visit(`/web/items/${item.AlbumId}`), 'none';

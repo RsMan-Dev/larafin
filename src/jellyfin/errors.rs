@@ -9,7 +9,7 @@ use laravel::http::{Json, Request, Response};
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 struct Problem {
     #[serde(rename = "type")]
     kind: &'static str,

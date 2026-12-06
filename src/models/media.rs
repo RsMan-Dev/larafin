@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 /// The container, streams and chapters of a file, its stacked parts and its seek thumbnails.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Media {
     pub container: Option<String>,
@@ -31,7 +31,7 @@ pub struct Media {
 }
 
 /// One track of a file, keys in snake_case; `kind` is "Video", "Audio", "Subtitle", "EmbeddedImage" or "Data".
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct MediaStream {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,7 +123,7 @@ pub struct MediaStream {
 }
 
 /// A chapter mark; `start_seconds` is the position in the file.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Chapter {
     pub start_seconds: f64,
@@ -131,7 +131,7 @@ pub struct Chapter {
 }
 
 /// Seek thumbnails made by `GenerateTrickplay`: their width and height in pixels, and their count.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Trickplay {
     pub width: i64,

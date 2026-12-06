@@ -7,15 +7,19 @@ use std::sync::LazyLock;
 use laravel::cache;
 use laravel::db::col;
 use laravel::config::Section;
+use laravel::http::NoContent;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
+use laravel::validation::Valid;
 use laravel::str::Uuid;
 use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::jellyfin::configuration::{BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
+use crate::jellyfin::scoped::Scoped;
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
 use crate::jellyfin::item_attributes::ItemView;
@@ -26,14 +30,14 @@ use crate::models::{Activity, Device, Item, Library, User};
 use crate::policies::AdminPolicy;
 
 /// The `system` keys the server fills in: its name and cache size by default, the port flag after the stored values.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct SystemDefaults {
     server_name: String,
     cache_size: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct PortAuthorized {
     is_port_authorized: bool,
@@ -114,10 +118,9 @@ pub async fn web_theme() -> laravel::Result<String> {
         .await
 }
 
-/// `GET /System/Configuration`: keys are Jellyfin's, sent as stored.
-// Value: a dashboard section, sent as stored (see `section`).
-pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Value>> {
-    Ok(Json(section("system", &server).await?))
+/// `GET /System/Configuration`: the stored section over Jellyfin's defaults.
+pub async fn show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<ServerConfiguration>> {
+    Ok(Json(serde_json::from_value(section("system", &server).await?)?))
 }
 
 /// `GET /System/Configuration/{key}`
@@ -126,13 +129,9 @@ pub async fn show_named(Authenticated(_): Authenticated<User>, Params(key): Para
     Ok(Json(section(&key, &server).await?))
 }
 
-async fn store(me: &User, key: &str, request: Request) -> laravel::Result<StatusCode> {
+// Value: a dashboard section is stored with whatever keys the client sends.
+async fn store(me: &User, key: &str, body: Value) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    // Value: a dashboard section is stored with whatever keys the client sends.
-    let body: Value = request.parse()?;
-    if !body.is_object() {
-        return Err(laravel::abort(400));
-    }
     if key.eq_ignore_ascii_case("branding") {
         // Jellyfin's UpdateBrandingConfiguration takes only these three and keeps the rest, the splash screen file.
         let mut stored = section("branding", &laravel::config().section::<Server>()).await?;
@@ -140,13 +139,13 @@ async fn store(me: &User, key: &str, request: Request) -> laravel::Result<Status
             stored[name] = body.get(name).cloned().unwrap_or(if name == "SplashscreenEnabled" { Value::Bool(false) } else { Value::Null });
         }
         save(key, &stored).await?;
-        return Ok(StatusCode::NO_CONTENT);
+        return Ok(NoContent);
     }
     save(key, &body).await?;
     if key.eq_ignore_ascii_case("livetv") {
         crate::jellyfin::live_tv::options::Options::load().await?.ensure_libraries().await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 // Value: a dashboard section, written as sent.
@@ -164,13 +163,55 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
 }
 
 /// `POST /System/Configuration`
-pub async fn update(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    store(&me, "system", request).await
+pub async fn update(Authenticated(me): Authenticated<User>, Valid(body): Valid<ServerConfiguration>) -> laravel::Result<NoContent> {
+    store(&me, "system", sent(body)?).await
+}
+
+/// The fields a client sent: one left out keeps its stored or default value, as Jellyfin's XML store drops a null.
+// Value: the section is stored as the JSON object of its type.
+pub fn sent(body: impl Serialize) -> laravel::Result<Value> {
+    let mut value = serde_json::to_value(body)?;
+    if let Value::Object(map) = &mut value {
+        map.retain(|_, v| !v.is_null());
+    }
+    Ok(value)
+}
+
+/// `GET` and `POST /System/Configuration/{key}` for the sections the dashboard edits, typed; other keys stay free-form.
+macro_rules! sections {
+    ($($key:literal: $type:ty => $show:ident, $update:ident;)*) => {$(
+        pub async fn $show(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<$type>> {
+            Ok(Json(serde_json::from_value(section($key, &server).await?)?))
+        }
+
+        pub async fn $update(Authenticated(me): Authenticated<User>, Valid(body): Valid<$type>) -> laravel::Result<NoContent> {
+            store(&me, $key, sent(body)?).await
+        }
+    )*};
+}
+
+sections! {
+    "encoding": EncodingOptions => encoding, update_encoding;
+    "network": NetworkConfiguration => network, update_network;
+    "metadata": MetadataConfiguration => metadata, update_metadata;
+    "xbmcmetadata": XbmcMetadataOptions => xbmc_metadata, update_xbmc_metadata;
+    "livetv": LiveTvOptions => live_tv, update_live_tv;
+    "branding": BrandingOptionsDto => branding, update_branding;
+    "webtheme": WebTheme => web_theme_section, update_web_theme;
+}
+
+/// The web UI's theme (`webtheme` section), a larafin addition: `jellyfin` or `elegantfin`.
+#[laravel::input]
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
+pub struct WebTheme {
+    theme: Option<String>,
 }
 
 /// `POST /System/Configuration/{key}`
-pub async fn update_named(Authenticated(me): Authenticated<User>, Params(key): Params<String>, request: Request) -> laravel::Result<StatusCode> {
-    store(&me, &key, request).await
+pub async fn update_named(Authenticated(me): Authenticated<User>, Params(key): Params<String>, Json(body): Json<serde_json::Map<String, Value>>) -> laravel::Result<NoContent> {
+    store(&me, &key, Value::Object(body)).await
 }
 
 fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
@@ -181,6 +222,7 @@ fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
 #[laravel::input]
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "PascalCase", default)]
+#[validate(anyone)]
 pub struct Capabilities {
     pub playable_media_types: Vec<String>,
     pub supported_commands: Vec<String>,
@@ -214,7 +256,7 @@ async fn user_names() -> laravel::Result<HashMap<Uuid, String>> {
 }
 
 /// Jellyfin's `PlayerStateInfo`: what a playback report says, and what `/Sessions` shows of it.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct PlayState {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -239,7 +281,7 @@ pub struct PlayState {
 }
 
 /// One entry of a session's queue: the item, and its PlaylistItemId in the playlist it came from.
-#[derive(Serialize, Deserialize, Clone, laravel::validation::Validate)]
+#[derive(Serialize, Deserialize, Clone, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct QueueItem {
     pub id: String,
@@ -253,7 +295,7 @@ impl Default for PlayState {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Session {
     id: String,
@@ -285,7 +327,7 @@ pub struct Session {
 }
 
 /// `GET /Sessions?deviceId=`: one session per signed-in device; we keep no playback state for remote control.
-pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Vec<Session>>> {
     let (view, mut list) = session_list(&me, q.active_within_seconds, &server).await?;
     if let Some(device) = q.device_id {
         list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
@@ -293,12 +335,12 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
     if let Some(controlled) = q.controllable_by_user_id.filter(|id| !id.is_empty()) {
         // SessionManager.GetSessions: only sessions the client can drive, and the caller's own unless it may control others.
         if User::find(resources::parse_id(&controlled).or_abort(404)?).await?.is_none() {
-            return Ok(Json(Vec::<Session>::new()).into_response());
+            return Ok(Scoped(view, Vec::<Session>::new()));
         }
         let (others, mine) = (resources::policy(&me).enable_remote_control_of_other_users, me.id.simple().to_string());
         list.retain(|s| s.supports_remote_control && (others || s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine)));
     }
-    Ok(view.scope(|| Json(list).into_response()))
+    Ok(Scoped(view, list))
 }
 
 /// When this process started serving; forced by the first server tick.
@@ -376,7 +418,7 @@ impl Device {
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<DeviceView, Page<Vec<Device>>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names = section("devices", &server).await?;
     let view = DeviceView {
@@ -385,19 +427,19 @@ pub async fn device_index(Authenticated(me): Authenticated<User>, server: Sectio
     };
     let mut seen = std::collections::HashSet::new();
     let items: Vec<Device> = devices().await?.into_iter().filter(|d| seen.insert(d.device_id.clone())).collect();
-    Ok(view.scope(|| Json(Page { total_record_count: items.len() as u64, start_index: 0, items, owner_id: None }).into_response()))
+    Ok(Scoped(view, Page { total_record_count: items.len() as u64, start_index: 0, items, owner_id: None }))
 }
 
 /// `GET /Devices/Info?id=`
-pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Response> {
+pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Scoped<DeviceView, Device>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     let view = DeviceView { users: user_names().await?, ..Default::default() };
     let device = devices().await?.into_iter().find(|d| d.device_id == id).or_abort(404)?;
-    Ok(view.scope(|| Json(device).into_response()))
+    Ok(Scoped(view, device))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct DeviceOptions {
     device_id: String,
@@ -414,33 +456,33 @@ pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Qu
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct DeviceOptionsUpdate {
     custom_name: Option<String>,
 }
 
 /// `POST /Devices/Options?id=` with `{CustomName}`.
-pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn device_options_update(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>, Valid(body): Valid<DeviceOptionsUpdate>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    let body: DeviceOptionsUpdate = request.parse()?;
     let mut names = section("devices", &server).await?;
     names[&id] = body.custom_name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).into();
     save("devices", &names).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /Devices?id=`: signs the device out.
-pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<StatusCode> {
+pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     for device in Device::query().filter(Device::device_id.eq(id.clone())).get().await? {
         Device::query().filter(Device::id.eq(device.id)).delete().await?;
         super::users::session_ended(&device, None).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Folder {
     path: String,
@@ -450,7 +492,7 @@ pub struct Folder {
     device_id: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct LibraryStorage {
     id: String,
@@ -458,7 +500,7 @@ pub struct LibraryStorage {
     folders: Vec<Folder>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Storage {
     program_data_folder: Folder,
@@ -504,7 +546,7 @@ fn severity(kind: &str) -> &'static str {
     if ALERTS.contains(&kind) { "Error" } else { "Information" }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ActivityEntry {
     id: i64,
@@ -555,8 +597,8 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     let total = query.clone().count().await?;
     let mut ordered = query;
     // Each field takes its order from sortOrder at its position, or the first one.
-    let orders = resources::csv(q.sort_order.as_deref().unwrap_or_default());
-    for (i, field) in resources::csv(q.sort_by.as_deref().unwrap_or_default()).iter().enumerate() {
+    let orders = resources::csv(&q.sort_order);
+    for (i, field) in resources::csv(&q.sort_by).iter().enumerate() {
         let column = match field.as_str() {
             "Name" => "name",
             "ShortOverview" => "short_overview",
@@ -567,8 +609,8 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
         let descending = orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
         ordered = ordered.order_by(if descending { col(column).desc() } else { col(column).asc() });
     }
-    let start = q.start_index.unwrap_or(0);
-    let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.unwrap_or(100).min(500)).get().await?;
+    let start = q.start_index;
+    let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.min(500)).get().await?;
     let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.short_overview.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
         severity: severity(&a.kind), user_id: a.user_id.unwrap_or_default().simple().to_string(), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
     Ok(Json(Page { items, total_record_count: total, start_index: start, owner_id: None }))
@@ -576,8 +618,10 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
 
 #[laravel::query]
 pub struct ActivityQuery {
-    start_index: Option<u64>,
-    limit: Option<u64>,
+    #[serde(default)]
+    start_index: u64,
+    #[serde(default = "hundred")]
+    limit: u64,
     has_user_id: Option<bool>,
     max_date: Option<String>,
     name: Option<String>,
@@ -587,11 +631,17 @@ pub struct ActivityQuery {
     item_id: Option<String>,
     username: Option<String>,
     severity: Option<String>,
-    sort_by: Option<String>,
-    sort_order: Option<String>,
+    #[serde(default)]
+    sort_by: String,
+    #[serde(default)]
+    sort_order: String,
 }
 
-#[derive(Serialize)]
+fn hundred() -> u64 {
+    100
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct AuthProvider {
     name: &'static str,
@@ -607,7 +657,7 @@ pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<
     Json(vec![AuthProvider { name: "Default Password Reset Provider", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MetadataOptions {
     disabled_metadata_savers: Vec<String>,
@@ -639,7 +689,7 @@ async fn keys() -> laravel::Result<Vec<Device>> {
     Device::query().filter(Device::api_key.is_not_null()).order_by(Device::created_at).get().await
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ApiKey {
     id: i64,
@@ -658,18 +708,35 @@ pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result
 }
 
 /// `POST /Auth/Keys?app=`
-pub async fn api_key_store(Authenticated(me): Authenticated<User>, Query(q): Query<NewKey>) -> laravel::Result<StatusCode> {
+pub async fn api_key_store(Authenticated(me): Authenticated<User>, Query(q): Query<NewKey>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let app = q.app.filter(|a| !a.trim().is_empty()).or_abort(400)?;
     let key = laravel::str::random(32);
     create!(Device { user_id: me.id, access_token: auth::hash(&key), device_id: format!("api-key-{}", &key[..8]), device_name: &app, app_name: &app, app_version: "", api_key: key }).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /Auth/Keys/{key}`
-pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let device = keys().await?.into_iter().find(|d| d.api_key.as_deref().map(String::as_str) == Some(key.as_str())).or_abort(404)?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every default section reads into its type, so a typed `GET` never fails on a value Jellyfin wrote.
+    #[test]
+    fn defaults_read_into_their_types() {
+        let all: Value = serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).unwrap();
+        serde_json::from_value::<ServerConfiguration>(all["system"].clone()).unwrap();
+        serde_json::from_value::<EncodingOptions>(all["encoding"].clone()).unwrap();
+        serde_json::from_value::<NetworkConfiguration>(all["network"].clone()).unwrap();
+        serde_json::from_value::<MetadataConfiguration>(all["metadata"].clone()).unwrap();
+        serde_json::from_value::<XbmcMetadataOptions>(all["xbmcmetadata"].clone()).unwrap();
+        serde_json::from_value::<BrandingOptionsDto>(all["branding"].clone()).unwrap();
+    }
 }

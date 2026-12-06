@@ -5,7 +5,7 @@ use serde::Deserialize;
 use super::guide::fetch;
 use super::m3u::TunerChannel;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct Entry {
     guide_number: String,
@@ -14,7 +14,7 @@ struct Entry {
     url: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct Device {
     tuner_count: i32,

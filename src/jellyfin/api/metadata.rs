@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 
 use laravel::config::Section;
 use laravel::db;
-use laravel::http::client;
+use laravel::http::{client, NoContent};
 use laravel::model::row;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -52,7 +52,7 @@ pub(crate) async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> 
 }
 
 /// The image part of TMDB's configuration, as Jellyfin's TMDb plugin serves it.
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all(serialize = "PascalCase"))]
 pub struct ImageConfig {
     base_url: String,
@@ -64,7 +64,7 @@ pub struct ImageConfig {
     still_sizes: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 struct ClientConfig {
     images: ImageConfig,
 }
@@ -232,7 +232,7 @@ pub async fn external_ids(Authenticated(user): Authenticated<User>, Params(id): 
 }
 
 /// One external id a client may look up: its provider name, key and the item type it applies to.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ExternalIdInfo {
     name: &'static str,
@@ -278,10 +278,12 @@ pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
 #[laravel::query]
 pub struct ImageQuery {
     r#type: Option<String>,
-    start_index: Option<usize>,
+    #[serde(default)]
+    start_index: usize,
     limit: Option<usize>,
     provider_name: Option<String>,
-    include_all_languages: Option<bool>,
+    #[serde(default)]
+    include_all_languages: bool,
 }
 
 /// `GET /items/{id}/remote_images`: the pictures of the item's providers, filtered, sorted and paged.
@@ -297,7 +299,7 @@ pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<St
             Err(e) => tracing::warn!(provider = provider.name, error = ?e, "remote images skipped"),
         }
     }
-    let all = q.include_all_languages == Some(true);
+    let all = q.include_all_languages;
     list.retain(|i| {
         let language = i.language.as_deref().unwrap_or_default();
         kind.is_none_or(|t| i.kind == t) && (all || language.is_empty() || language.eq_ignore_ascii_case(&preferred) || language.eq_ignore_ascii_case("en"))
@@ -307,7 +309,7 @@ pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<St
         (Reverse(language_rank(i.language.as_deref().unwrap_or_default(), &preferred)), Reverse(rating), Reverse(i.vote_count.unwrap_or(0)))
     });
     let total = list.len();
-    let images = list.into_iter().skip(q.start_index.unwrap_or(0)).take(q.limit.unwrap_or(usize::MAX)).collect();
+    let images = list.into_iter().skip(q.start_index).take(q.limit.unwrap_or(usize::MAX)).collect();
     let providers = providers.iter().filter(|p| supports(p, kind)).map(|p| p.name).collect();
     Ok(Json(RemoteImages { images, total_record_count: total, providers }))
 }
@@ -393,7 +395,7 @@ async fn audiodb_images(item: &Item) -> laravel::Result<Vec<RemoteImage>> {
     Ok(music_providers::images(&item.kind, &ids).await?.into_iter().map(|(kind, url)| RemoteImage::new(AUDIODB, Some(url), kind)).collect())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct RemoteImages {
     images: Vec<RemoteImage>,
@@ -401,7 +403,7 @@ pub struct RemoteImages {
     providers: Vec<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct RemoteImage {
     provider_name: &'static str,
@@ -438,14 +440,14 @@ pub struct Download {
 }
 
 /// `POST /items/{id}/remote_images/download?type=&imageUrl=`
-pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<Download>) -> laravel::Result<StatusCode> {
+pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<Download>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let mut item = by_id(&id).await?;
     if !["Primary", "Backdrop", "Logo", "Thumb", "Banner", "Art", "Disc"].contains(&q.r#type.as_str()) {
         return Err(laravel::abort(400));
     }
     download_into(&mut item, &q.r#type, &q.image_url).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /items/{id}/remote_images/providers`: the providers of the item's kind, configured or not.
@@ -468,7 +470,7 @@ fn provider_list(kind: &str) -> Vec<Provider> {
     list.iter().map(|&(name, supported_images)| Provider { name, supported_images }).collect()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Provider {
     name: &'static str,

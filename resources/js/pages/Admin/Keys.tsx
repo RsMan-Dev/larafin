@@ -1,21 +1,19 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_apiKeyDestroy, Dashboard_apiKeyStore, Dashboard_apiKeys } from '../../api/apis/Dashboard';
+import type { ApiKey } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import TextField from '../../components/molecules/TextField';
 import Toast, { flash } from '../../components/atoms/Toast';
-import type { Paged } from '../../components/organisms/Admin/types';
 import Icon from '../../components/atoms/Icon';
-
-type ApiKey = { AccessToken: string; AppName: string; DateCreated: string };
 
 /** Shows only the last four characters of a key. */
 const mask = (token: string) => '•'.repeat(Math.max(0, token.length - 4)) + token.slice(-4);
 
 export default function Keys() {
-    const [keys, { refetch }] = createResource(() => api<Paged<ApiKey>>('/Auth/Keys').then((r) => r.Items));
+    const [keys, { refetch }] = createResource(() => Dashboard_apiKeys().then((r) => r.Items));
     const [adding, setAdding] = createSignal(false);
     const [appName, setAppName] = createSignal('');
     const [doomed, setDoomed] = createSignal<ApiKey | null>(null);
@@ -26,7 +24,7 @@ export default function Keys() {
         e.preventDefault();
         setError(null);
         try {
-            await api('/Auth/Keys', { method: 'POST', query: { app: appName().trim() } });
+            await Dashboard_apiKeyStore({ query: { app: appName().trim() } });
             setAdding(false);
             setAppName('');
             flash(setToast, 'Enregistré');
@@ -39,7 +37,7 @@ export default function Keys() {
     const revoke = async (key: ApiKey) => {
         setDoomed(null);
         try {
-            await api(`/Auth/Keys/${key.AccessToken}`, { method: 'DELETE' });
+            await Dashboard_apiKeyDestroy({ path: { key: key.AccessToken ?? '' } });
             refetch();
         } catch (err) {
             setError(message(err));
@@ -83,7 +81,7 @@ export default function Keys() {
                         <For each={keys()}>
                             {(key) => (
                                 <tr class="border-t border-line">
-                                    <td class="px-4 py-3 font-mono">{mask(key.AccessToken)}</td>
+                                    <td class="px-4 py-3 font-mono">{mask(key.AccessToken ?? '')}</td>
                                     <td class="px-4 py-3">{key.AppName}</td>
                                     <td class="px-4 py-3">{key.DateCreated.slice(0, 10)}</td>
                                     <td class="px-4 py-3 text-right">

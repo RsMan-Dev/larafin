@@ -1,29 +1,20 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Metadata_externalIds } from '../../../api/apis/Metadata';
+import { RemoteSearch_apply, RemoteSearch_search } from '../../../api/apis/RemoteSearch';
+import type { RemoteSearchResult } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import TextField from '../../molecules/TextField';
 import type { EditorProps } from './Dialog';
 
-type Match = {
-    Name?: string;
-    ProviderIds?: Record<string, string>;
-    ProductionYear?: number;
-    PremiereDate?: string;
-    ImageUrl?: string;
-    SearchProviderName?: string;
-    Overview?: string;
-};
-type IdInfo = { Name: string; Key: string; Type?: string };
-
 export default function Identify(props: EditorProps) {
     const kind = props.item.Type;
-    const [infos] = createResource(() => api<IdInfo[]>(`/Items/${props.item.Id}/ExternalIdInfos`));
+    const [infos] = createResource(() => Metadata_externalIds({ path: { id: props.item.Id } }));
     const [name, setName] = createSignal(props.item.Name);
     const [year, setYear] = createSignal(props.item.ProductionYear ? String(props.item.ProductionYear) : '');
     const [ids, setIds] = createSignal<Record<string, string>>({});
-    const [matches, setMatches] = createSignal<Match[] | null>(null);
+    const [matches, setMatches] = createSignal<RemoteSearchResult[] | null>(null);
     const [replaceImages, setReplaceImages] = createSignal(false);
     const [busy, setBusy] = createSignal(false);
     const [error, setError] = createSignal<string | null>(null);
@@ -34,8 +25,8 @@ export default function Identify(props: EditorProps) {
         try {
             const providerIds = Object.fromEntries(Object.entries(ids()).filter(([, v]) => v.trim()));
             setMatches(
-                await api<Match[]>(`/Items/RemoteSearch/${kind}`, {
-                    method: 'POST',
+                await RemoteSearch_search({
+                    path: { kind },
                     body: {
                         SearchInfo: { Name: name() || undefined, Year: year() ? Number(year()) : undefined, ProviderIds: providerIds },
                         ItemId: props.item.Id,
@@ -49,15 +40,11 @@ export default function Identify(props: EditorProps) {
             setBusy(false);
         }
     };
-    const apply = async (match: Match) => {
+    const apply = async (match: RemoteSearchResult) => {
         setBusy(true);
         setError(null);
         try {
-            await api(`/Items/RemoteSearch/Apply/${props.item.Id}`, {
-                method: 'POST',
-                query: { ReplaceAllImages: replaceImages() },
-                body: match,
-            });
+            await RemoteSearch_apply({ path: { id: props.item.Id }, query: { replace_all_images: replaceImages() }, body: match });
             props.onChange();
             props.onClose();
         } catch (e) {
@@ -98,7 +85,7 @@ export default function Identify(props: EditorProps) {
                         <li>
                             <button type="button" class="bare surface focusable flex w-full space-x-3 p-2 text-left" data-nav onClick={() => void apply(m)}>
                                 <Show when={m.ImageUrl} fallback={<div class="h-20 w-14 shrink-0 rounded bg-black/30" />}>
-                                    <img class="h-20 w-14 shrink-0 rounded object-cover" loading="lazy" src={m.ImageUrl} alt="" />
+                                    <img class="h-20 w-14 shrink-0 rounded object-cover" loading="lazy" src={m.ImageUrl ?? ''} alt="" />
                                 </Show>
                                 <span class="min-w-0">
                                     <span class="block font-medium">

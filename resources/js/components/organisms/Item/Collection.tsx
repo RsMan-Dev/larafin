@@ -1,5 +1,6 @@
 import { createResource, For, onCleanup, Show } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { Playlists_moveItem } from '../../../api/apis/Playlists';
 import { formatRuntime, listItems } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
@@ -62,7 +63,7 @@ export function Playlist(props: { id: string }) {
         const [moved] = list.splice(from, 1);
         list.splice(to, 0, moved);
         mutate(list);
-        api(`/Playlists/${props.id}/Items/${String(moved.PlaylistItemId)}/Move/${to}`, { method: 'POST' }).catch(() => refetch());
+        Playlists_moveItem({ path: { id: props.id, entry_id: String(moved.PlaylistItemId), new_index: to } }).catch(() => refetch());
     };
 
     return (

@@ -1,21 +1,12 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { api } from '../../../lib/api';
+import { Dashboard_sessions } from '../../../api/apis/Dashboard';
+import { Remote_message, Remote_playstate } from '../../../api/apis/Remote';
+import type { Session } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
-
-export type Session = {
-    Id: string;
-    UserName: string;
-    Client: string;
-    DeviceName: string;
-    ApplicationVersion?: string;
-    SupportsRemoteControl?: boolean;
-    NowPlayingItem?: { Name: string; RunTimeTicks?: number };
-    PlayState?: { IsPaused?: boolean; PositionTicks?: number };
-};
 
 const progress = (s: Session) => {
     const total = s.NowPlayingItem?.RunTimeTicks;
@@ -25,12 +16,12 @@ const progress = (s: Session) => {
 
 /** Active devices, refreshed every 10 s while the tab is visible. */
 export default function Sessions() {
-    const [sessions, { refetch }] = createResource(() => api<Session[]>('/Sessions'));
+    const [sessions, { refetch }] = createResource(() => Dashboard_sessions());
     const [target, setTarget] = createSignal<Session>();
     const [text, setText] = createSignal('');
     const [error, setError] = createSignal('');
     const send = (call: Promise<unknown>) => call.then(() => setError(''), (e) => setError(message(e)));
-    const playing = (s: Session, command: string) => send(api(`/Sessions/${s.Id}/Playing/${command}`, { method: 'POST' }));
+    const playing = (s: Session, command: string) => send(Remote_playstate({ path: { id: s.Id, command } }));
     let timer: number | undefined;
     const start = () => {
         timer ??= window.setInterval(() => void refetch(), 10_000);
@@ -104,7 +95,7 @@ export default function Sessions() {
                             class="grid gap-4"
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                void send(api(`/Sessions/${s().Id}/Message`, { method: 'POST', body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
+                                void send(Remote_message({ path: { id: s().Id }, body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
                                 setTarget();
                                 setText('');
                             }}

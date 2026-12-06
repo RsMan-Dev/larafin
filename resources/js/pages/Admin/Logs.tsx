@@ -1,19 +1,17 @@
 import { usePage } from '../../lib/inertia';
 import { For, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Maintenance_index } from '../../api/apis/Maintenance';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { relative } from '../../components/organisms/Admin/shared';
 import type { SharedProps } from '../../types';
 
-type LogFile = { Name: string; Size: number; DateModified?: string | null };
-
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} Mo` : `${Math.ceil(bytes / 1024)} Ko`);
 
 export default function Logs() {
     const page = usePage<SharedProps>();
-    const [logs] = createResource(() => api<LogFile[]>('/System/Logs'));
+    const [logs] = createResource(() => Maintenance_index());
     const [name, setName] = createSignal<string | null>(null);
     // The log is plain text, so api() (which parses JSON) is not used; the auth header matches api.ts.
     const [text] = createResource(name, async (file) => {

@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 import { api, userId } from '../../../lib/api';
+import { Recordings_cancelSeriesTimer, Recordings_cancelTimer } from '../../../api/apis/Recordings';
 import type { BaseItem } from '../../../types';
 import { player } from '../../../player/controller';
 
@@ -74,8 +75,8 @@ export const timerOf = (program: { Id: string }) => timers().find((t) => t.Progr
 
 export const watch = (channelId: string) => player.play([channelId]);
 
-export const cancelTimer = (id: string) => api(`/LiveTv/Timers/${id}`, { method: 'DELETE' }).then(refresh);
-export const cancelSeriesTimer = (id: string) => api(`/LiveTv/SeriesTimers/${id}`, { method: 'DELETE' }).then(refresh);
+export const cancelTimer = (id: string) => Recordings_cancelTimer({ path: { id } }).then(refresh);
+export const cancelSeriesTimer = (id: string) => Recordings_cancelSeriesTimer({ path: { id } }).then(refresh);
 
 export const defaults = (programId?: string) =>
     api<SeriesTimer & { ChannelId?: string; StartDate?: string; EndDate?: string }>('/LiveTv/Timers/Defaults', { query: { programId } });

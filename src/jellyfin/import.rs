@@ -194,7 +194,7 @@ struct ProviderRow {
 }
 
 #[allow(non_snake_case)]
-#[derive(db::FromRow, Serialize)]
+#[derive(db::FromRow, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 struct StreamRow {
     #[serde(skip)]

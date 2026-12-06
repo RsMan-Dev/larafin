@@ -1,3 +1,4 @@
+use laravel::validation::Valid;
 use laravel::db::{self, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -13,6 +14,7 @@ use crate::models::{Channel, Genre, Item, NameFavorite, Person, SeriesProgress, 
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct UserDataInput {
     is_favorite: Option<bool>,
     played: Option<bool>,
@@ -50,7 +52,7 @@ async fn user_item(user: &User, item_id: Uuid) -> laravel::Result<UserItem> {
     UserItem::first_or_create(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item_id), create!(UserItem { user_id: user.id, item_id, .. })).await
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct UserDataChanged {
     user_id: String,
@@ -211,8 +213,7 @@ pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Para
 }
 
 /// `POST /user_items/{id}/user_data`: applies the fields sent; ticks are stored as whole seconds.
-pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<Json<UserDataResource>> {
-    let input: UserDataInput = request.parse()?;
+pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     let mut update = row.update();
@@ -230,6 +231,6 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
     changed(&user, &user_item(&user, item.id).await?, &item).await
 }
 
-pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<Json<UserDataResource>> {
-    update_data(user, Params(id), request).await
+pub async fn update_data_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
+    update_data(user, Params(id), Valid(input)).await
 }

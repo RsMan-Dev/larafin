@@ -19,7 +19,7 @@ use crate::models::Device;
 static OPEN: LazyLock<Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>> = LazyLock::new(Default::default);
 
 /// The envelope of every message; `data` is a struct with PascalCase keys.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Message<T: Serialize> {
     message_type: String,

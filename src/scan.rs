@@ -47,7 +47,7 @@ pub struct Counts {
 }
 
 /// Jellyfin's `LibraryChanged` data: lists of item ids, PascalCase as the other models.
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct LibraryChanged {
     items_added: Vec<String>,

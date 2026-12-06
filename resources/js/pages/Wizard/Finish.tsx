@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Startup_complete } from '../../api/apis/Startup';
 import Step, { message, rememberApi, restoreApi } from '../../components/templates/WizardStep';
 
 /** The end: closes the wizard, then leaves for the sign-in page. */
@@ -7,7 +7,7 @@ export default function Finish() {
     restoreApi();
     const [error, setError] = createSignal('');
     const next = () =>
-        api('/Startup/Complete', { method: 'POST' }).then(
+        Startup_complete().then(
             () => {
                 rememberApi(null);
                 location.assign('/web/login');

@@ -1,22 +1,14 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../../lib/api';
+import { Edit_imageDestroyByIndex, Edit_imageIndex, Edit_imageMove } from '../../../api/apis/Edit';
+import { Metadata_images } from '../../../api/apis/Metadata';
+import type { ImageInfo } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import SelectField from '../../molecules/SelectField';
 import type { EditorProps } from './Dialog';
 
-type Info = { ImageType: string; ImageIndex: number; ImageTag: string; Width?: number; Height?: number; Size: number };
-type Remote = {
-    ProviderName: string;
-    Url?: string;
-    ThumbnailUrl?: string;
-    Width?: number;
-    Height?: number;
-    Language?: string;
-    CommunityRating?: number;
-};
-type RemotePage = { Images: Remote[]; TotalRecordCount: number };
 
 const KINDS: [string, string][] = [
     ['Primary', 'Principale'],
@@ -39,7 +31,7 @@ const toBase64 = (file: File) =>
 
 export default function Images(props: EditorProps) {
     const id = props.item.Id;
-    const [images, { refetch }] = createResource(() => api<Info[]>(`/Items/${id}/Images`));
+    const [images, { refetch }] = createResource(() => Edit_imageIndex({ path: { id } }));
     const [error, setError] = createSignal<string | null>(null);
     const [remoteKind, setRemoteKind] = createSignal<string | null>(null);
 
@@ -57,9 +49,9 @@ export default function Images(props: EditorProps) {
         run(async () =>
             api(`/Items/${id}/Images/${kind}`, { method: 'POST', raw: { data: await toBase64(file), type: file.type } }),
         );
-    const remove = (i: Info) => run(() => api(`/Items/${id}/Images/${i.ImageType}/${i.ImageIndex}`, { method: 'DELETE' }));
-    const move = (i: Info, to: number) =>
-        run(() => api(`/Items/${id}/Images/${i.ImageType}/${i.ImageIndex}/Index`, { method: 'POST', query: { newIndex: to } }));
+    const remove = (i: ImageInfo) => run(() => Edit_imageDestroyByIndex({ path: { id, kind: i.ImageType, index: i.ImageIndex } }));
+    const move = (i: ImageInfo, to: number) =>
+        run(() => Edit_imageMove({ path: { id, kind: i.ImageType, index: i.ImageIndex }, query: { new_index: to } }));
 
     return (
         <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
@@ -157,8 +149,9 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
     const [result] = createResource(
         () => ({ provider: provider(), all: allLanguages(), page: page() }),
         (q) =>
-            api<RemotePage & { Providers: string[] }>(`/Items/${props.id}/RemoteImages`, {
-                query: { type: props.kind, providerName: q.provider || undefined, includeAllLanguages: q.all, startIndex: q.page * PAGE, limit: PAGE },
+            Metadata_images({
+                path: { id: props.id },
+                query: { type: props.kind, provider_name: q.provider || undefined, include_all_languages: q.all, start_index: q.page * PAGE, limit: PAGE },
             }),
     );
     return (
@@ -188,7 +181,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                             data-nav
                             onClick={() => img.Url && props.onPick(img.Url, img.ProviderName)}
                         >
-                            <img class="h-32 w-full rounded bg-raised object-contain" loading="lazy" src={img.ThumbnailUrl ?? img.Url} alt="" />
+                            <img class="h-32 w-full rounded bg-raised object-contain" loading="lazy" src={img.ThumbnailUrl ?? img.Url ?? ''} alt="" />
                             <p class="text-xs text-soft">
                                 {img.ProviderName} · {img.Width}×{img.Height} · {img.Language ?? '—'}
                             </p>

@@ -1,6 +1,7 @@
 //! Forgotten passwords, as Jellyfin handles them: from the local network only, a PIN is written to a
 //! file on the server; whoever reads it can enter it, and the password becomes that PIN.
 
+use laravel::validation::{Valid, ValidRequest};
 use std::net::IpAddr;
 
 use laravel::cache;
@@ -25,7 +26,7 @@ fn iso(seconds: i64) -> String {
     laravel::time::Timestamp::from_second(seconds).map(|t| t.to_string()).unwrap_or_default()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ResetStart {
     action: &'static str,
@@ -33,7 +34,7 @@ pub struct ResetStart {
     pin_expiration_date: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ResetDone {
     success: bool,
@@ -42,11 +43,12 @@ pub struct ResetDone {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Forgot {
     entered_username: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct PinFile {
     pin: String,
@@ -55,12 +57,11 @@ struct PinFile {
 }
 
 /// `POST /users/forgot_password`
-pub async fn start(request: Request) -> laravel::Result<Json<ResetStart>> {
+pub async fn start(input: ValidRequest<Forgot>) -> laravel::Result<Json<ResetStart>> {
     let none = |action| ResetStart { action, pin_file: None, pin_expiration_date: None };
-    if !local(request.ip()) {
+    if !local(input.request().ip()) {
         return Ok(Json(none("InNetworkRequired")));
     }
-    let input: Forgot = request.parse()?;
     let Some(user) = User::first_where(User::name.eq(&input.entered_username)).await?.filter(|u| !u.is_disabled) else {
         return Ok(Json(none("ContactAdmin")));
     };
@@ -75,13 +76,13 @@ pub async fn start(request: Request) -> laravel::Result<Json<ResetStart>> {
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Pin {
     pin: String,
 }
 
 /// `POST /users/forgot_password/pin`
-pub async fn redeem(request: Request) -> laravel::Result<Json<ResetDone>> {
-    let input: Pin = request.parse()?;
+pub async fn redeem(Valid(input): Valid<Pin>) -> laravel::Result<Json<ResetDone>> {
     let found: Option<(Uuid, String)> = cache::pull(&format!("password-pin:{}", input.pin.trim())).await?;
     let Some((user, file)) = found else {
         return Ok(Json(ResetDone { success: false, users_reset: Vec::new() }));

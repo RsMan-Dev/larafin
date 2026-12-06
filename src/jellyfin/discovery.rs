@@ -12,7 +12,7 @@ const QUESTION: &str = "who is jellyfinserver?";
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// What a client needs to reach the server, sent as Jellyfin's `ServerDiscoveryInfo`.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct DiscoveryInfo {
     pub address: String,

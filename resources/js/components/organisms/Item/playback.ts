@@ -1,5 +1,6 @@
 import { router } from '../../../lib/inertia';
 import { api, userId } from '../../../lib/api';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { player } from '../../../player/controller';
 
@@ -22,8 +23,8 @@ export function playPhotos(ids: string[], auto = true) {
 }
 
 /** Photo ids directly under the parent, as the photo album lists them. */
-const photoIds = async (query: Record<string, string | number | boolean | undefined>) =>
-    (await api<ItemsResult>(`/Users/${userId()}/Items`, { query: { IncludeItemTypes: 'Photo', Recursive: false, Limit: 1000, Fields: '', ...query } })).Items.map((i) => i.Id);
+const photoIds = async (query: { parent_id: string; sort_by?: string }) =>
+    (await Items_indexUsersByUserId({ path: { user_id: userId() }, query: { include_item_types: 'Photo', limit: 1000, ...query } })).Items.map((i) => i.Id);
 
 /** The version picked on the item page: each version is its own item, the player plays the picked one. */
 const versionOf = (id: string) =>
@@ -62,7 +63,7 @@ const shuffled = <T>(list: T[]): T[] => {
 
 /** "Mélanger": every playable descendant (or the item itself), in random order. */
 export async function shuffle(item: BaseItem) {
-    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'Random' }), true);
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parent_id: item.Id, sort_by: 'Random' }), true);
     const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
     const query: Record<string, string | number | boolean> = { Recursive: true, IncludeItemTypes: media, Limit: 300, Fields: '' };
     if (item.Type === 'MusicArtist') query.ArtistIds = item.Id;
@@ -77,12 +78,12 @@ export async function playItem(item: BaseItem, opts?: { shuffle?: boolean }) {
     const auto = !!opts?.shuffle;
     if (item.MediaType === 'Photo') {
         if (!item.ParentId) return playPhotos([item.Id], auto);
-        const ids = await photoIds({ ParentId: item.ParentId, SortBy: 'SortName' });
+        const ids = await photoIds({ parent_id: item.ParentId, sort_by: 'SortName' });
         const at = Math.max(0, ids.indexOf(item.Id));
         // shortcut: the queue is rotated to start on the picked photo, so the ones before it come last
         return playPhotos([...ids.slice(at), ...ids.slice(0, at)], auto);
     }
-    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ ParentId: item.Id, SortBy: 'SortName' }), auto);
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parent_id: item.Id, sort_by: 'SortName' }), auto);
     if (item.Type === 'Book') return router.visit(`/web/items/${item.Id}/read`);
     playIds([item.Id]);
 }

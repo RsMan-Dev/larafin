@@ -2,6 +2,8 @@ import { For, Show, createEffect, createResource, createSignal } from 'solid-js'
 import { createStore } from 'solid-js/store';
 import { api, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
+import { Edit_editor, Edit_update } from '../../../api/apis/Edit';
+import type { EditorOptions } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
@@ -11,12 +13,6 @@ import TextField from '../../molecules/TextField';
 import type { EditorProps } from './Dialog';
 
 type Person = { Name: string; Type: string; Role?: string };
-type Options = {
-    ParentalRatingOptions: { Name: string }[];
-    Countries: { TwoLetterISORegionName: string; DisplayName: string }[];
-    Cultures: { TwoLetterISOLanguageName: string; DisplayName: string }[];
-    ExternalIdInfos: { Name: string; Key: string; Type?: string }[];
-};
 type Detail = BaseItem & {
     LockData?: boolean;
     LockedFields?: string[];
@@ -52,7 +48,7 @@ export default function Metadata(props: EditorProps) {
     const [data] = createResource(async () => {
         const [item, options] = await Promise.all([
             api<Detail>(`/Users/${userId()}/Items/${props.item.Id}`),
-            api<Options>(`/Items/${props.item.Id}/MetadataEditor`),
+            Edit_editor({ path: { id: props.item.Id } }),
         ]);
         return { item, options };
     });
@@ -88,7 +84,7 @@ export default function Metadata(props: EditorProps) {
                 Studios: (form.Studios ?? []).map((s) => ({ Name: s.Name })),
                 DateCreated: form.DateCreated ? `${day(form.DateCreated)}T00:00:00.000Z` : undefined,
             };
-            await api(`/Items/${props.item.Id}`, { method: 'POST', body });
+            await Edit_update({ path: { id: props.item.Id }, body });
             props.onChange();
             props.onClose();
         } catch (e) {

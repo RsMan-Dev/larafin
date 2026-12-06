@@ -7,20 +7,20 @@ use serde::Deserialize;
 
 use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct DeviceProfile {
     /// Jellyfin's default when the client leaves it out: 8 Mbit/s.
     #[serde(default = "eight_megabits")]
     pub max_streaming_bitrate: Option<i64>,
-    pub direct_play_profiles: Vec<DirectPlayProfile>,
+    pub direct_play_profiles: Option<Vec<DirectPlayProfile>>,
     pub transcoding_profiles: Vec<TranscodingProfile>,
     pub container_profiles: Vec<ContainerProfile>,
     pub codec_profiles: Vec<CodecProfile>,
     pub subtitle_profiles: Vec<SubtitleProfile>,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct DirectPlayProfile {
     pub container: Option<String>,
@@ -46,7 +46,7 @@ impl DirectPlayProfile {
     }
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct TranscodingProfile {
     pub container: Option<String>,
@@ -67,9 +67,7 @@ pub struct TranscodingProfile {
     /// Jellyfin defaults this to true, so a missing key must not mean false.
     #[serde(default = "default_true")]
     pub enable_audio_vbr_encoding: bool,
-    #[serde(deserialize_with = "number")]
     pub min_segments: i64,
-    #[serde(deserialize_with = "number")]
     pub segment_length: i64,
     pub conditions: Vec<ProfileCondition>,
 }
@@ -82,21 +80,7 @@ fn default_true() -> bool {
     true
 }
 
-/// The web client sends some numbers as strings, which Jellyfin's JSON reader accepts.
-fn number<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Number {
-        Int(i64),
-        Text(String),
-    }
-    match Number::deserialize(d)? {
-        Number::Int(n) => Ok(n),
-        Number::Text(t) => t.trim().parse().map_err(serde::de::Error::custom),
-    }
-}
-
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ContainerProfile {
     #[serde(rename = "Type")]
@@ -105,7 +89,7 @@ pub struct ContainerProfile {
     pub container: Option<String>,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct CodecProfile {
     #[serde(rename = "Type")]
@@ -136,7 +120,7 @@ impl CodecProfile {
     }
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ProfileCondition {
     pub condition: String,
@@ -145,7 +129,7 @@ pub struct ProfileCondition {
     pub is_required: bool,
 }
 
-#[derive(Clone, Default, Deserialize)]
+#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct SubtitleProfile {
     pub format: Option<String>,
@@ -474,8 +458,8 @@ mod tests {
     fn deserializes_profile() {
         let json = r#"{"DirectPlayProfiles":[{"Type":"Video","Container":"mkv"}],"TranscodingProfiles":[{"Container":"ts","Type":"Video","Protocol":"hls","MaxAudioChannels":"2"}]}"#;
         let profile: DeviceProfile = serde_json::from_str(json).unwrap();
-        assert_eq!(profile.direct_play_profiles[0].kind, "Video");
-        assert!(profile.direct_play_profiles[0].supports_container(Some("mkv")));
+        assert_eq!(profile.direct_play_profiles.as_deref().unwrap()[0].kind, "Video");
+        assert!(profile.direct_play_profiles.as_deref().unwrap()[0].supports_container(Some("mkv")));
         assert_eq!(profile.transcoding_profiles[0].max_audio_channels.as_deref(), Some("2"));
         assert!(profile.transcoding_profiles[0].enable_audio_vbr_encoding);
     }

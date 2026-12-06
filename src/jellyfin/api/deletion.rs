@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 
@@ -11,7 +12,8 @@ use crate::models::{Item, Library, PlaylistUser, Recording, User, media_file};
 
 #[laravel::query]
 pub struct Ids {
-    ids: Option<String>,
+    #[serde(default)]
+    ids: String,
 }
 
 /// Jellyfin's rule: `EnableContentDeletion`, or the item's library listed in `EnableContentDeletionFromFolders`.
@@ -31,8 +33,8 @@ pub async fn can_delete(user: &User, item: &Item) -> laravel::Result<bool> {
 }
 
 /// `DELETE /Items?ids=`: 404 for an item the user cannot see, 401 for one they may not delete, as Jellyfin.
-pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<StatusCode> {
-    let ids: Vec<Uuid> = resources::csv(&q.ids.unwrap_or_default()).iter().map(|i| resources::parse_id(i).or_abort(404)).collect::<laravel::Result<_>>()?;
+pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<NoContent> {
+    let ids: Vec<Uuid> = resources::csv(&q.ids).iter().map(|i| resources::parse_id(i).or_abort(404)).collect::<laravel::Result<_>>()?;
     let items = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     if items.len() != ids.len() {
         return Err(laravel::abort(404));
@@ -46,12 +48,12 @@ pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Qu
     for item in items {
         remove(item).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /Items/{id}`
-pub async fn destroy(user: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
-    destroy_many(user, Query(Ids { ids: Some(id) })).await
+pub async fn destroy(user: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
+    destroy_many(user, Query(Ids { ids: id })).await
 }
 
 /// The item, everything under it, and their files: a series' folder, or a video with the files named after it.

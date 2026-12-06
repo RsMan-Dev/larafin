@@ -23,6 +23,7 @@ pub struct Login {
     #[validate(required)]
     name: String,
     // Like Jellyfin, a user may have no password.
+    #[schemars(with = "Option<String>")]
     password: Option<Password>,
 }
 

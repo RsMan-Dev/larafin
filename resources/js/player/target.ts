@@ -1,34 +1,15 @@
 import { createSignal } from 'solid-js';
-import { api, userId } from '../lib/api';
+import { userId } from '../lib/api';
+import { Dashboard_sessions } from '../api/apis/Dashboard';
+import { Remote_general, Remote_play, Remote_playstate } from '../api/apis/Remote';
 import { onSocket } from './bus';
 import { sendSocket } from './remote';
 import type { PlayRequest } from '../platform/playLink';
+import type { Session } from '../api/types.gen';
 
 export type Target = { id: string; name: string; client: string; deviceType?: string; supportedCommands: string[]; userName?: string };
 
-export type Session = {
-    Id: string;
-    DeviceName: string;
-    Client: string;
-    DeviceId: string;
-    UserName?: string;
-    SupportsRemoteControl?: boolean;
-    Capabilities?: { SupportedCommands: string[] };
-    PlayState?: {
-        PositionTicks?: number;
-        IsPaused?: boolean;
-        IsMuted?: boolean;
-        VolumeLevel?: number;
-        RepeatMode?: string;
-        PlaybackOrder?: string;
-        AudioStreamIndex?: number;
-        SubtitleStreamIndex?: number;
-        CanSeek?: boolean;
-    };
-    NowPlayingItem?: { Id: string; [key: string]: unknown };
-    NowPlayingQueue?: { Id: string; PlaylistItemId: string }[];
-    PlaylistItemId?: string;
-};
+export type { Session };
 
 export type PlayOpts = {
     command?: 'PlayNow' | 'PlayNext' | 'PlayLast' | 'PlayShuffle' | 'PlayInstantMix';
@@ -66,7 +47,7 @@ const toTarget = (s: Session): Target => ({
 
 /** Sessions of the user that accept remote control, without this web app's own device. */
 export async function listTargets(): Promise<Target[]> {
-    const all = await api<Session[]>('/Sessions', { query: { ControllableByUserId: userId() } });
+    const all = await Dashboard_sessions({ query: { controllable_by_user_id: userId() } });
     return all.filter((s) => s.DeviceId !== 'larafin-web' && s.SupportsRemoteControl).map(toTarget);
 }
 
@@ -86,7 +67,7 @@ onSocket('Sessions', (list: Session[]) => {
 async function pollSession() {
     // Frames arrive every few hundred ms while the socket is open; polling only covers a closed socket.
     if (Date.now() - lastFrame < 5000) return;
-    const list = await api<Session[]>('/Sessions', { query: { ControllableByUserId: userId() } }).catch(() => undefined);
+    const list = await Dashboard_sessions({ query: { controllable_by_user_id: userId() } }).catch(() => undefined);
     if (list) feed(list);
 }
 
@@ -108,16 +89,16 @@ export function setTarget(t: Target | null) {
 export async function sendPlay(ids: string[], opts: PlayOpts = {}): Promise<void> {
     const t = current();
     if (!t) return;
-    await api(`/Sessions/${t.id}/Playing`, {
-        method: 'POST',
+    await Remote_play({
+        path: { id: t.id },
         query: {
-            ItemIds: ids.join(','),
-            PlayCommand: opts.command ?? 'PlayNow',
-            StartPositionTicks: opts.startTicks,
-            StartIndex: opts.startIndex,
-            MediaSourceId: opts.mediaSourceId,
-            AudioStreamIndex: opts.audioStreamIndex,
-            SubtitleStreamIndex: opts.subtitleStreamIndex,
+            item_ids: ids.join(','),
+            play_command: opts.command,
+            start_position_ticks: opts.startTicks,
+            start_index: opts.startIndex,
+            media_source_id: opts.mediaSourceId,
+            audio_stream_index: opts.audioStreamIndex,
+            subtitle_stream_index: opts.subtitleStreamIndex,
         },
     }).catch(() => undefined);
 }
@@ -129,9 +110,9 @@ export async function sendState(
 ): Promise<void> {
     const t = current();
     if (!t) return;
-    await api(`/Sessions/${t.id}/Playing/${command}`, {
-        method: 'POST',
-        query: { SeekPositionTicks: command === 'Seek' ? seekTicks : undefined },
+    await Remote_playstate({
+        path: { id: t.id, command },
+        query: { seek_position_ticks: command === 'Seek' ? seekTicks : undefined },
     }).catch(() => undefined);
 }
 
@@ -139,5 +120,6 @@ export async function sendState(
 export async function sendCommand(name: string, args?: Record<string, string | number>): Promise<void> {
     const t = current();
     if (!t) return;
-    await api(`/Sessions/${t.id}/Command`, { method: 'POST', body: { Name: name, Arguments: args ?? {} } }).catch(() => undefined);
+    const Arguments = Object.fromEntries(Object.entries(args ?? {}).map(([k, v]) => [k, String(v)]));
+    await Remote_general({ path: { id: t.id }, body: { Name: name, Arguments } }).catch(() => undefined);
 }

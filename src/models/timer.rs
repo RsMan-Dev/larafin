@@ -42,7 +42,7 @@ pub struct Timer {
     pub updated_at: Timestamp,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TimerEvent {
     id: String,

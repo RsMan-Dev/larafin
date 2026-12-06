@@ -1,5 +1,6 @@
 import { createSignal, Show } from 'solid-js';
-import { api, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
+import { QuickConnect_authorize } from '../../../api/apis/QuickConnect';
 import Alert from '../../atoms/Alert';
 
 /** Approves a quick-connect code shown on another device. */
@@ -12,7 +13,7 @@ export default function QuickConnect() {
         setDone(false);
         setError('');
         try {
-            await api('/QuickConnect/Authorize', { method: 'POST', query: { code: code(), userId: userId() } });
+            await QuickConnect_authorize({ query: { code: code(), user_id: userId() } });
             setDone(true);
             setCode('');
         } catch (err) {

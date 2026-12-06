@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import laravel from 'laravel-vite-plugin';
 import solid from 'vite-plugin-solid';
 import uno from 'unocss/vite';
@@ -5,14 +6,14 @@ import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
     lint: {
-        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**'],
+        ignorePatterns: ['public/**', 'bootstrap/ssr/**', 'storage/**', 'target/**', 'resources/js/api/**'],
         options: { denyWarnings: true, typeAware: true, typeCheck: true },
     },
     fmt: {
         printWidth: 120,
         tabWidth: 4,
         singleQuote: true,
-        ignorePatterns: ['**/*.md', 'resources/views/**'],
+        ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/api/**'],
     },
     plugins: lazyPlugins(() => [
         laravel({
@@ -27,6 +28,8 @@ export default defineConfig({
     // LG OLED65CS6LA runs webOS 10.3 (Chromium 120).
     // The Jellyfin Android app renders in the system WebView, which can be years old:
     // Lightning CSS lowers syntax and adds -webkit- prefixes down to this target.
+    // The generated API functions (resources/js/api) import their client by this name.
+    resolve: { alias: { 'api-client': fileURLToPath(new URL('resources/js/lib/api-client.ts', import.meta.url)) } },
     build: { target: 'chrome120', cssTarget: 'chrome61' },
     server: {
         host: 'localhost',

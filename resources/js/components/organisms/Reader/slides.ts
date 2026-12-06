@@ -1,5 +1,5 @@
-import { api, userId } from '../../../lib/api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { userId } from '../../../lib/api';
+import { Items_indexUsersByUserId, Items_showForUser } from '../../../api/apis/Items';
 import { loadUser } from '../Preferences/common';
 
 const QUEUE = 'larafin_queue';
@@ -13,17 +13,18 @@ export async function loadSlides(id: string): Promise<{ ids: string[]; start: nu
     sessionStorage.removeItem(AUTO);
     let ids = JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]') as string[];
     if (!ids.includes(bare(id))) {
-        const item = await api<BaseItem>(`/Users/${userId()}/Items/${id}`);
-        ids = item.ParentId
+        const item = await Items_showForUser({ path: { user_id: userId(), id } });
+        const parentId = 'ParentId' in item ? item.ParentId : null;
+        ids = parentId
             ? (
-                  await api<ItemsResult>(`/Users/${userId()}/Items`, {
+                  await Items_indexUsersByUserId({
+                      path: { user_id: userId() },
                       query: {
-                          ParentId: item.ParentId,
-                          IncludeItemTypes: 'Photo',
-                          SortBy: 'SortName',
-                          SortOrder: 'Ascending',
-                          Fields: '',
-                          Limit: 1000,
+                          parent_id: parentId,
+                          include_item_types: 'Photo',
+                          sort_by: 'SortName',
+                          sort_order: 'Ascending',
+                          limit: 1000,
                       },
                   })
               ).Items.map((photo) => photo.Id)

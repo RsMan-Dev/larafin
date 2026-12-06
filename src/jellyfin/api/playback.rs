@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 
-use http::StatusCode;
+use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
@@ -15,6 +16,7 @@ use crate::jellyfin::api::dashboard::{PlayState, QueueItem};
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
 use crate::jellyfin::device_profile::DeviceProfile;
+use crate::jellyfin::media;
 use crate::jellyfin::stream_decision::{self, Choice, Method};
 use crate::jellyfin::{resources, strings};
 use crate::models::UserConfiguration;
@@ -23,12 +25,16 @@ use crate::config::server::Server;
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct Report {
     item_id: String,
     position_ticks: Option<i64>,
-    can_seek: Option<bool>,
-    is_paused: Option<bool>,
-    is_muted: Option<bool>,
+    #[serde(default)]
+    can_seek: bool,
+    #[serde(default)]
+    is_paused: bool,
+    #[serde(default)]
+    is_muted: bool,
     volume_level: Option<i32>,
     audio_stream_index: Option<i32>,
     subtitle_stream_index: Option<i32>,
@@ -37,6 +43,7 @@ pub struct Report {
     repeat_mode: Option<String>,
     playback_order: Option<String>,
     live_stream_id: Option<String>,
+    #[schemars(extend("default" = []))]
     now_playing_queue: Option<Vec<QueueItem>>,
     playlist_item_id: Option<String>,
 }
@@ -47,9 +54,9 @@ impl Report {
         let default = PlayState::default();
         PlayState {
             position_ticks: self.position_ticks,
-            can_seek: self.can_seek.unwrap_or_default(),
-            is_paused: self.is_paused.unwrap_or_default(),
-            is_muted: self.is_muted.unwrap_or_default(),
+            can_seek: self.can_seek,
+            is_paused: self.is_paused,
+            is_muted: self.is_muted,
             volume_level: self.volume_level,
             audio_stream_index: self.audio_stream_index,
             subtitle_stream_index: self.subtitle_stream_index,
@@ -73,16 +80,40 @@ pub struct StreamChoice {
     max_streaming_bitrate: Option<i64>,
 }
 
+/// The `PlaybackInfoDto` a client sends: only the keys the helpers below read, all optional.
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
+pub struct PlaybackInfoBody {
+    device_profile: Option<DeviceProfile>,
+    media_source_id: Option<String>,
+    max_streaming_bitrate: Option<i64>,
+    #[schemars(extend("default" = 0))]
+    start_time_ticks: Option<i64>,
+    audio_stream_index: Option<i64>,
+    subtitle_stream_index: Option<i64>,
+    enable_direct_play: Option<bool>,
+    enable_direct_stream: Option<bool>,
+    enable_transcoding: Option<bool>,
+    #[schemars(extend("default" = true))]
+    allow_video_stream_copy: Option<bool>,
+    #[schemars(extend("default" = true))]
+    allow_audio_stream_copy: Option<bool>,
+    #[schemars(extend("default" = false))]
+    always_burn_in_subtitle_when_transcoding: Option<bool>,
+    max_audio_channels: Option<i64>,
+}
+
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
 /// client's `DeviceProfile` cannot play it as stored.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PlaybackInfo {
     media_sources: Vec<resources::MediaSourceJson>,
     play_session_id: String,
 }
 
-pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<Json<PlaybackInfo>> {
+pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, input: ValidRequest<PlaybackInfoBody>) -> laravel::Result<Json<PlaybackInfo>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let mut item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     item.load(Item::media).await?;
@@ -90,15 +121,14 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
     }
-    let body: Option<Value> = request.parse().ok();
+    let (body, request) = input.into_parts();
     let play_session_id = laravel::str::random(32);
     let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
     let token = auth::token(&request, legacy).unwrap_or_default();
     let device_id = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid")).unwrap_or_default();
-    let profile = body.as_ref().and_then(|b| serde_json::from_value::<DeviceProfile>(b["DeviceProfile"].clone()).ok());
     let config = user.configuration.clone().unwrap_or_default();
     let culture = resources::culture(&request).await?;
-    let asked = choice.media_source_id.clone().or_else(|| body.as_ref().and_then(|b| b["MediaSourceId"].as_str().map(str::to_owned)));
+    let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());
     let mut sources = Vec::new();
     for version in super::versions::of(&item).await? {
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
@@ -106,9 +136,9 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
             source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
             crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
-            sources.push(match &profile {
-                Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, body.as_ref(), &config, &ids, asked.as_deref()),
-                Some(_) => source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token),
+            sources.push(match &body.device_profile {
+                Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
+                Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
                 None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
             });
@@ -118,15 +148,15 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> resources::MediaSourceJson {
+fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &StreamChoice, body: &PlaybackInfoBody, play_session_id: &str, token: &str) -> resources::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
-    let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
-    let subtitle = chosen("SubtitleStreamIndex", choice.subtitle_stream_index);
+    let chosen = |key: Option<i64>, query: Option<u32>| query.or_else(|| key.and_then(|i| u32::try_from(i).ok()));
+    let subtitle = chosen(body.subtitle_stream_index, choice.subtitle_stream_index);
     // As Jellyfin's MediaInfoHelper: with a MediaSourceId, the tracks asked for become the source's defaults,
     // which clients read back to tick their menus.
-    if choice.media_source_id.is_some() || body.is_some_and(|b| b["MediaSourceId"].is_string()) {
-        if let Some(i) = chosen("AudioStreamIndex", choice.audio_stream_index) {
+    if choice.media_source_id.is_some() || body.media_source_id.is_some() {
+        if let Some(i) = chosen(body.audio_stream_index, choice.audio_stream_index) {
             source.default_audio_stream_index = i64::from(i);
         }
         if let Some(i) = subtitle {
@@ -145,14 +175,13 @@ fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &Stre
         }
     }
     // As Jellyfin: the body wins over the query, and a missing switch means enabled.
-    let enabled = |key: &str, query: Option<bool>| body.and_then(|b| b[key].as_bool()).or(query).unwrap_or(true);
-    let max_bitrate = body.and_then(|b| b["MaxStreamingBitrate"].as_i64()).or(choice.max_streaming_bitrate);
-    let transcode = enabled("EnableTranscoding", choice.enable_transcoding);
-    source.supports_direct_stream &= enabled("EnableDirectStream", choice.enable_direct_stream);
+    let max_bitrate = body.max_streaming_bitrate.or(choice.max_streaming_bitrate);
+    let transcode = body.enable_transcoding.or(choice.enable_transcoding).unwrap_or(true);
+    source.supports_direct_stream &= body.enable_direct_stream.or(choice.enable_direct_stream).unwrap_or(true);
     source.supports_transcoding = transcode;
-    let direct = enabled("EnableDirectPlay", choice.enable_direct_play)
+    let direct = body.enable_direct_play.or(choice.enable_direct_play).unwrap_or(true)
         && max_bitrate.is_none_or(|max| source.bitrate.unwrap_or(40_000_000) <= max)
-        && direct_playable(body.map(|b| &b["DeviceProfile"]), item);
+        && direct_playable(body.device_profile.as_ref(), item);
     if burn.is_some() || !direct {
         source.supports_direct_play = false;
         source.supports_direct_stream = false;
@@ -161,7 +190,7 @@ fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &Stre
         let id = item.id.simple();
         let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
         // As Jellyfin's stream builder: without a choice, the transcode plays the user's default track.
-        let audio = chosen("AudioStreamIndex", choice.audio_stream_index).or(u32::try_from(source.default_audio_stream_index).ok()).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
+        let audio = chosen(body.audio_stream_index, choice.audio_stream_index).or(u32::try_from(source.default_audio_stream_index).ok()).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
         source.transcoding_url = Some(format!("/{base}/{id}/{playlist}.m3u8?MediaSourceId={id}&PlaySessionId={play_session_id}{audio}{burn}&ApiKey={token}"));
         source.transcoding_sub_protocol = "hls".to_owned();
@@ -178,30 +207,30 @@ struct Ids<'a> {
 }
 
 /// A video source decided against the client's `DeviceProfile`, as Jellyfin's `SetDeviceSpecificData`.
-fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: Option<&Value>, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceJson {
+fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: &PlaybackInfoBody, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
-    let flag = |key: &str, query: Option<bool>, default: bool| body.and_then(|b| b[key].as_bool()).or(query).unwrap_or(default);
+    let flag = |value: Option<bool>, query: Option<bool>, default: bool| value.or(query).unwrap_or(default);
     // As Jellyfin: the track indexes apply only to the source they were asked for.
     let this = asked.and_then(resources::parse_id).is_some_and(|a| resources::parse_id(&source.id) == Some(a));
-    let index = |key: &str, query: Option<u32>| query.map(i64::from).or_else(|| body.and_then(|b| b[key].as_i64())).filter(|_| this);
-    let (direct_play, transcode) = (flag("EnableDirectPlay", choice.enable_direct_play, true), flag("EnableTranscoding", choice.enable_transcoding, true));
-    let (video_copy, audio_copy) = (flag("AllowVideoStreamCopy", None, true), flag("AllowAudioStreamCopy", None, true));
+    let index = |value: Option<i64>, query: Option<u32>| query.map(i64::from).or(value).filter(|_| this);
+    let (direct_play, transcode) = (flag(body.enable_direct_play, choice.enable_direct_play, true), flag(body.enable_transcoding, choice.enable_transcoding, true));
+    let (video_copy, audio_copy) = (flag(body.allow_video_stream_copy, None, true), flag(body.allow_audio_stream_copy, None, true));
     source.supports_direct_play &= direct_play;
-    source.supports_direct_stream &= flag("EnableDirectStream", choice.enable_direct_stream, true) && video_copy;
+    source.supports_direct_stream &= flag(body.enable_direct_stream, choice.enable_direct_stream, true) && video_copy;
     source.supports_transcoding &= transcode;
     let c = Choice {
         profile,
-        audio_stream_index: index("AudioStreamIndex", choice.audio_stream_index),
-        subtitle_stream_index: index("SubtitleStreamIndex", choice.subtitle_stream_index),
-        max_bitrate: body.and_then(|b| b["MaxStreamingBitrate"].as_i64()).or(choice.max_streaming_bitrate).or(profile.max_streaming_bitrate),
-        max_audio_channels: body.and_then(|b| b["MaxAudioChannels"].as_i64()),
+        audio_stream_index: index(body.audio_stream_index, choice.audio_stream_index),
+        subtitle_stream_index: index(body.subtitle_stream_index, choice.subtitle_stream_index),
+        max_bitrate: body.max_streaming_bitrate.or(choice.max_streaming_bitrate).or(profile.max_streaming_bitrate),
+        max_audio_channels: body.max_audio_channels,
         // MediaOptions keeps direct play on: a refused one only clears `SupportsDirectPlay`, so its reasons are still read.
         enable_direct_play: true,
         enable_direct_stream: false,
         allow_video_stream_copy: video_copy,
         allow_audio_stream_copy: audio_copy,
-        always_burn: flag("AlwaysBurnInSubtitleWhenTranscoding", None, false),
+        always_burn: body.always_burn_in_subtitle_when_transcoding.unwrap_or(false),
         by_language: config.audio_language_preference.as_deref().is_some_and(|l| !l.is_empty()),
         by_default: config.play_default_audio_track,
     };
@@ -222,7 +251,7 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
         }
         source.transcoding_url = Some(url);
     }
-    let ticks = body.and_then(|b| b["StartTimeTicks"].as_i64()).unwrap_or(0);
+    let ticks = body.start_time_ticks.unwrap_or(0);
     let snapshot = source.clone();
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
         let sp = stream_decision::subtitle_profile(&snapshot, stream, &profile.subtitle_profiles, plan.method, plan.container.as_deref(), plan.protocol.as_deref());
@@ -240,34 +269,34 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
 }
 
 /// Whether a `DirectPlayProfiles` entry of the item's kind lists its container and codecs; without a profile, as a browser.
-fn direct_playable(profile: Option<&Value>, item: &Item) -> bool {
-    let Some(profiles) = profile.and_then(|p| p["DirectPlayProfiles"].as_array()) else { return item.browser_playable() };
+fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
+    let Some(profiles) = profile.and_then(|p| p.direct_play_profiles.as_deref()) else { return item.browser_playable() };
     let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
-    let lists = |list: &Value, value: &str| list.as_str().is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
+    let lists = |list: Option<&str>, value: &str| list.is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
     let audio = item.kind == "Audio";
     let kind = if audio { "Audio" } else { "Video" };
     profiles.iter().any(|p| {
-        p["Type"] == kind && lists(&p["Container"], container) && (audio || lists(&p["VideoCodec"], item.codec("Video"))) && lists(&p["AudioCodec"], item.codec("Audio"))
+        p.kind == kind && lists(p.container.as_deref(), container) && (audio || lists(p.video_codec.as_deref(), item.codec("Video"))) && lists(p.audio_codec.as_deref(), item.codec("Audio"))
     })
 }
 
 /// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
-pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
+pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
         let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !super::password_reset::local(request.ip())).await?;
-        return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl"));
+        return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into());
     }
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
-pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
+pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let query = client_query(&request);
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 fn client_query(request: &Request) -> String {
@@ -275,53 +304,53 @@ fn client_query(request: &Request) -> String {
 }
 
 /// `DELETE /videos/active_encodings`: segments are encoded per request, nothing keeps running to stop.
-pub async fn stop_encoding() -> StatusCode {
-    StatusCode::NO_CONTENT
+pub async fn stop_encoding() -> NoContent {
+    NoContent
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
-pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
     let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
-    Ok(bytes.with_header("content-type", mime))
+    Ok(bytes.with_header("content-type", mime).into())
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<Response> {
+pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let item = Item::query().with(Item::media).find(id).await?.or_abort(404)?;
-    super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream()
+    super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream().map(Into::into)
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<Response> {
+pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
     stream(Params(id), choice).await
 }
 
 /// `POST /sessions/playing`: the item started.
-pub async fn start(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let report: Report = request.parse()?;
+pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
+    let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Start).await?;
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     log(&user, &item, &request, false).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /sessions/playing/progress`: the position moved.
-pub async fn progress(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let report: Report = request.parse()?;
+pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
+    let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Progress).await?;
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
-pub async fn stopped(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
-    let item = save(&user, &request.parse()?, Event::Stop).await?;
-    forget_playing(&request).await?;
-    log(&user, &item, &request, true).await?;
-    Ok(StatusCode::NO_CONTENT)
+pub async fn stopped(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
+    let item = save(&user, &input, Event::Stop).await?;
+    forget_playing(input.request()).await?;
+    log(&user, &item, input.request(), true).await?;
+    Ok(NoContent)
 }
 
 /// Keeps what the caller's session plays for `/Sessions`; Jellyfin stops a playback silent for 5 minutes.
@@ -344,8 +373,8 @@ pub(crate) async fn forget_playing(request: &Request) -> laravel::Result<()> {
 }
 
 /// `POST /sessions/playing/ping`: keeps the session alive; nothing to store.
-pub async fn ping() -> StatusCode {
-    StatusCode::NO_CONTENT
+pub async fn ping() -> NoContent {
+    NoContent
 }
 
 /// Jellyfin's start or stop line: the series or first artist before the name, then the device of the request.
@@ -400,7 +429,7 @@ pub(crate) async fn resume() -> laravel::Result<Resume> {
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TrackEvent {
     id: String,
@@ -409,7 +438,7 @@ struct TrackEvent {
     end_position_ticks: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct TrackEvents {
     track_events: Vec<TrackEvent>,
@@ -438,7 +467,7 @@ fn ticks(time: &str) -> Option<i64> {
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
-pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     let mime = match format.as_str() {
@@ -472,14 +501,14 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
     let bytes = cache.get(&key).await?;
     if js {
         let events = track_events(&String::from_utf8_lossy(&bytes.to_vec()));
-        return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime));
+        return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime).into());
     }
-    Ok(bytes.with_header("content-type", mime))
+    Ok(bytes.with_header("content-type", mime).into())
 }
 
 
 /// The same route with the start position, which we ignore: players seek within the whole track.
-pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
     subtitles(Params((id, source, index, file)), transcoding).await
 }
 

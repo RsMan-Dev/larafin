@@ -1,4 +1,4 @@
-import { api } from '../lib/api';
+import { Attachments_fonts } from '../api/apis/Attachments';
 
 export type SubKind = 'ass' | 'pgs' | 'text';
 export type SubStream = { Index: number; Codec?: string; IsTextSubtitleStream?: boolean };
@@ -22,7 +22,7 @@ async function fontsOf(attachments: Attachment[]) {
     const own = attachments
         .filter((a) => a.DeliveryUrl && /font|opentype|truetype/i.test(a.MimeType ?? ''))
         .map((a) => a.DeliveryUrl as string);
-    const system = await api<{ Name: string }[]>('/FallbackFont/Fonts').catch(() => []);
+    const system = await Attachments_fonts().catch(() => []);
     return [...own, ...system.map((f) => `/FallbackFont/Fonts/${f.Name}`)];
 }
 

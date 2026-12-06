@@ -1,7 +1,6 @@
 import { For, Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
-import { api } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 
@@ -14,9 +13,7 @@ export type Field = {
 };
 
 type Props = {
-    path: string;
-    /** Replaces the default POST of the draft to `path`. */
-    save?: (draft: Obj) => Promise<unknown>;
+    save: (draft: Obj) => Promise<unknown>;
     value?: Obj;
     error?: unknown;
     sub?: string;
@@ -55,7 +52,7 @@ function Fields(props: Props & { value: Obj }) {
         setBusy(true);
         setError('');
         try {
-            await (props.save ? props.save(draft()) : api(props.path, { method: 'POST', body: draft() }));
+            await props.save(draft());
             props.onSaved(draft());
             setSaved(true);
             clearSaved();

@@ -63,7 +63,7 @@ impl ProgramView {
 }
 
 /// What a channel's detail adds to its list entry, as Jellyfin's item of a channel shows it: empty lists and fixed flags.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct ChannelDetail {
     sort_name: String,
@@ -94,7 +94,7 @@ struct ChannelDetail {
 }
 
 /// The placeholder source Jellyfin lists for a channel before it is played; the fields left at their defaults are the false flags and empty lists.
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct PlaceholderSource {
     protocol: &'static str,

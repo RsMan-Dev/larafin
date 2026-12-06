@@ -24,7 +24,7 @@ use crate::scan::naming::video::is_video_file;
 const DAY: u64 = 86_400;
 
 /// The end of a run, as Jellyfin's `TaskResult`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Outcome {
     pub start_time_utc: String,

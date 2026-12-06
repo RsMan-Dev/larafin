@@ -1,7 +1,7 @@
 import { Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_encoding, Dashboard_show, Dashboard_update, Dashboard_updateEncoding } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
 import SubTabs from '../../components/molecules/SubTabs';
 
 type Tab = 'transcoding' | 'resume' | 'streaming' | 'trickplay';
@@ -69,23 +69,23 @@ const TRICKPLAY: Field[] = [
 /** Playback: transcoding, resume, streaming and trickplay settings, each saved on its own. */
 export default function Playback() {
     const [tab, setTab] = createSignal<Tab>('transcoding');
-    const [system, { mutate: setSystem }] = createResource(() => api<Obj>('/System/Configuration'));
-    const [encoding, { mutate: setEncoding }] = createResource(() => api<Obj>('/System/Configuration/encoding'));
+    const [system, { mutate: setSystem }] = createResource(() => Dashboard_show());
+    const [encoding, { mutate: setEncoding }] = createResource(() => Dashboard_encoding());
     return (
         <AdminLayout section="playback" title="Lecture">
             <div class="grid gap-6">
                 <SubTabs tabs={TABS} current={tab()} pick={setTab} />
                 <Show when={tab() === 'transcoding'}>
-                    <ConfigForm path="/System/Configuration/encoding" value={loaded(encoding)} error={encoding.error} fields={TRANSCODING} onSaved={(n) => setEncoding(n)} />
+                    <ConfigForm value={loaded(encoding)} error={encoding.error} fields={TRANSCODING} save={(d) => Dashboard_updateEncoding({ body: d })} onSaved={(n) => setEncoding(n)} />
                 </Show>
                 <Show when={tab() === 'resume'}>
-                    <ConfigForm path="/System/Configuration" value={loaded(system)} error={system.error} fields={RESUME} onSaved={(n) => setSystem(n)} />
+                    <ConfigForm value={loaded(system)} error={system.error} fields={RESUME} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => setSystem(n)} />
                 </Show>
                 <Show when={tab() === 'streaming'}>
-                    <ConfigForm path="/System/Configuration" value={loaded(system)} error={system.error} fields={STREAMING} onSaved={(n) => setSystem(n)} />
+                    <ConfigForm value={loaded(system)} error={system.error} fields={STREAMING} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => setSystem(n)} />
                 </Show>
                 <Show when={tab() === 'trickplay'}>
-                    <ConfigForm path="/System/Configuration" sub="TrickplayOptions" value={loaded(system)} error={system.error} fields={TRICKPLAY} onSaved={(n) => setSystem(n)} />
+                    <ConfigForm sub="TrickplayOptions" value={loaded(system)} error={system.error} fields={TRICKPLAY} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => setSystem(n)} />
                 </Show>
             </div>
         </AdminLayout>

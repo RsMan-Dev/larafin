@@ -1,16 +1,16 @@
 import { Link } from '../../lib/inertia';
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Users_destroy, Users_index } from '../../api/apis/Users';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
-import type { AdminUser } from '../../components/organisms/Admin/types';
+import type { User } from '../../api/types.gen';
 import Icon from '../../components/atoms/Icon';
 
-const activity = (date: string | null) => (date ? `Dernière activité ${date.slice(0, 10)}` : 'Jamais connecté');
+const activity = (date?: string | null) => (date ? `Dernière activité ${date.slice(0, 10)}` : 'Jamais connecté');
 
-function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDelete: () => void }) {
+function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: () => void }) {
     const flags = () => [props.user.Policy.IsAdministrator && 'Administrateur', props.user.Policy.IsDisabled && 'Désactivé'];
     return (
         <article class="surface relative flex flex-col overflow-hidden">
@@ -56,15 +56,15 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
 }
 
 export default function Users() {
-    const [users, { mutate }] = createResource(() => api<AdminUser[]>('/Users'));
+    const [users, { mutate }] = createResource(() => Users_index());
     const [open, setOpen] = createSignal<string | null>(null);
-    const [doomed, setDoomed] = createSignal<AdminUser | null>(null);
+    const [doomed, setDoomed] = createSignal<User | null>(null);
     const [error, setError] = createSignal<string | null>(null);
 
-    const remove = async (user: AdminUser) => {
+    const remove = async (user: User) => {
         setDoomed(null);
         try {
-            await api(`/Users/${user.Id}`, { method: 'DELETE' });
+            await Users_destroy({ path: { id: user.Id } });
             mutate(users()?.filter((u) => u.Id !== user.Id));
         } catch (e) {
             setError(message(e));

@@ -1,4 +1,5 @@
 import { For, createMemo, createSignal, type JSX } from 'solid-js';
+import { Libraries_addPath, Libraries_destroy, Libraries_removePath, Libraries_rename } from '../../../api/apis/Libraries';
 import { api } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import type { Dialog, VirtualFolder } from '../../molecules/LibraryCard';
@@ -29,7 +30,7 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
             <div class="grid gap-4">
                 <p>Supprimer la bibliothèque « {name()} » ?</p>
                 <button type="button" class="btn danger justify-self-start" data-nav onClick={() => {
-                    props.done(api('/Library/VirtualFolders', { method: 'DELETE', query: { name: name() } }));
+                    props.done(Libraries_destroy({ query: { name: name() } }));
                     props.close();
                 }}>
                     Supprimer
@@ -83,7 +84,7 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
     const [next, setNext] = createSignal(props.name);
     const submit = (e: SubmitEvent) => {
         e.preventDefault();
-        props.done(api('/Library/VirtualFolders/Name', { method: 'POST', query: { name: props.name, newName: next() } }));
+        props.done(Libraries_rename({ query: { name: props.name, new_name: next() } }));
         props.close();
     };
     return (
@@ -101,7 +102,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
     const [path, setPath] = createSignal('');
     const add = (e: SubmitEvent) => {
         e.preventDefault();
-        props.done(api('/Library/VirtualFolders/Paths', { method: 'POST', body: { Name: props.name, Path: path() } }));
+        props.done(Libraries_addPath({ body: { Name: props.name, Path: path() } }));
         setPath('');
     };
     return (
@@ -111,7 +112,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                     {(p) => (
                         <li class="flex items-center justify-between space-x-2">
                             <span class="truncate">{p}</span>
-                            <button type="button" class="btn icon" data-nav aria-label={`Retirer ${p}`} onClick={() => props.done(api('/Library/VirtualFolders/Paths', { method: 'DELETE', query: { name: props.name, path: p } }))}>
+                            <button type="button" class="btn icon" data-nav aria-label={`Retirer ${p}`} onClick={() => props.done(Libraries_removePath({ query: { name: props.name, path: p } }))}>
                                 <Icon name="delete" />
                             </button>
                         </li>

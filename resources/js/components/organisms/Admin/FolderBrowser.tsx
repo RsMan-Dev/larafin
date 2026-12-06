@@ -1,12 +1,12 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { api } from '../../../lib/api';
+import { Libraries_contents, Libraries_defaultBrowser, Libraries_parent } from '../../../api/apis/Libraries';
+import type { Entry } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
-type Entry = { Name: string; Path: string; Type: string };
 type Options = { title?: string; includeFiles?: boolean; initialPath?: string };
 
 function Browser(props: Options & { done: (path: string | null) => void }) {
@@ -19,13 +19,13 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
     // An empty path asks for the server's default folder, then lists it.
     const [start] = createResource(
         () => (path() ? undefined : true),
-        () => api<{ Path: string }>('/Environment/DefaultDirectoryBrowser').then((d) => go(d.Path)),
+        () => Libraries_defaultBrowser().then((d) => go(d.Path)),
     );
     const [entries] = createResource(path, (p) =>
-        api<Entry[]>('/Environment/DirectoryContents', { query: { path: p, includeFiles: props.includeFiles ?? false, includeDirectories: true } }),
+        Libraries_contents({ query: { path: p, include_files: props.includeFiles || undefined } }),
     );
     const up = () =>
-        api<string | null>('/Environment/ParentPath', { query: { path: path() } }).then(
+        Libraries_parent({ query: { path: path() } }).then(
             (p) => p && go(p),
             () => {},
         );

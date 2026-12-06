@@ -1,6 +1,6 @@
 import { For, createResource } from 'solid-js';
-import { api, userId } from '../../../lib/api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { Items_userViews } from '../../../api/apis/Items';
+import type { View } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { Loaded } from './common';
 import CheckField from '../../molecules/CheckField';
@@ -25,9 +25,9 @@ const LANDING: Record<string, [string, string][]> = {
     tvshows: [['', 'Séries'], ...common, ['genres', 'Genres']],
     music: [['', 'Albums'], ...common, ['playlists', 'Listes de lecture'], ['genres', 'Genres']],
 };
-const landing = (view: BaseItem): [string, string][] => LANDING[view.CollectionType ?? ''] ?? [['', 'Par défaut']];
+const landing = (view: View): [string, string][] => LANDING[view.CollectionType ?? ''] ?? [['', 'Par défaut']];
 
-const fieldsFor = (views: BaseItem[]): Field[] => [
+const fieldsFor = (views: View[]): Field[] => [
     { key: 'HidePlayedInLatest', where: 'user', type: 'check', label: "Masquer le contenu déjà vu dans « Ajouts récents »", def: true },
     { key: 'MyMediaExcludes', where: 'user', type: 'hidden' },
     { key: 'OrderedViews', where: 'user', type: 'hidden' },
@@ -40,12 +40,12 @@ const fieldsFor = (views: BaseItem[]): Field[] => [
 ];
 
 /** The libraries in the user's saved order, the unknown ones last. */
-const sorted = (views: BaseItem[], order: string[]) => {
-    const rank = (v: BaseItem) => (order.includes(v.Id) ? order.indexOf(v.Id) : order.length);
+const sorted = (views: View[], order: string[]) => {
+    const rank = (v: View) => (order.includes(v.Id) ? order.indexOf(v.Id) : order.length);
     return [...views].sort((a, b) => rank(a) - rank(b));
 };
 
-function Libraries(props: { views: BaseItem[]; state: State }) {
+function Libraries(props: { views: View[]; state: State }) {
     const order = () => sorted(props.views, props.state.get('OrderedViews') ?? []);
     const excludes = (): string[] => props.state.get('MyMediaExcludes') ?? [];
     const move = (index: number, by: number) => {
@@ -80,7 +80,7 @@ function Libraries(props: { views: BaseItem[]; state: State }) {
 
 /** Home sections, per-library default view, and the order and visibility of « Mes médias ». */
 export default function HomeSections() {
-    const [res] = createResource(() => api<ItemsResult>('/UserViews', { query: { userId: userId() } }));
+    const [res] = createResource(() => Items_userViews());
     return (
         <Loaded res={res}>
             {(views) => <FieldsForm fields={fieldsFor(views.Items)} after={(state) => <Libraries views={views.Items} state={state} />} />}

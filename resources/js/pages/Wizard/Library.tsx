@@ -1,13 +1,12 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
-import type { VirtualFolder } from '../../components/molecules/LibraryCard';
+import { Libraries_index } from '../../api/apis/Libraries';
 import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 
 /** Media libraries: the add dialog of the administration, then the list made so far. */
 export default function Library() {
     restoreApi();
-    const [folders, { refetch }] = createResource(() => api<VirtualFolder[]>('/Library/VirtualFolders'));
+    const [folders, { refetch }] = createResource(() => Libraries_index());
     const [adding, setAdding] = createSignal(false);
     const [error, setError] = createSignal('');
     const done = (call: Promise<unknown>) => call.then(() => (setError(''), refetch()), (e) => setError(message(e)));

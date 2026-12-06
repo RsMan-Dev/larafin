@@ -1,7 +1,7 @@
 import { createResource } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_network, Dashboard_updateNetwork } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
 
 const PORTS: Field[] = [
     { key: 'BaseUrl', label: 'Adresse de base du serveur', kind: 'text' },
@@ -33,10 +33,10 @@ const FILTER: Field[] = [
 
 /** Networking: one form for the whole network document, so every block is saved with the others' latest values. */
 export default function Networking() {
-    const [network, { mutate }] = createResource(() => api<Obj>('/System/Configuration/network'));
+    const [network, { mutate }] = createResource(() => Dashboard_network());
     return (
         <AdminLayout section="networking" title="Réseau">
-            <ConfigForm path="/System/Configuration/network" value={loaded(network)} error={network.error} fields={[...PORTS, ...ACCESS, ...FILTER]} onSaved={(n) => mutate(n)} />
+            <ConfigForm value={loaded(network)} error={network.error} fields={[...PORTS, ...ACCESS, ...FILTER]} save={(d) => Dashboard_updateNetwork({ body: d })} onSaved={(n) => mutate(n)} />
         </AdminLayout>
     );
 }

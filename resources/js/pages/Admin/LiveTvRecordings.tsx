@@ -1,5 +1,6 @@
 import { createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_liveTv, Dashboard_updateLiveTv } from '../../api/apis/Dashboard';
+import type { LiveTvOptions } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
@@ -9,7 +10,7 @@ import Toast, { flash } from '../../components/atoms/Toast';
 import { pickFolder } from '../../components/organisms/Admin/FolderBrowser';
 
 type Config = Record<string, unknown>;
-const PATHS: [string, string][] = [
+const PATHS: [keyof LiveTvOptions, string][] = [
     ['RecordingPath', 'Dossier des enregistrements'],
     ['MovieRecordingPath', 'Dossier des films (facultatif)'],
     ['SeriesRecordingPath', 'Dossier des séries (facultatif)'],
@@ -17,21 +18,21 @@ const PATHS: [string, string][] = [
 
 /** DVR settings: folders, margins and what is saved beside a recording. The whole document is posted back so tuners and guides survive. */
 export default function LiveTvRecordings() {
-    const [config] = createResource(() => api<Config>('/System/Configuration/livetv'));
+    const [config] = createResource(() => Dashboard_liveTv());
     const [edits, setEdits] = createSignal<Config>({});
     const [error, setError] = createSignal<string | null>(null);
     const [toast, setToast] = createSignal<string | null>(null);
-    const text = (key: string) => String((key in edits() ? edits()[key] : config()?.[key]) ?? '');
-    const flag = (key: string, fallback = true) => Boolean(key in edits() ? edits()[key] : (config()?.[key] ?? fallback));
-    const set = (key: string, value: unknown) => setEdits({ ...edits(), [key]: value });
+    const text = (key: keyof LiveTvOptions) => String((key in edits() ? edits()[key] : config()?.[key]) ?? '');
+    const flag = (key: keyof LiveTvOptions, fallback = true) => Boolean(key in edits() ? edits()[key] : (config()?.[key] ?? fallback));
+    const set = (key: keyof LiveTvOptions, value: unknown) => setEdits({ ...edits(), [key]: value });
 
-    const browse = async (key: string) => {
+    const browse = async (key: keyof LiveTvOptions) => {
         const path = await pickFolder({ title: 'Dossier sur le serveur', initialPath: text(key) });
         if (path) set(key, path);
     };
     const save = async () => {
         try {
-            await api('/System/Configuration/livetv', { method: 'POST', body: { ...config(), ...edits() } });
+            await Dashboard_updateLiveTv({ body: { ...config(), ...edits() } });
             flash(setToast, 'Enregistré');
         } catch (e) {
             setError(message(e));

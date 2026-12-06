@@ -1,7 +1,7 @@
 import { createMemo, createResource } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_branding, Dashboard_show, Dashboard_update, Dashboard_updateBranding, Dashboard_updateWebTheme, Dashboard_webThemeSection } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
+import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
 import ImagePicker from '../../components/molecules/ImagePicker';
 import { locales } from '../../components/organisms/Admin/locales';
 
@@ -41,9 +41,9 @@ const THEME: Field[] = [
 
 /** General settings: server, languages and paths, then the branding of the login page. */
 export default function General() {
-    const [system, { mutate: setSystem }] = createResource(() => api<Obj>('/System/Configuration'));
-    const [branding, { mutate: setBranding }] = createResource(() => api<Obj>('/System/Configuration/branding'));
-    const [theme, { mutate: setTheme }] = createResource(() => api<Obj>('/System/Configuration/webtheme'));
+    const [system, { mutate: setSystem }] = createResource(() => Dashboard_show());
+    const [branding, { mutate: setBranding }] = createResource(() => Dashboard_branding());
+    const [theme, { mutate: setTheme }] = createResource(() => Dashboard_webThemeSection());
     const locale = locales(() => true);
     const fields = createMemo(() => SERVER(locale));
     return (
@@ -52,20 +52,20 @@ export default function General() {
                 <section class="grid gap-4">
                     <h2 class="section-title">Serveur</h2>
                     <ConfigForm
-                        path="/System/Configuration"
                         value={loaded(system)}
                         error={system.error ?? locale.error()}
                         fields={fields()}
+                        save={(d) => Dashboard_update({ body: d })}
                         onSaved={(n) => setSystem(n)}
                     />
                 </section>
                 <section class="grid gap-4">
                     <h2 class="section-title">Apparence</h2>
                     <ConfigForm
-                        path="/System/Configuration/webtheme"
                         value={loaded(theme)}
                         error={theme.error}
                         fields={THEME}
+                        save={(d) => Dashboard_updateWebTheme({ body: d })}
                         onSaved={(n) => {
                             setTheme(n);
                             document.documentElement.dataset.theme =
@@ -78,10 +78,10 @@ export default function General() {
                     <h3 class="text-sm text-muted">Écran de démarrage</h3>
                     <ImagePicker path="/Branding/Splashscreen" show="/Branding/Splashscreen" />
                     <ConfigForm
-                        path="/System/Configuration/branding"
                         value={loaded(branding)}
                         error={branding.error}
                         fields={BRANDING}
+                        save={(d) => Dashboard_updateBranding({ body: d })}
                         onSaved={(n) => setBranding(n)}
                     />
                 </section>

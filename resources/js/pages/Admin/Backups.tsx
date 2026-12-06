@@ -1,5 +1,6 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Backup_create, Backup_index, Backup_restore } from '../../api/apis/Backup';
+import type { Manifest, Options } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
@@ -9,8 +10,6 @@ import { relative } from '../../components/organisms/Admin/shared';
 import Dialog from '../../components/molecules/Dialog';
 import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
-type Options = { Metadata: boolean; Trickplay: boolean; Subtitles: boolean; Database: boolean };
-type Backup = { ServerVersion: string; DateCreated: string; Path: string; Options: Options };
 const PARTS: [keyof Options, string][] = [
     ['Database', 'Base de données'],
     ['Metadata', 'Métadonnées'],
@@ -20,13 +19,13 @@ const PARTS: [keyof Options, string][] = [
 const fileName = (path: string) => path.split('/').pop() ?? path;
 // The server stamps archives with Unix seconds; Jellyfin sends an ISO date.
 const when = (d: string) => relative(/^\d+$/.test(d) ? new Date(Number(d) * 1000).toISOString() : d);
-const contents = (o: Options) => PARTS.filter(([k]) => o?.[k]).map(([, label]) => label).join(', ');
+const contents = (o?: Options) => PARTS.filter(([k]) => o?.[k]).map(([, label]) => label).join(', ');
 
 /** Server backups: create one with the chosen parts, restore one (the server restarts). */
 export default function Backups() {
-    const [backups, { refetch }] = createResource(() => api<Backup[]>('/Backup'));
+    const [backups, { refetch }] = createResource(() => Backup_index());
     const [creating, setCreating] = createSignal<Options>();
-    const [restoring, setRestoring] = createSignal<Backup>();
+    const [restoring, setRestoring] = createSignal<Manifest>();
     const [error, setError] = createSignal('');
     const [notice, setNotice] = createSignal('');
     const act = (call: Promise<unknown>, done: string) => {
@@ -61,9 +60,9 @@ export default function Backups() {
                         {(b) => (
                             <li class="flex items-center space-x-4 px-4 py-3">
                                 <div class="min-w-0 flex-1">
-                                    <p class="truncate">{fileName(b.Path)}</p>
+                                    <p class="truncate">{fileName(b.Path ?? '')}</p>
                                     <p class="truncate text-sm text-muted">
-                                        {when(b.DateCreated)} · version {b.ServerVersion} · {contents(b.Options)}
+                                        {when(b.DateCreated ?? '')} · version {b.ServerVersion} · {contents(b.Options)}
                                     </p>
                                 </div>
                                 <button type="button" data-nav onClick={() => setRestoring(b)}>
@@ -78,7 +77,7 @@ export default function Backups() {
                 {(o) => (
                     <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>Fermer</button>}>
                         <For each={PARTS}>
-                            {([key, label]) => <CheckField label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
+                            {([key, label]) => <CheckField label={label} checked={o()[key] ?? false} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>
                         <button
                             type="button"
@@ -87,7 +86,7 @@ export default function Backups() {
                             onClick={() => {
                                 const body = o();
                                 setCreating();
-                                void act(api('/Backup/Create', { method: 'POST', body }), 'Sauvegarde créée');
+                                void act(Backup_create({ body }), 'Sauvegarde créée');
                             }}
                         >
                             Créer
@@ -103,9 +102,9 @@ export default function Backups() {
                         action="Restaurer"
                         onClose={() => setRestoring()}
                         onConfirm={() => {
-                            const name = fileName(b().Path);
+                            const name = fileName(b().Path ?? '');
                             setRestoring();
-                            void act(api('/Backup/Restore', { method: 'POST', body: { ArchiveFileName: name } }), 'Restauration demandée : le serveur redémarre');
+                            void act(Backup_restore({ body: { ArchiveFileName: name } }), 'Restauration demandée : le serveur redémarre');
                         }}
                     />
                 )}

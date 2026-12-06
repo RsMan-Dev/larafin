@@ -1,16 +1,19 @@
 //! The metadata editor of jellyfin-web: an admin edits one item.
 
+use crate::jellyfin::media;
+use laravel::openapi::aide::UseApi;
+use laravel::validation::Valid;
 use std::collections::BTreeMap;
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
 use laravel::db;
 use laravel::model::{joined, row};
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
@@ -23,6 +26,7 @@ use crate::policies::AdminPolicy;
 /// The fields of the client's item the editor can change; the client sends the whole item back.
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct ItemInput {
     name: Option<String>,
     forced_sort_name: Option<String>,
@@ -45,7 +49,7 @@ pub struct ItemInput {
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
-    studios: Vec<Value>,
+    studios: Vec<crate::jellyfin::configuration::NameGuidPair>,
     provider_ids: Option<BTreeMap<String, String>>,
 }
 
@@ -63,12 +67,11 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 /// `POST /items/{id}`: people are not editable here.
-pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<ItemInput>) -> laravel::Result<NoContent> {
     let mut item = editable(&user, &id).await?;
-    let input: ItemInput = request.parse()?;
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
     let sort_name = blank(input.forced_sort_name).map_or_else(|| Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number), |forced| Item::sort_key(&forced));
-    let studios: Vec<String> = input.studios.iter().filter_map(|s| s["Name"].as_str().map(str::to_owned)).collect();
+    let studios: Vec<String> = input.studios.into_iter().filter_map(|s| s.name).collect();
     item.update()
         .name(name)
         .sort_name(sort_name)
@@ -93,7 +96,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     if matches!(item.kind.as_str(), "Season" | "Episode") {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(item.id)).await?;
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {
@@ -113,7 +116,7 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     Ok(())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct EditorOptions {
     parental_rating_options: &'static Vec<Rating>,
@@ -137,7 +140,7 @@ fn images(item: &Item) -> Vec<Image> {
     item.images.as_deref().cloned().unwrap_or_default()
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ImageInfo {
     image_type: String,
@@ -170,14 +173,14 @@ pub async fn image_index(Authenticated(user): Authenticated<User>, Params(id): P
 
 /// `POST /items/{id}/images/{kind}`: the body is the picture in base64, as jellyfin-web sends it.
 /// It replaces the image of that kind, except backdrops, which pile up.
-pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, kind)): Params<(String, String)>, body: Bytes) -> laravel::Result<StatusCode> {
+pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, kind)): Params<(String, String)>, UseApi(body, _): UseApi<Bytes, media::Image>) -> laravel::Result<NoContent> {
     if !KINDS.contains(&kind.as_str()) {
         return Err(laravel::abort(400));
     }
     let mut item = editable(&user, &id).await?;
     let entry = images::store(&body, &kind, &item.id.simple().to_string()).await?;
     add_image(&mut item, entry).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// A backdrop is one more; any other kind replaces the image of that kind.
@@ -192,7 +195,7 @@ pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<
 }
 
 /// `POST /items/{id}/images/{kind}/{index}`: same as without the index, which jellyfin-web never sets apart from 0.
-pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: Bytes) -> laravel::Result<StatusCode> {
+pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: UseApi<Bytes, media::Image>) -> laravel::Result<NoContent> {
     image_store(user, Params((id, kind)), body).await
 }
 
@@ -202,24 +205,24 @@ pub struct NewIndex {
 }
 
 /// `POST /items/{id}/images/{kind}/{index}/index?new_index=`: moves one image among those of its kind.
-pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, usize)>, Query(to): Query<NewIndex>) -> laravel::Result<StatusCode> {
+pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, usize)>, Query(to): Query<NewIndex>) -> laravel::Result<NoContent> {
     let mut item = editable(&user, &id).await?;
     let (mut same, other): (Vec<Image>, Vec<Image>) = images(&item).into_iter().partition(|i| i.kind == kind.as_str());
     (index < same.len() && to.new_index < same.len()).then_some(()).or_abort(400)?;
     let moved = same.remove(index);
     same.insert(to.new_index, moved);
     item.update().images(Some(db::Json(other.into_iter().chain(same).collect()))).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /items/{id}/images/{kind}/{index?}`: forgets the image; an uploaded file goes with it.
-pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, Option<usize>)>) -> laravel::Result<StatusCode> {
+pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, Option<usize>)>) -> laravel::Result<NoContent> {
     let mut item = editable(&user, &id).await?;
     let mut list = images(&item);
     let at = list.iter().enumerate().filter(|(_, i)| i.kind == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
     images::forget(&list.remove(at)).await?;
     item.update().images(Some(db::Json(list))).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[laravel::query]
@@ -228,32 +231,36 @@ pub struct ContentType {
 }
 
 /// The `contenttypes` section: the content type of each item, by item id; `None` clears it.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(transparent)]
 struct ContentTypes(BTreeMap<String, Option<String>>);
 
 /// `POST /items/{id}/content_type?contentType=`: kept in the `contenttypes` section, by item.
-pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ContentType>, server: Section<Server>) -> laravel::Result<StatusCode> {
+pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ContentType>, server: Section<Server>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let mut stored: ContentTypes = serde_json::from_value(super::dashboard::section("contenttypes", &server).await?)?;
     stored.0.insert(item.id.simple().to_string(), q.content_type);
     super::dashboard::save("contenttypes", &serde_json::to_value(&stored)?).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[laravel::query]
 pub struct RefreshOptions {
-    replace_all_metadata: Option<bool>,
-    replace_all_images: Option<bool>,
-    metadata_refresh_mode: Option<String>,
-    regenerate_trickplay: Option<bool>,
+    #[serde(default)]
+    replace_all_metadata: bool,
+    #[serde(default)]
+    replace_all_images: bool,
+    #[serde(default)]
+    metadata_refresh_mode: String,
+    #[serde(default)]
+    regenerate_trickplay: bool,
 }
 
 /// `POST /items/{id}/refresh`: the files are probed again in the queue, and with `ReplaceAllMetadata` TMDB too.
-pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<StatusCode> {
+pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata.unwrap_or(false), replace_all_images: options.replace_all_images.unwrap_or(false), full_refresh: options.metadata_refresh_mode.as_deref() == Some("FullRefresh"), regenerate_trickplay: options.regenerate_trickplay.unwrap_or(false) }.dispatch().await?;
-    Ok(StatusCode::NO_CONTENT)
+    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().await?;
+    Ok(NoContent)
 }

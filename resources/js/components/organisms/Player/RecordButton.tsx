@@ -1,5 +1,5 @@
 import { Show, createEffect, createResource, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Recordings_storeTimer } from '../../../api/apis/Recordings';
 import { cancelTimer, defaults, refresh, timerOf } from '../LiveTv/data';
 import { loadUser } from '../Preferences/common';
 import Icon from '../../atoms/Icon';
@@ -23,8 +23,7 @@ export default function RecordButton(props: { programId: string }) {
                 await cancelTimer(timer.Id);
             } else {
                 const d = await defaults(props.programId);
-                await api('/LiveTv/Timers', {
-                    method: 'POST',
+                await Recordings_storeTimer({
                     body: {
                         ChannelId: d.ChannelId,
                         ProgramId: props.programId,

@@ -2,6 +2,8 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { api, userId } from '../../../lib/api';
+import { Versions_merge } from '../../../api/apis/Versions';
+import { Userdata_favoriteForUser, Userdata_playedForUser, Userdata_unfavoriteForUser, Userdata_unplayedForUser } from '../../../api/apis/Userdata';
 import { listItems } from '../../../lib/items';
 import type { UserData } from '../../../types';
 import Dialog from '../../molecules/Dialog';
@@ -59,13 +61,13 @@ export default function SelectionBar() {
     const [more, setMore] = createSignal(false);
     const ids = () => selected().map((i) => i.Id);
     const run = (fn: () => void) => () => (setMore(false), fn());
-    const mark = (segment: 'PlayedItems' | 'FavoriteItems', method: 'POST' | 'DELETE', data: Partial<UserData>) => {
+    const mark = (call: (o: { path: { user_id: string; id: string } }) => Promise<unknown>, data: Partial<UserData>) => {
         const list = ids();
-        Promise.all(list.map((id) => api(`/Users/${userId()}/${segment}/${id}`, { method }))).then(() => (patch(list, data), clear()), fail);
+        Promise.all(list.map((id) => call({ path: { user_id: userId(), id } }))).then(() => (patch(list, data), clear()), fail);
     };
     const merge = () => {
         if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');
-        void api('/Videos/MergeVersions', { method: 'POST', query: { Ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
+        void Versions_merge({ query: { ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
     };
     const remove = () => {
         void deleteItems(selected()).then((deleted) => {
@@ -118,10 +120,10 @@ export default function SelectionBar() {
                             {item('playlist_add', 'Ajouter à la playlist', () => setTarget('Playlist'))}
                             <Show when={rights()?.deletion}>{item('delete', 'Supprimer', remove)}</Show>
                             <Show when={rights()?.admin}>{item('merge_type', 'Regrouper les versions', merge)}</Show>
-                            {item('check', 'Vu', () => mark('PlayedItems', 'POST', { Played: true }))}
-                            {item('remove_done', 'Non vu', () => mark('PlayedItems', 'DELETE', { Played: false }))}
-                            {item('favorite', 'Favori', () => mark('FavoriteItems', 'POST', { IsFavorite: true }))}
-                            {item('heart_broken', 'Retirer des favoris', () => mark('FavoriteItems', 'DELETE', { IsFavorite: false }))}
+                            {item('check', 'Vu', () => mark(Userdata_playedForUser, { Played: true }))}
+                            {item('remove_done', 'Non vu', () => mark(Userdata_unplayedForUser, { Played: false }))}
+                            {item('favorite', 'Favori', () => mark(Userdata_favoriteForUser, { IsFavorite: true }))}
+                            {item('heart_broken', 'Retirer des favoris', () => mark(Userdata_unfavoriteForUser, { IsFavorite: false }))}
                             <Show when={refreshable()}>{item('refresh', 'Actualiser les métadonnées', reload)}</Show>
                         </div>
                     </Show>

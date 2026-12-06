@@ -15,7 +15,7 @@ use crate::models::User;
 /// The server's `MetadataCountryCode`, which picks the parental rating system.
 pub const COUNTRY_KEY: &str = "jellyfin:country";
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Culture {
     name: String,
@@ -28,7 +28,7 @@ pub struct Culture {
     three_letters: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Country {
     name: String,
@@ -39,14 +39,14 @@ pub struct Country {
     three_letter: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Language {
     name: String,
     value: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Score {
     score: i32,
@@ -61,7 +61,7 @@ impl Score {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Rating {
     name: String,
@@ -71,14 +71,14 @@ pub struct Rating {
     rating_score: Option<Score>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct System {
     country_code: String,
     ratings: Option<Vec<Entry>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
     rating_strings: Vec<String>,

@@ -2,6 +2,7 @@ import { Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
 import { api, userId } from '../../../lib/api';
+import { Users_configuration } from '../../../api/apis/Users';
 import Alert from '../../atoms/Alert';
 
 export type UserConfig = {
@@ -32,7 +33,7 @@ export const loadDisplay = (): Promise<DisplayPrefs> =>
     ));
 export const forgetUser = () => (user = undefined);
 export const saveUser = (configuration: UserConfig) =>
-    api('/Users/Configuration', { method: 'POST', query: { userId: userId() }, body: configuration }).finally(() => (user = undefined));
+    Users_configuration({ query: { user_id: userId() }, body: configuration }).finally(() => (user = undefined));
 export const saveDisplay = (prefs: DisplayPrefs) =>
     api('/DisplayPreferences/usersettings', { method: 'POST', query: { userId: userId(), client: 'emby' }, body: prefs }).finally(
         () => (display = undefined),

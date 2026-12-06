@@ -1,6 +1,7 @@
 //! Several files of one movie or episode: the others point at the primary with `primary_version_id`,
 //! stay out of listings, and show as more media sources of the primary.
 
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -36,7 +37,7 @@ pub struct Ids {
 }
 
 /// `POST /videos/merge_versions?ids=`: the widest file becomes the primary, unless one already is.
-pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<StatusCode> {
+pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let ids: Vec<Uuid> = resources::csv_ids(&q.ids);
     let items = Item::query().with(Item::media).filter(Item::id.is_in(&ids) & Item::kind.is_in(["Movie", "Episode"])).get().await?;
@@ -49,7 +50,7 @@ pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>)
     };
     let others: Vec<Uuid> = items.iter().map(|i| i.id).filter(|id| *id != primary).collect();
     Item::query().filter(Item::id.is_in(&others) | Item::primary_version_id.is_in(&others)).update().primary_version_id(Some(primary)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Among the items, one that already has versions merged into it.
@@ -60,12 +61,12 @@ async fn primaries(items: &[Item]) -> laravel::Result<Option<Uuid>> {
 }
 
 /// `DELETE /videos/{id}/alternate_sources`: every version becomes its own item again.
-pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<StatusCode> {
+pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let primary = item.primary_version_id.unwrap_or(item.id);
     Item::query().filter(Item::primary_version_id.eq(primary)).update().primary_version_id(None::<Uuid>).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
@@ -78,7 +79,7 @@ pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<
     Ok(Json(Page { items, total_record_count: paths.len() as u64, start_index: 0, owner_id: None }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Part {
     name: Option<String>,

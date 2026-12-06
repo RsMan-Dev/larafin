@@ -6,6 +6,8 @@ use image::codecs::png::PngEncoder;
 use image::imageops::FilterType;
 use base64::Engine;
 use laravel::config::Section;
+use laravel::http::NoContent;
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
@@ -16,7 +18,7 @@ use tokio::sync::Semaphore;
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 
-use crate::jellyfin::resources;
+use crate::jellyfin::{media, resources};
 use crate::models::{Channel, Image, Item, Person, Program, User};
 use crate::policies::AdminPolicy;
 
@@ -35,9 +37,9 @@ pub struct ImageQuery {
 }
 
 /// `GET /items/{id}/images/{type}/{index?}`: clients load images without a token.
-pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
     if let Some(hit) = cached(&query).await? {
-        return Ok(hit);
+        return Ok(hit.into());
     }
     let id = resources::parse_id(&id).or_abort(404)?;
     // Clients ask for a person's portrait here too, by the person's id.
@@ -45,10 +47,10 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
         Some(item) => item.images,
         None => match Person::find(id).await? {
             Some(person) => person.images,
-            None => return channel_logo(id, &kind).await,
+            None => return channel_logo(id, &kind).await.map(Into::into),
         },
     };
-    serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
+    serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
 }
 
 /// A channel's logo or a programme's guide icon: redirected when it is a web address, else read from the media disk.
@@ -65,21 +67,21 @@ async fn channel_logo(id: Uuid, kind: &str) -> laravel::Result<Response> {
 }
 
 /// `GET /persons/{name}/images/{type}/{index?}`: the same images, from `people.images`.
-pub async fn person(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+pub async fn person(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
     if let Some(hit) = cached(&query).await? {
-        return Ok(hit);
+        return Ok(hit.into());
     }
     let person = Person::first_where(Person::name.eq(&name)).await?.or_abort(404)?;
-    serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
+    serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
 }
 
 /// `GET /artists/{name}/images/{type}/{index}`: the image of the music artist item.
-pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
     if let Some(hit) = cached(&query).await? {
-        return Ok(hit);
+        return Ok(hit.into());
     }
     let item = Item::first_where(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).await?.or_abort(404)?;
-    serve(item.images.as_deref().map_or(&[], Vec::as_slice), &kind, index, query).await
+    serve(item.images.as_deref().map_or(&[], Vec::as_slice), &kind, index, query).await.map(Into::into)
 }
 
 #[laravel::query]
@@ -88,14 +90,14 @@ pub struct UserImageQuery {
 }
 
 /// `GET /items/{id}/images/{type}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}`: the old form, sizes in the path.
-pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>) -> laravel::Result<Response> {
+pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>) -> laravel::Result<UseApi<Response, media::Image>> {
     let query = ImageQuery { max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90, tag: Some(tag) };
     item(Params((id, kind, Some(index))), Query(query)).await
 }
 
 /// What never exists here: genre and studio artwork, channels, subtitle providers.
-pub async fn none() -> StatusCode {
-    StatusCode::NOT_FOUND
+pub async fn none() -> UseApi<StatusCode, media::Image> {
+    StatusCode::NOT_FOUND.into()
 }
 
 /// The user an avatar request is about: the one named, else the caller; another user's needs an admin.
@@ -106,57 +108,57 @@ async fn avatar_owner(me: User, user_id: Option<String>) -> laravel::Result<User
 }
 
 /// `GET /user_image?user_id=`
-pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
     let user = User::find(target.user_id.as_deref().and_then(resources::parse_id).or_abort(404)?).await?.or_abort(404)?;
-    serve(&[user.image.clone().or_abort(404)?], "Primary", 0, query).await
+    serve(&[user.image.clone().or_abort(404)?], "Primary", 0, query).await.map(Into::into)
 }
 
 /// `POST /user_image?user_id=`: the body is the picture in base64.
-pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>, body: laravel::axum::body::Bytes) -> laravel::Result<StatusCode> {
+pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Image>) -> laravel::Result<NoContent> {
     let mut user = avatar_owner(me, target.user_id).await?;
     let entry = store(&body, "Primary", &format!("user-{}", user.id.simple())).await?;
     if let Some(old) = user.image.clone() {
         forget(&old).await?;
     }
     user.update().image(Some(entry)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /user_image?user_id=`
-pub async fn user_destroy(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>) -> laravel::Result<StatusCode> {
+pub async fn user_destroy(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>) -> laravel::Result<NoContent> {
     let mut user = avatar_owner(me, target.user_id).await?;
     if let Some(old) = user.image.clone() {
         forget(&old).await?;
     }
     user.update().image(None::<Image>).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `GET /branding/splashscreen`
-pub async fn splash_show(server: Section<Server>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+pub async fn splash_show(server: Section<Server>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
     let entry = resources::as_image(&dashboard::section("splashscreen", &server).await?).or_abort(404)?;
-    serve(&[entry], "Splashscreen", 0, query).await
+    serve(&[entry], "Splashscreen", 0, query).await.map(Into::into)
 }
 
 /// `POST /branding/splashscreen`
-pub async fn splash_store(Authenticated(me): Authenticated<User>, server: Section<Server>, body: laravel::axum::body::Bytes) -> laravel::Result<StatusCode> {
+pub async fn splash_store(Authenticated(me): Authenticated<User>, server: Section<Server>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Image>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let entry = store(&body, "Splashscreen", "branding").await?;
     if let Some(old) = resources::as_image(&dashboard::section("splashscreen", &server).await?) {
         forget(&old).await?;
     }
     dashboard::save("splashscreen", &serde_json::to_value(&entry)?).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /branding/splashscreen`
-pub async fn splash_destroy(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<StatusCode> {
+pub async fn splash_destroy(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     if let Some(old) = resources::as_image(&dashboard::section("splashscreen", &server).await?) {
         forget(&old).await?;
     }
     dashboard::save("splashscreen", &serde_json::Value::Object(Default::default())).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// Decodes a base64 picture, as jellyfin-web sends it, onto `local`; returns its image entry.

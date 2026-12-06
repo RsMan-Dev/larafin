@@ -21,13 +21,14 @@ const ARTIST_PICTURES: &[(&str, &str)] = &[("Primary", "strArtistThumb"), ("Logo
 const ALBUM_PICTURES: &[(&str, &str)] = &[("Primary", "strAlbumThumb"), ("Disc", "strAlbumCDart")];
 
 /// A TheAudioDB record: every field is text or null, read by name.
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct Record(HashMap<String, Field>);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 enum Field {
     Text(String),
+    #[schemars(skip)]
     Other(IgnoredAny),
 }
 
@@ -55,7 +56,7 @@ impl Record {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 struct Found {
     #[serde(alias = "album", alias = "release-groups")]
     artists: Option<Vec<Record>>,

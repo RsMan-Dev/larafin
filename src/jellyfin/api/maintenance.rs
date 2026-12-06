@@ -4,15 +4,17 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::config::app::App;
+use laravel::http::NoContent;
 use laravel::config::filesystems::LocalDisk;
 use laravel::config::logging::Logging;
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
-use crate::jellyfin::socket;
+use crate::jellyfin::{media, socket};
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -32,7 +34,7 @@ fn logs() -> laravel::Result<Disk> {
     Ok(storage::build(LocalDisk::new(folder()))?)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct LogFile {
     name: String,
@@ -76,26 +78,28 @@ pub struct Name {
 }
 
 /// `GET /System/Logs/Log?name=`
-pub async fn show(Authenticated(me): Authenticated<User>, Query(q): Query<Name>) -> laravel::Result<Response> {
+pub async fn show(Authenticated(me): Authenticated<User>, Query(q): Query<Name>) -> laravel::Result<UseApi<Response, media::Text>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let name = Some(q.name).filter(|n| !n.contains(['/', '\\']) && !n.starts_with('.')).or_abort(404)?;
     let text = logs()?.get(&name).await.ok().or_abort(404)?;
-    Ok(text.with_header("content-type", "text/plain; charset=utf-8"))
+    Ok(text.with_header("content-type", "text/plain; charset=utf-8").into())
 }
 
 /// `POST /System/Restart`
-pub async fn restart(Authenticated(me): Authenticated<User>) -> laravel::Result<StatusCode> {
+pub async fn restart(Authenticated(me): Authenticated<User>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     socket::send_all("ServerRestarting", ());
     RESTART.store(true, Ordering::SeqCst);
-    stop()
+    stop()?;
+    Ok(NoContent)
 }
 
 /// `POST /System/Shutdown`
-pub async fn shutdown(Authenticated(me): Authenticated<User>) -> laravel::Result<StatusCode> {
+pub async fn shutdown(Authenticated(me): Authenticated<User>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     socket::send_all("ServerShuttingDown", ());
-    stop()
+    stop()?;
+    Ok(NoContent)
 }
 
 /// The server stops as on SIGTERM, letting requests in progress (this one included) finish.

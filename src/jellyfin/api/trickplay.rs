@@ -2,15 +2,16 @@
 
 use std::collections::HashMap;
 
+use laravel::openapi::aide::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::resources;
+use crate::jellyfin::{media, resources};
 use crate::jobs::trickplay::{INTERVAL_MS, TILES};
 use crate::models::{Item, Trickplay};
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct TrickplayInfo {
     pub width: i64,
@@ -43,7 +44,7 @@ async fn generated(id: &str, width: i64, source: Option<&str>) -> laravel::Resul
 }
 
 /// `GET /videos/{id}/trickplay/{width}/tiles.m3u8`: an image-only HLS playlist, one tile per entry.
-pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<Response> {
+pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let (item, t) = generated(&id, width, q.media_source_id.as_deref()).await?;
     let query = request.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let (per_tile, count) = (TILES * TILES, t.count);
@@ -56,13 +57,13 @@ pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Quer
         out += &format!("#EXTINF:{length:.3},\n#EXT-X-TILES:RESOLUTION={}x{},LAYOUT={TILES}x{TILES},DURATION={}\n{tile}.jpg{query}\n",
             t.width, t.height, length / thumbnails.max(1) as f64);
     }
-    Ok((out + "#EXT-X-ENDLIST\n").with_header("content-type", "application/x-mpegURL"))
+    Ok((out + "#EXT-X-ENDLIST\n").with_header("content-type", "application/x-mpegURL").into())
 }
 
 /// `GET /videos/{id}/trickplay/{width}/{index}.jpg`
-pub async fn tile(Params((id, width, file)): Params<(String, i64, String)>, Query(q): Query<Source>) -> laravel::Result<Response> {
+pub async fn tile(Params((id, width, file)): Params<(String, i64, String)>, Query(q): Query<Source>) -> laravel::Result<UseApi<Response, media::Image>> {
     let (item, _) = generated(&id, width, q.media_source_id.as_deref()).await?;
     let index: u32 = file.trim_end_matches(".jpg").parse().ok().or_abort(404)?;
     let bytes = laravel::storage::disk("local")?.get(&format!("trickplay/{}/{width}/{index}.jpg", item.id.simple())).await.ok().or_abort(404)?;
-    Ok(bytes.with_header("content-type", "image/jpeg"))
+    Ok(bytes.with_header("content-type", "image/jpeg").into())
 }

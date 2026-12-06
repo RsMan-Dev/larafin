@@ -13,7 +13,7 @@ use crate::jellyfin::api::dashboard;
 use crate::models::MediaStream;
 
 /// The fields of Jellyfin's `EncodingOptions` that shape an encoding.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Options {
     pub hardware_acceleration_type: String,
@@ -46,7 +46,7 @@ pub async fn options() -> laravel::Result<Options> {
 }
 
 /// What `ffmpeg -encoders`, `-filters` and `-hwaccels` list, as Jellyfin's `MediaEncoder` reads them at start.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Caps {
     encoders: String,
     filters: String,

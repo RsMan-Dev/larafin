@@ -222,7 +222,7 @@ pub struct ItemPerson {
 }
 
 /// A remote trailer as Jellyfin's `RemoteTrailers` holds it: `Url` points to a video site.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Trailer {
     pub url: String,
@@ -230,7 +230,7 @@ pub struct Trailer {
 }
 
 /// A photo's EXIF facts as the scan reads them; all unset when the file has none.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PhotoInfo {
     pub camera_make: Option<String>,
     pub camera_model: Option<String>,

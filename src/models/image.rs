@@ -4,7 +4,7 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 
 /// A picture at `path` on `disk`; `modified` (epoch seconds) changes with the file, so clients cache it by its tag.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]
 pub struct Image {
     #[serde(rename = "type")]
     pub kind: String,

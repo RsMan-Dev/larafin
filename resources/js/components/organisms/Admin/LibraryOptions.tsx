@@ -1,5 +1,7 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Libraries_options } from '../../../api/apis/Libraries';
+import { Providers_availableOptions } from '../../../api/apis/Providers';
+import type { AvailableOptions } from '../../../api/types.gen';
 import type { VirtualFolder } from '../../molecules/LibraryCard';
 import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
@@ -8,11 +10,6 @@ import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
 type Choice = { Name: string; DefaultEnabled: boolean };
-type Available = {
-    MetadataSavers: Choice[];
-    MetadataReaders: Choice[];
-    TypeOptions: { Type: string; MetadataFetchers: Choice[]; ImageFetchers: Choice[] }[];
-};
 
 const KINDS = new Set(['tvshows']);
 const FIELDS = (kind: string, lang: [string, string][], country: [string, string][]): Field[] => [
@@ -78,10 +75,10 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
     const [current, setCurrent] = createSignal<Obj>(props.folder?.LibraryOptions ?? {});
     const [error, setError] = createSignal('');
     const locale = locales(() => true);
-    const [available] = createResource(() => api<Available>('/Libraries/AvailableOptions', { query: { LibraryContentType: kind() || undefined, IsNewLibrary: false } }));
+    const [available] = createResource(() => Providers_availableOptions({ query: { library_content_type: kind() || undefined } }));
     const fields = createMemo(() => FIELDS(kind(), locale.language(), locale.country()));
     const post = (next: Obj) =>
-        api('/Library/VirtualFolders/LibraryOptions', { method: 'POST', body: { Id: (props.folder as { ItemId?: string }).ItemId, LibraryOptions: next } }).then(
+        Libraries_options({ body: { Id: (props.folder as { ItemId?: string }).ItemId, LibraryOptions: next } }).then(
             () => {
                 setCurrent(next);
                 setError('');
@@ -100,7 +97,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
         return { ...merged(), TypeOptions: [...rest, { ...typeOptions(type), Type: type, ...patch }] };
     };
     const enabled = (type: string, key: string, all: Choice[]) => typeOptions(type)[key] ?? all.filter((c) => c.DefaultEnabled).map((c) => c.Name);
-    const readers = (a: Available) => a.MetadataReaders.map((c) => c.Name).filter((n) => !(merged().DisabledLocalMetadataReaders ?? []).includes(n));
+    const readers = (a: AvailableOptions) => a.MetadataReaders.map((c) => c.Name).filter((n) => !(merged().DisabledLocalMetadataReaders ?? []).includes(n));
     const saveProviders = () => post(merged()).then(() => setDraft({}), () => {});
     const stage = (patch: Obj) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -108,7 +105,6 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
         <div class="grid max-h-[65vh] gap-6 overflow-y-auto pr-1">
             <Alert text={error() || (available.error && message(available.error))} />
             <ConfigForm
-                path=""
                 value={{ PreferredMetadataLanguage: '', MetadataCountryCode: '', ...current() }}
                 error={locale.error()}
                 fields={fields()}

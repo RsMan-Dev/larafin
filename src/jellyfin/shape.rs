@@ -8,10 +8,12 @@ const ALL: &str = "Chapters,MediaStreams,Overview,Taglines,Genres,Tags,Studios,P
 #[laravel::query]
 #[derive(Default)]
 pub struct Shape {
-    fields: Option<String>,
+    #[serde(default)]
+    fields: String,
     enable_images: Option<bool>,
     image_type_limit: Option<usize>,
-    enable_image_types: Option<String>,
+    #[serde(default)]
+    enable_image_types: String,
     enable_user_data: Option<bool>,
     enable_total_record_count: Option<bool>,
     /// `fields` split once: `has` runs about thirty times per item of a listing.
@@ -22,23 +24,23 @@ pub struct Shape {
 impl Shape {
     /// The default options: every gated property, with images, user data and the total.
     pub fn full() -> Self {
-        Self { fields: Some(ALL.to_owned()), enable_images: None, image_type_limit: None, enable_image_types: None, enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
+        Self { fields: ALL.to_owned(), enable_images: None, image_type_limit: None, enable_image_types: String::new(), enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
     /// The default options for a listing: `full` plus `MediaSources`, which an item detail adds by itself.
     pub fn full_with_sources() -> Self {
-        Self { fields: Some(format!("{ALL},MediaSources")), ..Self::full() }
+        Self { fields: format!("{ALL},MediaSources"), ..Self::full() }
     }
 
     /// Whether the client asked for `field` in `Fields` (a comma list, any case).
     pub fn has(&self, field: &str) -> bool {
-        let fields = self.parsed.get_or_init(|| resources::csv(self.fields.as_deref().unwrap_or_default()));
+        let fields = self.parsed.get_or_init(|| resources::csv(&self.fields));
         fields.iter().any(|f| f.eq_ignore_ascii_case(field))
     }
 
     /// Images per type: 0 without images or outside a non-empty `EnableImageTypes`, else `ImageTypeLimit`.
     pub fn image_limit(&self, kind: &str) -> usize {
-        let types = self.enable_image_types.as_deref().unwrap_or_default();
+        let types = self.enable_image_types.as_str();
         if !self.images() || (!types.is_empty() && !resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case(kind))) {
             return 0;
         }
@@ -63,7 +65,7 @@ mod tests {
     use super::Shape;
 
     fn shape(fields: Option<&str>, images: Option<bool>, limit: Option<usize>, types: Option<&str>) -> Shape {
-        Shape { fields: fields.map(String::from), enable_images: images, image_type_limit: limit, enable_image_types: types.map(String::from), enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
+        Shape { fields: fields.unwrap_or_default().to_owned(), enable_images: images, image_type_limit: limit, enable_image_types: types.unwrap_or_default().to_owned(), enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
     #[test]

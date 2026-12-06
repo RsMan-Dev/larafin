@@ -63,7 +63,7 @@ export function nowPlaying(): NowPlaying {
             paused: !!s?.PlayState?.IsPaused,
             positionTicks: s?.PlayState?.PositionTicks ?? 0,
             runtimeTicks: item?.RunTimeTicks ?? 0,
-            volume: s?.PlayState?.VolumeLevel,
+            volume: s?.PlayState?.VolumeLevel ?? undefined,
             muted: !!s?.PlayState?.IsMuted,
             repeat: REPEAT[s?.PlayState?.RepeatMode ?? ''] ?? 'none',
             shuffled: s?.PlayState?.PlaybackOrder === 'Shuffle',

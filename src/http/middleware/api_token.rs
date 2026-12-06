@@ -9,7 +9,7 @@ use crate::models::{Device, User};
 
 const TOKEN: &str = "api_token";
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Api {
     token: String,
     user_id: String,

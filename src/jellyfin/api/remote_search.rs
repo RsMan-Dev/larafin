@@ -1,11 +1,12 @@
 //! Remote search and apply for the items a library identifies online: TheMovieDb, The Open Movie Database,
 //! MusicBrainz and TheAudioDB, merged as Jellyfin's ProviderManager does.
 
+use laravel::validation::Valid;
 use std::collections::BTreeMap;
 
 use laravel::config::Section;
 use laravel::db;
-use laravel::http::client;
+use laravel::http::{client, NoContent};
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
@@ -14,6 +15,7 @@ use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::jellyfin::api::providers::enabled;
 use crate::jellyfin::api::{metadata, music_providers};
+use crate::jellyfin::defaults;
 use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
@@ -28,6 +30,7 @@ const KINDS: [&str; 9] = ["Movie", "Series", "Trailer", "BoxSet", "Person", "Mus
 #[laravel::input]
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct RemoteSearchResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
@@ -69,6 +72,7 @@ pub struct SearchInfo {
 #[laravel::input]
 #[serde(rename_all = "PascalCase", default)]
 #[derive(Default)]
+#[validate(anyone)]
 pub struct RemoteSearchQuery {
     search_info: SearchInfo,
     item_id: Option<String>,
@@ -78,7 +82,8 @@ pub struct RemoteSearchQuery {
 
 #[laravel::query]
 pub struct ApplyOptions {
-    replace_all_images: Option<bool>,
+    #[serde(default = "defaults::yes")]
+    replace_all_images: bool,
 }
 
 /// The Jellyfin name of a kind the search knows, whatever its case or underscores.
@@ -118,7 +123,7 @@ async fn library_options(id: Option<&str>) -> laravel::Result<Option<Option<Valu
 }
 
 /// `POST /Items/RemoteSearch/{kind}`: the matches of each provider the kind has, merged.
-pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Params<String>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<Json<Vec<RemoteSearchResult>>> {
+pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Params<String>, tmdb: Section<Tmdb>, server: Section<Server>, Valid(query): Valid<RemoteSearchQuery>) -> laravel::Result<Json<Vec<RemoteSearchResult>>> {
     let kind = kind_name(&kind).or_abort(404)?;
     if matches!(kind, "MusicVideo" | "Book") {
         return Ok(Json(vec![]));
@@ -126,7 +131,6 @@ pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Para
     if kind == "Person" {
         user.authorize(AdminPolicy::manage, ()).await?;
     }
-    let query: RemoteSearchQuery = request.parse()?;
     let info = query.search_info;
     let language = match info.metadata_language.clone().filter(|l| !l.is_empty()) {
         Some(language) => language,
@@ -349,14 +353,13 @@ async fn audiodb_artists(info: &SearchInfo) -> laravel::Result<Vec<RemoteSearchR
 }
 
 /// `POST /Items/RemoteSearch/Apply/{id}`: the chosen match's ids replace the item's, then its metadata is refreshed.
-pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<ApplyOptions>, tmdb: Section<Tmdb>, server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
+pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<ApplyOptions>, tmdb: Section<Tmdb>, server: Section<Server>, Valid(chosen): Valid<RemoteSearchResult>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let chosen: RemoteSearchResult = request.parse()?;
     let ids: BTreeMap<String, String> = chosen.provider_ids.into_iter().filter(|(k, v)| !k.is_empty() && !k.contains('=') && !v.trim().is_empty()).map(|(k, v)| (k, v.trim().to_owned())).collect();
     item.update().provider_ids(Some(db::Json(ids.clone()))).await?;
     let language = metadata::language(&server).await?;
-    let replace = options.replace_all_images.unwrap_or(true);
+    let replace = options.replace_all_images;
     let refreshed = if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {
         music_providers::refresh(item, &language, true, replace).await
     } else {
@@ -368,5 +371,5 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     if let Err(e) = refreshed {
         tracing::warn!(error = ?e, "remote match refresh skipped");
     }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }

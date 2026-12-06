@@ -351,7 +351,7 @@ fn single_container(container: Option<&str>, profile: &DeviceProfile, chosen: Op
     if !input.contains(',') {
         return Some(input.to_owned());
     }
-    let profiles = chosen.map_or(profile.direct_play_profiles.iter().collect::<Vec<_>>(), |p| vec![p]);
+    let profiles = chosen.map_or(profile.direct_play_profiles.iter().flatten().collect::<Vec<_>>(), |p| vec![p]);
     let found = resources::csv(input).into_iter().find(|f| profiles.iter().any(|p| p.kind.eq_ignore_ascii_case("Video") && p.supports_container(Some(f))));
     Some(found.unwrap_or_else(|| input.to_owned()))
 }
@@ -457,7 +457,7 @@ fn direct_play_profile<'p>(
     });
     let rankings = [dp::VIDEO_CODEC_NOT_SUPPORTED, dp::VIDEO_CODEC_REASONS, dp::AUDIO_CODEC_NOT_SUPPORTED, dp::AUDIO_CODEC_REASONS, dp::CONTAINER_REASONS];
     let mut container_supported = false;
-    let mut analyzed = p.direct_play_profiles.iter().filter(|d| d.kind.eq_ignore_ascii_case("Video")).enumerate().map(|(order, d)| {
+    let mut analyzed = p.direct_play_profiles.iter().flatten().filter(|d| d.kind.eq_ignore_ascii_case("Video")).enumerate().map(|(order, d)| {
         let mut why = 0;
         if d.supports_container(container) {
             container_supported = true;

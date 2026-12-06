@@ -25,7 +25,7 @@ export function userId(): string {
 
 export async function api<T>(
     path: string,
-    options: { method?: string; query?: Query; body?: unknown; raw?: { data: string; type: string } } = {},
+    options: { method?: string; query?: Query; body?: unknown; raw?: { data: BodyInit; type: string } } = {},
 ): Promise<T> {
     const params = Object.entries(options.query ?? {}).filter(([, v]) => v != null);
     const qs = new URLSearchParams(params.map(([k, v]) => [k, String(v)])).toString();
@@ -44,7 +44,7 @@ export async function api<T>(
     return sent;
 }
 
-async function send<T>(url: string, options: { method?: string; body?: unknown; raw?: { data: string; type: string } }): Promise<T> {
+async function send<T>(url: string, options: { method?: string; body?: unknown; raw?: { data: BodyInit; type: string } }): Promise<T> {
     const headers: Record<string, string> = {
         Authorization: `MediaBrowser Client="larafin web", Device="Navigateur", DeviceId="larafin-web", Version="1"${auth ? `, Token="${auth.token}"` : ''}`,
     };

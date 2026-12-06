@@ -2,7 +2,7 @@
 //! columns, then the accessors marked `#[append]`, as Laravel's `$appends` and a `JsonResource`'s `when`.
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
-use quote::quote;
+use quote::{ToTokens, quote};
 use syn::parse::{Parse, ParseStream};
 use syn::visit_mut::{self, VisitMut};
 use syn::{Ident, ImplItem, ItemImpl, ItemStruct, Lifetime, LitStr, Meta, Path, ReturnType, Token, Type, TypeReference, parse_macro_input, parse_quote};
@@ -13,6 +13,7 @@ use syn::{Ident, ImplItem, ItemImpl, ItemStruct, Lifetime, LitStr, Meta, Path, R
 #[proc_macro_attribute]
 pub fn extend_serialize(_: TokenStream, item: TokenStream) -> TokenStream {
     let mut model = parse_macro_input!(item as ItemStruct);
+    let columns = columns(&mut model);
     let name = &model.ident;
     let remote = name.to_string();
     model.attrs.push(parse_quote!(#[serde(remote = #remote)]));
@@ -29,7 +30,72 @@ pub fn extend_serialize(_: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
     });
-    quote!(#model #deserialize).into()
+    quote!(#model #deserialize #columns).into()
+}
+
+/// `ModelColumns`: the model's fields with their serde and schemars attributes, for the schema of what
+/// `Model::serialize` writes, read through `Model::columns_schema`. Dates are written as strings and
+/// `db::Json<T>` as its `T`. The model derives no schema itself: its `#[serialize_extension]` gives it.
+fn columns(model: &mut ItemStruct) -> Tokens {
+    let mut shadow = model.clone();
+    shadow.ident = quote::format_ident!("{}Columns", model.ident);
+    shadow.vis = parse_quote!(pub);
+    shadow.attrs.retain(|attr| attr.path().is_ident("serde") || attr.path().is_ident("doc"));
+    let defaults = shadow.attrs.iter().any(|attr| attr.path().is_ident("serde") && attr.meta.to_token_stream().to_string().contains("default"));
+    for field in &mut shadow.fields {
+        field.attrs.retain(|attr| ["serde", "schemars", "doc"].iter().any(|name| attr.path().is_ident(name)));
+        AsWritten.visit_type_mut(&mut field.ty);
+    }
+    model.attrs.retain(|attr| !attr.path().is_ident("schemars"));
+    for attr in &mut model.attrs {
+        if !attr.path().is_ident("derive") {
+            continue;
+        }
+        if let Ok(paths) = attr.parse_args_with(syn::punctuated::Punctuated::<Path, Token![,]>::parse_terminated) {
+            let kept = paths.into_iter().filter(|p| p.segments.last().is_none_or(|s| s.ident != "JsonSchema"));
+            *attr = parse_quote!(#[derive(#(#kept),*)]);
+        }
+    }
+    for field in &mut model.fields {
+        field.attrs.retain(|attr| !attr.path().is_ident("schemars"));
+    }
+    let default = defaults.then(|| quote!(#[derive(Default)]));
+    let (name, shadow_name) = (&model.ident, &shadow.ident);
+    quote! {
+        #[derive(::schemars::JsonSchema)]
+        #default
+        #[allow(dead_code)]
+        #shadow
+
+        impl #name {
+            #[doc(hidden)]
+            pub fn columns_schema(generator: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+                <#shadow_name as ::schemars::JsonSchema>::json_schema(generator)
+            }
+        }
+    }
+}
+
+/// A column's type as its JSON is written: a date as a string, `db::Json<T>` as `T`.
+// shortcut: laravel's column types don't derive JsonSchema yet; drop this visitor once they do.
+struct AsWritten;
+
+impl VisitMut for AsWritten {
+    fn visit_type_mut(&mut self, ty: &mut Type) {
+        if let Type::Path(path) = ty
+            && let Some(last) = path.path.segments.last()
+        {
+            if ["Timestamp", "Date", "DateTime", "Zoned", "Time"].iter().any(|name| last.ident == name) {
+                *ty = parse_quote!(::std::string::String);
+            } else if last.ident == "Json"
+                && let syn::PathArguments::AngleBracketed(args) = &last.arguments
+                && let Some(syn::GenericArgument::Type(inner)) = args.args.first()
+            {
+                *ty = inner.clone();
+            }
+        }
+        visit_mut::visit_type_mut(self, ty);
+    }
 }
 
 /// `#[serialize_extension(view = ItemView, rename_all = "PascalCase")]` on `impl Model`, with `#[append]`,
@@ -50,25 +116,28 @@ pub fn serialize_extension(args: TokenStream, item: TokenStream) -> TokenStream 
 struct Options {
     view: Path,
     rename_all: Option<LitStr>,
+    /// `schema = false` on a `#[laravel::input]` model, whose derive already gives its schema.
+    schema: bool,
 }
 
 impl Parse for Options {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let (mut view, mut rename_all) = (None, None);
+        let (mut view, mut rename_all, mut schema) = (None, None, true);
         while !input.is_empty() {
             let key: Ident = input.parse()?;
             input.parse::<Token![=]>()?;
             match key.to_string().as_str() {
                 "view" => view = Some(input.parse()?),
                 "rename_all" => rename_all = Some(input.parse()?),
-                _ => return Err(syn::Error::new(key.span(), "expected `view` or `rename_all`")),
+                "schema" => schema = input.parse::<syn::LitBool>()?.value,
+                _ => return Err(syn::Error::new(key.span(), "expected `view`, `rename_all` or `schema`")),
             }
             if input.parse::<Option<Token![,]>>()?.is_none() {
                 break;
             }
         }
         let view = view.ok_or_else(|| input.error("expected `view = ViewType`"))?;
-        Ok(Options { view, rename_all })
+        Ok(Options { view, rename_all, schema })
     }
 }
 
@@ -157,15 +226,31 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
     let name = &path.path.segments.last().expect("a path has a segment").ident;
     let json = quote::format_ident!("{name}Json");
     let columns = format!("{name}::serialize");
+    let schema_impl = options.schema.then(|| {
+        quote! {
+            impl ::schemars::JsonSchema for #model {
+                fn schema_name() -> ::std::borrow::Cow<'static, str> {
+                    <#json<'static> as ::schemars::JsonSchema>::schema_name()
+                }
+
+                fn json_schema(generator: &mut ::schemars::SchemaGenerator) -> ::schemars::Schema {
+                    <#json<'static> as ::schemars::JsonSchema>::json_schema(generator)
+                }
+            }
+        }
+    });
+    let (schema, shadow) = (name.to_string(), format!("{}::columns_schema", quote!(#model).to_string().replace(' ', "")));
     let rename_all = options.rename_all.map(|rule| quote!(#[serde(rename_all = #rule)]));
     Ok(quote! {
         #block
 
         /// A model's columns, then its accessors marked `#[append]` that the view shows.
-        #[derive(::serde::Serialize)]
+        #[derive(::serde::Serialize, ::schemars::JsonSchema)]
+        #[schemars(rename = #schema)]
         #rename_all
         pub struct #json<'json> {
             #[serde(flatten, serialize_with = #columns)]
+            #[schemars(schema_with = #shadow)]
             item: &'json #model,
             #(#fields,)*
         }
@@ -175,6 +260,12 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
                 let show = |key: &str| view.visible(key);
                 let _ = &show;
                 Self { item, #(#inits,)* }
+            }
+        }
+
+        impl crate::jellyfin::scoped::Scope for #view {
+            fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
+                #view::scope(self, f)
             }
         }
 
@@ -197,6 +288,8 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
                     f()
                 }
             }
+
+            #schema_impl
 
             impl ::serde::Serialize for #model {
                 fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {

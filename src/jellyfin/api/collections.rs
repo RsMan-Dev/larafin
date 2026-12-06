@@ -1,9 +1,12 @@
 use laravel::db::{self, col};
 use laravel::model::create;
+use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::scoped::Scoped;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::Server;
 use crate::jellyfin::api::{items, listing::{self, Page}};
 use crate::jellyfin::resources::{csv_ids, parse_id};
@@ -16,11 +19,12 @@ use crate::policies::AdminPolicy;
 #[laravel::query]
 pub struct CollectionQuery {
     name: Option<String>,
-    ids: Option<String>,
+    #[serde(default)]
+    ids: String,
 }
 
 fn ids(query: &CollectionQuery) -> Vec<Uuid> {
-    csv_ids(query.ids.as_deref().unwrap_or_default())
+    csv_ids(&query.ids)
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
@@ -30,7 +34,7 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 /// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Created {
     id: String,
@@ -49,34 +53,35 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `POST /collections/{id}/items?ids=`
-pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<StatusCode> {
+pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
     let set = editable(&user, &id).await?;
     let present: Vec<Uuid> = set.members().query().pluck(Item::id).await?;
     set.members().attach(ids(&query).into_iter().filter(|id| !present.contains(id)).collect::<Vec<_>>()).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 /// `DELETE /collections/{id}/items?ids=`
-pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<StatusCode> {
+pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
     editable(&user, &id).await?.members().detach(ids(&query)).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(NoContent)
 }
 
 #[laravel::query]
 pub struct Holding {
-    start_index: Option<u64>,
+    #[serde(default)]
+    start_index: u64,
     limit: Option<u64>,
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
-pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
     let id = parse_id(&id).or_abort(404)?;
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));
     }
     let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));
     let total_record_count = base.clone().count().await?;
-    let found = base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index.unwrap_or(0));
+    let found = base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index);
     let mut sets = match query.limit {
         Some(limit) => found.limit(limit),
         None => found,
@@ -84,5 +89,5 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     .get()
     .await?;
     let view = listing::view(&mut sets, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items: sets, total_record_count, start_index: query.start_index.unwrap_or(0), owner_id: None }).into_response()))
+    Ok(Scoped(view, Page { items: sets, total_record_count, start_index: query.start_index, owner_id: None }))
 }

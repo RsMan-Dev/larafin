@@ -1,4 +1,5 @@
-import { api, apiToken } from '../lib/api';
+import { apiToken } from '../lib/api';
+import { Remote_fullCapabilities } from '../api/apis/Remote';
 import { player, type Repeat } from './controller';
 import { dispatch, onSocket } from './bus';
 
@@ -44,8 +45,7 @@ onSocket('ForceKeepAlive', () => sendSocket('KeepAlive'));
 export function connectRemote() {
     token = token || apiToken();
     if (socket || !token) return;
-    void api('/Sessions/Capabilities/Full', {
-        method: 'POST',
+    void Remote_fullCapabilities({
         body: { PlayableMediaTypes: ['Audio', 'Video'], SupportedCommands: ['SetVolume', 'Mute', 'Unmute', 'ToggleMute', 'SetRepeatMode', 'SetShuffleQueue'], SupportsMediaControl: true },
     }).catch(() => undefined);
     const open = () => {

@@ -1,12 +1,11 @@
 import { createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Startup_storeUser, Startup_user } from '../../api/apis/Startup';
+import { Users_authenticateByName } from '../../api/apis/Users';
 import Step, { goNext, message, rememberApi } from '../../components/templates/WizardStep';
-
-type Signed = { AccessToken: string; User: { Id: string } };
 
 /** The first administrator; once created, the wizard signs in as it for the next steps. */
 export default function User() {
-    const [first] = createResource(() => api<{ Name?: string }>('/Startup/User').catch(() => ({ Name: '' })));
+    const [first] = createResource(() => Startup_user().catch(() => ({ Name: '' })));
     const [name, setName] = createSignal<string>();
     const [password, setPassword] = createSignal('');
     const [again, setAgain] = createSignal('');
@@ -15,8 +14,8 @@ export default function User() {
     const next = async () => {
         if (password() !== again()) return setError('Les mots de passe ne correspondent pas.');
         try {
-            await api('/Startup/User', { method: 'POST', body: { Name: shown(), Password: password() } });
-            const signed = await api<Signed>('/Users/AuthenticateByName', { method: 'POST', body: { Username: shown(), Pw: password() } });
+            await Startup_storeUser({ body: { Name: shown(), Password: password() } });
+            const signed = await Users_authenticateByName({ body: { Username: shown(), Pw: password() } });
             rememberApi({ token: signed.AccessToken, user_id: signed.User.Id });
             goNext('user');
         } catch (e) {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::xml::{Node, tree};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct GuideChannel {
     pub id: String,
     pub name: String,

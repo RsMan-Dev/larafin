@@ -1,8 +1,10 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Libraries_index } from '../../api/apis/Libraries';
+import { Dashboard_show, Dashboard_update } from '../../api/apis/Dashboard';
+import { System_refreshLibraries } from '../../api/apis/System';
 import AdminLayout from '../../components/templates/AdminLayout';
-import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
-import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/molecules/LibraryCard';
+import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
+import LibraryCard, { type Dialog } from '../../components/molecules/LibraryCard';
 import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import { locales } from '../../components/organisms/Admin/locales';
 import NfoSettings from '../../components/organisms/Admin/NfoSettings';
@@ -31,8 +33,8 @@ const CHAPTERS: Field[] = [
 /** Libraries: the virtual folders, then the display, metadata and NFO settings of the server. */
 export default function Libraries() {
     const [tab, setTab] = createSignal<Tab>('folders');
-    const [folders, { refetch }] = createResource(() => api<VirtualFolder[]>('/Library/VirtualFolders'));
-    const [system, { mutate }] = createResource(() => api<Obj>('/System/Configuration'));
+    const [folders, { refetch }] = createResource(() => Libraries_index());
+    const [system, { mutate }] = createResource(() => Dashboard_show());
     const locale = locales(() => tab() === 'metadata');
     const [dialog, setDialog] = createSignal<Dialog>();
     const [error, setError] = createSignal('');
@@ -63,7 +65,7 @@ export default function Libraries() {
                             <button type="button" class="primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
-                            <button type="button" class="mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
+                            <button type="button" class="mb-2" data-nav onClick={() => act(System_refreshLibraries(), false)}>
                                 Actualiser toutes les médiathèques
                             </button>
                         </div>
@@ -73,10 +75,10 @@ export default function Libraries() {
                     </div>
                 </Show>
                 <Show when={tab() === 'display'}>
-                    <ConfigForm path="/System/Configuration" value={loaded(system)} error={system.error} fields={DISPLAY} onSaved={(n) => mutate(n)} />
+                    <ConfigForm value={loaded(system)} error={system.error} fields={DISPLAY} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => mutate(n)} />
                 </Show>
                 <Show when={tab() === 'metadata'}>
-                    <ConfigForm path="/System/Configuration" value={loaded(system)} error={system.error ?? locale.error()} fields={metadata()} onSaved={(n) => mutate(n)} />
+                    <ConfigForm value={loaded(system)} error={system.error ?? locale.error()} fields={metadata()} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => mutate(n)} />
                 </Show>
                 <Show when={tab() === 'nfo'}>
                     <NfoSettings />

@@ -13,7 +13,7 @@ use crate::models::Library;
 /// The recordings folder on the media disk when none is set; Jellyfin's is `livetv/recordings` in its data folder.
 const DEFAULT_PATH: &str = "recordings";
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Options {
     pub recording_path: Option<String>,

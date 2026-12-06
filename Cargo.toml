@@ -10,7 +10,8 @@ publish = false
 name = "app"
 
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search"] }
+laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search", "openapi"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
 # override: SQLite's C allocations go through mimalloc too (episodes +17 %, less RSS than glibc).
 mimalloc = { version = "0.1", features = ["override"] }
 larafin-macros = { path = "macros" }

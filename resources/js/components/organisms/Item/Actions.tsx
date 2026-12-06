@@ -1,5 +1,7 @@
 import { createResource, createSignal, Show } from 'solid-js';
-import { api, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
+import { Extras_localTrailersForUser } from '../../../api/apis/Extras';
+import { Recordings_cancelTimer, Recordings_storeSeriesTimer, Recordings_storeTimer, Recordings_timerDefaults, Recordings_timers } from '../../../api/apis/Recordings';
 import { loadUser } from '../Preferences/common';
 import type { BaseItem } from '../../../types';
 import Icon from '../../atoms/Icon';
@@ -19,24 +21,25 @@ export default function Actions(props: { item: BaseItem; fail: (e: unknown) => v
     );
 
     const trailers = async () => {
-        const local = (await api<BaseItem[]>(`/Users/${userId()}/Items/${it().Id}/LocalTrailers`)).map((t) => t.Id);
+        const local = (await Extras_localTrailersForUser({ path: { user_id: userId(), id: it().Id } })).map((t) => t.Id);
         if (local.length) return playIds(local);
         const remote = it().RemoteTrailers?.[0];
         if (remote) window.open(remote.Url, '_blank', 'noopener');
     };
     const record = async () => {
-        if (timerId()) {
-            await api(`/LiveTv/Timers/${timerId()}`, { method: 'DELETE' });
+        const id = timerId();
+        if (id) {
+            await Recordings_cancelTimer({ path: { id } });
             return setTimer(null);
         }
-        const defaults = await api<Record<string, unknown>>('/LiveTv/Timers/Defaults', { query: { programId: it().Id } });
-        await api('/LiveTv/Timers', { method: 'POST', body: defaults });
-        const all = await api<{ Items: { Id: string; ProgramId?: string }[] }>('/LiveTv/Timers');
+        const defaults = await Recordings_timerDefaults({ query: { program_id: it().Id } });
+        await Recordings_storeTimer({ body: defaults });
+        const all = await Recordings_timers();
         setTimer(all.Items.find((t) => t.ProgramId === it().Id)?.Id ?? null);
     };
     const recordSeries = async () => {
-        const defaults = await api<Record<string, unknown>>('/LiveTv/Timers/Defaults', { query: { programId: it().Id } });
-        await api('/LiveTv/SeriesTimers', { method: 'POST', body: defaults });
+        const defaults = await Recordings_timerDefaults({ query: { program_id: it().Id } });
+        await Recordings_storeSeriesTimer({ body: defaults });
     };
 
     return (

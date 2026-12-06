@@ -13,7 +13,7 @@ const TICKS_PER_MS: i64 = 10_000;
 /// How far ahead a group-wide unpause is scheduled, so every member gets it in time.
 const LEAD_MS: i64 = 500;
 
-#[derive(Clone, PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Entry {
     pub item_id: String,
@@ -61,7 +61,7 @@ fn iso(ms: i64) -> String {
 }
 
 /// The envelope of a group message: `Type` names the change, `Data` carries it.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct GroupUpdate<T: Serialize> {
     group_id: String,
@@ -74,7 +74,7 @@ fn update(session: i64, group: Uuid, kind: &str, data: impl Serialize) {
     socket::send(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: group.simple().to_string(), kind: kind.to_owned(), data });
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct GroupInfo {
     group_id: String,
@@ -84,7 +84,7 @@ pub struct GroupInfo {
     last_updated_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct QueueData {
     reason: String,
@@ -97,7 +97,7 @@ struct QueueData {
     repeat_mode: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct Command {
     group_id: String,
@@ -108,7 +108,7 @@ struct Command {
     emitted_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 struct StateUpdate {
     state: &'static str,

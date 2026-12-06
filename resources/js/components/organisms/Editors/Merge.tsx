@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from 'solid-js';
 import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
+import { Versions_merge, Versions_split } from '../../../api/apis/Versions';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import TextField from '../../molecules/TextField';
@@ -51,7 +52,7 @@ export default function Merge(props: EditorProps) {
                         class="btn primary"
                         data-nav
                         disabled={busy() || chosen().length === 0}
-                        onClick={() => void run(() => api('/Videos/MergeVersions', { method: 'POST', query: { ids: [id, ...chosen()].join(',') } }))}
+                        onClick={() => void run(() => Versions_merge({ query: { ids: [id, ...chosen()].join(',') } }))}
                     >
                         Fusionner les versions
                     </button>
@@ -69,7 +70,7 @@ export default function Merge(props: EditorProps) {
                     class="danger"
                     data-nav
                     disabled={busy()}
-                    onClick={() => void run(() => api(`/Videos/${id}/AlternateSources`, { method: 'DELETE' }))}
+                    onClick={() => void run(() => Versions_split({ path: { id } }))}
                 >
                     Séparer les versions
                 </button>

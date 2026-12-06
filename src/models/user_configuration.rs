@@ -4,8 +4,9 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 
 /// Jellyfin's `UserConfiguration`, defaults included.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, laravel::validation::Validate, db::Json, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
+#[validate(anyone)]
 pub struct UserConfiguration {
     pub play_default_audio_track: bool,
     #[serde(serialize_with = "none_as_empty")]

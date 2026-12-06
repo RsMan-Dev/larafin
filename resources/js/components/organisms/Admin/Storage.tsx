@@ -1,12 +1,10 @@
 import { For, createResource } from 'solid-js';
-import { api } from '../../../lib/api';
+import { Dashboard_storageInfo } from '../../../api/apis/Dashboard';
+import type { Folder, Storage } from '../../../api/types.gen';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
-type Folder = { Path: string; FreeSpace: number; UsedSpace: number; StorageType?: string };
-type Info = Record<string, Folder | { Id: string; Name: string; Folders: Folder[] }[]>;
-
-const LABELS: [string, string][] = [
+const LABELS: [Exclude<keyof Storage, 'Libraries'>, string][] = [
     ['ProgramDataFolder', 'Données du programme'],
     ['WebFolder', 'Dossier web'],
     ['ImageCacheFolder', 'Cache des images'],
@@ -32,9 +30,9 @@ function Bar(props: { folder: Folder }) {
 
 /** Folders of the server and of each library with their disk usage (`/System/Info/Storage`). */
 export default function Storage() {
-    const [info] = createResource(() => api<Info>('/System/Info/Storage'));
-    const folders = () => LABELS.map(([key, label]) => [label, (info() as Info)?.[key] as Folder | undefined] as const).filter(([, f]) => f);
-    const libraries = () => ((info()?.Libraries as { Id: string; Name: string; Folders: Folder[] }[]) ?? []);
+    const [info] = createResource(() => Dashboard_storageInfo());
+    const folders = () => LABELS.map(([key, label]) => [label, info()?.[key]] as const).filter(([, f]) => f);
+    const libraries = () => info()?.Libraries ?? [];
     return (
         <section class="surface p-4 lg:col-span-2">
             <h2 class="section-title">Stockage</h2>

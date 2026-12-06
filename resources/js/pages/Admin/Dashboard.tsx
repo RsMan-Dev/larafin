@@ -1,5 +1,9 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { api } from '../../lib/api';
+import { Maintenance_restart, Maintenance_shutdown } from '../../api/apis/Maintenance';
+import { System_info, System_refreshLibraries } from '../../api/apis/System';
+import { Tasks_index } from '../../api/apis/Tasks';
+import type { Info } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import Sessions from '../../components/organisms/Admin/Sessions';
@@ -10,19 +14,6 @@ import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shar
 import Storage from '../../components/organisms/Admin/Storage';
 import Icon from '../../components/atoms/Icon';
 
-type Info = {
-    ServerName: string;
-    Version: string;
-    LocalAddress: string;
-    HasPendingRestart?: boolean;
-    HasUpdateAvailable?: boolean;
-    WebPath?: string;
-    CachePath?: string;
-    LogPath?: string;
-    InternalMetadataPath?: string;
-    ProgramDataPath?: string;
-    TranscodingTempPath?: string;
-};
 const PATHS: [keyof Info, string][] = [
     ['WebPath', 'Dossier web'],
     ['ProgramDataPath', 'Données du programme'],
@@ -31,21 +22,20 @@ const PATHS: [keyof Info, string][] = [
     ['LogPath', 'Journaux'],
     ['TranscodingTempPath', 'Transcodage'],
 ];
-type Task = { Id: string; Name: string; State: string };
-type Pending = { path: string; title: string; text: string; action: string; done: string };
+type Pending = { call: () => Promise<unknown>; title: string; text: string; action: string; done: string };
 
 export default function Dashboard() {
-    const [info] = createResource(() => api<Info>('/System/Info'));
+    const [info] = createResource(() => System_info());
     const [activity] = createResource(() => api<Paged<ActivityEntry>>('/System/ActivityLog/Entries', { query: { limit: 7 } }));
-    const [tasks] = createResource(() => api<Task[]>('/ScheduledTasks'));
+    const [tasks] = createResource(() => Tasks_index());
     const [pending, setPending] = createSignal<Pending | null>(null);
     const [notice, setNotice] = createSignal<string | null>(null);
     const [error, setError] = createSignal<string | null>(null);
 
-    const run = (path: string, done: string) => {
+    const run = (call: Promise<unknown>, done: string) => {
         setError(null);
         setNotice(null);
-        return api(path, { method: 'POST' }).then(
+        return call.then(
             () => setNotice(done),
             (e) => setError(message(e)),
         );
@@ -78,7 +68,7 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 wrap">
-                        <button type="button" class="primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class="primary mb-2" data-nav onClick={() => void run(System_refreshLibraries(), 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>
@@ -88,7 +78,7 @@ export default function Dashboard() {
                             data-nav
                             onClick={() =>
                                 setPending({
-                                    path: '/System/Restart',
+                                    call: () => Maintenance_restart(),
                                     title: 'Redémarrer le serveur ?',
                                     text: 'Les lecteurs et les appareils connectés seront interrompus.',
                                     action: 'Redémarrer',
@@ -105,7 +95,7 @@ export default function Dashboard() {
                             data-nav
                             onClick={() =>
                                 setPending({
-                                    path: '/System/Shutdown',
+                                    call: () => Maintenance_shutdown(),
                                     title: 'Arrêter le serveur ?',
                                     text: 'Le serveur devra être relancé à la main.',
                                     action: 'Arrêter',
@@ -181,7 +171,7 @@ export default function Dashboard() {
                         onClose={() => setPending(null)}
                         onConfirm={() => {
                             setPending(null);
-                            void run(p().path, p().done);
+                            void run(p().call(), p().done);
                         }}
                     />
                 )}

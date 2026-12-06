@@ -4,16 +4,18 @@ use laravel::cache;
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
-use crate::jellyfin::api::users::sign_in;
+use crate::jellyfin::api::users::{sign_in, SignIn, UserView};
 use crate::jellyfin::auth;
+use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::resources::parse_id;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 struct Client {
     device_id: String,
     device_name: String,
@@ -21,7 +23,7 @@ struct Client {
     app_version: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
 struct Pending {
     code: String,
     client: Client,
@@ -30,7 +32,7 @@ struct Pending {
 }
 
 /// What the client gets back while it waits for approval, keys as Jellyfin writes them.
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Status {
     device_id: String,
@@ -117,15 +119,15 @@ pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Que
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct SecretInput {
     secret: String,
 }
 
 /// `POST /users/authenticate_with_quick_connect`: signs in once, then the secret is spent.
-pub async fn authenticate(server: Section<Server>, request: Request) -> laravel::Result<Response> {
-    let input: SecretInput = request.parse()?;
+pub async fn authenticate(server: Section<Server>, input: ValidRequest<SecretInput>) -> laravel::Result<Scoped<UserView, SignIn>> {
     let user = redeem(&input.secret).await?.or_abort(401)?;
-    sign_in(&user, &request, &server).await
+    sign_in(&user, input.request(), &server).await
 }
 
 /// The enabled user who approved `secret`, once: the secret is then spent.
