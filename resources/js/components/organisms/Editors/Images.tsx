@@ -59,7 +59,7 @@ export default function Images(props: EditorProps) {
         run(() => api(`/Items/${id}/Images/${i.ImageType}/${i.ImageIndex}/Index`, { method: 'POST', query: { newIndex: to } }));
 
     return (
-        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error() ?? (images.error ? 'Chargement impossible.' : null)} empty={images.loading && 'Chargement…'} />
             <For each={KINDS}>
                 {([kind, name]) => {
@@ -83,16 +83,16 @@ export default function Images(props: EditorProps) {
                                             </p>
                                             <div class="flex space-x-1">
                                                 <Show when={kind === 'Backdrop' && at() > 0}>
-                                                    <button type="button" class="btn" data-nav aria-label="Avancer" onClick={() => void move(i, at() - 1)}>
+                                                    <button type="button" data-nav aria-label="Avancer" onClick={() => void move(i, at() - 1)}>
                                                         ←
                                                     </button>
                                                 </Show>
                                                 <Show when={kind === 'Backdrop' && at() < list().length - 1}>
-                                                    <button type="button" class="btn" data-nav aria-label="Reculer" onClick={() => void move(i, at() + 1)}>
+                                                    <button type="button" data-nav aria-label="Reculer" onClick={() => void move(i, at() + 1)}>
                                                         →
                                                     </button>
                                                 </Show>
-                                                <button type="button" class="btn danger" data-nav onClick={() => void remove(i)}>
+                                                <button type="button" class="danger" data-nav onClick={() => void remove(i)}>
                                                     Supprimer
                                                 </button>
                                             </div>
@@ -114,7 +114,7 @@ export default function Images(props: EditorProps) {
                                         }}
                                     />
                                 </label>
-                                <button type="button" class="btn" data-nav onClick={() => setRemoteKind(kind)}>
+                                <button type="button" data-nav onClick={() => setRemoteKind(kind)}>
                                     Depuis Internet
                                 </button>
                             </div>
@@ -178,7 +178,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                     {(img) => (
                         <button
                             type="button"
-                            class="focusable text-left"
+                            class="bare focusable text-left"
                             data-nav
                             onClick={() => img.Url && props.onPick(img.Url, img.ProviderName)}
                         >
@@ -192,12 +192,11 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             </div>
             <div class="mt-3 flex justify-between">
                 <div class="space-x-2">
-                    <button type="button" class="btn" data-nav disabled={page() === 0} onClick={() => setPage(page() - 1)}>
+                    <button type="button" data-nav disabled={page() === 0} onClick={() => setPage(page() - 1)}>
                         Précédent
                     </button>
                     <button
                         type="button"
-                        class="btn"
                         data-nav
                         disabled={(page() + 1) * PAGE >= (result()?.TotalRecordCount ?? 0)}
                         onClick={() => setPage(page() + 1)}
@@ -205,7 +204,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                         Suivant
                     </button>
                 </div>
-                <button type="button" class="btn" data-nav onClick={props.onClose}>
+                <button type="button" data-nav onClick={props.onClose}>
                     Annuler
                 </button>
             </div>

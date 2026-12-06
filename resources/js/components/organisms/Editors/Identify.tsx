@@ -64,7 +64,7 @@ export default function Identify(props: EditorProps) {
     };
 
     return (
-        <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <p class="text-soft">Saisissez au moins une information pour rechercher l'élément en ligne.</p>
             <div class="grid grid-cols-2 gap-3">
                 <Input label="Nom" value={name()} onInput={setName} />
@@ -80,7 +80,7 @@ export default function Identify(props: EditorProps) {
                 </For>
             </div>
             <div class="flex items-center space-x-4">
-                <button type="button" class="btn primary" data-nav disabled={busy()} onClick={() => void search()}>
+                <button type="button" class="primary" data-nav disabled={busy()} onClick={() => void search()}>
                     Rechercher
                 </button>
                 <label class="flex items-center space-x-2">
@@ -93,7 +93,7 @@ export default function Identify(props: EditorProps) {
                 <For each={matches() ?? []}>
                     {(m) => (
                         <li>
-                            <button type="button" class="surface focusable flex w-full space-x-3 p-2 text-left" data-nav onClick={() => void apply(m)}>
+                            <button type="button" class="bare surface focusable flex w-full space-x-3 p-2 text-left" data-nav onClick={() => void apply(m)}>
                                 <Show when={m.ImageUrl} fallback={<div class="h-20 w-14 shrink-0 rounded bg-black/30" />}>
                                     <img class="h-20 w-14 shrink-0 rounded object-cover" loading="lazy" src={m.ImageUrl} alt="" />
                                 </Show>

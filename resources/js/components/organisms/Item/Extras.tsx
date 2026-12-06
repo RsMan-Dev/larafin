@@ -33,7 +33,7 @@ export function Scenes(props: { item: BaseItem }) {
                             <li>
                                 <button
                                     type="button"
-                                    class="focusable w-[16rem] shrink-0 text-left max-md:w-[11rem]"
+                                    class="bare focusable w-[16rem] shrink-0 text-left max-md:w-[11rem]"
                                     data-nav
                                     onClick={() => void player.play([props.item.Id], c.StartPositionTicks)}
                                 >

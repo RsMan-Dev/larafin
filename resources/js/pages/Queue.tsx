@@ -32,7 +32,7 @@ function Btn(props: { icon: string; label: string; active?: boolean; onClick: ()
             data-nav
             aria-label={props.label}
             title={props.label}
-            class={`btn icon big ${props.active ? 'text-accent' : ''}`}
+            class={`icon big ${props.active ? 'text-accent' : ''}`}
             onClick={props.onClick}
         >
             <Icon name={props.icon} size={24} />

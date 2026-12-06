@@ -43,7 +43,7 @@ export default function Toc(props: { items: NavItem[]; onPick: (href: string) =>
                     type="button"
                     data-nav
                     aria-label="Fermer"
-                    class="btn icon"
+                    class="icon"
                     onClick={props.onClose}
                 >
                     <Icon name="close" />

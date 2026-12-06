@@ -2,11 +2,11 @@
 .icon {
     @apply h-10 w-10 shrink-0;
 }
-.btn.icon {
+.icon {
     @apply bg-transparent p-0;
 }
-.btn.icon:hover,
-.btn.icon:focus {
+.icon:hover,
+.icon:focus {
     @apply bg-veil/10;
 }
 .icon.big {

@@ -7,7 +7,7 @@ import Icon from '../../atoms/Icon';
 import { listTargets, sendCommand, setTarget, target, type Target } from './target';
 
 // Same look as the header's icon buttons in AppShell (not exported there to avoid an import cycle).
-const connected = 'focusable mx-1 flex h-[2.35rem] shrink-0 items-center space-x-2 rounded-full px-3 text-accent transition-colors duration-200 hover:bg-white/10';
+const connected = 'bare focusable mx-1 flex h-[2.35rem] shrink-0 items-center space-x-2 rounded-full px-3 text-accent transition-colors duration-200 hover:bg-white/10';
 
 /** Header button choosing the device the playback is sent to, and the menu of the active device. */
 export default function CastMenu() {
@@ -41,7 +41,7 @@ export default function CastMenu() {
         <>
             <button
                 type="button"
-                class={target() ? connected : 'btn icon mx-1 h-[2.35rem] w-[2.35rem]'}
+                class={target() ? connected : 'icon mx-1 h-[2.35rem] w-[2.35rem]'}
                 data-nav
                 title="Diffuser sur l'appareil"
                 aria-label="Diffuser sur l'appareil"
@@ -51,7 +51,7 @@ export default function CastMenu() {
                 <Show when={target()}>{(t) => <span class="max-sm:hidden max-w-[10rem] truncate text-sm">{t().name}</span>}</Show>
             </button>
             <Show when={open()}>
-                <button type="button" tabIndex={-1} aria-label="Fermer" class="fixed inset-0 z-50" onClick={close} />
+                <button type="button" tabIndex={-1} aria-label="Fermer" class="bare fixed inset-0 z-50" onClick={close} />
                 <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
                     <Show when={!target()}>
                         <p class="label px-4 pt-4">Diffuser sur l'appareil</p>

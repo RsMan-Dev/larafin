@@ -31,7 +31,7 @@ export default function Sources(props: { item: BaseItem }) {
                         <select
                             name="MediaSourceId"
                             data-item={props.item.Id}
-                            class="field min-w-0 flex-1"
+                            class="min-w-0 flex-1"
                             onChange={(e) => setAt(e.currentTarget.selectedIndex)}
                         >
                             <For each={sources()}>{(s) => <option value={s.Id}>{s.Name}</option>}</For>
@@ -40,14 +40,14 @@ export default function Sources(props: { item: BaseItem }) {
                 </Show>
                 <Show when={streams('Video').length}>
                     <Row label="Flux vidéo">
-                        <select class="field min-w-0 flex-1" disabled>
+                        <select class="min-w-0 flex-1" disabled>
                             <For each={streams('Video')}>{(s) => <option>{label(s)}</option>}</For>
                         </select>
                     </Row>
                 </Show>
                 <Show when={streams('Audio').length}>
                     <Row label="Flux audio">
-                        <select name="AudioStreamIndex" data-item={props.item.Id} class="field min-w-0 flex-1" disabled={streams('Audio').length < 2}>
+                        <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1" disabled={streams('Audio').length < 2}>
                             <For each={streams('Audio')}>
                                 {(s) => (
                                     <option value={s.Index} selected={s.Index === source().DefaultAudioStreamIndex}>
@@ -60,7 +60,7 @@ export default function Sources(props: { item: BaseItem }) {
                 </Show>
                 <Show when={streams('Subtitle').length}>
                     <Row label="Sous-titres">
-                        <select name="SubtitleStreamIndex" data-item={props.item.Id} class="field min-w-0 flex-1">
+                        <select name="SubtitleStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1">
                             <option value="" selected={(source().DefaultSubtitleStreamIndex ?? -1) === -1}>
                                 Désactivés
                             </option>

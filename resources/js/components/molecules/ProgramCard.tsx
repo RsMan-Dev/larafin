@@ -13,7 +13,7 @@ export default function ProgramCard(props: { program: Program }) {
 
     return (
         <div class="relative shrink-0" style={{ width: 'var(--card-backdrop)' }}>
-            <button type="button" class="focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onClick={() => setOpen(true)} />
+            <button type="button" class="bare focusable absolute inset-0 z-10 rounded-2xl" data-nav aria-label={p().Name} onClick={() => setOpen(true)} />
             <div class="surface relative overflow-hidden" style={{ 'aspect-ratio': '16 / 9' }}>
                 <Show when={image()} fallback={<Icon name="live_tv" size={48} class="absolute inset-0 grid place-items-center text-white/25" />}>
                     {(src) => <img src={src()} alt="" loading="lazy" class="h-full w-full object-cover" />}

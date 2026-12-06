@@ -61,10 +61,10 @@ export default function Libraries() {
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
                         <div class="wrap">
-                            <button type="button" class="btn primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
+                            <button type="button" class="primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>
-                            <button type="button" class="btn mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
+                            <button type="button" class="mb-2" data-nav onClick={() => act(api('/Library/Refresh', { method: 'POST' }), false)}>
                                 Actualiser toutes les médiathèques
                             </button>
                         </div>

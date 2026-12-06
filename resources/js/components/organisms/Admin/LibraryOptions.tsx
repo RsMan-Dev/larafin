@@ -153,7 +153,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                                 </div>
                             )}
                         </For>
-                        <button type="button" class="btn primary justify-self-start" data-nav onClick={saveProviders}>
+                        <button type="button" class="primary justify-self-start" data-nav onClick={saveProviders}>
                             Enregistrer les fournisseurs
                         </button>
                     </section>

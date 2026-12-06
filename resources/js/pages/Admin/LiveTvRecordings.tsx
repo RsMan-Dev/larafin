@@ -44,7 +44,7 @@ export default function LiveTvRecordings() {
                         <div class="grow">
                             <Input label={label} value={text(key)} onInput={(v) => set(key, v)} />
                         </div>
-                        <button type="button" class="btn" data-nav onClick={() => browse(key)}>
+                        <button type="button" data-nav onClick={() => browse(key)}>
                             Parcourir
                         </button>
                     </div>

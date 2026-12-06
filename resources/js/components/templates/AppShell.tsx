@@ -120,14 +120,14 @@ export default function AppShell(props: {
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">
                         <Show when={props.back}>
-                            <button type="button" class="btn icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
+                            <button type="button" class="icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
                                 <Icon name="arrow_back" />
                             </button>
                             <Link href="/web" class="btn icon mx-1" data-nav aria-label="Accueil">
                                 <Icon name="home" />
                             </Link>
                         </Show>
-                        <button type="button" class="btn icon mx-1" data-nav aria-label="Menu" onClick={() => setOpen(true)}>
+                        <button type="button" class="icon mx-1" data-nav aria-label="Menu" onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
                         <Show

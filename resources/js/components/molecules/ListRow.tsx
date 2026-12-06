@@ -24,7 +24,7 @@ export const canRate = (item: BaseItem): boolean => !!item.UserData && !UNRATABL
 const action = (icon: string, label: string, on: boolean | undefined, click: () => void) => (
     <button
         type="button"
-        class={`btn icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
+        class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
         data-nav
         aria-label={label}
         onClick={click}
@@ -65,7 +65,7 @@ export default function ListRow(props: {
     let row!: HTMLDivElement;
     createLongPress(() => row, openMenu, 550, (e) => e.pointerType === 'touch' && SAFARI);
     const play = (cls: string) => (
-        <button type="button" class={`pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={`Lire ${props.item.Name ?? ""}`} onClick={() => props.onPlay?.()}>
+        <button type="button" class={`bare pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={`Lire ${props.item.Name ?? ""}`} onClick={() => props.onPlay?.()}>
             <Icon name="play_arrow" />
         </button>
     );

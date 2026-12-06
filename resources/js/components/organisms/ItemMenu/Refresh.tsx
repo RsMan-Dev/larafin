@@ -48,12 +48,12 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="btn primary" data-nav onClick={() => void start()}>Actualiser</button>
+                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="primary" data-nav onClick={() => void start()}>Actualiser</button>
                     </>
                 }
             >
-                <select class="field w-full" data-nav aria-label="Mode" value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
+                <select class="w-full" data-nav aria-label="Mode" value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
                     <For each={MODES}>{([value, label]) => <option value={value}>{label}</option>}</For>
                 </select>
                 <label class="flex items-center space-x-2 text-sm">

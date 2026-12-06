@@ -33,8 +33,8 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
     return (
         <Dialog title={props.title ?? 'Choisir un dossier'} onClose={() => props.done(null)}>
                 <form class="flex space-x-2" onSubmit={(e) => { e.preventDefault(); setPath(typed()); }}>
-                    <input class="field min-w-0 flex-1" data-nav aria-label="Chemin" value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
-                    <button type="submit" class="btn" data-nav>Aller</button>
+                    <input class="min-w-0 flex-1" data-nav aria-label="Chemin" value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
+                    <button type="submit" data-nav>Aller</button>
                 </form>
                 <Notice text={failure() && message(failure())} />
                 <ul class="surface grid min-h-40 overflow-y-auto">
@@ -56,9 +56,9 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
                     </For>
                 </ul>
                 <div class="flex justify-end space-x-2">
-                    <button type="button" class="btn" data-nav onClick={() => props.done(null)}>Annuler</button>
+                    <button type="button" data-nav onClick={() => props.done(null)}>Annuler</button>
                     <Show when={path()}>
-                        <button type="button" class="btn primary" data-nav onClick={() => props.done(path())}>OK</button>
+                        <button type="button" class="primary" data-nav onClick={() => props.done(path())}>OK</button>
                     </Show>
                 </div>
         </Dialog>

@@ -22,7 +22,7 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
     const name = () => ('name' in props.dialog ? props.dialog.name : '');
     const folder = () => props.folders.find((f) => f.Name === name());
     return (
-        <BaseDialog title={TITLES[props.dialog.kind]} onClose={props.close} footer={<button type="button" class="btn" data-nav onClick={props.close}>Fermer</button>}>
+        <BaseDialog title={TITLES[props.dialog.kind]} onClose={props.close} footer={<button type="button" data-nav onClick={props.close}>Fermer</button>}>
             <Switch>
                 <Match when={props.dialog.kind === 'add'}>
                     <Add done={props.done} close={props.close} />
@@ -65,22 +65,22 @@ function Add(props: { done: Done; close: () => void }) {
         <form class="grid gap-4" onSubmit={submit}>
             <label class="grid gap-1 text-sm text-muted">
                 Nom
-                <input class="field w-full min-w-0" required value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input class="w-full min-w-0" required value={name()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 Type de contenu
-                <select class="field w-full min-w-0" onChange={(e) => setKind(e.currentTarget.value)}>
+                <select class="w-full min-w-0" onChange={(e) => setKind(e.currentTarget.value)}>
                     <For each={KINDS}>{([val, text]) => <option value={val} selected={val === kind()}>{text}</option>}</For>
                 </select>
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 Chemin du dossier
                 <span class="flex space-x-2">
-                    <input class="field w-full min-w-0 flex-1" required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
-                    <button type="button" class="btn" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
+                    <input class="w-full min-w-0 flex-1" required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                    <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
                 </span>
             </label>
-            <button type="submit" class="btn primary justify-self-start" data-nav>Ajouter</button>
+            <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>
         </form>
     );
 }
@@ -96,9 +96,9 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
         <form class="grid gap-4" onSubmit={submit}>
             <label class="grid gap-1 text-sm text-muted">
                 Nom
-                <input class="field w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
+                <input class="w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
-            <button type="submit" class="btn primary justify-self-start" data-nav>Renommer</button>
+            <button type="submit" class="primary justify-self-start" data-nav>Renommer</button>
         </form>
     );
 }
@@ -125,9 +125,9 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                 </For>
             </ul>
             <form class="flex space-x-2" onSubmit={add}>
-                <input class="field w-full min-w-0 flex-1" required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
-                <button type="button" class="btn" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
-                <button type="submit" class="btn primary justify-self-start" data-nav>Ajouter</button>
+                <input class="w-full min-w-0 flex-1" required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
+                <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>
             </form>
         </div>
     );

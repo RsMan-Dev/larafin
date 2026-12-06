@@ -20,7 +20,7 @@ function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: strin
                         <button
                             type="button"
                             role="menuitem"
-                            class={`focusable flex w-full items-center space-x-3 px-4 py-2 text-left text-sm hover:bg-white/10 ${c.danger ? 'text-red-400' : 'text-soft'}`}
+                            class={`bare focusable flex w-full items-center space-x-3 px-4 py-2 text-left text-sm hover:bg-white/10 ${c.danger ? 'text-red-400' : 'text-soft'}`}
                             data-nav
                             onClick={() => props.onPick(c.id)}
                         >

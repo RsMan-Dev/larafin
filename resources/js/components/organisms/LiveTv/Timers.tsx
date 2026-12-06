@@ -25,7 +25,7 @@ export function Schedule() {
                         <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                             <For each={items}>
                                 {(t) => (
-                                    <button type="button" class="surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(t)}>
+                                    <button type="button" class="bare surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(t)}>
                                         <Icon name="fiber_manual_record" class={t.Status === 'InProgress' ? 'text-red-500' : 'text-muted'} />
                                         <span class="min-w-0">
                                             <span class="block truncate font-semibold">{t.Name}</span>
@@ -57,7 +57,7 @@ export function SeriesRules() {
             <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                 <For each={seriesTimers()}>
                     {(s) => (
-                        <button type="button" class="surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(s)}>
+                        <button type="button" class="bare surface focusable flex w-full items-center space-x-3 p-3 text-left" data-nav onClick={() => setOpen(s)}>
                             <Icon name="video_library" class="text-muted" />
                             <span class="min-w-0">
                                 <span class="block truncate font-semibold">{s.Name}</span>

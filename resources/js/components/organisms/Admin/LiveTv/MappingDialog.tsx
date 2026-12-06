@@ -20,14 +20,14 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
     };
 
     return (
-        <Dialog title="Mappage des chaînes" onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title="Mappage des chaînes" onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error() ?? (options.error ? message(options.error) : null)} />
             <div class="grid max-h-96 gap-3 overflow-y-auto">
                 <For each={options()?.TunerChannels}>
                     {(channel) => (
                         <label class="flex flex-col space-y-1 text-sm text-muted">
                             {channel.Name}
-                            <select class="field w-full" data-nav onChange={(e) => map(channel.Value, e.currentTarget.value)}>
+                            <select class="w-full" data-nav onChange={(e) => map(channel.Value, e.currentTarget.value)}>
                                 <option value="">Aucune</option>
                                 <For each={options()?.ProviderChannels}>
                                     {(guide) => (

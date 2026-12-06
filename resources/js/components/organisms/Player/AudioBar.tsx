@@ -48,39 +48,39 @@ export default function AudioBar() {
                                 {(song().Artists as string[] | undefined)?.join(', ')} · {clock(np().positionTicks / 1e7)} / {clock(np().runtimeTicks / 1e7)}
                             </p>
                         </div>
-                        <button type="button" data-nav class="btn icon" aria-label="Aléatoire" onClick={player.toggleShuffle}>
+                        <button type="button" data-nav class="icon" aria-label="Aléatoire" onClick={player.toggleShuffle}>
                             <Icon name="shuffle" class={np().shuffled ? 'text-accent' : ''} />
                         </button>
-                        <button type="button" data-nav class="btn icon" aria-label="Précédent" onClick={player.previous}>
+                        <button type="button" data-nav class="icon" aria-label="Précédent" onClick={player.previous}>
                             <Icon name="skip_previous" />
                         </button>
-                        <button type="button" data-nav class="btn icon" aria-label={np().paused ? 'Lire' : 'Pause'} onClick={player.togglePause}>
+                        <button type="button" data-nav class="icon" aria-label={np().paused ? 'Lire' : 'Pause'} onClick={player.togglePause}>
                             <Icon name={np().paused ? 'play_arrow' : 'pause'} />
                         </button>
-                        <button type="button" data-nav class="btn icon" aria-label="Suivant" onClick={player.next}>
+                        <button type="button" data-nav class="icon" aria-label="Suivant" onClick={player.next}>
                             <Icon name="skip_next" />
                         </button>
-                        <button type="button" data-nav class="btn icon" aria-label="Répéter" onClick={player.cycleRepeat}>
+                        <button type="button" data-nav class="icon" aria-label="Répéter" onClick={player.cycleRepeat}>
                             <Icon name={np().repeat === 'one' ? 'repeat_one' : 'repeat'} class={np().repeat === 'none' ? '' : 'text-accent'} />
                         </button>
                         <Show when={song().HasLyrics}>
-                            <button type="button" data-nav class="btn icon" aria-label="Paroles" onClick={() => toggle('lyrics')}>
+                            <button type="button" data-nav class="icon" aria-label="Paroles" onClick={() => toggle('lyrics')}>
                                 <Icon name="lyrics" />
                             </button>
                         </Show>
                         <Link href="/web/lyrics" class="btn icon" aria-label="Page des paroles" data-nav>
                             <Icon name="open_in_new" />
                         </Link>
-                        <button type="button" data-nav class="btn icon" aria-label="File d'attente" onClick={() => toggle('queue')}>
+                        <button type="button" data-nav class="icon" aria-label="File d'attente" onClick={() => toggle('queue')}>
                             <Icon name="queue_music" />
                         </button>
                         <Link href="/web/queue" class="btn icon" aria-label="Lecture en cours" data-nav>
                             <Icon name="playlist_play" />
                         </Link>
-                        <button type="button" data-nav class="btn icon" aria-label="Plus" onClick={() => void openItemMenu(song(), { inList: true, siblings: np().queue })}>
+                        <button type="button" data-nav class="icon" aria-label="Plus" onClick={() => void openItemMenu(song(), { inList: true, siblings: np().queue })}>
                             <Icon name="more_vert" />
                         </button>
-                        <button type="button" data-nav class="btn icon" aria-label="Arrêter" onClick={player.stop}>
+                        <button type="button" data-nav class="icon" aria-label="Arrêter" onClick={player.stop}>
                             <Icon name="stop" />
                         </button>
                     </div>

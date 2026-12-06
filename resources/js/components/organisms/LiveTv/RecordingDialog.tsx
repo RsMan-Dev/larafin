@@ -83,7 +83,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
     const title = () => (props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer');
 
     return (
-        <Dialog title={title()} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={title()} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
                 <Show when={props.program?.IsSeries && !existing()}>
@@ -91,11 +91,11 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                 </Show>
                 <label class="grid gap-1 text-sm">
                     Marge avant (minutes)
-                    <input type="number" min="0" class="field" data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
+                    <input type="number" min="0" data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
                 </label>
                 <label class="grid gap-1 text-sm">
                     Marge après (minutes)
-                    <input type="number" min="0" class="field" data-nav value={post()} onInput={(e) => setPost(Number(e.currentTarget.value))} />
+                    <input type="number" min="0" data-nav value={post()} onInput={(e) => setPost(Number(e.currentTarget.value))} />
                 </label>
                 <Show when={isSeries() ? rule() : undefined}>
                     {(r) => (
@@ -109,13 +109,13 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                             </div>
                             <label class="grid gap-1 text-sm">
                                 Conserver
-                                <select class="field" data-nav value={r().KeepUntil} onChange={(e) => patch({ KeepUntil: e.currentTarget.value })}>
+                                <select data-nav value={r().KeepUntil} onChange={(e) => patch({ KeepUntil: e.currentTarget.value })}>
                                     <For each={KEEP}>{([v, label]) => <option value={v}>{label}</option>}</For>
                                 </select>
                             </label>
                             <label class="grid gap-1 text-sm">
                                 Nombre maximal d'enregistrements (0 : illimité)
-                                <input type="number" min="0" class="field" data-nav value={r().KeepUpTo} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
+                                <input type="number" min="0" data-nav value={r().KeepUpTo} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
                             </label>
                         </>
                     )}
@@ -125,11 +125,11 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                 </Show>
                 <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={existing()}>
-                        <button type="button" class="btn danger" data-nav onClick={remove}>
+                        <button type="button" class="danger" data-nav onClick={remove}>
                             {props.series ? 'Annuler la série' : 'Annuler l\'enregistrement'}
                         </button>
                     </Show>
-                    <button type="submit" class="btn primary" data-nav disabled={busy()}>
+                    <button type="submit" class="primary" data-nav disabled={busy()}>
                         Enregistrer
                     </button>
                 </div>

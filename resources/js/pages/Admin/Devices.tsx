@@ -44,7 +44,7 @@ export default function Devices() {
             <div class="mb-4 flex justify-end">
                 <button
                     type="button"
-                    class="btn danger"
+                    class="danger"
                     data-nav
                     disabled={others().length === 0}
                     onClick={() => setRemoving({ ids: others().map((d) => d.Id), name: 'tous les appareils' })}
@@ -72,7 +72,6 @@ export default function Devices() {
                                     <div class="mt-auto flex space-x-2 pt-2">
                                         <button
                                             type="button"
-                                            class="btn"
                                             data-nav
                                             onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
                                         >
@@ -81,7 +80,6 @@ export default function Devices() {
                                         <Show when={d.Id !== CURRENT}>
                                             <button
                                                 type="button"
-                                                class="btn"
                                                 data-nav
                                                 onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
                                             >
@@ -103,14 +101,14 @@ export default function Devices() {
                                     </label>
                                     <input
                                         id={`device-${d.Id}`}
-                                        class="field mb-2 min-w-0 flex-1"
+                                        class="mb-2 min-w-0 flex-1"
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="btn primary mb-2" data-nav>
+                                    <button type="submit" class="primary mb-2" data-nav>
                                         Enregistrer
                                     </button>
-                                    <button type="button" class="btn" data-nav onClick={() => setRenaming(null)}>
+                                    <button type="button" data-nav onClick={() => setRenaming(null)}>
                                         Annuler
                                     </button>
                                 </form>

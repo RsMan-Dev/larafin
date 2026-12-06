@@ -8,10 +8,10 @@ export default function Confirm(props: { title: string; text: string; action: st
             onClose={props.onClose}
             footer={
                 <>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                    <button type="button" data-nav onClick={props.onClose}>
                         Annuler
                     </button>
-                    <button type="button" class="btn danger" data-nav onClick={props.onConfirm}>
+                    <button type="button" class="danger" data-nav onClick={props.onConfirm}>
                         {props.action}
                     </button>
                 </>

@@ -53,7 +53,7 @@ export default function Keys() {
                     data-nav
                     aria-label="Nouvelle clé d'API"
                     aria-expanded={adding()}
-                    class="btn icon"
+                    class="icon"
                     onClick={() => setAdding(!adding())}
                 >
                     <Icon name="add" />
@@ -61,7 +61,7 @@ export default function Keys() {
                 <Show when={adding()}>
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                         <Input label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
-                        <button type="submit" data-nav class="btn primary">
+                        <button type="submit" data-nav class="primary">
                             Créer
                         </button>
                     </form>
@@ -89,7 +89,7 @@ export default function Keys() {
                                             type="button"
                                             data-nav
                                             aria-label={`Révoquer ${key.AppName}`}
-                                            class="btn icon text-red-400"
+                                            class="icon text-red-400"
                                             onClick={() => setDoomed(key)}
                                         >
                                             <Icon name="delete" />

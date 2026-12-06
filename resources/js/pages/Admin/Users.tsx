@@ -29,7 +29,7 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
                 <button
                     type="button"
                     data-nav
-                    class="btn icon"
+                    class="icon"
                     aria-label={`Options de ${props.user.Name}`}
                     aria-expanded={props.open}
                     onClick={props.onMenu}

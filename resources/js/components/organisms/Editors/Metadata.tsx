@@ -103,10 +103,10 @@ export default function Metadata(props: EditorProps) {
             onClose={props.onClose}
             footer={
                 <>
-                    <button type="button" class="btn primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
+                    <button type="button" class="primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
                         Enregistrer
                     </button>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                    <button type="button" data-nav onClick={props.onClose}>
                         Fermer
                     </button>
                 </>
@@ -176,7 +176,7 @@ export default function Metadata(props: EditorProps) {
                         <label class="block">
                             <span class="label">Résumé</span>
                             <textarea
-                                class="field mt-1 h-32 w-full"
+                                class="mt-1 h-32 w-full"
                                 data-nav
                                 value={form.Overview ?? ''}
                                 onInput={(e) => setForm('Overview', e.currentTarget.value)}
@@ -256,8 +256,8 @@ function PeopleList(props: { people: Person[]; onChange: (v: Person[]) => void }
                 <For each={props.people}>
                     {(p, i) => (
                         <li class="mt-1 flex space-x-2">
-                            <input class="field min-w-0 flex-1" data-nav aria-label="Nom" value={p.Name} onInput={(e) => set(i(), { Name: e.currentTarget.value })} />
-                            <select class="field" data-nav aria-label="Type" onChange={(e) => set(i(), { Type: e.currentTarget.value })}>
+                            <input class="min-w-0 flex-1" data-nav aria-label="Nom" value={p.Name} onInput={(e) => set(i(), { Name: e.currentTarget.value })} />
+                            <select data-nav aria-label="Type" onChange={(e) => set(i(), { Type: e.currentTarget.value })}>
                                 <For each={PERSON_TYPES}>
                                     {(t) => (
                                         <option value={t} selected={t === p.Type}>
@@ -266,15 +266,15 @@ function PeopleList(props: { people: Person[]; onChange: (v: Person[]) => void }
                                     )}
                                 </For>
                             </select>
-                            <input class="field min-w-0 flex-1" data-nav aria-label="Rôle" placeholder="Rôle" value={p.Role ?? ''} onInput={(e) => set(i(), { Role: e.currentTarget.value })} />
-                            <button type="button" class="btn danger" data-nav onClick={() => props.onChange(props.people.filter((_, j) => j !== i()))}>
+                            <input class="min-w-0 flex-1" data-nav aria-label="Rôle" placeholder="Rôle" value={p.Role ?? ''} onInput={(e) => set(i(), { Role: e.currentTarget.value })} />
+                            <button type="button" class="danger" data-nav onClick={() => props.onChange(props.people.filter((_, j) => j !== i()))}>
                                 ✕
                             </button>
                         </li>
                     )}
                 </For>
             </ul>
-            <button type="button" class="btn mt-2" data-nav onClick={() => props.onChange([...props.people, { Name: '', Type: 'Actor' }])}>
+            <button type="button" class="mt-2" data-nav onClick={() => props.onChange([...props.people, { Name: '', Type: 'Actor' }])}>
                 Ajouter une personne
             </button>
         </div>

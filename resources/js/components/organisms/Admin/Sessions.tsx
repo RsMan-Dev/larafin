@@ -80,14 +80,14 @@ export default function Sessions() {
                             <Show when={s.SupportsRemoteControl}>
                                 <div class="flex space-x-1">
                                     <Show when={s.NowPlayingItem}>
-                                        <button type="button" class="btn icon" data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
+                                        <button type="button" class="icon" data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
                                             <Icon name={s.PlayState?.IsPaused ? 'play_arrow' : 'pause'} />
                                         </button>
-                                        <button type="button" class="btn icon" data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
+                                        <button type="button" class="icon" data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
                                             <Icon name="stop" />
                                         </button>
                                     </Show>
-                                    <button type="button" class="btn icon" data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
+                                    <button type="button" class="icon" data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
                                         <Icon name="message" />
                                     </button>
                                 </div>
@@ -98,7 +98,7 @@ export default function Sessions() {
             </ul>
             <Show when={target()}>
                 {(s) => (
-                    <Dialog title="Envoyer un message" onClose={() => setTarget()} footer={<button type="button" class="btn" data-nav onClick={() => setTarget()}>Fermer</button>}>
+                    <Dialog title="Envoyer un message" onClose={() => setTarget()} footer={<button type="button" data-nav onClick={() => setTarget()}>Fermer</button>}>
                         <form
                             class="grid gap-4"
                             onSubmit={(e) => {
@@ -110,9 +110,9 @@ export default function Sessions() {
                         >
                             <label class="grid gap-1 text-sm text-muted">
                                 Message pour {s().DeviceName}
-                                <input class="field" required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+                                <input required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
                             </label>
-                            <button type="submit" class="btn primary justify-self-start" data-nav>Envoyer</button>
+                            <button type="submit" class="primary justify-self-start" data-nav>Envoyer</button>
                         </form>
                     </Dialog>
                 )}

@@ -20,7 +20,7 @@ export function showMediaInfo(item: BaseItem): Promise<void> {
         );
         const copy = (s: Source) => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined);
         return (
-            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" class="btn" data-nav onClick={() => done()}>Fermer</button>}>
+            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" data-nav onClick={() => done()}>Fermer</button>}>
                 <div class="grid max-h-[65vh] gap-4 overflow-y-auto text-sm">
                     <For each={sources()}>
                         {(s) => (
@@ -29,7 +29,7 @@ export function showMediaInfo(item: BaseItem): Promise<void> {
                                 <For each={s.MediaStreams}>
                                     {(st) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
                                 </For>
-                                <button type="button" class="btn justify-self-start" data-nav onClick={() => copy(s)}>Copier</button>
+                                <button type="button" class="justify-self-start" data-nav onClick={() => copy(s)}>Copier</button>
                             </div>
                         )}
                     </For>

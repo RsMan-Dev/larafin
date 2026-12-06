@@ -20,7 +20,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
             when={!options()}
             fallback={<RecordingDialog program={p()} timer={timer()} series={rule()} onClose={() => setOptions(false)} />}
         >
-            <Dialog title={title()} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+            <Dialog title={title()} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
                 <p class="text-sm text-muted">
                     {names()?.get(p().ChannelId)} - {span(p().StartDate, p().EndDate)}
                 </p>
@@ -32,22 +32,22 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                 </Show>
                 <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={airing(p())}>
-                        <button type="button" class="btn primary" data-nav onClick={() => void watch(p().ChannelId)}>
+                        <button type="button" class="primary" data-nav onClick={() => void watch(p().ChannelId)}>
                             <Icon name="play_arrow" size={18} />
                             Regarder
                         </button>
                     </Show>
                     <Show when={timer()}>
-                        <button type="button" class="btn danger" data-nav onClick={() => cancelTimer(timer()!.Id).then(props.onClose)}>
+                        <button type="button" class="danger" data-nav onClick={() => cancelTimer(timer()!.Id).then(props.onClose)}>
                             Annuler l'enregistrement
                         </button>
                         <Show when={rule()}>
-                            <button type="button" class="btn danger" data-nav onClick={() => cancelSeriesTimer(rule()!.Id).then(props.onClose)}>
+                            <button type="button" class="danger" data-nav onClick={() => cancelSeriesTimer(rule()!.Id).then(props.onClose)}>
                                 Annuler la série
                             </button>
                         </Show>
                     </Show>
-                    <button type="button" class="btn" data-nav onClick={() => setOptions(true)}>
+                    <button type="button" data-nav onClick={() => setOptions(true)}>
                         <Icon name="fiber_manual_record" size={18} class="text-red-400" />
                         {timer() ? 'Options d\'enregistrement' : 'Enregistrer'}
                     </button>

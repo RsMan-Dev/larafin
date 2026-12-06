@@ -38,13 +38,13 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
             <label class="mb-2 block">
                 <span class="sr-only">Nouveau nom</span>
                 <input
-                    class="field w-full"
+                    class="w-full"
                     placeholder="Nouveau nom"
                     value={name()}
                     onInput={(e) => setName(e.currentTarget.value)}
                 />
             </label>
-            <button type="button" class="btn primary w-full" data-nav disabled={!name().trim()} onClick={() => void create()}>
+            <button type="button" class="primary w-full" data-nav disabled={!name().trim()} onClick={() => void create()}>
                 Créer
             </button>
         </Dialog>
@@ -102,12 +102,12 @@ export default function SelectionBar() {
     return (
         <Show when={active()}>
             <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
-                <button type="button" class="btn" data-nav aria-label="Annuler" onClick={() => clear()}>
+                <button type="button" data-nav aria-label="Annuler" onClick={() => clear()}>
                     <Icon name="close" />
                 </button>
                 <span class="mr-4 shrink-0">{selected().length} sélectionné(s)</span>
                 <div class="relative ml-auto">
-                    <button type="button" class="btn" data-nav aria-label="Plus" onClick={() => setMore(!more())}>
+                    <button type="button" data-nav aria-label="Plus" onClick={() => setMore(!more())}>
                         <Icon name="more_vert" size={20} />
                     </button>
                     <Show when={more()}>

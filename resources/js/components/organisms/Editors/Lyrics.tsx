@@ -33,14 +33,14 @@ export default function Lyrics(props: EditorProps) {
     };
 
     return (
-        <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error()} empty={current.loading && 'Chargement…'} />
             <Show when={!current.loading}>
                 <Show when={current()} fallback={<p class="text-soft">Aucune parole.</p>}>
                     {(l) => (
                         <>
                             <pre class="max-h-60 overflow-y-auto rounded bg-raised p-3 text-sm whitespace-pre-wrap">{text(l())}</pre>
-                            <button type="button" class="btn danger" data-nav disabled={busy()} onClick={() => void run(() => api(`/Audio/${id}/Lyrics`, { method: 'DELETE' }))}>
+                            <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void run(() => api(`/Audio/${id}/Lyrics`, { method: 'DELETE' }))}>
                                 Supprimer
                             </button>
                         </>
@@ -50,7 +50,7 @@ export default function Lyrics(props: EditorProps) {
             <div class="flex space-x-2">
                 <button
                     type="button"
-                    class="btn primary"
+                    class="primary"
                     data-nav
                     disabled={busy()}
                     onClick={() => void run(async () => setFound(await api<Found[]>(`/Audio/${id}/RemoteSearch/Lyrics`)), false)}
@@ -85,7 +85,6 @@ export default function Lyrics(props: EditorProps) {
                                 </span>
                                 <button
                                     type="button"
-                                    class="btn"
                                     data-nav
                                     disabled={busy()}
                                     onClick={() => void run(() => api(`/Audio/${id}/RemoteSearch/Lyrics/${encodeURIComponent(f.Id)}`, { method: 'POST' }))}

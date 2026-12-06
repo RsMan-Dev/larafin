@@ -47,7 +47,7 @@ export default function LiveTv() {
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
                         <h2 class="text-lg font-semibold">Tuners</h2>
-                        <button type="button" class="btn" data-nav onClick={() => setTuner(null)}>
+                        <button type="button" data-nav onClick={() => setTuner(null)}>
                             Ajouter un tuner
                         </button>
                     </div>
@@ -59,9 +59,9 @@ export default function LiveTv() {
                                     <p class="truncate text-sm text-muted">{KIND[t.Type] ?? t.Type} · {t.Url}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" class="btn" data-nav onClick={() => setTuner(t)}>Modifier</button>
-                                    <button type="button" class="btn" data-nav onClick={() => call(`/LiveTv/Tuners/${t.Id}/Reset`, { method: 'POST' }, 'Tuner réinitialisé')}>Réinitialiser</button>
-                                    <button type="button" class="btn" data-nav onClick={() => setDoomed({ url: '/LiveTv/TunerHosts', label: t.Id ?? '' })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => setTuner(t)}>Modifier</button>
+                                    <button type="button" data-nav onClick={() => call(`/LiveTv/Tuners/${t.Id}/Reset`, { method: 'POST' }, 'Tuner réinitialisé')}>Réinitialiser</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ url: '/LiveTv/TunerHosts', label: t.Id ?? '' })}>Supprimer</button>
                                 </div>
                             </div>
                         )}
@@ -70,7 +70,7 @@ export default function LiveTv() {
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
                         <h2 class="text-lg font-semibold">Fournisseurs de guide</h2>
-                        <button type="button" class="btn" data-nav onClick={() => setAdding(true)}>
+                        <button type="button" data-nav onClick={() => setAdding(true)}>
                             Ajouter un fournisseur
                         </button>
                     </div>
@@ -82,8 +82,8 @@ export default function LiveTv() {
                                     <p class="truncate text-sm text-muted">{p.Path}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" class="btn" data-nav onClick={() => setMapping(p.Id)}>Mapper les chaînes</button>
-                                    <button type="button" class="btn" data-nav onClick={() => setDoomed({ url: '/LiveTv/ListingProviders', label: p.Id })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => setMapping(p.Id)}>Mapper les chaînes</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ url: '/LiveTv/ListingProviders', label: p.Id })}>Supprimer</button>
                                 </div>
                             </div>
                         )}

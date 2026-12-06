@@ -73,17 +73,17 @@ export function Playlist(props: { id: string }) {
                     <For each={items()}>
                         {(t, i) => (
                             <li class="flex items-center">
-                                <button type="button" data-handle class="focusable grid h-10 w-10 shrink-0 cursor-grab place-items-center text-muted" aria-label={`Déplacer ${t.Name}`}>
+                                <button type="button" data-handle class="bare focusable grid h-10 w-10 shrink-0 cursor-grab place-items-center text-muted" aria-label={`Déplacer ${t.Name}`}>
                                     <Icon name="drag_handle" />
                                 </button>
-                                <button type="button" class="focusable flex min-w-0 flex-1 justify-between space-x-4 px-3 py-2 text-left" data-nav onClick={() => playIds((items() ?? []).slice(i()).map((x) => x.Id))}>
+                                <button type="button" class="bare focusable flex min-w-0 flex-1 justify-between space-x-4 px-3 py-2 text-left" data-nav onClick={() => playIds((items() ?? []).slice(i()).map((x) => x.Id))}>
                                     <span class="truncate">{`${i() + 1}. ${t.Name}`}</span>
                                     <span class="shrink-0 text-muted">{formatRuntime(t.RunTimeTicks)}</span>
                                 </button>
                                 <button
                                     type="button"
                                     data-nav
-                                    class="btn icon"
+                                    class="icon"
                                     aria-label={`Plus pour ${t.Name}`}
                                     onClick={() => void openItemMenu(t, { playlistId: props.id }).then((o) => o !== 'none' && refetch())}
                                 >

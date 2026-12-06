@@ -46,27 +46,27 @@ export default function TriggerForm(props: { add: (trigger: Trigger) => void }) 
     return (
         <form class="grid gap-3 border-t border-line pt-4" onSubmit={submit}>
             <h3 class="font-medium">Ajouter un déclencheur</h3>
-            <select class="field" aria-label="Type de déclencheur" onChange={(e) => setType(e.currentTarget.value)}>
+            <select aria-label="Type de déclencheur" onChange={(e) => setType(e.currentTarget.value)}>
                 <For each={TYPES}>{([v, text]) => <option value={v} selected={v === type()}>{text}</option>}</For>
             </select>
             <Show when={type() === 'WeeklyTrigger'}>
-                <select class="field" aria-label="Jour" onChange={(e) => setDay(e.currentTarget.value)}>
+                <select aria-label="Jour" onChange={(e) => setDay(e.currentTarget.value)}>
                     <For each={DAYS}>{([v, text]) => <option value={v} selected={v === day()}>{text}</option>}</For>
                 </select>
             </Show>
             <Show when={type() === 'DailyTrigger' || type() === 'WeeklyTrigger'}>
-                <input type="time" required class="field" aria-label="Heure" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+                <input type="time" required aria-label="Heure" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
             </Show>
             <Show when={type() === 'IntervalTrigger'}>
-                <select class="field" aria-label="Intervalle" onChange={(e) => setInterval(Number(e.currentTarget.value))}>
+                <select aria-label="Intervalle" onChange={(e) => setInterval(Number(e.currentTarget.value))}>
                     <For each={INTERVALS}>{(v) => <option value={v} selected={v === interval()}>{every(v)}</option>}</For>
                 </select>
             </Show>
             <label class="grid gap-1 text-sm text-muted">
                 Durée maximale en heures (0 = illimitée)
-                <input type="number" min="0" step="0.5" class="field" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
+                <input type="number" min="0" step="0.5" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
             </label>
-            <button type="submit" class="btn primary justify-self-start" data-nav>Ajouter</button>
+            <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>
         </form>
     );
 }

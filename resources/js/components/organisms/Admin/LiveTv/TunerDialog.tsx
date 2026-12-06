@@ -34,11 +34,11 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
     };
 
     return (
-        <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error()} />
             <label class="stack text-sm text-muted">
                 Type de tuner
-                <select class="field w-full" data-nav value={kind()} disabled={!!props.tuner} onChange={(e) => setKind(e.currentTarget.value)}>
+                <select class="w-full" data-nav value={kind()} disabled={!!props.tuner} onChange={(e) => setKind(e.currentTarget.value)}>
                     {KINDS.map(([value, label]) => (
                         <option value={value} selected={kind() === value}>
                             {label}
@@ -48,7 +48,7 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
             </label>
             <Input label={kind() === 'hdhomerun' ? 'Adresse de l’appareil' : 'Adresse ou chemin de la liste M3U'} value={url()} onInput={setUrl} />
             {kind() === 'm3u' && (
-                <button type="button" class="btn self-start" data-nav onClick={browse}>
+                <button type="button" class="self-start" data-nav onClick={browse}>
                     Parcourir le serveur
                 </button>
             )}

@@ -9,7 +9,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
             aria-label="Décalage des sous-titres"
             class="popover absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3"
         >
-            <button type="button" data-nav class="focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
+            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
                 -
             </button>
             <input
@@ -22,11 +22,11 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
                 value={props.value}
                 onInput={(e) => props.onChange(offsetAt(Number(e.currentTarget.value)))}
             />
-            <button type="button" data-nav class="focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
+            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
                 +
             </button>
             <span class="w-20 text-right">{text()}</span>
-            <button type="button" data-nav class="focusable h-12 rounded px-4" onClick={props.onClose}>
+            <button type="button" data-nav class="bare focusable h-12 rounded px-4" onClick={props.onClose}>
                 Fermer
             </button>
         </div>

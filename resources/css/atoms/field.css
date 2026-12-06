@@ -1,8 +1,27 @@
+/* Every text field, list and text area is a field; `.field` gives the look to anything else. */
+input,
+select,
+textarea,
 .field {
     @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-fg placeholder:text-muted;
     outline: none;
 }
+input:focus,
+select:focus,
+textarea:focus,
 .field:focus {
     border-color: rgb(var(--c-accent));
     box-shadow: 0 0 0 3px rgba(var(--c-accent), 0.35);
+}
+/* Choice and file inputs keep their native look. */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+input[type='file'],
+input[type='color'] {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
 }

@@ -55,8 +55,8 @@ export default function ForgotPasswordPin() {
                     when={started()}
                     fallback={
                         <form class="flex flex-col space-y-4" onSubmit={start}>
-                            <input class="field" data-nav placeholder="Nom d'utilisateur" value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
-                            <button type="submit" class="btn primary" data-nav>Envoyer le code PIN</button>
+                            <input data-nav placeholder="Nom d'utilisateur" value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
+                            <button type="submit" class="primary" data-nav>Envoyer le code PIN</button>
                         </form>
                     }
                 >
@@ -65,8 +65,8 @@ export default function ForgotPasswordPin() {
                             <p class="text-sm text-soft">
                                 Un code PIN a été écrit dans le fichier {s().PinFile} sur le serveur (valable jusqu'au {s().PinExpirationDate}). Saisissez-le ici.
                             </p>
-                            <input class="field" data-nav placeholder="Code PIN" value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
-                            <button type="submit" class="btn primary" data-nav>Valider</button>
+                            <input data-nav placeholder="Code PIN" value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
+                            <button type="submit" class="primary" data-nav>Valider</button>
                         </form>
                     )}
                 </Show>

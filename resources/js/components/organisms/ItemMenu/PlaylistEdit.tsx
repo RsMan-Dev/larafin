@@ -17,12 +17,12 @@ export function editPlaylist(item: BaseItem): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="btn primary" data-nav disabled={!name().trim()} onClick={() => void save()}>Enregistrer</button>
+                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="primary" data-nav disabled={!name().trim()} onClick={() => void save()}>Enregistrer</button>
                     </>
                 }
             >
-                <input class="field w-full" data-nav aria-label="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input class="w-full" data-nav aria-label="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
                 <label class="flex items-center space-x-2 text-sm">
                     <input type="checkbox" data-nav checked={pub()} onChange={(e) => setPub(e.currentTarget.checked)} />
                     <span>Playlist publique</span>

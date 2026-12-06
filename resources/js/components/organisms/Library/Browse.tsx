@@ -83,10 +83,10 @@ export default function Browse(props: {
                 <span class="mb-1 mr-2 text-soft">
                     {from()}-{to()} de {data().TotalRecordCount}
                 </span>
-                <button type="button" class="btn icon h-9 w-9 mb-1" data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
+                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
                     <Icon name="chevron_left" />
                 </button>
-                <button type="button" class="btn icon h-9 w-9 mb-1" data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
+                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
                     <Icon name="chevron_right" />
                 </button>
                 <Show when={data().Items[0]}>
@@ -97,12 +97,12 @@ export default function Browse(props: {
                         </Link>
                     )}
                 </Show>
-                <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
+                <button type="button" class="icon h-9 w-9" data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
                     <Icon name="shuffle" />
                 </button>
                 <div class="ml-auto flex items-center space-x-1">
                     <div class="relative">
-                        <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
+                        <button type="button" class="icon h-9 w-9" data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
                         </button>
                         <Show when={menu() === 'sort'}>
@@ -121,7 +121,7 @@ export default function Browse(props: {
                         </Show>
                     </div>
                     <div class="relative">
-                        <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
+                        <button type="button" class="icon h-9 w-9" data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
                             <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>
                         <Show when={menu() === 'filter'}>

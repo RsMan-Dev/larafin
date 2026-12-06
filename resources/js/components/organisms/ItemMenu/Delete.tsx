@@ -16,8 +16,8 @@ export function deleteItem(item: BaseItem): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="btn danger" data-nav onClick={() => void remove()}>
+                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="danger" data-nav onClick={() => void remove()}>
                             Supprimer
                         </button>
                     </>
@@ -51,8 +51,8 @@ export function deleteItems(items: BaseItem[]): Promise<string[]> {
                 onClose={() => done([])}
                 footer={
                     <>
-                        <button type="button" class="btn" data-nav onClick={() => done([])}>Annuler</button>
-                        <button type="button" class="btn danger" data-nav onClick={() => void remove()}>
+                        <button type="button" data-nav onClick={() => done([])}>Annuler</button>
+                        <button type="button" class="danger" data-nav onClick={() => void remove()}>
                             Supprimer
                         </button>
                     </>

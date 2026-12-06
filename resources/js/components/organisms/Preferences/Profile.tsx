@@ -77,7 +77,7 @@ function Avatar(props: { tag?: string; token: string }) {
                         data-nav
                         onChange={(e) => setFile(e.currentTarget.files?.[0])}
                     />
-                    <button type="button" class="btn self-start" data-nav onClick={remove}>
+                    <button type="button" class="self-start" data-nav onClick={remove}>
                         Supprimer
                     </button>
                 </div>
@@ -107,11 +107,11 @@ function Password() {
             <Heading>Mot de passe</Heading>
             <label class="stack text-sm text-soft">
                 Mot de passe actuel
-                <input type="password" autocomplete="current-password" class="field" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
+                <input type="password" autocomplete="current-password" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
             </label>
             <label class="stack text-sm text-soft">
                 Nouveau mot de passe
-                <input type="password" autocomplete="new-password" class="field" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
+                <input type="password" autocomplete="new-password" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
         </Form>
     );

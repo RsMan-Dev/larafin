@@ -19,7 +19,7 @@ export function Input(props: {
                 max={props.max}
                 value={props.value}
                 data-nav
-                class="field w-full"
+                class="w-full"
                 onInput={(e) => props.onInput(e.currentTarget.value)}
             />
         </label>
@@ -58,7 +58,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
                 type="text"
                 value={text()}
                 data-nav
-                class="field w-full"
+                class="w-full"
                 onInput={(e) => setText(e.currentTarget.value)}
                 onKeyDown={add}
             />
@@ -86,7 +86,7 @@ export function Save(props: { children?: JSX.Element; onClick: () => void }) {
         <button
             type="button"
             data-nav
-            class="btn primary mt-4 self-start"
+            class="primary mt-4 self-start"
             onClick={props.onClick}
         >
             {props.children ?? 'Enregistrer'}

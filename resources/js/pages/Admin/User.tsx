@@ -60,7 +60,7 @@ function NewUser() {
                 type="submit"
                 disabled={busy()}
                 data-nav
-                class="btn primary mt-2 self-start"
+                class="primary mt-2 self-start"
             >
                 Créer
             </button>
@@ -149,7 +149,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                 Classification maximale
                 <select
                     data-nav
-                    class="field w-full"
+                    class="w-full"
                     value={props.policy.MaxParentalRating ?? ''}
                     onChange={(e) => props.set('MaxParentalRating', e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
                 >
@@ -171,7 +171,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                             type="button"
                             data-nav
                             aria-label="Retirer la plage"
-                            class="btn icon"
+                            class="icon"
                             onClick={() => props.set('AccessSchedules', props.policy.AccessSchedules.filter((_, j) => j !== i()))}
                         >
                             ×
@@ -182,13 +182,13 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
             <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                 <label class="stack text-sm text-muted">
                     Jour
-                    <select data-nav class="field" value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
+                    <select data-nav value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
                         <For each={DAYS}>{(d) => <option value={d}>{d}</option>}</For>
                     </select>
                 </label>
                 <Input label="Début (h)" type="number" min={0} max={24} value={start()} onInput={(v) => setStart(Number(v))} />
                 <Input label="Fin (h)" type="number" min={0} max={24} value={end()} onInput={(v) => setEnd(Number(v))} />
-                <button type="button" data-nav class="btn" onClick={addSchedule}>
+                <button type="button" data-nav onClick={addSchedule}>
                     Ajouter la plage
                 </button>
             </div>
@@ -214,7 +214,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
             <Input label="Confirmation" type="password" value={confirm()} onInput={(v) => setConfirm(v)} />
             <div class="flex space-x-2">
                 <Save onClick={put} />
-                <button type="button" data-nav class="btn mt-4" onClick={() => send('')}>
+                <button type="button" data-nav class="mt-4" onClick={() => send('')}>
                     Vider le mot de passe
                 </button>
             </div>

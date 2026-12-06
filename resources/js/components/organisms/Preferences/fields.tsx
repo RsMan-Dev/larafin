@@ -40,7 +40,7 @@ function Input(props: { field: Field; value: string; onChange: (v: string) => vo
             {f().label}
             <Show
                 when={f().type !== 'area'}
-                fallback={<textarea class="field" rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />}
+                fallback={<textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />}
             >
                 <input
                     class={f().type === 'color' ? 'field h-10 w-20' : 'field'}

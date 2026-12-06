@@ -193,7 +193,7 @@ export default function Card(props: {
                                 {([icon, label, on, toggle]) => (
                                     <button
                                         type="button"
-                                        class={`btn icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
+                                        class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
                                         data-nav
                                         aria-label={label}
                                         onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}

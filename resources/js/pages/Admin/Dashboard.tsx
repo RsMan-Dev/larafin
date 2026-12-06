@@ -76,13 +76,13 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 wrap">
-                        <button type="button" class="btn primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class="primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques
                         </button>
                         <button
                             type="button"
-                            class="btn danger mb-2"
+                            class="danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({
@@ -99,7 +99,7 @@ export default function Dashboard() {
                         </button>
                         <button
                             type="button"
-                            class="btn danger mb-2"
+                            class="danger mb-2"
                             data-nav
                             onClick={() =>
                                 setPending({

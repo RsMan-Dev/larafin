@@ -37,7 +37,7 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
 
     return (
         <div ref={root} class="relative">
-            <button type="button" class="btn icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
+            <button type="button" class="icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <Icon name="tune" />
             </button>
             <Show when={open()}>
@@ -57,7 +57,7 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
                             <Show when={imageTypeVisible(props.tab)}>
                                 <label class="block">
                                     <span class="text-soft">Type d'image</span>
-                                    <select class="field w-full" data-nav value={props.settings.ImageType} onChange={(e) => set('ImageType', e.currentTarget.value as ViewSettings['ImageType'])}>
+                                    <select class="w-full" data-nav value={props.settings.ImageType} onChange={(e) => set('ImageType', e.currentTarget.value as ViewSettings['ImageType'])}>
                                         <For each={IMAGE_TYPES}>{([value, label]) => <option value={value}>{label}</option>}</For>
                                     </select>
                                 </label>

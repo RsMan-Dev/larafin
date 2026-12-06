@@ -89,7 +89,7 @@ export default function Osd(props: {
             class={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity ${props.visible ? '' : 'invisible opacity-0'}`}
         >
             <div class="pointer-events-auto flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10">
-                <button type="button" data-nav aria-label="Retour" class="btn icon big" onClick={props.onBack}>
+                <button type="button" data-nav aria-label="Retour" class="icon big" onClick={props.onBack}>
                     <Icon name="arrow_back" />
                 </button>
                 <p class="min-w-0 flex-1 truncate text-lg font-medium">{props.title}</p>
@@ -147,7 +147,7 @@ export default function Osd(props: {
                             </div>
                         </Show>
                     </div>
-                    <button type="button" data-nav class="focusable w-14 tabular-nums" onClick={props.onToggleRemaining}>
+                    <button type="button" data-nav class="bare focusable w-14 tabular-nums" onClick={props.onToggleRemaining}>
                         {props.remaining ? `-${clock(props.total - shown())}` : clock(props.total)}
                     </button>
                 </div>
@@ -158,7 +158,7 @@ export default function Osd(props: {
                             type="button"
                             data-nav
                             aria-label="Chapitre précédent"
-                            class="btn icon big"
+                            class="icon big"
                             onClick={() => props.onChapter(-1)}
                         >
                             <Icon name="skip_previous" />
@@ -168,7 +168,7 @@ export default function Osd(props: {
                         type="button"
                         data-nav
                         aria-label="Reculer de 10 secondes"
-                        class="btn icon big"
+                        class="icon big"
                         onClick={() => props.onSkip(-10)}
                     >
                         <Icon name="replay_10" />
@@ -177,7 +177,7 @@ export default function Osd(props: {
                         type="button"
                         data-nav
                         aria-label={props.paused ? 'Lecture' : 'Pause'}
-                        class="btn icon big"
+                        class="icon big"
                         onClick={props.onTogglePlay}
                     >
                         <Icon name={props.paused ? 'play_arrow' : 'pause'} size={32} />
@@ -186,7 +186,7 @@ export default function Osd(props: {
                         type="button"
                         data-nav
                         aria-label="Avancer de 30 secondes"
-                        class="btn icon big"
+                        class="icon big"
                         onClick={() => props.onSkip(30)}
                     >
                         <Icon name="forward_30" />
@@ -196,7 +196,7 @@ export default function Osd(props: {
                             type="button"
                             data-nav
                             aria-label="Chapitre suivant"
-                            class="btn icon big"
+                            class="icon big"
                             onClick={() => props.onChapter(1)}
                         >
                             <Icon name="skip_next" />
@@ -207,7 +207,7 @@ export default function Osd(props: {
                             type="button"
                             data-nav
                             aria-label="Épisode suivant"
-                            class="btn icon big"
+                            class="icon big"
                             onClick={props.onNext}
                         >
                             <Icon name="skip_next" />
@@ -217,7 +217,7 @@ export default function Osd(props: {
                         type="button"
                         data-nav
                         aria-label={props.muted ? 'Activer le son' : 'Couper le son'}
-                        class="btn icon big max-sm:hidden"
+                        class="icon big max-sm:hidden"
                         onClick={props.onMute}
                     >
                         <Icon name={props.muted || props.volume === 0 ? 'volume_off' : 'volume_up'} />
@@ -240,7 +240,7 @@ export default function Osd(props: {
                             data-nav
                             aria-label="Chapitres"
                             aria-haspopup="menu"
-                            class="btn icon big"
+                            class="icon big"
                             onClick={() => props.onMenu('chapters')}
                         >
                             <Icon name="list" />
@@ -251,7 +251,7 @@ export default function Osd(props: {
                         data-nav
                         aria-label="Sous-titres"
                         aria-haspopup="menu"
-                        class="btn icon big"
+                        class="icon big"
                         onClick={() => props.onMenu('subtitle')}
                     >
                         <Icon name="subtitles" />
@@ -261,7 +261,7 @@ export default function Osd(props: {
                         data-nav
                         aria-label="Pistes audio"
                         aria-haspopup="menu"
-                        class="btn icon big"
+                        class="icon big"
                         onClick={() => props.onMenu('audio')}
                     >
                         <Icon name="audiotrack" />
@@ -271,7 +271,7 @@ export default function Osd(props: {
                         data-nav
                         aria-label="Vitesse de lecture"
                         aria-haspopup="menu"
-                        class="btn icon big text-sm"
+                        class="icon big text-sm"
                         onClick={() => props.onMenu('speed')}
                     >
                         {props.speed}x
@@ -281,7 +281,7 @@ export default function Osd(props: {
                             type="button"
                             data-nav
                             aria-label="Image dans l'image"
-                            class="btn icon big max-sm:hidden"
+                            class="icon big max-sm:hidden"
                             onClick={props.onPip}
                         >
                             <Icon name="picture_in_picture_alt" />
@@ -292,7 +292,7 @@ export default function Osd(props: {
                         data-nav
                         aria-label="Réglages de lecture"
                         aria-haspopup="menu"
-                        class="btn icon big"
+                        class="icon big"
                         onClick={() => props.onMenu('settings')}
                     >
                         <Icon name="settings" />
@@ -301,7 +301,7 @@ export default function Osd(props: {
                         type="button"
                         data-nav
                         aria-label={props.fullscreen ? 'Quitter le plein écran' : 'Plein écran'}
-                        class="btn icon big"
+                        class="icon big"
                         onClick={props.onFullscreen}
                     >
                         <Icon name={props.fullscreen ? 'fullscreen_exit' : 'fullscreen'} />

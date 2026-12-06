@@ -38,7 +38,7 @@ export default function QueueList(props: { onChange?: () => void }) {
                                 <span data-handle class="grid h-12 w-8 shrink-0 cursor-grab place-items-center text-muted">
                                     <Icon name="drag_indicator" size={20} />
                                 </span>
-                                <button type="button" data-nav class="focusable flex h-12 min-w-0 flex-1 items-center px-2 text-left" onClick={() => act(() => queueOps.jump(i()))}>
+                                <button type="button" data-nav class="bare focusable flex h-12 min-w-0 flex-1 items-center px-2 text-left" onClick={() => act(() => queueOps.jump(i()))}>
                                     <Show when={cur()}>
                                         <Icon name={np().paused ? 'pause' : 'play_arrow'} class="mr-2 text-accent" size={18} />
                                     </Show>
@@ -51,13 +51,13 @@ export default function QueueList(props: { onChange?: () => void }) {
                                 <button
                                     type="button"
                                     data-nav
-                                    class="btn icon"
+                                    class="icon"
                                     aria-label="Plus"
                                     onClick={() => void openItemMenu(song, { inList: true, siblings: np().queue }).then(() => props.onChange?.())}
                                 >
                                     <Icon name="more_vert" size={20} />
                                 </button>
-                                <button type="button" data-nav class="btn icon" aria-label="Retirer" onClick={() => act(() => queueOps.remove(i()))}>
+                                <button type="button" data-nav class="icon" aria-label="Retirer" onClick={() => act(() => queueOps.remove(i()))}>
                                     <Icon name="close" size={20} />
                                 </button>
                             </li>

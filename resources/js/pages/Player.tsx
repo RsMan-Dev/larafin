@@ -451,7 +451,7 @@ export default function Player(props: PlayerProps) {
             <style>{cueCss(prefs())}</style>
             <Show when={asked()}>
                 {(seg) => (
-                    <button type="button" data-nav class="focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
+                    <button type="button" data-nav class="bare focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
                         {seg().Type === 'Intro' ? "Passer l'intro" : seg().Type === 'Outro' ? 'Passer le générique' : 'Passer'}
                     </button>
                 )}
@@ -462,7 +462,7 @@ export default function Player(props: PlayerProps) {
                     <button
                         type="button"
                         data-nav
-                        class="btn primary"
+                        class="primary"
                         onClick={playNext}
                     >
                         Lire
@@ -470,7 +470,7 @@ export default function Player(props: PlayerProps) {
                     <button
                         type="button"
                         data-nav
-                        class="focusable h-12 rounded px-4"
+                        class="bare focusable h-12 rounded px-4"
                         onClick={() => setNextCancelled(true)}
                     >
                         Annuler
@@ -495,7 +495,7 @@ export default function Player(props: PlayerProps) {
                                     type="button"
                                     data-nav
                                     ref={(el) => queueMicrotask(() => el.focus())}
-                                    class="btn primary"
+                                    class="primary"
                                     onClick={() => {
                                         setError(null);
                                         load(source());
@@ -506,7 +506,7 @@ export default function Player(props: PlayerProps) {
                                 <button
                                     type="button"
                                     data-nav
-                                    class="focusable h-12 rounded px-4"
+                                    class="bare focusable h-12 rounded px-4"
                                     onClick={() => history.back()}
                                 >
                                     Retour

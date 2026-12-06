@@ -72,7 +72,7 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
                                 type="button"
                                 data-nav
                                 ref={(el) => (rows[i()] = el)}
-                                class={`focusable block w-full rounded px-2 py-1 text-left ${i() === active() ? 'font-semibold text-white' : 'text-soft'} ${props.compact ? '' : 'text-center'}`}
+                                class={`bare focusable block w-full rounded px-2 py-1 text-left ${i() === active() ? 'font-semibold text-white' : 'text-soft'} ${props.compact ? '' : 'text-center'}`}
                                 onClick={() => pick(line)}
                             >
                                 {line.Text || ' '}

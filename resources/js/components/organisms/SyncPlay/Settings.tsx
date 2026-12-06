@@ -38,7 +38,7 @@ export default function Settings(props: { onClose: () => void }) {
                                 {label}
                                 <input
                                     type="number"
-                                    class="field w-24 text-right"
+                                    class="w-24 text-right"
                                     value={settings[key] as number}
                                     onChange={(e) => change(key, (Number(e.currentTarget.value) || 0) as never)}
                                 />
@@ -47,7 +47,7 @@ export default function Settings(props: { onClose: () => void }) {
                     )}
                 </For>
             </ul>
-            <button type="button" class="btn mt-4 ml-auto block" data-nav onClick={props.onClose}>
+            <button type="button" class="mt-4 ml-auto block" data-nav onClick={props.onClose}>
                 Fermer
             </button>
         </Dialog>

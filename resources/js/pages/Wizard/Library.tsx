@@ -23,7 +23,7 @@ export default function Library() {
                     )}
                 </For>
             </ul>
-            <button type="button" class="btn justify-self-start" data-nav onClick={() => setAdding(true)}>
+            <button type="button" class="justify-self-start" data-nav onClick={() => setAdding(true)}>
                 Ajouter une bibliothèque
             </button>
             <Show when={adding()}>

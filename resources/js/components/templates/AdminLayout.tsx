@@ -31,7 +31,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
     return (
         <AppShell title={props.title}>
             <Show when={open()}>
-                <button type="button" tabindex="-1" aria-hidden="true" class="fixed inset-x-0 top-14 bottom-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} />
+                <button type="button" tabindex="-1" aria-hidden="true" class="bare fixed inset-x-0 top-14 bottom-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} />
             </Show>
             <nav
                 aria-label="Administration"
@@ -57,7 +57,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
             <div class="md:ml-60">
                 <button
                     type="button"
-                    class="btn mb-4 md:hidden"
+                    class="mb-4 md:hidden"
                     data-nav
                     aria-expanded={open()}
                     onClick={() => setOpen(!open())}

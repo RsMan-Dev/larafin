@@ -71,7 +71,7 @@ export default function Subtitles(props: EditorProps) {
         );
 
     return (
-        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Notice error={error()} empty={item.loading && 'Chargement…'} />
             <ul>
                 <For each={streams()}>
@@ -82,7 +82,7 @@ export default function Subtitles(props: EditorProps) {
                                 <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? 'Externe') : 'Intégré au fichier'}</span>
                             </span>
                             <Show when={s.IsExternal}>
-                                <button type="button" class="btn danger" data-nav disabled={busy()} onClick={() => void remove(s)}>
+                                <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void remove(s)}>
                                     Supprimer
                                 </button>
                             </Show>
@@ -95,7 +95,7 @@ export default function Subtitles(props: EditorProps) {
             </Show>
             <div class="flex items-end space-x-2">
                 <Choice label="Langue" value={language()} options={options()} onInput={setLanguage} />
-                <button type="button" class="btn primary" data-nav disabled={busy()} onClick={() => void search()}>
+                <button type="button" class="primary" data-nav disabled={busy()} onClick={() => void search()}>
                     Rechercher
                 </button>
                 <label class="btn" tabindex="0" data-nav>
@@ -123,7 +123,7 @@ export default function Subtitles(props: EditorProps) {
                                     {s.ProviderName} · {s.Format} · {s.Author} {s.IsHashMatch ? '· correspondance exacte' : ''}
                                 </span>
                             </span>
-                            <button type="button" class="btn" data-nav disabled={busy()} onClick={() => void download(s)}>
+                            <button type="button" data-nav disabled={busy()} onClick={() => void download(s)}>
                                 Télécharger
                             </button>
                         </li>

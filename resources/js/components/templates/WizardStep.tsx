@@ -49,11 +49,11 @@ export default function Step(props: {
                 {props.children}
                 <div class="flex justify-between">
                     <Show when={at > 1} fallback={<span />}>
-                        <button type="button" class="btn" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
+                        <button type="button" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
                             Précédent
                         </button>
                     </Show>
-                    <button type="submit" class="btn primary" data-nav disabled={props.busy}>
+                    <button type="submit" class="primary" data-nav disabled={props.busy}>
                         {props.nextLabel ?? 'Suivant'}
                     </button>
                 </div>

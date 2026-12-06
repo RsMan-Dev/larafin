@@ -41,19 +41,19 @@ function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="btn primary" data-nav disabled={!chosen() && !name().trim()} onClick={() => void run()}>
+                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="primary" data-nav disabled={!chosen() && !name().trim()} onClick={() => void run()}>
                             {chosen() ? 'Ajouter' : 'Créer'}
                         </button>
                     </>
                 }
             >
-                <select class="field w-full" data-nav aria-label="Destination" value={chosen()} onChange={(e) => setChosen(e.currentTarget.value)}>
+                <select class="w-full" data-nav aria-label="Destination" value={chosen()} onChange={(e) => setChosen(e.currentTarget.value)}>
                     <option value={NEW}>{playlist ? 'Nouvelle playlist' : 'Nouvelle collection'}</option>
                     <For each={lists()}>{(l) => <option value={l.Id}>{l.Name}</option>}</For>
                 </select>
                 <Show when={!chosen()}>
-                    <input class="field w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                    <input class="w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
                     <Show when={playlist}>
                         <label class="flex items-center space-x-2 text-sm">
                             <input type="checkbox" data-nav checked={pub()} onChange={(e) => setPub(e.currentTarget.checked)} />

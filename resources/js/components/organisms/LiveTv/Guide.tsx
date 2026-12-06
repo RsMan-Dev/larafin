@@ -79,7 +79,7 @@ export default function Guide() {
                             <div class="relative mb-1 flex h-16">
                                 <button
                                     type="button"
-                                    class="focusable surface sticky left-0 z-10 flex w-40 shrink-0 items-center space-x-2 px-2 text-left text-sm"
+                                    class="bare focusable surface sticky left-0 z-10 flex w-40 shrink-0 items-center space-x-2 px-2 text-left text-sm"
                                     data-nav
                                     onClick={() => void watch(c.Id)}
                                 >
@@ -91,7 +91,7 @@ export default function Guide() {
                                         {(p) => (
                                             <button
                                                 type="button"
-                                                class={`focusable absolute top-0 flex h-16 flex-col justify-center overflow-hidden rounded-lg px-2 text-left text-xs ${airing(p) ? 'bg-accent-deep/60' : 'bg-white/10'}`}
+                                                class={`bare focusable absolute top-0 flex h-16 flex-col justify-center overflow-hidden rounded-lg px-2 text-left text-xs ${airing(p) ? 'bg-accent-deep/60' : 'bg-white/10'}`}
                                                 style={place(p)}
                                                 data-nav
                                                 onClick={() => setOpen(p)}
@@ -113,7 +113,7 @@ export default function Guide() {
                 </div>
             </div>
             <Show when={(all()?.length ?? 0) > shown()}>
-                <button type="button" class="btn mt-3" data-nav onClick={() => setShown((n) => n + PAGE)}>
+                <button type="button" class="mt-3" data-nav onClick={() => setShown((n) => n + PAGE)}>
                     Plus de chaînes
                 </button>
             </Show>

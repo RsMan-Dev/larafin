@@ -13,7 +13,7 @@ export function Input(props: {
         <label class="block">
             <span class="label">{props.label}</span>
             <input
-                class="field mt-1 w-full"
+                class="mt-1 w-full"
                 data-nav
                 type={props.type ?? 'text'}
                 value={props.value ?? ''}
@@ -32,7 +32,7 @@ export function Choice(props: {
     return (
         <label class="block">
             <span class="label">{props.label}</span>
-            <select class="field mt-1 w-full" data-nav onChange={(e) => props.onInput(e.currentTarget.value)}>
+            <select class="mt-1 w-full" data-nav onChange={(e) => props.onInput(e.currentTarget.value)}>
                 <For each={props.options}>
                     {(o) => (
                         <option value={o.value} selected={o.value === (props.value ?? '')}>
@@ -73,14 +73,14 @@ export function Tags(props: { label: string; value: string[]; onChange: (v: stri
             </div>
             <div class="mt-1 flex space-x-2">
                 <input
-                    class="field min-w-0 flex-1"
+                    class="min-w-0 flex-1"
                     aria-label={props.label}
                     data-nav
                     value={text()}
                     onInput={(e) => setText(e.currentTarget.value)}
                     onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
                 />
-                <button type="button" class="btn" data-nav onClick={add}>
+                <button type="button" data-nav onClick={add}>
                     Ajouter
                 </button>
             </div>

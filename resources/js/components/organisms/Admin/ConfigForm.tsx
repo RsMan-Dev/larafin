@@ -79,19 +79,19 @@ function Fields(props: Props & { value: Obj }) {
         }
         const field =
             kind === 'select' ? (
-                <select class="field w-full min-w-0" onChange={(e) => set(f.key, e.currentTarget.value)}>
+                <select class="w-full min-w-0" onChange={(e) => set(f.key, e.currentTarget.value)}>
                     <For each={f.options}>
                         {([val, text]) => <option value={val} selected={val === v()}>{text}</option>}
                     </For>
                 </select>
             ) : kind === 'area' ? (
-                <textarea class="field w-full min-w-0" rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <textarea class="w-full min-w-0" rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             ) : kind === 'number' ? (
-                <input type="number" class="field w-full min-w-0" value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
+                <input type="number" class="w-full min-w-0" value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
             ) : kind === 'list' || kind === 'nums' ? (
-                <input class="field w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, parts(e.currentTarget.value, kind === 'nums'))} />
+                <input class="w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, parts(e.currentTarget.value, kind === 'nums'))} />
             ) : (
-                <input class="field w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <input class="w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             );
         return (
             <label class="grid gap-1">
@@ -107,7 +107,7 @@ function Fields(props: Props & { value: Obj }) {
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
             <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
-                <button type="submit" disabled={busy()} class="btn primary mb-4" data-nav>
+                <button type="submit" disabled={busy()} class="primary mb-4" data-nav>
                     Sauvegarder
                 </button>
                 <Show when={error()}>

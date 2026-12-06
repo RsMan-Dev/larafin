@@ -89,7 +89,7 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <Alert message={error()} />
             </Show>
             {props.children}
-            <button type="submit" class="btn primary" data-nav disabled={busy()}>
+            <button type="submit" class="primary" data-nav disabled={busy()}>
                 Enregistrer
             </button>
             <Show when={saved()}>
@@ -108,7 +108,6 @@ export function Select(props: { label: string; value: string; options: [string, 
         <label class="stack text-sm text-soft">
             {props.label}
             <select
-                class="field"
                 data-nav
                 onChange={(e) => props.onChange(e.currentTarget.value)}
             >

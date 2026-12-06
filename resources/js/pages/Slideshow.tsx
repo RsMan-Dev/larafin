@@ -74,7 +74,7 @@ export default function Slideshow(props: { id: string }) {
                 controls={!idle()}
             />
             <div class={`absolute inset-x-0 top-0 flex items-center justify-end space-x-2 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${hidden()}`}>
-                <button type="button" data-nav aria-label={playing() ? 'Pause' : 'Lecture'} class="btn icon h-12 w-12" onClick={togglePlay}>
+                <button type="button" data-nav aria-label={playing() ? 'Pause' : 'Lecture'} class="icon h-12 w-12" onClick={togglePlay}>
                     <Icon name={playing() ? 'pause' : 'play_arrow'} />
                 </button>
                 <Show when={download()}>
@@ -83,11 +83,11 @@ export default function Slideshow(props: { id: string }) {
                     </a>
                 </Show>
                 <Show when={canFullscreen}>
-                    <button type="button" data-nav aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'} class="btn icon h-12 w-12" onClick={toggleFullscreen}>
+                    <button type="button" data-nav aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'} class="icon h-12 w-12" onClick={toggleFullscreen}>
                         <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
                 </Show>
-                <button type="button" data-nav aria-label="Fermer" class="btn icon h-12 w-12" onClick={() => history.back()}>
+                <button type="button" data-nav aria-label="Fermer" class="icon h-12 w-12" onClick={() => history.back()}>
                     <Icon name="close" />
                 </button>
             </div>

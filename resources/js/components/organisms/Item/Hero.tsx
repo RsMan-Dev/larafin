@@ -162,7 +162,7 @@ export default function Hero(props: {
                     </Show>
                     <button
                         type="button"
-                        class="btn icon action"
+                        class="icon action"
                         data-nav
                         aria-label="Vu"
                         aria-pressed={!!it().UserData?.Played}
@@ -172,7 +172,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class="btn icon action"
+                        class="icon action"
                         data-nav
                         aria-label="Favori"
                         aria-pressed={!!it().UserData?.IsFavorite}
@@ -182,7 +182,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class="btn icon action"
+                        class="icon action"
                         data-nav
                         aria-label="Plus d'options"
                         onClick={() => void openItemMenu(it()).then(props.changed, props.fail)}
@@ -198,7 +198,7 @@ export default function Hero(props: {
                         <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>
                         <button
                             type="button"
-                            class="btn icon action"
+                            class="icon action"
                             data-nav
                             aria-label={open() ? 'Réduire' : 'Développer'}
                             aria-expanded={open()}

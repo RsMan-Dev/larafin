@@ -48,7 +48,7 @@ export default function Backups() {
                 </Show>
                 <button
                     type="button"
-                    class="btn primary justify-self-start"
+                    class="primary justify-self-start"
                     data-nav
                     onClick={() => setCreating({ Database: true, Metadata: false, Subtitles: false, Trickplay: false })}
                 >
@@ -64,7 +64,7 @@ export default function Backups() {
                                         {when(b.DateCreated)} · version {b.ServerVersion} · {contents(b.Options)}
                                     </p>
                                 </div>
-                                <button type="button" class="btn" data-nav onClick={() => setRestoring(b)}>
+                                <button type="button" data-nav onClick={() => setRestoring(b)}>
                                     Restaurer
                                 </button>
                             </li>
@@ -74,7 +74,7 @@ export default function Backups() {
             </div>
             <Show when={creating()}>
                 {(o) => (
-                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" class="btn" data-nav onClick={() => setCreating()}>Fermer</button>}>
+                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>Fermer</button>}>
                         <For each={PARTS}>
                             {([key, label]) => <Check label={label} checked={o()[key]} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>

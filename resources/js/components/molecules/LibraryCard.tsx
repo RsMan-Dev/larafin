@@ -23,7 +23,7 @@ export default function LibraryCard(props: {
                     <p class="text-sm text-muted">{KINDS[props.folder.CollectionType] ?? 'Autre'}</p>
                 </div>
                 <div class="relative">
-                    <button type="button" class="btn icon" data-nav aria-label="Options" aria-expanded={menu()} onClick={() => setMenu(!menu())}>
+                    <button type="button" class="icon" data-nav aria-label="Options" aria-expanded={menu()} onClick={() => setMenu(!menu())}>
                         <Icon name="more_vert" />
                     </button>
                     <Show when={menu()}>
@@ -39,7 +39,7 @@ export default function LibraryCard(props: {
             <ul class="grid gap-1 text-sm text-muted">
                 <For each={props.folder.Locations}>{(p) => <li class="truncate">{p}</li>}</For>
             </ul>
-            <button type="button" class="btn justify-self-start" data-nav onClick={() => props.act(api('/Library/Refresh', { method: 'POST' }), false)}>
+            <button type="button" class="justify-self-start" data-nav onClick={() => props.act(api('/Library/Refresh', { method: 'POST' }), false)}>
                 Analyser
             </button>
         </article>

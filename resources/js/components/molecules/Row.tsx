@@ -29,7 +29,6 @@ export default function Row(props: {
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
     onCleanup(() => cancelAnimationFrame(frame));
 
-    
     return (
         <Show when={props.items.length > 0}>
             <section class="mt-2 mb-4">
@@ -45,10 +44,10 @@ export default function Row(props: {
                         </Show>
                     </h2>
                     <div class="hidden space-x-2 md:flex">
-                        <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Précédent" disabled={atStart()} onClick={() => step(-1)}>
+                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Précédent" disabled={atStart()} onClick={() => step(-1)}>
                             <Icon name="chevron_left" />
                         </button>
-                        <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Suivant" disabled={atEnd()} onClick={() => step(1)}>
+                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Suivant" disabled={atEnd()} onClick={() => step(1)}>
                             <Icon name="chevron_right" />
                         </button>
                     </div>

@@ -53,7 +53,7 @@ export default function Merge(props: EditorProps) {
                     >
                         Fusionner les versions
                     </button>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                    <button type="button" data-nav onClick={props.onClose}>
                         Fermer
                     </button>
                 </>
@@ -64,7 +64,7 @@ export default function Merge(props: EditorProps) {
                 <p class="text-soft">Cet élément regroupe {versions} versions.</p>
                 <button
                     type="button"
-                    class="btn danger"
+                    class="danger"
                     data-nav
                     disabled={busy()}
                     onClick={() => void run(() => api(`/Videos/${id}/AlternateSources`, { method: 'DELETE' }))}
@@ -77,7 +77,7 @@ export default function Merge(props: EditorProps) {
                 <div class="flex-1" onKeyDown={(e) => e.key === 'Enter' && void search()}>
                     <Input label="Recherche" value={term()} onInput={setTerm} />
                 </div>
-                <button type="button" class="btn" data-nav onClick={() => void search()}>
+                <button type="button" data-nav onClick={() => void search()}>
                     Rechercher
                 </button>
             </div>

@@ -47,7 +47,7 @@ export default function RecordButton(props: { programId: string }) {
             <button
                 type="button"
                 data-nav
-                class="focusable flex h-12 shrink-0 items-center rounded-full px-3 hover:bg-white/10 max-sm:h-10"
+                class="bare focusable flex h-12 shrink-0 items-center rounded-full px-3 hover:bg-white/10 max-sm:h-10"
                 aria-label={booked() ? "Annuler l'enregistrement" : 'Enregistrer'}
                 onClick={() => void toggle()}
             >

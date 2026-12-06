@@ -122,7 +122,7 @@ export default function Search(props: { q: string | null }) {
                 <div class="mb-6 flex flex-wrap">
                     <For each={['', ...ROWS.map((r) => r[0])]}>
                         {(label) => (
-                            <button type="button" data-nav aria-pressed={kind() === label} class={`focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
+                            <button type="button" data-nav aria-pressed={kind() === label} class={`bare focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
                                 {label || 'Tout'}
                             </button>
                         )}

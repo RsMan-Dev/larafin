@@ -52,7 +52,7 @@ export default function Activity() {
                     </span>
                     <button
                         type="button"
-                        class="btn icon"
+                        class="icon"
                         data-nav
                         aria-label="Page précédente"
                         disabled={start() === 0}
@@ -62,7 +62,7 @@ export default function Activity() {
                     </button>
                     <button
                         type="button"
-                        class="btn icon"
+                        class="icon"
                         data-nav
                         aria-label="Page suivante"
                         disabled={start() + PAGE >= total()}

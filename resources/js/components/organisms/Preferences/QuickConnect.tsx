@@ -29,14 +29,13 @@ export default function QuickConnect() {
             <label class="stack text-sm text-soft">
                 Code de connexion rapide
                 <input
-                    class="field"
                     data-nav
                     value={code()}
                     onInput={(e) => setCode(e.currentTarget.value)}
                     required
                 />
             </label>
-            <button type="submit" class="btn primary" data-nav>
+            <button type="submit" class="primary" data-nav>
                 Autoriser
             </button>
             <Show when={error()}>

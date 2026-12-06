@@ -135,7 +135,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
-                    class="btn icon big"
+                    class="icon big"
                     onClick={toggleFullscreen}
                 >
                     <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
@@ -150,7 +150,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label="Précédent"
-                    class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed left-2 top-1/2 -translate-y-1/2"
+                    class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed left-2 top-1/2 -translate-y-1/2"
                     disabled={index() === 0}
                     onClick={() => go(index() - 1)}
                 >
@@ -160,7 +160,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label="Suivant"
-                    class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed right-2 top-1/2 -translate-y-1/2"
+                    class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed right-2 top-1/2 -translate-y-1/2"
                     disabled={index() === total() - 1}
                     onClick={() => go(index() + 1)}
                 >

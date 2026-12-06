@@ -119,7 +119,7 @@ export default function Stats(props: { video: HTMLVideoElement; item: BaseItem |
                     </section>
                 )}
             </For>
-            <button type="button" data-nav aria-label="Fermer" class="focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>
+            <button type="button" data-nav aria-label="Fermer" class="bare focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>
                 Fermer
             </button>
         </div>
