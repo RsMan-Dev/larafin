@@ -64,7 +64,8 @@ fn strip(text: &str) -> String {
 fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (i, c) in text.char_indices() {
-        let entity = text[i + 1..].split(';').next().filter(|e| text[i + 1..].contains(';') && !e.is_empty() && e.len() <= 8 && e.trim_start_matches('#').chars().all(|c| c.is_ascii_alphanumeric()));
+        let after = &text[i + c.len_utf8()..];
+        let entity = after.split_once(';').map(|(e, _)| e).filter(|e| !e.is_empty() && e.len() <= 8 && e.trim_start_matches('#').chars().all(|c| c.is_ascii_alphanumeric()));
         if c == '&' && entity.is_none() {
             out.push_str("&amp;");
         } else {
@@ -87,5 +88,6 @@ mod tests {
     #[test]
     fn keeps_entities_and_skips_blocks_without_timing() {
         assert_eq!(from_srt("junk\n\n00:00:01,000 --> 00:00:02,000\nA &amp; B\nC\n"), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA &amp; B\nC\n");
+        assert_eq!(from_srt("1\n00:00:01,000 --> 00:00:02,000\nDeuxième & écran\n"), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nDeuxième &amp; écran\n");
     }
 }
