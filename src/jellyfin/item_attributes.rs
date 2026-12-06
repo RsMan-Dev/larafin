@@ -2,6 +2,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 
 use serde::{Serialize, Serializer};
 
@@ -60,6 +61,19 @@ pub(crate) fn day<S: Serializer>(date: &Option<laravel::time::civil::Date>, seri
         Some(date) => serializer.collect_str(&format_args!("{date}T00:00:00.0000000Z")),
         None => serializer.serialize_none(),
     }
+}
+
+/// The format of Jellyfin's dates: seven decimals and `Z`, as `ticks_time` and `ticks_text` write them.
+const TICKS: &str = "%Y-%m-%dT%H:%M:%S%.7fZ";
+
+/// An instant as Jellyfin writes it, with seven decimals.
+pub(crate) fn ticks_time<S: Serializer>(time: &Timestamp, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_str(&time.strftime(TICKS))
+}
+
+/// An instant as the appended dates write it, in the same format as `ticks_time`.
+pub(crate) fn ticks_text(time: &Timestamp) -> String {
+    time.strftime(TICKS).to_string()
 }
 
 /// A name with its id, as `NameId` writes it.

@@ -18,6 +18,7 @@ use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::{Paged, Paging, name_user_data};
 use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
+use crate::jellyfin::item_attributes::{ticks_text, ticks_time};
 use crate::jellyfin::live_tv::{hdhomerun, hls};
 use crate::jellyfin::resources::{self, NameId};
 use crate::jellyfin::resources::UserDataResource;
@@ -111,8 +112,10 @@ pub struct LiveTvInfo {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct GuideInfo {
-    start_date: String,
-    end_date: String,
+    #[serde(serialize_with = "ticks_time")]
+    start_date: Timestamp,
+    #[serde(serialize_with = "ticks_time")]
+    end_date: Timestamp,
 }
 
 /// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.
@@ -300,12 +303,12 @@ impl Program {
 
     #[append(rename = "StartDate")]
     fn start_text(&self) -> String {
-        self.start_date.to_string()
+        ticks_text(&self.start_date)
     }
 
     #[append(rename = "EndDate")]
     fn end_text(&self) -> String {
-        self.end_date.to_string()
+        ticks_text(&self.end_date)
     }
 
     #[append]
@@ -679,22 +682,26 @@ pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Resu
     // GuideManager.cs:89-98: now and the 7 default guide days, whatever the programmes.
     let now = laravel::now().timestamp();
     let week = Timestamp::from_second(now.as_second() + 7 * 86_400)?;
-    Ok(Json(GuideInfo { start_date: now.to_string(), end_date: week.to_string() }))
+    Ok(Json(GuideInfo { start_date: now, end_date: week }))
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
 pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    channel_page(&me, page.start_index.unwrap_or(0), page.limit, q.is_favorite, &server.id).await
+}
+
+/// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
+pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, is_favorite: Option<bool>, server_id: &str) -> laravel::Result<Response> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut channels = Channel::query().get().await?;
-    if let Some(wanted) = q.is_favorite {
-        let favorites = favorites(&me).await?;
+    if let Some(wanted) = is_favorite {
+        let favorites = favorites(me).await?;
         channels.retain(|c| favorites.contains(&c.id.simple().to_string()) == wanted);
     }
     channels.sort_by_cached_key(sort_name);
     let total_record_count = channels.len() as u64;
-    let start_index = page.start_index.unwrap_or(0);
-    let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(page.limit.map_or(usize::MAX, |l| l as usize)).collect();
-    paged(page, total_record_count, start_index, &me, &server.id).await
+    let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(limit.map_or(usize::MAX, |l| l as usize)).collect();
+    paged(page, total_record_count, start_index, me, server_id).await
 }
 
 /// A page of channels with their programmes on air, as `/live_tv/channels` and a query of items by ids answer it.
@@ -837,9 +844,15 @@ pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
-    let mut view = ProgramView::of(&server.id, [&program], false).await?;
+    one_program(&program, &me, &server.id).await
+}
+
+/// One programme with its channel's name, as `/live_tv/programs/{id}` and `/items/{id}` answer it.
+pub(crate) async fn one_program(program: &Program, me: &User, server_id: &str) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    let mut view = ProgramView::of(server_id, [program], false).await?;
     view.channel_names = Some(Channel::find(program.channel_id).await?.map(|c| (c.id, c.name)).into_iter().collect());
-    Ok(view.scope(|| Json(&program).into_response()))
+    Ok(view.scope(|| Json(program).into_response()))
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.

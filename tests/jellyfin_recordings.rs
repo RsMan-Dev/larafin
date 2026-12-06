@@ -116,7 +116,7 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
 
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
-    assert_eq!((series["Items"][0]["ChannelName"].as_str(), series["Items"][0]["EndDate"].as_str()), (Some("News One"), Some("2099-01-01T19:00:00Z")), "{series}");
+    assert_eq!((series["Items"][0]["ChannelName"].as_str(), series["Items"][0]["EndDate"].as_str()), (Some("News One"), Some("2099-01-01T19:00:00.0000000Z")), "{series}");
     // Obsolete in Jellyfin: always empty.
     app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     app.get("/LiveTv/Recordings/Groups/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
@@ -236,8 +236,8 @@ async fn timer_defaults_come_from_the_programme(app: Application) -> laravel::Re
     let program = Program::first_where(Program::channel_id.eq(channel.id)).await?.unwrap();
     let defaults = app.get(format!("/LiveTv/Timers/Defaults?ProgramId={}", program.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(defaults["Name"], "Evening", "{defaults}");
-    assert_eq!(defaults["StartDate"], "2099-01-01T18:00:00Z", "{defaults}");
-    assert_eq!(defaults["EndDate"], "2099-01-01T19:00:00Z", "{defaults}");
+    assert_eq!(defaults["StartDate"], "2099-01-01T18:00:00.0000000Z", "{defaults}");
+    assert_eq!(defaults["EndDate"], "2099-01-01T19:00:00.0000000Z", "{defaults}");
     assert_eq!(defaults["PrePaddingSeconds"], 0, "{defaults}");
     Ok(())
 }
@@ -251,7 +251,7 @@ async fn a_series_timer_books_only_its_days(app: Application) -> laravel::Result
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
-    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-02T12:00:00Z", "{timers}");
+    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-02T12:00:00.0000000Z", "{timers}");
     Ok(())
 }
 
@@ -337,7 +337,7 @@ async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> 
     app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_no_content();
     let timers = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json();
     assert_eq!(timers["TotalRecordCount"], 1, "{timers}");
-    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-01T18:00:00Z", "{timers}");
+    assert_eq!(timers["Items"][0]["StartDate"], "2099-01-01T18:00:00.0000000Z", "{timers}");
     Ok(())
 }
 

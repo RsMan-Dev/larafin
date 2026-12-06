@@ -17,6 +17,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, Paging};
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
+use crate::jellyfin::item_attributes::ticks_text;
 use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
 use crate::jellyfin::resources;
@@ -164,7 +165,7 @@ impl SeriesTimerInput {
 
     #[append(rename = "EndDate")]
     fn end_text(&self, view: &SeriesTimerForm) -> String {
-        view.program.as_ref().map_or_else(|| NO_DATE.to_owned(), |p| p.end_date.to_string())
+        view.program.as_ref().map_or_else(|| NO_DATE.to_owned(), |p| ticks_text(&p.end_date))
     }
 
     #[append(when)]
@@ -287,12 +288,12 @@ impl Timer {
 
     #[append(rename = "StartDate")]
     fn start_text(&self) -> String {
-        self.start_date.to_string()
+        ticks_text(&self.start_date)
     }
 
     #[append(rename = "EndDate")]
     fn end_text(&self) -> String {
-        self.end_date.to_string()
+        ticks_text(&self.end_date)
     }
 
     #[append]
@@ -405,12 +406,12 @@ impl SeriesTimer {
 
     #[append(null, rename = "StartDate")]
     fn start_text(&self) -> Option<String> {
-        self.start_date.map(|d| d.to_string())
+        self.start_date.map(|d| ticks_text(&d))
     }
 
     #[append(when, rename = "EndDate")]
     fn end_text(&self) -> Option<String> {
-        self.end_date.map(|d| d.to_string())
+        self.end_date.map(|d| ticks_text(&d))
     }
 
     #[append(when)]
@@ -509,7 +510,7 @@ pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Qu
     if let Some(program) = &program {
         form.channel_id = Some(program.channel_id.simple().to_string());
         form.name = program.title.clone();
-        form.start_date = Some(program.start_date.to_string());
+        form.start_date = Some(ticks_text(&program.start_date));
         form.record_new_only = !program.is_repeat;
         form.skip_episodes_in_library = !program.is_repeat;
         form.program_id = Some(program.id.simple().to_string());

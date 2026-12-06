@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::{Paged, PersonView, favorite_names};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, SeriesProgress, Trailer, TunerHost, User, UserItem};
+use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, SeriesProgress, Trailer, TunerHost, User, UserItem};
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
 #[derive(Serialize)]
@@ -543,6 +543,9 @@ pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQue
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
+    if query.include_item_types.as_deref() == Some("TvChannel") {
+        return super::live_tv::channel_page(&user, query.start_index.unwrap_or(0), query.limit, None, &server.id).await;
+    }
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
     if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() && !query.has_filters() {
         let mut items = library_views(&server.id, Some(&user)).await?;
@@ -645,6 +648,10 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             }
             if let Some(channel) = Channel::find(id).await? {
                 return super::live_tv::one(&channel, &user, &server.id).await;
+            }
+            // Same answer and same live TV access as `/LiveTv/Programs/{id}`.
+            if let Some(program) = Program::find(id).await? {
+                return super::live_tv::one_program(&program, &user, &server.id).await;
             }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.

@@ -237,3 +237,23 @@ async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Applica
     app.delete(unknown).header("authorization", auth(&m)).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn items_serve_a_programme_by_id_and_the_channels_by_type(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
+        .with("guide.test/xmltv.xml*", client::response().body(XMLTV.as_bytes().to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+
+    let news = app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let program = programs["Items"][0]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items/{program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Type", "Program");
+    app.get("/Items?IncludeItemTypes=TvChannel").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    Ok(())
+}
