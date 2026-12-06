@@ -153,6 +153,8 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
 /// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
 pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str, ip: &str) -> laravel::Result<(Device, String)> {
     let token = laravel::str::random(32);
+    // A session started before the start time was fixed would be hidden from the sessions list.
+    std::sync::LazyLock::force(&super::dashboard::BOOTED);
     Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(device_id)).delete().await?;
     let device = create!(Device {
         user_id: user.id,
