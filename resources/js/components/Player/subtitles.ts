@@ -68,6 +68,8 @@ export function createSubs(video: HTMLVideoElement, itemId: string, onError: () 
                         video,
                         subUrl: `${base}.ass`,
                         fonts,
+                        // A URL here: the worker loads it, and dies when it is missing.
+                        fallbackFont: '/libraries/default.woff2',
                         workerUrl: '/libraries/subtitles-octopus-worker.js',
                         legacyWorkerUrl: '/libraries/subtitles-octopus-worker-legacy.js',
                         renderMode: 'wasm-blend',

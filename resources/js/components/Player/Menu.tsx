@@ -18,7 +18,7 @@ export default function Menu(props: { title: string; items: MenuItem[] }) {
                             class="focusable flex h-12 w-full items-center rounded px-3 text-left hover:bg-white/10"
                             onClick={item.onPick}
                         >
-                            <Icon name={item.active ? 'check' : 'blank'} class="mr-2" />
+                            <Icon name="check" class={`mr-2 ${item.active ? '' : 'invisible'}`} />
                             {item.label}
                         </button>
                     ) : (

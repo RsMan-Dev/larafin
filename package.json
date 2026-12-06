@@ -12,7 +12,7 @@
         "types:check": "tsc --noEmit",
         "check": "vp check",
         "check:fix": "vp check --fix",
-        "libs": "mkdir -p public/libraries && cp node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker.js node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker-legacy.js node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker.wasm node_modules/libpgs/dist/libpgs.worker.js public/libraries/",
+        "libs": "mkdir -p public/libraries && cp node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker.js node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker-legacy.js node_modules/@jellyfin/libass-wasm/dist/js/subtitles-octopus-worker.wasm node_modules/@jellyfin/libass-wasm/dist/js/default.woff2 node_modules/libpgs/dist/libpgs.worker.js public/libraries/",
         "postinstall": "npm run libs && cp node_modules/libarchive.js/dist/worker-bundle.js node_modules/libarchive.js/dist/libarchive.wasm public/libraries/"
     },
     "dependencies": {

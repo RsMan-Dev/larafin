@@ -34,6 +34,8 @@ export function createStream(opts: StreamOptions) {
         if (capped && maxWidth()) query.set('MaxWidth', String(maxWidth()));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
         if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
+        // A text track is sent apart unless asked drawn: the fallback when the page cannot render it.
+        if (burn) query.set('SubtitleMethod', 'Encode');
         return `/web/items/${opts.itemId}/hls/main.m3u8?${query}`;
     };
 

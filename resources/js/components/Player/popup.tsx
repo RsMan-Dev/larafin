@@ -19,40 +19,45 @@ type PopupProps = {
 
 export default function Popup(props: PopupProps) {
     const tracks = props.tracks;
-    switch (props.menu) {
-        case 'speed':
-            return (
-                <Menu
-                    title="Vitesse"
-                    items={SPEEDS.map((s) => ({ label: `${s}x`, active: s === props.speed, onPick: () => props.onRate(s) }))}
-                />
-            );
-        case 'audio':
-            return (
-                <Menu
-                    title="Pistes audio"
-                    items={tracks('Audio').map((s) => ({
-                        label: label(s),
-                        active: s.Index === props.audio,
-                        onPick: () => props.onAudio(s.Index),
-                    }))}
-                />
-            );
-        case 'subtitle':
-            return (
-                <Menu
-                    title="Sous-titres"
-                    items={[
-                        { label: 'Aucun', active: props.subtitle === -1, onPick: () => props.onSubtitle(-1) },
-                        ...tracks('Subtitle').map((s) => ({
+    // A component body runs once: the switch must be re-read when the open menu changes.
+    return <>{view()}</>;
+
+    function view() {
+        switch (props.menu) {
+            case 'speed':
+                return (
+                    <Menu
+                        title="Vitesse"
+                        items={SPEEDS.map((s) => ({ label: `${s}x`, active: s === props.speed, onPick: () => props.onRate(s) }))}
+                    />
+                );
+            case 'audio':
+                return (
+                    <Menu
+                        title="Pistes audio"
+                        items={tracks('Audio').map((s) => ({
                             label: label(s),
-                            active: s.Index === props.subtitle,
-                            onPick: () => props.onSubtitle(s.Index),
-                        })),
-                    ]}
-                />
-            );
-        default:
-            return null;
+                            active: s.Index === props.audio,
+                            onPick: () => props.onAudio(s.Index),
+                        }))}
+                    />
+                );
+            case 'subtitle':
+                return (
+                    <Menu
+                        title="Sous-titres"
+                        items={[
+                            { label: 'Aucun', active: props.subtitle === -1, onPick: () => props.onSubtitle(-1) },
+                            ...tracks('Subtitle').map((s) => ({
+                                label: label(s),
+                                active: s.Index === props.subtitle,
+                                onPick: () => props.onSubtitle(s.Index),
+                            })),
+                        ]}
+                    />
+                );
+            default:
+                return null;
+        }
     }
 }
