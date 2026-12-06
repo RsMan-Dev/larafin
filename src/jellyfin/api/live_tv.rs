@@ -137,6 +137,8 @@ pub struct ProgramView {
     pub timers: HashMap<Uuid, (Option<String>, Option<String>, Option<String>)>,
     /// Lists show Genres only when `Fields` asks for them, as Jellyfin's.
     pub hide_genres: bool,
+    /// By channel id, the names a single programme or a timer's programme shows; lists show none, as Jellyfin's.
+    pub channel_names: Option<HashMap<Uuid, String>>,
 }
 
 impl ProgramView {
@@ -153,7 +155,7 @@ impl ProgramView {
             let status = timer.map(|t| t.status.clone()).filter(|s| s != "Error");
             (timer.is_some() || series.is_some()).then(|| (p.id, (timer.map(|t| t.id.simple().to_string()), series.map(|s| s.simple().to_string()), status)))
         });
-        Ok(Self { server_id: server_id.to_owned(), timers: timers.collect(), hide_genres })
+        Ok(Self { server_id: server_id.to_owned(), timers: timers.collect(), hide_genres, channel_names: None })
     }
 
     pub fn visible(&self, key: &str) -> bool {
@@ -225,8 +227,13 @@ impl Program {
     }
 
     #[append]
-    fn media_type(&self) -> &'static str {
-        "Unknown"
+    fn media_type(&self, view: &ProgramView) -> &'static str {
+        if view.channel_names.is_some() { "Video" } else { "Unknown" }
+    }
+
+    #[append(when)]
+    fn channel_name(&self, view: &ProgramView) -> Option<String> {
+        view.channel_names.as_ref()?.get(&self.channel_id).cloned()
     }
 
     #[append(rename = "StartDate")]
@@ -714,7 +721,8 @@ pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
-    let view = ProgramView::of(&server.id, [&program], false).await?;
+    let mut view = ProgramView::of(&server.id, [&program], false).await?;
+    view.channel_names = Some(Channel::find(program.channel_id).await?.map(|c| (c.id, c.name)).into_iter().collect());
     Ok(view.scope(|| Json(&program).into_response()))
 }
 

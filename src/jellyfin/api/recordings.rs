@@ -312,7 +312,8 @@ async fn timer_view(timers: &[Timer], server_id: &str) -> laravel::Result<(Timer
     let program_ids: Vec<Uuid> = timers.iter().filter_map(|t| t.program_id).collect();
     let channels: HashMap<Uuid, Channel> = Channel::query().filter(Channel::id.is_in(channel_ids)).get().await?.into_iter().map(|c| (c.id, c)).collect();
     let programs: HashMap<Uuid, Program> = Program::query().filter(Program::id.is_in(program_ids)).get().await?.into_iter().map(|p| (p.id, p)).collect();
-    let mut program_view = ProgramView { server_id: server_id.to_owned(), ..Default::default() };
+    let names = channels.values().map(|c| (c.id, c.name.clone())).collect();
+    let mut program_view = ProgramView { server_id: server_id.to_owned(), channel_names: Some(names), ..Default::default() };
     for t in timers {
         if let Some(p) = t.program_id.and_then(|id| programs.get(&id)) {
             let status = Some(t.status.clone()).filter(|s| s != "Cancelled" && s != "Error");

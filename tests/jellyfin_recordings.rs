@@ -90,6 +90,9 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let programs = app.get("/LiveTv/Programs").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let marked: Vec<(bool, bool)> = programs["Items"].as_array().unwrap().iter().map(|p| (p["TimerId"].is_string(), p["SeriesTimerId"].is_string())).collect();
     assert_eq!(marked, [(false, false), (true, true), (true, true)], "{programs}");
+    let id = programs["Items"][1]["Id"].as_str().unwrap();
+    let one = app.get(format!("/LiveTv/Programs/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!((one["MediaType"].as_str(), one["ChannelName"].as_str(), programs["Items"][1]["MediaType"].as_str()), (Some("Video"), Some("News One"), Some("Unknown")), "{one}");
 
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_no_content();
     app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
