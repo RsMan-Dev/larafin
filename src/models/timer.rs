@@ -14,9 +14,9 @@ pub struct Timer {
     pub id: Uuid,
     #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub channel_id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
+    #[serde(serialize_with = "crate::jellyfin::resources::opt_id", skip_serializing_if = "Option::is_none")]
     pub program_id: Option<Uuid>,
-    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
+    #[serde(serialize_with = "crate::jellyfin::resources::opt_id", skip_serializing_if = "Option::is_none")]
     pub series_timer_id: Option<Uuid>,
     pub name: String,
     #[serde(skip_serializing)]
@@ -33,6 +33,9 @@ pub struct Timer {
     #[default]
     #[serde(skip_serializing)]
     pub retry_count: i32,
+    #[default]
+    #[serde(skip_serializing)]
+    pub is_manual: bool,
     #[serde(skip_serializing)]
     pub created_at: Timestamp,
     #[serde(skip_serializing)]

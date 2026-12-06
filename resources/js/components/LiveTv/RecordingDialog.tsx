@@ -51,7 +51,6 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
             setPost(Math.round(d.PostPaddingSeconds / 60));
         }
     };
-    if (!props.program && !props.series) void loadRule(true);
     const patch = (next: Partial<SeriesTimer>) => setRule((r) => r && { ...r, ...next });
     const toggleDay = (name: string, on: boolean) => patch({ Days: DAYS.map(([d]) => d).filter((d) => (d === name ? on : rule()?.Days.includes(d))) });
 

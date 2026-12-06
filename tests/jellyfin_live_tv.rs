@@ -129,5 +129,30 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     assert_eq!(list(&app).await.assert_ok().json()["Items"][1]["Id"], new["Id"], "a refresh keeps programme ids");
     let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(timers["Items"][0]["ProgramId"], new["Id"], "{timers}");
+
+    // As Jellyfin, a rule change cancels or books again its episodes, but never one a user cancelled.
+    let series = app.get("/LiveTv/SeriesTimers").header("authorization", &auth).await.assert_ok().json()["Items"][0]["Id"].clone();
+    let rule = |new_only: bool| json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": new_only, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
+    let statuses = |timers: serde_json::Value| -> Vec<(String, String)> { timers["Items"].as_array().unwrap().iter().map(|t| (t["ProgramId"].as_str().unwrap().to_owned(), t["Status"].as_str().unwrap().to_owned())).collect() };
+    let (rid, nid) = (repeat["Id"].as_str().unwrap().to_owned(), new["Id"].as_str().unwrap().to_owned());
+    let mut seen = Vec::new();
+    for new_only in [false, true, false] {
+        app.post(&format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
+        let mut all = statuses(app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json());
+        all.sort();
+        seen.push(all);
+    }
+    let book = |repeat: &str| { let mut v = vec![(rid.clone(), repeat.to_owned()), (nid.clone(), "New".to_owned())]; v.sort(); v };
+    assert_eq!(seen, vec![book("New"), book("Cancelled"), book("New")]);
+    let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
+    assert!(timers["Items"].as_array().unwrap().iter().all(|t| t.get("SeriesTimerId").is_some()), "{timers}");
+    let repeat_timer = timers["Items"].as_array().unwrap().iter().find(|t| t["ProgramId"] == repeat["Id"]).unwrap()["Id"].as_str().unwrap().to_owned();
+    app.delete(&format!("/LiveTv/Timers/{repeat_timer}")).header("authorization", &auth).await.assert_no_content();
+    for new_only in [true, false] {
+        app.post(&format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
+    }
+    let mut all = statuses(app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json());
+    all.sort();
+    assert_eq!(all, book("Cancelled"), "a user's cancellation stays");
     Ok(())
 }

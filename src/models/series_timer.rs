@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::db;
-use laravel::model::{create, model};
+use laravel::model::{create, model, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
@@ -51,7 +51,7 @@ fn near_time_of_day(a: Timestamp, b: Timestamp, zone: &TimeZone) -> bool {
 }
 
 impl SeriesTimer {
-    /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; a timer already booked, even an episode cancelled from its series, stays as it is.
+    /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; an episode the rule no longer wants is cancelled, and one it alone had cancelled is booked again; an episode a user cancelled stays so.
     pub async fn schedule(&self) -> laravel::Result<()> {
         let now = laravel::now().timestamp();
         let mut query = Program::query().filter(Program::title.eq(&self.name) & Program::start_date.gt(now));
@@ -76,6 +76,17 @@ impl SeriesTimer {
             programs.retain(|p| !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e))));
         }
         let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
+        // UpdateTimersForSeriesTimer: a rule change cancels the episodes it no longer wants and books again those it alone had cancelled.
+        for mut timer in Timer::query().filter(Timer::series_timer_id.eq(self.id) & Timer::status.is_in(["New", "Cancelled"])).get().await? {
+            let wanted = timer.program_id.is_some_and(|p| ids.contains(&p));
+            if timer.status == "New" && !wanted && timer.start_date > now {
+                update!(timer { status: "Cancelled".to_owned() }).await?;
+                timer.announce("TimerCancelled").await?;
+            } else if timer.status == "Cancelled" && !timer.is_manual && wanted {
+                update!(timer { status: "New".to_owned() }).await?;
+                timer.announce("TimerCreated").await?;
+            }
+        }
         // A timer cancelled with its series is gone in Jellyfin: it books nothing.
         let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter(|t| t.status != "Cancelled" || t.series_timer_id.is_some()).filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {

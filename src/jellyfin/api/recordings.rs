@@ -506,7 +506,7 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     recorder::stop(timer.id).await?;
     let changing = timer.status != "Cancelled";
-    update!(timer { status: "Cancelled".to_owned() }).await?;
+    update!(timer { status: "Cancelled".to_owned(), is_manual: true }).await?;
     if changing {
         timer.announce("TimerCancelled").await?;
     }

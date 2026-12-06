@@ -617,8 +617,13 @@ pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query
     let total_record_count = channels.len() as u64;
     let start_index = page.start_index.unwrap_or(0);
     let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(page.limit.map_or(usize::MAX, |l| l as usize)).collect();
-    let view = channel_view(&page, &server.id, Some(&me)).await?;
-    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
+    paged(page, total_record_count, start_index, &me, &server.id).await
+}
+
+/// A page of channels with their programmes on air, as `/live_tv/channels` and a query of items by ids answer it.
+pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str) -> laravel::Result<Response> {
+    let view = channel_view(&page, server_id, Some(me)).await?;
+    let programs = ProgramView::of(server_id, view.airing.values(), false).await?;
     Ok(programs.scope(|| view.scope(|| Json(Paged { items: page, total_record_count, start_index }).into_response())))
 }
 
@@ -645,9 +650,14 @@ pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<
     let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
-    let view = channel_view(std::slice::from_ref(&channel), &server.id, Some(&me)).await?;
-    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
-    Ok(programs.scope(|| view.scope(|| Json(&channel).into_response())))
+    one(&channel, &me, &server.id).await
+}
+
+/// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
+pub async fn one(channel: &Channel, me: &User, server_id: &str) -> laravel::Result<Response> {
+    let view = channel_view(std::slice::from_ref(channel), server_id, Some(me)).await?;
+    let programs = ProgramView::of(server_id, view.airing.values(), false).await?;
+    Ok(programs.scope(|| view.scope(|| Json(channel).into_response())))
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.

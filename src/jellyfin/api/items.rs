@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::{Paged, PersonView, favorite_names};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Genre, Item, Library, Person, PlaylistEntry, SeriesProgress, Trailer, TunerHost, User, UserItem};
+use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, SeriesProgress, Trailer, TunerHost, User, UserItem};
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
 #[derive(Serialize)]
@@ -555,6 +555,15 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         let (view, persons, found) = super::search::items(&user, &query, term, shape, &server.id).await?;
         return Ok(view.scope(|| persons.scope(|| Json(Listing::Found(found)).into_response())));
     }
+    // As Jellyfin, ids also reach Live TV channels, which have their own table.
+    // shortcut: ids mixing channels and items answer the channels only; merge the two if a client asks for both.
+    if let Some(ids) = query.ids.as_deref() {
+        let channels = Channel::query().filter(Channel::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>())).get().await?;
+        if !channels.is_empty() {
+            let total = channels.len() as u64;
+            return super::live_tv::paged(channels, total, 0, &user, &server.id).await;
+        }
+    }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let fields: Vec<&str> = query.sort_by.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
@@ -633,6 +642,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             }
             if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.id == id.simple().to_string()) {
                 return Ok(Json(Detail::Library(live)).into_response());
+            }
+            if let Some(channel) = Channel::find(id).await? {
+                return super::live_tv::one(&channel, &user, &server.id).await;
             }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.
