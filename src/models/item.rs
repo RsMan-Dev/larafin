@@ -83,6 +83,10 @@ pub struct Item {
     #[default]
     #[serde(skip)]
     pub remote_trailers: Option<db::Json<Vec<Trailer>>>,
+    /// A photo's EXIF facts, kept by the scan; null when the file has none.
+    #[default]
+    #[serde(skip)]
+    pub photo: Option<db::Json<PhotoInfo>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
     /// The document holding the probe's `Media`, read through `media`.
@@ -222,6 +226,20 @@ pub struct ItemPerson {
 pub struct Trailer {
     pub url: String,
     pub name: Option<String>,
+}
+
+/// A photo's EXIF facts as the scan reads them; all unset when the file has none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PhotoInfo {
+    pub camera_make: Option<String>,
+    pub camera_model: Option<String>,
+    pub exposure_time: Option<f64>,
+    pub focal_length: Option<f64>,
+    pub orientation: Option<u16>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub altitude: Option<f64>,
+    pub iso_speed_rating: Option<u32>,
 }
 
 impl laravel::search::Searchable for Item {}

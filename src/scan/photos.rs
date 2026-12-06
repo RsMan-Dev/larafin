@@ -6,9 +6,10 @@ use laravel::db;
 use laravel::model::create;
 use laravel::storage;
 use laravel::str::Uuid;
+use laravel::time::tz::TimeZone;
 
-use super::{Counts, prune};
-use crate::models::{Image, Item, Library};
+use super::{Counts, exif, prune};
+use crate::models::{Image, Item, Library, PhotoInfo, media_file};
 
 const EXTENSIONS: [&str; 9] = ["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "tif", "tiff"];
 
@@ -44,8 +45,10 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
     for (_, file) in found.iter().filter(|(_, f)| is_photo(f) && !known.contains(f.as_str())) {
         let size = disk.size(file).await? as i64;
         let name = super::stem_of(file).to_owned();
-        let image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path: file.clone(), ..Default::default() };
-        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])) }).await?;
+        let facts = facts_of(file).await;
+        let image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path: file.clone(), width: facts.width, height: facts.height, ..Default::default() };
+        let taken = facts.taken.map(|t| t.to_zoned_datetime(TimeZone::UTC));
+        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: facts.taken.unwrap_or_else(|| laravel::now().timestamp()), photo: (facts.info != PhotoInfo::default()).then(|| db::Json(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
     }
@@ -72,6 +75,12 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         prune(library, "PhotoAlbum", &HashSet::new()).await?;
     }
     Ok(counts)
+}
+
+/// The size, comment and EXIF of a photo file, read off the async threads; empty when the file cannot be read.
+async fn facts_of(file: &str) -> exif::Facts {
+    let Ok(path) = media_file(file) else { return exif::Facts::default() };
+    tokio::task::spawn_blocking(move || exif::read(&path)).await.unwrap_or_default()
 }
 
 /// The folder of a file, as a path below the disk root.

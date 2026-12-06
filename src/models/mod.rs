@@ -31,7 +31,7 @@ pub use display_preference::DisplayPreference;
 pub use document::Document;
 pub use genre::Genre;
 pub use image::Image;
-pub use item::{Item, ItemGenre, ItemPerson, Trailer, disk_file, media_file};
+pub use item::{Item, ItemGenre, ItemPerson, PhotoInfo, Trailer, disk_file, media_file};
 pub use library::Library;
 pub use listing_provider::ListingProvider;
 pub use name_favorite::NameFavorite;

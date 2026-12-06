@@ -26,6 +26,7 @@ use crate::models::{Chapter, Image, Item, ItemPerson, Library, Media, MediaStrea
 mod artwork;
 pub mod books;
 mod covers;
+mod exif;
 pub mod extras;
 pub mod music;
 pub mod naming;

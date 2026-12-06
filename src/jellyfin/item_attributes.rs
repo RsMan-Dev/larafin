@@ -8,7 +8,7 @@ use serde::{Serialize, Serializer};
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
 use crate::jellyfin::shape::Shape;
-use crate::models::{Item, UserConfiguration, UserItem};
+use crate::models::{Item, PhotoInfo, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
 /// What a response shows of its items: the request's shape, and what the accessors read once per request.
@@ -398,19 +398,82 @@ impl Item {
         data
     }
 
+    /// A photo's size is its primary image's, a video's the size of its video stream.
+    fn frame(&self) -> Option<(Option<i64>, Option<i64>)> {
+        if self.kind == "Photo" {
+            resources::image(self, "Primary", 0).map(|p| (p.width, p.height))
+        } else {
+            self.video().map(|v| (v.width, v.height))
+        }
+    }
+
     #[append(when)]
     pub fn width(&self) -> Option<i64> {
-        self.video().and_then(|v| v.width)
+        self.frame().and_then(|(w, _)| w)
     }
 
     #[append(when)]
     pub fn height(&self) -> Option<i64> {
-        self.video().and_then(|v| v.height)
+        self.frame().and_then(|(_, h)| h)
     }
 
     #[append(when, rename = "IsHD")]
     pub fn is_hd(&self) -> Option<bool> {
-        self.video().map(|v| v.width.unwrap_or(0) >= 1260)
+        match self.kind.as_str() {
+            "Photo" => self.frame().filter(|(w, h)| w.is_some() || h.is_some()).map(|(w, h)| w.unwrap_or(0) >= 1260 || h.unwrap_or(0) >= 700),
+            _ => self.video().map(|v| v.width.unwrap_or(0) >= 1260),
+        }
+    }
+
+    fn photo_info(&self) -> Option<&PhotoInfo> {
+        self.photo.as_deref()
+    }
+
+    #[append(when, rename = "CameraMake")]
+    pub fn camera_make_of(&self) -> Option<&String> {
+        self.photo_info()?.camera_make.as_ref()
+    }
+
+    #[append(when, rename = "CameraModel")]
+    pub fn camera_model_of(&self) -> Option<&String> {
+        self.photo_info()?.camera_model.as_ref()
+    }
+
+    #[append(when, rename = "ExposureTime")]
+    pub fn exposure_time_of(&self) -> Option<f64> {
+        self.photo_info()?.exposure_time
+    }
+
+    #[append(when, rename = "FocalLength")]
+    pub fn focal_length_of(&self) -> Option<f64> {
+        self.photo_info()?.focal_length
+    }
+
+    #[append(when, rename = "IsoSpeedRating")]
+    pub fn iso_speed_rating_of(&self) -> Option<u32> {
+        self.photo_info()?.iso_speed_rating
+    }
+
+    #[append(when, rename = "Latitude")]
+    pub fn latitude_of(&self) -> Option<f64> {
+        self.photo_info()?.latitude
+    }
+
+    #[append(when, rename = "Longitude")]
+    pub fn longitude_of(&self) -> Option<f64> {
+        self.photo_info()?.longitude
+    }
+
+    #[append(when, rename = "Altitude")]
+    pub fn altitude_of(&self) -> Option<f64> {
+        self.photo_info()?.altitude
+    }
+
+    /// Jellyfin's `ImageOrientation`: the EXIF orientation (1 to 8) by its name.
+    #[append(when, rename = "ImageOrientation")]
+    pub fn image_orientation_of(&self) -> Option<&'static str> {
+        const NAMES: [&str; 8] = ["TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"];
+        NAMES.get(usize::from(self.photo_info()?.orientation?).checked_sub(1)?).copied()
     }
 
     /// The item's source and its versions', with the default tracks the user's settings pick.
