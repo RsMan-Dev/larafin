@@ -1,11 +1,12 @@
 import type { Resource } from 'solid-js';
 import { api } from '../../../lib/api';
+import Skeleton from '../../atoms/Skeleton';
 import Row from '../../molecules/Row';
 import type { BaseItem, CardShape, ItemsResult } from '../../../types';
 
 const SKELETON = Array.from({ length: 6 }, (_, i) => ({ Id: `${i}`, Name: '', Type: '' }) as BaseItem);
 
-const placeholder = (shape: CardShape) => () => <div data-shape={shape} class="shrink-0 rounded-lg bg-raised aspect-[var(--card-ratio)]" />;
+const placeholder = (shape: CardShape) => () => <Skeleton shape={shape} />;
 
 export const list = (path: string, query: Record<string, string | number | boolean>) =>
     api<ItemsResult>(path, { query }).then((r) => r.Items, () => []);

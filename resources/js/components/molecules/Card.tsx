@@ -111,7 +111,7 @@ export default function Card(props: {
                 }}
             />
             <div
-                class={`card-frame aspect-[var(--card-ratio)] pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
+                class={`card-frame pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
                 style={{ contain: 'layout paint' }}
             >
                 <Show

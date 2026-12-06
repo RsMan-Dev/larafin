@@ -18,6 +18,7 @@
 @import './atoms/nav-link.css';
 @import './atoms/scroller.css';
 @import './atoms/section-title.css';
+@import './atoms/skeleton.css';
 @import './atoms/stack.css';
 @import './atoms/surface.css';
 @import './atoms/toast.css';

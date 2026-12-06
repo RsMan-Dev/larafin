@@ -1,0 +1,5 @@
+/* Grey stand-in for a card while its list loads; data-shape gives its size. */
+.skeleton {
+    @apply shrink-0 rounded-lg bg-raised;
+    aspect-ratio: var(--card-ratio);
+}
