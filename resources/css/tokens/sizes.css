@@ -1,0 +1,13 @@
+:root {
+    --card-portrait: 11.5rem;
+    --card-backdrop: 21.25rem;
+    --card-square: 11.5rem;
+}
+
+@media (max-width: 639px) {
+    :root {
+        --card-portrait: 6.75rem;
+        --card-backdrop: 10.75rem;
+        --card-square: 6.75rem;
+    }
+}

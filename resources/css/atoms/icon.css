@@ -1,0 +1,20 @@
+/* The size sits on .icon alone so that a size utility (h-12 w-12) still overrides it. */
+.icon {
+    @apply h-10 w-10 shrink-0;
+}
+.btn.icon {
+    @apply bg-transparent p-0;
+}
+.btn.icon:hover,
+.btn.icon:focus {
+    @apply bg-veil/10;
+}
+.icon.big {
+    @apply h-12 w-12 max-sm:h-10 max-sm:w-10;
+}
+/* Jellyfin's detail-page action buttons. */
+.icon.action {
+    width: 2.95rem;
+    height: 2.95rem;
+    margin: 0.5rem;
+}

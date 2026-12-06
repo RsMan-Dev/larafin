@@ -105,11 +105,11 @@ function Password() {
             }}
         >
             <Heading>Mot de passe</Heading>
-            <label class="flex flex-col space-y-2 text-sm text-soft">
+            <label class="stack text-sm text-soft">
                 Mot de passe actuel
                 <input type="password" autocomplete="current-password" class="field" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
             </label>
-            <label class="flex flex-col space-y-2 text-sm text-soft">
+            <label class="stack text-sm text-soft">
                 Nouveau mot de passe
                 <input type="password" autocomplete="new-password" class="field" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>

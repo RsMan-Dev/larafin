@@ -1,0 +1,8 @@
+.menu-item {
+    @apply flex w-full items-center rounded-lg px-4 py-3 text-left text-soft;
+    outline: none;
+}
+.menu-item:hover,
+.menu-item:focus {
+    @apply bg-veil/10 text-fg;
+}

@@ -124,26 +124,26 @@ export default function Epub(props: ReaderProps) {
         <div class="fixed inset-0 bg-black">
             <div ref={el} class={`h-full w-full ${ready() ? '' : 'opacity-0'}`} />
             <Bar title={props.name} onClose={props.onClose}>
-                <button type="button" data-nav aria-label="Table des matières" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={() => setTocOpen(true)}>
+                <button type="button" data-nav aria-label="Table des matières" class="btn icon big" onClick={() => setTocOpen(true)}>
                     <Icon name="toc" />
                 </button>
-                <button type="button" data-nav aria-label="Thème" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={cycleTheme}>
+                <button type="button" data-nav aria-label="Thème" class="btn icon big" onClick={cycleTheme}>
                     <Icon name="palette" />
                 </button>
-                <button type="button" data-nav aria-label="Texte plus petit" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={() => sizeStep(-1)}>
+                <button type="button" data-nav aria-label="Texte plus petit" class="btn icon big" onClick={() => sizeStep(-1)}>
                     <Icon name="text_decrease" />
                 </button>
-                <button type="button" data-nav aria-label="Texte plus grand" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={() => sizeStep(1)}>
+                <button type="button" data-nav aria-label="Texte plus grand" class="btn icon big" onClick={() => sizeStep(1)}>
                     <Icon name="text_increase" />
                 </button>
-                <button type="button" data-nav aria-label="Plein écran" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={() => void document.documentElement.requestFullscreen?.()}>
+                <button type="button" data-nav aria-label="Plein écran" class="btn icon big" onClick={() => void document.documentElement.requestFullscreen?.()}>
                     <Icon name="fullscreen" />
                 </button>
             </Bar>
-            <button type="button" data-nav aria-label="Page précédente" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 left-2" onClick={() => turn(false)}>
+            <button type="button" data-nav aria-label="Page précédente" class="btn icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 left-2" onClick={() => turn(false)}>
                 <Icon name="chevron_left" />
             </button>
-            <button type="button" data-nav aria-label="Page suivante" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 right-2" onClick={() => turn(true)}>
+            <button type="button" data-nav aria-label="Page suivante" class="btn icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 right-2" onClick={() => turn(true)}>
                 <Icon name="chevron_right" />
             </button>
             <Show when={tocOpen()}>

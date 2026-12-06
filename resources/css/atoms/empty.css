@@ -1,0 +1,4 @@
+/* Message shown in place of an empty list. */
+.empty {
+    @apply mx-auto mt-24 max-w-md text-center text-lg text-muted;
+}

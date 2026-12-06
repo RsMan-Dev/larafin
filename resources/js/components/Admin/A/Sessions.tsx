@@ -58,7 +58,7 @@ export default function Sessions() {
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <For each={sessions()} fallback={<li class="text-muted">Aucun appareil actif</li>}>
                     {(s) => (
-                        <li class="flex flex-col space-y-2 surface p-4">
+                        <li class="stack surface p-4">
                             <p class="font-medium">{s.UserName}</p>
                             <p class="text-sm text-muted">
                                 {s.Client} {s.ApplicationVersion}

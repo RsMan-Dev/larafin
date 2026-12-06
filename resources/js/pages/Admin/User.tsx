@@ -145,7 +145,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
     };
     return (
         <div class="flex max-w-2xl flex-col space-y-4">
-            <label class="flex flex-col space-y-2 text-sm text-muted">
+            <label class="stack text-sm text-muted">
                 Classification maximale
                 <select
                     data-nav
@@ -180,7 +180,7 @@ function Parental(props: { user: AdminUser; policy: Policy; set: SetPolicy; save
                 )}
             </For>
             <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
-                <label class="flex flex-col space-y-2 text-sm text-muted">
+                <label class="stack text-sm text-muted">
                     Jour
                     <select data-nav class="field" value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
                         <For each={DAYS}>{(d) => <option value={d}>{d}</option>}</For>

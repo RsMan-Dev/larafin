@@ -56,7 +56,7 @@ function Libraries(props: { views: BaseItem[]; state: State }) {
     return (
         <>
             <Heading>Mes médias : ordre et dossiers masqués</Heading>
-            <ul class="flex flex-col space-y-2">
+            <ul class="stack">
                 <For each={order()}>
                     {(view, i) => (
                         <li class="flex items-center space-x-2">

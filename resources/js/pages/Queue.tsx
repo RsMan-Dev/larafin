@@ -32,7 +32,7 @@ function Btn(props: { icon: string; label: string; active?: boolean; onClick: ()
             data-nav
             aria-label={props.label}
             title={props.label}
-            class={`btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 ${props.active ? 'text-accent' : ''}`}
+            class={`btn icon big ${props.active ? 'text-accent' : ''}`}
             onClick={props.onClick}
         >
             <Icon name={props.icon} size={24} />
@@ -68,7 +68,7 @@ export default function Queue() {
         <AppShell title="Lecture en cours" back>
             <Show
                 when={item() || target()}
-                fallback={<p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Rien n'est en cours de lecture</p>}
+                fallback={<p class="empty">Rien n'est en cours de lecture</p>}
             >
                 <div class="mx-auto max-w-2xl space-y-6 p-6">
                     <Show when={item()}>
@@ -146,7 +146,7 @@ export default function Queue() {
                             <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
                         </Show>
                         <Show when={item()?.MediaType === 'Audio'}>
-                            <Link href="/web/lyrics" class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10 max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
+                            <Link href="/web/lyrics" class="btn icon big max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
                                 <Icon name="lyrics" size={24} />
                             </Link>
                         </Show>

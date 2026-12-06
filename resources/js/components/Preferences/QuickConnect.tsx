@@ -26,7 +26,7 @@ export default function QuickConnect() {
                 Pour utiliser la connexion rapide, appuyez sur le bouton 'Connexion rapide' de l'appareil à connecter et entrez le
                 code affiché ci-dessous.
             </p>
-            <label class="flex flex-col space-y-2 text-sm text-soft">
+            <label class="stack text-sm text-soft">
                 Code de connexion rapide
                 <input
                     class="field"

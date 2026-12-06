@@ -1,0 +1,47 @@
+.btn {
+    outline: none;
+}
+.focusable:focus,
+.nav-link:focus,
+.btn:focus {
+    outline: 2px solid rgb(var(--c-fg));
+    outline-offset: 2px;
+}
+.nav-link {
+    @apply rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap text-soft transition-colors;
+}
+.nav-link:hover,
+.nav-link:focus {
+    @apply bg-veil/10 text-fg;
+}
+.nav-link[aria-current='page'],
+.nav-link[aria-current='true'],
+.nav-link[aria-selected='true'],
+.nav-link[aria-pressed='true'] {
+    @apply bg-fg text-ink;
+}
+.btn {
+    @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
+}
+.btn:hover,
+.btn:focus {
+    @apply bg-veil/20;
+}
+.btn.primary {
+    @apply bg-accent text-accent-on;
+}
+.btn.primary:hover,
+.btn.primary:focus {
+    @apply bg-accent-strong;
+}
+.btn.danger {
+    @apply bg-red-500/15 text-red-300;
+}
+.btn.danger:hover,
+.btn.danger:focus {
+    @apply bg-red-500/30;
+}
+/* Space between an icon and its text: flex gap is unknown to Chrome 61. */
+.btn > * + * {
+    margin-left: 0.5rem;
+}

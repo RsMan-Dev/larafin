@@ -105,7 +105,7 @@ export function Heading(props: { children: JSX.Element }) {
 
 export function Select(props: { label: string; value: string; options: [string, string][]; help?: string; onChange: (v: string) => void }) {
     return (
-        <label class="flex flex-col space-y-2 text-sm text-soft">
+        <label class="stack text-sm text-soft">
             {props.label}
             <select
                 class="field"

@@ -135,7 +135,7 @@ export default function Pdf(props: ReaderProps) {
                     type="button"
                     data-nav
                     aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
-                    class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10"
+                    class="btn icon big"
                     onClick={toggleFullscreen}
                 >
                     <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />

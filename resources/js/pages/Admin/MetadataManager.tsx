@@ -70,7 +70,7 @@ export default function MetadataManager() {
                             <>
                                 <h2 class="text-lg font-semibold">{item().Name}</h2>
                                 <p class="text-sm text-muted">{item().Type}</p>
-                                <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                                <div class="wrap">
                                     <For each={ACTIONS}>
                                         {([kind, label]) => (
                                             <button type="button" class="btn mb-2" data-nav onClick={() => edit(kind)}>

@@ -1,0 +1,13 @@
+.nav-link {
+    @apply rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap text-soft transition-colors;
+}
+.nav-link:hover,
+.nav-link:focus {
+    @apply bg-veil/10 text-fg;
+}
+.nav-link[aria-current='page'],
+.nav-link[aria-current='true'],
+.nav-link[aria-selected='true'],
+.nav-link[aria-pressed='true'] {
+    @apply bg-fg text-ink;
+}

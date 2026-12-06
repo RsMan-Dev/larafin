@@ -1,0 +1,47 @@
+/* Native modal: components/Dialog.tsx. The padding stays 0 so a click on the box edge is not a backdrop click. */
+dialog {
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    width: calc(100% - 2rem);
+    max-width: 28rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+    background: rgb(var(--c-panel));
+    color: rgb(var(--c-soft));
+}
+dialog[data-wide] {
+    max-width: 48rem;
+}
+dialog[data-sheet] {
+    max-width: 24rem;
+}
+dialog[data-sheet] > * {
+    margin: 0;
+}
+dialog[open] {
+    animation: scaleup 140ms ease-out both;
+}
+dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+}
+dialog[open]::backdrop {
+    animation: fadein 200ms ease-out both;
+}
+dialog > h2 {
+    margin: 0;
+    padding: 1rem 1.25rem 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+dialog > :not(h2):not(footer) {
+    margin: 0.75rem 1.25rem;
+}
+dialog > footer {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.75rem 1.25rem 1.25rem;
+}
+dialog > footer > * + * {
+    margin-left: 0.5rem;
+}

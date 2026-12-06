@@ -156,13 +156,13 @@ export default function Hero(props: {
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
                     <Show when={book() && it().CanDownload}>
-                        <a class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
+                        <a class="btn icon action" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
                     </Show>
                     <button
                         type="button"
-                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
+                        class="btn icon action"
                         data-nav
                         aria-label="Vu"
                         aria-pressed={!!it().UserData?.Played}
@@ -172,7 +172,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
+                        class="btn icon action"
                         data-nav
                         aria-label="Favori"
                         aria-pressed={!!it().UserData?.IsFavorite}
@@ -182,7 +182,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
+                        class="btn icon action"
                         data-nav
                         aria-label="Plus d'options"
                         onClick={() => void openItemMenu(it()).then(props.changed, props.fail)}
@@ -198,7 +198,7 @@ export default function Hero(props: {
                         <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>
                         <button
                             type="button"
-                            class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
+                            class="btn icon action"
                             data-nav
                             aria-label={open() ? 'Réduire' : 'Développer'}
                             aria-expanded={open()}

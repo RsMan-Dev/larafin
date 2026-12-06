@@ -36,7 +36,7 @@ export default function TunerDialog(props: { tuner: Tuner | null; onClose: () =>
     return (
         <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error()} />
-            <label class="flex flex-col space-y-2 text-sm text-muted">
+            <label class="stack text-sm text-muted">
                 Type de tuner
                 <select class="field w-full" data-nav value={kind()} disabled={!!props.tuner} onChange={(e) => setKind(e.currentTarget.value)}>
                     {KINDS.map(([value, label]) => (

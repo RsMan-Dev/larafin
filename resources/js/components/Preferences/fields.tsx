@@ -36,7 +36,7 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {
     const f = () => props.field;
     return (
-        <label class="flex flex-col space-y-2 text-sm text-soft">
+        <label class="stack text-sm text-soft">
             {f().label}
             <Show
                 when={f().type !== 'area'}

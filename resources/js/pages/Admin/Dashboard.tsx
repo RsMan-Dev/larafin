@@ -75,7 +75,7 @@ export default function Dashboard() {
                             </dl>
                         )}
                     </Show>
-                    <div class="mt-4 flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                    <div class="mt-4 wrap">
                         <button type="button" class="btn primary mb-2" data-nav onClick={() => void run('/Library/Refresh', 'Analyse des bibliothèques lancée')}>
                             <Icon name="refresh" size={18} class="mr-2" />
                             Analyser toutes les bibliothèques

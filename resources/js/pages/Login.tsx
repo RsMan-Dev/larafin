@@ -103,7 +103,7 @@ export default function Login() {
                 }}
             >
                 <h1 class="text-xl font-semibold">Connexion</h1>
-                <label class="flex flex-col space-y-2">
+                <label class="stack">
                     <span class="label">Utilisateur</span>
                     <input
                         type="text"
@@ -115,7 +115,7 @@ export default function Login() {
                         <span class="text-sm text-red-400">{form.errors.name}</span>
                     </Show>
                 </label>
-                <label class="flex flex-col space-y-2">
+                <label class="stack">
                     <span class="label">Mot de passe</span>
                     <input
                         type="password"

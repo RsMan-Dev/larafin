@@ -1,0 +1,3 @@
+.section-title {
+    @apply mb-4 text-lg font-semibold tracking-tight text-fg sm:text-xl;
+}

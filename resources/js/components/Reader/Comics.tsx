@@ -75,10 +75,10 @@ export default function Comics(props: ReaderProps) {
             <Bar title={props.name} onClose={props.onClose}>
                 <Show when={status() === 'ready'}>
                     <span class="shrink-0 tabular-nums">{index() + 1} / {urls().length}</span>
-                    <button type="button" data-nav class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={toggleRtl}>
+                    <button type="button" data-nav class="btn icon big" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={toggleRtl}>
                         <Icon name="swap_horiz" />
                     </button>
-                    <button type="button" data-nav class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" aria-label="Double page" aria-pressed={perView() === 2} onClick={togglePages}>
+                    <button type="button" data-nav class="btn icon big" aria-label="Double page" aria-pressed={perView() === 2} onClick={togglePages}>
                         <Icon name={perView() === 2 ? 'devices_fold' : 'import_contacts'} />
                     </button>
                 </Show>

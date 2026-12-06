@@ -1,0 +1,24 @@
+@font-face {
+    font-family: 'Material Icons';
+    src: url('../../fonts/MaterialIcons-Regular.woff2') format('woff2');
+    font-display: block;
+}
+
+html {
+    color-scheme: dark;
+    font-size: 93%;
+    font-family: var(--font);
+    background: rgb(var(--c-ink));
+}
+body {
+    color: rgb(var(--c-soft));
+    background-image: linear-gradient(0deg, rgb(var(--c-ink)) 35%, rgb(var(--c-panel)));
+    background-attachment: fixed;
+    -webkit-tap-highlight-color: transparent;
+}
+::selection {
+    background: rgba(var(--c-accent), 0.45);
+}
+.page {
+    min-height: 100vh;
+}

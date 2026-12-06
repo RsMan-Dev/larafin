@@ -27,7 +27,7 @@ export default function Bar(props: { title: string; onClose: () => void; childre
                 type="button"
                 data-nav
                 aria-label="Fermer"
-                class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10"
+                class="btn icon big"
                 onClick={props.onClose}
             >
                 <Icon name="close" />

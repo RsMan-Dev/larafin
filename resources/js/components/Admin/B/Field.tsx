@@ -11,7 +11,7 @@ export function Input(props: {
     onInput: (value: string) => void;
 }) {
     return (
-        <label class="flex flex-col space-y-2 text-sm text-muted">
+        <label class="stack text-sm text-muted">
             {props.label}
             <input
                 type={props.type ?? 'text'}
@@ -52,7 +52,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
         setText('');
     };
     return (
-        <label class="flex flex-col space-y-2 text-sm text-muted">
+        <label class="stack text-sm text-muted">
             {props.label}
             <input
                 type="text"
@@ -62,7 +62,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
                 onInput={(e) => setText(e.currentTarget.value)}
                 onKeyDown={add}
             />
-            <span class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+            <span class="wrap">
                 <For each={props.values}>
                     {(tag) => (
                         <button

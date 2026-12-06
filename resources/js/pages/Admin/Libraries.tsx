@@ -60,7 +60,7 @@ export default function Libraries() {
                 </Show>
                 <Show when={tab() === 'folders'}>
                     <div class="grid gap-4">
-                        <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                        <div class="wrap">
                             <button type="button" class="btn primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
                                 Ajouter une bibliothèque
                             </button>

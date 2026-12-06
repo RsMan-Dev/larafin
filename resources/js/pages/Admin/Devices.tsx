@@ -57,7 +57,7 @@ export default function Devices() {
             <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <For each={devices()?.Items}>
                     {(d) => (
-                        <li class="flex flex-col space-y-2 surface p-4">
+                        <li class="stack surface p-4">
                             <p class="font-medium">{d.CustomName || d.Name}</p>
                             <p class="text-sm text-muted">
                                 {d.AppName} {d.AppVersion}
@@ -92,7 +92,7 @@ export default function Devices() {
                                 }
                             >
                                 <form
-                                    class="mt-auto flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2 pt-2"
+                                    class="mt-auto wrap pt-2"
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         void save(d.Id, renaming()?.value.trim() ?? '');

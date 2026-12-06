@@ -1,9 +1,7 @@
-// reset, then the house components, then utilities: source order replaces @layer, unknown to old WebViews
-import '../css/reset.css';
+// reset, then app.css (tokens, base, atoms, molecules), then utilities: source order replaces @layer, unknown to old WebViews
+import '../css/base/reset.css';
 import 'uno:preflights.css';
 import '../css/app.css';
-import '../css/layout.css';
-import '../css/themes.css';
 import 'uno:shortcuts.css';
 import 'uno:default.css';
 import { createInertiaApp, usePage } from 'inertia-adapter-solid';

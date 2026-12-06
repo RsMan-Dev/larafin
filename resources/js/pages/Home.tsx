@@ -138,7 +138,7 @@ function Favorites() {
             <For each={rows}>{(r) => <Shelf title={r.title} shape={r.shape} res={r.res} />}</For>
             <Shelf title="Personnes" shape="portrait" res={persons} />
             <Show when={empty()}>
-                <p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun favori</p>
+                <p class="empty">Aucun favori</p>
             </Show>
         </>
     );

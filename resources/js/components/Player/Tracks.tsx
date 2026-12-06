@@ -53,7 +53,7 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
     };
     return (
         <Show when={show()}>
-            <button type="button" data-nav aria-label={k.label} title={k.label} class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={open}>
+            <button type="button" data-nav aria-label={k.label} title={k.label} class="btn icon big" onClick={open}>
                 <Icon name={k.icon} size={24} />
             </button>
         </Show>

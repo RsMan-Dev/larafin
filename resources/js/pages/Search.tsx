@@ -52,7 +52,7 @@ function Results(props: { term: () => string; kind: () => string }) {
                 {(r) => <Row title={r.title} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
             </For>
             <Show when={none()}>
-                <p class="mx-auto mt-24 max-w-md text-center text-lg text-muted">Aucun résultat</p>
+                <p class="empty">Aucun résultat</p>
             </Show>
         </>
     );

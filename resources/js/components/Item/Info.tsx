@@ -42,7 +42,7 @@ export default function Info(props: { item: BaseItem }) {
                 </div>
             </Show>
             <Show when={props.item.ExternalUrls?.length}>
-                <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
+                <div class="wrap">
                     <For each={props.item.ExternalUrls}>
                         {(l) => (
                             <a
