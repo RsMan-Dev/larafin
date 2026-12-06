@@ -20,6 +20,18 @@ impl Node {
     pub fn attr(&self, name: &str) -> Option<&str> {
         self.attrs.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
     }
+
+    /// The descendants named `name`, in document order.
+    pub fn all(&self, name: &str) -> Vec<&Node> {
+        let mut found = Vec::new();
+        for kid in &self.kids {
+            if kid.name == name {
+                found.push(kid);
+            }
+            found.extend(kid.all(name));
+        }
+        found
+    }
 }
 
 /// The root element of a document.
@@ -53,9 +65,10 @@ pub fn tree(xml: &str) -> Option<Node> {
 fn attributes(tag: &str) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
     let mut rest = tag;
-    while let Some((key, after)) = rest.split_once("=\"") {
-        let Some((value, next)) = after.split_once('"') else { break };
-        pairs.push((key.rsplit(' ').next().unwrap_or_default().to_owned(), unescape(value)));
+    while let Some((key, after)) = rest.split_once('=') {
+        let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else { break };
+        let Some((value, next)) = after[1..].split_once(quote) else { break };
+        pairs.push((key.split_whitespace().last().unwrap_or_default().to_owned(), unescape(value)));
         rest = next;
     }
     pairs

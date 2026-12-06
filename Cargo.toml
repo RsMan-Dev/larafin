@@ -32,7 +32,7 @@ md-5 = "0.11"
 ring = "0.17"
 notify = "9"
 fancy-regex = "0.14"
-flate2 = "1"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]
