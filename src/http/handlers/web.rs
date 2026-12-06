@@ -28,6 +28,13 @@ pub struct Login {
 
 #[laravel::input]
 #[validate(anyone)]
+pub struct QuickLogin {
+    #[validate(required)]
+    secret: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
 pub struct Progress {
     position_seconds: i64,
     #[serde(default)]
@@ -84,6 +91,15 @@ pub async fn login(auth: Auth<User>, form: Valid<Login>) -> laravel::Result<Redi
     }
     let Some(user) = auth.validate(&form.name, &password).await?.filter(|u| !u.is_disabled) else {
         invalid!(name => "Nom ou mot de passe incorrect.");
+    };
+    auth.login(&user).await?;
+    Ok(Redirect::intended(home, ()))
+}
+
+/// Signs the session in with an approved Quick Connect secret, as Jellyfin's login page does.
+pub async fn quick_login(auth: Auth<User>, form: Valid<QuickLogin>) -> laravel::Result<Redirect> {
+    let Some(user) = crate::jellyfin::api::quick_connect::redeem(&form.secret).await? else {
+        invalid!(secret => "Code expiré ou non approuvé.");
     };
     auth.login(&user).await?;
     Ok(Redirect::intended(home, ()))

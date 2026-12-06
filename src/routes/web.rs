@@ -10,6 +10,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(web::to_wizard).group(|route| {
     route.get("/web/login", web::show_login);
     route.post("/web/login", web::login);
+    route.post("/web/login/quick", web::quick_login);
     route.get("/web/forgotpasswordpin", web::forgot_password);
     route.middleware(Authenticate).group(|route| {
         route.post("/web/logout", web::logout);

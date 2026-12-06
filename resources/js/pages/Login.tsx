@@ -1,4 +1,4 @@
-import { useForm } from 'inertia-adapter-solid';
+import { router, useForm } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import banner from '../../images/banner.png';
 import { api } from '../api';
@@ -48,6 +48,7 @@ export default function Login() {
                     if (s.Authenticated) {
                         stop();
                         setApproved(true);
+                        router.post('/web/login/quick', { secret: status.Secret });
                     }
                 } catch (e) {
                     stop();

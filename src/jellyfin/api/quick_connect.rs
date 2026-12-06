@@ -124,10 +124,17 @@ pub struct SecretInput {
 /// `POST /users/authenticate_with_quick_connect`: signs in once, then the secret is spent.
 pub async fn authenticate(server: Section<Server>, request: Request) -> laravel::Result<Response> {
     let input: SecretInput = request.parse()?;
-    let entry: Pending = cache::get(&format!("quick-connect:{}", input.secret)).await?.or_abort(401)?;
-    let mut user = User::find(entry.user.or_abort(401)?).await?.filter(|u| !u.is_disabled).or_abort(401)?;
-    cache::forget(&format!("quick-connect:{}", input.secret)).await?;
+    let user = redeem(&input.secret).await?.or_abort(401)?;
+    sign_in(&user, &request, &server).await
+}
+
+/// The enabled user who approved `secret`, once: the secret is then spent.
+pub async fn redeem(secret: &str) -> laravel::Result<Option<User>> {
+    let Some(entry) = cache::get::<Pending>(&format!("quick-connect:{secret}")).await? else { return Ok(None) };
+    let Some(id) = entry.user else { return Ok(None) };
+    let Some(mut user) = User::find(id).await?.filter(|u| !u.is_disabled) else { return Ok(None) };
+    cache::forget(&format!("quick-connect:{secret}")).await?;
     cache::forget(&format!("quick-connect:code:{}", entry.code)).await?;
     laravel::model::update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
-    sign_in(&user, &request, &server).await
+    Ok(Some(user))
 }
