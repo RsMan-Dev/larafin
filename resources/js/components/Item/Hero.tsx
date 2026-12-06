@@ -7,6 +7,7 @@ import { clock } from '../Player/Osd';
 import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
 import { openItemMenu, type Outcome } from '../ItemMenu';
+import { downloadUrl } from '../ItemMenu/actions';
 
 const ROUND =
     'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
@@ -27,6 +28,7 @@ export default function Hero(props: {
     const [open, setOpen] = createSignal(false);
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
+    const book = () => it().Type === 'Book';
     const logo = () => (logoFailed() ? null : imageUrl(it(), 'Logo', 600));
     const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
     // seconds to resume from; folders have no position to resume
@@ -49,12 +51,12 @@ export default function Hero(props: {
             <div
                 class={`flex flex-col items-center text-center ${props.backdrop ? 'pt-[59vh] md:pt-[calc(59vh+2.6rem)]' : 'pt-[7.9rem]'}`}
             >
-                {/* without a backdrop Jellyfin shows a wide or square item's own image card above the title */}
-                <Show when={!props.backdrop && (wide() || square())}>
+                {/* without a backdrop Jellyfin shows a wide, square or book item's own image card above the title */}
+                <Show when={!props.backdrop && (wide() || square() || book())}>
                     <div
-                        class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-[13.1rem] w-[13.1rem] max-md:h-[7.75rem] max-md:w-[7.75rem]' : 'h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]'}`}
+                        class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-[13.1rem] w-[13.1rem] max-md:h-[7.75rem] max-md:w-[7.75rem]' : book() ? 'h-[13.1rem] w-[8.75rem] max-md:h-[7.75rem] max-md:w-[5.2rem]' : 'h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]'}`}
                     >
-                        <Icon name={square() ? 'album' : 'tv'} size={64} class="text-white/15" />
+                        <Icon name={square() ? 'album' : book() ? 'book' : 'tv'} size={64} class="text-white/15" />
                         <Show when={imageUrl(it(), 'Primary', 600)}>
                             {(src) => (
                                 <img
@@ -154,6 +156,12 @@ export default function Hero(props: {
                         </Link>
                     </Show>
                     <Actions item={it()} fail={props.fail} />
+                    {/* Jellyfin promotes a book's download from the menu to the page */}
+                    <Show when={book() && it().CanDownload}>
+                        <a class={ROUND} data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download>
+                            <Icon name="file_download" />
+                        </a>
+                    </Show>
                     <button
                         type="button"
                         class={ROUND}

@@ -74,6 +74,10 @@ export default function Epub(props: ReaderProps) {
             // Swipe on the page content: the iframe has its own document, so the listeners go there.
             r.on('rendered', (_section: unknown, view: { document: Document }) => {
                 let x = 0;
+                // the bar listens on this window: pointer moves and taps over the page would never reach it
+                const wake = () => window.dispatchEvent(new Event('pointermove'));
+                view.document.addEventListener('pointermove', wake);
+                view.document.addEventListener('pointerdown', wake);
                 view.document.addEventListener('touchstart', (e) => (x = e.touches[0].clientX), { passive: true });
                 view.document.addEventListener('touchend', (e) => {
                     const dx = e.changedTouches[0].clientX - x;
