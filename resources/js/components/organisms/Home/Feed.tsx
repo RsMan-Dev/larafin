@@ -1,9 +1,10 @@
 import { createResource, For, Match, Show, Switch, lazy } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { listItems } from '../../../lib/items';
 import Row from '../../molecules/Row';
 import { loadDisplay, loadUser } from '../Preferences/common';
 import type { BaseItem, CardShape } from '../../../types';
-import { list, Shelf } from './Shelf';
+import { Shelf } from './Shelf';
 
 const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
 
@@ -27,17 +28,17 @@ const DEFAULT_SECTIONS = ['smallLibraryTiles', 'resume', 'resumeaudio', 'resumeb
 
 function Resume(props: { title: string; media: string; shape: CardShape }) {
     const [res] = createResource(() =>
-        list(`/Users/${userId()}/Items/Resume`, { Limit: 12, Recursive: true, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false, MediaTypes: props.media }),
+        listItems(`/Users/${userId()}/Items/Resume`, { Limit: 12, Recursive: true, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false, MediaTypes: props.media }),
     );
     return <Shelf title={props.title} shape={props.shape} res={res} />;
 }
 
 /** The home sections, in the order and presence chosen in the user's home preferences. */
 export default function Feed() {
-    const [views] = createResource(() => list('/UserViews', { userId: userId() }));
+    const [views] = createResource(() => listItems('/UserViews', { userId: userId() }));
     const [settings] = createResource(() => Promise.all([loadUser(), loadDisplay()]).catch(() => undefined));
     const [next] = createResource(() =>
-        list('/Shows/NextUp', { userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false }),
+        listItems('/Shows/NextUp', { userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false }),
     );
     const config = () => settings()?.[0].Configuration;
     const sections = () => DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs[`homesection${i}`] || fallback);

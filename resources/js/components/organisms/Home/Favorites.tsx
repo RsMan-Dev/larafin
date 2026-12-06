@@ -1,6 +1,7 @@
 import { createResource, For, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
-import { list, Shelf } from './Shelf';
+import { listItems } from '../../../lib/items';
+import { Shelf } from './Shelf';
 
 const GROUPS = [
     ['Films', 'Movie', 'portrait'],
@@ -16,7 +17,7 @@ export default function Favorites() {
         title,
         shape,
         res: createResource(() =>
-            list(`/Users/${userId()}/Items`, {
+            listItems(`/Users/${userId()}/Items`, {
                 Filters: 'IsFavorite',
                 Recursive: true,
                 IncludeItemTypes: type,
@@ -26,7 +27,7 @@ export default function Favorites() {
             }),
         )[0],
     }));
-    const [persons] = createResource(() => list('/Persons', { userId: userId(), IsFavorite: true }));
+    const [persons] = createResource(() => listItems('/Persons', { userId: userId(), IsFavorite: true }));
     const empty = () => [...rows.map((r) => r.res), persons].every((r) => !r.loading && !r()?.length);
 
     return (

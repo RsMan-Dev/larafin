@@ -1,7 +1,8 @@
 import { createResource, For, Show } from 'solid-js';
-import { api, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
+import { listItems } from '../../../lib/items';
 import { clock } from '../../../lib/time';
-import type { BaseItem, ItemsResult } from '../../../types';
+import type { BaseItem } from '../../../types';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';
 import { playIds } from './playback';
@@ -12,9 +13,7 @@ type Named = { Name: string; Id: string };
 /** The tracks of an album: disc headings when there are several, one play button per track that queues the rest. */
 export function Tracks(props: { id: string }) {
     const [tracks] = createResource(() =>
-        api<ItemsResult>(`/Users/${userId()}/Items`, {
-            query: { ParentId: props.id, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 500, Fields: 'ArtistItems' },
-        }).then((r) => r.Items, () => [] as BaseItem[]),
+        listItems(`/Users/${userId()}/Items`, { ParentId: props.id, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 500, Fields: 'ArtistItems' }),
     );
     const discs = () => new Set((tracks() ?? []).map((t) => t.ParentIndexNumber ?? 1));
     const multi = () => discs().size > 1;

@@ -2,7 +2,8 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { api, userId } from '../../../lib/api';
-import type { ItemsResult, UserData } from '../../../types';
+import { listItems } from '../../../lib/items';
+import type { UserData } from '../../../types';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import { access } from '../ItemMenu/access';
@@ -17,7 +18,7 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const playlist = props.kind === 'Playlist';
     const [name, setName] = createSignal('');
     const [existing] = createResource(() =>
-        api<ItemsResult>(`/Users/${userId()}/Items`, { query: { IncludeItemTypes: props.kind, Recursive: true, SortBy: 'SortName' } }).then((r) => r.Items, () => []),
+        listItems(`/Users/${userId()}/Items`, { IncludeItemTypes: props.kind, Recursive: true, SortBy: 'SortName' }),
     );
     const run = (job: Promise<unknown>) => job.then(props.onDone, fail);
     const ids = props.ids.join(',');

@@ -1,7 +1,6 @@
 import { createResource, For, onCleanup, Show } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
-import { formatRuntime } from '../../../lib/items';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { formatRuntime, listItems } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
 import { reorderable } from '../../../player/reorder';
@@ -54,7 +53,7 @@ export function Albums(props: { id: string }) {
 export function Playlist(props: { id: string }) {
     const [items, { mutate, refetch }] = createResource(
         () => props.id,
-        (id) => api<ItemsResult>(`/Playlists/${id}/Items`, { query: { UserId: userId(), Fields: 'PrimaryImageAspectRatio' } }).then((r) => r.Items, () => [] as BaseItem[]),
+        (id) => listItems(`/Playlists/${id}/Items`, { UserId: userId(), Fields: 'PrimaryImageAspectRatio' }),
     );
 
     // Optimistic: the row moves at once; a failed call reloads the server's order.

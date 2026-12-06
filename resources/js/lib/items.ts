@@ -1,6 +1,10 @@
 // Item helpers the pages share: image URLs, links, runtimes, the favourite and played toggles.
 import { api, authToken, userId } from './api';
-import type { BaseItem, UserData } from '../types';
+import type { BaseItem, ItemsResult, UserData } from '../types';
+
+/** An item list's items; an empty list when the call fails, so a shelf just hides. */
+export const listItems = (path: string, query: Record<string, string | number | boolean | undefined>) =>
+    api<ItemsResult>(path, { query }).then((r) => r.Items, () => [] as BaseItem[]);
 
 export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner' | 'Disc';
 

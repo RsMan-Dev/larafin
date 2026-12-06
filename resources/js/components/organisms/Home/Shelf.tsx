@@ -1,13 +1,9 @@
 import type { Resource } from 'solid-js';
-import { api } from '../../../lib/api';
 import Skeleton from '../../atoms/Skeleton';
 import Row from '../../molecules/Row';
-import type { BaseItem, CardShape, ItemsResult } from '../../../types';
+import type { BaseItem, CardShape } from '../../../types';
 
 const SKELETON = Array.from({ length: 6 }, (_, i) => ({ Id: `${i}`, Name: '', Type: '' }) as BaseItem);
-
-export const list = (path: string, query: Record<string, string | number | boolean>) =>
-    api<ItemsResult>(path, { query }).then((r) => r.Items, () => []);
 
 /** A shelf fed by a resource: skeleton cards while loading, nothing when empty. */
 export function Shelf(props: { title: string; href?: string; shape: CardShape; res: Resource<BaseItem[]> }) {

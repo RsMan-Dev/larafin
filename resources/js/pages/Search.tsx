@@ -2,19 +2,16 @@ import { For, Show, createResource, createSignal, onCleanup, onMount } from 'sol
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { Link, router } from '../lib/inertia';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../lib/api';
-import { itemHref } from '../lib/items';
+import { FIELDS, IMAGE_QUERY, userId } from '../lib/api';
+import { itemHref, listItems } from '../lib/items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';
 import { installNav } from '../input/nav';
-import type { BaseItem, CardShape, ItemsResult } from '../types';
-
-const list = (path: string, query: Record<string, string | number | boolean>) =>
-    api<ItemsResult>(path, { query }).then((r) => r.Items, () => []);
+import type { BaseItem, CardShape } from '../types';
 
 const find = (types: string) => (term: string) =>
-    list(`/Users/${userId()}/Items`, {
+    listItems(`/Users/${userId()}/Items`, {
         searchTerm: term,
         IncludeItemTypes: types,
         Recursive: true,
@@ -24,7 +21,7 @@ const find = (types: string) => (term: string) =>
     });
 
 const findPersons = (term: string) =>
-    list('/Persons', { searchTerm: term, userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY });
+    listItems('/Persons', { searchTerm: term, userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY });
 
 const ROWS: [string, CardShape, (term: string) => Promise<BaseItem[]>][] = [
     ['Films', 'portrait', find('Movie')],
@@ -61,7 +58,7 @@ function Results(props: { term: () => string; kind: () => string }) {
 
 function Suggestions() {
     const [items] = createResource(() =>
-        list(`/Users/${userId()}/Items`, {
+        listItems(`/Users/${userId()}/Items`, {
             SortBy: 'IsFavoriteOrLiked,Random',
             IncludeItemTypes: 'Movie,Series',
             Recursive: true,
