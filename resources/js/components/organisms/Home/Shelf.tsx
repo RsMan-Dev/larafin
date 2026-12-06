@@ -6,8 +6,6 @@ import type { BaseItem, CardShape, ItemsResult } from '../../../types';
 
 const SKELETON = Array.from({ length: 6 }, (_, i) => ({ Id: `${i}`, Name: '', Type: '' }) as BaseItem);
 
-const placeholder = (shape: CardShape) => () => <Skeleton shape={shape} />;
-
 export const list = (path: string, query: Record<string, string | number | boolean>) =>
     api<ItemsResult>(path, { query }).then((r) => r.Items, () => []);
 
@@ -20,7 +18,7 @@ export function Shelf(props: { title: string; href?: string; shape: CardShape; r
             href={props.href}
             shape={props.shape}
             items={items()}
-            card={props.res.loading ? placeholder(props.shape) : undefined}
+            card={props.res.loading ? () => <Skeleton shape={props.shape} /> : undefined}
         />
     );
 }
