@@ -1,4 +1,4 @@
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../../inertia';
 import { For, createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/templates/AdminLayout';

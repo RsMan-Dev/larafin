@@ -1,4 +1,4 @@
-import { Link, router, usePage } from 'inertia-adapter-solid';
+import { Link, router, usePage } from '../../inertia';
 import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';

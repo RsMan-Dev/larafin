@@ -1,4 +1,4 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../inertia';
 import { For, Show, createMemo, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { imageUrl } from '../api';

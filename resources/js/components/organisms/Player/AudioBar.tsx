@@ -1,4 +1,4 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../../inertia';
 import { Show, createMemo, createSignal } from 'solid-js';
 import { imageUrl } from '../../../api';
 import Icon from '../../atoms/Icon';

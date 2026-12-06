@@ -1,4 +1,4 @@
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../../../inertia';
 import { Show, createResource, createSignal } from 'solid-js';
 import { api, userId } from '../../../api';
 import type { SharedProps } from '../../../types';

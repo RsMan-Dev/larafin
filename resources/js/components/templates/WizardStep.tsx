@@ -1,4 +1,4 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../inertia';
 import { type JSX, Show } from 'solid-js';
 import Alert from '../atoms/Alert';
 import Logo from '../atoms/Logo';

@@ -1,4 +1,4 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../../inertia';
 import Icon from '../../atoms/Icon';
 import { ProgramShelf } from './Programs';
 

@@ -1,0 +1,116 @@
+// The part of the Inertia protocol this app speaks: JSON page visits, history, scroll, the XSRF cookie and version reloads.
+import { batch, createComponent, splitProps, type Component, type JSX } from 'solid-js';
+import { createStore, reconcile } from 'solid-js/store';
+import { render } from 'solid-js/web';
+
+export type Page<P = Record<string, unknown>> = {
+    component: string;
+    props: P & { errors?: Record<string, string> };
+    url: string;
+    version: string | null;
+};
+export type VisitOptions = { preserveState?: boolean; preserveScroll?: boolean; replace?: boolean };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Resolve = (name: string, page: Page) => Promise<Component<any>>;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const [state, setState] = createStore({ page: {} as Page, component: undefined as Component<any> | undefined, key: 0 });
+const starts = new Set<() => void>();
+let resolve: Resolve;
+let controller: AbortController | undefined;
+
+export const usePage = <P,>(): Page<P> => state.page as Page<P>;
+
+async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void> {
+    const component = await resolve(page.component, page);
+    const keep = opts.preserveState && component === state.component;
+    batch(() => {
+        setState('component', () => component);
+        // A kept page sees its props change in place; a new page gets fresh ones and remounts.
+        setState('page', keep ? reconcile(page) : page);
+        if (!keep) setState('key', (k) => k + 1);
+    });
+    if (push) {
+        const same = page.url === location.pathname + location.search;
+        history[opts.replace || same ? 'replaceState' : 'pushState']({ page }, '', page.url);
+    }
+    if (!opts.preserveScroll) scrollTo(0, 0);
+}
+
+async function visit(href: string, opts: VisitOptions & { method?: string; data?: object } = {}): Promise<void> {
+    controller?.abort();
+    const mine = (controller = new AbortController());
+    starts.forEach((start) => start());
+    history.replaceState({ ...history.state, scroll: [scrollX, scrollY] }, '');
+    const xsrf = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
+    const headers: Record<string, string> = {
+        Accept: 'text/html, application/xhtml+xml',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Inertia': 'true',
+    };
+    if (state.page.version) headers['X-Inertia-Version'] = state.page.version;
+    if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf);
+    if (opts.data) headers['Content-Type'] = 'application/json';
+    let res: Response;
+    try {
+        res = await fetch(href, {
+            method: (opts.method ?? 'get').toUpperCase(),
+            headers,
+            body: opts.data && JSON.stringify(opts.data),
+            signal: mine.signal,
+        });
+    } catch {
+        return; // cancelled by a newer visit, or offline
+    }
+    const away = res.headers.get('X-Inertia-Location');
+    if (res.status === 409 && away) return location.assign(away);
+    // shortcut: a non-Inertia answer (a crash page) is shown by loading it, Inertia's error modal is left out.
+    if (!res.headers.has('X-Inertia')) return location.assign(res.url);
+    const page = (await res.json()) as Page;
+    // Like Inertia, a form post keeps the page (and its form state) when the server answers with the same one.
+    if (!mine.signal.aborted) await show(page, { preserveState: opts.method !== undefined, ...opts }, true);
+}
+
+export const router = {
+    on: (_event: 'start', callback: () => void) => (starts.add(callback), () => starts.delete(callback)),
+    visit: (href: string, opts?: VisitOptions) => visit(href, opts),
+    get: (href: string, data: Record<string, string>, opts?: VisitOptions) =>
+        visit(`${href}?${new URLSearchParams(data)}`, opts),
+    post: (href: string, data: object = {}, opts?: VisitOptions) => visit(href, { ...opts, method: 'post', data }),
+};
+
+export function Link(props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }): JSX.Element {
+    const [own, rest] = splitProps(props, ['onClick']);
+    const click = (e: MouseEvent & { currentTarget: HTMLAnchorElement; target: Element }) => {
+        if (typeof own.onClick === 'function') own.onClick(e);
+        const plain = !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || rest.target || rest.download);
+        if (e.defaultPrevented || !plain) return;
+        e.preventDefault();
+        void visit(props.href);
+    };
+    return (
+        <a {...rest} onClick={click}>
+            {props.children}
+        </a>
+    );
+}
+
+/** Mounts the server's first page in `el`, then answers visits and back/forward. */
+export async function start(el: HTMLElement, resolver: Resolve): Promise<void> {
+    resolve = resolver;
+    history.scrollRestoration = 'manual';
+    const first = JSON.parse(document.querySelector('script[data-page]')!.textContent!) as Page;
+    await show(first, { replace: true, preserveScroll: true }, true);
+    render(() => <View />, el);
+    addEventListener('popstate', (e: PopStateEvent) => {
+        const saved = e.state as { page?: Page; scroll?: [number, number] } | null;
+        if (!saved?.page) return;
+        controller?.abort();
+        starts.forEach((s) => s());
+        void show(saved.page, { preserveScroll: true }, false).then(() => saved.scroll && scrollTo(...saved.scroll));
+    });
+}
+
+function View(): JSX.Element {
+    return <>{(void state.key, state.component && createComponent(state.component, state.page.props))}</>;
+}

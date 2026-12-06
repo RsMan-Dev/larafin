@@ -1,4 +1,4 @@
-import { Link, router } from 'inertia-adapter-solid';
+import { Link, router } from '../../../inertia';
 import { For, Show } from 'solid-js';
 import { forget } from '../../../native';
 import Icon from '../../atoms/Icon';

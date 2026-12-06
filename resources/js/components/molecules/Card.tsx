@@ -1,11 +1,11 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../inertia';
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId, yearLine } from '../../api';
 import type { ImageKind } from '../../api';
 import type { BaseItem, CardShape, UserData } from '../../types';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
-import { isTv } from '../../nav';
+import { isTv } from '../../appearance';
 import { createLongPress } from '../../longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';

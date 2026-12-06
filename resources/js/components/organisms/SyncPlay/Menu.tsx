@@ -1,4 +1,4 @@
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../../../inertia';
 import { For, Show, createEffect, createResource, createSignal, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { loadUser } from '../Preferences/common';

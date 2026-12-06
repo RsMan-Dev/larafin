@@ -1,4 +1,4 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../inertia';
 import { For, Match, Show, Switch, createResource, createSignal } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../api';

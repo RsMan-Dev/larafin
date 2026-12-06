@@ -1,6 +1,5 @@
 import type { Component } from 'solid-js';
 import { prefetching } from './api';
-import Home from './pages/Home';
 
 /** A page may declare the GETs it starts first, from its URL's parameters, so a link can start them early. */
 // Inertia passes each page its own props at runtime.
@@ -8,9 +7,9 @@ import Home from './pages/Home';
 export type Page = Component<any> & { preload?: (...params: string[]) => void };
 type Module = { default: Page };
 
-// Only the home page ships in the entry; the others load on first visit or on link intent.
-const eager: Record<string, Page> = { Home };
+// The root view preloads the current page's chunk; the others load on link intent.
 const lazy: Record<string, () => Promise<Module>> = {
+    Home: () => import('./pages/Home'),
     Error: () => import('./pages/Error'),
     Item: () => import('./pages/Item'),
     Library: () => import('./pages/Library'),
@@ -49,7 +48,7 @@ const lazy: Record<string, () => Promise<Module>> = {
 };
 
 export async function loadPage(name: string): Promise<Page> {
-    return eager[name] ?? (await lazy[name]()).default;
+    return (await lazy[name]()).default;
 }
 
 // The links worth warming, as the server routes them; captures are the page's preload parameters.
@@ -84,7 +83,7 @@ function warm(href: string): void {
 }
 
 // Hover (mouse), focus (TV remote) or press (touch) on a link loads its page and starts its GETs
-// while Inertia still fetches the page; the short delay skips links merely crossed on the way.
+// while the visit still fetches the page; the short delay skips links merely crossed on the way.
 let timer = 0;
 const intent = (delay: number) => (e: Event) => {
     clearTimeout(timer);

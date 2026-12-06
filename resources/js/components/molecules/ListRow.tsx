@@ -1,8 +1,8 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../inertia';
 import { createSignal, For, Show } from 'solid-js';
 import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId } from '../../api';
 import type { BaseItem, UserData } from '../../types';
-import { isTv } from '../../nav';
+import { isTv } from '../../appearance';
 import { createLongPress } from '../../longPress';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';

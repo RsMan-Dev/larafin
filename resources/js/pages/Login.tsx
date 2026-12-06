@@ -1,4 +1,5 @@
-import { router, useForm } from 'inertia-adapter-solid';
+import { router } from '../inertia';
+import { useForm } from '../form';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';

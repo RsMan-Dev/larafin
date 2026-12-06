@@ -1,4 +1,4 @@
-import { Link, router } from 'inertia-adapter-solid';
+import { Link, router } from '../../../inertia';
 import { createSignal, Show } from 'solid-js';
 import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../api';
 import type { BaseItem, UserData } from '../../../types';

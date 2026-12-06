@@ -1,5 +1,10 @@
 import { localPref } from './api';
-import { isTv } from './nav';
+
+/** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
+export const isTv = (): boolean => {
+    const layout = localPref('layout', 'auto');
+    return layout === 'tv' || ((layout === 'auto' || layout === 'experimental') && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
+};
 
 const PALETTES = ['appletv', 'blueradiance', 'dark', 'light', 'purplehaze', 'wmc'];
 let current = '';
@@ -21,24 +26,6 @@ export function applyAppearance(component: string): void {
     current = component;
     document.documentElement.dataset.layout = layoutOf();
     document.documentElement.dataset.palette = paletteOf(component);
-}
-
-/** Hides the pointer after 5 s without movement; never on mobile, where there is no pointer. */
-export function watchMouseIdle(): void {
-    let timer = 0;
-    const wake = () => {
-        document.body.classList.remove('mouse-idle', 'mouse-idle-tv');
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-            const layout = document.documentElement.dataset.layout;
-            if (layout === 'mobile') return;
-            document.body.classList.add('mouse-idle');
-            if (layout === 'tv') document.body.classList.add('mouse-idle-tv');
-        }, 5000);
-    };
-    window.addEventListener('pointermove', wake, { passive: true });
-    window.addEventListener('mousemove', wake, { passive: true });
-    wake();
 }
 
 // Other tabs and the preferences page change the settings without a reload.

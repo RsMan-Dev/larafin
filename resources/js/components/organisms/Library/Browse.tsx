@@ -1,4 +1,4 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../../inertia';
 import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, formatRuntime, userId, yearLine } from '../../../api';
 import type { BaseItem } from '../../../types';

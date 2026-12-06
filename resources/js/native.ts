@@ -1,4 +1,4 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from './inertia';
 import { makePersisted } from '@solid-primitives/storage';
 import { createSignal } from 'solid-js';
 import { api, userId } from './api';

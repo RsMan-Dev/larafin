@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js';
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../../inertia';
 import type { BaseItem } from '../../../types';
 import Sources from './Sources';
 

@@ -1,4 +1,4 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../../inertia';
 import { api, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { player } from '../Player/controller';

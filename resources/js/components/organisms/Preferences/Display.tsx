@@ -1,4 +1,4 @@
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../../../inertia';
 import { FieldsForm } from './fields';
 import type { Field } from './fields';
 import type { SharedProps } from '../../../types';

@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
-import { Link, router } from 'inertia-adapter-solid';
+import { Link, router } from '../inertia';
 import { api, FIELDS, IMAGE_QUERY, itemHref, userId } from '../api';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';

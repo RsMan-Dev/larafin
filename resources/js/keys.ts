@@ -1,6 +1,6 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from './inertia';
 import { player } from './components/organisms/Player/controller';
-import { isTv } from './nav';
+import { isTv } from './appearance';
 
 // Seek steps in ticks (10 000 000 per second), as components/Player/remote.ts.
 const BACK = 100_000_000;

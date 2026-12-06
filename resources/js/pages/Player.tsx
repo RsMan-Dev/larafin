@@ -1,7 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
-import { router } from 'inertia-adapter-solid';
+import { router } from '../inertia';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
 import { player } from '../components/organisms/Player/controller';
@@ -27,6 +27,7 @@ import type { Attachment } from '../components/organisms/Player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../components/organisms/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/organisms/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter, queuedBefore } from '../native';
+import { watchMouseIdle } from '../mouseIdle';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
@@ -303,6 +304,7 @@ export default function Player(props: PlayerProps) {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
+        onCleanup(watchMouseIdle());
         subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         void api<BaseItem>(props.live ? `/LiveTv/Channels/${props.item.Id}` : `/Users/${userId()}/Items/${props.item.Id}`).then((item) => {

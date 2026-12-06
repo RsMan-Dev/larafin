@@ -1,4 +1,4 @@
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../inertia';
 import Logo from '../components/atoms/Logo';
 
 interface Props {

@@ -1,5 +1,5 @@
 import { createResource, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { usePage } from 'inertia-adapter-solid';
+import { usePage } from '../inertia';
 import { api, userId } from '../api';
 import AppShell from '../components/templates/AppShell';
 import Browse from '../components/organisms/Library/Browse';

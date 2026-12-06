@@ -1,5 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
-import { Link } from 'inertia-adapter-solid';
+import { Link } from '../../../inertia';
 import { api, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { player } from '../Player/controller';

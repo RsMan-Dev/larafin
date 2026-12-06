@@ -1,4 +1,4 @@
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../../inertia';
 import { api, downloadUrl, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { openEditor, type EditorKind } from '../Editors';

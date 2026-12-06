@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../../inertia';
 import { api } from '../../../api';
 import type { ItemsResult } from '../../../types';
 

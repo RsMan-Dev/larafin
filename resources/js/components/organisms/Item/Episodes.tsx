@@ -1,5 +1,5 @@
 import { createResource, For } from 'solid-js';
-import { router } from 'inertia-adapter-solid';
+import { router } from '../../../inertia';
 import { api, formatRuntime, userId } from '../../../api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import ListRow from '../../molecules/ListRow';
