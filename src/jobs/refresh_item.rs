@@ -47,11 +47,8 @@ impl RefreshItem {
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
             let file = media_file(&path)?;
-            let Ok(info) = scan::probe(&transcoding.ffprobe, &file, true).await else { continue };
-            let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
-            let (mut media, runtime) = scan::media_from_probe(&info, &ext);
+            let Ok((mut media, runtime)) = scan::media_of_file(&transcoding.ffprobe, &path).await else { continue };
             let old = item.media_data().cloned().unwrap_or_default();
-            scan::sidecar::prepend(&mut media, scan::sidecar::external_subtitles(&transcoding.ffprobe, &path).await);
             for uploaded in old.streams.iter().filter(|s| s.uploaded) {
                 let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
                 media.streams.push(MediaStream { index: Some(index), ..uploaded.clone() });
