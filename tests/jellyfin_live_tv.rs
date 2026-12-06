@@ -263,5 +263,10 @@ async fn items_serve_a_programme_by_id_and_the_channels_by_type(app: Application
     let program = programs["Items"][0]["Id"].as_str().unwrap().to_owned();
     app.get(format!("/Items/{program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Type", "Program");
     app.get("/Items?IncludeItemTypes=TvChannel").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    app.get(format!("/Items?Ids={program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Type", "Program").assert_json_path("Items.0.Id", program.as_str());
+    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() }) }).await?;
+    let b = token(&app, &blocked).await;
+    app.get(format!("/Items?Ids={program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", b)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }

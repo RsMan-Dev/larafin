@@ -117,6 +117,7 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
     assert_eq!((series["Items"][0]["ChannelName"].as_str(), series["Items"][0]["EndDate"].as_str()), (Some("News One"), Some("2099-01-01T19:00:00.0000000Z")), "{series}");
+    assert!(series["Items"][0].get("ProgramId").is_none(), "{series}");
     // Obsolete in Jellyfin: always empty.
     app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     app.get("/LiveTv/Recordings/Groups/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
@@ -444,7 +445,7 @@ async fn a_series_timer_skips_the_episodes_already_in_the_library(_app: Applicat
     }
     let series = create!(Item { kind: "Series", name: "Evening", sort_name: "evening" }).await?;
     create!(Item { kind: "Episode", name: "Pilot", sort_name: "pilot", series_id: series.id, parent_index_number: 1, index_number: 2 }).await?;
-    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0 }).await?;
+    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0, program_id: None }).await?;
     timer.schedule().await?;
     let booked: Vec<Timestamp> = Timer::query().pluck(Timer::start_date).await?;
     assert_eq!(booked, ["2099-01-02T18:00:00Z".parse::<Timestamp>()?]);
@@ -478,5 +479,21 @@ async fn a_timer_and_its_defaults_carry_their_external_ids(app: Application) -> 
     assert_eq!(timer["ExternalChannelId"], channel.id.simple().to_string(), "{timers}");
     let defaults = app.get(format!("/LiveTv/Timers/Defaults?programId={program}")).header("authorization", &t).await.assert_ok().json();
     assert_eq!(defaults["ImageTags"], json!({}), "{defaults}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_series_timer_keeps_the_programme_it_was_made_from(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
+    let program = app.get("/LiveTv/Programs").header("authorization", &t).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "ProgramId": program, "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
+    app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_no_content();
+    let series = app.get("/LiveTv/SeriesTimers").header("authorization", &t).await.assert_ok().json();
+    assert_eq!(series["Items"][0]["ProgramId"].as_str(), Some(program.as_str()), "{series}");
+    let id = series["Items"][0]["Id"].as_str().unwrap();
+    let one = app.get(format!("/LiveTv/SeriesTimers/{id}")).header("authorization", &t).await.assert_ok().json();
+    assert_eq!(one["ProgramId"].as_str(), Some(program.as_str()), "{one}");
     Ok(())
 }

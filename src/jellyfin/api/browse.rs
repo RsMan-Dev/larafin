@@ -456,7 +456,20 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     .get()
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, artists.len()).await?;
-    let view = listing::view(&mut artists, user, server_id, shape).await?;
+    let mut view = listing::view(&mut artists, user, server_id, shape).await?;
+    // One pass over the tracks: each artist of a track gets its run time, as Jellyfin sums it.
+    let of_page = artists.iter().map(|a| Item::artists.json_contains(a.name.as_str())).reduce(|a, b| a | b);
+    let tracks: Vec<(Option<db::Json<Vec<String>>>, Option<i64>)> = match of_page {
+        Some(of_page) => Item::query().filter(Item::kind.eq("Audio") & of_page).get().await?.into_iter().map(|t| (t.artists, t.duration_ticks)).collect(),
+        None => Vec::new(),
+    };
+    let mut run_ticks: HashMap<String, i64> = HashMap::new();
+    for (names, ticks) in tracks {
+        for name in names.into_iter().flat_map(|j| j.0) {
+            *run_ticks.entry(name).or_default() += ticks.unwrap_or(0);
+        }
+    }
+    view.artist_run_ticks = artists.iter().filter_map(|a| run_ticks.get(&a.name).map(|t| (a.id, *t))).collect();
     Ok(view.scope(|| Json(Page { items: artists, total_record_count, start_index }).into_response()))
 }
 

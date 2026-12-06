@@ -567,6 +567,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
             let total = channels.len() as u64;
             return super::live_tv::paged(channels, total, 0, &user, &server.id).await;
         }
+        let wanted: Vec<Uuid> = ids.split(',').filter_map(parse_id).collect();
+        if let Some(programs) = super::live_tv::program_page(&wanted, &user, &server.id).await? {
+            return Ok(programs);
+        }
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();

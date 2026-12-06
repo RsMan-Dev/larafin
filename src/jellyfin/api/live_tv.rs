@@ -633,6 +633,20 @@ pub(crate) async fn one_program(program: &Program, me: &User, server_id: &str) -
     Ok(view.scope(|| Json(program).into_response()))
 }
 
+/// The programmes of `ids` as `/items?ids=` lists them; none for a user without Live TV.
+pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> laravel::Result<Option<Response>> {
+    if !AdminPolicy::live_tv_access(me) {
+        return Ok(None);
+    }
+    let programs = Program::query().filter(Program::id.is_in(ids)).order_by(Program::start_date).get().await?;
+    if programs.is_empty() {
+        return Ok(None);
+    }
+    let total_record_count = programs.len() as u64;
+    let view = ProgramView::of(server_id, &programs, true).await?;
+    Ok(Some(view.scope(|| Json(Paged { items: programs, total_record_count, start_index: 0 }).into_response())))
+}
+
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.
 pub async fn open_stream(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<Json<LiveStreamResponse>> {
     let body: OpenStream = request.parse()?;

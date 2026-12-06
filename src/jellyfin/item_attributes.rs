@@ -32,6 +32,8 @@ pub struct ItemView {
     pub grouped: HashMap<Uuid, u64>,
     /// An artist's songs and albums, shown by `GET /artists/{name}` as Jellyfin counts them.
     pub artist_counts: HashMap<Uuid, (u64, u64)>,
+    /// A music artist's tracks' run time in ticks, shown by `GET /artists` as Jellyfin sums it.
+    pub artist_run_ticks: HashMap<Uuid, i64>,
     /// The user is an administrator: `Path` is shown.
     pub admin: bool,
 }
@@ -252,8 +254,16 @@ impl Item {
     }
 
     #[append]
-    pub fn run_time_ticks(&self) -> Option<i64> {
+    pub fn run_time_ticks(&self, view: &ItemView) -> Option<i64> {
+        if self.kind == "MusicArtist" {
+            return Some(view.artist_run_ticks.get(&self.id).copied().unwrap_or(0));
+        }
         resources::run_time_ticks(self)
+    }
+
+    #[append]
+    pub fn cumulative_run_time_ticks(&self) -> Option<i64> {
+        (self.kind == "MusicArtist").then_some(0)
     }
 
     /// An episode's or a season's is its series'.

@@ -419,6 +419,11 @@ impl SeriesTimer {
         view.channels.get(&self.channel_id?).cloned()
     }
 
+    #[append(when, rename = "ProgramId")]
+    fn program_simple_id(&self) -> Option<String> {
+        self.program_id.map(|id| id.simple().to_string())
+    }
+
     #[append]
     fn external_id(&self) -> String {
         self.id.simple().to_string()
@@ -595,7 +600,7 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
     let end_date = info.end_date.as_deref().map(time).transpose()?;
-    let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date }).await?;
+    let series = create!(SeriesTimer { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date, end_date, program_id }).await?;
     series.schedule().await?;
     Timer::notify("SeriesTimerCreated", series.id, program_id).await?;
     Ok(StatusCode::NO_CONTENT)

@@ -69,3 +69,21 @@ async fn a_compilation_artist_counts_the_tracks_of_its_albums(app: Application) 
         .assert_json_path("SongCount", 1).assert_json_path("AlbumCount", 1).assert_json_path("ChildCount", 2);
     Ok(())
 }
+
+#[laravel::test]
+async fn artists_carry_the_run_time_of_their_tracks(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
+    let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Timed", sort_name: "timed" }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Clock", sort_name: "clock", artists: Some(db::Json(vec!["Timed".into()])) }).await?;
+    for (title, ticks) in [("Tick", 50_000_000), ("Tock", 100_000_000)] {
+        create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, duration_ticks: Some(ticks), artists: Some(db::Json(vec!["Timed".into()])) }).await?;
+    }
+    let token = token(&app, &user).await;
+    // Jellyfin sums the tracks' run times in the list, and writes zeros in the detail.
+    app.get("/Artists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Timed").assert_json_path("Items.0.RunTimeTicks", 150000000);
+    app.get("/Artists/Timed").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("RunTimeTicks", 0).assert_json_path("CumulativeRunTimeTicks", 0);
+    Ok(())
+}
