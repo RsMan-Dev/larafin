@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::model::create;
 use laravel::str::Uuid;
 
-use super::{media_of, stem_of, title_and_year};
+use super::{media_of, modified_at, stem_of, title_and_year};
 use crate::models::{Item, Library};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -167,7 +167,8 @@ pub async fn scan_extras(library: &Library, ffprobe: &str, found: &[(&str, Strin
                     "ThemeSong" => "Audio",
                     _ => "Video",
                 };
-                let mut item = create!(Item { library_id: library.id, owner_id: owner.id, extra_type: extra_type.to_owned(), kind: kind, sort_name: name.to_lowercase(), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime }).await?;
+                let created = modified_at(file).await;
+                let mut item = create!(Item { library_id: library.id, owner_id: owner.id, extra_type: extra_type.to_owned(), kind: kind, sort_name: name.to_lowercase(), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, created_at: created }).await?;
                 item.save_media(media).await?;
             }
         }

@@ -258,7 +258,7 @@ async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::
     app.get(format!("/items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Overview", "A crew wakes up.")
         .assert_json_count_at("People", 0)
-        .assert_json_path("DateCreated", serde_json::Value::String(alien.created_at.to_string()));
+        .assert_json_path("DateCreated", alien.created_at.strftime("%Y-%m-%dT%H:%M:%S%.7fZ").to_string());
     Ok(())
 }
 

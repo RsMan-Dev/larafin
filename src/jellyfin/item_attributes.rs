@@ -29,6 +29,8 @@ pub struct ItemView {
     pub detail: bool,
     /// Latest's grouped series: the new episodes each one stands for, shown as its ChildCount.
     pub grouped: HashMap<Uuid, u64>,
+    /// An artist's songs and albums, shown by `GET /artists/{name}` as Jellyfin counts them.
+    pub artist_counts: HashMap<Uuid, (u64, u64)>,
     /// The user is an administrator: `Path` is shown.
     pub admin: bool,
 }
@@ -133,7 +135,14 @@ impl Item {
 
     #[append(when)]
     fn date_created(&self) -> String {
-        self.created_at.to_string()
+        self.created_at.strftime("%Y-%m-%dT%H:%M:%S%.7fZ").to_string()
+    }
+
+    /// A photo's premiere is its taken moment, as its `DateCreated`; other items show the day at midnight UTC.
+    #[append(when, rename = "PremiereDate")]
+    fn json_premiere_date(&self) -> Option<String> {
+        let date = self.premiere_date.as_ref()?;
+        Some(if self.kind == "Photo" { self.date_created() } else { format!("{date}T00:00:00.0000000Z") })
     }
 
     #[append(when)]
@@ -562,7 +571,20 @@ impl Item {
         if let Some(&count) = view.grouped.get(&self.id) {
             return Some(count);
         }
+        if let Some(&(songs, albums)) = view.artist_counts.get(&self.id) {
+            return Some(songs + albums);
+        }
         (view.shape.has("ChildCount") && !self.leaf()).then(|| if self.kind == "BoxSet" { self.members.count() } else { self.children.count() })
+    }
+
+    #[append]
+    pub fn song_count(&self, view: &ItemView) -> Option<u64> {
+        view.artist_counts.get(&self.id).map(|c| c.0)
+    }
+
+    #[append]
+    pub fn album_count(&self, view: &ItemView) -> Option<u64> {
+        view.artist_counts.get(&self.id).map(|c| c.1)
     }
 
     #[append(when)]

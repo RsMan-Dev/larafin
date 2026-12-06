@@ -50,7 +50,7 @@ pub struct Item {
     pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "ProductionYear")]
     pub year: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::item_attributes::day")]
+    #[serde(skip_serializing)]
     pub premiere_date: Option<Date>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::item_attributes::day")]
     pub end_date: Option<Date>,

@@ -22,7 +22,8 @@ pub async fn scan_books(library: &Library, found: &[(&str, String)], items: &[It
     for (_, file) in found.iter().filter(|(_, f)| is_book(f) && !known.contains(f.as_str())) {
         let size = disk.size(file).await? as i64;
         let name = super::stem_of(file).to_owned();
-        let mut book = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size }).await?;
+        let created = super::modified_at(file).await;
+        let mut book = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, created_at: created }).await?;
         // An unreadable picture leaves the book without a cover, not the scan without the book.
         if let Some(bytes) = cover_of(file).await {
             if let Ok(image) = store_bytes(bytes, "Primary", &book.id.simple().to_string()).await {

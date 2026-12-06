@@ -305,7 +305,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let name = name.unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(db::Json) }).await?;
+        let created = modified_at(file).await;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(db::Json), created_at: created }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -318,9 +319,19 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
     let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(db::Json);
-    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images }).await?;
+    let created = modified_at(file).await;
+    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
     Ok(apply_nfo(item, nfo).await?.id)
+}
+
+/// The modification time of a file on the `media` disk, which its item is created at; now when the disk cannot tell.
+async fn modified_at(file: &str) -> laravel::time::Timestamp {
+    let modified = match storage::disk("media") {
+        Ok(disk) => disk.last_modified(file).await.ok().flatten(),
+        Err(_) => None,
+    };
+    modified.and_then(|t| laravel::time::Timestamp::try_from(t).ok()).unwrap_or_else(|| laravel::now().timestamp())
 }
 
 /// The `media` of a stack (its first file, the others as `additional_parts`), its runtime and its total size.

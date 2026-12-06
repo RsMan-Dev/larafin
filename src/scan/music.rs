@@ -34,7 +34,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         let tags = tags(&info);
         let place = place(root, file);
 
-        let album_artist = tags.album_artist.clone().or(place.artist.map(str::to_owned)).unwrap_or_else(|| "Unknown Artist".to_owned());
+        let album_artist = album_artist_of(tags.album_artist.as_deref(), place.artist, &tags.artists);
         let artist = match items.iter().find(|i| i.kind == "MusicArtist" && i.name == album_artist).map(|i| i.id) {
             Some(id) => id,
             None => {
@@ -55,7 +55,13 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             }
             Some(album) => album.id,
             None => {
-                let cover = COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())).map(|path| Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, ..Default::default() });
+                let cover = match COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())) {
+                    Some(path) => {
+                        let (width, height) = dimensions(&path).await.unzip();
+                        Some(Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, width, height, ..Default::default() })
+                    }
+                    None => None,
+                };
                 let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), album_artist_list: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
@@ -71,12 +77,23 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                 items.push(item);
             }
         }
-        let mut track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
+        let created = super::modified_at(&file).await;
+        let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
         touched.insert(album);
         counts.added += 1;
         counts.added_ids.push(track.id);
+    }
+
+    // A cover stored before its size could be read gets the size on a later scan.
+    for album in items.iter_mut().filter(|i| i.kind == "MusicAlbum") {
+        let Some(mut images) = album.images.as_ref().map(|j| j.0.clone()) else { continue };
+        let Some(cover) = images.iter_mut().find(|i| i.kind == "Primary" && i.width.is_none()) else { continue };
+        let Some((width, height)) = dimensions(&cover.path).await else { continue };
+        cover.width = Some(width);
+        cover.height = Some(height);
+        update!(album { images: Some(db::Json(images)) }).await?;
     }
 
     // An album's artists, runtime and genres come from its tracks, so they are recomputed once the loop has added them.
@@ -111,6 +128,18 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         prune(library, "MusicArtist", &HashSet::new()).await?;
     }
     Ok(counts)
+}
+
+/// The artist of an album, as Jellyfin picks it: the album-artist tag, then the artist folder, then the first track artist.
+fn album_artist_of(tag: Option<&str>, folder: Option<&str>, artists: &[String]) -> String {
+    tag.or(folder).or(artists.first().map(String::as_str)).unwrap_or("Unknown Artist").to_owned()
+}
+
+/// The size of a picture on the media disk, read off the async threads; None when it cannot be read.
+async fn dimensions(path: &str) -> Option<(i64, i64)> {
+    let file = media_file(path).ok()?;
+    let (width, height) = tokio::task::spawn_blocking(move || image::image_dimensions(file).ok()).await.ok().flatten()?;
+    Some((i64::from(width), i64::from(height)))
 }
 
 pub(crate) fn is_audio(file: &str) -> bool {
@@ -246,5 +275,14 @@ mod tests {
         assert_eq!((p.artist, p.album, p.album_path.as_str(), p.disc, p.track, p.title), (Some("Daft Punk"), Some("Discovery"), "music/Daft Punk/Discovery", Some(2), Some(3), "Digital Love"));
         let p = place("music", "music/Discovery/Aerodynamic.mp3");
         assert_eq!((p.artist, p.album, p.track, p.title), (None, Some("Discovery"), None, "Aerodynamic"));
+    }
+
+    #[test]
+    fn album_artist_comes_from_tag_then_folder_then_track_artist() {
+        let artists = ["Artiste Paroles".to_owned(), "B".to_owned()];
+        assert_eq!(album_artist_of(Some("Tag"), Some("Dossier"), &artists), "Tag");
+        assert_eq!(album_artist_of(None, Some("Dossier"), &artists), "Dossier");
+        assert_eq!(album_artist_of(None, None, &artists), "Artiste Paroles");
+        assert_eq!(album_artist_of(None, None, &[]), "Unknown Artist");
     }
 }

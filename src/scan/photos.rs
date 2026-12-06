@@ -48,7 +48,11 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         let facts = facts_of(file).await;
         let image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path: file.clone(), width: facts.width, height: facts.height, ..Default::default() };
         let taken = facts.taken.map(|t| t.to_zoned_datetime(TimeZone::UTC));
-        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: facts.taken.unwrap_or_else(|| laravel::now().timestamp()), photo: (facts.info != PhotoInfo::default()).then(|| db::Json(facts.info)) }).await?;
+        let created = match facts.taken {
+            Some(at) => at,
+            None => super::modified_at(file).await,
+        };
+        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then(|| db::Json(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
         items.push(photo);
@@ -57,7 +61,8 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
     for (_, file) in found.iter().filter(|(_, f)| super::is_video(f) && !known.contains(f.as_str())) {
         let (media, runtime, size) = super::media_of(ffprobe, &[file.as_str()]).await?;
         let name = super::stem_of(file).to_owned();
-        let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, runtime_seconds: runtime }).await?;
+        let created = super::modified_at(file).await;
+        let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, runtime_seconds: runtime, created_at: created }).await?;
         video.save_media(media).await?;
         counts.added += 1;
         counts.added_ids.push(video.id);
