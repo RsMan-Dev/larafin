@@ -1,6 +1,6 @@
 import { Link } from '../../../inertia';
 import { Show, createMemo, createSignal } from 'solid-js';
-import { imageUrl } from '../../../api';
+import { imageUrl } from '../../../items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
 import { clock } from '../../../time';

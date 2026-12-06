@@ -1,5 +1,6 @@
 import { createResource, For, onCleanup, Show } from 'solid-js';
-import { api, FIELDS, formatRuntime, IMAGE_QUERY, userId } from '../../../api';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../../../api';
+import { formatRuntime } from '../../../items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';

@@ -1,6 +1,7 @@
 import { Link } from '../../../inertia';
 import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
-import { FIELDS, IMAGE_QUERY, formatRuntime, userId, yearLine } from '../../../api';
+import { FIELDS, IMAGE_QUERY, userId } from '../../../api';
+import { formatRuntime, yearLine } from '../../../items';
 import type { BaseItem } from '../../../types';
 import { localPref } from '../../../api';
 import Card from '../../molecules/Card';

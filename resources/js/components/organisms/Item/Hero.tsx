@@ -1,6 +1,6 @@
 import { Link, router } from '../../../inertia';
 import { createSignal, Show } from 'solid-js';
-import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../api';
+import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../items';
 import type { BaseItem, UserData } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { clock } from '../../../time';

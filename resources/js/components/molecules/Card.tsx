@@ -1,7 +1,8 @@
 import { Link } from '../../inertia';
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId, yearLine } from '../../api';
-import type { ImageKind } from '../../api';
+import { api, userId } from '../../api';
+import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../../items';
+import type { ImageKind } from '../../items';
 import type { BaseItem, CardShape, UserData } from '../../types';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';

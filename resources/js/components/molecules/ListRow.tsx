@@ -1,6 +1,7 @@
 import { Link } from '../../inertia';
 import { createSignal, For, Show } from 'solid-js';
-import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId } from '../../api';
+import { api, userId } from '../../api';
+import { imageUrl, itemHref, toggleFavorite, togglePlayed } from '../../items';
 import type { BaseItem, UserData } from '../../types';
 import { isTv } from '../../appearance';
 import { createLongPress } from '../../longPress';

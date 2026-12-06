@@ -3,7 +3,8 @@ import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
-import { api, itemHref, userId } from '../../api';
+import { api, userId } from '../../api';
+import { itemHref } from '../../items';
 import type { BaseItem, ItemsResult, SharedProps } from '../../types';
 // Out of the entry: they render after the first paint.
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));

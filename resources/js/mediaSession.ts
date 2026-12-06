@@ -1,4 +1,4 @@
-import { imageUrl } from './api';
+import { imageUrl } from './items';
 import { player, type PlayerState } from './components/organisms/Player/controller';
 
 const TICKS = 10_000_000;

@@ -1,5 +1,6 @@
 import { router } from '../../../inertia';
-import { api, downloadUrl, userId } from '../../../api';
+import { api, userId } from '../../../api';
+import { downloadUrl } from '../../../items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../Player/controller';

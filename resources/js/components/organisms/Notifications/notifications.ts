@@ -1,4 +1,5 @@
-import { api, FIELDS, imageUrl, userId } from '../../../api';
+import { api, FIELDS, userId } from '../../../api';
+import { imageUrl } from '../../../items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { connectRemote, onSocket } from '../Player/remote';
 

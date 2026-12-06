@@ -1,5 +1,6 @@
 import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { api, detailBackdrop, imageUrl, itemCalls, userId } from '../api';
+import { api, itemCalls, userId } from '../api';
+import { detailBackdrop, imageUrl } from '../items';
 import AppShell from '../components/templates/AppShell';
 import Cast from '../components/organisms/Item/Cast';
 import { Albums, Children, Playlist, Related } from '../components/organisms/Item/Collection';

@@ -1,7 +1,7 @@
 import { Link } from '../inertia';
 import { For, Show, createMemo, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { imageUrl } from '../api';
+import { imageUrl } from '../items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';

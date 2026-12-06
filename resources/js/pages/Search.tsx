@@ -2,7 +2,8 @@ import { For, Show, createResource, createSignal, onCleanup, onMount } from 'sol
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import { Link, router } from '../inertia';
-import { api, FIELDS, IMAGE_QUERY, itemHref, userId } from '../api';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
+import { itemHref } from '../items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';

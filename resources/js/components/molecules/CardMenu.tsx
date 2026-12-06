@@ -1,7 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { Link } from '../../inertia';
 import { Show, createSignal, onMount } from 'solid-js';
-import { toggleFavorite, togglePlayed } from '../../api';
+import { toggleFavorite, togglePlayed } from '../../items';
 import { playable } from './Card';
 import type { BaseItem, UserData } from '../../types';
 import '../../playLink';
