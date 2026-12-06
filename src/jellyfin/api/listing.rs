@@ -51,7 +51,8 @@ pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape
     if shape.user_data() || sources {
         items.load_missing(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid)))).await?;
     }
-    if sources {
+    // Trickplay is keyed by source too, so it needs the versions.
+    if sources || shape.has("Trickplay") {
         items.load_missing(Item::versions.query(|q| q.with(Item::media).order_by(Item::name))).await?;
         if items.iter().any(|i| i.owner_id.is_some()) {
             items.load_missing(Item::owner).await?;

@@ -25,7 +25,8 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let viewer = User::factory().create().await?;
     let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
-    let video = |w: i64| serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }] })).unwrap();
+    let video = |w: i64| serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }],
+        "trickplay": { "width": 320, "height": 160, "count": 9, "tiles": 1, "bandwidth": 800 } })).unwrap();
     let mut small = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 720p", sort_name: "Alien", path: "movies/Alien/alien - 720p.mkv" }).await?;
     small.save_media(video(1280)).await?;
     let mut large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv" }).await?;
@@ -39,6 +40,9 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let shown = app.get(format!("/Items/{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!(shown["MediaSources"][1]["Id"], s.as_str());
+    let mut keyed: Vec<_> = shown["Trickplay"].as_object().unwrap().keys().cloned().collect();
+    keyed.sort();
+    assert_eq!(keyed, { let mut both = vec![s.clone(), l.clone()]; both.sort(); both });
     let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
     assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small");
