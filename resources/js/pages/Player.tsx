@@ -246,7 +246,7 @@ export default function Player(props: PlayerProps) {
     };
 
     const keys: Record<string, () => void> = {
-        Escape: () => (openMenu() ? setOpenMenu(null) : void stop()),
+        Escape: () => (openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
         ' ': togglePlay,
         k: togglePlay,
