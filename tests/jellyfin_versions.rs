@@ -37,6 +37,10 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     app.post(format!("/Videos/MergeVersions?ids={s}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
     app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Id", l.as_str());
+    let listed = app.get("/Items?Recursive=true&IncludeItemTypes=Movie&Fields=MediaSourceCount").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(listed["Items"][0]["MediaSourceCount"], 2);
+    let bare = app.get("/Items?Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert!(bare["Items"][0].get("MediaSourceCount").is_none());
     let shown = app.get(format!("/Items/{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!(shown["MediaSources"][1]["Id"], s.as_str());

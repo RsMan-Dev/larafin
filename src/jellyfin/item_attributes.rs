@@ -54,7 +54,7 @@ impl ItemView {
             | "SeriesStudio" | "People" | "Trickplay" | "PrimaryImageAspectRatio" | "Width" | "Height" | "IsHD" | "CanDelete" | "MediaSources"
             | "MediaStreams" | "Chapters" | "CanDownload" | "PlayAccess" | "DisplayPreferencesId" | "EnableMediaSourceDisplay" | "Etag"
             | "LocalTrailerCount" | "SpecialFeatureCount" | "ExternalUrls" | "RemoteTrailers" | "ProductionLocations" | "RecursiveItemCount"
-            | "DateLastMediaAdded" => shape.has(key),
+            | "DateLastMediaAdded" | "MediaSourceCount" => shape.has(key),
             _ => true,
         }
     }
@@ -433,6 +433,14 @@ impl Item {
         let all: HashMap<_, _> = std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())
             .filter_map(|i| trickplay::info(i.id, i.media_data().and_then(|m| m.trickplay.as_ref()))).flatten().collect();
         (!all.is_empty() || (self.leaf() && self.kind != "Audio")).then_some(all)
+    }
+
+    /// Asked for in a list, as Jellyfin writes it: only when the item has more or fewer than one version.
+    #[append(when)]
+    pub fn media_source_count(&self, view: &ItemView) -> Option<usize> {
+        self.media_id?;
+        let count = 1 + self.versions.try_loaded().map_or(0, |v| v.len());
+        (!view.detail && view.visible("MediaSourceCount") && count != 1).then_some(count)
     }
 
     #[append(when)]
