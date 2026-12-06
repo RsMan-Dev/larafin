@@ -111,6 +111,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     // A show file must sit in a series folder, not at the library root.
     let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
     add_items(library, ffprobe, &listed, &videos, &mut items, &mut counts).await?;
+    refresh_images(&listed, &found, &mut items).await?;
     let kept = if tv { folder_seasons(library, &found, &videos, &mut items).await? } else { HashSet::new() };
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
@@ -198,6 +199,32 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
             primary = primary.or(Some(id));
             counts.added += 1;
             counts.added_ids.push(id);
+        }
+    }
+    Ok(())
+}
+
+/// Rereads the local pictures of the movies, episodes and series kept, as Jellyfin's scan does: a picture added
+/// beside a known item shows, one removed goes; uploaded and downloaded ones stay.
+async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items: &mut [Item]) -> laravel::Result<()> {
+    let roots: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
+    for item in items.iter_mut() {
+        let Some(path) = item.path.clone() else { continue };
+        let Some(root) = roots.iter().find(|r| path.starts_with(&format!("{r}/"))) else { continue };
+        let (dir, last) = path.rsplit_once('/').unwrap_or(("", &path));
+        let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
+        let pictures = match item.kind.as_str() {
+            "Series" => artwork::folder_images(listed, &path, false),
+            "Episode" => artwork::file_images(listed, dir, stem),
+            "Movie" => {
+                let folder = if dir != *root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
+                artwork::complete(folder, artwork::file_images(listed, dir, part_of(stem).map_or(stem, |(base, _)| base)))
+            }
+            _ => continue,
+        };
+        let images = artwork::merge(pictures, item.images.as_ref().map(|j| j.0.as_slice()));
+        if images.as_ref() != item.images.as_ref().map(|j| &j.0) {
+            update!(item { images: images.map(db::Json) }).await?;
         }
     }
     Ok(())

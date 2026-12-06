@@ -67,8 +67,10 @@ pub fn complete(mut out: Vec<Image>, more: Vec<Image>) -> Vec<Image> {
 
 /// The pictures of a rescan: `found` replace those of the `media` disk, the others (uploads, downloads) are kept.
 pub fn merge(found: Vec<Image>, kept: Option<&[Image]>) -> Option<Vec<Image>> {
-    let mut out = found;
-    out.extend(kept.unwrap_or(&[]).iter().filter(|i| i.disk != "media").cloned());
+    let kept = kept.unwrap_or(&[]);
+    // A picture still there keeps what was measured of it (size, date), so an unchanged item is not rewritten.
+    let mut out: Vec<Image> = found.into_iter().map(|f| kept.iter().find(|k| k.kind == f.kind && k.disk == f.disk && k.path == f.path).cloned().unwrap_or(f)).collect();
+    out.extend(kept.iter().filter(|i| i.disk != "media").cloned());
     (!out.is_empty()).then_some(out)
 }
 
