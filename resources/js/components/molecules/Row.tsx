@@ -12,6 +12,7 @@ export default function Row(props: {
     items: BaseItem[];
     shape?: CardShape;
     card?: (item: BaseItem) => JSX.Element;
+    ref?: (el: HTMLElement) => void;
 }) {
     let box!: HTMLDivElement;
     let frame = 0;
@@ -31,7 +32,7 @@ export default function Row(props: {
 
     return (
         <Show when={props.items.length > 0}>
-            <section class="mt-2 mb-4">
+            <section ref={props.ref} class="mt-2 mb-4">
                 <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
                     <h2 class="text-[1.5rem] font-semibold">
                         <Show when={props.href} fallback={props.title}>

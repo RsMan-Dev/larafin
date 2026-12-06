@@ -1,6 +1,7 @@
-import { createResource, For, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import { listItems } from '../../../lib/items';
+import type { BaseItem } from '../../../types';
 import { Shelf } from './Shelf';
 
 const GROUPS = [
@@ -12,29 +13,18 @@ const GROUPS = [
     ['Albums', 'MusicAlbum', 'square'],
 ] as const;
 
+/** The favourite items by type, then people; one message once every row came back empty. */
 export default function Favorites() {
-    const rows = GROUPS.map(([title, type, shape]) => ({
-        title,
-        shape,
-        res: createResource(() =>
-            listItems(`/Users/${userId()}/Items`, {
-                Filters: 'IsFavorite',
-                Recursive: true,
-                IncludeItemTypes: type,
-                SortBy: 'SortName',
-                Fields: FIELDS,
-                ...IMAGE_QUERY,
-            }),
-        )[0],
-    }));
-    const [persons] = createResource(() => listItems('/Persons', { userId: userId(), IsFavorite: true }));
-    const empty = () => [...rows.map((r) => r.res), persons].every((r) => !r.loading && !r()?.length);
+    const [empties, setEmpties] = createSignal(0);
+    const count = (items: BaseItem[]) => (items.length || setEmpties((n) => n + 1), items);
+    const favorites = (type: string) => () =>
+        listItems(`/Users/${userId()}/Items`, { Filters: 'IsFavorite', Recursive: true, IncludeItemTypes: type, SortBy: 'SortName', Fields: FIELDS, ...IMAGE_QUERY }).then(count);
 
     return (
         <>
-            <For each={rows}>{(r) => <Shelf title={r.title} shape={r.shape} res={r.res} />}</For>
-            <Shelf title="Personnes" shape="portrait" res={persons} />
-            <Show when={empty()}>
+            <For each={GROUPS}>{([title, type, shape]) => <Shelf title={title} shape={shape} load={favorites(type)} />}</For>
+            <Shelf title="Personnes" shape="portrait" load={() => listItems('/Persons', { userId: userId(), IsFavorite: true }).then(count)} />
+            <Show when={empties() === GROUPS.length + 1}>
                 <p class="empty">Aucun favori</p>
             </Show>
         </>
