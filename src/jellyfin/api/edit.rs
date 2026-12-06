@@ -9,8 +9,8 @@ use laravel::model::{joined, row};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::civil::Date;
-use serde::Serialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
@@ -227,13 +227,18 @@ pub struct ContentType {
     content_type: Option<String>,
 }
 
+/// The `contenttypes` section: the content type of each item, by item id; `None` clears it.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(transparent)]
+struct ContentTypes(BTreeMap<String, Option<String>>);
+
 /// `POST /items/{id}/content_type?contentType=`: kept in the `contenttypes` section, by item.
 pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ContentType>, server: Section<Server>) -> laravel::Result<StatusCode> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let mut stored = super::dashboard::section("contenttypes", &server).await?;
-    stored[item.id.simple().to_string()] = json!(q.content_type);
-    super::dashboard::save("contenttypes", &stored).await?;
+    let mut stored: ContentTypes = serde_json::from_value(super::dashboard::section("contenttypes", &server).await?)?;
+    stored.0.insert(item.id.simple().to_string(), q.content_type);
+    super::dashboard::save("contenttypes", &serde_json::to_value(&stored)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

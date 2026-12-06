@@ -5,7 +5,6 @@ use laravel::model::{create, update};
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 use serde::Deserialize;
-use serde_json::json;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::{dashboard, libraries};
@@ -130,7 +129,7 @@ impl Options {
         }
         if wanted != self.media_locations_created {
             let mut stored = stored().await?;
-            stored["MediaLocationsCreated"] = json!(wanted);
+            stored["MediaLocationsCreated"] = serde_json::to_value(&wanted)?;
             dashboard::save("livetv", &stored).await?;
         }
         Ok(out)

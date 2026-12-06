@@ -14,7 +14,7 @@ use laravel::storage;
 use laravel::str::Uuid;
 use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
@@ -24,14 +24,34 @@ use crate::jellyfin::api::remote::SessionUser;
 use crate::models::{Activity, Device, Item, Library, User};
 use crate::policies::AdminPolicy;
 
+/// The `system` keys the server fills in: its name and cache size by default, the port flag after the stored values.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct SystemDefaults {
+    server_name: String,
+    cache_size: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct PortAuthorized {
+    is_port_authorized: bool,
+}
+
+/// Adds typed keys over a section, as Jellyfin's object properties would be written.
+fn overlay(out: &mut Value, fields: impl Serialize) {
+    if let (Value::Object(map), Value::Object(fields)) = (out, serde_json::to_value(fields).expect("plain fields serialize")) {
+        map.extend(fields);
+    }
+}
+
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
 // Value: dashboard sections are free-form configuration, stored and sent with Jellyfin's keys.
 fn defaults(key: &str, server: &Server) -> Value {
     static ALL: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults"));
-    let mut out = ALL.get(key).cloned().unwrap_or_else(|| json!({}));
+    let mut out = ALL.get(key).cloned().unwrap_or_else(|| Value::Object(Default::default()));
     if key == "system" {
-        out["ServerName"] = json!(server.name);
-        out["CacheSize"] = json!(std::thread::available_parallelism().map_or(1, |n| n.get()) * 100);
+        overlay(&mut out, SystemDefaults { server_name: server.name.clone(), cache_size: std::thread::available_parallelism().map_or(1, |n| n.get()) * 100 });
     }
     out
 }
@@ -59,7 +79,7 @@ pub async fn section(key: &str, server: &Server) -> laravel::Result<Value> {
     }
     if key.eq_ignore_ascii_case("system") {
         // Jellyfin sets it at every start (ApplicationHost.FindParts); we never move ports while running.
-        out["IsPortAuthorized"] = json!(true);
+        overlay(&mut out, PortAuthorized { is_port_authorized: true });
     }
     Ok(out)
 }
