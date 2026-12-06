@@ -53,7 +53,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_redirect_to("https://tuner.test/stream/1");
     app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
 
-    let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}&Fields=Genres")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(programs["TotalRecordCount"], 1, "{programs}");
     assert_eq!(programs["Items"][0]["Name"], "Evening");
     assert_eq!(programs["Items"][0]["Genres"], json!(["News"]));
@@ -107,7 +107,7 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     let names: Vec<&str> = channels["Items"].as_array().unwrap().iter().map(|c| c["Name"].as_str().unwrap()).collect();
     assert_eq!((names, channels["TotalRecordCount"].as_u64()), (vec!["News One", "Sport One", "Zeta", "Alpha"], Some(5)), "unnumbered first, then by number");
 
-    let list = |app: &Application| app.get("/LiveTv/Programs").header("authorization", &auth);
+    let list = |app: &Application| app.get("/LiveTv/Programs?Fields=Genres").header("authorization", &auth);
     let programs = list(&app).await.assert_ok().json();
     let [repeat, new, film] = [0, 1, 2].map(|i| programs["Items"][i].clone());
     assert_eq!((repeat["ParentIndexNumber"].as_i64(), repeat["IndexNumber"].as_i64(), repeat["ProductionYear"].as_i64()), (Some(1), Some(5), Some(2020)), "{repeat}");
@@ -115,7 +115,9 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     assert_eq!(repeat["RunTimeTicks"], 18_000_000_000i64, "{repeat}");
     assert_eq!((new["IsRepeat"].as_bool(), new["IsLive"].as_bool()), (None, Some(true)), "{new}");
     assert_eq!((film["IsMovie"].as_bool(), film["IsKids"].as_bool(), film["IsSeries"].as_bool(), film["EpisodeTitle"].as_str()), (Some(true), Some(true), None, None), "{film}");
-    assert_eq!(film["Genres"], json!(["Family"]), "{film}");
+    assert_eq!(film["Genres"], json!(["Movie", "Family"]), "{film}");
+    let plain = app.get("/LiveTv/Programs").header("authorization", &auth).await.assert_ok().json();
+    assert!(plain["Items"][2].get("Genres").is_none(), "Genres only when asked: {plain}");
 
     let body = json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": true, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
     app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_no_content();

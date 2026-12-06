@@ -135,11 +135,13 @@ pub struct ProgramView {
     pub server_id: String,
     /// By programme id: the timer id, the series timer id and the status a timer shows.
     pub timers: HashMap<Uuid, (String, Option<String>, Option<String>)>,
+    /// Lists show Genres only when `Fields` asks for them, as Jellyfin's.
+    pub hide_genres: bool,
 }
 
 impl ProgramView {
-    pub fn visible(&self, _: &str) -> bool {
-        true
+    pub fn visible(&self, key: &str) -> bool {
+        key != "Genres" || !self.hide_genres
     }
 }
 
@@ -226,10 +228,9 @@ impl Program {
         (self.end_date.as_second() - self.start_date.as_second()) * 10_000_000
     }
 
-    #[append]
+    #[append(when)]
     fn genres(&self) -> Vec<String> {
-        // Jellyfin's XMLTV reader turns movie categories into IsMovie, not genres.
-        self.categories.iter().filter(|c| !c.eq_ignore_ascii_case("movie")).cloned().collect()
+        self.categories.0.clone()
     }
 
     #[append]
@@ -271,6 +272,7 @@ pub struct ProgramSearch {
     is_kids: Option<bool>,
     start_index: Option<u64>,
     limit: Option<u64>,
+    fields: Vec<String>,
 }
 
 #[laravel::query]
@@ -289,12 +291,13 @@ pub struct ProgramQuery {
     is_kids: Option<bool>,
     start_index: Option<u64>,
     limit: Option<u64>,
+    fields: Option<String>,
 }
 
 impl From<ProgramSearch> for ProgramQuery {
     fn from(s: ProgramSearch) -> Self {
         let channel_ids = (!s.channel_ids.is_empty()).then(|| s.channel_ids.join(","));
-        ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index, limit: s.limit }
+        ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index, limit: s.limit, fields: Some(s.fields.join(",")) }
     }
 }
 
@@ -677,7 +680,8 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, programs.len()).await?;
-    let view = ProgramView { server_id: server_id.to_owned(), ..Default::default() };
+    let hide_genres = !q.fields.as_deref().unwrap_or_default().split(',').any(|f| f.trim().eq_ignore_ascii_case("Genres"));
+    let view = ProgramView { server_id: server_id.to_owned(), hide_genres, ..Default::default() };
     Ok(view.scope(|| Json(Paged { items: programs, total_record_count, start_index }).into_response()))
 }
 
