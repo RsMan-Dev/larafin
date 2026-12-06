@@ -8,10 +8,10 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{Paged, PersonView, favorite_names};
+use crate::jellyfin::api::browse::{PersonView, favorite_names};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, csv_ids, parse_id};
 use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, SeriesProgress, Trailer, TunerHost, User, UserItem};
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
@@ -177,9 +177,9 @@ pub enum Detail {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Listing {
-    Roots(Paged<View>),
+    Roots(Page<Vec<View>>),
     Items(Page),
-    Found(Paged<super::search::Found>),
+    Found(Page<Vec<super::search::Found>>),
 }
 
 #[laravel::query]
@@ -241,8 +241,8 @@ impl ItemQuery {
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
     /// studio, not on the items they carry, so `conditions` must not see it.
     pub(crate) fn take_favorite(&self) -> (Option<bool>, Self) {
-        let favorite = self.is_favorite.or(self.filters.as_deref().unwrap_or_default().split(',').any(|f| f == "IsFavorite").then_some(true));
-        let filters = self.filters.as_deref().map(|f| f.split(',').filter(|t| *t != "IsFavorite").collect::<Vec<_>>().join(","));
+        let favorite = self.is_favorite.or(resources::csv(self.filters.as_deref().unwrap_or_default()).iter().any(|f| f == "IsFavorite").then_some(true));
+        let filters = self.filters.as_deref().map(|f| resources::csv(f).into_iter().filter(|t| t != "IsFavorite").collect::<Vec<_>>().join(","));
         (favorite, Self { is_favorite: None, filters, ..self.clone() })
     }
 }
@@ -305,20 +305,20 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
 }
 
 /// `GET /Library/MediaFolders`: one entry per library.
-pub async fn views(server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
+pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<Vec<View>>>> {
     let items: Vec<View> = library_views(&server.id, None).await?.into_iter().map(View::without_user).collect();
     let total_record_count = items.len() as u64;
-    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// `GET /UserViews`: one entry per library the user may open.
-pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<View>>> {
+pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<View>>>> {
     let mut items = library_views(&server.id, Some(&user)).await?;
     if let Some(live) = live_tv_view(&user, &server.id).await? {
         items.insert(items.partition_point(|v| v.sort_name < live.sort_name), live);
     }
     let total_record_count = items.len() as u64;
-    Ok(Json(Paged { items, total_record_count, start_index: 0 }))
+    Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// Jellyfin's internal Live TV folder: a view for the users with Live TV access, once a tuner exists.
@@ -409,14 +409,14 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         });
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
-        conds.push(Item::kind.is_in(kinds.split(',').map(str::trim).map(String::from).collect::<Vec<_>>()));
+        conds.push(Item::kind.is_in(resources::csv(kinds)));
     }
     if let Some(kinds) = query.exclude_item_types.as_deref() {
-        conds.push(Item::kind.is_not_in(kinds.split(',').map(str::trim).map(String::from).collect::<Vec<_>>()));
+        conds.push(Item::kind.is_not_in(resources::csv(kinds)));
     }
     if let Some(types) = query.media_types.as_deref().filter(|t| !t.is_empty()) {
         // Only movies and episodes carry a media type here, and it is Video.
-        let video = types.split(',').any(|t| t.eq_ignore_ascii_case("Video"));
+        let video = resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video"));
         conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode"] } else { Vec::new() }));
     }
     if let Some(term) = searched(query) {
@@ -431,7 +431,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(Item::id.is_in(found));
     }
     if let Some(ids) = query.person_ids.as_deref() {
-        conds.push(Item::people.exists_where(Person::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<_>>())));
+        conds.push(Item::people.exists_where(Person::id.is_in(csv_ids(&ids))));
     }
     // Artists are named on the tracks and albums; the ids are those of the MusicArtist items.
     if let Some(ids) = query.artist_ids.as_deref() {
@@ -448,7 +448,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(with_artist(&names.split('|').map(String::from).collect::<Vec<_>>()));
     }
     if let Some(ids) = query.album_ids.as_deref() {
-        conds.push(Item::parent_id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
+        conds.push(Item::parent_id.is_in(csv_ids(&ids)));
     }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
@@ -459,17 +459,17 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
     if let Some(ids) = query.studio_ids.as_deref() {
-        let wanted: Vec<&str> = ids.split(',').collect();
-        studios.extend(crate::jellyfin::api::browse::all_studio_names().await?.into_iter().filter(|n| wanted.contains(&resources::studio_id(n).as_str())));
+        let wanted = resources::csv(ids);
+        studios.extend(crate::jellyfin::api::browse::all_studio_names().await?.into_iter().filter(|n| wanted.contains(&resources::studio_id(n))));
     }
     if query.studios.is_some() || query.studio_ids.is_some() {
         conds.push(studios.iter().map(|n| Item::studios.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     if let Some(ids) = query.ids.as_deref() {
-        conds.push(Item::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
+        conds.push(Item::id.is_in(csv_ids(&ids)));
     }
     if let Some(ids) = query.exclude_item_ids.as_deref() {
-        conds.push(Item::id.is_not_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>()));
+        conds.push(Item::id.is_not_in(csv_ids(&ids)));
     }
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
@@ -482,11 +482,11 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(Item::sort_name.lt(Item::sort_filter(bound)));
     }
     if let Some(list) = query.years.as_deref() {
-        conds.push(Item::year.is_in(list.split(',').filter_map(|y| y.trim().parse().ok()).collect::<Vec<i32>>()));
+        conds.push(Item::year.is_in(resources::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));
     }
     // As Jellyfin, these flags describe programmes: other items are neither, unless a movie query asks for movies.
     let types = query.include_item_types.as_deref().unwrap_or("");
-    let movie_types = types.split(',').any(|t| t.trim() == "Movie" || t.trim() == "Trailer");
+    let movie_types = resources::csv(types).iter().any(|t| t == "Movie" || t == "Trailer");
     if query.is_series == Some(true) || (query.is_movie == Some(true) && !types.is_empty() && !movie_types) {
         conds.push(Item::id.is_in(Vec::<Uuid>::new()));
     }
@@ -496,16 +496,17 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(list) = query.subtitle_languages.as_deref() {
         conds.push(with_languages("Subtitle", list).await?);
     }
-    let mut flags: Vec<&str> = query.filters.as_deref().unwrap_or_default().split(',').collect();
+    let mut flags = resources::csv(query.filters.as_deref().unwrap_or_default());
     match query.is_favorite {
-        Some(true) => flags.push("IsFavorite"),
+        Some(true) => flags.push("IsFavorite".to_owned()),
         Some(false) => conds.push(!user_item(user, UserItem::is_favorite.eq(true))),
         None => {}
     }
     if let Some(played) = query.is_played {
-        flags.push(if played { "IsPlayed" } else { "IsUnplayed" });
+        flags.push(if played { "IsPlayed" } else { "IsUnplayed" }.to_owned());
     }
     for flag in flags {
+        let flag = flag.as_str();
         conds.push(match flag {
             "IsFavorite" => user_item(user, UserItem::is_favorite.eq(true)),
             "IsPlayed" => user_item(user, UserItem::played.eq(true)),
@@ -519,7 +520,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
 
 /// The names of the music artists with these ids.
 async fn artist_names(ids: &str) -> laravel::Result<Vec<String>> {
-    let ids: Vec<Uuid> = ids.split(',').filter_map(parse_id).collect();
+    let ids: Vec<Uuid> = csv_ids(&ids);
     Item::query().filter(Item::kind.eq("MusicArtist") & Item::id.is_in(ids)).pluck(Item::name).await
 }
 
@@ -553,7 +554,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         items.push(playlists_folder(&user, &server.id).await?);
         let items: Vec<View> = items.into_iter().map(|v| v.shaped(&shape)).collect();
         let total_record_count = items.len() as u64;
-        return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })).into_response());
+        return Ok(Json(Listing::Roots(Page { items, total_record_count, start_index: 0, owner_id: None })).into_response());
     }
     if let Some(term) = searched(&query) {
         let (view, persons, found) = super::search::items(&user, &query, term, shape, &server.id).await?;
@@ -562,22 +563,22 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     // As Jellyfin, ids also reach Live TV channels, which have their own table.
     // shortcut: ids mixing channels and items answer the channels only; merge the two if a client asks for both.
     if let Some(ids) = query.ids.as_deref() {
-        let channels = Channel::query().filter(Channel::id.is_in(ids.split(',').filter_map(parse_id).collect::<Vec<Uuid>>())).get().await?;
+        let channels = Channel::query().filter(Channel::id.is_in(csv_ids(&ids))).get().await?;
         if !channels.is_empty() {
             let total = channels.len() as u64;
             return super::live_tv::paged(channels, total, 0, &user, &server.id).await;
         }
-        let wanted: Vec<Uuid> = ids.split(',').filter_map(parse_id).collect();
+        let wanted: Vec<Uuid> = csv_ids(&ids);
         if let Some(programs) = super::live_tv::program_page(&wanted, &user, &server.id).await? {
             return Ok(programs);
         }
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
-    let fields: Vec<&str> = query.sort_by.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|f| !f.is_empty()).collect();
-    let orders: Vec<&str> = query.sort_order.as_deref().unwrap_or_default().split(',').map(str::trim).collect();
+    let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
+    let orders = resources::csv(query.sort_order.as_deref().unwrap_or_default());
     // Jellyfin's later sort fields take the first order when SortOrder has fewer.
-    let descending = |i: usize| orders.get(i).or(orders.first()) == Some(&"Descending");
+    let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
     let start_index = query.start_index.unwrap_or(0);
     let mut items = base;
     for (i, field) in fields.iter().enumerate() {
@@ -599,7 +600,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
     let view = listing::view(&mut items, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index })).into_response()))
+    Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index, owner_id: None })).into_response()))
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
@@ -867,11 +868,11 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 /// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
 pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Response> {
     // Every playable item here is a video: an audio or book row is empty.
-    let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
+    let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
-        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0 }).into_response());
+        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }).into_response());
     }
-    let types =|list: Option<&str>| -> Vec<String> { list.unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect() };
+    let types = |list: Option<&str>| resources::csv(list.unwrap_or_default());
     let (include, exclude) = (types(query.include_item_types.as_deref()), types(query.exclude_item_types.as_deref()));
     let keeps = |kind: &str| (include.is_empty() || include.iter().any(|t| t == kind)) && !exclude.iter().any(|t| t == kind);
     let limited = restricted(&user);
@@ -905,7 +906,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let mut items: Vec<Item> = page.iter().filter_map(|id| by_id.remove(id)).collect();
     let view = listing::view(&mut items, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: start as u64 }).into_response()))
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: start as u64, owner_id: None }).into_response()))
 }
 
 #[derive(db::FromRow)]

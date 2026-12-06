@@ -15,7 +15,7 @@ use crate::config::services::Jellyfin;
 use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::resources::studio_id;
+use crate::jellyfin::resources::{self, studio_id};
 use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, Trailer, UserConfiguration, UserPolicy};
 
 const BATCH: usize = 500;
@@ -868,5 +868,5 @@ fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfigur
 
 /// A preference value as Jellyfin stores it: comma-separated, ids with dashes; the API sends ids without.
 fn preference(value: Option<&String>) -> Vec<String> {
-    value.map_or_else(Vec::new, |v| v.split(',').filter(|x| !x.is_empty()).map(|x| Uuid::parse_str(x).map_or_else(|_| x.to_string(), |id| id.simple().to_string())).collect())
+    value.map_or_else(Vec::new, |v| resources::csv(v).iter().map(|x| Uuid::parse_str(x).map_or_else(|_| x.to_string(), |id| id.simple().to_string())).collect())
 }

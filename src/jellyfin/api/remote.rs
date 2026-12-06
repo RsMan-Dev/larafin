@@ -14,7 +14,7 @@ use crate::jellyfin::api::listing;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::{self, csv_ids, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Device, Item, User};
 use crate::policies::AdminPolicy;
@@ -84,7 +84,7 @@ async fn command(me: &User, session: &str, kind: &str, args: impl Serialize) -> 
 }
 
 fn ids(list: Option<&str>) -> Vec<String> {
-    list.unwrap_or_default().split(',').filter_map(parse_id).map(|id| id.simple().to_string()).collect()
+    csv_ids(list.unwrap_or_default()).into_iter().map(|id| id.simple().to_string()).collect()
 }
 
 #[laravel::query]
@@ -212,7 +212,7 @@ pub struct CapabilitiesQuery {
 /// `POST /sessions/capabilities`: the caller's session reports its capabilities as comma lists.
 // shortcut: the `id` of another session is ignored, the caller's own is used; honour it if a client sends one.
 pub async fn capabilities(Authenticated(_): Authenticated<User>, Query(q): Query<CapabilitiesQuery>, request: Request) -> laravel::Result<StatusCode> {
-    let list = |text: Option<String>| text.map(|t| t.split(',').filter(|v| !v.is_empty()).map(String::from).collect()).unwrap_or_default();
+    let list = |text: Option<String>| text.map(|t| resources::csv(&t)).unwrap_or_default();
     let reported = Capabilities {
         playable_media_types: list(q.playable_media_types),
         supported_commands: list(q.supported_commands),

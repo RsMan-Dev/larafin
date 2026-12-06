@@ -38,7 +38,7 @@ pub struct Ids {
 /// `POST /videos/merge_versions?ids=`: the widest file becomes the primary, unless one already is.
 pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let ids: Vec<Uuid> = q.ids.split(',').filter_map(resources::parse_id).collect();
+    let ids: Vec<Uuid> = resources::csv_ids(&q.ids);
     let items = Item::query().with(Item::media).filter(Item::id.is_in(&ids) & Item::kind.is_in(["Movie", "Episode"])).get().await?;
     if items.len() < 2 || items.len() != ids.len() {
         return Err(laravel::abort(400));
@@ -75,7 +75,7 @@ pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<
     item.load(Item::media).await?;
     let paths = item.media_data().map_or(&[][..], |m| m.additional_parts.as_slice());
     let items = paths.iter().map(|p| Part { name: p.rsplit('/').next().map(str::to_owned), path: p.clone(), kind: "Video" }).collect();
-    Ok(Json(Page { items, total_record_count: paths.len() as u64, start_index: 0 }))
+    Ok(Json(Page { items, total_record_count: paths.len() as u64, start_index: 0, owner_id: None }))
 }
 
 #[derive(Serialize)]

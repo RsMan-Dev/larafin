@@ -5,8 +5,8 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::{items, listing};
-use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::api::{items, listing::{self, Page}};
+use crate::jellyfin::resources::{csv_ids, parse_id};
 use crate::jellyfin::shape::Shape;
 use laravel::config::Section;
 
@@ -20,7 +20,7 @@ pub struct CollectionQuery {
 }
 
 fn ids(query: &CollectionQuery) -> Vec<Uuid> {
-    query.ids.as_deref().unwrap_or_default().split(',').filter_map(parse_id).collect()
+    csv_ids(query.ids.as_deref().unwrap_or_default())
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
@@ -68,15 +68,6 @@ pub struct Holding {
     limit: Option<u64>,
 }
 
-/// The collections holding an item, by sort name, as Jellyfin's; `StartIndex` is 0 when not asked, as `QueryResult` makes it.
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct Holders {
-    items: Vec<Item>,
-    total_record_count: u64,
-    start_index: u64,
-}
-
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
 pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let id = parse_id(&id).or_abort(404)?;
@@ -93,5 +84,5 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     .get()
     .await?;
     let view = listing::view(&mut sets, &user, &server.id, shape).await?;
-    Ok(view.scope(|| Json(Holders { items: sets, total_record_count, start_index: query.start_index.unwrap_or(0) }).into_response()))
+    Ok(view.scope(|| Json(Page { items: sets, total_record_count, start_index: query.start_index.unwrap_or(0), owner_id: None }).into_response()))
 }

@@ -14,12 +14,13 @@ use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
-use crate::jellyfin::api::browse::{Paged, Paging};
+use crate::jellyfin::api::browse::Paging;
+use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
 use crate::jellyfin::item_attributes::ticks_time;
 use crate::jellyfin::live_tv::{hdhomerun, hls};
-use crate::jellyfin::resources::{self, NameId};
+use crate::jellyfin::resources::{self, NameId, csv_ids};
 use crate::jobs::RefreshGuide;
 use crate::models::{Channel, ListingProvider, NameFavorite, Program, SeriesTimer, Timer, TunerHost, User};
 use crate::policies::AdminPolicy;
@@ -487,7 +488,7 @@ pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>
 pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str) -> laravel::Result<Response> {
     let view = channel_view(&page, server_id, Some(me)).await?;
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
-    Ok(programs.scope(|| view.scope(|| Json(Paged { items: page, total_record_count, start_index }).into_response())))
+    Ok(programs.scope(|| view.scope(|| Json(Page { items: page, total_record_count, start_index, owner_id: None }).into_response())))
 }
 
 /// LiveTvChannel.cs:108-116: channels without a number first, then by number, then by name.
@@ -541,7 +542,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     let now = laravel::now().timestamp();
     let mut base = Program::query();
     if let Some(ids) = &q.channel_ids {
-        let ids: Vec<Uuid> = ids.split(',').filter_map(resources::parse_id).collect();
+        let ids: Vec<Uuid> = csv_ids(&ids);
         base = base.filter(Program::channel_id.is_in(&ids));
     }
     if let Some(at) = when(&q.min_start_date)? {
@@ -572,7 +573,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
         }
     }
     // Genres are the JSON array of categories: a substring match on the quoted name is exact for plain names.
-    let genres = q.genres.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|g| !g.is_empty()).map(|g| db::col("categories").contains(format!("\"{g}\"")));
+    let genres = resources::csv(q.genres.as_deref().unwrap_or_default()).into_iter().map(|g| db::col("categories").contains(format!("\"{g}\"")));
     if let Some(any) = genres.reduce(|a, b| a | b) {
         base = base.filter(any);
     }
@@ -586,12 +587,13 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
     let desc = q.sort_order.as_deref() == Some("Descending");
-    let mut fields: Vec<&str> = q.sort_by.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|f| matches!(*f, "StartDate" | "Name")).collect();
+    let mut fields: Vec<String> = resources::csv(q.sort_by.as_deref().unwrap_or_default()).into_iter().filter(|f| matches!(f.as_str(), "StartDate" | "Name")).collect();
     if fields.is_empty() {
-        fields.push("StartDate");
+        fields.push("StartDate".to_owned());
     }
     let mut ordered = base;
     for field in fields {
+        let field = field.as_str();
         ordered = match field {
             "Name" => ordered.order_by(if desc { Program::title.desc() } else { Program::title.asc() }),
             _ => ordered.order_by(if desc { Program::start_date.desc() } else { Program::start_date.asc() }),
@@ -606,9 +608,9 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
     .get()
     .await?;
     let total_record_count = if q.enable_total_record_count == Some(false) { start_index + programs.len() as u64 } else { super::listing::total(&counted, start_index, q.limit, programs.len()).await? };
-    let hide_genres = !q.fields.as_deref().unwrap_or_default().split(',').any(|f| f.trim().eq_ignore_ascii_case("Genres"));
+    let hide_genres = !resources::csv(q.fields.as_deref().unwrap_or_default()).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id, &programs, hide_genres).await?;
-    Ok(view.scope(|| Json(Paged { items: programs, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items: programs, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
@@ -645,7 +647,7 @@ pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> la
     }
     let total_record_count = programs.len() as u64;
     let view = ProgramView::of(server_id, &programs, true).await?;
-    Ok(Some(view.scope(|| Json(Paged { items: programs, total_record_count, start_index: 0 }).into_response())))
+    Ok(Some(view.scope(|| Json(Page { items: programs, total_record_count, start_index: 0, owner_id: None }).into_response())))
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.

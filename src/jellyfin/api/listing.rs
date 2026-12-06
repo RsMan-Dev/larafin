@@ -16,6 +16,9 @@ pub struct Page<T = Vec<Item>> {
     pub items: T,
     pub total_record_count: u64,
     pub start_index: u64,
+    /// Only the theme lists carry their owner.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owner_id: Option<String>,
 }
 
 /// Whether an item is played rather than browsed: it never has children to count.

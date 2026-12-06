@@ -25,7 +25,7 @@ pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, t
         return Err(laravel::abort(400));
     }
     let container = container(&item);
-    if !container.is_empty() && q.container.as_deref().unwrap_or_default().split(',').any(|entry| listed(entry, container, item.codec("Audio"))) {
+    if !container.is_empty() && resources::csv(q.container.as_deref().unwrap_or_default()).iter().any(|entry| listed(entry, container, item.codec("Audio"))) {
         return file_response(&item);
     }
     if q.transcoding_protocol.as_deref() == Some("hls") {

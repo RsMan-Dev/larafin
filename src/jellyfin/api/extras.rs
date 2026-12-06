@@ -10,7 +10,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{self, Named, OwnedPage, Paged, Paging, name_user_data};
+use crate::jellyfin::api::browse::{self, Named, Paging, name_user_data};
 use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
@@ -26,7 +26,7 @@ pub(crate) fn year_resource(year: i32, server_id: &str) -> Named {
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
-pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
     let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
@@ -34,7 +34,7 @@ pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(order).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
     let start = page.start_index.unwrap_or(0) as usize;
     let items = years.iter().skip(start).take(page.limit.map_or(usize::MAX, |l| l as usize)).map(|y| year_resource(*y, &server.id)).collect();
-    Ok(Json(Paged { items, total_record_count: years.len() as u64, start_index: start as u64 }))
+    Ok(Json(Page { items, total_record_count: years.len() as u64, start_index: start as u64, owner_id: None }))
 }
 
 /// `GET /years/{year}`: any year above zero, as Jellyfin makes one when asked, with the counts of its items.
@@ -86,7 +86,7 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     .await?;
     let total_record_count = if query.enable_total_record_count == Some(true) { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
     let view = listing::view(&mut items, &user, &server.id, Shape::full_with_sources()).await?;
-    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0 }).into_response()))
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0, owner_id: None }).into_response()))
 }
 
 /// The id of the user's root folder, parent of the libraries.
@@ -207,7 +207,7 @@ const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
 /// The item's extras of one theme type, else with `inherit` those of its nearest parent having some, as
 /// `LibraryController.GetThemeSongs`; the owner is where the walk stopped.
 /// The items come unloaded: the caller loads their view (`listing::view`) before writing them.
-pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, _server_id: &str) -> laravel::Result<OwnedPage> {
+pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, _server_id: &str) -> laravel::Result<Page> {
     let mut owner = visible(user, id).await?;
     loop {
         let themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
@@ -219,7 +219,7 @@ pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit:
         let Some(parent) = parent else {
             // Jellyfin's walk ends on the AggregateFolder root when no ancestor has themes.
             let owner_id = if inherit && themes.is_empty() { AGGREGATE_ROOT_ID.to_owned() } else { owner.id.simple().to_string() };
-            return Ok(OwnedPage { total_record_count: themes.len() as u64, items: themes, start_index: 0, owner_id });
+            return Ok(Page { total_record_count: themes.len() as u64, items: themes, start_index: 0, owner_id: Some(owner_id) });
         };
         owner = parent;
     }
@@ -258,7 +258,7 @@ pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Qu
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
     let kinds = query.include_item_types.as_deref().unwrap_or("");
-    let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| kinds.split(',').any(|t| t == *k));
+    let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| resources::csv(kinds).iter().any(|t| t == *k));
     let tracks: Vec<Item> = if with_languages { media.with(Item::media).filter(Item::media_id.is_not_null()).get().await? } else { Vec::new() };
     let languages = |kind: &str| {
         if !with_languages {

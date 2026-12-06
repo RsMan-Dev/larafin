@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use laravel::db::{self, Condition, col};
 use laravel::str::Uuid;
 
-use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User, UserItem};
 
 
@@ -156,7 +156,7 @@ pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
 /// An alternate version counts for its primary item, and a folder for what is under it.
 // shortcut: loads each item's media per request, a stream table would answer by index when libraries grow.
 pub(crate) async fn with_languages(kind: &str, list: &str) -> laravel::Result<Condition> {
-    let wanted: Vec<&str> = list.split(',').filter(|l| !l.is_empty()).collect();
+    let wanted = resources::csv(list);
     let mut found: HashSet<Uuid> = HashSet::new();
     for item in Item::query().with(Item::media).filter(Item::media_id.is_not_null()).get().await? {
         let hit = item.media_data().into_iter().flat_map(|m| &m.streams).any(|s| s.kind == kind && wanted.iter().any(|w| same_language(w, s.language.as_deref())));

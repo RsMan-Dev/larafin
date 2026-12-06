@@ -7,10 +7,9 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::Paged;
-use crate::jellyfin::api::listing;
+use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::resources::parse_id;
+use crate::jellyfin::resources::{csv_ids, parse_id};
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 
 #[laravel::query]
@@ -51,10 +50,6 @@ pub struct ShareInput {
 #[serde(rename_all = "PascalCase")]
 pub struct EditInput {
     can_edit: bool,
-}
-
-fn uuids<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<Uuid> {
-    ids.into_iter().filter_map(parse_id).collect()
 }
 
 #[derive(Serialize)]
@@ -163,7 +158,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
-    let ids = uuids(input.ids.unwrap_or_default().iter().map(String::as_str).chain(query.ids.as_deref().unwrap_or_default().split(',')));
+    let ids: Vec<Uuid> = input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).chain(csv_ids(query.ids.as_deref().unwrap_or_default())).collect();
     append(&list, ids, None).await?;
     Ok(Json(Created { id: list.id.simple().to_string() }))
 }
@@ -184,7 +179,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     }
     if let Some(ids) = input.ids {
         PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).delete().await?;
-        append(&list, uuids(ids.iter().map(String::as_str)), None).await?;
+        append(&list, ids.iter().map(String::as_str).filter_map(parse_id).collect(), None).await?;
     }
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
@@ -225,24 +220,24 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     let mut found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     let view = listing::view(&mut found, &user, &server.id, shape).await?;
     let values: HashMap<Uuid, Item> = found.into_iter().map(|v| (v.id, v)).collect();
-    let items = entries
+    let items: Vec<EntryResource> = entries
         .iter()
         .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id)?.clone(), playlist_item_id: e.id.simple().to_string() }))
         .collect();
-    Ok(view.scope(|| Json(Paged { items, total_record_count, start_index }).into_response()))
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index, owner_id: None }).into_response()))
 }
 
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
 pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<StatusCode> {
     let list = editable(&user, &id).await?;
-    append(&list, uuids(query.ids.as_deref().unwrap_or_default().split(',')), query.position).await?;
+    append(&list, csv_ids(query.ids.as_deref().unwrap_or_default()), query.position).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// `DELETE /playlists/{id}/items?entry_ids=`: the remaining entries are renumbered.
 pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<EntryQuery>) -> laravel::Result<StatusCode> {
     let list = editable(&user, &id).await?;
-    let gone = uuids(query.entry_ids.as_deref().unwrap_or_default().split(','));
+    let gone = csv_ids(query.entry_ids.as_deref().unwrap_or_default());
     PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::id.is_in(&gone)).delete().await?;
     store_order(ordered(&list).await?).await?;
     Ok(StatusCode::NO_CONTENT)
