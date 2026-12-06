@@ -51,7 +51,7 @@ fn near_time_of_day(a: Timestamp, b: Timestamp, zone: &TimeZone) -> bool {
 }
 
 impl SeriesTimer {
-    /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; a timer already booked, even cancelled, stays as it is.
+    /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; a timer already booked, even an episode cancelled from its series, stays as it is.
     pub async fn schedule(&self) -> laravel::Result<()> {
         let now = laravel::now().timestamp();
         let mut query = Program::query().filter(Program::title.eq(&self.name) & Program::start_date.gt(now));
@@ -76,7 +76,8 @@ impl SeriesTimer {
             programs.retain(|p| !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e))));
         }
         let ids: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
-        let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter_map(|t| t.program_id).collect();
+        // A timer cancelled with its series is gone in Jellyfin: it books nothing.
+        let booked: HashSet<Uuid> = Timer::query().filter(Timer::program_id.is_in(&ids)).get().await?.iter().filter(|t| t.status != "Cancelled" || t.series_timer_id.is_some()).filter_map(|t| t.program_id).collect();
         for program in programs.into_iter().filter(|p| !booked.contains(&p.id)) {
             create!(Timer { channel_id: program.channel_id, program_id: Some(program.id), series_timer_id: Some(self.id), name: program.title, start_date: program.start_date, end_date: program.end_date, pre_padding_seconds: self.pre_padding_seconds, post_padding_seconds: self.post_padding_seconds, status: "New".to_owned(), priority: self.priority, keep_until: self.keep_until.clone() }).await?.announce("TimerCreated").await?;
         }

@@ -91,7 +91,7 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let marked: Vec<(bool, bool)> = programs["Items"].as_array().unwrap().iter().map(|p| (p["TimerId"].is_string(), p["SeriesTimerId"].is_string())).collect();
     assert_eq!(marked, [(false, false), (true, true), (true, true)], "{programs}");
 
-    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
+    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_no_content();
     app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
 
     let series = app.get("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -102,6 +102,8 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     app.get("/LiveTv/Recordings/Groups/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
     app.delete(format!("/LiveTv/SeriesTimers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(Timer::query().filter(Timer::status.eq("Cancelled")).count().await?, 2);
+    app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
+    app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
 
