@@ -208,7 +208,20 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
 /// beside a known item shows, one removed goes; uploaded and downloaded ones stay.
 async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items: &mut [Item]) -> laravel::Result<()> {
     let roots: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
+    // A season has no path: its series folder, and the folder of its episodes when it is not the series' own.
+    let seasons: HashMap<Uuid, (String, Option<String>)> = items.iter().filter(|i| i.kind == "Season").filter_map(|season| {
+        let series = items.iter().find(|i| Some(i.id) == season.parent_id)?.path.clone()?;
+        let dir = items.iter().filter(|e| e.kind == "Episode" && e.parent_id == Some(season.id)).find_map(|e| e.path.as_deref()?.rsplit_once('/').map(|(d, _)| d.to_owned()));
+        Some((season.id, (series.clone(), dir.filter(|d| *d != series))))
+    }).collect();
     for item in items.iter_mut() {
+        if let (Some((series, dir)), Some(number)) = (seasons.get(&item.id), item.index_number) {
+            let images = artwork::merge(artwork::season_images(listed, series, dir.as_deref(), number), item.images.as_ref().map(|j| j.0.as_slice()));
+            if images.as_ref() != item.images.as_ref().map(|j| &j.0) {
+                update!(item { images: images.map(db::Json) }).await?;
+            }
+            continue;
+        }
         let Some(path) = item.path.clone() else { continue };
         let Some(root) = roots.iter().find(|r| path.starts_with(&format!("{r}/"))) else { continue };
         let (dir, last) = path.rsplit_once('/').unwrap_or(("", &path));
