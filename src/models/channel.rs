@@ -20,6 +20,7 @@ pub struct Channel {
     #[serde(skip_serializing)]
     pub guide_id: Option<String>,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,
     #[serde(skip_serializing)]
     pub logo: Option<String>,

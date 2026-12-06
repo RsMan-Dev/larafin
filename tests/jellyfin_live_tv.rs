@@ -156,3 +156,84 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     assert_eq!(all, book("Cancelled"), "a user's cancellation stays");
     Ok(())
 }
+
+/// Jellyfin numbers an M3U channel by `tvg-chno` or a numeric last URL segment; this one has neither.
+const UNNUMBERED: &str = "#EXTM3U\n#EXTINF:-1,Test Un\nhttps://tuner.test/live/un.ts\n";
+
+#[laravel::test]
+async fn a_channel_without_number_leaves_its_number_keys_out(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("tuner.test/lineup.m3u*", client::response().body(UNNUMBERED.as_bytes().to_vec()))
+        .with("guide.test/xmltv.xml*", client::response().body(XMLTV.as_bytes().to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+    let channels = app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().json();
+    let sport = channels["Items"].as_array().unwrap().iter().find(|c| c["Name"] == "Test Un").unwrap();
+    assert!(sport.get("Number").is_none() && sport.get("ChannelNumber").is_none(), "{sport}");
+    assert_eq!(sport["LocationType"], "Remote", "{sport}");
+    assert_eq!(sport["BackdropImageTags"], json!([]), "{sport}");
+    assert!(sport.get("ChannelId").is_some_and(|v| v.is_null()), "{sport}");
+    Ok(())
+}
+
+const SORT_XMLTV: &str = r#"<tv>
+  <channel id="news.1"><display-name>News One</display-name></channel>
+  <channel id="sport.1"><display-name>Sport One</display-name></channel>
+  <programme start="20990201180000 +0000" stop="20990201190000 +0000" channel="sport.1"><title>Zebra</title><category>News</category></programme>
+  <programme start="20990201180000 +0000" stop="20990201190000 +0000" channel="news.1"><title>Apple</title><category>Movie</category></programme>
+  <programme start="20000101000000 +0000" stop="20991231000000 +0000" channel="news.1"><title>Live</title><category>News</category></programme>
+</tv>"#;
+
+#[laravel::test]
+async fn programmes_sort_filter_and_count_as_jellyfin_does(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
+        .with("guide.test/xmltv.xml*", client::response().body(SORT_XMLTV.as_bytes().to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+    let names = |page: &serde_json::Value| page["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+
+    // Equal starts are ordered by title; SortBy=Name and SortOrder=Descending are respected.
+    let by_start = app.get(format!("/LiveTv/Programs")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&by_start), ["Live", "Apple", "Zebra"], "{by_start}");
+    let by_name = app.get(format!("/LiveTv/Programs?SortBy=Name")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&by_name), ["Apple", "Live", "Zebra"], "{by_name}");
+    let desc = app.get(format!("/LiveTv/Programs?SortBy=Name&SortOrder=Descending")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&desc), ["Zebra", "Live", "Apple"], "{desc}");
+
+    let genre = app.get(format!("/LiveTv/Programs?Genres=Movie")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&genre), ["Apple"], "{genre}");
+    let not_airing = app.get(format!("/LiveTv/Programs?IsAiring=false")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&not_airing), ["Apple", "Zebra"], "{not_airing}");
+    assert_eq!(not_airing["TotalRecordCount"], 2, "{not_airing}");
+
+    let uncounted = app.get(format!("/LiveTv/Programs?Limit=1&EnableTotalRecordCount=false")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(uncounted["TotalRecordCount"], 1, "{uncounted}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Application) -> laravel::Result<()> {
+    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() }) }).await?;
+    let viewer = User::factory().create().await?;
+    let manager = create!(User { name: "manager", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_management: true, ..Default::default() }) }).await?;
+    let (b, v, m) = (token(&app, &blocked).await, token(&app, &viewer).await, token(&app, &manager).await);
+    let auth = |t: &str| format!("MediaBrowser Token=\"{}\"", t);
+    for path in ["/LiveTv/Channels", "/LiveTv/Programs", "/LiveTv/Timers", "/LiveTv/Info"] {
+        app.get(path).header("authorization", auth(&b)).await.assert_forbidden();
+    }
+    app.get("/LiveTv/Timers").header("authorization", auth(&v)).await.assert_ok();
+    // Without the management policy the delete is refused before the timer is looked up.
+    let unknown = "/LiveTv/Timers/0123456789abcdef0123456789abcdef";
+    app.delete(unknown).header("authorization", auth(&v)).await.assert_forbidden();
+    app.delete(unknown).header("authorization", auth(&m)).await.assert_not_found();
+    Ok(())
+}

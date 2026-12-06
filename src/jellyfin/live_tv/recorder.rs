@@ -41,6 +41,7 @@ pub async fn stop(timer_id: Uuid) -> laravel::Result<()> {
     }
     if let Some(mut recording) = Recording::first_where(Recording::timer_id.eq(timer_id) & Recording::status.eq("InProgress")).await? {
         update!(recording { status: "Completed".to_owned() }).await?;
+        probe_again(&recording.path).await?;
     }
     if let Some(mut timer) = Timer::find(timer_id).await? {
         if timer.status == "InProgress" {
@@ -210,13 +211,22 @@ async fn conclude(timer_id: Uuid, ok: bool) -> laravel::Result<()> {
         return remove(recording).await;
     }
     update!(recording { status: "Completed".to_owned() }).await?;
-    if let Some(item) = Item::first_where(Item::path.eq(recording.path.clone())).await? {
-        let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
-        scan::refresh_stack(&ffprobe, item.id, &[recording.path.as_str()]).await?;
-    }
+    probe_again(&recording.path).await?;
     if let Some(series) = recording.series_timer_id {
         if let Some(series) = SeriesTimer::find(series).await? {
             keep_latest(&series).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The item of a finished recording is probed again: it was added while its file was still empty.
+async fn probe_again(path: &str) -> laravel::Result<()> {
+    if let Some(item) = Item::first_where(Item::path.eq(path.to_owned())).await? {
+        let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
+        // A file stopped before any packet cannot be probed: the recording still ends.
+        if let Err(error) = scan::refresh_stack(&ffprobe, item.id, &[path]).await {
+            tracing::warn!("probing the recording {path}: {error}");
         }
     }
     Ok(())

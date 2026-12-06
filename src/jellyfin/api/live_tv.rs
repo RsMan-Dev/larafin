@@ -121,11 +121,13 @@ pub struct ChannelView {
     server_id: String,
     favorites: Option<HashSet<String>>,
     airing: HashMap<Uuid, Program>,
+    /// The channel of `GET /LiveTv/Channels/{id}`, which shows its detail; a list does not.
+    detail: bool,
 }
 
 impl ChannelView {
-    pub fn visible(&self, _: &str) -> bool {
-        true
+    pub fn visible(&self, key: &str) -> bool {
+        key != "Detail" || self.detail
     }
 }
 
@@ -163,6 +165,32 @@ impl ProgramView {
     }
 }
 
+/// What a channel's detail adds to its list entry, as Jellyfin's item of a channel shows it: empty lists and fixed flags.
+#[derive(Default, Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct ChannelDetail {
+    sort_name: String,
+    tags: Vec<String>,
+    genres: Vec<String>,
+    genre_items: Vec<String>,
+    people: Vec<String>,
+    studios: Vec<String>,
+    taglines: Vec<String>,
+    external_urls: Vec<String>,
+    remote_trailers: Vec<String>,
+    chapters: Vec<String>,
+    media_streams: Vec<String>,
+    locked_fields: Vec<String>,
+    provider_ids: HashMap<&'static str, &'static str>,
+    can_delete: bool,
+    can_download: bool,
+    lock_data: bool,
+    play_access: &'static str,
+    enable_media_source_display: bool,
+    local_trailer_count: u32,
+    special_feature_count: u32,
+}
+
 #[serialize_extension(view = ChannelView, rename_all = "PascalCase")]
 impl Channel {
     #[append]
@@ -190,9 +218,29 @@ impl Channel {
         "TV"
     }
 
-    #[append(null)]
+    #[append]
     fn channel_number(&self) -> Option<&str> {
         self.number.as_deref()
+    }
+
+    #[append(null)]
+    fn channel_id(&self) -> Option<&str> {
+        None
+    }
+
+    #[append]
+    fn location_type(&self) -> &'static str {
+        "Remote"
+    }
+
+    #[append]
+    fn backdrop_image_tags(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    #[append]
+    fn image_blur_hashes(&self) -> HashMap<&'static str, String> {
+        HashMap::new()
     }
 
     /// The logo's address as its tag, as `images::item` serves it.
@@ -210,7 +258,21 @@ impl Channel {
     fn user_data(&self, view: &ChannelView) -> Option<UserDataResource> {
         let favorites = view.favorites.as_ref()?;
         let id = self.id.simple().to_string();
-        Some(name_user_data("TvChannel", &self.name, &id, favorites.contains(&id)))
+        let mut data = name_user_data("TvChannel", &self.name, &id, favorites.contains(&id));
+        data.key = self.id.hyphenated().to_string();
+        Some(data)
+    }
+
+    #[append(when = "Detail", flatten)]
+    fn detail(&self) -> ChannelDetail {
+        ChannelDetail {
+            sort_name: format!("-{}", self.name),
+            tags: self.group_title.iter().cloned().collect(),
+            provider_ids: HashMap::from([("ExternalServiceId", "Emby")]),
+            play_access: "Full",
+            enable_media_source_display: true,
+            ..Default::default()
+        }
     }
 }
 
@@ -296,6 +358,11 @@ pub struct ProgramSearch {
     start_index: Option<u64>,
     limit: Option<u64>,
     fields: Vec<String>,
+    genres: Vec<String>,
+    series_timer_id: Option<String>,
+    sort_by: Vec<String>,
+    sort_order: Option<String>,
+    enable_total_record_count: Option<bool>,
 }
 
 #[laravel::query]
@@ -315,12 +382,19 @@ pub struct ProgramQuery {
     start_index: Option<u64>,
     limit: Option<u64>,
     fields: Option<String>,
+    genres: Option<String>,
+    series_timer_id: Option<String>,
+    sort_by: Option<String>,
+    sort_order: Option<String>,
+    enable_total_record_count: Option<bool>,
 }
 
 impl From<ProgramSearch> for ProgramQuery {
     fn from(s: ProgramSearch) -> Self {
         let channel_ids = (!s.channel_ids.is_empty()).then(|| s.channel_ids.join(","));
-        ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index, limit: s.limit, fields: Some(s.fields.join(",")) }
+        ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index, limit: s.limit, fields: Some(s.fields.join(",")),
+            genres: (!s.genres.is_empty()).then(|| s.genres.join(",")), series_timer_id: s.series_timer_id, sort_by: (!s.sort_by.is_empty()).then(|| s.sort_by.join(",")),
+            sort_order: s.sort_order, enable_total_record_count: s.enable_total_record_count }
     }
 }
 
@@ -585,12 +659,13 @@ pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section
     let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
     update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
     let view = channel_view(std::slice::from_ref(&channel), &server.id, None).await?;
-    let programs = ProgramView::of(&server.id, view.airing.values(), false).await?;
+    let programs = ProgramView::of(&server.id, view.airing.values(), true).await?;
     Ok(programs.scope(|| view.scope(|| Json(&channel).into_response())))
 }
 
 /// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
-pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<LiveTvInfo>> {
+pub async fn info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<LiveTvInfo>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // LiveTvManager.cs:1204-1224: one built-in service, always enabled; a user is listed once a tuner exists.
     let tuners = TunerHost::query().count().await? > 0;
     let enabled_users = User::query().get().await?.iter().filter(|u| tuners && resources::policy(u).enable_live_tv_access).map(|u| u.id.simple().to_string()).collect();
@@ -599,7 +674,8 @@ pub async fn info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json
 }
 
 /// `GET /live_tv/guide_info`: the first start and the last end of the programmes.
-pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<GuideInfo>> {
+pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<GuideInfo>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // GuideManager.cs:89-98: now and the 7 default guide days, whatever the programmes.
     let now = laravel::now().timestamp();
     let week = Timestamp::from_second(now.as_second() + 7 * 86_400)?;
@@ -608,6 +684,7 @@ pub async fn guide_info(Authenticated(_): Authenticated<User>) -> laravel::Resul
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
 pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut channels = Channel::query().get().await?;
     if let Some(wanted) = q.is_favorite {
         let favorites = favorites(&me).await?;
@@ -623,7 +700,7 @@ pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query
 /// A page of channels with their programmes on air, as `/live_tv/channels` and a query of items by ids answer it.
 pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str) -> laravel::Result<Response> {
     let view = channel_view(&page, server_id, Some(me)).await?;
-    let programs = ProgramView::of(server_id, view.airing.values(), false).await?;
+    let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
     Ok(programs.scope(|| view.scope(|| Json(Paged { items: page, total_record_count, start_index }).into_response())))
 }
 
@@ -647,6 +724,7 @@ pub async fn not_a_channel(Authenticated(_): Authenticated<User>) -> laravel::Re
 
 /// `GET /live_tv/channels/{id}`: a channel, else the library item of that id as Jellyfin's `GetItemById` finds it.
 pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
@@ -655,18 +733,20 @@ pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<
 
 /// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
 pub async fn one(channel: &Channel, me: &User, server_id: &str) -> laravel::Result<Response> {
-    let view = channel_view(std::slice::from_ref(channel), server_id, Some(me)).await?;
-    let programs = ProgramView::of(server_id, view.airing.values(), false).await?;
+    let view = ChannelView { detail: true, ..channel_view(std::slice::from_ref(channel), server_id, Some(me)).await? };
+    let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
     Ok(programs.scope(|| view.scope(|| Json(channel).into_response())))
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
-pub async fn programs(Authenticated(_): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn programs(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(q, &server.id).await
 }
 
 /// `POST /live_tv/programs`: the same filters as the body, in Jellyfin's PascalCase; a list is read as a comma-separated one.
-pub async fn search_programs(Authenticated(_): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+pub async fn search_programs(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let body: ProgramSearch = request.parse()?;
     list(body.into(), &server.id).await
 }
@@ -695,39 +775,65 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Response> {
         Some(false) => base = base.filter(Program::end_date.gt(now)),
         None => {}
     }
-    if q.is_airing == Some(true) {
-        base = base.filter(Program::start_date.le(now) & Program::end_date.gt(now));
+    match q.is_airing {
+        Some(true) => base = base.filter(Program::start_date.le(now) & Program::end_date.gt(now)),
+        Some(false) => base = base.filter(Program::start_date.gt(now) | Program::end_date.le(now)),
+        None => {}
     }
     for (flag, is) in [(q.is_movie, Program::is_movie), (q.is_series, Program::is_series), (q.is_news, Program::is_news), (q.is_sports, Program::is_sports), (q.is_kids, Program::is_kids)] {
         if let Some(value) = flag {
             base = base.filter(is.eq(value));
         }
     }
+    // Genres are the JSON array of categories: a substring match on the quoted name is exact for plain names.
+    let genres = q.genres.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|g| !g.is_empty()).map(|g| db::col("categories").contains(format!("\"{g}\"")));
+    if let Some(any) = genres.reduce(|a, b| a | b) {
+        base = base.filter(any);
+    }
+    if let Some(id) = &q.series_timer_id {
+        // A programme belongs to a series timer by its title, or by a booked timer of that series.
+        let id = resources::parse_id(id).unwrap_or_default();
+        let named = Program::title.is_in(SeriesTimer::query().filter(SeriesTimer::id.eq(id)).select_column(SeriesTimer::name));
+        let booked = Program::id.is_in(Timer::query().filter(Timer::series_timer_id.eq(id) & Timer::status.ne("Cancelled")).select_column(Timer::program_id));
+        base = base.filter(named | booked);
+    }
     let counted = base.clone();
     let start_index = q.start_index.unwrap_or(0);
-    let found = base.order_by(Program::start_date).offset(start_index);
+    let desc = q.sort_order.as_deref() == Some("Descending");
+    let mut fields: Vec<&str> = q.sort_by.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|f| matches!(*f, "StartDate" | "Name")).collect();
+    if fields.is_empty() {
+        fields.push("StartDate");
+    }
+    let mut ordered = base;
+    for field in fields {
+        ordered = match field {
+            "Name" => ordered.order_by(if desc { Program::title.desc() } else { Program::title.asc() }),
+            _ => ordered.order_by(if desc { Program::start_date.desc() } else { Program::start_date.asc() }),
+        };
+    }
+    // The title breaks the ties of the start, so equal starts keep a stable order.
+    let found = ordered.order_by(Program::title).offset(start_index);
     let programs = match q.limit {
         Some(limit) => found.limit(limit),
         None => found,
     }
     .get()
     .await?;
-    let total_record_count = super::listing::total(&counted, start_index, q.limit, programs.len()).await?;
+    let total_record_count = if q.enable_total_record_count == Some(false) { start_index + programs.len() as u64 } else { super::listing::total(&counted, start_index, q.limit, programs.len()).await? };
     let hide_genres = !q.fields.as_deref().unwrap_or_default().split(',').any(|f| f.trim().eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id, &programs, hide_genres).await?;
     Ok(view.scope(|| Json(Paged { items: programs, total_record_count, start_index }).into_response()))
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
-pub async fn recommended(Authenticated(_): Authenticated<User>, Query(mut q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Response> {
-    // The home page's "On now" row sends IsAiring and the genre flags; only aired programmes are never recommended.
-    q.has_aired = q.has_aired.or(Some(false));
-    q.limit = q.limit.or(Some(20));
+pub async fn recommended(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(q, &server.id).await
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
 pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?));
     };
@@ -863,5 +969,5 @@ async fn channel_view(channels: &[Channel], server_id: &str, user: Option<&User>
         .into_iter()
         .map(|p| (p.channel_id, p))
         .collect();
-    Ok(ChannelView { server_id: server_id.to_owned(), favorites, airing })
+    Ok(ChannelView { server_id: server_id.to_owned(), favorites, airing, detail: false })
 }

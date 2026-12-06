@@ -21,7 +21,9 @@ pub struct Program {
     pub channel_id: Uuid,
     #[serde(rename = "Name")]
     pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub episode_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub overview: Option<String>,
     #[serde(skip_serializing)]
     pub start_date: Timestamp,

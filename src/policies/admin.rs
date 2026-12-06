@@ -20,6 +20,14 @@ impl AdminPolicy {
         Self::manage(user) || resources::policy(user).enable_subtitle_management
     }
 
+    pub fn live_tv_access(user: &User) -> bool {
+        Self::manage(user) || resources::policy(user).enable_live_tv_access
+    }
+
+    pub fn live_tv_management(user: &User) -> bool {
+        Self::manage(user) || resources::policy(user).enable_live_tv_management
+    }
+
     pub fn view_user(user: &User, id: &Uuid) -> bool {
         user.id == *id || Self::manage(user)
     }

@@ -20,6 +20,16 @@ fn failing_app() -> Application {
 }
 
 fn app_with(ffmpeg: &str) -> Application {
+    app_with_probe(ffmpeg, None)
+}
+
+/// A fake ffmpeg that writes its output after a moment, and a fake ffprobe that knows a 12 s clip once the file has bytes.
+fn probing_app() -> Application {
+    let ffprobe = "#!/bin/sh\nfor a in \"$@\"; do f=\"$a\"; done\n[ -s \"$f\" ] || exit 1\necho '{\"streams\":[{\"index\":0,\"codec_type\":\"video\",\"codec_name\":\"h264\",\"width\":640,\"height\":360}],\"format\":{\"duration\":\"12.000000\",\"format_name\":\"mpegts\"}}'\n";
+    app_with_probe("#!/bin/sh\nfor a in \"$@\"; do out=\"$a\"; done\n: > \"$out\"\nsleep 0.3\necho recorded > \"$out\"\n", Some(ffprobe))
+}
+
+fn app_with_probe(ffmpeg: &str, ffprobe: Option<&str>) -> Application {
     // One folder per test: the tests run at the same time.
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -29,7 +39,14 @@ fn app_with(ffmpeg: &str) -> Application {
     let script = dir.join("ffmpeg");
     std::fs::write(&script, ffmpeg).unwrap();
     std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    app::testing::configure().with_envs([("FFMPEG", script.display().to_string()), ("MEDIA_ROOT", dir.display().to_string())]).create()
+    let mut envs = vec![("FFMPEG", script.display().to_string()), ("MEDIA_ROOT", dir.display().to_string())];
+    if let Some(ffprobe) = ffprobe {
+        let probe = dir.join("ffprobe");
+        std::fs::write(&probe, ffprobe).unwrap();
+        std::fs::set_permissions(&probe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        envs.push(("FFPROBE", probe.display().to_string()));
+    }
+    app::testing::configure().with_envs(envs).create()
 }
 
 async fn token(app: &Application, user: &User) -> String {
@@ -138,6 +155,24 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     app.delete(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(std::fs::read_dir(&dir)?.count(), 0);
     app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test(app = probing_app)]
+async fn a_finished_recording_is_probed_again_for_its_runtime(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let channel = channel(&[]).await?;
+    let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
+    create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News Two".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+
+    recorder::tick().await?;
+    let recordings = app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let id = recordings["Items"][0]["Id"].as_str().unwrap().to_owned();
+    finish_recording().await?;
+    let item = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(item["RunTimeTicks"], 120_000_000, "{item}");
     Ok(())
 }
 
@@ -426,5 +461,22 @@ async fn a_viewer_cannot_open_a_channel_on_a_tuner_busy_recording(app: Applicati
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     app.get(format!("/Videos/{}/live.m3u8?ApiKey={t}", second.id.simple())).await.assert_status(500);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_timer_and_its_defaults_carry_their_external_ids(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
+    let program = app.get("/LiveTv/Programs").header("authorization", &t).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
+    let body = json!({ "ChannelId": channel.id.simple().to_string(), "ProgramId": program, "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 0, "PostPaddingSeconds": 0 });
+    app.post("/LiveTv/Timers").header("authorization", &t).json(body).await.assert_no_content();
+    let timers = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json();
+    let timer = &timers["Items"][0];
+    assert_eq!(timer["ExternalId"], timer["Id"], "{timers}");
+    assert_eq!(timer["ExternalChannelId"], channel.id.simple().to_string(), "{timers}");
+    let defaults = app.get(format!("/LiveTv/Timers/Defaults?programId={program}")).header("authorization", &t).await.assert_ok().json();
+    assert_eq!(defaults["ImageTags"], json!({}), "{defaults}");
     Ok(())
 }
