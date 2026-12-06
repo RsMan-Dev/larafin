@@ -1,7 +1,7 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api, userId } from '../../api';
+import { api, userId } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
-import { message } from '../../errors';
+import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { openEditor } from '../../components/organisms/Editors';
 import type { EditorKind } from '../../components/organisms/Editors';

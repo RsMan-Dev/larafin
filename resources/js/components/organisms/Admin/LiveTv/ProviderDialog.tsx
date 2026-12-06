@@ -1,8 +1,8 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../../api';
+import { api } from '../../../../lib/api';
 import TextField from '../../../molecules/TextField';
 import Alert from '../../../atoms/Alert';
-import { message } from '../../../../errors';
+import { message } from '../../../../lib/errors';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
 

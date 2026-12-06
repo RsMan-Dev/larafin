@@ -1,4 +1,4 @@
-import { api, apiToken } from '../../../api';
+import { api, apiToken } from '../lib/api';
 import { player, type Repeat } from './controller';
 import { dispatch, onSocket } from './bus';
 

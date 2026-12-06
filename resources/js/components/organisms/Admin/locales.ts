@@ -1,5 +1,5 @@
 import { createResource } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 
 type Culture = { Name: string; DisplayName: string; TwoLetterISOLanguageName: string };
 type Country = { DisplayName: string; TwoLetterISORegionName: string };

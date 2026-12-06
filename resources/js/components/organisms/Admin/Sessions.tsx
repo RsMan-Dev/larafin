@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
-import { message } from '../../../errors';
+import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
 export type Session = {

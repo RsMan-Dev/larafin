@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
-import { message } from '../../../errors';
+import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
 type Entry = { Name: string; Path: string; Type: string };

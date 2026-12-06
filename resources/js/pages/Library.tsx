@@ -1,12 +1,12 @@
 import { createResource, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { usePage } from '../inertia';
-import { api, userId } from '../api';
+import { usePage } from '../lib/inertia';
+import { api, userId } from '../lib/api';
 import AppShell from '../components/templates/AppShell';
 import Browse from '../components/organisms/Library/Browse';
 import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upcoming } from '../components/organisms/Library/Sections';
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
-import { installNav } from '../nav';
+import { installNav } from '../input/nav';
 import type { BaseItem, SharedProps } from '../types';
 
 export default function Library(props: { id: string }) {

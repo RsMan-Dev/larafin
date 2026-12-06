@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
-import { router } from '../../../inertia';
-import { isTv } from '../../../appearance';
+import { router } from '../../../lib/inertia';
+import { isTv } from '../../../hooks/appearance';
 import type { BaseItem, UserData } from '../../../types';
 
 // Module-level store: any page or card reads the same selection without a provider in AppShell.

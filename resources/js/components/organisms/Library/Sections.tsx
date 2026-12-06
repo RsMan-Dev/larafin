@@ -1,5 +1,5 @@
 import { createMemo, createResource, For } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../../../api';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import Grid from '../../atoms/Grid';
 import Row from '../../molecules/Row';

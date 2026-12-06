@@ -1,13 +1,13 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
-import { Link, router } from '../inertia';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
-import { itemHref } from '../items';
+import { Link, router } from '../lib/inertia';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../lib/api';
+import { itemHref } from '../lib/items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';
-import { installNav } from '../nav';
+import { installNav } from '../input/nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 
 const list = (path: string, query: Record<string, string | number | boolean>) =>

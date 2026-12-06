@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';

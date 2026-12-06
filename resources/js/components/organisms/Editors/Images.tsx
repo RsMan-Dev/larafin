@@ -1,5 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';

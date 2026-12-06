@@ -1,5 +1,5 @@
 import { createResource, createSignal, Show } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import { loadUser } from '../Preferences/common';
 import type { BaseItem } from '../../../types';
 import Icon from '../../atoms/Icon';

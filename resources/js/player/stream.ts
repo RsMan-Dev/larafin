@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import type { BaseItem } from '../../../types';
+import type { BaseItem } from '../types';
 import { maxBitrate, maxWidth } from './prefs';
 import { kindOf } from './subtitles';
 

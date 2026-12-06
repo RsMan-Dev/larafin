@@ -1,5 +1,5 @@
-import { localPref } from './api';
-import { isTv } from './appearance';
+import { localPref } from '../lib/api';
+import { isTv } from '../hooks/appearance';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],

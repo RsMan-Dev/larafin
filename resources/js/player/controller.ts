@@ -1,7 +1,7 @@
-import { router } from '../../../inertia';
+import { router } from '../lib/inertia';
 import { createSignal } from 'solid-js';
-import { api, authToken, userId } from '../../../api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { api, authToken, userId } from '../lib/api';
+import type { BaseItem, ItemsResult } from '../types';
 import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
 export type PlayerState = { itemId?: string; paused: boolean; positionTicks: number; rate: number; volume?: number; muted?: boolean; buffering?: boolean; ended?: boolean };
@@ -169,8 +169,8 @@ let armed = false;
 const arm = () => {
     if (armed) return;
     armed = true;
-    void import('../../../keys').then((m) => m.installKeys());
-    void import('../../../mediaSession').then((m) => m.installMediaSession());
+    void import('../input/keys').then((m) => m.installKeys());
+    void import('../platform/mediaSession').then((m) => m.installMediaSession());
 };
 
 export const player = {

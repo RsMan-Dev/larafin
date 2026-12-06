@@ -1,5 +1,5 @@
 import { createResource, createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import { locales } from '../../components/organisms/Admin/locales';
 import SelectField from '../../components/molecules/SelectField';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';

@@ -1,4 +1,4 @@
-import { Link } from '../../../inertia';
+import { Link } from '../../../lib/inertia';
 import Icon from '../../atoms/Icon';
 import { ProgramShelf } from './Programs';
 

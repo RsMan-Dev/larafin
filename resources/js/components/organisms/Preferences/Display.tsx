@@ -1,4 +1,4 @@
-import { usePage } from '../../../inertia';
+import { usePage } from '../../../lib/inertia';
 import { FieldsForm } from './fields';
 import type { Field } from './fields';
 import type { SharedProps } from '../../../types';

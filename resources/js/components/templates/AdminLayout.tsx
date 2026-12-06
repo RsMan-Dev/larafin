@@ -1,7 +1,7 @@
-import { Link } from '../../inertia';
+import { Link } from '../../lib/inertia';
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import type { JSX } from 'solid-js';
-import { installNav } from '../../nav';
+import { installNav } from '../../input/nav';
 import AppShell from './AppShell';
 import Icon from '../atoms/Icon';
 

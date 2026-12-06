@@ -4,8 +4,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf';
 import Bar from './Bar';
 import Icon from '../../atoms/Icon';
 import type { ReaderProps } from './base';
-import { keyHandler } from '../Player/keys';
-import type { KeyActions } from '../Player/keys';
+import { keyHandler } from '../../../player/keys';
+import type { KeyActions } from '../../../player/keys';
 
 // Paging keys: arrows, PageUp/PageDown and the j/l pair of the video player.
 const STEPS: Record<string, number> = { ArrowRight: 1, l: 1, PageDown: 1, ArrowLeft: -1, j: -1, PageUp: -1 };

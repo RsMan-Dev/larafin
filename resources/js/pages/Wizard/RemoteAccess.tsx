@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import CheckField from '../../components/molecules/CheckField';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
 

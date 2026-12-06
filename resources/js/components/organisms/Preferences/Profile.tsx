@@ -1,6 +1,6 @@
-import { usePage } from '../../../inertia';
+import { usePage } from '../../../lib/inertia';
 import { Show, createResource, createSignal } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
 import Alert from '../../atoms/Alert';

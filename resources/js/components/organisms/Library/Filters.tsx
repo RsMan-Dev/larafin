@@ -1,5 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import { FLAGS, fail, go } from './state';
 
 const FEATURES: [string, string][] = [

@@ -1,4 +1,4 @@
-import { api } from '../../../api';
+import { api } from '../lib/api';
 
 export type SubKind = 'ass' | 'pgs' | 'text';
 export type SubStream = { Index: number; Codec?: string; IsTextSubtitleStream?: boolean };

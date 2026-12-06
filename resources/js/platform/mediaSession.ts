@@ -1,5 +1,5 @@
-import { imageUrl } from './items';
-import { player, type PlayerState } from './components/organisms/Player/controller';
+import { imageUrl } from '../lib/items';
+import { player, type PlayerState } from '../player/controller';
 
 const TICKS = 10_000_000;
 let shown: string | undefined;

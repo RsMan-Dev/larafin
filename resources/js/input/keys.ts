@@ -1,7 +1,7 @@
-import { player } from './components/organisms/Player/controller';
-import { isTv } from './appearance';
+import { player } from '../player/controller';
+import { isTv } from '../hooks/appearance';
 
-// Seek steps in ticks (10 000 000 per second), as components/Player/remote.ts.
+// Seek steps in ticks (10 000 000 per second), as player/remote.ts.
 const BACK = 100_000_000;
 const FORWARD = 300_000_000;
 

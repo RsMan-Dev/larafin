@@ -1,7 +1,7 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { ItemsResult, UserData } from '../../../types';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';

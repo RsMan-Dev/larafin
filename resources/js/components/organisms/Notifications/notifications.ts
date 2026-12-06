@@ -1,7 +1,7 @@
-import { api, FIELDS, userId } from '../../../api';
-import { imageUrl } from '../../../items';
+import { api, FIELDS, userId } from '../../../lib/api';
+import { imageUrl } from '../../../lib/items';
 import type { BaseItem, ItemsResult } from '../../../types';
-import { connectRemote, onSocket } from '../Player/remote';
+import { connectRemote, onSocket } from '../../../player/remote';
 
 const NEW: Record<string, string> = { Movie: 'Nouveau film', Episode: 'Nouvel épisode', Audio: 'Nouvelle piste', Video: 'Nouvelle vidéo' };
 let started = false;

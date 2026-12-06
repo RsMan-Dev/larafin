@@ -2,9 +2,9 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeTimer } from '@solid-primitives/timer';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import Logo from '../../atoms/Logo';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { ItemsResult } from '../../../types';
-import { localPref } from '../../../api';
+import { localPref } from '../../../lib/api';
 
 type Mode = 'none' | 'backdrop' | 'logo';
 type Slide = { url: string; name: string };

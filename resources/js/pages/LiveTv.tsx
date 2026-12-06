@@ -5,7 +5,7 @@ import Guide from '../components/organisms/LiveTv/Guide';
 import Programs from '../components/organisms/LiveTv/Programs';
 import Recordings from '../components/organisms/LiveTv/Recordings';
 import { Schedule, SeriesRules } from '../components/organisms/LiveTv/Timers';
-import { installNav } from '../nav';
+import { installNav } from '../input/nav';
 
 const TABS: [string, string, string][] = [
     ['programs', 'Programmes', 'live_tv'],

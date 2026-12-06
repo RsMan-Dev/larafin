@@ -4,18 +4,18 @@ import 'uno:preflights.css';
 import '../css/app.css';
 import 'uno:shortcuts.css';
 import 'uno:default.css';
-import { applyAppearance, isTv } from './appearance';
-import { setApi } from './api';
+import { applyAppearance, isTv } from './hooks/appearance';
+import { setApi } from './lib/api';
 import type { SharedProps } from './types';
-import { loadPage } from './routes';
-import { start } from './inertia';
+import { loadPage } from './lib/routes';
+import { start } from './lib/inertia';
 
 // Only what this device needs is grafted: TV remote keys, a gamepad once one connects, the Android app's bridge.
-if (isTv()) void import('./tvKeys');
-addEventListener('gamepadconnected', () => void import('./gamepad').then((m) => m.startGamepad()));
+if (isTv()) void import('./input/tvKeys');
+addEventListener('gamepadconnected', () => void import('./input/gamepad').then((m) => m.startGamepad()));
 // The app injects its shell after the page script, and the socket (notifications, remote control) can wait for the first page.
 addEventListener('load', () => {
-    if (window.NativeShell) void import('./native').then((m) => m.install());
+    if (window.NativeShell) void import('./platform/native').then((m) => m.install());
     void import('./components/organisms/Notifications/notifications').then((m) => m.initNotifications());
 });
 

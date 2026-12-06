@@ -1,5 +1,5 @@
 import { createResource } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import ConfigForm, { type Field, type Obj, loaded } from './ConfigForm';
 
 const PATH = '/System/Configuration/xbmcmetadata';

@@ -1,10 +1,10 @@
-import { Link } from '../../inertia';
+import { Link } from '../../lib/inertia';
 import { createSignal, For, Show } from 'solid-js';
-import { api, userId } from '../../api';
-import { imageUrl, itemHref, toggleFavorite, togglePlayed } from '../../items';
+import { api, userId } from '../../lib/api';
+import { imageUrl, itemHref, toggleFavorite, togglePlayed } from '../../lib/items';
 import type { BaseItem, UserData } from '../../types';
-import { isTv } from '../../appearance';
-import { createLongPress } from '../../longPress';
+import { isTv } from '../../hooks/appearance';
+import { createLongPress } from '../../hooks/longPress';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import type { MenuContext } from '../organisms/ItemMenu/commands';

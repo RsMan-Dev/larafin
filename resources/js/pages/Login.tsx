@@ -1,10 +1,10 @@
-import { router } from '../inertia';
-import { useForm } from '../form';
+import { router } from '../lib/inertia';
+import { useForm } from '../hooks/useForm';
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
 import CheckField from '../components/molecules/CheckField';
-import { api } from '../api';
+import { api } from '../lib/api';
 
 type Candidate = { Name: string };
 type QuickStatus = { Code: string; Secret: string; Authenticated: boolean };
@@ -96,7 +96,7 @@ export default function Login() {
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
-                    if (window.NativeShell) await import('../native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
+                    if (window.NativeShell) await import('../platform/native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
                     form.post('/web/login');
                 }}
             >

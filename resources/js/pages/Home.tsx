@@ -1,12 +1,12 @@
 import { createResource, For, Match, Show, Switch, lazy, onCleanup, onMount } from 'solid-js';
 import type { Resource } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../lib/api';
 import AppShell from '../components/templates/AppShell';
 import { SIZE } from '../components/molecules/Card';
 import { loadDisplay, loadUser } from '../components/organisms/Preferences/common';
 const LiveTvSection = lazy(() => import('../components/organisms/LiveTv/HomeSection'));
 import Row from '../components/molecules/Row';
-import { installNav } from '../nav';
+import { installNav } from '../input/nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
 
 const SKELETON = Array.from({ length: 6 }, (_, i) => ({ Id: `${i}`, Name: '', Type: '' }) as BaseItem);

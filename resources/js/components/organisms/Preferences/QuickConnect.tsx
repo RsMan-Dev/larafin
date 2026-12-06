@@ -1,5 +1,5 @@
 import { createSignal, Show } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 
 /** Approves a quick-connect code shown on another device. */

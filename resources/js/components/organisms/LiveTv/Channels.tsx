@@ -1,5 +1,5 @@
 import { For, Show, createResource } from 'solid-js';
-import { imageUrl } from '../../../items';
+import { imageUrl } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { channels, hour, watch } from './data';
 

@@ -1,9 +1,9 @@
 import { Show, createEffect, onCleanup, onMount } from 'solid-js';
-import { router } from '../inertia';
+import { router } from '../lib/inertia';
 import AppShell from '../components/templates/AppShell';
 import LyricsView from '../components/organisms/Player/LyricsView';
-import { nowPlaying } from '../components/organisms/Player/nowplaying';
-import { installNav } from '../nav';
+import { nowPlaying } from '../player/nowplaying';
+import { installNav } from '../input/nav';
 
 export default function Lyrics() {
     onMount(() => onCleanup(installNav()));

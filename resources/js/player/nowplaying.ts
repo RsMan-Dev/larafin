@@ -1,6 +1,6 @@
 import { createResource, createSignal } from 'solid-js';
-import { api, userId } from '../../../api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { api, userId } from '../lib/api';
+import type { BaseItem, ItemsResult } from '../types';
 import { player } from './controller';
 import { remoteSession, sendPlay, sendState, target } from './target';
 import type { Session } from './target';

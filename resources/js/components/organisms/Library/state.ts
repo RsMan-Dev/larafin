@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
-import { router } from '../../../inertia';
-import { api } from '../../../api';
+import { router } from '../../../lib/inertia';
+import { api } from '../../../lib/api';
 import type { ItemsResult } from '../../../types';
 
 export const PAGE_SIZE = 100;

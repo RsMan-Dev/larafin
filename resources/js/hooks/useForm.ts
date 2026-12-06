@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { router, usePage } from './inertia';
+import { router, usePage } from '../lib/inertia';
 
 /** A form posted as an Inertia visit: the server's validation errors come back in the page's `errors` prop. */
 export function useForm<T extends Record<string, unknown>>(initial: T) {

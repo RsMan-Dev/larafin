@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';

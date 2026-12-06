@@ -1,5 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import type { VirtualFolder } from '../../components/molecules/LibraryCard';
 import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';

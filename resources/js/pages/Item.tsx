@@ -1,6 +1,6 @@
 import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
-import { api, itemCalls, userId } from '../api';
-import { detailBackdrop, imageUrl } from '../items';
+import { api, itemCalls, userId } from '../lib/api';
+import { detailBackdrop, imageUrl } from '../lib/items';
 import AppShell from '../components/templates/AppShell';
 import Cast from '../components/organisms/Item/Cast';
 import { Albums, Children, Playlist, Related } from '../components/organisms/Item/Collection';
@@ -12,7 +12,7 @@ import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
 import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
-import { installNav } from '../nav';
+import { installNav } from '../input/nav';
 import type { BaseItem, CardShape, ItemsResult, UserData } from '../types';
 
 const shapeOf = (type: string): CardShape =>

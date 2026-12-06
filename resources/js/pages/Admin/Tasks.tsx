@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Icon from '../../components/atoms/Icon';
 import Alert from '../../components/atoms/Alert';

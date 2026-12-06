@@ -1,10 +1,10 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import type { VirtualFolder } from '../../molecules/LibraryCard';
 import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
 import { locales } from './locales';
-import { message } from '../../../errors';
+import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
 type Choice = { Name: string; DefaultEnabled: boolean };

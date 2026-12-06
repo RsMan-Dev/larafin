@@ -1,5 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
 import Dialog from '../../molecules/Dialog';

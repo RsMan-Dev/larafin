@@ -1,4 +1,4 @@
-import { OFFSET_MAX, OFFSET_STEP, offsetAt } from './offset';
+import { OFFSET_MAX, OFFSET_STEP, offsetAt } from '../../../player/offset';
 
 /** Bar above the OSD that delays or advances the subtitles, in seconds. */
 export default function SubtitleSync(props: { value: number; onChange: (sec: number) => void; onClose: () => void }) {

@@ -1,9 +1,9 @@
-import { router } from '../../../inertia';
-import { api, userId } from '../../../api';
-import { downloadUrl } from '../../../items';
+import { router } from '../../../lib/inertia';
+import { api, userId } from '../../../lib/api';
+import { downloadUrl } from '../../../lib/items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { openEditor, type EditorKind } from '../Editors';
-import { player } from '../Player/controller';
+import { player } from '../../../player/controller';
 import { addToCollection, addToPlaylist } from './AddTo';
 import type { MenuContext } from './commands';
 import { deleteItem } from './Delete';

@@ -1,7 +1,7 @@
 import { createSignal } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
-import { player } from '../Player/controller';
+import { player } from '../../../player/controller';
 
 export type Program = BaseItem & {
     ChannelId: string;

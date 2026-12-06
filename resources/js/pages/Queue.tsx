@@ -1,23 +1,23 @@
-import { Link } from '../inertia';
+import { Link } from '../lib/inertia';
 import { For, Show, createMemo, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { imageUrl } from '../items';
+import { imageUrl } from '../lib/items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';
-import { clock } from '../time';
-import { player } from '../components/organisms/Player/controller';
-import { keyHandler } from '../components/organisms/Player/keys';
-import { nowPlaying } from '../components/organisms/Player/nowplaying';
+import { clock } from '../lib/time';
+import { player } from '../player/controller';
+import { keyHandler } from '../player/keys';
+import { nowPlaying } from '../player/nowplaying';
 import QueueList from '../components/organisms/Player/QueueList';
-import { sendCommand, target } from '../components/organisms/Player/target';
+import { sendCommand, target } from '../player/target';
 import Tracks from '../components/organisms/Player/Tracks';
 import type { BaseItem } from '../types';
 
 // Music and album fields that BaseItem does not declare.
 type Music = BaseItem & { Album?: string; AlbumId?: string; ArtistItems?: { Id: string; Name: string }[] };
 
-// Seek steps in ticks (10 000 000 per second), as components/Player/remote.ts and keys.ts.
+// Seek steps in ticks (10 000 000 per second), as player/remote.ts and player/keys.ts.
 const BACK = 100_000_000;
 const FORWARD = 300_000_000;
 // Arrow keys on the seek bar: left/right 10 s, down/up 30 s.

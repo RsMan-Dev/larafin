@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../api';
-import { player } from '../Player/controller';
+import { api } from '../../../lib/api';
+import { player } from '../../../player/controller';
 import { settings } from './settings';
 
 export type GroupInfo = { GroupId: string; GroupName: string; State: string; Participants: string[] };

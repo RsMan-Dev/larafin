@@ -1,5 +1,5 @@
-import { localPref } from '../../../api';
-import { userId } from '../../../api';
+import { localPref } from '../../../lib/api';
+import { userId } from '../../../lib/api';
 
 export type ViewSettings = {
     ImageType: 'Primary' | 'Banner' | 'Disc' | 'Logo' | 'Thumb';

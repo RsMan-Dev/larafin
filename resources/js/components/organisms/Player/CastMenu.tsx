@@ -1,10 +1,10 @@
-import { Link } from '../../../inertia';
+import { Link } from '../../../lib/inertia';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makePersisted } from '@solid-primitives/storage';
 import { For, Show, createResource, createSignal, onMount } from 'solid-js';
-import { userId } from '../../../api';
+import { userId } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
-import { listTargets, sendCommand, setTarget, target, type Target } from './target';
+import { listTargets, sendCommand, setTarget, target, type Target } from '../../../player/target';
 
 // Same look as the header's icon buttons in AppShell (not exported there to avoid an import cycle).
 const connected = 'bare focusable mx-1 flex h-[2.35rem] shrink-0 items-center space-x-2 rounded-full px-3 text-accent transition-colors duration-200 hover:bg-white/10';

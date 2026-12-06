@@ -1,14 +1,14 @@
-import { Link, router } from '../../../inertia';
+import { Link, router } from '../../../lib/inertia';
 import { createSignal, Show } from 'solid-js';
-import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../items';
+import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../lib/items';
 import type { BaseItem, UserData } from '../../../types';
 import Icon from '../../atoms/Icon';
-import { clock } from '../../../time';
+import { clock } from '../../../lib/time';
 import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
 import type { Outcome } from '../ItemMenu';
 import { openItemMenu } from '../ItemMenu/open';
-import '../../../playLink';
+import '../../../platform/playLink';
 
 const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
 const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';

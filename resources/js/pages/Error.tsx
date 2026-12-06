@@ -1,4 +1,4 @@
-import { Link } from '../inertia';
+import { Link } from '../lib/inertia';
 import Logo from '../components/atoms/Logo';
 
 interface Props {

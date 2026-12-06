@@ -1,9 +1,9 @@
-import { router } from '../../inertia';
+import { router } from '../../lib/inertia';
 import { For, Match, Show, Switch, createResource, createSignal } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
-import { message } from '../../errors';
+import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import TextField from '../../components/molecules/TextField';
 import CheckField from '../../components/molecules/CheckField';

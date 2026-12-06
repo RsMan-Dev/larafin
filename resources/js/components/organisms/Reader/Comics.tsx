@@ -4,7 +4,7 @@ import { makePersisted } from '@solid-primitives/storage';
 import Bar from './Bar';
 import Icon from '../../atoms/Icon';
 import Pager from './Pager';
-import { userId } from '../../../api';
+import { userId } from '../../../lib/api';
 import type { ReaderProps } from './base';
 
 // Same extensions and image types as jellyfin-web's comicsPlayer.

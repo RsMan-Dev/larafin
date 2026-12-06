@@ -1,5 +1,5 @@
 import { For, Match, Switch, createSignal } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import type { Dialog, VirtualFolder } from '../../molecules/LibraryCard';
 import { pickFolder } from './FolderBrowser';

@@ -1,8 +1,8 @@
 import { For, Show, createEffect, createMemo, createResource, on } from 'solid-js';
-import { api } from '../../../api';
-import { player } from './controller';
-import { nowPlaying } from './nowplaying';
-import { sendState } from './target';
+import { api } from '../../../lib/api';
+import { player } from '../../../player/controller';
+import { nowPlaying } from '../../../player/nowplaying';
+import { sendState } from '../../../player/target';
 
 type Line = { Text: string; Start?: number };
 type Lyrics = { Lyrics: Line[] };

@@ -1,7 +1,7 @@
 import { For, Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 

@@ -1,8 +1,8 @@
-import { router } from '../../inertia';
+import { router } from '../../lib/inertia';
 import { type JSX, Show } from 'solid-js';
 import Alert from '../atoms/Alert';
 import Logo from '../atoms/Logo';
-import { setApi } from '../../api';
+import { setApi } from '../../lib/api';
 
 const STEPS = ['start', 'user', 'library', 'settings', 'remoteaccess', 'finish'];
 const SESSION = 'wizard-api';

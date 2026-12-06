@@ -1,4 +1,4 @@
-import { Link } from '../../inertia';
+import { Link } from '../../lib/inertia';
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { BaseItem, CardShape } from '../../types';

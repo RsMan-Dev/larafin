@@ -1,6 +1,6 @@
 import { For, createResource } from 'solid-js';
-import { api } from '../../../api';
-import { message } from '../../../errors';
+import { api } from '../../../lib/api';
+import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
 type Folder = { Path: string; FreeSpace: number; UsedSpace: number; StorageType?: string };

@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import Icon from '../atoms/Icon';
 
 export type VirtualFolder = { Name: string; Locations: string[]; CollectionType: string; LibraryOptions?: Record<string, any> };

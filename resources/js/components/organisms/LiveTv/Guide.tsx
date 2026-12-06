@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createResource, createSignal, lazy } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 const ProgramDialog = lazy(() => import('./ProgramDialog'));
 import { airing, channels, day, hour, refresh, timerOf, watch } from './data';

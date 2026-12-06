@@ -1,7 +1,7 @@
 import { Show, createSignal } from 'solid-js';
-import { api, authToken } from '../../api';
+import { api, authToken } from '../../lib/api';
 import Icon from '../atoms/Icon';
-import { message } from '../../errors';
+import { message } from '../../lib/errors';
 import Alert from '../atoms/Alert';
 
 const base64 = (file: File) =>

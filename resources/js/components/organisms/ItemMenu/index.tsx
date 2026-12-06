@@ -2,7 +2,7 @@ import { For } from 'solid-js';
 import type { BaseItem } from '../../../types';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
-import { player } from '../Player/controller';
+import { player } from '../../../player/controller';
 import { access } from './access';
 import { runCommand, type Outcome } from './actions';
 import { getCommands, type Command, type MenuContext } from './commands';

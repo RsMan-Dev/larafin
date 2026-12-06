@@ -1,10 +1,10 @@
-import { Link, router, usePage } from '../../inertia';
+import { Link, router, usePage } from '../../lib/inertia';
 import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
-import { api, userId } from '../../api';
-import { itemHref } from '../../items';
+import { api, userId } from '../../lib/api';
+import { itemHref } from '../../lib/items';
 import type { BaseItem, ItemsResult, SharedProps } from '../../types';
 // Out of the entry: they render after the first paint.
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
@@ -209,7 +209,7 @@ export default function AppShell(props: {
                         class="menu-item"
                         data-nav
                         onClick={() => {
-                            if (window.NativeShell) void import('../../native').then((m) => m.forget());
+                            if (window.NativeShell) void import('../../platform/native').then((m) => m.forget());
                             router.post('/web/logout');
                         }}
                     >

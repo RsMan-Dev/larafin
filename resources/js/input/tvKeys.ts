@@ -1,4 +1,4 @@
-import { router } from './inertia';
+import { router } from '../lib/inertia';
 
 // Loaded on TVs only: remote and gamepad codes become the arrow and Enter keys the navigation handles.
 // Gamepad codes, mapped to the keys the navigation already handles.

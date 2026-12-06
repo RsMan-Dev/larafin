@@ -1,6 +1,6 @@
-import { api, userId } from '../../../api';
-import { loadDisplay } from '../Preferences/common';
-import { localPref } from '../../../api';
+import { api, userId } from '../lib/api';
+import { loadDisplay } from '../components/organisms/Preferences/common';
+import { localPref } from '../lib/api';
 
 /** Writes a browser-local setting, under the same key as `localPref` reads. */
 export const setLocalPref = (key: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key}`, value);

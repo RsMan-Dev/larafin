@@ -1,9 +1,9 @@
-import { Link } from '../../../inertia';
+import { Link } from '../../../lib/inertia';
 import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
-import { FIELDS, IMAGE_QUERY, userId } from '../../../api';
-import { formatRuntime, yearLine } from '../../../items';
+import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { formatRuntime, yearLine } from '../../../lib/items';
 import type { BaseItem } from '../../../types';
-import { localPref } from '../../../api';
+import { localPref } from '../../../lib/api';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';
@@ -13,7 +13,7 @@ import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
 const ViewSettingsButton = lazy(() => import('./ViewSettings'));
 import { cardLook, loadSettings, saveSettings, viewKey, viewTab } from './viewSettings';
 import type { CardLook, ViewSettings } from './viewSettings';
-import '../../../playLink';
+import '../../../platform/playLink';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';

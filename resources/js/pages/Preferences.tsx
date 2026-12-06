@@ -1,4 +1,4 @@
-import { usePage } from '../inertia';
+import { usePage } from '../lib/inertia';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import AppShell from '../components/templates/AppShell';

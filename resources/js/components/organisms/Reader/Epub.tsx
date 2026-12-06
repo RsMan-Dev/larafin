@@ -8,7 +8,7 @@ import Toc from './Toc';
 import type { NavItem } from './Toc';
 import type { ReaderProps } from './base';
 import { loadDisplay } from '../Preferences/common';
-import { userId } from '../../../api';
+import { userId } from '../../../lib/api';
 
 const THEMES: Record<string, { color: string; background: string }> = {
     dark: { color: '#d8dadc', background: '#000' },

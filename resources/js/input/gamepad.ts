@@ -1,4 +1,4 @@
-import { localPref } from './api';
+import { localPref } from '../lib/api';
 
 // Key sent for each input, as jellyfin-web's gamepadtokey does; nav.ts then moves the focus.
 const KEYS: Record<string, [string, number]> = {

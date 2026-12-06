@@ -1,4 +1,4 @@
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import { loadUser } from '../Preferences/common';
 

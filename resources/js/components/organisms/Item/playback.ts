@@ -1,9 +1,9 @@
-import { router } from '../../../inertia';
-import { api, userId } from '../../../api';
+import { router } from '../../../lib/inertia';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
-import { player } from '../Player/controller';
+import { player } from '../../../player/controller';
 
-// Same session keys as native.ts and Reader/slides.ts: the player pages read them when they open.
+// Same session keys as platform/native.ts and Reader/slides.ts: the player pages read them when they open.
 const QUEUE = 'larafin_queue';
 const TRACKS = 'larafin_tracks';
 const SLIDESHOW = 'larafin_slideshow';

@@ -1,5 +1,5 @@
 import { For, createResource } from 'solid-js';
-import { FIELDS, IMAGE_QUERY } from '../../../api';
+import { FIELDS, IMAGE_QUERY } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import Row from '../../molecules/Row';
 import { list } from './data';

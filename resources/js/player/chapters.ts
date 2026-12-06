@@ -1,4 +1,4 @@
-import type { BaseItem } from '../../../types';
+import type { BaseItem } from '../types';
 
 export type Chapter = { Name?: string; StartPositionTicks: number; ImageTag?: string };
 

@@ -1,8 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
-import { message } from '../../errors';
+import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import CheckField from '../../components/molecules/CheckField';
 import { relative } from '../../components/organisms/Admin/shared';

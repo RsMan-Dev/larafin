@@ -1,8 +1,8 @@
 import { createResource, For, Show } from 'solid-js';
-import { Link } from '../../../inertia';
-import { api, userId } from '../../../api';
+import { Link } from '../../../lib/inertia';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
-import { player } from '../Player/controller';
+import { player } from '../../../player/controller';
 import Row from '../../molecules/Row';
 
 type Chapter = { Name?: string; StartPositionTicks: number; ImageTag?: string };

@@ -1,8 +1,8 @@
 import { createSignal } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../lib/api';
 import { onSocket } from './bus';
 import { sendSocket } from './remote';
-import type { PlayRequest } from '../../../playLink';
+import type { PlayRequest } from '../platform/playLink';
 
 export type Target = { id: string; name: string; client: string; deviceType?: string; supportedCommands: string[]; userName?: string };
 

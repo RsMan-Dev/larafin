@@ -2,7 +2,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { createEffect, createResource, createSignal, on, onMount, Show } from 'solid-js';
-import { authToken } from '../api';
+import { authToken } from '../lib/api';
 import Icon from '../components/atoms/Icon';
 import Pager from '../components/organisms/Reader/Pager';
 import { canDownload, loadSlides, photoUrl } from '../components/organisms/Reader/slides';

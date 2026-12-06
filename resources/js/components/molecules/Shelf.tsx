@@ -1,5 +1,5 @@
 import { createResource, Show } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import type { CardShape, ItemsResult } from '../../types';
 import Grid from '../atoms/Grid';
 import Row from './Row';

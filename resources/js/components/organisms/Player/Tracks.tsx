@@ -3,7 +3,7 @@ import type { BaseItem } from '../../../types';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import { openLayer } from '../ItemMenu/host';
-import { remoteSession, sendCommand, target } from './target';
+import { remoteSession, sendCommand, target } from '../../../player/target';
 
 type Stream = NonNullable<BaseItem['MediaStreams']>[number];
 type Choice = { index: number; label: string; active: boolean };

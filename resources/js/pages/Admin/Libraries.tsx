@@ -1,5 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
 import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/molecules/LibraryCard';

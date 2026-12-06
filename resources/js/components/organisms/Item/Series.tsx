@@ -1,4 +1,4 @@
-import { userId } from '../../../api';
+import { userId } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import Shelf from '../../molecules/Shelf';
 

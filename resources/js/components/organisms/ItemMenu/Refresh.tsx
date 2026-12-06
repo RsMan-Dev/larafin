@@ -1,5 +1,5 @@
 import { createSignal, For } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import type { BaseItem } from '../../../types';
 import { openLayer } from './host';
 import CheckField from '../../molecules/CheckField';

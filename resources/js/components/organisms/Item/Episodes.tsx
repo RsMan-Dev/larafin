@@ -1,7 +1,7 @@
 import { createResource, For } from 'solid-js';
-import { router } from '../../../inertia';
-import { api, userId } from '../../../api';
-import { formatRuntime } from '../../../items';
+import { router } from '../../../lib/inertia';
+import { api, userId } from '../../../lib/api';
+import { formatRuntime } from '../../../lib/items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';

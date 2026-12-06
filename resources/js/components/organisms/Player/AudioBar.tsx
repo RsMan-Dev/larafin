@@ -1,14 +1,14 @@
-import { Link } from '../../../inertia';
+import { Link } from '../../../lib/inertia';
 import { Show, createMemo, createSignal } from 'solid-js';
-import { imageUrl } from '../../../items';
+import { imageUrl } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
-import { clock } from '../../../time';
+import { clock } from '../../../lib/time';
 import LyricsView from './LyricsView';
 import QueueList from './QueueList';
-import { player } from './controller';
-import { nowPlaying } from './nowplaying';
-import { connectRemote } from './remote';
+import { player } from '../../../player/controller';
+import { nowPlaying } from '../../../player/nowplaying';
+import { connectRemote } from '../../../player/remote';
 
 type Panel = 'queue' | 'lyrics' | null;
 

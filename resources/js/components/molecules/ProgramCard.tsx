@@ -1,5 +1,5 @@
 import { Show, createSignal, lazy } from 'solid-js';
-import { imageUrl } from '../../items';
+import { imageUrl } from '../../lib/items';
 import Icon from '../atoms/Icon';
 const ProgramDialog = lazy(() => import('../organisms/LiveTv/ProgramDialog'));
 import { span, timerOf } from '../organisms/LiveTv/data';

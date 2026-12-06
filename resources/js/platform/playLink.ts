@@ -1,4 +1,4 @@
-import { api, userId } from './api';
+import { api, userId } from '../lib/api';
 
 // Imported by the components that show play links: the click hands the player its tracks and queue.
 

@@ -1,5 +1,5 @@
 import { Show, createSignal } from 'solid-js';
-import { api } from '../../../api';
+import { api } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 
 type Start = { Action: string; PinFile?: string; PinExpirationDate?: string };

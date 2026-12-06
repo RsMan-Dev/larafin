@@ -2,9 +2,9 @@ import { For, Show, createMemo, onCleanup, onMount } from 'solid-js';
 import type { BaseItem } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
-import { clock } from '../../../time';
-import { nowPlaying, queueOps } from './nowplaying';
-import { reorderable } from './reorder';
+import { clock } from '../../../lib/time';
+import { nowPlaying, queueOps } from '../../../player/nowplaying';
+import { reorderable } from '../../../player/reorder';
 
 
 const subtitle = (song: BaseItem) => ((song.Artists as string[] | undefined)?.join(', ') || song.SeriesName) ?? '';

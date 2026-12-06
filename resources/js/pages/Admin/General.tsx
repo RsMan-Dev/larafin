@@ -1,5 +1,5 @@
 import { createMemo, createResource } from 'solid-js';
-import { api } from '../../api';
+import { api } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, type Obj, loaded } from '../../components/organisms/Admin/ConfigForm';
 import ImagePicker from '../../components/molecules/ImagePicker';

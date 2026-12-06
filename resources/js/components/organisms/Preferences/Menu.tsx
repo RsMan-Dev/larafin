@@ -1,4 +1,4 @@
-import { Link, router } from '../../../inertia';
+import { Link, router } from '../../../lib/inertia';
 import { For, Show } from 'solid-js';
 import Icon from '../../atoms/Icon';
 
@@ -42,7 +42,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         class="menu-item"
                         data-nav
                         onClick={() => {
-                            if (window.NativeShell) void import('../../../native').then((m) => m.forget());
+                            if (window.NativeShell) void import('../../../platform/native').then((m) => m.forget());
                             router.post('/web/logout');
                         }}
                     >

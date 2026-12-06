@@ -1,4 +1,4 @@
-import type { BaseItem, ItemsResult, SharedProps } from './types';
+import type { BaseItem, ItemsResult, SharedProps } from '../types';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 

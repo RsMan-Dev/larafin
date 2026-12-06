@@ -1,7 +1,7 @@
 import { Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import Alert from '../../atoms/Alert';
 
 export type UserConfig = {

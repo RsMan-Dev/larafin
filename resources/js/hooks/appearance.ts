@@ -1,4 +1,4 @@
-import { localPref } from './api';
+import { localPref } from '../lib/api';
 
 /** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
 export const isTv = (): boolean => {

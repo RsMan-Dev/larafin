@@ -1,5 +1,5 @@
 import { For, createResource } from 'solid-js';
-import { api, userId } from '../../../api';
+import { api, userId } from '../../../lib/api';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { Loaded } from './common';

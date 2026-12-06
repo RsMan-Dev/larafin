@@ -1,6 +1,6 @@
 // Item helpers the pages share: image URLs, links, runtimes, the favourite and played toggles.
 import { api, authToken, userId } from './api';
-import type { BaseItem, UserData } from './types';
+import type { BaseItem, UserData } from '../types';
 
 export type ImageKind = 'Primary' | 'Backdrop' | 'Thumb' | 'Logo' | 'Banner' | 'Disc';
 

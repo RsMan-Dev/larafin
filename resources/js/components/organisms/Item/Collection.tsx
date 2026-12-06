@@ -1,10 +1,10 @@
 import { createResource, For, onCleanup, Show } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../../../api';
-import { formatRuntime } from '../../../items';
+import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { formatRuntime } from '../../../lib/items';
 import type { BaseItem, ItemsResult } from '../../../types';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
-import { reorderable } from '../Player/reorder';
+import { reorderable } from '../../../player/reorder';
 import { playIds } from './playback';
 import Shelf from '../../molecules/Shelf';
 
