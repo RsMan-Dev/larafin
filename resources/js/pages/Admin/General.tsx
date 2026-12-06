@@ -2,6 +2,7 @@ import { createMemo, createResource } from 'solid-js';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
 import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin/C/ConfigForm';
+import ImagePicker from '../../components/Admin/D/ImagePicker';
 import { locales } from '../../components/Admin/C/locales';
 
 const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
@@ -74,6 +75,8 @@ export default function General() {
                 </section>
                 <section class="grid gap-4">
                     <h2 class="text-lg font-medium">Image de marque</h2>
+                    <h3 class="text-sm text-muted">Écran de démarrage</h3>
+                    <ImagePicker path="/Branding/Splashscreen" show="/Branding/Splashscreen" />
                     <ConfigForm
                         path="/System/Configuration/branding"
                         value={loaded(branding)}

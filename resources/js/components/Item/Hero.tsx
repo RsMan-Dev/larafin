@@ -3,6 +3,9 @@ import { createSignal, Show } from 'solid-js';
 import { endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../api';
 import type { BaseItem, UserData } from '../../types';
 import Icon from '../Icon';
+import Actions from './Actions';
+import { rememberPicks } from './playback';
+import { openItemMenu, type Outcome } from '../ItemMenu';
 
 const ROUND =
     'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
@@ -14,6 +17,8 @@ export default function Hero(props: {
     backdrop: boolean;
     update: (data: UserData) => void;
     fail: (e: unknown) => void;
+    /** After a menu command: reload the item, or leave the page when it was deleted. */
+    changed?: (outcome: Outcome) => void;
 }) {
     const it = () => props.item;
     const [logoFailed, setLogoFailed] = createSignal(false);
@@ -113,23 +118,12 @@ export default function Hero(props: {
                         data-ticks={it().UserData?.PlaybackPositionTicks}
                         class="focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
                         data-nav
+                        onClick={() => rememberPicks(it().Id)}
                     >
                         <Icon name="play_arrow" class="mr-2" />
                         {started() ? 'Reprendre' : 'Lire'}
                     </Link>
-                    <Show when={it().RemoteTrailers?.[0]}>
-                        {(t) => (
-                            <button
-                                type="button"
-                                class={ROUND}
-                                data-nav
-                                aria-label="Bande-annonce"
-                                onClick={() => window.open(t().Url, '_blank', 'noopener')}
-                            >
-                                <Icon name="movie" />
-                            </button>
-                        )}
-                    </Show>
+                    <Actions item={it()} fail={props.fail} />
                     <button
                         type="button"
                         class={ROUND}
@@ -155,7 +149,7 @@ export default function Hero(props: {
                         class={ROUND}
                         data-nav
                         aria-label="Plus d'options"
-                        onClick={() => navigator.clipboard.writeText(location.href).catch(props.fail)}
+                        onClick={() => void openItemMenu(it()).then(props.changed, props.fail)}
                     >
                         <Icon name="more_vert" />
                     </button>

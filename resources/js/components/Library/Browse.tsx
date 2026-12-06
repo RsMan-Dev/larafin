@@ -1,10 +1,12 @@
 import { Link } from 'inertia-adapter-solid';
 import { createResource, createSignal, For, Show } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, formatRuntime, itemHref, userId, yearLine } from '../../api';
+import { FIELDS, IMAGE_QUERY, formatRuntime, itemHref, userId, yearLine } from '../../api';
 import type { BaseItem } from '../../types';
 import Card from '../Card';
 import Icon from '../Icon';
-import { FLAGS, PAGE_SIZE, SORTS, fail, fetchItems, go, list } from './state';
+import Filters, { filterQuery, filtersActive } from './Filters';
+import SelectionBar from './Selection';
+import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const VIEWS: [string, string, string][] = [
@@ -24,20 +26,20 @@ export default function Browse(props: {
     types?: string;
     favorite?: boolean;
     defaultView?: string;
+    recursive?: boolean;
+    sorts?: [string, string][];
 }) {
     const p = () => props.params();
     const mode = () => p().get('view') ?? props.defaultView ?? 'poster';
     const page = () => Number(p().get('page') ?? 1);
     const letter = () => p().get('letter') ?? undefined;
-    const flags = () => p().get('filters')?.split(',').filter(Boolean) ?? [];
-    const genres = () => p().get('genres')?.split('|').filter(Boolean) ?? [];
-    const years = () => p().get('years')?.split(',').filter(Boolean) ?? [];
     const [menu, setMenu] = createSignal<'sort' | 'filter' | null>(null);
-    const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
+    const [picked, setPicked] = createSignal<string[] | null>(null);
+    const pick = (id: string) => setPicked((l) => (l ? (l.includes(id) ? l.filter((v) => v !== id) : [...l, id]) : l));
 
     const query = () => ({
         ParentId: props.view.Id,
-        Recursive: true,
+        Recursive: props.recursive ?? true,
         IncludeItemTypes: props.types,
         Fields: FIELDS,
         ...IMAGE_QUERY,
@@ -45,30 +47,15 @@ export default function Browse(props: {
         SortOrder: p().get('order') ?? 'Ascending',
         StartIndex: (page() - 1) * PAGE_SIZE,
         Limit: PAGE_SIZE,
-        Filters: [props.favorite ? 'IsFavorite' : '', ...flags()].filter(Boolean).join(',') || undefined,
-        Genres: p().get('genres') ?? undefined,
-        Years: p().get('years') ?? undefined,
+        ...filterQuery(p(), props.favorite),
         NameStartsWith: letter() && letter() !== '#' ? letter() : undefined,
         NameLessThan: letter() === '#' ? 'A' : undefined,
     });
-    const [res] = createResource(query, (q) => fetchItems(`/Users/${userId()}/Items`, q));
+    const [res, { refetch }] = createResource(query, (q) => fetchItems(`/Users/${userId()}/Items`, q));
     const data = () => res() ?? { Items: [], TotalRecordCount: 0 };
     const from = () => (data().Items.length ? (page() - 1) * PAGE_SIZE + 1 : 0);
     const to = () => (page() - 1) * PAGE_SIZE + data().Items.length;
     const order = () => p().get('order') ?? 'Ascending';
-
-    // Genres and years of the library, loaded only when the filter menu opens.
-    const [options] = createResource(
-        () => menu() === 'filter' && props.view.Id,
-        (id) =>
-            Promise.all([
-                list('/Genres', { ParentId: id }),
-                api<{ Years: number[] }>('/Items/Filters', { query: { ParentId: id } }).then(
-                    (r) => r.Years ?? [],
-                    (e) => (fail(e), []),
-                ),
-            ]),
-    );
 
     return (
         <>
@@ -100,7 +87,7 @@ export default function Browse(props: {
                         </button>
                         <Show when={menu() === 'sort'}>
                             <div class={panel}>
-                                <For each={SORTS}>
+                                <For each={props.sorts ?? SORTS}>
                                     {([key, label]) => (
                                         <button type="button" class={option} data-nav aria-pressed={(p().get('sort') ?? 'SortName') === key} onClick={() => go({ sort: key, page: null })}>
                                             {label}
@@ -115,37 +102,17 @@ export default function Browse(props: {
                     </div>
                     <div class="relative">
                         <button type="button" class={button} data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
-                            <Icon name="filter_list" />
+                            <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>
                         <Show when={menu() === 'filter'}>
                             <div class={panel}>
-                                <For each={FLAGS}>
-                                    {([key, label]) => (
-                                        <label class={option}>
-                                            <input type="checkbox" class="focusable" data-nav checked={flags().includes(key)} onChange={() => go({ filters: toggle(flags(), key).join(',') || null, page: null })} />
-                                            {label}
-                                        </label>
-                                    )}
-                                </For>
-                                <For each={options()?.[0] ?? []}>
-                                    {(genre) => (
-                                        <label class={option}>
-                                            <input type="checkbox" class="focusable" data-nav checked={genres().includes(genre.Name)} onChange={() => go({ genres: toggle(genres(), genre.Name).join('|') || null, page: null })} />
-                                            {genre.Name}
-                                        </label>
-                                    )}
-                                </For>
-                                <For each={options()?.[1] ?? []}>
-                                    {(year) => (
-                                        <label class={option}>
-                                            <input type="checkbox" class="focusable" data-nav checked={years().includes(String(year))} onChange={() => go({ years: toggle(years(), String(year)).join(',') || null, page: null })} />
-                                            {year}
-                                        </label>
-                                    )}
-                                </For>
+                                <Filters parent={props.view.Id} types={props.types} p={p()} />
                             </div>
                         </Show>
                     </div>
+                    <button type="button" class={button} data-nav aria-label="Sélectionner" aria-pressed={!!picked()} onClick={() => setPicked(picked() ? null : [])}>
+                        <Icon name="checklist" />
+                    </button>
                     <For each={VIEWS}>
                         {([key, label, icon]) => (
                             <button type="button" class={button} data-nav aria-label={label} aria-pressed={mode() === key} onClick={() => go({ view: key, page: null })}>
@@ -161,7 +128,18 @@ export default function Browse(props: {
                         when={mode() === 'list'}
                         fallback={
                             <div class={mode() === 'thumb' ? `${GRID} md:grid-cols-[repeat(auto-fill,minmax(var(--card-backdrop),1fr))]` : `${GRID} md:grid-cols-[repeat(auto-fill,minmax(var(--card-portrait),1fr))]`}>
-                                <For each={data().Items}>{(item) => <Card item={item} shape={mode() === 'thumb' ? 'backdrop' : 'portrait'} />}</For>
+                                <For each={data().Items}>
+                                    {(item) => (
+                                        <div class="relative">
+                                            <Card item={item} shape={mode() === 'thumb' ? 'backdrop' : 'portrait'} />
+                                            <Show when={picked()}>
+                                                <button type="button" data-nav aria-label={item.Name} aria-pressed={picked()?.includes(item.Id)} class="focusable absolute inset-0 z-10 rounded-lg bg-black/30 text-left aria-pressed:ring-4 aria-pressed:ring-accent" onClick={() => pick(item.Id)}>
+                                                    <Icon name={picked()?.includes(item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="m-2 text-white" />
+                                                </button>
+                                            </Show>
+                                        </div>
+                                    )}
+                                </For>
                             </div>
                         }
                     >
@@ -169,7 +147,7 @@ export default function Browse(props: {
                             <For each={data().Items}>
                                 {(item) => (
                                     <li>
-                                        <Link href={itemHref(item)} class="focusable flex items-center space-x-4 rounded-lg px-3 py-2 text-sm hover:bg-white/5" data-nav>
+                                        <Link href={itemHref(item)} onClick={(e: MouseEvent) => picked() && (e.preventDefault(), pick(item.Id))} class={`focusable flex items-center space-x-4 rounded-lg px-3 py-2 text-sm hover:bg-white/5 ${picked()?.includes(item.Id) ? 'bg-white/15' : ''}`} data-nav>
                                             <span class="min-w-0 flex-1 truncate">{item.Name}</span>
                                             <span class="hidden text-muted md:block">{yearLine(item)}</span>
                                             <span class="w-20 text-right text-muted">{formatRuntime(item.RunTimeTicks)}</span>
@@ -190,6 +168,17 @@ export default function Browse(props: {
                     </For>
                 </nav>
             </div>
+            <Show when={picked()}>
+                {(ids) => (
+                    <SelectionBar
+                        ids={ids()}
+                        onDone={(reload) => {
+                            setPicked(null);
+                            if (reload) void refetch();
+                        }}
+                    />
+                )}
+            </Show>
         </>
     );
 }

@@ -76,6 +76,7 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     let one = app.get(format!("/Items/{fid}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&one, "item");
 
+    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     let episodes = app.get(format!("/Shows/{sid}/Episodes")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&episodes, "episodes");
     assert_eq!(episodes["Items"].as_array().unwrap().len(), 3);

@@ -2,8 +2,8 @@ import { For, Show, createSignal } from 'solid-js';
 import { api } from '../../../api';
 import Icon from '../../Icon';
 
-export type VirtualFolder = { Name: string; Locations: string[]; CollectionType: string };
-export type Dialog = { kind: 'add' } | { kind: 'rename' | 'delete' | 'paths'; name: string };
+export type VirtualFolder = { Name: string; Locations: string[]; CollectionType: string; LibraryOptions?: Record<string, any> };
+export type Dialog = { kind: 'add' } | { kind: 'rename' | 'delete' | 'paths' | 'options'; name: string };
 
 const KINDS: Record<string, string> = { movies: 'Films', tvshows: 'Séries', music: 'Musique', boxsets: 'Collections' };
 const entry = 'focusable block w-full px-4 py-2 text-left text-sm hover:bg-white/5';
@@ -30,6 +30,7 @@ export default function LibraryCard(props: {
                     <Show when={menu()}>
                         <div class="absolute right-0 z-10 mt-1 grid min-w-52 rounded bg-panel py-1 shadow-lg" onClick={() => setMenu(false)}>
                             <button type="button" class={entry} data-nav onClick={() => pick({ kind: 'rename', name: props.folder.Name })}>Renommer</button>
+                            <button type="button" class={entry} data-nav onClick={() => pick({ kind: 'options', name: props.folder.Name })}>Gérer la bibliothèque</button>
                             <button type="button" class={entry} data-nav onClick={() => pick({ kind: 'paths', name: props.folder.Name })}>Gérer les dossiers</button>
                             <button type="button" class={`${entry} text-red-300`} data-nav onClick={() => pick({ kind: 'delete', name: props.folder.Name })}>Supprimer</button>
                         </div>

@@ -204,14 +204,14 @@ export function installNavigation(): void {
 }
 
 // Returns the cleanup that restores the idle playback manager and leaves fullscreen.
-export function bindPlayer(video: HTMLVideoElement, item: { id: string; name: string }): () => void {
+export function bindPlayer(video: HTMLVideoElement, item: { Id: string; Name: string }): () => void {
     const app = window.NativeShell;
     const nav = window.NavigationHelper;
     const send = (action: MediaAction) =>
         app?.updateMediaSession?.({
             action,
-            itemId: item.id,
-            title: item.name,
+            itemId: item.Id,
+            title: item.Name,
             artist: '',
             album: '',
             imageUrl: '',

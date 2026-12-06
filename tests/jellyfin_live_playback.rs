@@ -54,3 +54,24 @@ async fn a_channel_plays_as_live_hls_shared_by_its_viewers(app: Application) -> 
     app.get(format!("/videos/{id}/hls/live/0.ts")).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_open_stream_reports_its_media_info_and_no_headend_exists(app: Application) -> laravel::Result<()> {
+    let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News One".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let id = channel.id.simple().to_string();
+
+    let info = app.get(format!("/LiveStreams/MediaInfo?LiveStreamId={id}")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((info["MediaSource"]["LiveStreamId"].as_str(), info["MediaSource"]["Name"].as_str()), (Some(id.as_str()), Some("News One")), "{info}");
+    app.get("/LiveStreams/MediaInfo?LiveStreamId=nope").header("authorization", &auth).await.assert_not_found();
+
+    let headends = app.get("/LiveTv/ListingProviders/SchedulesDirect/Headends?Country=FRA&Location=75001").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(headends, json!([]));
+
+    app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "https://guide.test/xmltv.xml" })).await.assert_ok();
+    let config = app.get("/System/Configuration/livetv").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(config["ListingProviders"][0]["Path"], "https://guide.test/xmltv.xml", "{config}");
+    Ok(())
+}

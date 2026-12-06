@@ -2,6 +2,8 @@ import { For, Match, Switch, createSignal } from 'solid-js';
 import { api } from '../../../api';
 import Icon from '../../Icon';
 import type { Dialog, VirtualFolder } from './LibraryCard';
+import { pickFolder } from '../FolderBrowser';
+import LibraryOptions from '../D/LibraryOptions';
 import Modal from './Modal';
 
 const input = 'rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
@@ -11,6 +13,7 @@ const TITLES: Record<Dialog['kind'], string> = {
     rename: 'Renommer',
     delete: 'Supprimer la bibliothèque',
     paths: 'Gérer les dossiers',
+    options: 'Options de la bibliothèque',
 };
 const KINDS: [string, string][] = [['movies', 'Films'], ['tvshows', 'Séries'], ['music', 'Musique'], ['boxsets', 'Collections']];
 
@@ -39,6 +42,9 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
                             Supprimer
                         </button>
                     </div>
+                </Match>
+                <Match when={props.dialog.kind === 'options'}>
+                    <LibraryOptions folder={folder()} done={props.done} />
                 </Match>
                 <Match when={props.dialog.kind === 'paths'}>
                     <Paths name={name()} locations={folder()?.Locations ?? []} done={props.done} />
@@ -71,7 +77,10 @@ function Add(props: { done: Done; close: () => void }) {
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 Chemin du dossier
-                <input class={input} required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                <span class="flex space-x-2">
+                    <input class={`${input} min-w-0 flex-1`} required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                    <button type="button" class="focusable rounded bg-white/5 px-3 py-2 text-soft" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
+                </span>
             </label>
             <button type="submit" class={button} data-nav>Ajouter</button>
         </form>
@@ -119,6 +128,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
             </ul>
             <form class="flex space-x-2" onSubmit={add}>
                 <input class={`${input} min-w-0 flex-1`} required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                <button type="button" class="focusable rounded bg-white/5 px-3 py-2 text-soft" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
                 <button type="submit" class={button} data-nav>Ajouter</button>
             </form>
         </div>

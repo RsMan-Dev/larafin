@@ -19,6 +19,10 @@ export const SORTS: [string, string][] = [
     ['Runtime', 'Durée'],
 ];
 
+/** Sorts that only make sense for audio and episodes, appended to SORTS. */
+export const AUDIO_SORTS: [string, string][] = [['Album', 'Album'], ['AlbumArtist', "Artiste de l'album"], ['Artist', 'Artiste'], ...SORTS];
+export const EPISODE_SORTS: [string, string][] = [['SeriesSortName,ParentIndexNumber,IndexNumber', 'Série'], ...SORTS];
+
 export const FLAGS: [string, string][] = [
     ['IsUnplayed', 'Non vus'],
     ['IsPlayed', 'Vus'],
@@ -41,14 +45,19 @@ export const TABS: Record<string, [string, string][]> = {
         ['upcoming', 'À venir'],
         ['favorites', 'Favoris'],
         ['genres', 'Genres'],
-        ['studios', 'Studios'],
+        ['studios', 'Réseaux'],
+        ['episodes', 'Épisodes'],
     ],
     music: [
         ['main', 'Albums'],
+        ['suggestions', 'Suggestions'],
+        ['albumartists', "Artistes d'album"],
         ['artists', 'Artistes'],
+        ['playlists', 'Playlists'],
         ['songs', 'Morceaux'],
         ['genres', 'Genres'],
     ],
+    homevideos: [['main', 'Vidéos et photos']],
     boxsets: [['main', 'Collections']],
 };
 export const DEFAULT_TABS: [string, string][] = [['main', 'Dossiers']];

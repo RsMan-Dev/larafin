@@ -1,0 +1,536 @@
+//! An item's JSON as Jellyfin writes it: its columns, and the accessors a request's `Fields` show, written by `ItemJson`, which `#[serialize_extension]` generates.
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use laravel::str::Uuid;
+
+use serde::{Serialize, Serializer};
+
+use crate::jellyfin::api::trickplay;
+use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
+use crate::jellyfin::shape::Shape;
+use crate::models::{Item, UserConfiguration, UserItem};
+use larafin_macros::serialize_extension;
+
+/// What a response shows of its items: the request's shape, and what the accessors read once per request.
+#[derive(Default)]
+pub struct ItemView {
+    pub shape: Shape,
+    pub server_id: String,
+    /// The server's UI culture, which labels the streams; set when `MediaSources` or `MediaStreams` are shown.
+    pub culture: String,
+    pub config: UserConfiguration,
+    /// The music artists the page names, with their ids.
+    pub artists: HashMap<String, Uuid>,
+    /// The items the user may delete, for `CanDelete`.
+    pub deletable: HashSet<Uuid>,
+    /// Whether `listing::view` counted the episodes of the page's series and seasons.
+    pub counted: bool,
+    /// An item detail, which lists its sources itself: its streams carry the user's subtitle scores as theirs do.
+    pub detail: bool,
+    /// Latest's grouped series: the new episodes each one stands for, shown as its ChildCount.
+    pub grouped: HashMap<Uuid, u64>,
+}
+
+impl ItemView {
+    pub fn visible(&self, key: &str) -> bool {
+        let shape = &self.shape;
+        match key {
+            "ImageTags" => shape.images(),
+            "BackdropImageTags" => shape.image_limit("Backdrop") > 0,
+            "UserData" => shape.user_data(),
+            "GenreItems" => shape.has("Genres"),
+            "LockData" | "LockedFields" => shape.has("Settings"),
+            "SortName" | "OriginalTitle" | "Overview" | "Taglines" | "Genres" | "Tags" | "Studios" | "ProviderIds" | "DateCreated" | "ParentId"
+            | "SeriesStudio" | "People" | "Trickplay" | "PrimaryImageAspectRatio" | "Width" | "Height" | "IsHD" | "CanDelete" | "MediaSources"
+            | "MediaStreams" | "Chapters" | "CanDownload" | "PlayAccess" | "DisplayPreferencesId" | "EnableMediaSourceDisplay" | "Etag"
+            | "LocalTrailerCount" | "SpecialFeatureCount" | "ExternalUrls" | "RemoteTrailers" | "ProductionLocations" | "RecursiveItemCount"
+            | "DateLastMediaAdded" => shape.has(key),
+            _ => true,
+        }
+    }
+}
+
+/// A date as Jellyfin writes it: midnight UTC.
+pub(crate) fn day<S: Serializer>(date: &Option<laravel::time::civil::Date>, serializer: S) -> Result<S::Ok, S::Error> {
+    match date {
+        Some(date) => serializer.collect_str(&format_args!("{date}T00:00:00.0000000Z")),
+        None => serializer.serialize_none(),
+    }
+}
+
+/// A name with its id, as `NameId` writes it.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct NameRef<'a> {
+    name: &'a str,
+    id: String,
+}
+
+/// The images an item shows of its series.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ParentImages {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    series_primary_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_backdrop_item_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_backdrop_image_tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_logo_item_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_logo_image_tag: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_thumb_item_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_thumb_image_tag: Option<String>,
+}
+
+/// The item's own images: tags, backdrop tags and blur hashes.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct ImageMaps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    image_tags: Option<BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backdrop_image_tags: Option<Vec<String>>,
+    image_blur_hashes: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+#[serialize_extension(view = ItemView, rename_all = "PascalCase")]
+impl Item {
+    #[append]
+    fn server_id(&self, view: &ItemView) -> String {
+        view.server_id.clone()
+    }
+
+    /// Always null: no item comes from a channel.
+    #[append]
+    fn channel_id(&self) {}
+
+    #[append]
+    fn location_type(&self) -> &'static str {
+        "FileSystem"
+    }
+
+    /// `#[model]` already names a function after each column, hence `json_`.
+    #[append(when, rename = "SortName")]
+    fn json_sort_name(&self) -> &str {
+        &self.sort_name
+    }
+
+    #[append(when, rename = "OriginalTitle")]
+    fn json_original_title(&self) -> Option<&String> {
+        self.original_title.as_ref()
+    }
+
+    #[append(when, rename = "Overview")]
+    fn json_overview(&self) -> Option<&String> {
+        self.overview.as_ref()
+    }
+
+    #[append(when)]
+    fn date_created(&self) -> String {
+        self.created_at.to_string()
+    }
+
+    #[append(when)]
+    fn can_delete(&self, view: &ItemView) -> bool {
+        view.deletable.contains(&self.id)
+    }
+
+    #[append(when)]
+    fn play_access(&self) -> &'static str {
+        "Full"
+    }
+
+    #[append(when)]
+    fn enable_media_source_display(&self) -> bool {
+        true
+    }
+
+    #[append(when)]
+    fn lock_data(&self) -> bool {
+        false
+    }
+
+    #[append(when)]
+    fn locked_fields(&self) -> [u8; 0] {
+        []
+    }
+
+    #[append(when)]
+    fn remote_trailers(&self) -> [u8; 0] {
+        []
+    }
+
+    fn leaf(&self) -> bool {
+        crate::jellyfin::api::listing::leaf(self)
+    }
+
+    fn series_row(&self) -> Option<&Item> {
+        self.series.try_loaded().and_then(Option::as_ref)
+    }
+
+    fn season(&self) -> Option<&Item> {
+        self.parent.try_loaded().and_then(Option::as_ref).filter(|_| self.kind == "Episode")
+    }
+
+    fn album_row(&self) -> Option<&Item> {
+        self.parent.try_loaded().and_then(Option::as_ref).filter(|_| self.kind == "Audio")
+    }
+
+    fn owner_row(&self) -> Option<&Item> {
+        self.owner.try_loaded().and_then(Option::as_ref)
+    }
+
+    /// A season's or an episode's series, a track's album: what its user data key and track choices are built from.
+    fn key_parent(&self) -> Option<&Item> {
+        self.series_row().or_else(|| self.album_row())
+    }
+
+    /// The episodes of a series or a season, and how many of them the user played.
+    pub(crate) fn episode_progress(&self, view: &ItemView) -> Option<(u64, u64)> {
+        match self.kind.as_str() {
+            "Series" if view.counted => Some((self.episodes.count(), self.played_episodes.count())),
+            "Season" if view.counted => Some((self.season_episodes.count(), self.played_children.count())),
+            _ => None,
+        }
+    }
+
+    fn user_row(&self) -> Option<&UserItem> {
+        self.user_data.try_loaded().and_then(Option::as_ref)
+    }
+
+    fn video(&self) -> Option<&crate::models::MediaStream> {
+        self.media_data().and_then(|m| m.streams.iter().find(|s| s.kind == "Video"))
+    }
+
+    #[append(when)]
+    pub fn etag(&self) -> String {
+        crate::jellyfin::name_id::etag(&self.updated_at.to_string())
+    }
+
+    #[append]
+    pub fn is_folder(&self) -> bool {
+        !self.leaf()
+    }
+
+    #[append(when)]
+    pub fn taglines(&self) -> Vec<&String> {
+        self.tagline.iter().collect()
+    }
+
+    #[append]
+    pub fn run_time_ticks(&self) -> Option<i64> {
+        resources::run_time_ticks(self)
+    }
+
+    /// An episode's or a season's is its series'.
+    #[append(rename = "OriginalLanguage")]
+    pub fn spoken_language(&self) -> Option<&String> {
+        match self.kind.as_str() {
+            "Episode" | "Season" => self.series_row().and_then(|s| s.original_language.as_ref()),
+            _ => self.original_language.as_ref(),
+        }
+    }
+
+    #[append(when, rename = "Genres")]
+    pub fn genre_names(&self) -> Vec<&String> {
+        self.genres.try_loaded().into_iter().flatten().map(|g| &g.name).collect()
+    }
+
+    #[append(when)]
+    pub fn genre_items(&self) -> Vec<NameRef<'_>> {
+        self.genres.try_loaded().into_iter().flatten().map(|g| NameRef { name: &g.name, id: g.id.simple().to_string() }).collect()
+    }
+
+    #[append(when, rename = "Tags")]
+    pub fn tag_names(&self) -> &[String] {
+        self.tags.as_deref().map_or(&[], Vec::as_slice)
+    }
+
+    #[append(when, rename = "Studios")]
+    pub fn studio_refs(&self) -> Vec<NameRef<'_>> {
+        self.studios.iter().flat_map(|s| s.iter()).map(|name| NameRef { name, id: resources::studio_id(name) }).collect()
+    }
+
+    #[append(when, rename = "ProviderIds")]
+    pub fn provider_map(&self) -> BTreeMap<String, String> {
+        self.provider_ids.as_deref().cloned().unwrap_or_default()
+    }
+
+    /// What sits at a library's top has its physical folder for parent, as Jellyfin's.
+    #[append(when, rename = "ParentId")]
+    pub fn parent_ref(&self) -> Option<String> {
+        let library = self.library.try_loaded().and_then(Option::as_ref);
+        let physical = || library.and_then(|l| crate::jellyfin::api::listing::physical_parent(self, std::slice::from_ref(l)));
+        self.parent_id.or_else(physical).or(self.library_id).map(|id| id.simple().to_string())
+    }
+
+    #[append]
+    pub fn series_name(&self) -> Option<&String> {
+        self.series_row().map(|s| &s.name)
+    }
+
+    #[append(when)]
+    pub fn series_studio(&self) -> Option<&str> {
+        self.series_row().map(|s| s.studios.iter().flat_map(|v| v.iter()).next().map_or("", String::as_str))
+    }
+
+    #[append]
+    pub fn season_id(&self) -> Option<String> {
+        self.season().map(|s| s.id.simple().to_string())
+    }
+
+    #[append]
+    pub fn season_name(&self) -> Option<&String> {
+        self.season().map(|s| &s.name)
+    }
+
+    #[append(flatten)]
+    pub fn parent_images(&self, view: &ItemView) -> ParentImages {
+        let series = self.series_row();
+        let id = || series.map(|s| s.id.simple().to_string());
+        let tags = series.map(|s| resources::parent_tags(s, &view.shape));
+        let (backdrops, logo, thumb, primary) = tags.map_or((Vec::new(), None, None, None), |t| (t.backdrops, t.logo, t.thumb, t.primary));
+        ParentImages {
+            series_primary_image_tag: primary,
+            parent_backdrop_item_id: id().filter(|_| !backdrops.is_empty()),
+            parent_backdrop_image_tags: (!backdrops.is_empty()).then_some(backdrops),
+            parent_logo_item_id: id().filter(|_| logo.is_some()),
+            parent_logo_image_tag: logo,
+            parent_thumb_item_id: id().filter(|_| thumb.is_some()),
+            parent_thumb_image_tag: thumb,
+        }
+    }
+
+    #[append(rename = "HasSubtitles")]
+    pub fn subtitles(&self) -> Option<bool> {
+        self.has_subtitles.then_some(true)
+    }
+
+    #[append]
+    pub fn video_type(&self) -> Option<&'static str> {
+        (self.media_type() == "Video").then_some("VideoFile")
+    }
+
+    #[append(when, rename = "People")]
+    pub fn person_refs(&self, view: &ItemView) -> Vec<PersonRef> {
+        resources::people(self, view.shape.image_limit("Primary") > 0)
+    }
+
+    #[append(flatten)]
+    pub fn image_maps(&self, view: &ItemView) -> ImageMaps {
+        let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
+        let mut image_blur_hashes = BTreeMap::<String, BTreeMap<String, String>>::new();
+        let limit = view.shape.image_limit("Backdrop");
+        for image in self.images.as_deref().into_iter().flatten() {
+            let kind = image.kind.as_str();
+            if view.shape.image_limit(kind) == 0 || (kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
+                continue;
+            }
+            let tag = resources::image_tag(image);
+            if let Some(hash) = &image.blurhash {
+                image_blur_hashes.entry(kind.to_owned()).or_default().insert(tag.clone(), hash.clone());
+            }
+            if kind == "Backdrop" {
+                backdrop_image_tags.push(tag);
+            } else {
+                image_tags.entry(kind.to_owned()).or_insert(tag);
+            }
+        }
+        let image_tags = view.visible("ImageTags").then_some(image_tags);
+        let backdrop_image_tags = view.visible("BackdropImageTags").then_some(backdrop_image_tags);
+        ImageMaps { image_tags, backdrop_image_tags, image_blur_hashes }
+    }
+
+    #[append(when)]
+    pub fn trickplay(&self) -> Option<HashMap<String, HashMap<String, trickplay::TrickplayInfo>>> {
+        trickplay::info(self.id, self.media_data().and_then(|m| m.trickplay.as_ref())).or_else(|| (self.leaf() && self.kind != "Audio").then(HashMap::new))
+    }
+
+    #[append(when)]
+    pub fn primary_image_aspect_ratio(&self) -> Option<f64> {
+        resources::image(self, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))
+    }
+
+    #[append]
+    pub fn media_type(&self) -> &'static str {
+        match self.kind.as_str() {
+            "Audio" => "Audio",
+            "Movie" | "Episode" | "Video" | "Trailer" => "Video",
+            _ => "Unknown",
+        }
+    }
+
+    #[append(when, rename = "UserData")]
+    pub fn user_data_resource(&self, view: &ItemView) -> UserDataResource {
+        let mut data = UserDataResource::new(self.user_row(), self, self.key_parent());
+        if let Some((total, played)) = self.episode_progress(view) {
+            crate::jellyfin::api::listing::fill_progress(&mut data, total, total - played);
+        }
+        data
+    }
+
+    #[append(when)]
+    pub fn width(&self) -> Option<i64> {
+        self.video().and_then(|v| v.width)
+    }
+
+    #[append(when)]
+    pub fn height(&self) -> Option<i64> {
+        self.video().and_then(|v| v.height)
+    }
+
+    #[append(when, rename = "IsHD")]
+    pub fn is_hd(&self) -> Option<bool> {
+        self.video().map(|v| v.width.unwrap_or(0) >= 1260)
+    }
+
+    /// The item's source and its versions', with the default tracks the user's settings pick.
+    #[append(when)]
+    pub fn media_sources(&self, view: &ItemView) -> Option<Vec<MediaSourceJson>> {
+        self.media_id?;
+        let versions = self.versions.try_loaded().into_iter().flatten();
+        let mut sources: Vec<_> = std::iter::once(self).chain(versions).map(|i| resources::listed_media_source(i, &view.culture)).collect();
+        crate::jellyfin::tracks::with(self, &view.config, self.user_row(), self.series_row().or_else(|| self.owner_row()), &mut sources);
+        Some(sources)
+    }
+
+    /// The item's own source's streams: with the user's subtitle scores when the sources are shown, as they come from them.
+    #[append(when)]
+    pub fn media_streams(&self, view: &ItemView) -> Option<Vec<MediaStreamJson>> {
+        let media = self.media_data()?;
+        if self.media_id.is_none() || !(view.detail || view.visible("MediaSources")) {
+            return Some(resources::media_streams(media, &view.culture));
+        }
+        let mut own = vec![resources::listed_media_source(self, &view.culture)];
+        crate::jellyfin::tracks::with(self, &view.config, self.user_row(), self.series_row().or_else(|| self.owner_row()), &mut own);
+        own.pop().map(|s| s.media_streams)
+    }
+
+    #[append(when)]
+    pub fn chapters(&self) -> Vec<ChapterJson> {
+        self.media_data().map_or_else(Vec::new, resources::chapters)
+    }
+
+    #[append(rename = "PartCount")]
+    pub fn parts(&self) -> Option<usize> {
+        self.part_count.filter(|&n| n > 1).map(|n| n as usize)
+    }
+
+    #[append(when)]
+    pub fn can_download(&self) -> bool {
+        self.leaf()
+    }
+
+    #[append(when)]
+    pub fn display_preferences_id(&self) -> String {
+        self.id.simple().to_string()
+    }
+
+    #[append(rename = "Status")]
+    pub fn series_status(&self) -> Option<&String> {
+        self.status.as_ref().filter(|_| self.kind == "Series")
+    }
+
+    fn extras_of(&self, trailers: bool) -> u8 {
+        let kinds = self.extras.try_loaded().into_iter().flatten().filter_map(|e| e.extra_type.as_deref());
+        let counted = kinds.filter(|&kind| if trailers { kind == "Trailer" } else { kind != "Trailer" && crate::scan::extras::DISPLAYED.contains(&kind) });
+        counted.count().min(u8::MAX as usize) as u8
+    }
+
+    #[append(when)]
+    pub fn local_trailer_count(&self) -> u8 {
+        self.extras_of(true)
+    }
+
+    #[append(when)]
+    pub fn special_feature_count(&self) -> u8 {
+        self.extras_of(false)
+    }
+
+    #[append(when)]
+    pub fn external_urls(&self) -> Vec<ExternalUrl> {
+        resources::external_urls(self)
+    }
+
+    #[append(when)]
+    pub fn production_locations(&self) -> Option<[u8; 0]> {
+        (self.kind == "Movie").then_some([])
+    }
+
+    #[append]
+    pub fn child_count(&self, view: &ItemView) -> Option<u64> {
+        if let Some(&count) = view.grouped.get(&self.id) {
+            return Some(count);
+        }
+        (view.shape.has("ChildCount") && !self.leaf()).then(|| if self.kind == "BoxSet" { self.members.count() } else { self.children.count() })
+    }
+
+    #[append(when)]
+    pub fn recursive_item_count(&self, view: &ItemView) -> Option<u64> {
+        self.episode_progress(view).map(|(total, _)| total)
+    }
+
+    /// Jellyfin dates only a series' newest episode; its other folders keep the never-set date.
+    #[append(when)]
+    pub fn date_last_media_added(&self) -> Option<String> {
+        let newest = || (self.kind == "Series").then(|| self.episodes.max(Item::created_at)).flatten();
+        (!self.leaf()).then(|| newest().map_or_else(|| resources::NEVER.to_owned(), |at| at.to_string()))
+    }
+
+    /// Jellyfin gives a series its air days, an empty list when unknown.
+    #[append]
+    pub fn air_days(&self) -> Option<[u8; 0]> {
+        (self.kind == "Series").then_some([])
+    }
+
+    #[append]
+    pub fn album_normalization_gain(&self) -> Option<f32> {
+        self.album_row().and_then(|a| a.normalization_gain).map(|gain| gain as f32)
+    }
+
+    /// `#[model]` already names a function `artists`, hence `artist_list`.
+    #[append(rename = "Artists")]
+    pub fn artist_list(&self) -> Option<&[String]> {
+        Some(resources::artist_names(self)).filter(|names| !names.is_empty())
+    }
+
+    #[append]
+    pub fn artist_items(&self, view: &ItemView) -> Option<Vec<ArtistRef>> {
+        Some(resources::artist_refs(resources::artist_names(self), &view.artists)).filter(|refs| !refs.is_empty())
+    }
+
+    /// A track's album artists are its album's; an album's are its own.
+    fn album_source(&self) -> Option<&Item> {
+        if self.kind == "Audio" { self.album_row() } else { Some(self) }
+    }
+
+    #[append]
+    pub fn album_artists(&self, view: &ItemView) -> Option<Vec<ArtistRef>> {
+        let refs = self.album_source().map(|a| resources::artist_refs(resources::artist_names(a), &view.artists));
+        refs.filter(|refs| !refs.is_empty())
+    }
+
+    #[append]
+    pub fn album_artist(&self) -> Option<&String> {
+        self.album_source().and_then(|a| resources::artist_names(a).first())
+    }
+
+    #[append(rename = "Album")]
+    pub fn album_name(&self) -> Option<&String> {
+        self.album_row().map(|a| &a.name)
+    }
+
+    #[append]
+    pub fn album_id(&self) -> Option<String> {
+        self.album_row().map(|a| a.id.simple().to_string())
+    }
+
+    #[append]
+    pub fn album_primary_image_tag(&self, view: &ItemView) -> Option<String> {
+        self.album_row().and_then(|a| resources::parent_tags(a, &view.shape).primary)
+    }
+}

@@ -8,10 +8,10 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{Paged, PersonResource, favorite_names, person_with_data};
+use crate::jellyfin::api::browse::{Paged, PersonView, favorite_names};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::resources::{self, ItemResource, parse_id};
+use crate::jellyfin::resources::{self, parse_id};
 use crate::models::{Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, SeriesProgress, TunerHost, User, UserItem};
 
 #[derive(Serialize)]
@@ -25,7 +25,7 @@ pub struct ViewUserData {
     item_id: String,
 }
 
-/// A folder as Jellyfin's full `BaseItemDto`: a library, the user's root or playlists folder, a library's physical folder.
+/// A folder as Jellyfin writes it in full: a library, the user's root or playlists folder, a library's physical folder.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct View {
@@ -103,7 +103,7 @@ impl View {
         Self { user_data: None, play_access: None, child_count: None, date_last_media_added: None, ..self }
     }
 
-    /// What `Fields` asks for, as `DtoService` gates a folder's properties; the others are left out.
+    /// What `Fields` asks for, as Jellyfin gates a folder's properties; the others are left out.
     fn shaped(self, shape: &Shape) -> Self {
         let has = |field: &str| shape.has(field);
         let mut view = self;
@@ -140,14 +140,14 @@ impl View {
 pub struct MediaDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     media_source_count: Option<usize>,
-    media_sources: Vec<resources::MediaSourceResource>,
+    media_sources: Vec<resources::MediaSourceJson>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ItemDetail {
     #[serde(flatten)]
-    item: ItemResource,
+    item: Item,
     #[serde(flatten)]
     media: Option<MediaDetail>,
 }
@@ -156,7 +156,7 @@ pub struct ItemDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct PersonDetail {
     #[serde(flatten)]
-    person: PersonResource,
+    person: Person,
     movie_count: u64,
     series_count: u64,
     episode_count: u64,
@@ -169,7 +169,7 @@ pub enum Detail {
     Library(View),
     Person(PersonDetail),
     Item(ItemDetail),
-    Year(super::extras::YearResource),
+    Year(crate::jellyfin::api::browse::Named),
 }
 
 /// What `GET /items` answers: the user's root folders when nothing is asked under a parent, else a page of items.
@@ -710,22 +710,23 @@ fn user_item(user: &User, cond: Condition) -> Condition {
 
 /// `GET /items`: a filtered, sorted page of items.
 /// TrailersController: the items listing restricted to trailers.
-pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
+pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     query.include_item_types = Some("Trailer".into());
     index(user, Query(query), shape, server).await
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Listing>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
     if query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() && !query.has_filters() {
         let mut items = library_views(&server.id, Some(&user)).await?;
         items.push(playlists_folder(&user, &server.id).await?);
         let items: Vec<View> = items.into_iter().map(|v| v.shaped(&shape)).collect();
         let total_record_count = items.len() as u64;
-        return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })));
+        return Ok(Json(Listing::Roots(Paged { items, total_record_count, start_index: 0 })).into_response());
     }
     if let Some(term) = searched(&query) {
-        return Ok(Json(Listing::Found(super::search::items(&user, &query, term, &shape, &server.id).await?)));
+        let (view, persons, found) = super::search::items(&user, &query, term, shape, &server.id).await?;
+        return Ok(view.scope(|| persons.scope(|| Json(Listing::Found(found)).into_response())));
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
@@ -764,12 +765,12 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     .get()
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
-    let items = listing::resources(&mut items, &user, &server.id, &shape).await?;
-    Ok(Json(Listing::Items(Page { items, total_record_count, start_index })))
+    let view = listing::view(&mut items, &user, &server.id, shape).await?;
+    Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index })).into_response()))
 }
 
 /// `GET /items/{id}`: one item with its genres.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
     let mut item = match Item::query().with(Item::genres).with(Item::people).with(Item::media).find(id).await? {
@@ -781,55 +782,53 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                 return Ok(Json(Detail::Library(match path {
                     Some(path) => physical_folder(&library, &path, children, &server.id),
                     None => view(&library, children, &server.id),
-                })));
+                })).into_response());
             }
             if id == playlists_id() || id == user.id {
-                return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)));
+                return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)).into_response());
             }
             if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.id == id.simple().to_string()) {
-                return Ok(Json(Detail::Library(live)));
+                return Ok(Json(Detail::Library(live)).into_response());
             }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.
                 let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
-                let favorite = favorite_names(&user).await?.contains(&person.id.simple().to_string());
-                return Ok(Json(Detail::Person(PersonDetail {
-                    person: person_with_data(&person, &server.id, favorite),
-                    movie_count: of_kind("Movie").count().await?,
-                    series_count: of_kind("Series").count().await?,
-                    episode_count: of_kind("Episode").count().await?,
-                })));
+                let view = PersonView { server_id: server.id.clone(), favorites: favorite_names(&user).await?, user_data: true, tally: None };
+                let detail = PersonDetail { person, movie_count: of_kind("Movie").count().await?, series_count: of_kind("Series").count().await?, episode_count: of_kind("Episode").count().await? };
+                return Ok(view.scope(|| Json(Detail::Person(detail)).into_response()));
             }
             // A year's id is a hash of its name, so the years are matched one by one.
             let year = super::extras::visible_years(&user).await?.into_iter().find(|y| crate::jellyfin::name_id::name_id("Year", &y.to_string()) == id);
-            return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, &server.id))));
+            return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, &server.id))).into_response());
         }
     };
     let deletable = super::deletion::can_delete(&user, &item).await?;
-    let mut resource = listing::resources_with(std::slice::from_mut(&mut item), &user, &server.id, &Shape::full(), |_| deletable).await?.into_iter().next().or_abort(404)?;
-    let media = if let Some(media) = item.media_data() {
-        let culture = resources::culture(&request).await?;
+    let mut view = listing::view(std::slice::from_mut(&mut item), &user, &server.id, Shape::full()).await?;
+    view.culture = resources::culture(&request).await?;
+    view.detail = true;
+    if deletable {
+        view.deletable.insert(item.id);
+    }
+    let media = if item.media_data().is_some() {
         let versions = super::versions::of(&item).await?;
-        let mut sources: Vec<resources::MediaSourceResource> = versions.iter().map(|v| resources::dto_media_source(v, &culture)).collect();
+        let mut sources: Vec<resources::MediaSourceJson> = versions.iter().map(|v| resources::listed_media_source(v, &view.culture)).collect();
         crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
-        let own = item.id.simple().to_string();
-        resource.media_streams = Some(sources.iter().find(|s| s.id == own).map_or_else(|| resources::media_streams(media, &culture), |s| s.media_streams.clone()));
         Some(MediaDetail { media_source_count: (sources.len() != 1).then_some(sources.len()), media_sources: sources })
     } else {
         None
     };
-    Ok(Json(Detail::Item(ItemDetail { item: resource, media })))
+    Ok(view.scope(|| Json(Detail::Item(ItemDetail { item, media })).into_response()))
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
-pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>, request: Request) -> laravel::Result<Json<Detail>> {
+pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
     show(user, Params(id), server, request).await
 }
 
 /// `GET /items/latest`, as Jellyfin 12.4: the newest videos under the parent, else under the user's first library not
 /// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
 /// the newest versions, no library both. Episodes of one series then show as the series, counted in ChildCount.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let config = user.configuration.clone().unwrap_or_default();
     if config.hide_played_in_latest {
         query.is_played = query.is_played.or(Some(false));
@@ -890,13 +889,9 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             None => items.push(members.swap_remove(0)),
         }
     }
-    let mut resources = listing::resources(&mut items, &user, &server.id, &shape).await?;
-    for resource in &mut resources {
-        if let Some(count) = counts.get(&resource.id) {
-            resource.child_count = Some(*count);
-        }
-    }
-    Ok(Json(resources))
+    let mut view = listing::view(&mut items, &user, &server.id, shape).await?;
+    view.grouped = counts;
+    Ok(view.scope(|| Json(items).into_response()))
 }
 
 #[derive(db::FromRow)]
@@ -998,13 +993,13 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 }
 
 /// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page>> {
+pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Response> {
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || types.split(',').any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
-        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
+        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0 }).into_response());
     }
-    let types = |list: Option<&str>| -> Vec<String> { list.unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect() };
+    let types =|list: Option<&str>| -> Vec<String> { list.unwrap_or_default().split(',').filter(|t| !t.is_empty()).map(str::to_owned).collect() };
     let (include, exclude) = (types(query.include_item_types.as_deref()), types(query.exclude_item_types.as_deref()));
     let keeps = |kind: &str| (include.is_empty() || include.iter().any(|t| t == kind)) && !exclude.iter().any(|t| t == kind);
     let limited = restricted(&user);
@@ -1037,8 +1032,8 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let total_record_count = if shape.total() { found.len() } else { start + page.len() } as u64;
     let mut by_id: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
     let mut items: Vec<Item> = page.iter().filter_map(|id| by_id.remove(id)).collect();
-    let items = listing::resources(&mut items, &user, &server.id, &shape).await?;
-    Ok(Json(Page { items, total_record_count, start_index: start as u64 }))
+    let view = listing::view(&mut items, &user, &server.id, shape).await?;
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: start as u64 }).into_response()))
 }
 
 #[derive(db::FromRow)]

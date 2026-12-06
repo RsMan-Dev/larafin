@@ -1,0 +1,57 @@
+import { router } from 'inertia-adapter-solid';
+import { api, userId } from '../../api';
+import type { BaseItem, ItemsResult } from '../../types';
+
+// Same session keys as native.ts: the player page reads them when it opens.
+const QUEUE = 'larafin_queue';
+const TRACKS = 'larafin_tracks';
+
+/** Opens the player on the first id; the rest wait in the queue the player moves through. */
+export function playIds(ids: string[]) {
+    if (!ids.length) return;
+    sessionStorage.setItem(QUEUE, JSON.stringify(ids));
+    router.visit(`/web/items/${ids[0]}/play`);
+}
+
+/** Remembers the version, audio and subtitle tracks picked on the item page before the player opens. */
+export function rememberPicks(id: string) {
+    const pick = (name: string) => document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
+    const sub = pick('SubtitleStreamIndex');
+    const audio = pick('AudioStreamIndex');
+    sessionStorage.setItem(
+        TRACKS,
+        JSON.stringify({
+            id,
+            mediaSourceId: pick('MediaSourceId'),
+            audioStreamIndex: audio === undefined ? undefined : Number(audio),
+            subtitleStreamIndex: sub === undefined ? undefined : sub === '' ? -1 : Number(sub),
+        }),
+    );
+}
+
+const shuffled = <T>(list: T[]): T[] => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+};
+
+/** "Mélanger": every playable descendant (or the item itself), in random order. */
+export async function shuffle(item: BaseItem) {
+    const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
+    const query: Record<string, string | number | boolean> = { Recursive: true, IncludeItemTypes: media, Limit: 300, Fields: '' };
+    if (item.Type === 'MusicArtist') query.ArtistIds = item.Id;
+    else if (item.Type === 'MusicGenre') query.GenreIds = item.Id;
+    else query.ParentId = item.Id;
+    const found = await api<ItemsResult>(`/Users/${userId()}/Items`, { query });
+    playIds(shuffled(found.Items.map((i) => i.Id)));
+}
+
+/** "Mix instantané": the server's mix built from the item. */
+export async function instantMix(item: BaseItem) {
+    const path = item.Type === 'MusicAlbum' ? 'Albums' : item.Type === 'MusicArtist' ? 'Artists' : 'Items';
+    const found = await api<ItemsResult>(`/${path}/${item.Id}/InstantMix`, { query: { userId: userId(), Limit: 100 } });
+    playIds(found.Items.map((i) => i.Id));
+}

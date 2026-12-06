@@ -14,13 +14,19 @@ export function setApi(next: SharedProps['api']) {
     auth = next;
 }
 
+export function authToken(): string {
+    return auth?.token ?? '';
+}
+
+export const apiToken = (): string => auth?.token ?? '';
+
 export function userId(): string {
     return auth?.user_id ?? '';
 }
 
 export async function api<T>(
     path: string,
-    options: { method?: string; query?: Query; body?: unknown } = {},
+    options: { method?: string; query?: Query; body?: unknown; raw?: { data: string; type: string } } = {},
 ): Promise<T> {
     const params = Object.entries(options.query ?? {}).filter(([, v]) => v != null);
     const qs = new URLSearchParams(params.map(([k, v]) => [k, String(v)])).toString();
@@ -28,10 +34,11 @@ export async function api<T>(
         Authorization: `MediaBrowser Client="larafin web", Device="Navigateur", DeviceId="larafin-web", Version="1"${auth ? `, Token="${auth.token}"` : ''}`,
     };
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.raw) headers['Content-Type'] = options.raw.type;
     const res = await fetch(qs ? `${path}?${qs}` : path, {
         method: options.method ?? 'GET',
         headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        body: options.raw ? options.raw.data : options.body === undefined ? undefined : JSON.stringify(options.body),
     });
     if (!res.ok) throw new Error(`${res.status} ${path}`);
     if (res.status === 204) return undefined as T;
@@ -74,6 +81,7 @@ export function imageUrl(item: BaseItem, kind: ImageKind, maxWidth: number): str
 }
 
 export function itemHref(item: BaseItem): string {
+    if (item.CollectionType === 'livetv') return '/web/livetv/programs';
     return item.Type === 'CollectionFolder' || item.Type === 'UserView'
         ? `/web/libraries/${item.Id}`
         : `/web/items/${item.Id}`;

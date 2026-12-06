@@ -90,6 +90,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .provider_ids(input.provider_ids.map(db::Json))
         .await?;
     sync_genres(&item, &input.genres).await?;
+    if matches!(item.kind.as_str(), "Season" | "Episode") {
+        crate::jellyfin::episode_order::rebuild(Item::id.eq(item.id)).await?;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

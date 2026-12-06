@@ -1,14 +1,18 @@
 import { router } from 'inertia-adapter-solid';
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
 import Menu from '../components/Player/Menu';
+import { player } from '../components/Player/controller';
+import { cueCss, customPrefs, loadSegments, maxBitrate, maxWidth, segmentAction } from '../components/Player/prefs';
+import type { Segment } from '../components/Player/prefs';
+import { connectRemote } from '../components/Player/remote';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
 import type { BaseItem } from '../types';
 
 type PlayerProps = {
-    item: { id: string; name: string };
+    item: { Id: string; Name: string };
     stream: string;
     position_seconds: number;
     next: string | null;
@@ -34,15 +38,28 @@ export default function Player(props: PlayerProps) {
     const [visible, setVisible] = createSignal(true);
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     const [nextCancelled, setNextCancelled] = createSignal(false);
+    const [segments, setSegments] = createSignal<Segment[]>([]);
+    const [prefs, setPrefs] = createSignal<Record<string, string>>({});
+    const ticks = () => time() * TICKS_PER_SECOND;
+    const here = () => segments().find((s) => ticks() >= s.StartTicks && ticks() < s.EndTicks - TICKS_PER_SECOND);
+    const skipHere = () => {
+        const s = here();
+        if (s) video.currentTime = s.EndTicks / TICKS_PER_SECOND;
+    };
+    // « Skip » jumps by itself; « AskToSkip » shows the button below.
+    const asked = () => {
+        const s = here();
+        return s && segmentAction(prefs(), s.Type) === 'AskToSkip' ? s : undefined;
+    };
     // A "Play all" queue goes first; otherwise the server's next episode.
-    const next = () => queuedAfter(props.item.id) ?? props.next;
+    const next = () => queuedAfter(props.item.Id) ?? props.next;
 
     const total = () => length() || (info()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
     const remaining = () => total() - time();
     const upNext = () => Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS;
     const title = () => {
         const item = info();
-        if (!item) return props.item.name;
+        if (!item) return props.item.Name;
         return item.Type === 'Episode'
             ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ')
             : item.Name;
@@ -57,11 +74,16 @@ export default function Player(props: PlayerProps) {
         const audios = tracks('Audio');
         const fileAudio = (audios.find((s) => s.IsDefault) ?? audios[0])?.Index;
         const burn = chosenSubtitle() && !textSubtitle();
-        if (!burn && (audio() === null || audio() === fileAudio)) return props.stream;
+        // A bitrate or size cap below the file's own needs the transcode.
+        const video = tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
+        const capped = (maxBitrate() > 0 && (video?.BitRate ?? 0) > maxBitrate()) || (maxWidth() > 0 && (video?.Width ?? 0) > maxWidth());
+        if (!burn && !capped && (audio() === null || audio() === fileAudio)) return props.stream;
         const query = new URLSearchParams();
+        if (capped && maxBitrate()) query.set('VideoBitRate', String(maxBitrate()));
+        if (capped && maxWidth()) query.set('MaxWidth', String(maxWidth()));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
         if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
-        return `/web/items/${props.item.id}/hls/main.m3u8?${query}`;
+        return `/web/items/${props.item.Id}/hls/main.m3u8?${query}`;
     };
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
@@ -69,7 +91,7 @@ export default function Player(props: PlayerProps) {
     const send = (stopped = false) => {
         const body = { position_seconds: Math.floor(video.currentTime) };
         const token = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '';
-        return fetch(`/web/items/${props.item.id}/progress`, {
+        return fetch(`/web/items/${props.item.Id}/progress`, {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
@@ -88,6 +110,11 @@ export default function Player(props: PlayerProps) {
     const playNext = () => {
         if (next()) void router.visit(`/web/items/${next()}/play`);
     };
+
+    createEffect(() => {
+        const s = here();
+        if (s && segmentAction(prefs(), s.Type) === 'Skip') skipHere();
+    });
 
     const onEnded = () =>
         send(true)
@@ -134,7 +161,9 @@ export default function Player(props: PlayerProps) {
     };
 
     let hls: { destroy(): void } | undefined;
-    let startAt = props.position_seconds;
+    // A start asked of `player.play` (remote control, SyncPlay) wins over the saved position.
+    const startAsked = player.takeStart(props.item.Id);
+    let startAt = startAsked ? startAsked / TICKS_PER_SECOND : props.position_seconds;
     const load = (url: string) => {
         hls?.destroy();
         hls = undefined;
@@ -269,18 +298,20 @@ export default function Player(props: PlayerProps) {
 
     onMount(() => {
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
-        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.id}`).then((item) => {
+        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
             setInfo(item);
             const media = (item.MediaSources?.[0] ?? {}) as {
                 DefaultAudioStreamIndex?: number;
                 DefaultSubtitleStreamIndex?: number;
             };
-            const chosen = pickedTracks(props.item.id);
+            const chosen = pickedTracks(props.item.Id);
             pick(
                 chosen?.audioStreamIndex ?? media.DefaultAudioStreamIndex ?? null,
                 chosen?.subtitleStreamIndex ?? media.DefaultSubtitleStreamIndex ?? -1,
             );
         }, fail);
+        void customPrefs().then(setPrefs);
+        void loadSegments(props.item.Id).then(setSegments);
         load(props.stream);
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
         const onMeta = () => {
@@ -299,10 +330,13 @@ export default function Player(props: PlayerProps) {
         window.addEventListener('keydown', onKey);
         document.addEventListener('fullscreenchange', onFullscreenChange);
         const unbind = bindPlayer(video, props.item);
+        const detach = player.attachVideo(video, props.item.Id);
+        connectRemote();
         wake();
 
         onCleanup(() => {
             unbind();
+            detach();
             clearInterval(timer);
             clearTimeout(hideTimer);
             hls?.destroy();
@@ -317,7 +351,7 @@ export default function Player(props: PlayerProps) {
 
     return (
         <div
-            class={`relative h-screen w-screen overflow-hidden bg-black ${visible() ? '' : 'cursor-none'}`}
+            class={`anim-pop relative h-screen w-screen overflow-hidden bg-black ${visible() ? '' : 'cursor-none'}`}
             onPointerMove={wake}
             onPointerDown={wake}
         >
@@ -328,7 +362,7 @@ export default function Player(props: PlayerProps) {
                             kind="subtitles"
                             srclang={s.Language}
                             label={label(s)}
-                            src={`/videos/${props.item.id}/${props.item.id}/subtitles/${s.Index}/stream.vtt`}
+                            src={`/videos/${props.item.Id}/${props.item.Id}/subtitles/${s.Index}/stream.vtt`}
                             ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
                         />
                     )}
@@ -360,6 +394,14 @@ export default function Player(props: PlayerProps) {
                 onFullscreen={() => void toggleFullscreen()}
                 onPip={() => void togglePip()}
             />
+            <style>{cueCss(prefs())}</style>
+            <Show when={asked()}>
+                {(seg) => (
+                    <button type="button" data-nav class="focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
+                        {seg().Type === 'Intro' ? "Passer l'intro" : seg().Type === 'Outro' ? 'Passer le générique' : 'Passer'}
+                    </button>
+                )}
+            </Show>
             <Show when={upNext()}>
                 <div class="absolute right-4 bottom-36 flex items-center space-x-3 rounded-lg bg-panel/95 p-3 text-sm">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
@@ -383,12 +425,35 @@ export default function Player(props: PlayerProps) {
             </Show>
             <Show when={error()}>
                 {(msg) => (
-                    <p
-                        role="alert"
-                        class="absolute top-16 left-1/2 -translate-x-1/2 rounded bg-red-900/90 px-4 py-2 text-sm text-white"
-                    >
-                        {msg()}
-                    </p>
+                    <div class="absolute inset-0 grid place-items-center bg-black/70">
+                        <div role="alert" class="anim-pop w-[28rem] max-w-[90vw] space-y-4 rounded-lg bg-panel p-6 text-center">
+                            <h2 class="text-xl font-medium">Erreur de lecture</h2>
+                            <p>Ce média ne peut pas être lu.</p>
+                            <p class="text-xs text-muted">{msg()}</p>
+                            <div class="flex justify-center space-x-3">
+                                <button
+                                    type="button"
+                                    data-nav
+                                    ref={(el) => queueMicrotask(() => el.focus())}
+                                    class="focusable h-12 rounded bg-accent px-4 font-medium text-white"
+                                    onClick={() => {
+                                        setError(null);
+                                        load(source());
+                                    }}
+                                >
+                                    Réessayer
+                                </button>
+                                <button
+                                    type="button"
+                                    data-nav
+                                    class="focusable h-12 rounded px-4"
+                                    onClick={() => history.back()}
+                                >
+                                    Retour
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 )}
             </Show>
         </div>

@@ -5,13 +5,30 @@ import Confirm from '../../components/Admin/A/Confirm';
 import Sessions from '../../components/Admin/A/Sessions';
 import { Notice, SEVERITY_ICON, message, relative } from '../../components/Admin/A/shared';
 import type { ActivityEntry, Paged } from '../../components/Admin/A/shared';
+import Storage from '../../components/Admin/D/Storage';
 import Icon from '../../components/Icon';
 
 type Info = {
     ServerName: string;
     Version: string;
     LocalAddress: string;
+    HasPendingRestart?: boolean;
+    HasUpdateAvailable?: boolean;
+    WebPath?: string;
+    CachePath?: string;
+    LogPath?: string;
+    InternalMetadataPath?: string;
+    ProgramDataPath?: string;
+    TranscodingTempPath?: string;
 };
+const PATHS: [keyof Info, string][] = [
+    ['WebPath', 'Dossier web'],
+    ['ProgramDataPath', 'Données du programme'],
+    ['CachePath', 'Cache'],
+    ['InternalMetadataPath', 'Métadonnées'],
+    ['LogPath', 'Journaux'],
+    ['TranscodingTempPath', 'Transcodage'],
+];
 type Task = { Id: string; Name: string; State: string };
 type Pending = { path: string; title: string; text: string; action: string; done: string };
 
@@ -49,6 +66,14 @@ export default function Dashboard() {
                                 <dd>{i().Version}</dd>
                                 <dt class="text-muted">Adresse</dt>
                                 <dd>{i().LocalAddress}</dd>
+                                <For each={PATHS}>
+                                    {([key, label]) => (
+                                        <Show when={i()[key]}>
+                                            <dt class="text-muted">{label}</dt>
+                                            <dd class="break-all">{String(i()[key])}</dd>
+                                        </Show>
+                                    )}
+                                </For>
                             </dl>
                         )}
                     </Show>
@@ -98,6 +123,20 @@ export default function Dashboard() {
                     <Notice text={error()} />
                 </section>
 
+                <Show when={info()?.HasPendingRestart || info()?.HasUpdateAvailable}>
+                    <section class="rounded-lg bg-raised p-4 lg:col-span-2">
+                        <h2 class="mb-4 text-lg font-semibold">Alertes</h2>
+                        <ul class="grid gap-2 text-sm">
+                            <Show when={info()?.HasPendingRestart}>
+                                <li class="flex items-center space-x-2"><Icon name="warning" class="text-accent" /><span>Un redémarrage du serveur est nécessaire.</span></li>
+                            </Show>
+                            <Show when={info()?.HasUpdateAvailable}>
+                                <li class="flex items-center space-x-2"><Icon name="system_update" class="text-accent" /><span>Une mise à jour du serveur est disponible.</span></li>
+                            </Show>
+                        </ul>
+                    </section>
+                </Show>
+
                 <section class="rounded-lg bg-raised p-4">
                     <h2 class="mb-4 text-lg font-semibold">Activité récente</h2>
                     <Notice text={activity.error && message(activity.error)} />
@@ -119,6 +158,8 @@ export default function Dashboard() {
                 </section>
 
                 <Sessions />
+
+                <Storage />
 
                 <section class="rounded-lg bg-raised p-4 lg:col-span-2">
                     <h2 class="mb-4 text-lg font-semibold">Tâches en cours</h2>

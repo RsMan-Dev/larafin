@@ -2,6 +2,7 @@ import { usePage } from 'inertia-adapter-solid';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import AppShell from '../components/AppShell';
+import Controls from '../components/Preferences/Controls';
 import Display from '../components/Preferences/Display';
 import HomeSections from '../components/Preferences/HomeSections';
 import Menu from '../components/Preferences/Menu';
@@ -17,6 +18,7 @@ const PAGES = {
     home: HomeSections,
     playback: Playback,
     subtitles: Subtitles,
+    controls: Controls,
     quickconnect: QuickConnect,
 };
 
@@ -26,6 +28,7 @@ const TITLES: Record<keyof typeof PAGES, string> = {
     home: "Écran d'accueil",
     playback: 'Lecture',
     subtitles: 'Sous-titres',
+    controls: 'Contrôles',
     quickconnect: 'Connexion rapide',
 };
 

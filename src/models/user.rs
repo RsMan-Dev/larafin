@@ -6,26 +6,38 @@ use laravel::time::Timestamp;
 
 use crate::models::{Image, UserConfiguration, UserPolicy};
 
+#[larafin_macros::extend_serialize]
 #[model]
 #[derive(Authenticatable)]
+#[serde(rename_all = "PascalCase")]
 pub struct User {
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub id: Uuid,
     #[auth(username)]
     pub name: String,
     #[serde(skip)]
     pub password: PasswordHash,
     #[default]
+    #[serde(skip_serializing)]
     pub is_admin: bool,
     #[default]
+    #[serde(skip_serializing)]
     pub is_disabled: bool,
+    #[serde(skip_serializing)]
     pub policy: Option<UserPolicy>,
+    #[serde(skip_serializing)]
     pub configuration: Option<UserConfiguration>,
+    #[serde(skip_serializing)]
     pub image: Option<Image>,
+    #[serde(skip_serializing)]
     pub last_login_at: Option<Timestamp>,
+    #[serde(skip_serializing)]
     pub last_activity_at: Option<Timestamp>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[serde(skip_serializing)]
     pub created_at: Timestamp,
+    #[serde(skip_serializing)]
     pub updated_at: Timestamp,
 }
 

@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use super::listing::Page;
 use crate::jellyfin::resources;
 use crate::models::{Item, User};
 use crate::policies::AdminPolicy;
@@ -67,27 +68,19 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
 
 /// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
 /// shortcut: the parts have no Id and no runtime of their own, upgrade when a client needs them.
-pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PartsResource>> {
+pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Page<Vec<Part>>>> {
     let mut item = super::extras::visible(&user, &id).await?;
     item.load(Item::media).await?;
     let paths = item.media_data().map_or(&[][..], |m| m.additional_parts.as_slice());
-    let items = paths.iter().map(|p| PartResource { name: p.rsplit('/').next().map(str::to_owned), path: p.clone(), kind: "Video" }).collect();
-    Ok(Json(PartsResource { items, total_record_count: paths.len(), start_index: 0 }))
+    let items = paths.iter().map(|p| Part { name: p.rsplit('/').next().map(str::to_owned), path: p.clone(), kind: "Video" }).collect();
+    Ok(Json(Page { items, total_record_count: paths.len() as u64, start_index: 0 }))
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct PartResource {
+pub struct Part {
     name: Option<String>,
     path: String,
     #[serde(rename = "Type")]
     kind: &'static str,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct PartsResource {
-    items: Vec<PartResource>,
-    total_record_count: usize,
-    start_index: usize,
 }

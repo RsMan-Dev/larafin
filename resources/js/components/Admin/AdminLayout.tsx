@@ -16,7 +16,11 @@ const LINKS = [
     ['networking', '/web/admin/networking', 'Réseau', 'lan'],
     ['keys', '/web/admin/keys', "Clés d'API", 'key'],
     ['tasks', '/web/admin/tasks', 'Tâches planifiées', 'schedule'],
+    ['livetv', '/web/admin/livetv', 'Live TV', 'live_tv'],
+    ['livetv-dvr', '/web/admin/livetv-dvr', 'Enregistrements', 'fiber_manual_record'],
     ['logs', '/web/admin/logs', 'Journaux', 'article'],
+    ['backups', '/web/admin/backups', 'Sauvegardes', 'backup'],
+    ['metadata', '/web/admin/metadata', 'Gestionnaire de métadonnées', 'edit_note'],
 ] as const;
 
 /** Admin frame: fixed sidebar on desktop, drawer on mobile, page content beside it. */

@@ -1,5 +1,7 @@
-import { For, Show, createResource, onCleanup, onMount } from 'solid-js';
+import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { api } from '../../../api';
+import Icon from '../../Icon';
+import Modal from '../C/Modal';
 import { Notice, message } from './shared';
 
 export type Session = {
@@ -8,6 +10,7 @@ export type Session = {
     Client: string;
     DeviceName: string;
     ApplicationVersion?: string;
+    SupportsRemoteControl?: boolean;
     NowPlayingItem?: { Name: string; RunTimeTicks?: number };
     PlayState?: { IsPaused?: boolean; PositionTicks?: number };
 };
@@ -17,9 +20,16 @@ const progress = (s: Session) => {
     return total ? Math.min(100, ((s.PlayState?.PositionTicks ?? 0) / total) * 100) : 0;
 };
 
+const flat = 'focusable grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-white/10';
+
 /** Active devices, refreshed every 10 s while the tab is visible. */
 export default function Sessions() {
     const [sessions, { refetch }] = createResource(() => api<Session[]>('/Sessions'));
+    const [target, setTarget] = createSignal<Session>();
+    const [text, setText] = createSignal('');
+    const [error, setError] = createSignal('');
+    const send = (call: Promise<unknown>) => call.then(() => setError(''), (e) => setError(message(e)));
+    const playing = (s: Session, command: string) => send(api(`/Sessions/${s.Id}/Playing/${command}`, { method: 'POST' }));
     let timer: number | undefined;
     const start = () => {
         timer ??= window.setInterval(() => void refetch(), 10_000);
@@ -47,7 +57,7 @@ export default function Sessions() {
     return (
         <section class="rounded-lg bg-raised p-4 lg:col-span-2">
             <h2 class="mb-4 text-lg font-semibold">Appareils actifs</h2>
-            <Notice text={sessions.error && message(sessions.error)} />
+            <Notice text={error() || (sessions.error && message(sessions.error))} />
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <For each={sessions()} fallback={<li class="text-muted">Aucun appareil actif</li>}>
                     {(s) => (
@@ -70,10 +80,46 @@ export default function Sessions() {
                                     </>
                                 )}
                             </Show>
+                            <Show when={s.SupportsRemoteControl}>
+                                <div class="flex space-x-1">
+                                    <Show when={s.NowPlayingItem}>
+                                        <button type="button" class={flat} data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
+                                            <Icon name={s.PlayState?.IsPaused ? 'play_arrow' : 'pause'} />
+                                        </button>
+                                        <button type="button" class={flat} data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
+                                            <Icon name="stop" />
+                                        </button>
+                                    </Show>
+                                    <button type="button" class={flat} data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
+                                        <Icon name="message" />
+                                    </button>
+                                </div>
+                            </Show>
                         </li>
                     )}
                 </For>
             </ul>
+            <Show when={target()}>
+                {(s) => (
+                    <Modal title="Envoyer un message" onClose={() => setTarget()}>
+                        <form
+                            class="grid gap-4"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                void send(api(`/Sessions/${s().Id}/Message`, { method: 'POST', body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
+                                setTarget();
+                                setText('');
+                            }}
+                        >
+                            <label class="grid gap-1 text-sm text-muted">
+                                Message pour {s().DeviceName}
+                                <input class="focusable rounded bg-raised px-3 py-2" required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+                            </label>
+                            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-white" data-nav>Envoyer</button>
+                        </form>
+                    </Modal>
+                )}
+            </Show>
         </section>
     );
 }

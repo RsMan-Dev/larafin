@@ -8,7 +8,7 @@ use crate::models::User;
 use crate::policies::AdminPolicy;
 
 /// Section in the URL, then the page that shows it.
-const PAGES: [(&str, &str); 11] = [
+const PAGES: [(&str, &str); 15] = [
     ("dashboard", "Admin/Dashboard"),
     ("activity", "Admin/Activity"),
     ("devices", "Admin/Devices"),
@@ -20,6 +20,10 @@ const PAGES: [(&str, &str); 11] = [
     ("general", "Admin/General"),
     ("networking", "Admin/Networking"),
     ("tasks", "Admin/Tasks"),
+    ("backups", "Admin/Backups"),
+    ("metadata", "Admin/MetadataManager"),
+    ("livetv", "Admin/LiveTv"),
+    ("livetv-dvr", "Admin/LiveTvRecordings"),
 ];
 
 pub async fn dashboard(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {

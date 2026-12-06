@@ -11,9 +11,10 @@ use serde_json::{Map, Value};
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard::{Capabilities, PlayState};
 use crate::jellyfin::api::listing;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::auth;
-use crate::jellyfin::resources::{self, ItemResource, parse_id};
+use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Device, Item, User};
 use crate::policies::AdminPolicy;
@@ -217,7 +218,7 @@ pub async fn capabilities(Authenticated(_): Authenticated<User>, Query(q): Query
     remember(&request, reported).await
 }
 
-/// `POST /sessions/capabilities/full`: the same, as a `ClientCapabilitiesDto` body.
+/// `POST /sessions/capabilities/full`: the same, as a capabilities body.
 pub async fn full_capabilities(Authenticated(_): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     let reported: Capabilities = request.json()?;
     remember(&request, reported).await
@@ -230,12 +231,12 @@ async fn remember(request: &Request, reported: Capabilities) -> laravel::Result<
 }
 
 /// The item each session shows (`ids`), as `/Items` renders it for `me`; null when none.
-pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<Vec<Option<ItemResource>>> {
+pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<(ItemView, Vec<Option<Item>>)> {
     let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
     let mut items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
-    let shown = listing::resources(&mut items, me, &server.id, &Shape::full()).await?;
-    let by_id: HashMap<Uuid, ItemResource> = items.iter().map(|i| i.id).zip(shown).collect();
-    Ok(ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned())).collect())
+    let view = listing::view(&mut items, me, &server.id, Shape::full()).await?;
+    let by_id: HashMap<Uuid, Item> = items.into_iter().map(|i| (i.id, i)).collect();
+    Ok((view, ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned())).collect()))
 }
 
 /// `POST /sessions/viewing`: the caller's session now shows the item.

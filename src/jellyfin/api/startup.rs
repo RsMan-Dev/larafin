@@ -25,6 +25,19 @@ async fn first_run() -> laravel::Result<bool> {
     Ok(User::query().count().await? == 0)
 }
 
+const RUNNING: &str = "StartupWizardRunning";
+
+/// True while the web wizard may still be shown: no account yet, or the wizard that created it has not reached its end.
+pub async fn pending(server: &Server) -> laravel::Result<bool> {
+    Ok(first_run().await? || dashboard::section("system", server).await?[RUNNING].as_bool().unwrap_or(false))
+}
+
+async fn mark_running(server: &Server, running: bool) -> laravel::Result<()> {
+    let mut system = dashboard::section("system", server).await?;
+    system[RUNNING] = running.into();
+    dashboard::save("system", &system).await
+}
+
 /// Open until the first account exists, then to administrators only, as Jellyfin's `FirstTimeSetupOrElevated`; true while no account exists.
 async fn open(request: &Request) -> laravel::Result<bool> {
     if first_run().await? {
@@ -93,7 +106,7 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 }
 
 /// `POST /Startup/User`: the first account, an administrator.
-pub async fn store_user(request: Request) -> laravel::Result<StatusCode> {
+pub async fn store_user(server: Section<Server>, request: Request) -> laravel::Result<StatusCode> {
     let first = open(&request).await?;
     let input: FirstUser = request.parse()?;
     let name = input.name.trim();
@@ -110,10 +123,17 @@ pub async fn store_user(request: Request) -> laravel::Result<StatusCode> {
         return Ok(StatusCode::NO_CONTENT);
     }
     create!(User { name: name, password: &input.password, is_admin: true }).await?;
+    mark_running(&server, true).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `POST /Startup/RemoteAccess` and `/Startup/Complete`: nothing to apply; the wizard ends with the account.
+/// `POST /Startup/RemoteAccess`: nothing to apply, the server always answers remote clients.
 pub async fn done() -> StatusCode {
     StatusCode::NO_CONTENT
+}
+
+/// `POST /Startup/Complete`: closes the web wizard; open to all, since it only ever closes.
+pub async fn complete(server: Section<Server>) -> laravel::Result<StatusCode> {
+    mark_running(&server, false).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

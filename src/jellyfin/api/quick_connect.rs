@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
-use crate::jellyfin::api::users::{self, sign_in};
+use crate::jellyfin::api::users::sign_in;
 use crate::jellyfin::auth;
 use crate::jellyfin::resources::parse_id;
 use crate::models::User;
@@ -122,7 +122,7 @@ pub struct SecretInput {
 }
 
 /// `POST /users/authenticate_with_quick_connect`: signs in once, then the secret is spent.
-pub async fn authenticate(server: Section<Server>, request: Request) -> laravel::Result<Json<users::SignIn>> {
+pub async fn authenticate(server: Section<Server>, request: Request) -> laravel::Result<Response> {
     let input: SecretInput = request.parse()?;
     let entry: Pending = cache::get(&format!("quick-connect:{}", input.secret)).await?.or_abort(401)?;
     let mut user = User::find(entry.user.or_abort(401)?).await?.filter(|u| !u.is_disabled).or_abort(401)?;

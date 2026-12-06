@@ -10,100 +10,62 @@ use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
+use larafin_macros::serialize_extension;
 use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::browse::{Paged, Paging};
 use crate::jellyfin::api::items;
-use crate::jellyfin::api::live_tv::{ProgramResource, logo_tag, program_resource};
+use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
 use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
-use crate::jellyfin::resources::{self, ItemResource};
+use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Channel, Genre, Item, Program, Recording, SeriesTimer, Timer, User};
 use crate::policies::AdminPolicy;
 
-/// A timer as the dashboard sends and reads it; the dates are RFC 3339 text. The fields that are only read are not taken back.
+/// A timer as the dashboard sends it; the dates are RFC 3339 text.
 #[laravel::input]
-#[derive(Default, Serialize)]
+#[derive(Default)]
 #[serde(rename_all = "PascalCase", default)]
-pub struct TimerInfo {
+pub struct TimerInput {
     pub id: String,
-    #[serde(skip_deserializing)]
-    pub server_id: String,
-    #[serde(rename = "Type", skip_deserializing)]
-    pub kind: &'static str,
     pub channel_id: String,
-    #[serde(skip_deserializing)]
-    pub channel_name: String,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub channel_primary_image_tag: Option<String>,
     pub program_id: Option<String>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub program_info: Option<ProgramResource>,
     pub name: String,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub overview: Option<String>,
     pub start_date: String,
     pub end_date: String,
-    #[serde(skip_deserializing)]
-    pub run_time_ticks: i64,
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
-    #[serde(skip_deserializing)]
-    pub is_pre_padding_required: bool,
-    #[serde(skip_deserializing)]
-    pub is_post_padding_required: bool,
     pub series_timer_id: Option<String>,
     pub status: String,
-    #[serde(skip_deserializing)]
-    pub service_name: &'static str,
-    #[serde(skip_deserializing)]
-    pub keep_until: String,
-    #[serde(skip_deserializing)]
-    pub priority: i32,
 }
 
-/// A series timer as the dashboard sends and reads it; `Name` is the programme title it books.
+/// A series timer as the dashboard sends it and as Jellyfin's form shows it; `Name` is the programme title it books.
 #[laravel::input]
-#[derive(Default, Serialize)]
+#[larafin_macros::extend_serialize]
+#[derive(Serialize)]
 #[serde(rename_all = "PascalCase", default)]
-pub struct SeriesTimerInfo {
+pub struct SeriesTimerInput {
     pub id: String,
-    #[serde(skip_deserializing)]
-    pub server_id: String,
-    #[serde(rename = "Type", skip_deserializing)]
-    pub kind: &'static str,
+    #[serde(skip_serializing)]
     pub channel_id: Option<String>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
-    #[serde(skip_deserializing)]
-    pub service_name: &'static str,
-    #[serde(skip_deserializing)]
-    pub is_pre_padding_required: bool,
-    #[serde(skip_deserializing)]
-    pub is_post_padding_required: bool,
     pub record_any_channel: bool,
-    #[serde(default = "yes")]
     pub record_any_time: bool,
     pub record_new_only: bool,
     pub skip_episodes_in_library: bool,
     pub days: Vec<String>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub day_pattern: Option<&'static str>,
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
-    #[serde(default = "until_deleted")]
     pub keep_until: String,
     pub keep_up_to: i32,
     pub priority: i32,
+    #[serde(skip_serializing)]
     pub start_date: Option<String>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program_id: Option<String>,
-    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
-    pub overview: Option<String>,
 }
 
 /// .NET's `DateTime.MinValue`, what a timer without a programme starts and ends at.
@@ -111,12 +73,100 @@ const NO_DATE: &str = "0001-01-01T00:00:00.0000000Z";
 
 const ALL_DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-fn yes() -> bool {
-    true
+impl Default for SeriesTimerInput {
+    fn default() -> Self {
+        Self {
+            // Jellyfin's ids are MD5s of the service name, the external id and a version: with no external id, always this one.
+            id: Uuid::from_u128(0xeb075d6a62e2edc6b764a304633d33c0).simple().to_string(),
+            channel_id: None,
+            name: String::new(),
+            record_any_channel: false,
+            record_any_time: true,
+            record_new_only: true,
+            skip_episodes_in_library: true,
+            days: ALL_DAYS.map(str::to_owned).to_vec(),
+            pre_padding_seconds: 0,
+            post_padding_seconds: 0,
+            keep_until: "UntilDeleted".to_owned(),
+            keep_up_to: 0,
+            priority: 0,
+            start_date: None,
+            program_id: None,
+        }
+    }
 }
 
-fn until_deleted() -> String {
-    "UntilDeleted".to_owned()
+impl SeriesTimerInput {
+    /// Jellyfin's defaults for a rule: every day, new episodes only, and the padding of the options.
+    pub fn defaults(options: &Options) -> Self {
+        Self { pre_padding_seconds: options.pre_padding_seconds.max(0), post_padding_seconds: options.post_padding_seconds.max(0), ..Default::default() }
+    }
+}
+
+/// What the series timer form response knows beyond its rule: the server, and the programme it is for.
+#[derive(Default)]
+pub struct SeriesTimerForm {
+    server_id: String,
+    program: Option<Program>,
+}
+
+impl SeriesTimerForm {
+    pub fn visible(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase")]
+impl SeriesTimerInput {
+    #[append]
+    fn server_id(&self, view: &SeriesTimerForm) -> String {
+        view.server_id.clone()
+    }
+
+    #[append(rename = "Type")]
+    fn kind(&self) -> &'static str {
+        "SeriesTimer"
+    }
+
+    #[append]
+    fn service_name(&self) -> &'static str {
+        "Emby"
+    }
+
+    #[append]
+    fn is_pre_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn is_post_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn day_pattern(&self) -> Option<&'static str> {
+        day_pattern(&self.days)
+    }
+
+    #[append(rename = "ChannelId")]
+    fn channel_text(&self) -> String {
+        self.channel_id.clone().unwrap_or_else(|| Uuid::nil().simple().to_string())
+    }
+
+    #[append(rename = "StartDate")]
+    fn start_text(&self) -> &str {
+        self.start_date.as_deref().unwrap_or(NO_DATE)
+    }
+
+    #[append(rename = "EndDate")]
+    fn end_text(&self, view: &SeriesTimerForm) -> String {
+        view.program.as_ref().map_or_else(|| NO_DATE.to_owned(), |p| p.end_date.to_string())
+    }
+
+    #[append]
+    fn overview(&self, view: &SeriesTimerForm) -> Option<String> {
+        view.program.as_ref()?.overview.clone()
+    }
 }
 
 /// Jellyfin's `DayPattern` of a rule: every day, the weekdays or the weekend, and nothing else.
@@ -128,7 +178,7 @@ fn day_pattern(days: &[String]) -> Option<&'static str> {
         .map(|(pattern, _)| pattern)
 }
 
-/// A folder or a series of recordings, as a minimal `BaseItemDto`.
+/// A folder or a series of recordings, in Jellyfin's minimal form.
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct BaseItem {
@@ -170,82 +220,156 @@ fn time(text: &str) -> laravel::Result<Timestamp> {
     text.parse::<Timestamp>().map_err(|_| laravel::abort(400))
 }
 
-/// The timers as `TimerInfo`s; their channels and programmes are loaded in one query each.
-async fn timer_infos(timers: &[Timer], server_id: &str) -> laravel::Result<Vec<TimerInfo>> {
+/// What a timer response knows beyond the timers: the server, and the channels and programmes they name.
+#[derive(Default)]
+pub struct TimerView {
+    server_id: String,
+    channels: HashMap<Uuid, Channel>,
+    programs: HashMap<Uuid, Program>,
+}
+
+impl TimerView {
+    pub fn visible(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[serialize_extension(view = TimerView, rename_all = "PascalCase")]
+impl Timer {
+    #[append]
+    fn server_id(&self, view: &TimerView) -> String {
+        view.server_id.clone()
+    }
+
+    #[append(rename = "Type")]
+    fn kind(&self) -> &'static str {
+        "Timer"
+    }
+
+    #[append]
+    fn channel_name(&self, view: &TimerView) -> String {
+        view.channels.get(&self.channel_id).map(|c| c.name.clone()).unwrap_or_default()
+    }
+
+    #[append]
+    fn channel_primary_image_tag(&self, view: &TimerView) -> Option<String> {
+        view.channels.get(&self.channel_id)?.logo.as_deref().map(logo_tag)
+    }
+
+    #[append]
+    fn program_info(&self, view: &TimerView) -> Option<Program> {
+        view.programs.get(&self.program_id?).cloned()
+    }
+
+    #[append]
+    fn overview(&self, view: &TimerView) -> Option<String> {
+        view.programs.get(&self.program_id?)?.overview.clone()
+    }
+
+    #[append(rename = "StartDate")]
+    fn start_text(&self) -> String {
+        self.start_date.to_string()
+    }
+
+    #[append(rename = "EndDate")]
+    fn end_text(&self) -> String {
+        self.end_date.to_string()
+    }
+
+    #[append]
+    fn run_time_ticks(&self) -> i64 {
+        (self.end_date.as_second() - self.start_date.as_second()) * 10_000_000
+    }
+
+    #[append]
+    fn is_pre_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn is_post_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn service_name(&self) -> &'static str {
+        "Emby"
+    }
+}
+
+/// The timers' channels and programmes, loaded in one query each, and the programmes' timers that `ProgramView` shows.
+async fn timer_view(timers: &[Timer], server_id: &str) -> laravel::Result<(TimerView, ProgramView)> {
     let channel_ids: Vec<Uuid> = timers.iter().map(|t| t.channel_id).collect();
     let program_ids: Vec<Uuid> = timers.iter().filter_map(|t| t.program_id).collect();
     let channels: HashMap<Uuid, Channel> = Channel::query().filter(Channel::id.is_in(channel_ids)).get().await?.into_iter().map(|c| (c.id, c)).collect();
     let programs: HashMap<Uuid, Program> = Program::query().filter(Program::id.is_in(program_ids)).get().await?.into_iter().map(|p| (p.id, p)).collect();
-    Ok(timers
-        .iter()
-        .map(|t| {
-            let channel = channels.get(&t.channel_id);
-            let program = t.program_id.and_then(|id| programs.get(&id));
-            let program_info = program.map(|p| {
-                let mut info = program_resource(p, server_id);
-                info.timer_id = Some(t.id.simple().to_string());
-                info.series_timer_id = t.series_timer_id.map(|s| s.simple().to_string());
-                info.status = Some(t.status.clone()).filter(|s| s != "Cancelled" && s != "Error");
-                info
-            });
-            TimerInfo {
-                id: t.id.simple().to_string(),
-                server_id: server_id.to_owned(),
-                kind: "Timer",
-                channel_id: t.channel_id.simple().to_string(),
-                channel_name: channel.map(|c| c.name.clone()).unwrap_or_default(),
-                channel_primary_image_tag: channel.and_then(|c| c.logo.as_deref()).map(logo_tag),
-                program_id: t.program_id.map(|p| p.simple().to_string()),
-                program_info,
-                name: t.name.clone(),
-                overview: program.and_then(|p| p.overview.clone()),
-                start_date: t.start_date.to_string(),
-                end_date: t.end_date.to_string(),
-                run_time_ticks: (t.end_date.as_second() - t.start_date.as_second()) * 10_000_000,
-                pre_padding_seconds: t.pre_padding_seconds,
-                post_padding_seconds: t.post_padding_seconds,
-                is_pre_padding_required: false,
-                is_post_padding_required: false,
-                series_timer_id: t.series_timer_id.map(|s| s.simple().to_string()),
-                status: t.status.clone(),
-                service_name: "Emby",
-                keep_until: t.keep_until.clone(),
-                priority: t.priority,
-            }
-        })
-        .collect())
+    let mut program_view = ProgramView { server_id: server_id.to_owned(), ..Default::default() };
+    for t in timers {
+        if let Some(p) = t.program_id.and_then(|id| programs.get(&id)) {
+            let status = Some(t.status.clone()).filter(|s| s != "Cancelled" && s != "Error");
+            program_view.timers.insert(p.id, (t.id.simple().to_string(), t.series_timer_id.map(|s| s.simple().to_string()), status));
+        }
+    }
+    Ok((TimerView { server_id: server_id.to_owned(), channels, programs }, program_view))
 }
 
-async fn timer_info(t: &Timer, server_id: &str) -> laravel::Result<TimerInfo> {
-    Ok(timer_infos(std::slice::from_ref(t), server_id).await?.remove(0))
+/// What a series timer response knows beyond the rule: the server.
+#[derive(Default)]
+pub struct SeriesTimerView {
+    server_id: String,
 }
 
-fn series_info(s: &SeriesTimer, server_id: &str) -> SeriesTimerInfo {
-    SeriesTimerInfo {
-        id: s.id.simple().to_string(),
-        server_id: server_id.to_owned(),
-        kind: "SeriesTimer",
-        service_name: "Emby",
-        channel_id: s.channel_id.map(|c| c.simple().to_string()),
-        name: s.name.clone(),
-        record_any_channel: s.record_any_channel,
-        record_any_time: s.record_any_time,
-        record_new_only: s.record_new_only,
-        skip_episodes_in_library: s.skip_episodes_in_library,
-        days: s.days.to_vec(),
-        day_pattern: day_pattern(&s.days),
-        pre_padding_seconds: s.pre_padding_seconds,
-        post_padding_seconds: s.post_padding_seconds,
-        keep_until: s.keep_until.clone(),
-        keep_up_to: s.keep_up_to,
-        priority: s.priority,
-        start_date: s.start_date.map(|d| d.to_string()),
-        ..Default::default()
+impl SeriesTimerView {
+    pub fn visible(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[serialize_extension(view = SeriesTimerView, rename_all = "PascalCase")]
+impl SeriesTimer {
+    #[append]
+    fn server_id(&self, view: &SeriesTimerView) -> String {
+        view.server_id.clone()
+    }
+
+    #[append(rename = "Type")]
+    fn kind(&self) -> &'static str {
+        "SeriesTimer"
+    }
+
+    #[append]
+    fn service_name(&self) -> &'static str {
+        "Emby"
+    }
+
+    #[append]
+    fn is_pre_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn is_post_padding_required(&self) -> bool {
+        false
+    }
+
+    #[append(rename = "Days")]
+    fn day_names(&self) -> Vec<String> {
+        self.days.to_vec()
+    }
+
+    #[append]
+    fn day_pattern(&self) -> Option<&'static str> {
+        day_pattern(&self.days)
+    }
+
+    #[append(null, rename = "StartDate")]
+    fn start_text(&self) -> Option<String> {
+        self.start_date.map(|d| d.to_string())
     }
 }
 
 /// `GET /live_tv/timers`: the timers by start, filtered by channel, series, and whether they are active or scheduled.
-pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Json<Paged<TimerInfo>>> {
+pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Response> {
     let mut base = Timer::query().filter(Timer::status.ne("Completed"));
     if let Some(id) = q.channel_id.as_deref().and_then(resources::parse_id) {
         base = base.filter(Timer::channel_id.eq(id));
@@ -273,14 +397,15 @@ pub async fn timers(Authenticated(_): Authenticated<User>, Query(q): Query<Timer
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, timers.len()).await?;
-    Ok(Json(Paged { items: timer_infos(&timers, &server.id).await?, total_record_count, start_index }))
+    let (view, programs) = timer_view(&timers, &server.id).await?;
+    Ok(programs.scope(|| view.scope(|| Json(Paged { items: timers, total_record_count, start_index }).into_response())))
 }
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
 /// A programme keeps one timer: a cancelled or completed one is booked again, any other timer of it is a conflict.
 pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let info: TimerInfo = request.parse()?;
+    let info: TimerInput = request.parse()?;
     let channel = Channel::find(resources::parse_id(&info.channel_id).or_abort(400)?).await?.or_abort(404)?;
     let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let booked = match program_id {
@@ -306,62 +431,42 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, request: Reques
 
 /// `GET /live_tv/timers/defaults?programId=`: Jellyfin's series defaults (every day, new episodes only, the padding of the options),
 /// and with a programme, its name, times and channel, and the rule for it.
-pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Json<SeriesTimerInfo>> {
-    let options = Options::load().await?;
-    // Jellyfin's ids are MD5s of the service name, the external id and a version: with no external id, always this one.
-    let defaults = SeriesTimerInfo {
-        id: "eb075d6a62e2edc6b764a304633d33c0".to_owned(),
-        server_id: server.id.clone(),
-        kind: "SeriesTimer",
-        service_name: "Emby",
-        channel_id: Some(Uuid::nil().simple().to_string()),
-        start_date: Some(NO_DATE.to_owned()),
-        end_date: Some(NO_DATE.to_owned()),
-        record_any_time: true,
-        record_new_only: true,
-        skip_episodes_in_library: true,
-        days: ALL_DAYS.map(str::to_owned).to_vec(),
-        day_pattern: Some("Daily"),
-        pre_padding_seconds: options.pre_padding_seconds.max(0),
-        post_padding_seconds: options.post_padding_seconds.max(0),
-        keep_until: until_deleted(),
-        ..Default::default()
+pub async fn timer_defaults(Authenticated(_): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    let mut form = SeriesTimerInput::defaults(&Options::load().await?);
+    let program = match q.program_id.filter(|id| !id.is_empty()) {
+        Some(id) => Some(Program::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?),
+        None => None,
     };
-    let Some(program_id) = q.program_id.filter(|id| !id.is_empty()) else {
-        return Ok(Json(defaults));
-    };
-    let program = Program::find(resources::parse_id(&program_id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(SeriesTimerInfo {
-        channel_id: Some(program.channel_id.simple().to_string()),
-        program_id: Some(program.id.simple().to_string()),
-        name: program.title.clone(),
-        start_date: Some(program.start_date.to_string()),
-        end_date: Some(program.end_date.to_string()),
-        overview: program.overview.clone(),
-        record_new_only: !program.is_repeat,
-        skip_episodes_in_library: !program.is_repeat,
-        ..defaults
-    }))
+    if let Some(program) = &program {
+        form.channel_id = Some(program.channel_id.simple().to_string());
+        form.name = program.title.clone();
+        form.start_date = Some(program.start_date.to_string());
+        form.record_new_only = !program.is_repeat;
+        form.skip_episodes_in_library = !program.is_repeat;
+        form.program_id = Some(program.id.simple().to_string());
+    }
+    Ok(SeriesTimerForm { server_id: server.id.clone(), program }.scope(|| Json(form).into_response()))
 }
 
 /// `GET /live_tv/timers/{id}`
-pub async fn timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Option<TimerInfo>>> {
+pub async fn timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     // Jellyfin answers an unknown timer with a 200 and a null body.
     let timer = match resources::parse_id(&id) {
         Some(id) => Timer::find(id).await?,
         None => None,
     };
-    Ok(Json(match timer {
-        Some(timer) => Some(timer_info(&timer, &server.id).await?),
-        None => None,
-    }))
+    let (view, programs) = match &timer {
+        Some(timer) => timer_view(std::slice::from_ref(timer), &server.id).await?,
+        None => (TimerView::default(), ProgramView { server_id: server.id.to_owned(), ..Default::default() }),
+    };
+    Ok(programs.scope(|| view.scope(|| Json(timer).into_response())))
 }
 
 /// `POST /live_tv/timers/{id}`: the times and padding of the timer.
 pub async fn update_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let info: TimerInfo = request.parse()?;
+    let info: TimerInput = request.parse()?;
     // DefaultLiveTvService.UpdateTimerAsync: only the paddings change, and not while recording.
     if timer.status != "InProgress" {
         update!(timer { pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds }).await?;
@@ -383,7 +488,7 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
 }
 
 /// `GET /live_tv/series_timers`
-pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<SeriesTimerInfo>>> {
+pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Response> {
     let base = SeriesTimer::query();
     let counted = base.clone();
     let start_index = page.start_index.unwrap_or(0);
@@ -395,13 +500,14 @@ pub async fn series_timers(Authenticated(_): Authenticated<User>, Query(page): Q
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
-    Ok(Json(Paged { items: series.iter().map(|s| series_info(s, &server.id)).collect(), total_record_count, start_index }))
+    let view = SeriesTimerView { server_id: server.id.clone(), ..Default::default() };
+    Ok(view.scope(|| Json(Paged { items: series, total_record_count, start_index }).into_response()))
 }
 
 /// `POST /live_tv/series_timers`: books the timers of the programmes to come with its title.
 pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let info: SeriesTimerInfo = request.parse()?;
+    let info: SeriesTimerInput = request.parse()?;
     let program_id = info.program_id.as_deref().and_then(resources::parse_id);
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
@@ -412,16 +518,17 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, request:
 }
 
 /// `GET /live_tv/series_timers/{id}`
-pub async fn series_timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<SeriesTimerInfo>> {
+pub async fn series_timer(Authenticated(_): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(series_info(&series, &server.id)))
+    let view = SeriesTimerView { server_id: server.id.clone(), ..Default::default() };
+    Ok(view.scope(|| Json(series).into_response()))
 }
 
 /// `POST /live_tv/series_timers/{id}`: the rule is changed, then its timers are booked again for the programmes to come.
 pub async fn update_series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<StatusCode> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let info: SeriesTimerInfo = request.parse()?;
+    let info: SeriesTimerInput = request.parse()?;
     let channel_id = info.channel_id.as_deref().and_then(resources::parse_id);
     let start_date = info.start_date.as_deref().map(time).transpose()?;
     update!(series { channel_id, name: info.name, record_any_channel: info.record_any_channel, record_any_time: info.record_any_time, record_new_only: info.record_new_only, skip_episodes_in_library: info.skip_episodes_in_library, days: db::Json(info.days), pre_padding_seconds: info.pre_padding_seconds, post_padding_seconds: info.post_padding_seconds, keep_up_to: info.keep_up_to, keep_until: info.keep_until, priority: info.priority, start_date }).await?;
@@ -453,7 +560,7 @@ async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
 }
 
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
-pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<ItemResource>>> {
+pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let mut base = recorded(&user).await?;
     for (asked, kind) in [(q.is_movie, "Movie"), (q.is_series, "Episode")] {
         match asked {
@@ -480,12 +587,12 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     .get()
     .await?;
     let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
-    let items = super::listing::resources(&mut found, &user, &server.id, &shape).await?;
-    Ok(Json(Paged { items, total_record_count, start_index }))
+    let view = super::listing::view(&mut found, &user, &server.id, shape).await?;
+    Ok(view.scope(|| Json(Paged { items: found, total_record_count, start_index }).into_response()))
 }
 
 /// `GET /live_tv/recordings/{id}`: a recording is an item.
-pub async fn recording(user: Authenticated<User>, id: Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Json<items::Detail>> {
+pub async fn recording(user: Authenticated<User>, id: Params<String>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
     items::show(user, id, server, request).await
 }
 
@@ -510,6 +617,11 @@ pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<S
 /// `GET /live_tv/recordings/groups` and `/series`: obsolete in Jellyfin, always empty.
 pub async fn groups(Authenticated(_): Authenticated<User>) -> Json<Paged<BaseItem>> {
     Json(Paged { items: Vec::new(), total_record_count: 0, start_index: 0 })
+}
+
+/// `GET /live_tv/recordings/groups/{id}`: obsolete in Jellyfin, always 404.
+pub async fn group(Authenticated(_): Authenticated<User>, Params(_): Params<String>) -> laravel::Result<StatusCode> {
+    None::<StatusCode>.or_abort(404)
 }
 
 /// `GET /live_tv/live_recordings/{id}/stream`: the file of the timer's recording as it is so far, as MPEG-TS.

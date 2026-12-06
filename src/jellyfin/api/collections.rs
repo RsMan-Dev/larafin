@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::{items, listing};
-use crate::jellyfin::resources::{ItemResource, parse_id};
+use crate::jellyfin::resources::parse_id;
 use crate::jellyfin::shape::Shape;
 use laravel::config::Section;
 
@@ -72,13 +72,13 @@ pub struct Holding {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Holders {
-    items: Vec<ItemResource>,
+    items: Vec<Item>,
     total_record_count: u64,
     start_index: u64,
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
-pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Holders>> {
+pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let id = parse_id(&id).or_abort(404)?;
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));
@@ -92,6 +92,6 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     }
     .get()
     .await?;
-    let items = listing::resources(&mut sets, &user, &server.id, &shape).await?;
-    Ok(Json(Holders { items, total_record_count, start_index: query.start_index.unwrap_or(0) }))
+    let view = listing::view(&mut sets, &user, &server.id, shape).await?;
+    Ok(view.scope(|| Json(Holders { items: sets, total_record_count, start_index: query.start_index.unwrap_or(0) }).into_response()))
 }

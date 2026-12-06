@@ -10,6 +10,9 @@ use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
 use serde_json::json;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use tokio::sync::Semaphore;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
@@ -28,10 +31,15 @@ pub struct ImageQuery {
     pub height: Option<u32>,
     #[default = 90]
     pub quality: u32,
+    /// The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+    pub tag: Option<String>,
 }
 
 /// `GET /items/{id}/images/{type}/{index?}`: clients load images without a token.
 pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+    if let Some(hit) = cached(&query).await? {
+        return Ok(hit);
+    }
     let id = resources::parse_id(&id).or_abort(404)?;
     // Clients ask for a person's portrait here too, by the person's id.
     let images = match Item::find(id).await? {
@@ -54,17 +62,23 @@ async fn channel_logo(id: Uuid, kind: &str) -> laravel::Result<Response> {
     if logo.starts_with("http://") || logo.starts_with("https://") {
         return Ok(Redirect::to(logo).into_response());
     }
-    serve_file(&storage::disk("media")?, logo.trim_start_matches('/'))
+    serve_file(&storage::disk("media")?, logo.trim_start_matches('/'), false)
 }
 
 /// `GET /persons/{name}/images/{type}/{index?}`: the same images, from `people.images`.
 pub async fn person(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+    if let Some(hit) = cached(&query).await? {
+        return Ok(hit);
+    }
     let person = Person::first_where(Person::name.eq(&name)).await?.or_abort(404)?;
     serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await
 }
 
 /// `GET /artists/{name}/images/{type}/{index}`: the image of the music artist item.
 pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>, Query(query): Query<ImageQuery>) -> laravel::Result<Response> {
+    if let Some(hit) = cached(&query).await? {
+        return Ok(hit);
+    }
     let item = Item::first_where(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).await?.or_abort(404)?;
     serve(item.images.as_deref().map_or(&[], Vec::as_slice), &kind, index, query).await
 }
@@ -75,8 +89,8 @@ pub struct UserImageQuery {
 }
 
 /// `GET /items/{id}/images/{type}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}`: the old form, sizes in the path.
-pub async fn item_sized(Params((id, kind, index, _, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>) -> laravel::Result<Response> {
-    let query = ImageQuery { max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90 };
+pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>) -> laravel::Result<Response> {
+    let query = ImageQuery { max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90, tag: Some(tag) };
     item(Params((id, kind, Some(index))), Query(query)).await
 }
 
@@ -173,42 +187,89 @@ pub(crate) async fn forget(image: &Image) -> laravel::Result<()> {
 
 pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery) -> laravel::Result<Response> {
     let image = images.iter().filter(|i| i.kind == kind).nth(index).or_abort(404)?;
+    let versioned = query.tag.is_some();
     let original = storage::disk(&image.disk)?;
     let path = image.path.as_str();
     // A file gone from the media share since the scan is a missing image, not a server fault.
     original.exists(path).await?.then_some(()).or_abort(404)?;
     let size = image.width.zip(image.height).and_then(|(w, h)| Some((u64::try_from(w).ok()?, u64::try_from(h).ok()?)));
     // Without a requested size, or without the stored size to fit it against, the file goes out untouched.
-    let Some((w, h)) = size.and_then(|size| fit(size, &query)) else {
-        return serve_file(&original, path);
+    let (Some(size), Some(bounds)) = (size, bounds(&query)) else {
+        return serve_file(&original, path, versioned);
     };
-    let quality = query.quality.clamp(1, 100) as u8;
+    let quality = quality(&query);
     let cache = storage::disk("local")?;
-    let stem = format!("images/{}-{w}x{h}-{quality}", resources::image_tag(image));
-    let (png, jpg) = (format!("{stem}.png"), format!("{stem}.jpg"));
-    let key = if cache.exists(&png).await? {
-        png
-    } else if cache.exists(&jpg).await? {
-        jpg
-    } else {
+    let stem = stem(&resources::image_tag(image), bounds, quality);
+    if let Some(key) = find(&cache, &stem).await? {
+        return serve_file(&cache, &key, versioned);
+    }
+    // One decode per cached file: the requests for the same image wait for the first one, then find it cached.
+    let turn = DECODING.lock().unwrap_or_else(PoisonError::into_inner).entry(stem.clone()).or_default().clone();
+    let held = turn.lock().await;
+    let made: laravel::Result<String> = async {
+        if let Some(key) = find(&cache, &stem).await? {
+            return Ok(key);
+        }
         let bytes = original.get(path).await?;
+        let _slot = DECODERS.acquire().await.expect("the decoder semaphore is never closed");
+        let (w, h) = fit(size, bounds);
         let (out, alpha) = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality)).await??;
-        let key = if alpha { png } else { jpg };
+        let key = format!("{stem}.{}", if alpha { "png" } else { "jpg" });
         cache.put(&key, out).await?;
-        key
-    };
-    serve_file(&cache, &key)
+        Ok(key)
+    }
+    .await;
+    drop(held);
+    DECODING.lock().unwrap_or_else(PoisonError::into_inner).remove(&stem);
+    serve_file(&cache, &made?, versioned)
 }
 
-/// The size that fits the requested box, keeping the ratio and never enlarging; `None` when no size was asked.
-fn fit((w0, h0): (u64, u64), query: &ImageQuery) -> Option<(u32, u32)> {
-    let limit = |sizes: [Option<u32>; 3]| sizes.into_iter().flatten().min().map_or(f64::INFINITY, f64::from);
-    let (bw, bh) = (limit([query.max_width, query.width, query.fill_width]), limit([query.max_height, query.height, query.fill_height]));
-    if bw.is_infinite() && bh.is_infinite() {
-        return None;
+/// The files being decoded, by cache stem.
+static DECODING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+/// At most this many decodes at once, so that a page of new posters leaves cores to the rest of the API.
+static DECODERS: Semaphore = Semaphore::const_new(4);
+
+/// A resized image already cached, found from the URL's `tag` alone: neither the database nor the media share is read.
+async fn cached(query: &ImageQuery) -> laravel::Result<Option<Response>> {
+    let tag = query.tag.as_deref().filter(|t| t.len() == 32 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    let (Some(tag), Some(bounds)) = (tag, bounds(query)) else { return Ok(None) };
+    let cache = storage::disk("local")?;
+    match find(&cache, &stem(tag, bounds, quality(query))).await? {
+        Some(key) => serve_file(&cache, &key, true).map(Some),
+        None => Ok(None),
     }
-    let scale = (bw / w0 as f64).min(bh / h0 as f64).min(1.0);
-    Some(((w0 as f64 * scale).round().max(1.0) as u32, (h0 as f64 * scale).round().max(1.0) as u32))
+}
+
+async fn find(cache: &Disk, stem: &str) -> laravel::Result<Option<String>> {
+    for key in [format!("{stem}.jpg"), format!("{stem}.png")] {
+        if cache.exists(&key).await? {
+            return Ok(Some(key));
+        }
+    }
+    Ok(None)
+}
+
+/// The cache file of an image fitted to a box, named from the box asked for so that the URL alone finds it.
+fn stem(tag: &str, (bw, bh): (Option<u32>, Option<u32>), quality: u8) -> String {
+    format!("images/{tag}-box{}x{}-q{quality}", bw.unwrap_or(0), bh.unwrap_or(0))
+}
+
+fn quality(query: &ImageQuery) -> u8 {
+    query.quality.clamp(1, 100) as u8
+}
+
+/// The requested box, the smallest width and height asked for; `None` when no size was asked.
+fn bounds(query: &ImageQuery) -> Option<(Option<u32>, Option<u32>)> {
+    let min = |sizes: [Option<u32>; 3]| sizes.into_iter().flatten().min();
+    let bounds = (min([query.max_width, query.width, query.fill_width]), min([query.max_height, query.height, query.fill_height]));
+    (bounds != (None, None)).then_some(bounds)
+}
+
+/// The size that fits the box, keeping the ratio and never enlarging.
+fn fit((w0, h0): (u64, u64), (bw, bh): (Option<u32>, Option<u32>)) -> (u32, u32) {
+    let limit = |b: Option<u32>| b.map_or(f64::INFINITY, f64::from);
+    let scale = (limit(bw) / w0 as f64).min(limit(bh) / h0 as f64).min(1.0);
+    ((w0 as f64 * scale).round().max(1.0) as u32, (h0 as f64 * scale).round().max(1.0) as u32)
 }
 
 /// Decodes and shrinks on a blocking thread; a transparent image (a logo) stays PNG, the rest goes out as JPEG.
@@ -223,8 +284,9 @@ fn encode(bytes: &[u8], w: u32, h: u32, quality: u8) -> image::ImageResult<(Vec<
     Ok((out, false))
 }
 
-fn serve_file(disk: &Disk, path: &str) -> laravel::Result<Response> {
+fn serve_file(disk: &Disk, path: &str, versioned: bool) -> laravel::Result<Response> {
     let mut response = disk.response(path)?.into_response();
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000"));
+    let control = if versioned { "public, max-age=31536000, immutable" } else { "public, max-age=31536000" };
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(control));
     Ok(response)
 }

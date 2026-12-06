@@ -57,8 +57,8 @@ export function Studios(props: Props) {
     return <Grid items={studios() ?? []} shape="backdrop" />;
 }
 
-export function Artists(props: Props) {
-    const [artists] = createResource(() => list('/Artists/AlbumArtists', { ParentId: props.view.Id }));
+export function Artists(props: Props & { album?: boolean }) {
+    const [artists] = createResource(() => list(props.album ? '/Artists/AlbumArtists' : '/Artists', { ParentId: props.view.Id, Fields: FIELDS, ...IMAGE_QUERY }));
 
     return <Grid items={artists() ?? []} shape="square" />;
 }
@@ -102,5 +102,37 @@ export function Upcoming(props: Props) {
                 </section>
             )}
         </For>
+    );
+}
+
+export function Playlists() {
+    const [lists] = createResource(() =>
+        list(`/Users/${userId()}/Items`, { IncludeItemTypes: 'Playlist', Recursive: true, MediaTypes: 'Audio', SortBy: 'SortName', Fields: FIELDS, ...IMAGE_QUERY }),
+    );
+
+    return <Grid items={lists() ?? []} shape="square" />;
+}
+
+/** One music shelf: items (or artists) matching a query. */
+function MusicRow(props: Props & { title: string; path?: string; query: Record<string, string | number | boolean> }) {
+    const [items] = createResource(() =>
+        list(props.path ?? `/Users/${userId()}/Items`, { ParentId: props.view.Id, Recursive: true, Limit: 16, Fields: FIELDS, ...IMAGE_QUERY, ...props.query }),
+    );
+
+    return <Row title={props.title} items={items() ?? []} shape="square" />;
+}
+
+export function MusicSuggestions(props: Props) {
+    const played = { Filters: 'IsPlayed', IncludeItemTypes: 'Audio' };
+    const favorite = { Filters: 'IsFavorite', SortBy: 'SortName' };
+    return (
+        <>
+            <Suggestions view={props.view} />
+            <MusicRow view={props.view} title="Lus récemment" query={{ ...played, SortBy: 'DatePlayed', SortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title="Les plus écoutés" query={{ ...played, SortBy: 'PlayCount', SortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title="Albums favoris" query={{ ...favorite, IncludeItemTypes: 'MusicAlbum' }} />
+            <MusicRow view={props.view} title="Artistes favoris" path="/Artists" query={favorite} />
+            <MusicRow view={props.view} title="Morceaux favoris" query={{ ...favorite, IncludeItemTypes: 'Audio' }} />
+        </>
     );
 }

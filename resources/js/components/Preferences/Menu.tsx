@@ -9,6 +9,7 @@ const SECTIONS: [string, string, string][] = [
     ['home', "Écran d'accueil", 'home'],
     ['playback', 'Lecture', 'play_circle'],
     ['subtitles', 'Sous-titres', 'subtitles'],
+    ['controls', 'Contrôles', 'gamepad'],
     ['quickconnect', 'Connexion rapide', 'phonelink_lock'],
 ];
 

@@ -1,7 +1,5 @@
-import { createResource, For } from 'solid-js';
-import { Link } from 'inertia-adapter-solid';
-import { api, formatRuntime, FIELDS, IMAGE_QUERY, userId } from '../../api';
-import type { ItemsResult } from '../../types';
+import { For } from 'solid-js';
+import { FIELDS, IMAGE_QUERY, userId } from '../../api';
 import Shelf from './Shelf';
 
 const PAGE = { Limit: 100, SortBy: 'SortName', Fields: FIELDS, ...IMAGE_QUERY };
@@ -18,43 +16,30 @@ export function Related(props: { id: string; by: 'PersonIds' | 'GenreIds' | 'Stu
     );
 }
 
-/** The children of a box set. */
+const GROUPS: [string, string][] = [
+    ['Films', 'Movie'],
+    ['Séries', 'Series'],
+    ['Épisodes', 'Episode'],
+    ['Albums', 'MusicAlbum'],
+    ['Livres', 'Book'],
+    ['Collections', 'BoxSet'],
+];
+
+/** The children of a box set, one grid per type as the reference groups them. */
 export function Children(props: { id: string }) {
-    return <Shelf title="Éléments" grid path={`/Users/${userId()}/Items`} query={{ ...PAGE, ParentId: props.id }} />;
+    const query = (type: string) => ({ ...PAGE, ParentId: props.id, IncludeItemTypes: type });
+    const path = `/Users/${userId()}/Items`;
+
+    return (
+        <>
+            <For each={GROUPS}>{([title, type]) => <Shelf title={title} grid shape={type === 'MusicAlbum' ? 'square' : undefined} path={path} query={query(type)} />}</For>
+            <Shelf title="Vidéos" grid path={path} query={{ ...PAGE, ParentId: props.id, MediaTypes: 'Video', ExcludeItemTypes: 'Movie,Episode' }} />
+        </>
+    );
 }
 
 /** The albums of a music artist. */
 export function Albums(props: { id: string }) {
     const query = { ...PAGE, ArtistIds: props.id, Recursive: true, IncludeItemTypes: 'MusicAlbum' };
     return <Shelf title="Albums" grid shape="square" path={`/Users/${userId()}/Items`} query={query} />;
-}
-
-/** The tracks of an album, numbered, with their runtime. */
-export function Tracks(props: { id: string }) {
-    const [tracks] = createResource(() =>
-        api<ItemsResult>(`/Users/${userId()}/Items`, { query: { ParentId: props.id, SortBy: 'IndexNumber', Limit: 100 } }).then(
-            (r) => r.Items,
-            () => [],
-        ),
-    );
-
-    return (
-        <section class="mb-10">
-            <h2 class="mb-3 text-[1.4rem] font-semibold">Pistes</h2>
-            <ol class="divide-y divide-line">
-                <For each={tracks()}>
-                    {(t) => (
-                        <li>
-                            <Link href={`/web/items/${t.Id}`} class="focusable flex justify-between space-x-4 px-3 py-2" data-nav>
-                                <span>
-                                    {t.IndexNumber}. {t.Name}
-                                </span>
-                                <span class="text-muted">{formatRuntime(t.RunTimeTicks)}</span>
-                            </Link>
-                        </li>
-                    )}
-                </For>
-            </ol>
-        </section>
-    );
 }

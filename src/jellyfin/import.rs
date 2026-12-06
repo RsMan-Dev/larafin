@@ -109,6 +109,7 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         Ok(counts)
     })
     .await?;
+    crate::jellyfin::episode_order::rebuild(crate::models::Item::kind.eq("Episode")).await?;
     SeriesProgress::rebuild().await?;
     crate::scan::refresh_statistics().await?;
     Ok(counts)

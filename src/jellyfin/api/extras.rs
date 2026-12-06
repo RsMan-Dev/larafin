@@ -10,42 +10,23 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::api::browse::{self, OwnedPage, Paged, Paging, name_user_data};
+use crate::jellyfin::api::browse::{self, Named, OwnedPage, Paged, Paging, name_user_data};
 use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::resources::{self, ItemResource, NameId, UserDataResource, parse_id};
+use crate::jellyfin::resources::{self, NameId, parse_id};
 use crate::jellyfin::{auth, strings};
 use crate::models::{Activity, Event, Genre, Item, Library, Playback, User, UserItem};
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct YearResource {
-    name: String,
-    server_id: String,
-    id: String,
-    channel_id: Option<String>,
-    #[serde(rename = "Type")]
-    kind: &'static str,
-    user_data: UserDataResource,
-    image_tags: HashMap<&'static str, String>,
-    backdrop_image_tags: [String; 0],
-    image_blur_hashes: HashMap<&'static str, String>,
-    location_type: &'static str,
-    media_type: &'static str,
-    #[serde(flatten)]
-    counts: browse::NameCounts,
-}
-
-pub(crate) fn year_resource(year: i32, server_id: &str) -> YearResource {
+/// A year as a `Named`, with the placeholder user data Jellyfin gives it.
+pub(crate) fn year_resource(year: i32, server_id: &str) -> Named {
     let (name, id) = (year.to_string(), name_id("Year", &year.to_string()).simple().to_string());
-    YearResource { user_data: name_user_data("Year", &name, &id, false), name, server_id: server_id.to_owned(), id, channel_id: None, kind: "Year",
-        image_tags: HashMap::new(), backdrop_image_tags: [], image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", counts: browse::NameCounts::default() }
+    Named { user_data: Some(name_user_data("Year", &name, &id, false)), ..Named::new("Year", id, &name, server_id) }
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
-pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<YearResource>>> {
+pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
     let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
@@ -57,7 +38,7 @@ pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `GET /years/{year}`: any year above zero, as Jellyfin makes one when asked, with the counts of its items.
-pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params<i32>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<browse::NameDetail<YearResource>>> {
+pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params<i32>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<browse::NameDetail<Named>>> {
     if year <= 0 {
         return Err(laravel::abort(400));
     }
@@ -67,7 +48,7 @@ pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params
         .group_by(["kind"]).select(("kind", laravel::db::col("*").count().alias("total"))).get::<(String, i64)>().await?;
     let resource = year_resource(year, &server.id);
     let tally = HashMap::from([(resource.id.clone(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
-    let resource = YearResource { counts: browse::NameCounts::of(Some(&tally), &resource.id), ..resource };
+    let resource = Named { counts: browse::NameCounts::of(Some(&tally), &resource.id), ..resource };
     Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 
@@ -91,7 +72,7 @@ pub struct SuggestionQuery {
 }
 
 /// `GET /items/suggestions`: items of any kind the filters allow, played or not, at random, as `SuggestionsController`.
-pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<SuggestionQuery>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<SuggestionQuery>, server: Section<Server>) -> laravel::Result<Response> {
     let filters = ItemQuery::of_kinds(query.r#type.clone().filter(|t| !t.is_empty()), query.media_type.clone());
     let matching = conditions(&user, &filters).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = matching.clone();
@@ -104,7 +85,8 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     .get()
     .await?;
     let total_record_count = if query.enable_total_record_count == Some(true) { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
-    Ok(Json(Page { items: listing::resources(&mut items, &user, &server.id, &Shape::full_with_sources()).await?, total_record_count, start_index: 0 }))
+    let view = listing::view(&mut items, &user, &server.id, Shape::full_with_sources()).await?;
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0 }).into_response()))
 }
 
 /// The id of the user's root folder, parent of the libraries.
@@ -129,12 +111,12 @@ async fn root_folder(server_id: &str) -> laravel::Result<View> {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Ancestor {
-    Item(ItemResource),
+    Item(Item),
     Folder(View),
 }
 
 /// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
-pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<Ancestor>>> {
+pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let mut item = crate::jellyfin::api::items::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     let mut parents = Vec::new();
     // An episode names its season and its series: one query reads both.
@@ -146,7 +128,8 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         parents.push(found.clone());
         item = found;
     }
-    let mut out: Vec<Ancestor> = listing::resources(&mut parents, &user, &server.id, &Shape::full()).await?.into_iter().map(Ancestor::Item).collect();
+    let view = listing::view(&mut parents, &user, &server.id, Shape::full()).await?;
+    let mut out: Vec<Ancestor> = parents.into_iter().map(Ancestor::Item).collect();
     if let Some(library) = item.library_id.map(Library::find) {
         if let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
@@ -154,7 +137,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         }
     }
     out.push(Ancestor::Folder(root_folder(&server.id).await?));
-    Ok(Json(out))
+    Ok(view.scope(|| Json(out).into_response()))
 }
 
 /// `GET /items/{id}/download`: the stored file as an attachment, for users allowed to download.
@@ -202,13 +185,20 @@ impl ThemeQuery {
 }
 
 /// `GET /items/{id}/theme_songs`
-pub async fn theme_songs(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Json<OwnedPage>> {
-    Ok(Json(theme_page(&user, &id, "ThemeSong", query.inherit_from_parent(), &server.id).await?))
+pub async fn theme_songs(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    theme_response(&user, &id, "ThemeSong", query.inherit_from_parent(), &server.id).await
 }
 
 /// `GET /items/{id}/theme_videos`
-pub async fn theme_videos(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Json<OwnedPage>> {
-    Ok(Json(theme_page(&user, &id, "ThemeVideo", query.inherit_from_parent(), &server.id).await?))
+pub async fn theme_videos(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<ThemeQuery>, server: Section<Server>) -> laravel::Result<Response> {
+    theme_response(&user, &id, "ThemeVideo", query.inherit_from_parent(), &server.id).await
+}
+
+/// `theme_page` answered with its items loaded and shown in full.
+async fn theme_response(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<Response> {
+    let mut page = theme_page(user, id, extra_type, inherit, server_id).await?;
+    let view = listing::view(&mut page.items, user, server_id, Shape::full()).await?;
+    Ok(view.scope(|| Json(page).into_response()))
 }
 
 /// Jellyfin's id of the AggregateFolder root, the top of every item's parents.
@@ -216,20 +206,20 @@ const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
 
 /// The item's extras of one theme type, else with `inherit` those of its nearest parent having some, as
 /// `LibraryController.GetThemeSongs`; the owner is where the walk stopped.
-pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<OwnedPage> {
+/// The items come unloaded: the caller loads their view (`listing::view`) before writing them.
+pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, _server_id: &str) -> laravel::Result<OwnedPage> {
     let mut owner = visible(user, id).await?;
     loop {
-        let mut themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+        let themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
         // shortcut: the walk stops below the library, which never owns extras here.
         let parent = match owner.parent_id {
             Some(parent) if inherit && themes.is_empty() => Item::find(parent).await?,
             _ => None,
         };
         let Some(parent) = parent else {
-            let items = listing::resources(&mut themes, user, server_id, &Shape::full()).await?;
             // Jellyfin's walk ends on the AggregateFolder root when no ancestor has themes.
-            let owner_id = if inherit && items.is_empty() { AGGREGATE_ROOT_ID.to_owned() } else { owner.id.simple().to_string() };
-            return Ok(OwnedPage { total_record_count: items.len() as u64, items, start_index: 0, owner_id });
+            let owner_id = if inherit && themes.is_empty() { AGGREGATE_ROOT_ID.to_owned() } else { owner.id.simple().to_string() };
+            return Ok(OwnedPage { total_record_count: themes.len() as u64, items: themes, start_index: 0, owner_id });
         };
         owner = parent;
     }
@@ -365,30 +355,31 @@ pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id
 }
 
 /// `GET /items/{id}/special_features`: the owner's extras shown as special features, by sort name.
-pub async fn special_features(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn special_features(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     owned(&user, &id, Item::extra_type.is_in(crate::scan::extras::DISPLAYED), &server.id).await
 }
 
 /// `GET /users/{user_id}/items/{id}/special_features`
-pub async fn special_features_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn special_features_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
     special_features(user, Params(id), server).await
 }
 
 /// `GET /items/{id}/local_trailers`: the owner's trailer files, by sort name.
-pub async fn local_trailers(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn local_trailers(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     owned(&user, &id, Item::extra_type.eq("Trailer"), &server.id).await
 }
 
 /// `GET /users/{user_id}/items/{id}/local_trailers`
-pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Json<Vec<ItemResource>>> {
+pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
     local_trailers(user, Params(id), server).await
 }
 
-/// The extras of a visible item matching `kind`, with every field as Jellyfin's `new DtoOptions()`.
-async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Json<Vec<ItemResource>>> {
+/// The extras of a visible item matching `kind`, with every field as Jellyfin's default options.
+async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Response> {
     let owner = visible(user, id).await?;
     let mut extras = Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name).get().await?;
-    Ok(Json(listing::resources(&mut extras, user, server_id, &Shape::full()).await?))
+    let view = listing::view(&mut extras, user, server_id, Shape::full()).await?;
+    Ok(view.scope(|| Json(extras).into_response()))
 }
 
 /// `GET /user_views/grouping_options`: the user's movie and show libraries, by name.

@@ -13,6 +13,7 @@ name = "app"
 laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search"] }
 # override: SQLite's C allocations go through mimalloc too (episodes +17 %, less RSS than glibc).
 mimalloc = { version = "0.1", features = ["override"] }
+larafin-macros = { path = "macros" }
 serde = { version = "1", features = ["derive"] }
 percent-encoding = "2"
 serde_json = { version = "1", features = ["raw_value"] }

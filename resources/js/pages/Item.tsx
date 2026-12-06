@@ -2,10 +2,12 @@ import { createResource, createSignal, Match, onCleanup, onMount, Show, Switch }
 import { api, detailBackdrop, imageUrl, userId } from '../api';
 import AppShell from '../components/AppShell';
 import Cast from '../components/Item/Cast';
-import { Albums, Children, Related, Tracks } from '../components/Item/Collection';
+import { Albums, Children, Related } from '../components/Item/Collection';
 import Episodes from '../components/Item/Episodes';
+import { Scenes, Schedule, Specials } from '../components/Item/Extras';
 import Hero from '../components/Item/Hero';
 import Info from '../components/Item/Info';
+import { MoreFromArtist, Tracks } from '../components/Item/Music';
 import Series from '../components/Item/Series';
 import Shelf from '../components/Item/Shelf';
 import { installNav } from '../nav';
@@ -22,6 +24,7 @@ function Kind(props: { item: BaseItem }) {
         <Switch>
             <Match when={props.item.Type === 'Series'}>
                 <Series item={props.item} />
+                <Schedule item={props.item} />
             </Match>
             <Match when={props.item.Type === 'Season'}>
                 <Episodes item={props.item} />
@@ -58,9 +61,10 @@ function Kind(props: { item: BaseItem }) {
 
 /** Loads one item and lays out its page; the page keys it by id so a new item starts clean. */
 function Detail(props: { id: string }) {
-    const [item, { mutate }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${props.id}`));
+    const [item, { mutate, refetch }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${props.id}`));
     const [error, setError] = createSignal('');
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
+    const changed = (outcome: string) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined);
     const update = (data: UserData) => mutate((i) => i && { ...i, UserData: data });
     // A backdrop that fails to load falls back to the layout without one, as if the item had none.
     const [broken, setBroken] = createSignal(false);
@@ -85,16 +89,22 @@ function Detail(props: { id: string }) {
                                     src={src()}
                                     alt=""
                                     onError={() => setBroken(true)}
-                                    class="absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
+                                    class="anim-backdrop absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
                                     style={{ 'mask-image': 'linear-gradient(to bottom, #000 50%, transparent)' }}
                                 />
                             )}
                         </Show>
-                        <Hero item={it()} backdrop={!!backdrop()} update={update} fail={fail} />
+                        <Hero item={it()} backdrop={!!backdrop()} update={update} fail={fail} changed={changed} />
                     </div>
                     <Info item={it()} />
-                    <Cast people={it().People ?? []} />
+                    <Specials item={it()} />
+                    <Scenes item={it()} />
+                    <Cast people={(it().People ?? []).filter((p) => p.Type !== 'GuestStar')} />
+                    <Cast title="Invités" people={(it().People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
+                    <Show when={['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type)}>
+                        <MoreFromArtist item={it()} />
+                    </Show>
                     <Shelf
                         title="Plus comme ceci"
                         path={`/Items/${it().Id}/Similar`}

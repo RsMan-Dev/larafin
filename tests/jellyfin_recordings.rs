@@ -93,6 +93,7 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
     let id = series["Items"][0]["Id"].as_str().unwrap().to_owned();
     // Obsolete in Jellyfin: always empty.
     app.get("/LiveTv/Recordings/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get("/LiveTv/Recordings/Groups/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
     app.delete(format!("/LiveTv/SeriesTimers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(Timer::query().filter(Timer::status.eq("Cancelled")).count().await?, 2);
     Ok(())
@@ -275,7 +276,7 @@ async fn timer_defaults_without_a_programme_are_every_day_with_the_padding_of_th
     assert_eq!(defaults["DayPattern"], "Daily", "{defaults}");
     assert_eq!(defaults["RecordAnyTime"], true, "{defaults}");
     assert_eq!(defaults["PrePaddingSeconds"], 30, "{defaults}");
-    // As Jellyfin's DTO of a rule without an external id or programme.
+    // As Jellyfin writes a rule without an external id or programme.
     assert_eq!((&defaults["Id"], &defaults["ServiceName"], &defaults["ChannelId"]), (&json!("eb075d6a62e2edc6b764a304633d33c0"), &json!("Emby"), &json!("00000000000000000000000000000000")), "{defaults}");
     assert_eq!((&defaults["StartDate"], &defaults["EndDate"], &defaults["IsPrePaddingRequired"], defaults.get("Name")), (&json!("0001-01-01T00:00:00.0000000Z"), &json!("0001-01-01T00:00:00.0000000Z"), &json!(false), None), "{defaults}");
     Ok(())
@@ -397,7 +398,7 @@ async fn a_series_timer_skips_the_episodes_already_in_the_library(_app: Applicat
     }
     let series = create!(Item { kind: "Series", name: "Evening", sort_name: "evening" }).await?;
     create!(Item { kind: "Episode", name: "Pilot", sort_name: "pilot", series_id: series.id, parent_index_number: 1, index_number: 2 }).await?;
-    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true }).await?;
+    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: true, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0 }).await?;
     timer.schedule().await?;
     let booked: Vec<Timestamp> = Timer::query().pluck(Timer::start_date).await?;
     assert_eq!(booked, ["2099-01-02T18:00:00Z".parse::<Timestamp>()?]);

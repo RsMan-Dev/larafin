@@ -87,6 +87,9 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
         prune(library, "Series", &kept).await?;
     }
     extras::scan_extras(library, ffprobe, &found).await?;
+    if tv {
+        crate::jellyfin::episode_order::rebuild(Item::library_id.eq(library.id)).await?;
+    }
     SeriesProgress::rebuild().await?;
     refresh_statistics().await?;
     Ok(counts)
@@ -160,7 +163,11 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     let listed = nfos.iter().map(String::as_str).collect();
-    create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], None, None).await
+    let id = create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], None, None).await?;
+    if series_root.is_some() {
+        crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
+    }
+    Ok(id)
 }
 
 /// The season `number` of a series, created when missing.

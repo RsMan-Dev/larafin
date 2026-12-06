@@ -94,8 +94,8 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
 async fn push_sessions(user: Uuid, out: UnboundedSender<String>, every_ms: u64, server: Server) {
     loop {
         if let Ok(Some(me)) = crate::models::User::find(user).await {
-            if let Ok(list) = crate::jellyfin::api::dashboard::session_list(&me, None, &server).await {
-                if out.send(message("Sessions", list)).is_err() {
+            if let Ok((view, list)) = crate::jellyfin::api::dashboard::session_list(&me, None, &server).await {
+                if out.send(view.scope(|| message("Sessions", list))).is_err() {
                     return;
                 }
             }

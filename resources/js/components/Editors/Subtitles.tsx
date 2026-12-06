@@ -1,0 +1,130 @@
+import { For, Show, createResource, createSignal } from 'solid-js';
+import { api, userId } from '../../api';
+import type { BaseItem } from '../../types';
+import { Choice, Dialog, Notice, type EditorProps } from './Dialog';
+
+type Stream = NonNullable<BaseItem['MediaStreams']>[number] & { IsExternal?: boolean; Path?: string; IsForced?: boolean };
+type Culture = { DisplayName: string; ThreeLetterISOLanguageName: string };
+type Found = {
+    Id: string;
+    ProviderName: string;
+    Name: string;
+    Format?: string;
+    Author?: string;
+    DownloadCount?: number;
+    IsHashMatch?: boolean;
+    ThreeLetterISOLanguageName?: string;
+};
+
+const base64 = (file: File) =>
+    new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+    });
+
+export default function Subtitles(props: EditorProps) {
+    const id = props.item.Id;
+    const [item, { refetch }] = createResource(() => api<BaseItem>(`/Users/${userId()}/Items/${id}`));
+    const [cultures] = createResource(() => api<Culture[]>('/Localization/Cultures'));
+    const [language, setLanguage] = createSignal('fre');
+    const [found, setFound] = createSignal<Found[] | null>(null);
+    const [error, setError] = createSignal<string | null>(null);
+    const [busy, setBusy] = createSignal(false);
+    const streams = () => (item()?.MediaStreams ?? []).filter((s) => s.Type === 'Subtitle') as Stream[];
+    const options = () => (cultures() ?? []).map((c) => ({ value: c.ThreeLetterISOLanguageName, name: c.DisplayName }));
+
+    const run = async (work: () => Promise<unknown>, changed = true) => {
+        setBusy(true);
+        setError(null);
+        try {
+            await work();
+            if (changed) {
+                props.onChange();
+                await refetch();
+            }
+        } catch (e) {
+            setError(`Échec (${(e as Error).message}).`);
+        } finally {
+            setBusy(false);
+        }
+    };
+    const search = () =>
+        run(async () => setFound(await api<Found[]>(`/Items/${id}/RemoteSearch/Subtitles/${language()}`)), false);
+    const download = (s: Found) =>
+        run(() => api(`/Items/${id}/RemoteSearch/Subtitles/${encodeURIComponent(s.Id)}`, { method: 'POST' }));
+    const remove = (s: Stream) => run(() => api(`/Videos/${id}/Subtitles/${s.Index}`, { method: 'DELETE' }));
+    const upload = (file: File) =>
+        run(async () =>
+            api(`/Videos/${id}/Subtitles`, {
+                method: 'POST',
+                body: {
+                    Language: language(),
+                    Format: file.name.split('.').pop()?.toLowerCase() ?? 'srt',
+                    IsForced: false,
+                    IsHearingImpaired: false,
+                    Data: await base64(file),
+                },
+            }),
+        );
+
+    return (
+        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose}>
+            <Notice error={error()} empty={item.loading && 'Chargement…'} />
+            <For each={streams()}>
+                {(s) => (
+                    <div class="flex items-center justify-between rounded bg-raised px-3 py-2">
+                        <span class="min-w-0">
+                            <span class="block truncate">{s.DisplayTitle ?? s.Language ?? `Piste ${s.Index}`}</span>
+                            <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? 'Externe') : 'Intégré au fichier'}</span>
+                        </span>
+                        <Show when={s.IsExternal}>
+                            <button type="button" class="btn danger" data-nav disabled={busy()} onClick={() => void remove(s)}>
+                                Supprimer
+                            </button>
+                        </Show>
+                    </div>
+                )}
+            </For>
+            <Show when={!item.loading && streams().length === 0}>
+                <p class="text-soft">Aucun sous-titre.</p>
+            </Show>
+            <div class="flex items-end space-x-2">
+                <Choice label="Langue" value={language()} options={options()} onInput={setLanguage} />
+                <button type="button" class="btn primary" data-nav disabled={busy()} onClick={() => void search()}>
+                    Rechercher
+                </button>
+                <label class="btn focusable" tabindex="0" data-nav>
+                    Envoyer un fichier
+                    <input
+                        type="file"
+                        accept=".srt,.vtt,.ass,.ssa,.sub"
+                        class="hidden"
+                        onChange={(e) => {
+                            const file = e.currentTarget.files?.[0];
+                            if (file) void upload(file);
+                            e.currentTarget.value = '';
+                        }}
+                    />
+                </label>
+            </div>
+            <Notice empty={found()?.length === 0 && 'Aucun sous-titre trouvé.'} />
+            <For each={found() ?? []}>
+                {(s) => (
+                    <div class="flex items-center justify-between rounded bg-raised px-3 py-2">
+                        <span class="min-w-0">
+                            <span class="block truncate">{s.Name}</span>
+                            <span class="block text-xs text-muted">
+                                {s.ProviderName} · {s.Format} · {s.Author} {s.IsHashMatch ? '· correspondance exacte' : ''}
+                            </span>
+                        </span>
+                        <button type="button" class="btn" data-nav disabled={busy()} onClick={() => void download(s)}>
+                            Télécharger
+                        </button>
+                    </div>
+                )}
+            </For>
+        </Dialog>
+    );
+}

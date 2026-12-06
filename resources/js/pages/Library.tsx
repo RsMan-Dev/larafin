@@ -3,8 +3,9 @@ import { usePage } from 'inertia-adapter-solid';
 import { api, userId } from '../api';
 import AppShell from '../components/AppShell';
 import Browse from '../components/Library/Browse';
-import { Artists, Genres, Studios, Suggestions, Upcoming } from '../components/Library/Sections';
-import { DEFAULT_TABS, ITEM_TYPE, TABS, error, fail } from '../components/Library/state';
+import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upcoming } from '../components/Library/Sections';
+import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/Library/state';
+import { loadDisplay } from '../components/Preferences/common';
 import { installNav } from '../nav';
 import type { BaseItem, SharedProps } from '../types';
 
@@ -17,7 +18,9 @@ export default function Library(props: { id: string }) {
         api<BaseItem>(`/Users/${userId()}/Items/${props.id}`).catch((e) => (fail(e), undefined)),
     );
     const tabs = () => TABS[view()?.CollectionType ?? ''] ?? DEFAULT_TABS;
-    const tab = () => params().get('tab') ?? tabs()[0][0];
+    const [prefs] = createResource(() => loadDisplay().catch(() => undefined));
+    const landing = () => prefs()?.CustomPrefs[`landing-${props.id}`];
+    const tab = () => params().get('tab') ?? (landing() && tabs().some((t) => t[0] === landing()) ? landing()! : tabs()[0][0]);
     const type = () => ITEM_TYPE[view()?.CollectionType ?? ''];
 
     return (
@@ -31,9 +34,11 @@ export default function Library(props: { id: string }) {
             </Show>
             <Show when={view()}>
                 {(v) => (
-                    <Switch fallback={<Browse view={v()} params={params} types={type()} />}>
+                    <Switch fallback={<Browse view={v()} params={params} types={type()} recursive={v().CollectionType !== 'homevideos'} sorts={v().CollectionType === 'music' ? AUDIO_SORTS : undefined} />}>
                         <Match when={tab() === 'suggestions'}>
-                            <Suggestions view={v()} />
+                            <Show when={v().CollectionType === 'music'} fallback={<Suggestions view={v()} />}>
+                                <MusicSuggestions view={v()} />
+                            </Show>
                         </Match>
                         <Match when={tab() === 'upcoming'}>
                             <Upcoming view={v()} />
@@ -53,8 +58,17 @@ export default function Library(props: { id: string }) {
                         <Match when={tab() === 'artists'}>
                             <Artists view={v()} />
                         </Match>
+                        <Match when={tab() === 'albumartists'}>
+                            <Artists view={v()} album />
+                        </Match>
+                        <Match when={tab() === 'playlists'}>
+                            <Playlists />
+                        </Match>
+                        <Match when={tab() === 'episodes'}>
+                            <Browse view={v()} params={params} types="Episode" defaultView="thumb" sorts={EPISODE_SORTS} />
+                        </Match>
                         <Match when={tab() === 'songs'}>
-                            <Browse view={v()} params={params} types="Audio" defaultView="list" />
+                            <Browse view={v()} params={params} types="Audio" defaultView="list" sorts={AUDIO_SORTS} />
                         </Match>
                     </Switch>
                 )}

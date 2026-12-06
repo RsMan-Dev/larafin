@@ -169,7 +169,7 @@ async fn channels_and_lineups_are_400_or_404_and_a_library_id_is_a_live_tv_item(
     app.get(format!("/Channels/{movie}/Items")).header("authorization", &auth).await.assert_bad_request();
     app.get("/LiveTv/ListingProviders/Lineups").header("authorization", &auth).await.assert_status(404);
     app.get("/LiveTv/ChannelMappingOptions?providerId=abc").header("authorization", &auth).await.assert_status(404);
-    // Any library item is answered with its own DTO, as GetItemById does; an unknown id is a 404.
+    // Any library item is answered with its own JSON, as GetItemById does; an unknown id is a 404.
     app.get(format!("/LiveTv/Channels/{movie}")).header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Movie");
     app.get(format!("/LiveTv/Programs/{movie}")).header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Movie");
     app.get("/LiveTv/Programs/00000000000000000000000000000001").header("authorization", &auth).await.assert_status(404);

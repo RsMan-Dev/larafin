@@ -5,7 +5,11 @@ import banner from '../../images/banner.png';
 import { api, itemHref, userId } from '../api';
 import { forget } from '../native';
 import type { BaseItem, ItemsResult, SharedProps } from '../types';
+import Screensaver from './Library/Screensaver';
 import Icon from './Icon';
+import SyncPlayButton from './SyncPlay/Menu';
+import AudioBar from './Player/AudioBar';
+import { player } from './Player/controller';
 
 export type Tab = { label: string; href: string; icon?: string; current?: boolean };
 
@@ -14,6 +18,8 @@ const VIEW_ICONS: Record<string, string> = {
     tvshows: 'tv',
     boxsets: 'video_library',
     music: 'library_music',
+    homevideos: 'video_library',
+    photos: 'photo_library',
     livetv: 'live_tv',
 };
 
@@ -37,7 +43,7 @@ const loadViews = () =>
         },
     ));
 
-const entry = 'focusable relative flex items-center rounded-lg px-4 py-2.5 text-sm text-soft';
+const entry = 'focusable relative flex items-center rounded-lg px-4 py-2.5 text-sm text-soft transition-colors duration-200';
 
 function Entry(props: { href: string; icon: string; label: string }) {
     const here = () => location.pathname === props.href;
@@ -81,7 +87,7 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
     );
 }
 
-const iconButton = 'focusable mx-1 grid h-[2.35rem] w-[2.35rem] shrink-0 place-items-center rounded-full text-soft hover:bg-white/10';
+const iconButton = 'focusable mx-1 grid h-[2.35rem] w-[2.35rem] shrink-0 place-items-center rounded-full text-soft transition-colors duration-200 hover:bg-white/10';
 
 /** The page frame: fixed top bar, side drawer, and padded content. */
 export default function AppShell(props: {
@@ -138,6 +144,7 @@ export default function AppShell(props: {
                     </div>
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
                     <div class="ml-auto flex items-center space-x-1">
+                        <SyncPlayButton class={iconButton} />
                         <Link href="/web/search" class={iconButton} data-nav aria-label="Recherche">
                             <Icon name="search" />
                         </Link>
@@ -159,47 +166,56 @@ export default function AppShell(props: {
                 </Show>
             </header>
 
-            <main class={`px-[3.3vw] pt-[5.5rem] pb-12 ${props.tabs ? 'max-md:pt-[8.75rem]' : ''}`}>{props.children}</main>
+            <main class={`anim-fade px-[3.3vw] pt-[5.5rem] pb-12 ${props.tabs ? 'max-md:pt-[8.75rem]' : ''}`}>{props.children}</main>
+            <Show when={player.current()}>
+                <div class="h-24" />
+            </Show>
+            <AudioBar />
 
-            <Show when={open()}>
-                <div class="fixed inset-0 z-50 bg-black/50" onClick={() => setOpen(false)} />
-                <aside
-                    class="fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 py-2"
-                    onClick={(e) => {
-                        if ((e.target as Element).closest('a,button')) setOpen(false);
+            <div
+                class={`fixed inset-0 z-50 bg-black/40 transition-opacity duration-[240ms] ease-out ${open() ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+                onClick={() => setOpen(false)}
+            />
+            {/* Kept mounted so the slide-out plays; visibility (not inert: Chrome 61) keeps its links out of focus once closed. */}
+            <aside
+                class={`fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 py-2 transition-[transform,visibility] duration-[240ms] ease-out ${open() ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+                aria-hidden={open() ? undefined : 'true'}
+                onClick={(e) => {
+                    if ((e.target as Element).closest('a,button')) setOpen(false);
+                }}
+            >
+                <Entry href="/web" icon="home" label="Accueil" />
+                <Entry href="/web?tab=favorites" icon="favorite" label="Favoris" />
+                <p class="px-4 pt-4 pb-1 text-sm text-muted">Médias</p>
+                <For each={mediaViews()}>
+                    {(view) => (
+                        <Entry
+                            href={view.CollectionType === 'livetv' ? '/web/livetv' : itemHref(view)}
+                            icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
+                            label={view.Name}
+                        />
+                    )}
+                </For>
+                <Show when={page.props.is_admin}>
+                    <p class="px-4 pt-4 pb-1 text-sm text-muted">Administration</p>
+                    <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
+                </Show>
+                <p class="px-4 pt-4 pb-1 text-sm text-muted">Utilisateur</p>
+                <Entry href="/web/preferences" icon="settings" label="Paramètres" />
+                <button
+                    type="button"
+                    class={entry}
+                    data-nav
+                    onClick={() => {
+                        forget();
+                        router.post('/web/logout');
                     }}
                 >
-                    <Entry href="/web" icon="home" label="Accueil" />
-                    <p class="px-4 pt-4 pb-1 text-sm text-muted">Médias</p>
-                    <For each={mediaViews()}>
-                        {(view) => (
-                            <Entry
-                                href={itemHref(view)}
-                                icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
-                                label={view.Name}
-                            />
-                        )}
-                    </For>
-                    <Show when={page.props.is_admin}>
-                        <p class="px-4 pt-4 pb-1 text-sm text-muted">Administration</p>
-                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
-                    </Show>
-                    <p class="px-4 pt-4 pb-1 text-sm text-muted">Utilisateur</p>
-                    <Entry href="/web/preferences" icon="settings" label="Paramètres" />
-                    <button
-                        type="button"
-                        class={entry}
-                        data-nav
-                        onClick={() => {
-                            forget();
-                            router.post('/web/logout');
-                        }}
-                    >
-                        <Icon name="logout" class="mr-4 text-muted" />
-                        Se déconnecter
-                    </button>
-                </aside>
-            </Show>
+                    <Icon name="logout" class="mr-4 text-muted" />
+                    Se déconnecter
+                </button>
+            </aside>
+            <Screensaver />
         </div>
     );
 }

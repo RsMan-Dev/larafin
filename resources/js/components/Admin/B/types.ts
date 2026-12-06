@@ -27,6 +27,6 @@ export type Policy = {
 
 export type BoolKey = { [K in keyof Policy]: Policy[K] extends boolean ? K : never }[keyof Policy];
 
-export type AdminUser = { Id: string; Name: string; LastActivityDate: string | null; Policy: Policy };
+export type AdminUser = { Id: string; Name: string; LastActivityDate: string | null; PrimaryImageTag?: string; Policy: Policy };
 
 export type Paged<T> = { Items: T[]; TotalRecordCount: number };

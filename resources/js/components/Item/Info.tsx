@@ -1,45 +1,12 @@
 import { For, Show } from 'solid-js';
 import { Link } from 'inertia-adapter-solid';
 import type { BaseItem } from '../../types';
+import Sources from './Sources';
 
 type Named = { Name: string; Id: string };
-type Stream = NonNullable<BaseItem['MediaStreams']>[number];
-type Source = { Path?: string; Bitrate?: number; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number };
+type Source = { Path?: string; Bitrate?: number };
 
 const BOX = 'overflow-hidden rounded-[0.5rem] border border-line bg-panel/85';
-
-/** A stream picker: one option per stream, labelled with its DisplayTitle. */
-function Picker(props: { label: string; list: Stream[]; none?: boolean; name?: string; item?: string; selected?: number }) {
-    return (
-        <Show when={props.list.length > 0}>
-            <label class="flex items-center space-x-[1rem] py-[0.4rem]">
-                <span class="w-[6rem] shrink-0 font-semibold text-soft">{props.label}</span>
-                {/* Jellyfin shows a picker only when there is a choice */}
-                <Show
-                    when={props.list.length > 1 || props.none}
-                    fallback={
-                        <span class="min-w-0 flex-1 px-3 py-2 text-soft">
-                            {props.list[0]?.DisplayTitle ?? props.list[0]?.Codec}
-                        </span>
-                    }
-                >
-                    <select name={props.name} data-item={props.item} class="min-w-0 flex-1 rounded-lg bg-raised px-3 py-2 text-soft">
-                        <Show when={props.none}>
-                            <option value="">Aucun</option>
-                        </Show>
-                        <For each={props.list}>
-                            {(s) => (
-                                <option value={s.Index} selected={s.Index === props.selected}>
-                                    {s.DisplayTitle ?? s.Codec}
-                                </option>
-                            )}
-                        </For>
-                    </select>
-                </Show>
-            </label>
-        </Show>
-    );
-}
 
 /** Genre, crew and studio table, stream pickers, collapsible media info and external links. */
 export default function Info(props: { item: BaseItem }) {
@@ -47,11 +14,11 @@ export default function Info(props: { item: BaseItem }) {
     const rows = (): [string, Named[]][] =>
         [
             [(props.item.GenreItems?.length ?? 0) > 1 ? 'Genres' : 'Genre', props.item.GenreItems ?? []],
+            ['Artistes', ((props.item.AlbumArtists as Named[] | undefined) ?? [])],
             ['Réalisateur', crew('Director')],
             ['Scénaristes', crew('Writer')],
             ['Studios', props.item.Studios ?? []],
         ].filter(([, list]) => list.length > 0) as [string, Named[]][];
-    const streams = (type: string) => (props.item.MediaStreams ?? []).filter((s) => s.Type === type);
     const source = (): Source => (props.item.MediaSources?.[0] ?? {}) as Source;
     const mbps = () => {
         const bitrate = source().Bitrate ?? 0;
@@ -120,12 +87,8 @@ export default function Info(props: { item: BaseItem }) {
                         </For>
                     </div>
                 </Show>
-                <Show when={props.item.MediaStreams?.length}>
-                    <div class={`${BOX} p-[1rem] text-sm`}>
-                        <Picker label="Flux vidéo" list={streams('Video')} />
-                        <Picker label="Flux audio" list={streams('Audio')} name="AudioStreamIndex" item={props.item.Id} selected={source().DefaultAudioStreamIndex} />
-                        <Picker label="Sous-titres" list={streams('Subtitle')} none name="SubtitleStreamIndex" item={props.item.Id} selected={source().DefaultSubtitleStreamIndex} />
-                    </div>
+                <Show when={props.item.Type !== 'Person' && !props.item.IsFolder}>
+                    <Sources item={props.item} />
                 </Show>
             </div>
             <Show when={props.item.MediaSources?.length}>

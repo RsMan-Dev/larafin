@@ -1,5 +1,5 @@
 import { Link } from 'inertia-adapter-solid';
-import { Show, onCleanup, onMount } from 'solid-js';
+import { Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../api';
 import type { BaseItem, UserData } from '../types';
 
@@ -16,6 +16,7 @@ export default function CardMenu(props: {
     onClose: () => void;
 }) {
     let root!: HTMLDivElement;
+    const [flip, setFlip] = createSignal(false);
     const outside = (e: PointerEvent) => {
         if (!root.parentElement?.contains(e.target as Node)) props.onClose();
     };
@@ -25,6 +26,9 @@ export default function CardMenu(props: {
     onMount(() => {
         document.addEventListener('pointerdown', outside);
         document.addEventListener('keydown', escape);
+        // Unscaled left edge: the pop-in animation scales the box around its centre.
+        const r = root.getBoundingClientRect();
+        setFlip(r.left + (r.width - root.offsetWidth) / 2 < 0);
     });
     onCleanup(() => {
         document.removeEventListener('pointerdown', outside);
@@ -35,7 +39,7 @@ export default function CardMenu(props: {
         <div
             ref={root}
             role="menu"
-            class="pointer-events-auto absolute right-2 bottom-12 z-20 w-56 overflow-hidden rounded-lg bg-panel py-1 shadow-xl"
+            class={`anim-pop pointer-events-auto absolute ${flip() ? 'left-2' : 'right-2'} bottom-12 z-20 w-56 overflow-hidden rounded-lg bg-panel py-1 shadow-xl`}
         >
             <Show when={playable(props.item)}>
                 <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} class={ITEM} data-nav>

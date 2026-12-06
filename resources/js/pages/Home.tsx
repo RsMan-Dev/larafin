@@ -1,8 +1,10 @@
-import { createResource, For, Show, onCleanup, onMount } from 'solid-js';
+import { createResource, For, Match, Show, Switch, onCleanup, onMount } from 'solid-js';
 import type { Resource } from 'solid-js';
 import { api, FIELDS, IMAGE_QUERY, userId } from '../api';
 import AppShell from '../components/AppShell';
 import { SIZE } from '../components/Card';
+import { loadDisplay, loadUser } from '../components/Preferences/common';
+import LiveTvSection from '../components/LiveTv/HomeSection';
 import Row from '../components/Row';
 import { installNav } from '../nav';
 import type { BaseItem, CardShape, ItemsResult } from '../types';
@@ -33,10 +35,10 @@ function Shelf(props: { title: string; href?: string; shape: CardShape; res: Res
     );
 }
 
-function Latest(props: { view: BaseItem }) {
+function Latest(props: { view: BaseItem; hidePlayed?: boolean }) {
     const [res] = createResource(() =>
         api<BaseItem[]>(`/Users/${userId()}/Items/Latest`, {
-            query: { ParentId: props.view.Id, Limit: 16, Fields: FIELDS, ...IMAGE_QUERY, GroupItems: true },
+            query: { ParentId: props.view.Id, Limit: 16, Fields: FIELDS, ...IMAGE_QUERY, GroupItems: true, IsPlayed: props.hidePlayed ? false : undefined },
         }).catch(() => []),
     );
     return (
@@ -49,32 +51,58 @@ function Latest(props: { view: BaseItem }) {
     );
 }
 
+const DEFAULT_SECTIONS = ['smallLibraryTiles', 'resume', 'resumeaudio', 'resumebook', 'livetv', 'nextup', 'latestmedia'];
+
+function Resume(props: { title: string; media: string; shape: CardShape }) {
+    const [res] = createResource(() =>
+        list(`/Users/${userId()}/Items/Resume`, { Limit: 12, Recursive: true, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false, MediaTypes: props.media }),
+    );
+    return <Shelf title={props.title} shape={props.shape} res={res} />;
+}
+
+/** The home sections, in the order and presence chosen in the user's home preferences. */
 function Feed() {
     const [views] = createResource(() => list('/UserViews', { userId: userId() }));
-    const resume = (type: string) => () =>
-        list(`/Users/${userId()}/Items/Resume`, {
-            Limit: 12,
-            Recursive: true,
-            Fields: FIELDS,
-            ...IMAGE_QUERY,
-            EnableTotalRecordCount: false,
-            MediaTypes: type,
-        });
-    const [videos] = createResource(resume('Video'));
-    const [audio] = createResource(resume('Audio'));
+    const [settings] = createResource(() => Promise.all([loadUser(), loadDisplay()]).catch(() => undefined));
     const [next] = createResource(() =>
         list('/Shows/NextUp', { userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY, EnableTotalRecordCount: false }),
     );
-    const latest = () => (views() ?? []).filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? ''));
+    const config = () => settings()?.[0].Configuration;
+    const sections = () => DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs[`homesection${i}`] || fallback);
+    const mine = () => (views() ?? []).filter((v) => !config()?.MyMediaExcludes?.includes(v.Id));
+    const latest = () =>
+        mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id));
 
     return (
-        <>
-            <Shelf title="Mes médias" shape="backdrop" res={views} />
-            <Shelf title="Reprendre" shape="backdrop" res={videos} />
-            <Shelf title="Reprendre l'écoute" shape="square" res={audio} />
-            <Shelf title="À suivre" shape="backdrop" res={next} />
-            <For each={latest()}>{(view) => <Latest view={view} />}</For>
-        </>
+        <Show when={settings.state !== 'pending'}>
+            <For each={sections()}>
+                {(section) => (
+                    <Switch>
+                        <Match when={section === 'smallLibraryTiles'}>
+                            <Row title="Mes médias" shape="backdrop" items={mine()} />
+                        </Match>
+                        <Match when={section === 'resume'}>
+                            <Resume title="Reprendre" media="Video" shape="backdrop" />
+                        </Match>
+                        <Match when={section === 'resumeaudio'}>
+                            <Resume title="Reprendre l'écoute" media="Audio" shape="square" />
+                        </Match>
+                        <Match when={section === 'resumebook'}>
+                            <Resume title="Reprendre la lecture" media="Book" shape="portrait" />
+                        </Match>
+                        <Match when={section === 'livetv' && (views() ?? []).some((v) => v.CollectionType === 'livetv')}>
+                            <LiveTvSection />
+                        </Match>
+                        <Match when={section === 'nextup'}>
+                            <Shelf title="À suivre" shape="backdrop" res={next} />
+                        </Match>
+                        <Match when={section === 'latestmedia'}>
+                            <For each={latest()}>{(view) => <Latest view={view} hidePlayed={config()?.HidePlayedInLatest} />}</For>
+                        </Match>
+                    </Switch>
+                )}
+            </For>
+        </Show>
     );
 }
 

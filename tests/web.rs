@@ -26,6 +26,8 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").equals("q", "hea");
     app.get("/web/preferences/display").acting_as(&user).await.assert_inertia().component("Preferences").equals("section", "display");
     app.get("/web/preferences/nope").acting_as(&user).await.assert_not_found();
+    app.get("/web/livetv/guide").acting_as(&user).await.assert_inertia().component("LiveTv").equals("tab", "guide");
+    app.get("/web/livetv/nope").acting_as(&user).await.assert_not_found();
     assert_eq!(UserItem::query().count().await?, 1);
     Ok(())
 }
@@ -43,5 +45,21 @@ async fn a_user_without_password_signs_in_from_another_site_frame(app: Applicati
     assert!(later.headers().get_all("set-cookie").iter().all(|v| v.to_str().unwrap_or_default().ends_with("SameSite=None; Secure")));
     let top = app.get("/web/login").header("x-forwarded-proto", "https").await;
     assert!(top.headers().get_all("set-cookie").iter().all(|v| v.to_str().unwrap_or_default().contains("SameSite=Lax")));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_wizard_replaces_sign_in_until_the_server_is_set_up(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    app.get("/web").await.assert_redirect_to("/web/wizard/start");
+    app.get("/web/login").await.assert_redirect_to("/web/wizard/start");
+    app.get("/web/wizard/start").await.assert_inertia().component("Wizard/Start");
+    app.get("/web/wizard/nope").await.assert_not_found();
+    app.post("/Startup/User").json(serde_json::json!({ "Name": "root", "Password": "password" })).await.assert_no_content();
+    // The account exists but the wizard goes on, to its library and remote access steps.
+    app.get("/web/wizard/remoteaccess").await.assert_inertia().component("Wizard/RemoteAccess");
+    app.get("/web").await.assert_redirect_to("/web/login");
+    app.post("/Startup/Complete").await.assert_no_content();
+    app.get("/web/wizard/start").await.assert_not_found();
     Ok(())
 }

@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use crate::jellyfin::device_profile::{self as dp, CodecProfile, DeviceProfile, DirectPlayProfile, ProfileCondition, SubtitleProfile, TranscodingProfile};
-use crate::jellyfin::resources::{MediaSourceResource, MediaStreamResource};
+use crate::jellyfin::resources::{MediaSourceJson, MediaStreamJson};
 
 const HLS_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 const HLS_AUDIO_TS: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
@@ -128,7 +128,7 @@ impl Plan {
         }
     }
 
-    pub fn target_audio_codecs(&self, source: &MediaSourceResource) -> Vec<String> {
+    pub fn target_audio_codecs(&self, source: &MediaSourceJson) -> Vec<String> {
         let input = default_audio(source, self.audio_stream_index).and_then(|s| s.codec.clone());
         if self.is_direct_stream() {
             return input.into_iter().collect();
@@ -213,7 +213,7 @@ impl Plan {
     }
 
     /// Jellyfin's `StreamInfo.ToUrl`: the same parameters, in the same order.
-    pub fn url(&self, source: &MediaSourceResource, item_id: &str, device_id: &str, play_session_id: &str, token: &str) -> String {
+    pub fn url(&self, source: &MediaSourceJson, item_id: &str, device_id: &str, play_session_id: &str, token: &str) -> String {
         let hls = eq(self.protocol.as_deref(), Some("hls"));
         let container = self.container.as_deref().filter(|c| !c.is_empty());
         let mut u = format!("/videos/{item_id}");
@@ -306,17 +306,17 @@ impl Plan {
     }
 }
 
-fn stream<'s>(source: &'s MediaSourceResource, kind: &str, index: i64) -> Option<&'s MediaStreamResource> {
+fn stream<'s>(source: &'s MediaSourceJson, kind: &str, index: i64) -> Option<&'s MediaStreamJson> {
     source.media_streams.iter().find(|s| s.kind == kind && s.index == Some(index))
 }
 
 /// Jellyfin's `GetDefaultAudioStream`: the asked track, else the default one, else the first.
-fn default_audio(source: &MediaSourceResource, index: Option<i64>) -> Option<&MediaStreamResource> {
+fn default_audio(source: &MediaSourceJson, index: Option<i64>) -> Option<&MediaStreamJson> {
     let audio = || source.media_streams.iter().filter(|s| s.kind == "Audio");
     index.filter(|&i| i != -1).and_then(|i| audio().find(|s| s.index == Some(i))).or_else(|| audio().find(|s| s.is_default)).or_else(|| audio().next())
 }
 
-fn is_secondary(source: &MediaSourceResource, audio: &MediaStreamResource) -> Option<bool> {
+fn is_secondary(source: &MediaSourceJson, audio: &MediaStreamJson) -> Option<bool> {
     if audio.is_external {
         return Some(false);
     }
@@ -324,13 +324,13 @@ fn is_secondary(source: &MediaSourceResource, audio: &MediaStreamResource) -> Op
 }
 
 /// The audio tracks direct play may switch to when the client did not pin one.
-fn candidates(source: &MediaSourceResource, audio: Option<&MediaStreamResource>, c: &Choice) -> Vec<MediaStreamResource> {
+fn candidates(source: &MediaSourceJson, audio: Option<&MediaStreamJson>, c: &Choice) -> Vec<MediaStreamJson> {
     let all = || source.media_streams.iter().filter(|s| s.kind == "Audio");
     let Some(audio) = audio else { return Vec::new() };
     if c.audio_stream_index.is_some_and(|i| i >= 0) {
         return vec![audio.clone()];
     }
-    let defaults = |streams: Vec<&MediaStreamResource>| streams.into_iter().filter(|s| s.is_default).cloned().collect::<Vec<_>>();
+    let defaults = |streams: Vec<&MediaStreamJson>| streams.into_iter().filter(|s| s.is_default).cloned().collect::<Vec<_>>();
     if c.by_language {
         let same = all().filter(|s| s.language == audio.language).collect::<Vec<_>>();
         if !c.by_default {
@@ -358,17 +358,17 @@ fn single_container(container: Option<&str>, profile: &DeviceProfile, chosen: Op
 
 /// Jellyfin's `GetDefaultSubtitleStreamIndex`: among equally scored tracks, the first an External profile sends as is.
 // shortcut: VobSub as .mks is not served, so its profile case is left out; add it with that delivery.
-fn default_subtitle(source: &MediaSourceResource, profiles: &[SubtitleProfile]) -> Option<i64> {
+fn default_subtitle(source: &MediaSourceJson, profiles: &[SubtitleProfile]) -> Option<i64> {
     let subs = || source.media_streams.iter().filter(|s| s.kind == "Subtitle" && s.score.is_some());
     let top = subs().filter_map(|s| s.score).max();
-    let tied: Vec<&MediaStreamResource> = subs().filter(|s| s.score == top).collect();
-    let external = |s: &MediaStreamResource| profiles.iter().any(|p| p.method.eq_ignore_ascii_case("External") && eq(p.format.as_deref(), s.codec.as_deref()));
+    let tied: Vec<&MediaStreamJson> = subs().filter(|s| s.score == top).collect();
+    let external = |s: &MediaStreamJson| profiles.iter().any(|p| p.method.eq_ignore_ascii_case("External") && eq(p.format.as_deref(), s.codec.as_deref()));
     tied.iter().find(|s| tied.len() > 1 && external(s)).and_then(|s| s.index).or(source.default_subtitle_stream_index)
 }
 
 /// Jellyfin's `BuildVideoItem`. Changes the source as Jellyfin does: its container, transcoding fields,
 /// and the channels of a track down-mixed for the client.
-pub fn decide(source: &mut MediaSourceResource, c: &Choice) -> Plan {
+pub fn decide(source: &mut MediaSourceJson, c: &Choice) -> Plan {
     let p = c.profile;
     let mut plan = Plan {
         subtitle_stream_index: c.subtitle_stream_index.or_else(|| default_subtitle(source, &p.subtitle_profiles)),
@@ -440,14 +440,14 @@ pub fn decide(source: &mut MediaSourceResource, c: &Choice) -> Plan {
 
 /// Jellyfin's `GetVideoDirectPlayProfile`: the best direct play profile, or why none fits.
 fn direct_play_profile<'p>(
-    c: &Choice<'p>, source: &MediaSourceResource, video: Option<&MediaStreamResource>, candidates: &[MediaStreamResource], subtitle: Option<&MediaStreamResource>,
+    c: &Choice<'p>, source: &MediaSourceJson, video: Option<&MediaStreamJson>, candidates: &[MediaStreamJson], subtitle: Option<&MediaStreamJson>,
     dp_ok: bool, ds_ok: bool,
 ) -> (Option<&'p DirectPlayProfile>, Option<Method>, Option<i64>, u32) {
     let p = c.profile;
     let container = source.container.as_deref();
     let container_reasons = dp::container_failures(p, container, video, source);
     let video_reasons = video.map_or(0, |v| dp::video_codec_failures(p, container, v, source));
-    let audio_reasons = |a: &MediaStreamResource| {
+    let audio_reasons = |a: &MediaStreamJson| {
         let external = if a.is_external { dp::AUDIO_IS_EXTERNAL } else { 0 };
         dp::video_audio_failures(p, container, a.codec.as_deref(), a, Some(is_secondary(source, a).unwrap_or(false))) | external
     };
@@ -497,7 +497,7 @@ fn direct_play_profile<'p>(
 }
 
 /// Jellyfin's `GetVideoTranscodeProfile`: the first streaming profile that copies the most.
-fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceResource, video: Option<&MediaStreamResource>, audio: Option<&MediaStreamResource>) -> Option<&'p TranscodingProfile> {
+fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option<&MediaStreamJson>, audio: Option<&MediaStreamJson>) -> Option<&'p TranscodingProfile> {
     if !(source.supports_transcoding || source.supports_direct_stream) {
         return None;
     }
@@ -525,7 +525,7 @@ fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceResource, video: Op
 }
 
 /// Jellyfin's `SetStreamInfoOptionsFromTranscodingProfile`.
-fn from_transcoding_profile(source: &mut MediaSourceResource, plan: &mut Plan, t: &TranscodingProfile) {
+fn from_transcoding_profile(source: &mut MediaSourceJson, plan: &mut Plan, t: &TranscodingProfile) {
     source.transcoding_container = t.container.clone();
     source.transcoding_sub_protocol = t.protocol.clone().unwrap_or_else(|| "http".to_owned());
     plan.container = t.container.clone();
@@ -544,8 +544,8 @@ fn from_transcoding_profile(source: &mut MediaSourceResource, plan: &mut Plan, t
 /// Jellyfin's `BuildStreamVideoItem`: codecs, codec options and bitrates for a direct stream or transcode.
 #[allow(clippy::too_many_arguments)]
 fn build_stream(
-    plan: &mut Plan, c: &Choice, source: &mut MediaSourceResource, video: Option<&MediaStreamResource>, mut audio: Option<MediaStreamResource>,
-    candidates: &[MediaStreamResource], container: Option<&str>, video_codec: Option<&str>, audio_codec: Option<&str>,
+    plan: &mut Plan, c: &Choice, source: &mut MediaSourceJson, video: Option<&MediaStreamJson>, mut audio: Option<MediaStreamJson>,
+    candidates: &[MediaStreamJson], container: Option<&str>, video_codec: Option<&str>, audio_codec: Option<&str>,
 ) {
     let p = c.profile;
     let hls = eq(plan.protocol.as_deref(), Some("hls"));
@@ -658,7 +658,7 @@ fn default_audio_bitrate(codec: Option<&str>, channels: Option<i64>) -> i64 {
 }
 
 /// Jellyfin's `GetAudioBitrate`: what the audio may take out of the total bitrate.
-fn audio_bitrate(max_total: i64, targets: &[String], audio: Option<&MediaStreamResource>, plan: &Plan) -> i64 {
+fn audio_bitrate(max_total: i64, targets: &[String], audio: Option<&MediaStreamJson>, plan: &Plan) -> i64 {
     let target = targets.first().map(String::as_str);
     let channels = plan.target_audio_channels(target);
     let mut limit = i64::MAX;
@@ -687,7 +687,7 @@ fn is_text_format(format: Option<&str>) -> bool {
     f.contains("microdvd") || !(f.contains("pgs") || f.contains("dvdsub") || f.contains("dvbsub") || f == "sup" || f == "sub")
 }
 
-fn converts_to(s: &MediaStreamResource, to: Option<&str>) -> bool {
+fn converts_to(s: &MediaStreamJson, to: Option<&str>) -> bool {
     let ass = |c: Option<&str>| c.is_some_and(|c| c.eq_ignore_ascii_case("ass") || c.eq_ignore_ascii_case("ssa"));
     s.is_text_subtitle_stream && !ass(s.codec.as_deref()) && !ass(to)
 }
@@ -698,7 +698,7 @@ fn embed_supported(container: Option<&str>) -> bool {
 
 /// Jellyfin's `GetSubtitleProfile`: how a subtitle track reaches the client for this play method.
 pub fn subtitle_profile(
-    source: &MediaSourceResource, s: &MediaStreamResource, profiles: &[SubtitleProfile], method: Method, container: Option<&str>, protocol: Option<&str>,
+    source: &MediaSourceJson, s: &MediaStreamJson, profiles: &[SubtitleProfile], method: Method, container: Option<&str>, protocol: Option<&str>,
 ) -> SubtitleProfile {
     let language = s.language.as_deref();
     let is = |p: &SubtitleProfile, m: &str| p.method.eq_ignore_ascii_case(m);

@@ -3,19 +3,10 @@ import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
 import Icon from '../../components/Icon';
 import Modal from '../../components/Admin/C/Modal';
+import TriggerForm, { type Trigger, triggerLabel } from '../../components/Admin/D/TriggerForm';
 import { loaded } from '../../components/Admin/C/ConfigForm';
 
-type Trigger = { Type: string; IntervalTicks?: number; TimeOfDayTicks?: number; [key: string]: unknown };
 type Task = { Id: string; Name: string; Description: string; Category: string; State: string; Triggers: Trigger[] };
-
-const HOUR = 36e9; // ticks per hour
-const clock = (ticks = 0) => `${Math.floor(ticks / HOUR)}:${String(Math.floor((ticks % HOUR) / 6e8)).padStart(2, '0')}`;
-const label = (t: Trigger) =>
-    t.Type === 'IntervalTrigger'
-        ? `Toutes les ${Math.round((t.IntervalTicks ?? 0) / HOUR)} h`
-        : t.Type === 'DailyTrigger'
-          ? `Chaque jour à ${clock(t.TimeOfDayTicks)}`
-          : t.Type;
 
 /** Scheduled tasks grouped by category; running tasks refresh every 3 s, a click opens their triggers. */
 export default function Tasks() {
@@ -98,7 +89,7 @@ export default function Tasks() {
                                 <For each={task().Triggers}>
                                     {(t, i) => (
                                         <li class="flex items-center justify-between space-x-2 text-sm">
-                                            <span>{label(t)}</span>
+                                            <span>{triggerLabel(t)}</span>
                                             <button
                                                 type="button"
                                                 class="focusable grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-white/10"
@@ -118,6 +109,7 @@ export default function Tasks() {
                                 </For>
                             </ul>
                         </Show>
+                        <TriggerForm add={(t) => act(api(`/ScheduledTasks/${task().Id}/Triggers`, { method: 'POST', body: [...task().Triggers, t] }))} />
                     </Modal>
                 )}
             </Show>

@@ -4,6 +4,7 @@ import { createStore, unwrap } from 'solid-js/store';
 import { api } from '../../api';
 import AdminLayout from '../../components/Admin/AdminLayout';
 import { Check, Input, Save, Tags } from '../../components/Admin/B/Field';
+import ImagePicker from '../../components/Admin/D/ImagePicker';
 import { Banner, Toast, flash, message } from '../../components/Admin/B/Notice';
 import type { AdminUser, BoolKey, Paged, Policy, Schedule } from '../../components/Admin/B/types';
 
@@ -74,6 +75,7 @@ function Profile(props: { user: AdminUser; policy: Policy; set: SetPolicy; save:
     );
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
+            <ImagePicker path={`/UserImage?userId=${props.user.Id}`} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
             <Input label="Nom" value={name()} onInput={(v) => setName(v)} />
             <Check label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator} onChange={(v) => props.set('IsAdministrator', v)} />
             <Check label="Désactiver cet utilisateur" checked={props.policy.IsDisabled} onChange={(v) => props.set('IsDisabled', v)} />

@@ -76,7 +76,7 @@ pub struct StreamChoice {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct PlaybackInfo {
-    media_sources: Vec<resources::MediaSourceResource>,
+    media_sources: Vec<resources::MediaSourceJson>,
     play_session_id: String,
 }
 
@@ -107,7 +107,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
                 Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, body.as_ref(), &config, &ids, asked.as_deref()),
                 Some(_) => source_for(source, &version, &choice, body.as_ref(), &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
-                None => resources::MediaSourceResource { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
+                None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
             });
         }
     }
@@ -115,7 +115,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(mut source: resources::MediaSourceResource, item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> resources::MediaSourceResource {
+fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &StreamChoice, body: Option<&Value>, play_session_id: &str, token: &str) -> resources::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let chosen = |key: &str, query: Option<u32>| query.or_else(|| body.and_then(|b| b[key].as_u64()).map(|i| i as u32));
@@ -175,7 +175,7 @@ struct Ids<'a> {
 }
 
 /// A video source decided against the client's `DeviceProfile`, as Jellyfin's `SetDeviceSpecificData`.
-fn decided(mut source: resources::MediaSourceResource, profile: &DeviceProfile, choice: &StreamChoice, body: Option<&Value>, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceResource {
+fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: Option<&Value>, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let flag = |key: &str, query: Option<bool>, default: bool| body.and_then(|b| b[key].as_bool()).or(query).unwrap_or(default);

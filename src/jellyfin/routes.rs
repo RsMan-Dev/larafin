@@ -14,7 +14,7 @@ pub fn routes(route: &mut Router) {
     route.get("/startup/first_user", startup::user);
     route.post("/startup/user", startup::store_user);
     route.post("/startup/remote_access", startup::done);
-    route.post("/startup/complete", startup::done);
+    route.post("/startup/complete", startup::complete);
     route.get("/localization/cultures", localization::cultures);
     route.get("/localization/countries", localization::countries);
     route.get("/localization/parental_ratings", localization::parental_ratings);
@@ -227,6 +227,7 @@ pub fn routes(route: &mut Router) {
         route.post("/items/{id}/playback_info", live_tv::playback_info);
         route.post("/live_streams/open", live_tv::open_stream);
         route.post("/live_streams/close", live_tv::close_stream);
+        route.get("/live_streams/media_info", live_tv::stream_info);
         route.post("/live_tv/tuner_hosts", live_tv::store_tuner_host);
         route.delete("/live_tv/tuner_hosts", live_tv::destroy_tuner_host);
         route.get("/live_tv/tuner_hosts/types", live_tv::tuner_types);
@@ -238,6 +239,7 @@ pub fn routes(route: &mut Router) {
         route.get("/live_tv/listing_providers/default", live_tv::default_listing_provider);
         route.get("/live_tv/listing_providers/lineups", live_tv::lineups);
         route.get("/live_tv/listing_providers/schedules_direct/countries", live_tv::countries);
+        route.get("/live_tv/listing_providers/schedules_direct/headends", live_tv::headends);
         route.get("/live_tv/channel_mapping_options", live_tv::channel_mapping_options);
         route.post("/live_tv/channel_mappings", live_tv::map_channel);
         route.get("/live_tv/info", live_tv::info);
@@ -263,6 +265,7 @@ pub fn routes(route: &mut Router) {
         route.get("/live_tv/recordings/folders", recordings::folders);
         route.get("/live_tv/recordings/groups", recordings::groups);
         route.get("/live_tv/recordings/series", recordings::groups);
+        route.get("/live_tv/recordings/groups/{id}", recordings::group);
         route.get("/live_tv/recordings/{id}", recordings::recording);
         route.delete("/live_tv/recordings/{id}", recordings::destroy_recording);
         route.get("/audio/{id}/universal", audio::universal);

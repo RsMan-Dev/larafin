@@ -7,7 +7,7 @@ use crate::models::MediaStream;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct MediaStreamResource {
+pub struct MediaStreamJson {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index: Option<i64>,
     #[serde(rename = "Type")]
@@ -153,7 +153,7 @@ fn stream_labels(culture: &str) -> [&'static str; 5] {
     }
 }
 
-impl MediaStreamResource {
+impl MediaStreamJson {
     /// Adds the labels clients show in track menus, derived from the stored probe.
     pub fn new(s: &MediaStream, culture: &str) -> Self {
         let (video_range, video_range_type) = video_color_range(s);
@@ -392,21 +392,21 @@ mod tests {
     #[test]
     fn tracks_read_as_jellyfin_sends_them() {
         let audio = MediaStream { language: Some("fre".into()), profile: Some("LC".into()), channel_layout: Some("5.1(side)".into()), channels: Some(6), is_default: true, ..stream("Audio", "aac") };
-        let a = MediaStreamResource::new(&audio, "fr-FR");
+        let a = MediaStreamJson::new(&audio, "fr-FR");
         assert_eq!((a.language.as_deref(), a.channel_layout.as_deref()), (Some("fra"), Some("5.1")));
         assert_eq!(a.display_title, "French - AAC - 5.1 - Par défaut");
         let dts = MediaStream { title: Some("VF DTS".into()), channels: Some(6), ..stream("Audio", "dca") };
-        assert_eq!(MediaStreamResource::new(&dts, "en-US").display_title, "VF DTS - 6 ch");
+        assert_eq!(MediaStreamJson::new(&dts, "en-US").display_title, "VF DTS - 6 ch");
         let srt = MediaStream { language: Some("fre".into()), is_forced: true, is_external: true, ..stream("Subtitle", "subrip") };
-        let s = MediaStreamResource::new(&srt, "en-US");
+        let s = MediaStreamJson::new(&srt, "en-US");
         assert_eq!(s.display_title, "French - Forced - SUBRIP - External");
         assert!(s.supports_external_stream);
-        let pgs = MediaStreamResource::new(&stream("Subtitle", "PGSSUB"), "en-US");
+        let pgs = MediaStreamJson::new(&stream("Subtitle", "PGSSUB"), "en-US");
         assert_eq!((pgs.display_title.as_str(), pgs.supports_external_stream), ("Undefined - PGSSUB", true));
         let video = MediaStream { width: Some(1920), height: Some(800), ..stream("Video", "h264") };
-        let v = MediaStreamResource::new(&video, "en-US");
+        let v = MediaStreamJson::new(&video, "en-US");
         assert_eq!((v.display_title.as_str(), v.supports_external_stream), ("1080p H264 SDR", false));
-        assert_eq!((v.is_avc, MediaStreamResource::new(&stream("Video", "hevc"), "en-US").is_avc), (Some(true), None));
+        assert_eq!((v.is_avc, MediaStreamJson::new(&stream("Video", "hevc"), "en-US").is_avc), (Some(true), None));
     }
 
     #[test]
@@ -416,7 +416,7 @@ mod tests {
             color_transfer: Some("smpte2084".into()), color_space: Some("bt2020nc".into()), color_primaries: Some("bt2020".into()),
             width: Some(3840), height: Some(2160), ..stream("Video", "hevc")
         };
-        let p81 = MediaStreamResource::new(&pq(8, 1), "en-US");
+        let p81 = MediaStreamJson::new(&pq(8, 1), "en-US");
         assert_eq!((p81.video_range, p81.video_range_type), ("HDR", "DOVIWithHDR10"));
         assert_eq!(p81.display_title, "4K HEVC Dolby Vision Profile 8.1 (HDR10)");
         assert_eq!(video_color_range(&MediaStream { hdr10_plus_present_flag: Some(true), ..pq(8, 1) }), ("HDR", "DOVIWithHDR10Plus"));

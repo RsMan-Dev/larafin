@@ -1,5 +1,6 @@
 //! The work of Jellyfin's scheduled tasks that larafin runs through `RunTask`, with progress, cancellation and last result.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -16,7 +17,8 @@ use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::dashboard::section;
 use crate::jellyfin::api::{maintenance, metadata};
-use crate::models::{Activity, Item, Library, Person, disk_file};
+use crate::jellyfin::resources;
+use crate::models::{Activity, Image, Item, Library, Person, User, disk_file};
 use crate::scan::naming::video::is_video_file;
 
 const DAY: u64 = 86_400;
@@ -88,7 +90,7 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
     let (server, transcoding) = (config.section::<Server>(), config.section::<Transcoding>());
     match id {
         "CleanActivityLog" => clean_activity_log(&server).await,
-        "DeleteCacheFiles" => delete_cache_files(progress).await,
+        "DeleteCacheFiles" => delete_cache_files(&server, progress).await,
         "CleanLogFiles" => {
             let days = section("system", &server).await?["LogFileRetentionDays"].as_u64().unwrap_or(3);
             // The logger rotates its own `laravel.*` files, as Serilog its `log_*` ones Jellyfin leaves alone.
@@ -120,7 +122,7 @@ async fn clean_activity_log(server: &Server) -> laravel::Result<()> {
 }
 
 /// Jellyfin's cache folder: converted subtitles, extracted attachments and key frames after 30 days, larafin's temp folders after a day.
-async fn delete_cache_files(progress: &mut Progress) -> laravel::Result<()> {
+async fn delete_cache_files(server: &Server, progress: &mut Progress) -> laravel::Result<()> {
     let cached = |rel: &Path, dir: bool| match rel.components().next().and_then(|c| c.as_os_str().to_str()) {
         Some("attachments") => true,
         Some("subtitles") => !rel.starts_with("subtitles/uploaded"),
@@ -128,9 +130,34 @@ async fn delete_cache_files(progress: &mut Progress) -> laravel::Result<()> {
         _ => false,
     };
     sweep(&disk_file("local", "")?, 30 * DAY, cached, progress).await?;
+    delete_orphan_images(server).await?;
     progress.report(90.0).await?;
     let temp = |rel: &Path, _| rel.components().next().and_then(|c| c.as_os_str().to_str()).is_some_and(|c| c.starts_with("larafin-"));
     sweep(&std::env::temp_dir(), DAY, temp, progress).await
+}
+
+/// Resized images in the cache whose source changed or is gone (a tag no image has any more), or named the old way.
+async fn delete_orphan_images(server: &Server) -> laravel::Result<()> {
+    let Ok(entries) = std::fs::read_dir(disk_file("local", "images")?) else { return Ok(()) };
+    let mut sources: Vec<Image> = Item::query().filter(!Item::images.is_null()).pluck(Item::images).await?.into_iter().flatten().flat_map(|j| j.0).collect();
+    sources.extend(Person::query().filter(!Person::images.is_null()).pluck(Person::images).await?.into_iter().flatten().flat_map(|j| j.0));
+    sources.extend(User::query().pluck(User::image).await?.into_iter().flatten());
+    sources.extend(resources::as_image(&section("splashscreen", server).await?));
+    let live: HashSet<String> = sources.iter().map(resources::image_tag).collect();
+    // Only `{tag}-…` files are cache: `uploads/` holds originals; a file written in the last hour may be a source not yet saved.
+    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((tag, size)) = name.to_str().and_then(|n| n.split_once('-')) else { continue };
+        let cache = tag.len() == 32 && tag.bytes().all(|b| b.is_ascii_hexdigit()) && entry.file_type().is_ok_and(|t| t.is_file());
+        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < hour_ago);
+        // Before the `box` names the cache was keyed by the output size, which the URL alone cannot find.
+        if cache && old && (!live.contains(tag) || !size.starts_with("box")) {
+            // A file another process removed meanwhile is gone either way.
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
 }
 
 /// Jellyfin's transcode folder: larafin's HLS segments and live HLS files after a day.

@@ -50,7 +50,7 @@ async fn a_requested_width_is_fitted_cached_and_served(app: Application) -> lara
     let _jellyfin = storage::fake("jellyfin")?;
     let local = storage::fake("local")?;
     let item = item_with_cover().await?;
-    let key = format!("images/{}-10x5-90.jpg", image_tag(&item.images.as_ref().unwrap()[0]));
+    let key = format!("images/{}-box10x0-q90.jpg", image_tag(&item.images.as_ref().unwrap()[0]));
     let response = app.get(&format!("/items/{}/images/Primary?maxWidth=10", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/jpeg");
     local.assert_exists(&key).await;
@@ -58,6 +58,26 @@ async fn a_requested_width_is_fitted_cached_and_served(app: Application) -> lara
     let fitted = image::load_from_memory(&cached)?;
     assert_eq!((fitted.width(), fitted.height()), (10, 5));
     assert_eq!(response.text(), String::from_utf8_lossy(&cached).into_owned());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_tagged_image_once_cached_is_served_from_the_url_alone(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let _local = storage::fake("local")?;
+    let item = item_with_cover().await?;
+    let tag = image_tag(&item.images.as_ref().unwrap()[0]);
+    let url = format!("/Items/{}/Images/Primary?fillWidth=10&quality=96&tag={tag}", item.id.simple());
+    let first = app.get(&url).await;
+    first.assert_ok().assert_header("cache-control", "public, max-age=31536000, immutable");
+    // Neither the item nor the original is read again: the cached file answers.
+    item.clone().delete().await?;
+    storage::disk("jellyfin")?.delete("data/cover.png").await?;
+    let again = app.get(&url).await;
+    again.assert_ok().assert_header_contains("content-type", "image/jpeg");
+    assert_eq!(again.text(), first.text());
+    // A tag that is not a hex digest never reaches the disk.
+    app.get(&format!("/Items/{}/Images/Primary?fillWidth=10&tag=..%2F..%2Fx", item.id.simple())).await.assert_not_found();
     Ok(())
 }
 
@@ -70,7 +90,7 @@ async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> lar
     storage::disk("jellyfin")?.put("data/logo.png", bytes.into_inner()).await?;
     let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/logo.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
     let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(db::Json(vec![logo])) }).await?;
-    let key = format!("images/{}-10x5-90.png", image_tag(&item.images.as_ref().unwrap()[0]));
+    let key = format!("images/{}-box10x0-q90.png", image_tag(&item.images.as_ref().unwrap()[0]));
     for _ in 0..2 {
         let response = app.get(&format!("/Items/{}/Images/Logo?maxWidth=10", item.id.simple())).await;
         response.assert_ok().assert_header_contains("content-type", "image/png");

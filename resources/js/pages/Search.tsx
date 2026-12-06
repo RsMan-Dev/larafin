@@ -37,11 +37,11 @@ const ROWS: [string, CardShape, (term: string) => Promise<BaseItem[]>][] = [
 ];
 
 /** One request per row for the debounced term; the resource drops stale answers. */
-function Results(props: { term: () => string }) {
+function Results(props: { term: () => string; kind: () => string }) {
     const rows = ROWS.map(([title, shape, fetch]) => ({
         title,
         shape,
-        res: createResource(() => props.term() || null, fetch)[0] as Resource<BaseItem[]>,
+        res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0] as Resource<BaseItem[]>,
     }));
     const none = () => rows.every((r) => !r.res.loading && !r.res()?.length);
 
@@ -89,6 +89,7 @@ export default function Search(props: { q: string | null }) {
     onMount(() => onCleanup(installNav()));
     const [input, setInput] = createSignal(props.q ?? '');
     const [term, setTerm] = createSignal((props.q ?? '').trim());
+    const [kind, setKind] = createSignal('');
     let timer = 0;
     onCleanup(() => clearTimeout(timer));
 
@@ -119,7 +120,16 @@ export default function Search(props: { q: string | null }) {
                 />
             </div>
             <Show when={term()} fallback={<Suggestions />}>
-                <Results term={term} />
+                <div class="mb-6 flex flex-wrap">
+                    <For each={['', ...ROWS.map((r) => r[0])]}>
+                        {(label) => (
+                            <button type="button" data-nav aria-pressed={kind() === label} class={`focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
+                                {label || 'Tout'}
+                            </button>
+                        )}
+                    </For>
+                </div>
+                <Results term={term} kind={kind} />
             </Show>
         </AppShell>
     );

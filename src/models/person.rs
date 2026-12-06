@@ -6,8 +6,11 @@ use laravel::str::Uuid;
 
 use crate::models::Image;
 
+#[larafin_macros::extend_serialize]
 #[model(table = "people", searchable, hooks)]
+#[serde(rename_all = "PascalCase")]
 pub struct Person {
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub id: Uuid,
     #[search]
     pub name: String,
@@ -19,6 +22,7 @@ pub struct Person {
     pub search_name: String,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
+    #[serde(skip_serializing)]
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
 }
 

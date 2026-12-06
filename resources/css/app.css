@@ -158,21 +158,49 @@ body {
 .scroller::-webkit-scrollbar {
     display: none;
 }
+@keyframes fadein {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes scaleup {
+    from {
+        transform: scale(0.92);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+.anim-fade {
+    animation: fadein 200ms ease-out both;
+}
+.anim-pop {
+    animation: scaleup 140ms ease-out both;
+}
+.anim-backdrop {
+    animation: fadein 800ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+    .anim-fade,
+    .anim-pop,
+    .anim-backdrop {
+        animation: none;
+    }
+}
+/* Card image: zooms inside its fixed frame on hover or keyboard focus; fades in on load. */
 .poster {
-    outline: none;
-    transition: transform 160ms ease-out;
+    transition:
+        transform 375ms ease,
+        opacity 100ms ease-out;
 }
-.poster:focus,
-.poster:hover {
-    transform: translateY(-4px) scale(1.03);
-}
-.poster-frame {
-    box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.9);
-}
-.poster:focus .poster-frame {
-    box-shadow:
-        0 0 0 3px rgb(var(--c-accent)),
-        0 18px 40px -12px rgb(0 0 0 / 0.8);
+.group:hover .poster,
+.group:focus-within .poster {
+    transform: scale(1.025);
 }
 .card-frame {
     background-image: linear-gradient(0deg, rgb(var(--c-ink)), 25%, rgb(var(--c-panel)));

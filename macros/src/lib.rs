@@ -1,0 +1,213 @@
+//! `#[extend_serialize]` on a model and `#[serialize_extension]` on one of its `impl` blocks: the model serializes as its
+//! columns, then the accessors marked `#[append]`, as Laravel's `$appends` and a `JsonResource`'s `when`.
+use proc_macro::TokenStream;
+use proc_macro2::TokenStream as Tokens;
+use quote::quote;
+use syn::parse::{Parse, ParseStream};
+use syn::visit_mut::{self, VisitMut};
+use syn::{Ident, ImplItem, ItemImpl, ItemStruct, Lifetime, LitStr, Meta, Path, ReturnType, Token, Type, TypeReference, parse_macro_input, parse_quote};
+
+/// `#[extend_serialize]` above `#[model]`: the model's derived `Serialize` (and `Deserialize`, when it derives it) become
+/// the functions `Model::serialize` and `Model::deserialize`, which its `#[serialize_extension]` serializes through.
+/// Reading the model back ignores the keys the extension added.
+#[proc_macro_attribute]
+pub fn extend_serialize(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut model = parse_macro_input!(item as ItemStruct);
+    let name = &model.ident;
+    let remote = name.to_string();
+    model.attrs.push(parse_quote!(#[serde(remote = #remote)]));
+    let derives_deserialize = model.attrs.iter().filter(|a| a.path().is_ident("derive")).any(|a| {
+        a.parse_args_with(syn::punctuated::Punctuated::<Path, Token![,]>::parse_terminated)
+            .is_ok_and(|paths| paths.iter().any(|p| p.segments.last().is_some_and(|s| s.ident == "Deserialize")))
+    });
+    let deserialize = derives_deserialize.then(|| {
+        quote! {
+            impl<'de> ::serde::Deserialize<'de> for #name {
+                fn deserialize<D: ::serde::Deserializer<'de>>(deserializer: D) -> ::core::result::Result<Self, D::Error> {
+                    #name::deserialize(deserializer)
+                }
+            }
+        }
+    });
+    quote!(#model #deserialize).into()
+}
+
+/// `#[serialize_extension(view = ItemView, rename_all = "PascalCase")]` on `impl Model`, with `#[append]`,
+/// `#[append(when)]`, `#[append(when = "Key", rename = "Key")]`, `#[append(flatten)]` or `#[append(null)]` (a `None` written
+/// as `null`) on its accessors.
+///
+/// Generates `ModelJson<'json>` (the model's columns, then one field per accessor; `when` shows it only if the view's
+/// `visible("Key")`, `Option`s are omitted when `None`), `ModelJson::new(&model, &view)`, the model's `Serialize`
+/// through it, and `view.scope(|| ...)`, which gives that `Serialize` the view (else the view's `Default`). An accessor
+/// takes `&self`, or `&self` and the view; the methods left unmarked are untouched.
+#[proc_macro_attribute]
+pub fn serialize_extension(args: TokenStream, item: TokenStream) -> TokenStream {
+    let options = parse_macro_input!(args as Options);
+    let block = parse_macro_input!(item as ItemImpl);
+    expand(options, block).unwrap_or_else(syn::Error::into_compile_error).into()
+}
+
+struct Options {
+    view: Path,
+    rename_all: Option<LitStr>,
+}
+
+impl Parse for Options {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let (mut view, mut rename_all) = (None, None);
+        while !input.is_empty() {
+            let key: Ident = input.parse()?;
+            input.parse::<Token![=]>()?;
+            match key.to_string().as_str() {
+                "view" => view = Some(input.parse()?),
+                "rename_all" => rename_all = Some(input.parse()?),
+                _ => return Err(syn::Error::new(key.span(), "expected `view` or `rename_all`")),
+            }
+            if input.parse::<Option<Token![,]>>()?.is_none() {
+                break;
+            }
+        }
+        let view = view.ok_or_else(|| input.error("expected `view = ViewType`"))?;
+        Ok(Options { view, rename_all })
+    }
+}
+
+/// Gives the borrows an accessor returns the resource's lifetime.
+struct Borrowed;
+
+impl VisitMut for Borrowed {
+    fn visit_type_reference_mut(&mut self, reference: &mut TypeReference) {
+        reference.lifetime.get_or_insert_with(|| parse_quote!('json));
+        visit_mut::visit_type_reference_mut(self, reference);
+    }
+
+    fn visit_lifetime_mut(&mut self, lifetime: &mut Lifetime) {
+        if lifetime.ident == "_" {
+            *lifetime = parse_quote!('json);
+        }
+    }
+}
+
+/// A snake_case name cased as serde's `rename_all` rule.
+fn cased(name: &str, rule: Option<&str>) -> String {
+    let pascal = || name.split('_').map(|w| w[..1].to_uppercase() + &w[1..]).collect::<String>();
+    match rule {
+        Some("PascalCase") => pascal(),
+        Some("camelCase") => name[..1].to_owned() + &pascal()[1..],
+        _ => name.to_owned(),
+    }
+}
+
+fn is_option(ty: &Type) -> bool {
+    matches!(ty, Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option"))
+}
+
+fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
+    let rule = options.rename_all.as_ref().map(LitStr::value);
+    let (mut fields, mut inits) = (Vec::new(), Vec::new());
+    for item in &mut block.items {
+        let ImplItem::Fn(method) = item else { continue };
+        let Some(at) = method.attrs.iter().position(|a| a.path().is_ident("append")) else { continue };
+        let attr = method.attrs.remove(at);
+        let (mut when, mut rename, mut flatten, mut null) = (None, None, false, false);
+        if matches!(attr.meta, Meta::List(_)) {
+            attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("when") {
+                    when = Some(if meta.input.peek(Token![=]) { Some(meta.value()?.parse::<LitStr>()?.value()) } else { None });
+                } else if meta.path.is_ident("rename") {
+                    rename = Some(meta.value()?.parse::<LitStr>()?.value());
+                } else if meta.path.is_ident("flatten") {
+                    flatten = true;
+                } else if meta.path.is_ident("null") {
+                    null = true;
+                } else {
+                    return Err(meta.error("expected `when`, `rename`, `flatten` or `null`"));
+                }
+                Ok(())
+            })?;
+        }
+        let name = method.sig.ident.clone();
+        let call = if method.sig.inputs.len() > 1 { quote!(item.#name(view)) } else { quote!(item.#name()) };
+        let mut ty: Type = match &method.sig.output {
+            ReturnType::Default => parse_quote!(()),
+            ReturnType::Type(_, ty) => (**ty).clone(),
+        };
+        Borrowed.visit_type_mut(&mut ty);
+        let key = rename.clone().unwrap_or_else(|| cased(&name.to_string(), rule.as_deref()));
+        let when = when.map(|when| when.unwrap_or_else(|| key.clone()));
+        let (ty, value) = match when {
+            Some(when) if is_option(&ty) => (ty, quote!(show(#when).then(|| #call).flatten())),
+            Some(when) => (parse_quote!(::core::option::Option<#ty>), quote!(show(#when).then(|| #call))),
+            None => (ty, call),
+        };
+        let mut attrs = Vec::new();
+        if flatten {
+            attrs.push(quote!(#[serde(flatten)]));
+        } else if is_option(&ty) && !null {
+            attrs.push(quote!(#[serde(skip_serializing_if = "Option::is_none")]));
+        }
+        if let Some(rename) = rename {
+            attrs.push(quote!(#[serde(rename = #rename)]));
+        }
+        fields.push(quote!(#(#attrs)* #name: #ty));
+        inits.push(quote!(#name: #value));
+    }
+    let (view, model) = (&options.view, &block.self_ty);
+    let Type::Path(path) = &**model else { return Err(syn::Error::new_spanned(model, "expected a model's name")) };
+    let name = &path.path.segments.last().expect("a path has a segment").ident;
+    let json = quote::format_ident!("{name}Json");
+    let columns = format!("{name}::serialize");
+    let rename_all = options.rename_all.map(|rule| quote!(#[serde(rename_all = #rule)]));
+    Ok(quote! {
+        #block
+
+        /// A model's columns, then its accessors marked `#[append]` that the view shows.
+        #[derive(::serde::Serialize)]
+        #rename_all
+        pub struct #json<'json> {
+            #[serde(flatten, serialize_with = #columns)]
+            item: &'json #model,
+            #(#fields,)*
+        }
+
+        impl<'json> #json<'json> {
+            pub fn new(item: &'json #model, view: &'json #view) -> Self {
+                let show = |key: &str| view.visible(key);
+                let _ = &show;
+                Self { item, #(#inits,)* }
+            }
+        }
+
+        const _: () = {
+            ::std::thread_local! {
+                static VIEW: ::core::cell::Cell<*const #view> = const { ::core::cell::Cell::new(::core::ptr::null()) };
+                static DEFAULT: #view = <#view as ::core::default::Default>::default();
+            }
+
+            impl #view {
+                /// Runs `f` with this view given to the models it serializes, as `Json` does in `into_response`.
+                pub fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
+                    struct Restore(*const #view);
+                    impl Drop for Restore {
+                        fn drop(&mut self) {
+                            VIEW.set(self.0);
+                        }
+                    }
+                    let _restore = Restore(VIEW.replace(self));
+                    f()
+                }
+            }
+
+            impl ::serde::Serialize for #model {
+                fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
+                    let view = VIEW.get();
+                    if view.is_null() {
+                        return DEFAULT.with(|view| #json::new(self, view).serialize(serializer));
+                    }
+                    // SAFETY: `scope` set it from a borrow that outlives `f`, and restores the previous one when `f` ends.
+                    #json::new(self, unsafe { &*view }).serialize(serializer)
+                }
+            }
+        };
+    })
+}

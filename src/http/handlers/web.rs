@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::invalid;
 
+use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
@@ -37,9 +38,33 @@ pub struct SearchQuery {
     q: Option<String>,
 }
 
+/// Until the server has an account, the sign-in pages give way to the setup wizard.
+#[laravel::http::middleware]
+pub async fn to_wizard(request: Request, next: laravel::http::Next) -> laravel::Result<Response> {
+    if ["/web", "/web/login"].contains(&request.path()) && User::query().count().await? == 0 {
+        return Ok(Redirect::to("/web/wizard/start").into_response());
+    }
+    Ok(next.run(request).await)
+}
+
+const WIZARD: [(&str, &str); 6] = [("start", "Start"), ("user", "User"), ("library", "Library"), ("settings", "Settings"), ("remoteaccess", "RemoteAccess"), ("finish", "Finish")];
+
+/// One page per wizard step; gone once the server is set up.
+pub async fn wizard(server: Section<Server>, Params(step): Params<String>) -> laravel::Result<Page> {
+    let Some((_, page)) = WIZARD.iter().find(|(name, _)| *name == step) else { return Err(laravel::abort(404)) };
+    if !crate::jellyfin::api::startup::pending(&server).await? {
+        return Err(laravel::abort(404));
+    }
+    Ok(inertia::render(format!("Wizard/{page}"), ()))
+}
+
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
     inertia::render("Login", ())
+}
+
+pub async fn forgot_password() -> Page {
+    inertia::render("ForgotPassword", ())
 }
 
 /// Imported Jellyfin hashes are upgraded first, so `validate` sees a Laravel hash.
@@ -80,12 +105,20 @@ pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) ->
     inertia::render("Search", props! { q => query.q.unwrap_or_default() })
 }
 
+/// The user's Live TV page: one of its six tabs.
+pub async fn live_tv(Params(tab): Params<String>) -> laravel::Result<Page> {
+    if !["programs", "guide", "channels", "recordings", "schedule", "series"].contains(&tab.as_str()) {
+        return Err(laravel::abort(404));
+    }
+    Ok(inertia::render("LiveTv", props! { tab }))
+}
+
 pub async fn preferences_menu() -> Page {
     inertia::render("Preferences", props! { section => Option::<String>::None })
 }
 
 pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Page> {
-    if !["profile", "display", "home", "playback", "subtitles", "quickconnect"].contains(&section.as_str()) {
+    if !["profile", "display", "home", "playback", "subtitles", "controls", "quickconnect"].contains(&section.as_str()) {
         return Err(laravel::abort(404));
     }
     Ok(inertia::render("Preferences", props! { section => Some(section) }))
@@ -122,7 +155,7 @@ pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Para
 
 /// The web player's HLS: as a Jellyfin client asking H.264 and stereo AAC in MPEG-TS, with the tracks it picked.
 fn web_output(choice: hls::Output) -> hls::Output {
-    hls::Output { audio_channels: Some(2), audio_stream_index: choice.audio_stream_index, subtitle_stream_index: choice.subtitle_stream_index, ..Default::default() }
+    hls::Output { audio_channels: Some(2), audio_stream_index: choice.audio_stream_index, subtitle_stream_index: choice.subtitle_stream_index, video_bit_rate: choice.video_bit_rate, max_width: choice.max_width, ..Default::default() }
 }
 
 pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {

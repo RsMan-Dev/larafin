@@ -1820,6 +1820,7 @@ dependencies = [
  "hex",
  "http",
  "image",
+ "larafin-macros",
  "laravel-rust",
  "md-5",
  "mimalloc",
@@ -1833,6 +1834,15 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+]
+
+[[package]]
+name = "larafin-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

@@ -30,7 +30,7 @@ pub struct LyricQuery {
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
-pub struct LyricDto {
+pub struct Lyrics {
     pub metadata: LyricMetadata,
     pub lyrics: Vec<LyricLine>,
 }
@@ -52,43 +52,43 @@ pub struct LyricLine {
 }
 
 /// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
-pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
-    of_item(&user, &server.id, item, query.limit, &shape).await
+    of_item(&user, &server.id, item, query.limit, shape).await
 }
 
 /// `GET /playlists/{id}/instant_mix`: Jellyfin looks the id up as a `Playlist`, so any other item is a 404.
-pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
     if item.kind != "Playlist" {
         return Err(laravel::abort(404));
     }
-    of_item(&user, &server.id, item, query.limit, &shape).await
+    of_item(&user, &server.id, item, query.limit, shape).await
 }
 
 /// `GET /artists/instant_mix?id=`.
-pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
-    of_item(&user, &server.id, item, query.limit, &shape).await
+    of_item(&user, &server.id, item, query.limit, shape).await
 }
 
 /// `GET /music_genres/{name}/instant_mix`.
-pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     // An unknown name mixes nothing, as Jellyfin's empty genre.
     let genres = Genre::query().filter(Genre::name.eq(name)).pluck(Genre::id).await?;
-    mix(&user, &server.id, None, genres, query.limit.unwrap_or(200), &shape).await
+    mix(&user, &server.id, None, genres, query.limit.unwrap_or(200), shape).await
 }
 
 /// `GET /music_genres/instant_mix?id=`.
-pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page>> {
+pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Response> {
     let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
-    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), &shape).await
+    mix(&user, &server.id, None, vec![genre.id], query.limit.unwrap_or(200), shape).await
 }
 
-async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>, shape: &Shape) -> laravel::Result<Json<Page>> {
+async fn of_item(user: &User, server_id: &str, item: Item, limit: Option<u64>, shape: Shape) -> laravel::Result<Response> {
     // Jellyfin answers an empty mix for any other kind, such as a film, not a 404.
     if !["Audio", "MusicAlbum", "MusicArtist", "Playlist"].contains(&item.kind.as_str()) {
-        return Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0 }));
+        return Ok(Json(Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0 }).into_response());
     }
     let genres = genres_of(tracks_of(&item).await?).await?;
     let head = (item.kind == "Audio").then_some(item);
@@ -116,24 +116,24 @@ async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 }
 
 /// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
-async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: &Shape) -> laravel::Result<Json<Page>> {
+async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: Shape) -> laravel::Result<Response> {
     let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres))).order_by(db::random()).limit(limit + 1).get().await?;
     let head_id = head.as_ref().map(|h| h.id);
     let mut items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
-    let items = listing::resources(&mut items, user, server_id, shape).await?;
-    Ok(Json(Page { items, total_record_count, start_index: 0 }))
+    let view = listing::view(&mut items, user, server_id, shape).await?;
+    Ok(view.scope(|| Json(Page { items, total_record_count, start_index: 0 }).into_response()))
 }
 
 /// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, or 404.
-pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<LyricDto>> {
+pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Lyrics>> {
     let item = super::extras::visible(&user, &id).await?;
     let text = text_of(&item).await?.or_abort(404)?;
     Ok(Json(parse_lrc(&text)))
 }
 
 /// `POST /audio/{id}/lyrics?fileName=x.lrc`: the body is the text, kept on the local disk.
-pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<LyricQuery>, body: Bytes) -> laravel::Result<Json<LyricDto>> {
+pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<LyricQuery>, body: Bytes) -> laravel::Result<Json<Lyrics>> {
     let item = editable(&user, &id).await?;
     let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
     clear(&item).await?;
@@ -184,22 +184,22 @@ async fn clear(item: &Item) -> laravel::Result<()> {
 }
 
 /// Parses LRC: `[mm:ss.xx]` gives `Start` in ticks, `[ar:]`/`[ti:]`/`[al:]` the metadata, other lines are kept as they are.
-pub fn parse_lrc(text: &str) -> LyricDto {
-    let mut dto = LyricDto::default();
+pub fn parse_lrc(text: &str) -> Lyrics {
+    let mut parsed = Lyrics::default();
     for line in text.lines() {
         let Some((tag, value)) = line.strip_prefix('[').and_then(|r| r.split_once(']')) else {
-            dto.lyrics.push(LyricLine { text: line.to_owned(), start: None });
+            parsed.lyrics.push(LyricLine { text: line.to_owned(), start: None });
             continue;
         };
         let start = stamp(tag);
         match tag.split_once(':') {
-            Some(("ar", v)) => dto.metadata.artist = Some(v.to_owned()),
-            Some(("ti", v)) => dto.metadata.title = Some(v.to_owned()),
-            Some(("al", v)) => dto.metadata.album = Some(v.to_owned()),
-            _ => dto.lyrics.push(LyricLine { text: if start.is_some() { value } else { line }.to_owned(), start }),
+            Some(("ar", v)) => parsed.metadata.artist = Some(v.to_owned()),
+            Some(("ti", v)) => parsed.metadata.title = Some(v.to_owned()),
+            Some(("al", v)) => parsed.metadata.album = Some(v.to_owned()),
+            _ => parsed.lyrics.push(LyricLine { text: if start.is_some() { value } else { line }.to_owned(), start }),
         }
     }
-    dto
+    parsed
 }
 
 /// `mm:ss.xx` as ticks, 10 000 000 per second.

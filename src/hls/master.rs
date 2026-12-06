@@ -2,7 +2,7 @@
 
 use super::{hardware, plan, text, video_bitrate, Output, Plan};
 use crate::jellyfin::media_stream::video_color_range;
-use crate::jellyfin::resources::MediaStreamResource;
+use crate::jellyfin::resources::MediaStreamJson;
 use crate::models::{Item, MediaStream};
 
 /// The master playlist for `query`, the client's query string as sent; `token` signs the subtitle playlists, and a
@@ -37,7 +37,7 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
             let index = s.index.unwrap_or_default();
             format!(
                 "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"{}\",DEFAULT={},FORCED={},AUTOSELECT=YES,URI=\"{source}/Subtitles/{index}/subtitles.m3u8?SegmentLength=30&ApiKey={token}&VttTimestampMapMpegts={mpegts}\",LANGUAGE=\"{}\"",
-                MediaStreamResource::new(s, culture).display_title,
+                MediaStreamJson::new(s, culture).display_title,
                 yes(selected == s.index),
                 yes(s.is_forced),
                 s.language.as_deref().unwrap_or("Unknown"),

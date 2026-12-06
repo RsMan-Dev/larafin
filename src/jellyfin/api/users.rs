@@ -5,12 +5,77 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::config::server::Server;
-use crate::jellyfin::resources::{self, UserResource};
+use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
 use crate::jellyfin::strings;
 use crate::models::{Activity, Device, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
+
+/// What a user's JSON needs from the request: the server's id.
+#[derive(Default)]
+pub struct UserView {
+    pub server_id: String,
+}
+
+impl UserView {
+    pub fn visible(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[larafin_macros::serialize_extension(view = UserView, rename_all = "PascalCase")]
+impl User {
+    #[append]
+    fn server_id(&self, view: &UserView) -> String {
+        view.server_id.clone()
+    }
+
+    #[append]
+    fn has_password(&self) -> bool {
+        true
+    }
+
+    #[append]
+    fn has_configured_password(&self) -> bool {
+        true
+    }
+
+    #[append(null)]
+    fn last_login_date(&self) -> Option<String> {
+        self.last_login_at.map(|t| t.to_string())
+    }
+
+    #[append(null)]
+    fn last_activity_date(&self) -> Option<String> {
+        self.last_activity_at.map(|t| t.to_string())
+    }
+
+    #[append(rename = "Configuration")]
+    fn json_configuration(&self) -> UserConfiguration {
+        self.configuration.clone().unwrap_or_default()
+    }
+
+    #[append(rename = "Policy")]
+    fn json_policy(&self) -> UserPolicy {
+        resources::policy(self)
+    }
+
+    #[append]
+    fn enable_auto_login(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn has_configured_easy_password(&self) -> bool {
+        false
+    }
+
+    #[append]
+    fn primary_image_tag(&self) -> Option<String> {
+        self.image.as_ref().map(resources::image_tag)
+    }
+}
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -22,7 +87,7 @@ pub struct Credentials {
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
-pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Json<SignIn>> {
+pub async fn authenticate_by_name(server: Section<Server>, request: Request) -> laravel::Result<Response> {
     let credentials: Credentials = request.parse()?;
     let pw = credentials.pw.unwrap_or_default();
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
@@ -48,7 +113,7 @@ async fn refused<T>(name: &str, request: &Request) -> laravel::Result<T> {
 }
 
 /// Issues a device token to `user` for the client named in the request's headers.
-pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Json<SignIn>> {
+pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Response> {
     let header = auth::auth_header(request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     // Jellyfin 12 refuses a sign-in whose client fields are missing, as a legacy-only header leaves them.
@@ -59,8 +124,9 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
     Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
 
-    Ok(Json(SignIn {
-        user: UserResource::new(user, &server.id),
+    let view = UserView { server_id: server.id.clone() };
+    Ok(view.scope(|| Json(SignIn {
+        user: user.clone(),
         session_info: SessionInfo {
             id: device.id.to_string(),
             user_id: user.id.simple().to_string(),
@@ -81,7 +147,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
         },
         access_token: token,
         server_id: server.id.clone(),
-    }))
+    }).into_response()))
 }
 
 /// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
@@ -107,7 +173,7 @@ pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str,
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct SignIn {
-    user: UserResource,
+    user: User,
     session_info: SessionInfo,
     access_token: String,
     server_id: String,
@@ -134,20 +200,22 @@ pub struct SessionInfo {
     server_id: String,
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> Json<UserResource> {
-    Json(UserResource::new(&user, &server.id))
+pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
+    let view = UserView { server_id: server.id.clone() };
+    Ok(view.scope(|| Json(user).into_response()))
 }
 
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<UserResource>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Response> {
     let id = resources::parse_id(&id).or_abort(404)?;
     me.authorize(AdminPolicy::view_user, &id).await?;
     let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
-    Ok(Json(UserResource::new(&user, &server.id)))
+    let view = UserView { server_id: server.id.clone() };
+    Ok(view.scope(|| Json(user).into_response()))
 }
 
 /// `GET /Users/Public`: Jellyfin lists visible users on the login screen; we hide them all.
-pub async fn public() -> Json<Vec<UserResource>> {
+pub async fn public() -> Json<Vec<User>> {
     Json(vec![])
 }
 
@@ -204,9 +272,10 @@ async fn address(request: &Request) -> laravel::Result<String> {
 }
 
 /// `GET /Users`: every user for an admin, otherwise only oneself.
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Vec<UserResource>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
     let users = if AdminPolicy::manage(&me) { User::query().order_by(User::name).get().await? } else { vec![me] };
-    Ok(Json(users.iter().map(|u| UserResource::new(u, &server.id)).collect()))
+    let view = UserView { server_id: server.id.clone() };
+    Ok(view.scope(|| Json(users).into_response()))
 }
 
 #[laravel::input]
@@ -218,7 +287,7 @@ pub struct NewUser {
 }
 
 /// `POST /Users/New`
-pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Json<UserResource>> {
+pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let new: NewUser = request.parse()?;
     let name = new.name.trim();
@@ -227,7 +296,8 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
     }
     let user = create!(User { name: name, password: &new.password }).await?;
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
-    Ok(Json(UserResource::new(&user, &server.id)))
+    let view = UserView { server_id: server.id.clone() };
+    Ok(view.scope(|| Json(user).into_response()))
 }
 
 /// `DELETE /Users/{id}`: an admin removes anyone but themselves.

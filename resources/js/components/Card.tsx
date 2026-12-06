@@ -1,9 +1,10 @@
 import { Link } from 'inertia-adapter-solid';
-import { Show, createSignal } from 'solid-js';
-import { imageUrl, itemHref, yearLine } from '../api';
+import { For, Show, createSignal } from 'solid-js';
+import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../api';
 import type { BaseItem, CardShape, UserData } from '../types';
-import CardMenu, { playable } from './CardMenu';
+import { playable } from './CardMenu';
 import Icon from './Icon';
+import { openItemMenu } from './ItemMenu';
 
 export const SIZE: Record<CardShape, [number, number]> = {
     portrait: [200, 300],
@@ -35,8 +36,11 @@ export default function Card(props: {
     const shape = props.shape ?? 'portrait';
     const [w, h] = SIZE[shape];
     const [data, setData] = createSignal<UserData | undefined>(props.item.UserData);
-    const [menu, setMenu] = createSignal(false);
+    const [gone, setGone] = createSignal(false);
+    const openMenu = () =>
+        void openItemMenu(props.item).then((outcome) => outcome === 'removed' && setGone(true));
     const [failed, setFailed] = createSignal(false);
+    const [loaded, setLoaded] = createSignal(false);
     const backdrop = shape === 'backdrop';
     const library = props.item.Type === 'CollectionFolder';
     const image = () =>
@@ -46,7 +50,15 @@ export default function Card(props: {
     const pct = () => data()?.PlayedPercentage ?? 0;
 
     return (
-        <div class="group relative shrink-0" style={{ width: `var(--card-${shape})` }}>
+        <div
+            class={`group relative shrink-0 ${gone() ? 'hidden' : ''}`}
+            style={{ width: `var(--card-${shape})` }}
+            onContextMenu={(e) => {
+                // Long press on touch screens opens the same menu as the "..." button.
+                e.preventDefault();
+                openMenu();
+            }}
+        >
             <Link href={props.href ?? itemHref(props.item)} class="focusable absolute inset-0 z-0 rounded-2xl" data-nav />
             <div class="pointer-events-none relative">
                 <div
@@ -66,7 +78,19 @@ export default function Card(props: {
                             </div>
                         }
                     >
-                        {(src) => <img src={src()} alt="" loading="lazy" width={w} height={h} class="h-full w-full object-cover" onError={() => setFailed(true)} />}
+                        {(src) => (
+                            <img
+                                src={src()}
+                                alt=""
+                                loading="lazy"
+                                width={w}
+                                height={h}
+                                class="poster h-full w-full object-cover"
+                                style={{ opacity: loaded() ? 1 : 0 }}
+                                onLoad={() => setLoaded(true)}
+                                onError={() => setFailed(true)}
+                            />
+                        )}
                     </Show>
                     <Show when={data()?.Played}>
                         <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-white">
@@ -96,19 +120,28 @@ export default function Card(props: {
                             <Icon name="play_arrow" />
                         </Link>
                     </Show>
-                    <button
-                        type="button"
-                        class="focusable ml-auto grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full text-white [text-shadow:0_0_2px_rgba(0,0,0,.8)]"
-                        data-nav
-                        aria-label="Plus"
-                        onClick={() => setMenu(!menu())}
-                    >
-                        <Icon name="more_vert" />
-                    </button>
+                    <div class="ml-auto flex">
+                        <For
+                            each={[
+                                ['check', 'Vu', () => data()?.Played, togglePlayed],
+                                ['favorite', 'Favori', () => data()?.IsFavorite, toggleFavorite],
+                                ['more_vert', 'Plus', () => false, undefined],
+                            ] as const}
+                        >
+                            {([icon, label, on, toggle]) => (
+                                <button
+                                    type="button"
+                                    class={`focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
+                                    data-nav
+                                    aria-label={label}
+                                    onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
+                                >
+                                    <Icon name={icon} />
+                                </button>
+                            )}
+                        </For>
+                    </div>
                 </div>
-                <Show when={menu()}>
-                    <CardMenu item={props.item} userData={data()} onChange={setData} onClose={() => setMenu(false)} />
-                </Show>
             </div>
             {/* ElegantFin hides library captions: the tile carries the name */}
             <Show when={!library}>

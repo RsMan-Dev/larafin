@@ -9,27 +9,32 @@ use laravel::time::tz::TimeZone;
 use crate::models::{Item, Program, Timer};
 
 /// A rule that books a timer for every programme to come with the title `name`; `keep_up_to` is how many of its recordings are kept (0 keeps all).
+#[larafin_macros::extend_serialize]
 #[model(table = "series_timers")]
+#[serde(rename_all = "PascalCase")]
 pub struct SeriesTimer {
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub id: Uuid,
+    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
     pub channel_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
     pub record_any_channel: bool,
     pub record_new_only: bool,
+    #[serde(skip_serializing)]
     pub days: db::Json<Vec<String>>,
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
     pub keep_up_to: i32,
-    #[default]
     pub record_any_time: bool,
-    #[default]
     pub skip_episodes_in_library: bool,
-    #[default]
     pub keep_until: String,
-    #[default]
     pub priority: i32,
+    #[serde(skip_serializing)]
     pub start_date: Option<Timestamp>,
+    #[serde(skip_serializing)]
     pub created_at: Timestamp,
+    #[serde(skip_serializing)]
     pub updated_at: Timestamp,
 }
 

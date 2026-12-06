@@ -6,8 +6,11 @@ use crate::http::handlers::{admin, web};
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || Redirect::to("/web"));
+    route.get("/web/wizard/{step}", web::wizard);
+    route.middleware(web::to_wizard).group(|route| {
     route.get("/web/login", web::show_login);
     route.post("/web/login", web::login);
+    route.get("/web/forgotpasswordpin", web::forgot_password);
     route.middleware(Authenticate).group(|route| {
         route.post("/web/logout", web::logout);
         route.get("/web", web::home);
@@ -19,11 +22,14 @@ pub fn routes(route: &mut Router) {
         route.get("/web/items/{id}/hls/{n}", web::segment);
         route.post("/web/items/{id}/progress", web::progress);
         route.get("/web/search", web::search);
+        route.get("/web/livetv", async || Redirect::to("/web/livetv/programs"));
+        route.get("/web/livetv/{tab}", web::live_tv);
         route.get("/web/preferences", web::preferences_menu);
         route.get("/web/preferences/{section}", web::preferences);
         route.get("/web/admin", admin::dashboard);
         route.get("/web/admin/users/{id}", admin::user);
         route.get("/web/admin/{section}", admin::section);
+    });
     });
 
     route

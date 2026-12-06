@@ -91,7 +91,9 @@ pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
         }
     }
     let ids: Vec<Uuid> = all.iter().map(|i| i.id).collect();
+    let series: Vec<Uuid> = all.iter().filter(|i| matches!(i.kind.as_str(), "Season" | "Episode")).filter_map(|i| i.series_id.or(i.parent_id)).collect();
     Item::destroy(ids).await?;
+    crate::jellyfin::episode_order::rebuild(Item::kind.eq("Episode") & Item::series_id.is_in(&series)).await?;
     Ok(())
 }
 

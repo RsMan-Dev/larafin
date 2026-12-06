@@ -297,6 +297,7 @@
 /LiveTv/ListingProviders/Default
 /LiveTv/ListingProviders/Lineups
 /LiveTv/ListingProviders/SchedulesDirect/Countries
+/LiveTv/ListingProviders/SchedulesDirect/Headends
 /LiveTv/LiveRecordings/{recordingId}/stream
 /LiveTv/LiveStreamFiles/{streamId}/stream.{container}
 /LiveTv/Programs
@@ -329,6 +330,7 @@
 /Items/{itemId}/PlaybackInfo
 /LiveStreams/Close
 /LiveStreams/Open
+/LiveStreams/MediaInfo
 /Playback/BitrateTest
 /MediaSegments/{itemId}
 /ModularHomeViews/{viewName}

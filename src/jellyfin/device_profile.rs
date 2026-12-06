@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::Deserialize;
 
-use crate::jellyfin::resources::{MediaSourceResource, MediaStreamResource};
+use crate::jellyfin::resources::{MediaSourceJson, MediaStreamJson};
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
@@ -359,7 +359,7 @@ fn range_ok(c: &ProfileCondition, current: Option<&str>) -> bool {
 }
 
 /// Jellyfin's IsVideoConditionSatisfied. Codec tag, packet length and timestamp are never known here.
-pub fn video_condition_ok(c: &ProfileCondition, video: Option<&MediaStreamResource>, source: &MediaSourceResource) -> bool {
+pub fn video_condition_ok(c: &ProfileCondition, video: Option<&MediaStreamJson>, source: &MediaSourceJson) -> bool {
     let streams = &source.media_streams;
     let count = |kind: &str| streams.iter().filter(|s| s.kind.eq_ignore_ascii_case(kind)).count() as i64;
     match c.property.to_ascii_lowercase().as_str() {
@@ -384,7 +384,7 @@ pub fn video_condition_ok(c: &ProfileCondition, video: Option<&MediaStreamResour
 }
 
 /// Jellyfin's IsVideoAudioConditionSatisfied.
-pub fn video_audio_condition_ok(c: &ProfileCondition, audio: &MediaStreamResource, is_secondary: Option<bool>) -> bool {
+pub fn video_audio_condition_ok(c: &ProfileCondition, audio: &MediaStreamJson, is_secondary: Option<bool>) -> bool {
     match c.property.to_ascii_lowercase().as_str() {
         "audioprofile" => str_ok(c, audio.profile.as_deref()),
         "audiobitrate" => num_ok(c, audio.bit_rate),
@@ -396,12 +396,12 @@ pub fn video_audio_condition_ok(c: &ProfileCondition, audio: &MediaStreamResourc
     }
 }
 
-fn video_failures(conditions: &[ProfileCondition], video: Option<&MediaStreamResource>, source: &MediaSourceResource) -> u32 {
+fn video_failures(conditions: &[ProfileCondition], video: Option<&MediaStreamJson>, source: &MediaSourceJson) -> u32 {
     conditions.iter().filter(|c| !video_condition_ok(c, video, source)).fold(0, |r, c| r | reason_for(&c.property))
 }
 
 /// Jellyfin's GetCompatibilityVideoCodec.
-pub fn video_codec_failures(profile: &DeviceProfile, container: Option<&str>, video: &MediaStreamResource, source: &MediaSourceResource) -> u32 {
+pub fn video_codec_failures(profile: &DeviceProfile, container: Option<&str>, video: &MediaStreamJson, source: &MediaSourceJson) -> u32 {
     profile
         .codec_profiles
         .iter()
@@ -414,7 +414,7 @@ pub fn video_codec_failures(profile: &DeviceProfile, container: Option<&str>, vi
 }
 
 /// Jellyfin's GetCompatibilityContainer.
-pub fn container_failures(profile: &DeviceProfile, container: Option<&str>, video: Option<&MediaStreamResource>, source: &MediaSourceResource) -> u32 {
+pub fn container_failures(profile: &DeviceProfile, container: Option<&str>, video: Option<&MediaStreamJson>, source: &MediaSourceJson) -> u32 {
     profile
         .container_profiles
         .iter()
@@ -423,7 +423,7 @@ pub fn container_failures(profile: &DeviceProfile, container: Option<&str>, vide
 }
 
 /// Jellyfin's GetProfileConditionsForVideoAudio, reduced to the failing reasons.
-pub fn video_audio_failures(profile: &DeviceProfile, container: Option<&str>, codec: Option<&str>, audio: &MediaStreamResource, is_secondary: Option<bool>) -> u32 {
+pub fn video_audio_failures(profile: &DeviceProfile, container: Option<&str>, codec: Option<&str>, audio: &MediaStreamJson, is_secondary: Option<bool>) -> u32 {
     profile
         .codec_profiles
         .iter()
@@ -441,12 +441,12 @@ pub fn video_audio_failures(profile: &DeviceProfile, container: Option<&str>, co
 mod tests {
     use super::*;
 
-    fn stream(kind: &str, level: Option<f64>, interlaced: bool, range: &'static str) -> MediaStreamResource {
-        MediaStreamResource { index: None, kind: kind.into(), codec: Some("h264".into()), language: None, title: None, file_name: None, mime_type: None, is_default: false, is_forced: false, is_external: false, is_hearing_impaired: false, uploaded: false, channels: None, channel_layout: None, bit_rate: None, bit_depth: None, sample_rate: None, width: None, height: None, average_frame_rate: None, real_frame_rate: None, profile: None, level, pixel_format: None, color_primaries: None, color_space: None, color_transfer: None, aspect_ratio: None, ref_frames: None, time_base: None, is_interlaced: interlaced, path: None, is_avc: Some(true), display_title: String::new(), is_text_subtitle_stream: false, supports_external_stream: false, video_range: "", video_range_type: range, audio_spatial_format: "", is_anamorphic: None, reference_frame_rate: None, localized_default: None, localized_external: None, localized_hearing_impaired: None, localized_forced: None, localized_undefined: None, is_original: false, localized_language: None, localized_original: None, delivery_method: None, delivery_url: None, is_external_url: None, codec_tag: None, dv_version_major: None, dv_version_minor: None, dv_profile: None, dv_level: None, rpu_present_flag: None, el_present_flag: None, bl_present_flag: None, dv_bl_signal_compatibility_id: None, hdr10_plus_present_flag: None, score: None }
+    fn stream(kind: &str, level: Option<f64>, interlaced: bool, range: &'static str) -> MediaStreamJson {
+        MediaStreamJson { index: None, kind: kind.into(), codec: Some("h264".into()), language: None, title: None, file_name: None, mime_type: None, is_default: false, is_forced: false, is_external: false, is_hearing_impaired: false, uploaded: false, channels: None, channel_layout: None, bit_rate: None, bit_depth: None, sample_rate: None, width: None, height: None, average_frame_rate: None, real_frame_rate: None, profile: None, level, pixel_format: None, color_primaries: None, color_space: None, color_transfer: None, aspect_ratio: None, ref_frames: None, time_base: None, is_interlaced: interlaced, path: None, is_avc: Some(true), display_title: String::new(), is_text_subtitle_stream: false, supports_external_stream: false, video_range: "", video_range_type: range, audio_spatial_format: "", is_anamorphic: None, reference_frame_rate: None, localized_default: None, localized_external: None, localized_hearing_impaired: None, localized_forced: None, localized_undefined: None, is_original: false, localized_language: None, localized_original: None, delivery_method: None, delivery_url: None, is_external_url: None, codec_tag: None, dv_version_major: None, dv_version_minor: None, dv_profile: None, dv_level: None, rpu_present_flag: None, el_present_flag: None, bl_present_flag: None, dv_bl_signal_compatibility_id: None, hdr10_plus_present_flag: None, score: None }
     }
 
-    fn source(media_streams: Vec<MediaStreamResource>) -> MediaSourceResource {
-        MediaSourceResource { protocol: "File", id: "1".into(), kind: "Default", container: Some("mkv".into()), size: None, name: String::new(), is_remote: false, run_time_ticks: None, supports_direct_play: true, supports_direct_stream: true, supports_transcoding: true, video_type: "VideoFile", transcoding_sub_protocol: "http".into(), bitrate: None, e_tag: String::new(), gen_pts_input: false, has_segments: false, ignore_dts: false, ignore_index: false, is_infinite_stream: false, read_at_native_framerate: false, requires_closing: false, requires_looping: false, requires_opening: false, supports_probing: false, use_most_compatible_transcoding_profile: false, default_audio_stream_index: 0, default_subtitle_stream_index: Some(-1), media_streams, media_attachments: vec![], required_http_headers: None, formats: None, transcoding_url: None, transcoding_container: None }
+    fn source(media_streams: Vec<MediaStreamJson>) -> MediaSourceJson {
+        MediaSourceJson { protocol: "File", id: "1".into(), kind: "Default", container: Some("mkv".into()), size: None, name: String::new(), is_remote: false, run_time_ticks: None, supports_direct_play: true, supports_direct_stream: true, supports_transcoding: true, video_type: "VideoFile", transcoding_sub_protocol: "http".into(), bitrate: None, e_tag: String::new(), gen_pts_input: false, has_segments: false, ignore_dts: false, ignore_index: false, is_infinite_stream: false, read_at_native_framerate: false, requires_closing: false, requires_looping: false, requires_opening: false, supports_probing: false, use_most_compatible_transcoding_profile: false, default_audio_stream_index: 0, default_subtitle_stream_index: Some(-1), media_streams, media_attachments: vec![], required_http_headers: None, formats: None, transcoding_url: None, transcoding_container: None }
     }
 
     fn cond(property: &str, op: &str, value: &str) -> ProfileCondition {

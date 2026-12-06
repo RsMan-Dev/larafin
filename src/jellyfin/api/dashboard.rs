@@ -1,6 +1,7 @@
 //! The server side of jellyfin-web's dashboard: settings, sessions, devices, tasks, storage.
 //! Settings we do not act on are stored on the local disk as sent and read back.
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use laravel::cache;
@@ -10,15 +11,17 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
+use laravel::str::Uuid;
+use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
-use crate::jellyfin::resources::ItemResource;
+use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::socket;
 use crate::jellyfin::api::remote::SessionUser;
-use crate::models::{Activity, Device, Library, User};
+use crate::models::{Activity, Device, Item, Library, User};
 use crate::policies::AdminPolicy;
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
@@ -186,12 +189,15 @@ pub struct Recent {
     controllable_by_user_id: Option<String>,
 }
 
-/// Devices with the name of their user, most recent first.
-async fn devices() -> laravel::Result<Vec<(Device, String)>> {
-    let users: std::collections::HashMap<_, _> = User::query().get().await?.into_iter().map(|u| (u.id, u.name)).collect();
+/// Devices, most recent first.
+async fn devices() -> laravel::Result<Vec<Device>> {
     let mut devices = Device::query().filter(Device::api_key.is_null()).get().await?;
     devices.sort_by_key(|d| std::cmp::Reverse(d.last_activity_at.unwrap_or(d.created_at)));
-    Ok(devices.into_iter().map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) }).collect())
+    Ok(devices)
+}
+
+async fn user_names() -> laravel::Result<HashMap<Uuid, String>> {
+    Ok(User::query().get().await?.into_iter().map(|u| (u.id, u.name)).collect())
 }
 
 /// Jellyfin's `PlayerStateInfo`: what a playback report says, and what `/Sessions` shows of it.
@@ -246,9 +252,9 @@ pub struct Session {
     play_state: PlayState,
     capabilities: Capabilities,
     #[serde(skip_serializing_if = "Option::is_none")]
-    now_playing_item: Option<ItemResource>,
+    now_playing_item: Option<Item>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    now_viewing_item: Option<ItemResource>,
+    now_viewing_item: Option<Item>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<String>,
     playable_media_types: Vec<String>,
@@ -256,40 +262,42 @@ pub struct Session {
 }
 
 /// `GET /Sessions?deviceId=`: one session per signed-in device; we keep no playback state for remote control.
-pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Json<Vec<Session>>> {
-    let mut list = session_list(&me, q.active_within_seconds, &server).await?;
+pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Response> {
+    let (view, mut list) = session_list(&me, q.active_within_seconds, &server).await?;
     if let Some(device) = q.device_id {
         list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
     }
     if let Some(controlled) = q.controllable_by_user_id.filter(|id| !id.is_empty()) {
         // SessionManager.GetSessions: only sessions the client can drive, and the caller's own unless it may control others.
         if User::find(resources::parse_id(&controlled).or_abort(404)?).await?.is_none() {
-            return Ok(Json(Vec::new()));
+            return Ok(Json(Vec::<Session>::new()).into_response());
         }
         let (others, mine) = (resources::policy(&me).enable_remote_control_of_other_users, me.id.simple().to_string());
         list.retain(|s| s.supports_remote_control && (others || s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine)));
     }
-    Ok(Json(list))
+    Ok(view.scope(|| Json(list).into_response()))
 }
 
 /// When this process started serving; forced by the first server tick.
 pub static BOOTED: std::sync::LazyLock<i64> = std::sync::LazyLock::new(|| laravel::now().timestamp().as_second());
 
 /// The sessions `me` may see, as Jellyfin's in-memory list: devices active since the server started.
-pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<Vec<Session>> {
+pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<(ItemView, Vec<Session>)> {
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
+    let users = user_names().await?;
     let visible: Vec<(Device, String)> = devices().await?.into_iter()
+        .map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) })
         .filter(|(d, _)| (admin || d.user_id == me.id) && d.last_activity_at.is_some_and(|t| t.as_second() >= *BOOTED) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
     let (mut shown_ids, added, reported, mut playing) = super::remote::session_state(&ids).await?;
     shown_ids.extend(playing.iter().map(|p| p.as_ref().map(|p| p.item)));
     // One query renders both the viewed and the played items.
-    let mut viewing = super::remote::now_viewing_of(&shown_ids, me, server).await?;
+    let (view, mut viewing) = super::remote::now_viewing_of(&shown_ids, me, server).await?;
     let now_playing = viewing.split_off(ids.len());
     let states = playing.iter_mut().map(|p| p.take().map(|p| (p.state, p.checked_in)).unwrap_or_else(|| (PlayState::default(), resources::NEVER.to_owned())));
-    Ok(visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in)))| Session {
+    let list = visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in)))| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
         device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server.id.clone(),
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
@@ -298,54 +306,72 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
         play_state, now_playing_item,
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
         capabilities, now_viewing_item, additional_users, now_playing_queue: Vec::new(),
-    }).collect())
+    }).collect();
+    Ok((view, list))
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct DeviceDto {
-    id: String,
-    name: String,
-    app_name: String,
-    app_version: String,
-    last_user_name: String,
-    last_user_id: String,
-    date_last_activity: Option<String>,
-    capabilities: Capabilities,
+/// What a device response knows beyond the device: its user's name, and the custom names `/Devices/Options` set.
+#[derive(Default)]
+pub struct DeviceView {
+    users: HashMap<Uuid, String>,
+    custom_names: HashMap<String, String>,
 }
 
-fn device_dto(d: &Device, user: &str) -> DeviceDto {
-    DeviceDto { id: d.device_id.clone(), name: d.device_name.clone(), app_name: d.app_name.clone(), app_version: d.app_version.clone(), last_user_name: user.to_owned(),
-        last_user_id: d.user_id.simple().to_string(), date_last_activity: date(d.last_activity_at.or(Some(d.created_at))), capabilities: Capabilities::default() }
+impl DeviceView {
+    pub fn visible(&self, _: &str) -> bool {
+        true
+    }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "PascalCase")]
-pub struct DeviceEntry {
-    #[serde(flatten)]
-    dto: DeviceDto,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    custom_name: Option<String>,
+#[serialize_extension(view = DeviceView, rename_all = "PascalCase")]
+impl Device {
+    #[append]
+    fn last_user_name(&self, view: &DeviceView) -> String {
+        view.users.get(&self.user_id).cloned().unwrap_or_default()
+    }
+
+    #[append]
+    fn last_user_id(&self) -> String {
+        self.user_id.simple().to_string()
+    }
+
+    #[append(null)]
+    fn date_last_activity(&self) -> Option<String> {
+        date(self.last_activity_at.or(Some(self.created_at)))
+    }
+
+    #[append]
+    fn capabilities(&self) -> Capabilities {
+        Capabilities::default()
+    }
+
+    /// Only `GET /Devices` fills the custom names; `/Devices/Info` leaves the key out.
+    #[append]
+    fn custom_name(&self, view: &DeviceView) -> Option<String> {
+        view.custom_names.get(&self.device_id).cloned()
+    }
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Paged<DeviceEntry>>> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Response> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names = section("devices", &server).await?;
+    let view = DeviceView {
+        users: user_names().await?,
+        custom_names: names.as_object().into_iter().flatten().filter_map(|(id, name)| Some((id.clone(), name.as_str()?.to_owned()))).collect(),
+    };
     let mut seen = std::collections::HashSet::new();
-    let items: Vec<DeviceEntry> = devices().await?.iter().filter(|(d, _)| seen.insert(d.device_id.clone())).map(|(d, u)| DeviceEntry {
-        dto: device_dto(d, u),
-        custom_name: names[&d.device_id].as_str().map(str::to_owned),
-    }).collect();
-    Ok(Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }))
+    let items: Vec<Device> = devices().await?.into_iter().filter(|d| seen.insert(d.device_id.clone())).collect();
+    Ok(view.scope(|| Json(Paged { total_record_count: items.len() as u64, start_index: 0, items }).into_response()))
 }
 
 /// `GET /Devices/Info?id=`
-pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Json<DeviceDto>> {
+pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Response> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
-    let (d, user) = devices().await?.into_iter().find(|(d, _)| d.device_id == id).or_abort(404)?;
-    Ok(Json(device_dto(&d, &user)))
+    let view = DeviceView { users: user_names().await?, ..Default::default() };
+    let device = devices().await?.into_iter().find(|d| d.device_id == id).or_abort(404)?;
+    Ok(view.scope(|| Json(device).into_response()))
 }
 
 #[derive(Serialize)]

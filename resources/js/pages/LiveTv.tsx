@@ -1,0 +1,36 @@
+import { Match, Switch, onCleanup, onMount } from 'solid-js';
+import AppShell from '../components/AppShell';
+import Channels from '../components/LiveTv/Channels';
+import Guide from '../components/LiveTv/Guide';
+import Programs from '../components/LiveTv/Programs';
+import Recordings from '../components/LiveTv/Recordings';
+import { Schedule, SeriesRules } from '../components/LiveTv/Timers';
+import { installNav } from '../nav';
+
+const TABS: [string, string, string][] = [
+    ['programs', 'Programmes', 'live_tv'],
+    ['guide', 'Guide', 'grid_view'],
+    ['channels', 'Chaînes', 'tv'],
+    ['recordings', 'Enregistrements', 'video_library'],
+    ['schedule', 'Planning', 'schedule'],
+    ['series', 'Séries', 'repeat'],
+];
+
+export default function LiveTv(props: { tab: string }) {
+    onMount(() => onCleanup(installNav()));
+    return (
+        <AppShell
+            title="TV en direct"
+            tabs={TABS.map(([tab, label, icon]) => ({ label, icon, href: `/web/livetv/${tab}`, current: props.tab === tab }))}
+        >
+            <Switch>
+                <Match when={props.tab === 'programs'}><Programs /></Match>
+                <Match when={props.tab === 'guide'}><Guide /></Match>
+                <Match when={props.tab === 'channels'}><Channels /></Match>
+                <Match when={props.tab === 'recordings'}><Recordings /></Match>
+                <Match when={props.tab === 'schedule'}><Schedule /></Match>
+                <Match when={props.tab === 'series'}><SeriesRules /></Match>
+            </Switch>
+        </AppShell>
+    );
+}

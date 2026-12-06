@@ -5,51 +5,78 @@ use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
 use laravel::db;
 
-use laravel::model::{BelongsTo, BelongsToMany, Changes, Draft, Hooks, create, join_row, model, update};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, create, join_row, model, update};
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::{Str, Uuid};
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::models::{Document, Genre, Image, Library, Media, Person, Stored};
+use crate::models::{Document, Genre, Image, Library, Media, Person, Stored, UserItem};
 
+#[larafin_macros::extend_serialize]
 #[model(searchable, hooks)]
+#[serde(rename_all = "PascalCase")]
 pub struct Item {
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub id: Uuid,
+    #[serde(skip)]
     pub library_id: Option<Uuid>,
+    #[serde(skip)]
     pub parent_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_id")]
     pub series_id: Option<Uuid>,
+    #[serde(rename = "Type")]
     pub kind: String,
     pub name: String,
     /// `name` as `search_key` cleans it, kept by the hooks: what a search term is matched against.
     #[search]
     #[default]
+    #[serde(skip)]
     pub search_name: String,
+    #[serde(skip)]
     pub sort_name: String,
     #[search]
+    #[serde(skip)]
     pub original_title: Option<String>,
+    #[serde(skip)]
     pub original_language: Option<String>,
+    #[serde(skip)]
     pub overview: Option<String>,
+    #[serde(skip)]
     pub tagline: Option<String>,
     #[serde(skip)]
     pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", rename = "ProductionYear")]
     pub year: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::item_attributes::day")]
     pub premiere_date: Option<Date>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::item_attributes::day")]
     pub end_date: Option<Date>,
+    #[serde(skip)]
     pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub index_number: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_index_number: Option<i32>,
+    #[serde(skip)]
     pub runtime_seconds: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
     pub community_rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
     pub critic_rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub official_rating: Option<String>,
+    #[serde(skip)]
     pub size: Option<i64>,
+    #[serde(skip)]
     pub studios: Option<db::Json<Vec<String>>>,
+    #[serde(skip)]
     pub tags: Option<db::Json<Vec<String>>>,
     /// `tags` through `search_key`, kept by the hooks: what blocked and allowed tags are matched against.
     #[serde(skip)]
     pub clean_tags: Option<db::Json<Vec<String>>>,
+    #[serde(skip)]
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
@@ -57,7 +84,7 @@ pub struct Item {
     #[serde(skip)]
     pub media_id: Option<i64>,
     /// `media`'s format, else its container, kept by `save_media` with the columns below for lists.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
     #[serde(skip)]
     #[default]
@@ -68,39 +95,98 @@ pub struct Item {
     /// The probe's exact duration, which `RunTimeTicks` prefers to `runtime_seconds`.
     #[serde(skip)]
     pub duration_ticks: Option<i64>,
+    /// An episode's place in its series' episode listing, and in aired order, kept by `episode_order::rebuild`.
+    #[default]
+    #[serde(skip)]
+    pub listing_position: Option<i32>,
+    #[default]
+    #[serde(skip)]
+    pub aired_position: Option<i32>,
+    #[serde(skip)]
     pub created_at: Timestamp,
+    #[serde(skip)]
     pub updated_at: Timestamp,
     /// A playlist anyone may read, not only those it is shared with.
     #[default]
+    #[serde(skip)]
     pub open_access: bool,
     /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
     #[default]
+    #[serde(skip)]
     pub primary_version_id: Option<Uuid>,
     /// The artists of a track, or of an album (music libraries only).
     #[default]
+    #[serde(skip)]
     pub artists: Option<db::Json<Vec<String>>>,
     /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
     #[default]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
     pub normalization_gain: Option<f64>,
     /// The movie, episode or series an extra (trailer, featurette…) belongs to; extras stay out of listings.
     #[default]
+    #[serde(skip)]
     pub owner_id: Option<Uuid>,
     /// Jellyfin's `ExtraType` of an extra: `Trailer`, `Featurette`, `Unknown`…
     #[default]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra_type: Option<String>,
 
     #[belongs_to]
+    #[serde(skip)]
     pub library: BelongsTo<Option<Library>>,
     /// Only the routes of one item load it (`.with(Item::media)`); lists read the columns kept from it.
     #[belongs_to]
+    #[serde(skip)]
     pub media: BelongsTo<Option<Document>>,
     #[belongs_to_many]
+    #[serde(skip)]
     pub genres: BelongsToMany<Genre>,
     #[belongs_to_many]
+    #[serde(skip)]
     pub people: BelongsToMany<Person, ItemPerson>,
     /// A BoxSet's movies.
     #[belongs_to_many(table = "collection_item", foreign_join_key = "collection_id", related_join_key = "item_id")]
+    #[serde(skip)]
     pub members: BelongsToMany<Item>,
+    #[belongs_to]
+    #[serde(skip)]
+    pub series: BelongsTo<Option<Item>>,
+    /// An episode's season, a track's album.
+    #[belongs_to]
+    #[serde(skip)]
+    pub parent: BelongsTo<Option<Item>>,
+    /// One user's data, loaded constrained to that user.
+    #[has_one]
+    #[serde(skip)]
+    pub user_data: HasOne<Option<UserItem>>,
+    #[has_many(foreign_key = "primary_version_id")]
+    #[serde(skip)]
+    pub versions: HasMany<Item>,
+    #[has_many(foreign_key = "owner_id")]
+    #[serde(skip)]
+    pub extras: HasMany<Item>,
+    /// An extra's movie or series.
+    #[belongs_to]
+    #[serde(skip)]
+    pub owner: BelongsTo<Option<Item>>,
+    /// Counted for `ChildCount`; a season's are its episodes.
+    #[has_many(foreign_key = "parent_id")]
+    #[serde(skip)]
+    pub children: HasMany<Item>,
+    /// A season's episodes, counted for its progress; then again, constrained to those the user played.
+    #[has_many(foreign_key = "parent_id", filter = Item::kind.eq("Episode"))]
+    #[serde(skip)]
+    pub season_episodes: HasMany<Item>,
+    #[has_many(foreign_key = "parent_id", filter = Item::kind.eq("Episode"))]
+    #[serde(skip)]
+    pub played_children: HasMany<Item>,
+    /// A series' episodes: counted, and their newest `created_at`.
+    #[has_many(foreign_key = "series_id", filter = Item::kind.eq("Episode"))]
+    #[serde(skip)]
+    pub episodes: HasMany<Item>,
+    #[has_many(foreign_key = "series_id", filter = Item::kind.eq("Episode"))]
+    #[serde(skip)]
+    pub played_episodes: HasMany<Item>,
 }
 
 #[join_row]

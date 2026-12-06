@@ -14,7 +14,6 @@ export default function Login() {
     const [error, setError] = createSignal('');
     const [quick, setQuick] = createSignal<QuickStatus | null>(null);
     const [approved, setApproved] = createSignal(false);
-    const [forgot, setForgot] = createSignal(false);
     let password!: HTMLInputElement;
     let timer: number | undefined;
 
@@ -143,21 +142,10 @@ export default function Login() {
                         Connexion rapide
                     </button>
                 </Show>
-                <button
-                    type="button"
-                    data-nav
-                    class="btn focusable w-full py-3"
-                    aria-expanded={forgot()}
-                    onClick={() => setForgot(!forgot())}
-                >
+                <a href="/web/forgotpasswordpin" data-nav class="btn focusable w-full py-3 text-center">
                     Mot de passe oublié ?
-                </button>
+                </a>
             </form>
-            <Show when={forgot()}>
-                <p class="max-w-sm text-center text-sm text-soft">
-                    Contactez l'administrateur du serveur pour réinitialiser votre mot de passe.
-                </p>
-            </Show>
             <Show when={quick()}>
                 {(s) => (
                     <section class="surface flex w-full max-w-sm flex-col items-center space-y-3 p-6 text-center">

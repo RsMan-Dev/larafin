@@ -1,9 +1,10 @@
-//! The properties of an item a request asks for, as Jellyfin's `DtoOptions`: `Fields` and the image and user data switches.
+//! The properties of an item a request asks for, as Jellyfin's item options: `Fields` and the image and user data switches.
 
-/// Every property gated by `Fields`: what Jellyfin's `DtoOptions()` gives an item detail.
+/// Every property gated by `Fields`: what Jellyfin's default options give an item detail.
 const ALL: &str = "Chapters,MediaStreams,Overview,Taglines,Genres,Tags,Studios,ProviderIds,DateCreated,ParentId,SortName,OriginalTitle,People,Trickplay,PrimaryImageAspectRatio,Width,Height,IsHD,CanDelete,CanDownload,PlayAccess,DisplayPreferencesId,EnableMediaSourceDisplay,Settings,LocalTrailerCount,ChildCount,RecursiveItemCount,ExternalUrls,RemoteTrailers,ProductionLocations,SpecialFeatureCount,Etag,DateLastMediaAdded,SeriesStudio";
 
 #[laravel::query]
+#[derive(Default)]
 pub struct Shape {
     fields: Option<String>,
     enable_images: Option<bool>,
@@ -17,12 +18,12 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// `DtoOptions()`: every gated property, with images, user data and the total.
+    /// The default options: every gated property, with images, user data and the total.
     pub fn full() -> Self {
         Self { fields: Some(ALL.to_owned()), enable_images: None, image_type_limit: None, enable_image_types: None, enable_user_data: None, enable_total_record_count: None, parsed: Default::default() }
     }
 
-    /// `DtoOptions()` for a listing: `full` plus `MediaSources`, which an item detail adds by itself.
+    /// The default options for a listing: `full` plus `MediaSources`, which an item detail adds by itself.
     pub fn full_with_sources() -> Self {
         Self { fields: Some(format!("{ALL},MediaSources")), ..Self::full() }
     }

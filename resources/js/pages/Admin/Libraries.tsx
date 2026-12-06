@@ -5,6 +5,7 @@ import ConfigForm, { type Field, type Obj, loaded } from '../../components/Admin
 import LibraryCard, { type Dialog, type VirtualFolder } from '../../components/Admin/C/LibraryCard';
 import LibraryDialog from '../../components/Admin/C/LibraryDialog';
 import { locales } from '../../components/Admin/C/locales';
+import NfoSettings from '../../components/Admin/D/NfoSettings';
 import SubTabs from '../../components/Admin/C/SubTabs';
 
 type Tab = 'folders' | 'display' | 'metadata' | 'nfo';
@@ -79,7 +80,7 @@ export default function Libraries() {
                     <ConfigForm path="/System/Configuration" value={loaded(system)} error={system.error ?? locale.error()} fields={metadata()} onSaved={(n) => mutate(n)} />
                 </Show>
                 <Show when={tab() === 'nfo'}>
-                    <p class="text-muted">Aucun réglage NFO n'est exposé par la configuration du serveur.</p>
+                    <NfoSettings />
                 </Show>
             </div>
             <Show when={dialog()}>

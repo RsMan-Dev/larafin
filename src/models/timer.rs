@@ -6,14 +6,22 @@ use serde::Serialize;
 use crate::models::User;
 
 /// A slot to record on a channel, from a programme or by hand; `status` is `New`, `InProgress`, `Completed`, `Cancelled` or `Error`.
+#[larafin_macros::extend_serialize]
 #[model(table = "timers")]
+#[serde(rename_all = "PascalCase")]
 pub struct Timer {
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub id: Uuid,
+    #[serde(serialize_with = "crate::jellyfin::resources::id")]
     pub channel_id: Uuid,
+    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
     pub program_id: Option<Uuid>,
+    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
     pub series_timer_id: Option<Uuid>,
     pub name: String,
+    #[serde(skip_serializing)]
     pub start_date: Timestamp,
+    #[serde(skip_serializing)]
     pub end_date: Timestamp,
     pub pre_padding_seconds: i32,
     pub post_padding_seconds: i32,
@@ -23,8 +31,11 @@ pub struct Timer {
     #[default]
     pub keep_until: String,
     #[default]
+    #[serde(skip_serializing)]
     pub retry_count: i32,
+    #[serde(skip_serializing)]
     pub created_at: Timestamp,
+    #[serde(skip_serializing)]
     pub updated_at: Timestamp,
 }
 

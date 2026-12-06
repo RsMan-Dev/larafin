@@ -2,11 +2,11 @@
 
 use std::cmp::Reverse;
 
-use crate::jellyfin::resources::{MediaSourceResource, MediaStreamResource, LANGUAGES};
+use crate::jellyfin::resources::{MediaSourceJson, MediaStreamJson, LANGUAGES};
 use crate::models::{Item, User, UserConfiguration, UserItem};
 
 /// Sets the default tracks of a video's sources for this user, from their choice on `item` and its original language.
-pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceResource]) -> laravel::Result<()> {
+pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceJson]) -> laravel::Result<()> {
     if sources.is_empty() {
         return Ok(());
     }
@@ -21,7 +21,7 @@ pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceResour
 }
 
 /// `for_user` with the user's data on the item and its parent (series, or owner of an extra) already loaded.
-pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, parent: Option<&Item>, sources: &mut [MediaSourceResource]) {
+pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, parent: Option<&Item>, sources: &mut [MediaSourceJson]) {
     if matches!(item.kind.as_str(), "Audio" | "AudioBook") {
         for source in sources {
             source.default_audio_stream_index = source.media_streams.iter().find(|s| s.kind == "Audio").and_then(|s| s.index).unwrap_or(source.default_audio_stream_index);
@@ -38,7 +38,7 @@ pub fn with(item: &Item, config: &UserConfiguration, data: Option<&UserItem>, pa
 
 /// Sets a video source's default audio and subtitle tracks for this user. As Jellyfin (checked on 10.11), no
 /// subtitle choice leaves the index out; -1 is a declined track.
-pub fn choose(source: &mut MediaSourceResource, config: &UserConfiguration, data: Option<&UserItem>, original_language: Option<&str>) {
+pub fn choose(source: &mut MediaSourceJson, config: &UserConfiguration, data: Option<&UserItem>, original_language: Option<&str>) {
     let streams = &source.media_streams;
     let audio = audio(streams, config, data, original_language.filter(|l| !l.trim().is_empty()));
     let audio_language = streams.iter().find(|s| s.kind == "Audio" && s.index.is_some() && s.index == audio).and_then(|s| s.language.clone());
@@ -69,20 +69,20 @@ fn rank(language: Option<&str>, preferred: &[String]) -> Option<usize> {
     language.and_then(|l| preferred.iter().position(|p| p.eq_ignore_ascii_case(l)))
 }
 
-fn score(s: &MediaStreamResource, preferred: &[String]) -> i64 {
+fn score(s: &MediaStreamJson, preferred: &[String]) -> i64 {
     let flags = [s.is_forced, s.is_default, s.supports_external_stream, s.is_text_subtitle_stream, s.is_external];
     flags.into_iter().fold(rank(s.language.as_deref(), preferred).map_or(1, |i| 101 - i as i64), |score, on| score * 10 + if on { 2 } else { 1 })
 }
 
-fn best(tracks: &[&MediaStreamResource], preferred: &[String], prefer_default: bool) -> Option<i64> {
+fn best(tracks: &[&MediaStreamJson], preferred: &[String], prefer_default: bool) -> Option<i64> {
     let mut sorted = tracks.to_vec();
     sorted.sort_by_key(|s| Reverse(score(s, preferred)));
     let default = sorted.iter().find(|s| s.is_default).filter(|_| prefer_default);
     default.or(sorted.first()).and_then(|s| s.index)
 }
 
-fn audio(streams: &[MediaStreamResource], config: &UserConfiguration, data: Option<&UserItem>, original: Option<&str>) -> Option<i64> {
-    let tracks: Vec<&MediaStreamResource> = streams.iter().filter(|s| s.kind == "Audio").collect();
+fn audio(streams: &[MediaStreamJson], config: &UserConfiguration, data: Option<&UserItem>, original: Option<&str>) -> Option<i64> {
+    let tracks: Vec<&MediaStreamJson> = streams.iter().filter(|s| s.kind == "Audio").collect();
     let saved = data.and_then(|d| d.audio_stream_index).map(i64::from).filter(|_| config.remember_audio_selections);
     if let Some(index) = saved.filter(|&i| tracks.iter().any(|s| s.index == Some(i))) {
         return Some(index);
@@ -105,9 +105,9 @@ fn audio(streams: &[MediaStreamResource], config: &UserConfiguration, data: Opti
 }
 
 /// The default subtitle track, and the tracks Jellyfin scores (none when a remembered choice wins).
-fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: Option<&UserItem>, audio_language: Option<&str>) -> (Option<i64>, Vec<i64>) {
+fn subtitle(streams: &[MediaStreamJson], config: &UserConfiguration, data: Option<&UserItem>, audio_language: Option<&str>) -> (Option<i64>, Vec<i64>) {
     let mode = config.subtitle_mode.as_str();
-    let mut tracks: Vec<&MediaStreamResource> = streams.iter().filter(|s| s.kind == "Subtitle").collect();
+    let mut tracks: Vec<&MediaStreamJson> = streams.iter().filter(|s| s.kind == "Subtitle").collect();
     let saved = data.and_then(|d| d.subtitle_stream_index).map(i64::from).filter(|_| config.remember_subtitle_selections && mode != "None");
     if let Some(index) = saved {
         // "Only forced" rules out full tracks, so a full track remembered under another mode does not come back.
@@ -116,19 +116,19 @@ fn subtitle(streams: &[MediaStreamResource], config: &UserConfiguration, data: O
         }
     }
     let preferred = codes(config.subtitle_language_preference.as_deref().unwrap_or_default());
-    let matches = |s: &MediaStreamResource| preferred.is_empty() || rank(s.language.as_deref(), &preferred).is_some();
-    let undefined = |s: &MediaStreamResource| s.language.as_deref().is_none_or(|l| ["", "und", "unknown", "undetermined", "mul", "zxx"].iter().any(|u| u.eq_ignore_ascii_case(l)));
+    let matches = |s: &MediaStreamJson| preferred.is_empty() || rank(s.language.as_deref(), &preferred).is_some();
+    let undefined = |s: &MediaStreamJson| s.language.as_deref().is_none_or(|l| ["", "und", "unknown", "undetermined", "mul", "zxx"].iter().any(|u| u.eq_ignore_ascii_case(l)));
     tracks.sort_by_key(|s| {
         let (pref, forced) = (matches(s), s.is_forced);
         (Reverse(s.is_external), Reverse(s.is_default), Reverse(!forced && pref), Reverse(forced && pref), rank(s.language.as_deref(), &preferred).unwrap_or(usize::MAX), Reverse(forced && undefined(s)), Reverse(forced))
     });
     let only_forced = || {
-        let mut forced: Vec<&&MediaStreamResource> = tracks.iter().filter(|s| s.is_forced && (matches(s) || undefined(s))).collect();
+        let mut forced: Vec<&&MediaStreamJson> = tracks.iter().filter(|s| s.is_forced && (matches(s) || undefined(s))).collect();
         forced.sort_by_key(|s| (Reverse(matches(s)), Reverse(undefined(s))));
         forced.into_iter().copied().collect::<Vec<_>>()
     };
     let smart_full = mode == "Smart" && !audio_language.is_some_and(|a| preferred.iter().any(|p| p.eq_ignore_ascii_case(a)));
-    let allowed: Vec<&MediaStreamResource> = match mode {
+    let allowed: Vec<&MediaStreamJson> = match mode {
         "Default" => tracks.iter().copied().filter(|s| s.is_external || s.is_default || s.is_forced).collect(),
         "Smart" if smart_full => tracks.iter().copied().filter(|s| matches(s)).collect(),
         "Smart" | "OnlyForced" => only_forced(),

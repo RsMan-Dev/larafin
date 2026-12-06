@@ -8,12 +8,12 @@ type Person = NonNullable<BaseItem['People']>[number];
 /** Cast and crew avatars in a horizontal scroller, each linking to the person. */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
-export default function Cast(props: { people: Person[] }) {
+export default function Cast(props: { people: Person[]; title?: string }) {
     return (
         <Show when={props.people.length > 0}>
             <section class="mb-10">
                 <div class="pt-[0.75rem] pb-[0.3rem]">
-                    <h2 class="text-[1.5rem] font-semibold">Distribution & équipe</h2>
+                    <h2 class="text-[1.5rem] font-semibold">{props.title ?? 'Distribution & équipe'}</h2>
                 </div>
                 <div class="scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem]">
                     <For each={props.people}>

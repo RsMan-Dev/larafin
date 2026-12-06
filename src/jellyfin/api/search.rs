@@ -3,10 +3,11 @@ use laravel::db;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::api::browse::{GenreResource, Paged, PersonResource, StudioResource, all_genres, all_studio_names, favorite_names, genre_resource, name_user_data, person_resource, studio_resource};
+use crate::jellyfin::api::browse::{Named, PersonView, Paged, all_genres, all_studio_names, favorite_names, name_user_data};
 use crate::jellyfin::api::items::{ItemQuery, by_score, conditions};
 use crate::jellyfin::api::listing;
-use crate::jellyfin::resources::{self, ItemResource};
+use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, Person, User};
 
@@ -108,15 +109,15 @@ mod tests {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Found {
-    Item(Box<ItemResource>),
-    Person(PersonResource),
-    Genre(GenreResource),
-    Studio(StudioResource),
+    Item(Box<Item>),
+    Person(Person),
+    Genre(Named),
+    Studio(Named),
 }
 
 /// `/Items?SearchTerm` as 12.4 answers it: three times `Limit` candidates (100 without one), by score then sort name,
 /// counted and paged after.
-pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: &Shape, server_id: &str) -> laravel::Result<Paged<Found>> {
+pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Paged<Found>)> {
     let mut found = candidates(user, query, term, query.limit.map_or(100, |l| l * 3)).await?;
     found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), collation_key(&c.sort)));
     let total_record_count = found.len() as u64;
@@ -133,27 +134,24 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: &Sh
             other => order.push(Some(other)),
         }
     }
-    let mut rendered = listing::resources(&mut kept, user, server_id, shape).await?.into_iter();
-    let favorites = if kept.len() == order.len() || !shape.user_data() { Default::default() } else { favorite_names(user).await? };
-    let data = |kind: &str, name: &str, id: &str| shape.user_data().then(|| name_user_data(kind, name, id, favorites.contains(id)));
+    let only_items = kept.len() == order.len();
+    let user_data = shape.user_data();
+    let view = listing::view(&mut kept, user, server_id, shape).await?;
+    let mut rendered = kept.into_iter();
+    let favorites = if only_items || !user_data { Default::default() } else { favorite_names(user).await? };
+    let data = |kind: &str, name: &str, id: &str| user_data.then(|| name_user_data(kind, name, id, favorites.contains(id)));
     let items = order.into_iter().filter_map(|hit| match hit {
         None | Some(Hit::Item(_)) => rendered.next().map(|r| Found::Item(Box::new(r))),
-        Some(Hit::Person(p)) => {
-            let id = p.id.simple().to_string();
-            let mut resource = person_resource(&p, server_id);
-            resource.user_data = data("Person", &p.name, &id);
-            Some(Found::Person(resource))
-        }
+        Some(Hit::Person(p)) => Some(Found::Person(p)),
         Some(Hit::Genre(id, name)) => {
-            let mut resource = genre_resource(id, &name, server_id);
-            resource.user_data = data("Genre", &name, &id.simple().to_string());
-            Some(Found::Genre(resource))
+            let key = id.simple().to_string();
+            Some(Found::Genre(Named { user_data: data("Genre", &name, &key), ..Named::new("Genre", key, &name, server_id) }))
         }
         Some(Hit::Studio(name)) => {
-            let mut resource = studio_resource(&name, server_id);
-            resource.user_data = data("Studio", &name, &resource.id.clone());
-            Some(Found::Studio(resource))
+            let id = resources::studio_id(&name);
+            Some(Found::Studio(Named { user_data: data("Studio", &name, &id), ..Named::new("Studio", id, &name, server_id) }))
         }
     }).collect();
-    Ok(Paged { items, total_record_count, start_index })
+    let persons = PersonView { server_id: server_id.to_owned(), favorites, user_data, tally: None };
+    Ok((view, persons, Paged { items, total_record_count, start_index }))
 }

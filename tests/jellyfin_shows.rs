@@ -225,6 +225,7 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
     create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season Unknown", sort_name: "season unknown" }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
+    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "S1E1")
         .assert_json_path("Items.1.Name", "S1E2")
@@ -267,6 +268,7 @@ async fn show(name: &str, count: i32) -> laravel::Result<(Item, Vec<Item>)> {
     for number in 1..=count {
         episodes.push(create!(Item { parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("Episode {number}"), sort_name: format!("Episode {number:02}"), index_number: number, parent_index_number: 1 }).await?);
     }
+    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     Ok((series, episodes))
 }
 

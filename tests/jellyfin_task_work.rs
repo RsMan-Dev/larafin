@@ -3,7 +3,9 @@ use std::time::{Duration, SystemTime};
 
 use app::jellyfin::api::dashboard::save;
 use app::jellyfin::task_work::{self, execute};
-use app::models::{Activity, Item, ItemPerson, Library, Person, User, disk_file};
+use app::jellyfin::resources::image_tag;
+use app::models::{Activity, Image, Item, ItemPerson, Library, Person, User, disk_file};
+use laravel::db;
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -111,6 +113,24 @@ async fn delete_cache_files_takes_month_old_cache_and_day_old_larafin_temp(_app:
     assert!(!gone("attachments/a/new.ttf") && !gone("subtitles/uploaded/mine.srt") && !gone("hls-cache/i/0.ts") && !gone("trickplay/i/320/0.jpg"));
     assert!(!old_temp.exists() && other_temp.exists());
     std::fs::remove_file(other_temp)?;
+    Ok(())
+}
+
+#[laravel::test(app = work_app)]
+async fn delete_cache_files_unlinks_resized_images_no_image_owns(_app: Application) -> laravel::Result<()> {
+    let cover = Image { kind: "Primary".into(), disk: "local".into(), path: "images/uploads/cover.png".into(), modified: Some(1), ..Default::default() };
+    let tag = image_tag(&cover);
+    create!(Item { kind: "Movie", name: "Cover", sort_name: "Cover", images: Some(db::Json(vec![cover])) }).await?;
+    let at = |rel: &str| disk_file("local", rel).unwrap();
+    let (kept, legacy) = (format!("images/{tag}-box10x0-q90.jpg"), format!("images/{tag}-10x5-90.jpg"));
+    let (orphan, fresh) = (format!("images/{}-box10x0-q90.jpg", "a".repeat(32)), format!("images/{}-box20x0-q90.jpg", "b".repeat(32)));
+    for (rel, days) in [(&kept, 2), (&legacy, 2), (&orphan, 2), (&fresh, 0)] {
+        aged(&at(rel), days);
+    }
+    aged(&at("images/uploads/cover.png"), 400);
+    execute("DeleteCacheFiles").await?;
+    assert!(at(&kept).exists() && at(&fresh).exists() && at("images/uploads/cover.png").exists());
+    assert!(!at(&legacy).exists() && !at(&orphan).exists());
     Ok(())
 }
 
