@@ -488,6 +488,26 @@ async fn a_series_timer_skips_the_episodes_already_in_the_library(_app: Applicat
     Ok(())
 }
 
+#[laravel::test]
+async fn a_series_timer_books_one_airing_of_a_show_and_a_programme_on_air(_app: Application) -> laravel::Result<()> {
+    let channel = channel(&[]).await?;
+    let on_air = laravel::now().timestamp() - 600.seconds();
+    let airings = [(Some(5), None, "2099-01-02T18:00:00Z"), (Some(5), None, "2099-01-01T18:00:00Z"), (Some(6), None, "2099-01-03T18:00:00Z"), (None, Some("Finale"), "2099-01-04T18:00:00Z"), (None, Some("Finale"), "2099-01-05T18:00:00Z"), (None, None, "2099-01-06T18:00:00Z"), (None, None, "2099-01-07T18:00:00Z")];
+    for (episode, episode_title, start) in airings {
+        let start: Timestamp = start.parse()?;
+        create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: episode_title.map(str::to_owned), overview: None, start_date: start, end_date: start + 1.hour(), categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1).filter(|_| episode.is_some()), episode_number: episode }).await?;
+    }
+    create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: None, overview: None, start_date: on_air, end_date: on_air + 1.hour(), categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: None, episode_number: None }).await?;
+    let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: false, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0, program_id: None }).await?;
+    timer.schedule().await?;
+    let mut booked: Vec<(Timestamp, String)> = Timer::query().get().await?.into_iter().map(|t| (t.start_date, t.status)).collect();
+    booked.sort();
+    let status: Vec<&str> = booked.iter().map(|(_, s)| s.as_str()).collect();
+    // The programme on air first, then the second airing of S1E5 and of "Finale" cancelled; untitled airings are not compared.
+    assert_eq!(status, ["New", "New", "Cancelled", "New", "New", "Cancelled", "New", "New"], "{booked:?}");
+    Ok(())
+}
+
 #[laravel::test(app = fake_app)]
 async fn a_viewer_cannot_open_a_channel_on_a_tuner_busy_recording(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;

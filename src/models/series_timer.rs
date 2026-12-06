@@ -56,7 +56,7 @@ impl SeriesTimer {
     /// Books a timer for each programme to come with this title (a first airing only if `record_new_only`), once per programme whatever the rule that booked it; an episode the rule no longer wants is cancelled, and one it alone had cancelled is booked again; an episode a user cancelled stays so.
     pub async fn schedule(&self) -> laravel::Result<()> {
         let now = laravel::now().timestamp();
-        let mut query = Program::query().filter(Program::title.eq(&self.name) & Program::start_date.gt(now));
+        let mut query = Program::query().filter(Program::title.eq(&self.name) & Program::end_date.gt(now));
         if let (false, Some(channel)) = (self.record_any_channel, self.channel_id) {
             query = query.filter(Program::channel_id.eq(channel));
         }
@@ -77,8 +77,13 @@ impl SeriesTimer {
         }
         // DefaultLiveTvService.cs:644-669: a programme off the rule's time, a repeat for a "new only" rule, an episode in the library get a cancelled timer.
         let wanted = |p: &Program| at_time(p) && !(self.record_new_only && p.is_repeat) && !matches!((p.season_number, p.episode_number), (Some(s), Some(e)) if in_library.contains(&(p.title.clone(), s, e)));
+        // SearchForDuplicateShowIds: one airing of a show is booked, the earliest, past ones the rule recorded included.
+        let done: Vec<Uuid> = Timer::query().filter(Timer::series_timer_id.eq(self.id) & Timer::status.is_in(["InProgress", "Completed"])).get().await?.into_iter().filter_map(|t| t.program_id).collect();
+        let mut shows: HashSet<(String, String)> = Program::query().filter(Program::id.is_in(done)).get().await?.iter().filter_map(show_of).collect();
+        let mut programs = programs;
+        programs.sort_by_key(|p| p.start_date);
         let all: Vec<Uuid> = programs.iter().map(|p| p.id).collect();
-        let ids: Vec<Uuid> = programs.iter().filter(|p| wanted(p)).map(|p| p.id).collect();
+        let ids: Vec<Uuid> = programs.iter().filter(|p| wanted(p) && show_of(p).is_none_or(|show| shows.insert(show))).map(|p| p.id).collect();
         // UpdateTimersForSeriesTimer: a rule change cancels the episodes it no longer wants and books again those it alone had cancelled.
         for mut timer in Timer::query().filter(Timer::series_timer_id.eq(self.id) & Timer::status.is_in(["New", "Cancelled"])).get().await? {
             let wanted = timer.program_id.is_some_and(|p| ids.contains(&p));
@@ -108,5 +113,14 @@ impl SeriesTimer {
             series.schedule().await?;
         }
         Ok(())
+    }
+}
+
+/// What makes two airings the same show: its episode numbers, else its episode title; none for a programme with neither.
+fn show_of(p: &Program) -> Option<(String, String)> {
+    match (p.season_number, p.episode_number, &p.episode_title) {
+        (Some(s), Some(e), _) => Some((p.title.clone(), format!("{s}-{e}"))),
+        (_, _, Some(title)) if !title.is_empty() => Some((p.title.clone(), title.clone())),
+        _ => None,
     }
 }
