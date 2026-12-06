@@ -186,14 +186,9 @@ export default function Player(props: PlayerProps) {
     const toggleMute = () => {
         video.muted = !video.muted;
     };
-    const toggleFullscreen = async () => {
-        try {
-            if (document.fullscreenElement) await document.exitFullscreen();
-            else await document.documentElement.requestFullscreen();
-        } catch (e) {
-            fail(e);
-        }
-    };
+    // A refused fullscreen leaves playback as it was, as Jellyfin's: it is no playback error.
+    const toggleFullscreen = () =>
+        (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
     const togglePip = async () => {
         try {
             if (document.pictureInPictureElement) await document.exitPictureInPicture();
