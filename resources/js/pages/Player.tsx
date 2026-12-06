@@ -16,6 +16,8 @@ import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import Menu from '../components/Player/Menu';
 import Stats from '../components/Player/Stats';
+import SubtitleSync from '../components/Player/SubtitleSync';
+import { shiftCues } from '../components/Player/offset';
 import { ASPECTS, applyAspect, qualityOptions } from '../components/Player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../components/Player/chapters';
 import { bindPlayer, pickedTracks, queuedAfter } from '../native';
@@ -55,6 +57,11 @@ export default function Player(props: PlayerProps) {
     const [nextCancelled, setNextCancelled] = createSignal(false);
     const [showStats, setShowStats] = createSignal(false);
     const [showOffset, setShowOffset] = createSignal(false);
+    const [subOffset, setSubOffset] = createSignal(0);
+    const setOffset = (v: number) => {
+        Array.from(video.textTracks).filter((t) => t.mode === 'showing').forEach((t) => shiftCues(t, subOffset(), v));
+        setSubOffset(v);
+    };
     const [segments, setSegments] = createSignal<Segment[]>([]);
     const [prefs, setPrefs] = createSignal<Record<string, string>>({});
     const ticks = () => time() * TICKS_PER_SECOND;
@@ -118,6 +125,8 @@ export default function Player(props: PlayerProps) {
         if (next()) void router.visit(`/web/items/${next()}/play`);
     };
 
+    // A new subtitle track starts unshifted.
+    createEffect(() => (textSubtitle(), setSubOffset(0)));
     createEffect(() => {
         const s = here();
         if (s && segmentAction(prefs(), s.Type) === 'Skip') skipHere();
@@ -320,6 +329,7 @@ export default function Player(props: PlayerProps) {
                             label={label(s)}
                             src={`/videos/${props.item.Id}/${props.item.Id}/subtitles/${s.Index}/stream.vtt`}
                             ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
+                            onLoad={(e) => shiftCues(e.currentTarget.track, 0, subOffset())}
                         />
                     )}
                 </Show>
@@ -424,6 +434,9 @@ export default function Player(props: PlayerProps) {
             </Show>
             <Show when={showStats()}>
                 <Stats video={video} item={info()} url={source()} onClose={() => setShowStats(false)} />
+            </Show>
+            <Show when={showOffset()}>
+                <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => setShowOffset(false)} />
             </Show>
             <Show when={error()}>
                 {(msg) => (

@@ -8,6 +8,7 @@ pub mod deletion;
 pub mod edit;
 pub mod extras;
 pub mod images;
+pub mod access;
 pub mod items;
 pub mod libraries;
 pub mod live_tv;
