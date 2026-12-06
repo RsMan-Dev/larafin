@@ -640,6 +640,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         let versions = super::versions::of(&item).await?;
         let mut sources: Vec<resources::MediaSourceJson> = versions.iter().map(|v| resources::listed_media_source(v, &view.culture)).collect();
         crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
+        if user.is_admin {
+            sources.iter_mut().zip(&versions).for_each(|(s, v)| s.path = resources::server_path(v));
+        }
         Some(MediaDetail { media_source_count: (sources.len() != 1).then_some(sources.len()), media_sources: sources })
     } else {
         None

@@ -103,6 +103,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     for version in super::versions::of(&item).await? {
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
             let mut source = resources::media_source(&version, &culture);
+            source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
             crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
             sources.push(match &profile {

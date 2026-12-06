@@ -29,6 +29,8 @@ pub struct ItemView {
     pub detail: bool,
     /// Latest's grouped series: the new episodes each one stands for, shown as its ChildCount.
     pub grouped: HashMap<Uuid, u64>,
+    /// The user is an administrator: `Path` is shown.
+    pub admin: bool,
 }
 
 impl ItemView {
@@ -316,6 +318,11 @@ impl Item {
         }
     }
 
+    #[append(rename = "Path")]
+    pub fn server_path(&self, view: &ItemView) -> Option<String> {
+        (view.admin && view.shape.has("Path")).then(|| resources::server_path(self)).flatten()
+    }
+
     #[append(rename = "HasLyrics")]
     pub fn lyrics(&self) -> Option<bool> {
         (self.kind == "Audio").then_some(self.has_lyrics)
@@ -413,6 +420,11 @@ impl Item {
         let versions = self.versions.try_loaded().into_iter().flatten();
         let mut sources: Vec<_> = std::iter::once(self).chain(versions).map(|i| resources::listed_media_source(i, &view.culture)).collect();
         crate::jellyfin::tracks::with(self, &view.config, self.user_row(), self.series_row().or_else(|| self.owner_row()), &mut sources);
+        if view.admin {
+            for (source, version) in sources.iter_mut().zip(std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())) {
+                source.path = resources::server_path(version);
+            }
+        }
         Some(sources)
     }
 

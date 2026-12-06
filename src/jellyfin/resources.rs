@@ -334,6 +334,9 @@ pub struct MediaSourceJson {
     pub size: Option<i64>,
     pub name: String,
     pub is_remote: bool,
+    /// The file on the server, which Jellyfin shows administrators only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     pub run_time_ticks: Option<i64>,
     pub supports_direct_play: bool,
     pub supports_direct_stream: bool,
@@ -409,6 +412,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
         size: item.size,
         name: source_name(item),
         is_remote: false,
+        path: None,
         run_time_ticks: run_time_ticks(item),
         supports_direct_play: true,
         supports_direct_stream: true,
@@ -441,6 +445,11 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
 
 /// `media_source` as an item's JSON gives it (`NormalizeMediaSourceContainers`): a probed list such as `mkv,webm`
 /// becomes the file extension when it is in the list, else the first entry. PlaybackInfo keeps the list.
+/// An item's file as the server sees it, for administrators: Jellyfin's `Path`.
+pub fn server_path(item: &Item) -> Option<String> {
+    crate::models::media_file(item.path.as_deref()?).ok().map(|p| p.to_string_lossy().into_owned())
+}
+
 pub fn listed_media_source(item: &Item, culture: &str) -> MediaSourceJson {
     let mut source = media_source(item, culture);
     source.container = source.container.map(|c| listed_container(&c, item.path.as_deref()));

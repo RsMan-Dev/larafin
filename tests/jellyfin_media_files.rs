@@ -82,3 +82,22 @@ async fn only_an_admin_or_an_allowed_user_manages_subtitles(app: Application) ->
     app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).json(body).await.assert_no_content();
     Ok(())
 }
+
+#[laravel::test]
+async fn only_administrators_see_file_paths(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["films".into()]) }).await?;
+    let mut film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "films/Heat.mkv" }).await?;
+    film.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).unwrap()).await?;
+    let id = film.id.simple().to_string();
+    for (user, shown) in [(&admin, true), (&viewer, false)] {
+        let auth = format!("MediaBrowser Token=\"{}\"", token(&app, user).await);
+        let list = app.get(format!("/Items?Ids={id}&Fields=Path,MediaSources")).header("authorization", auth.clone()).await.assert_ok().json();
+        let info = app.post(format!("/items/{id}/playback_info")).header("authorization", auth).await.assert_ok().json();
+        for path in [&list["Items"][0]["Path"], &list["Items"][0]["MediaSources"][0]["Path"], &info["MediaSources"][0]["Path"]] {
+            assert_eq!(path.as_str().is_some_and(|p| p.ends_with("films/Heat.mkv")), shown, "{path}");
+        }
+    }
+    Ok(())
+}
