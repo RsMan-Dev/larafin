@@ -22,7 +22,6 @@ type Props = {
     onSaved: (next: Obj) => void;
 };
 
-const input = 'w-full min-w-0 rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
 const parts = (text: string, nums: boolean) =>
     text.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (nums ? Number(s) : s));
 
@@ -34,7 +33,7 @@ export default function ConfigForm(props: Props) {
     return (
         <>
             <Show when={props.error}>
-                <p role="alert" class="rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{String(props.error)}</p>
+                <p role="alert" class="alert">{String(props.error)}</p>
             </Show>
             <Show when={props.value}>{(value) => <Fields {...props} value={value()} />}</Show>
         </>
@@ -80,19 +79,19 @@ function Fields(props: Props & { value: Obj }) {
         }
         const field =
             kind === 'select' ? (
-                <select class={input} onChange={(e) => set(f.key, e.currentTarget.value)}>
+                <select class="field w-full min-w-0" onChange={(e) => set(f.key, e.currentTarget.value)}>
                     <For each={f.options}>
                         {([val, text]) => <option value={val} selected={val === v()}>{text}</option>}
                     </For>
                 </select>
             ) : kind === 'area' ? (
-                <textarea class={input} rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <textarea class="field w-full min-w-0" rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             ) : kind === 'number' ? (
-                <input type="number" class={input} value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
+                <input type="number" class="field w-full min-w-0" value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
             ) : kind === 'list' || kind === 'nums' ? (
-                <input class={input} value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, parts(e.currentTarget.value, kind === 'nums'))} />
+                <input class="field w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, parts(e.currentTarget.value, kind === 'nums'))} />
             ) : (
-                <input class={input} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <input class="field w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             );
         return (
             <label class="grid gap-1">
@@ -108,11 +107,11 @@ function Fields(props: Props & { value: Obj }) {
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
             <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
-                <button type="submit" disabled={busy()} class="focusable mb-4 rounded bg-accent px-5 py-2 font-medium text-accent-on disabled:opacity-50" data-nav>
+                <button type="submit" disabled={busy()} class="btn primary mb-4" data-nav>
                     Sauvegarder
                 </button>
                 <Show when={error()}>
-                    <p role="alert" class="mb-4 rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error()}</p>
+                    <p role="alert" class="mb-4 alert">{error()}</p>
                 </Show>
             </div>
             <Show when={saved()}>

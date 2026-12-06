@@ -48,13 +48,13 @@ export default function Backups() {
                 </Show>
                 <button
                     type="button"
-                    class="focusable justify-self-start rounded-full bg-accent px-5 py-2 font-medium text-accent-on"
+                    class="btn primary justify-self-start"
                     data-nav
                     onClick={() => setCreating({ Database: true, Metadata: false, Subtitles: false, Trickplay: false })}
                 >
                     Créer une sauvegarde
                 </button>
-                <ul class="grid divide-y divide-line rounded-lg bg-raised">
+                <ul class="surface grid divide-y divide-line">
                     <For each={loaded(backups)} fallback={<li class="px-4 py-3 text-muted">Aucune sauvegarde</li>}>
                         {(b) => (
                             <li class="flex items-center space-x-4 px-4 py-3">
@@ -64,7 +64,7 @@ export default function Backups() {
                                         {when(b.DateCreated)} · version {b.ServerVersion} · {contents(b.Options)}
                                     </p>
                                 </div>
-                                <button type="button" class="focusable rounded-full bg-white/5 px-4 py-2 text-sm" data-nav onClick={() => setRestoring(b)}>
+                                <button type="button" class="btn" data-nav onClick={() => setRestoring(b)}>
                                     Restaurer
                                 </button>
                             </li>
@@ -80,7 +80,7 @@ export default function Backups() {
                         </For>
                         <button
                             type="button"
-                            class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-accent-on"
+                            class="btn primary justify-self-start"
                             data-nav
                             onClick={() => {
                                 const body = o();

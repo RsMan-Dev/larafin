@@ -7,7 +7,6 @@ const HOUR = 60 * MINUTE;
 const DAYS: [string, string][] = [['Sunday', 'Dimanche'], ['Monday', 'Lundi'], ['Tuesday', 'Mardi'], ['Wednesday', 'Mercredi'], ['Thursday', 'Jeudi'], ['Friday', 'Vendredi'], ['Saturday', 'Samedi']];
 const INTERVALS = [15, 30, 60, 120, 180, 240, 360, 480, 720, 1440];
 const TYPES: [string, string][] = [['DailyTrigger', 'Quotidien'], ['WeeklyTrigger', 'Hebdomadaire'], ['IntervalTrigger', 'Intervalle'], ['StartupTrigger', 'Au démarrage du serveur']];
-const field = 'focusable rounded bg-raised px-3 py-2 outline-none';
 
 const clock = (ticks = 0) => `${Math.floor(ticks / HOUR)}:${String(Math.floor((ticks % HOUR) / MINUTE)).padStart(2, '0')}`;
 const every = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`);
@@ -47,27 +46,27 @@ export default function TriggerForm(props: { add: (trigger: Trigger) => void }) 
     return (
         <form class="grid gap-3 border-t border-line pt-4" onSubmit={submit}>
             <h3 class="font-medium">Ajouter un déclencheur</h3>
-            <select class={field} aria-label="Type de déclencheur" onChange={(e) => setType(e.currentTarget.value)}>
+            <select class="field" aria-label="Type de déclencheur" onChange={(e) => setType(e.currentTarget.value)}>
                 <For each={TYPES}>{([v, text]) => <option value={v} selected={v === type()}>{text}</option>}</For>
             </select>
             <Show when={type() === 'WeeklyTrigger'}>
-                <select class={field} aria-label="Jour" onChange={(e) => setDay(e.currentTarget.value)}>
+                <select class="field" aria-label="Jour" onChange={(e) => setDay(e.currentTarget.value)}>
                     <For each={DAYS}>{([v, text]) => <option value={v} selected={v === day()}>{text}</option>}</For>
                 </select>
             </Show>
             <Show when={type() === 'DailyTrigger' || type() === 'WeeklyTrigger'}>
-                <input type="time" required class={field} aria-label="Heure" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+                <input type="time" required class="field" aria-label="Heure" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
             </Show>
             <Show when={type() === 'IntervalTrigger'}>
-                <select class={field} aria-label="Intervalle" onChange={(e) => setInterval(Number(e.currentTarget.value))}>
+                <select class="field" aria-label="Intervalle" onChange={(e) => setInterval(Number(e.currentTarget.value))}>
                     <For each={INTERVALS}>{(v) => <option value={v} selected={v === interval()}>{every(v)}</option>}</For>
                 </select>
             </Show>
             <label class="grid gap-1 text-sm text-muted">
                 Durée maximale en heures (0 = illimitée)
-                <input type="number" min="0" step="0.5" class={field} value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
+                <input type="number" min="0" step="0.5" class="field" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
             </label>
-            <button type="submit" class="focusable justify-self-start rounded bg-accent px-4 py-2 font-medium text-accent-on" data-nav>Ajouter</button>
+            <button type="submit" class="btn primary justify-self-start" data-nav>Ajouter</button>
         </form>
     );
 }

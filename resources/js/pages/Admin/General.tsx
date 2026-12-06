@@ -50,7 +50,7 @@ export default function General() {
         <AdminLayout section="general" title="Paramètres généraux">
             <div class="grid gap-10">
                 <section class="grid gap-4">
-                    <h2 class="text-lg font-medium">Serveur</h2>
+                    <h2 class="section-title">Serveur</h2>
                     <ConfigForm
                         path="/System/Configuration"
                         value={loaded(system)}
@@ -60,7 +60,7 @@ export default function General() {
                     />
                 </section>
                 <section class="grid gap-4">
-                    <h2 class="text-lg font-medium">Apparence</h2>
+                    <h2 class="section-title">Apparence</h2>
                     <ConfigForm
                         path="/System/Configuration/webtheme"
                         value={loaded(theme)}
@@ -74,7 +74,7 @@ export default function General() {
                     />
                 </section>
                 <section class="grid gap-4">
-                    <h2 class="text-lg font-medium">Image de marque</h2>
+                    <h2 class="section-title">Image de marque</h2>
                     <h3 class="text-sm text-muted">Écran de démarrage</h3>
                     <ImagePicker path="/Branding/Splashscreen" show="/Branding/Splashscreen" />
                     <ConfigForm

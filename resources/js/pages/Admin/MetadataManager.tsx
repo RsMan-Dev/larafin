@@ -23,13 +23,13 @@ function Node(props: { item: BaseItem; depth: number; pick: (item: BaseItem) => 
     const folder = () => !!props.item.ChildCount || ['Series', 'Season', 'BoxSet', 'Folder', 'CollectionFolder', 'MusicAlbum', 'MusicArtist', 'Playlist'].includes(props.item.Type);
     return (
         <li>
-            <div class={`flex items-center rounded ${props.picked === props.item.Id ? 'bg-white/10' : ''}`} style={{ 'padding-left': `${props.depth * 16}px` }}>
+            <div class="flex items-center" style={{ 'padding-left': `${props.depth * 16}px` }}>
                 <Show when={folder()} fallback={<span class="w-9 shrink-0" />}>
-                    <button type="button" class="focusable grid h-9 w-9 shrink-0 place-items-center rounded-full text-soft" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
+                    <button type="button" class="btn icon" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
                         <Icon name={open() ? 'expand_more' : 'chevron_right'} size={20} />
                     </button>
                 </Show>
-                <button type="button" class="focusable min-w-0 flex-1 truncate py-1.5 text-left text-sm" data-nav onClick={() => props.pick(props.item)}>
+                <button type="button" class="nav-link min-w-0 flex-1 truncate text-left" data-nav aria-pressed={props.picked === props.item.Id} onClick={() => props.pick(props.item)}>
                     {props.item.Name}
                 </button>
             </div>
@@ -60,11 +60,11 @@ export default function MetadataManager() {
             <div class="grid gap-6 md:grid-cols-2">
                 <div class="grid content-start gap-2">
                     <Notice text={roots.error && message(roots.error)} />
-                    <ul class="max-h-[70vh] overflow-y-auto rounded-lg bg-raised p-2">
+                    <ul class="surface max-h-[70vh] overflow-y-auto p-2">
                         <For each={roots.error ? [] : roots()}>{(item) => <Node item={item} depth={0} pick={setPicked} picked={picked()?.Id} />}</For>
                     </ul>
                 </div>
-                <section class="grid content-start gap-3 rounded-lg bg-raised p-4">
+                <section class="grid content-start gap-3 surface p-4">
                     <Show when={picked()} fallback={<p class="text-muted">Choisissez un élément dans l’arbre.</p>}>
                         {(item) => (
                             <>
@@ -73,7 +73,7 @@ export default function MetadataManager() {
                                 <div class="flex flex-wrap -ml-2 -mb-2 *:ml-2 *:mb-2">
                                     <For each={ACTIONS}>
                                         {([kind, label]) => (
-                                            <button type="button" class="focusable mb-2 rounded-full bg-white/5 px-4 py-2 text-sm" data-nav onClick={() => edit(kind)}>
+                                            <button type="button" class="btn mb-2" data-nav onClick={() => edit(kind)}>
                                                 {label}
                                             </button>
                                         )}

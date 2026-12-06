@@ -52,12 +52,12 @@ export default function Guide() {
 
     return (
         <>
-            <div class="mb-3 flex flex-wrap gap-2">
+            <div class="mb-3 flex flex-wrap space-x-2">
                 <For each={Array.from({ length: 7 }, (_, i) => i)}>
                     {(i) => (
                         <button
                             type="button"
-                            class={`focusable rounded-full px-4 py-1.5 text-sm ${offset() === i ? 'bg-soft text-ink' : 'bg-white/5 text-soft'}`}
+                            class="nav-link"
                             data-nav
                             aria-pressed={offset() === i}
                             onClick={() => setOffset(i)}
@@ -69,17 +69,17 @@ export default function Guide() {
             </div>
             <div ref={jumpToNow} class="scroller overflow-x-auto">
                 <div class="relative" style={{ width: `${24 * 60 * PX + 160}px` }}>
-                    <div class="flex h-8 pl-40 text-xs text-muted">
+                    <ul class="flex h-8 pl-40 text-xs text-muted">
                         <For each={Array.from({ length: 24 }, (_, h) => h)}>
-                            {(h) => <div class="shrink-0" style={{ width: `${60 * PX}px` }}>{hour(new Date(start() + h * 3_600_000).toISOString())}</div>}
+                            {(h) => <li class="shrink-0" style={{ width: `${60 * PX}px` }}>{hour(new Date(start() + h * 3_600_000).toISOString())}</li>}
                         </For>
-                    </div>
+                    </ul>
                     <For each={visible()}>
                         {(c) => (
                             <div class="relative mb-1 flex h-16">
                                 <button
                                     type="button"
-                                    class="focusable sticky left-0 z-10 flex w-40 shrink-0 items-center space-x-2 rounded-lg bg-raised px-2 text-left text-sm"
+                                    class="focusable surface sticky left-0 z-10 flex w-40 shrink-0 items-center space-x-2 px-2 text-left text-sm"
                                     data-nav
                                     onClick={() => void watch(c.Id)}
                                 >

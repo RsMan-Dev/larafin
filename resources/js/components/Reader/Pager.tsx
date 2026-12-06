@@ -108,7 +108,6 @@ export default function Pager<T>(props: {
         };
     };
 
-    const chevron = 'focusable pointer-events-auto grid h-[2.35rem] w-[2.35rem] place-items-center rounded-full bg-black/50 text-white disabled:opacity-40';
 
     return (
         <div class="relative h-full w-full overflow-hidden" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
@@ -135,11 +134,11 @@ export default function Pager<T>(props: {
             </div>
             <Show when={props.controls !== false}>
                 <div class="pointer-events-none absolute inset-x-0 top-1/2 flex justify-between px-2">
-                    <button type="button" class={chevron} data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
+                    <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
                         disabled={props.rtl ? props.index >= last() : props.index <= 0} onClick={() => step(-1)}>
                         <Icon name="chevron_left" />
                     </button>
-                    <button type="button" class={chevron} data-nav aria-label={props.rtl ? 'Précédent' : 'Suivant'}
+                    <button type="button" class="btn icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Précédent' : 'Suivant'}
                         disabled={props.rtl ? props.index <= 0 : props.index >= last()} onClick={() => step(1)}>
                         <Icon name="chevron_right" />
                     </button>

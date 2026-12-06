@@ -12,7 +12,7 @@ const activity = (date: string | null) => (date ? `Dernière activité ${date.sl
 function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDelete: () => void }) {
     const flags = () => [props.user.Policy.IsAdministrator && 'Administrateur', props.user.Policy.IsDisabled && 'Désactivé'];
     return (
-        <article class="relative flex flex-col overflow-hidden rounded-lg bg-raised">
+        <article class="surface relative flex flex-col overflow-hidden">
             <div class="grid h-36 place-items-center bg-white/5">
                 <Icon name="person" size={64} class="text-muted" />
             </div>
@@ -29,7 +29,7 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
                 <button
                     type="button"
                     data-nav
-                    class="focusable grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-white/10"
+                    class="btn icon"
                     aria-label={`Options de ${props.user.Name}`}
                     aria-expanded={props.open}
                     onClick={props.onMenu}
@@ -38,14 +38,14 @@ function Card(props: { user: AdminUser; open: boolean; onMenu: () => void; onDel
                 </button>
             </div>
             <Show when={props.open}>
-                <div class="absolute right-3 bottom-16 z-10 flex flex-col overflow-hidden rounded-lg bg-panel py-1 shadow-lg">
-                    <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="focusable px-4 py-2 text-sm hover:bg-white/10">
+                <div class="popover absolute right-3 bottom-16 z-10 flex flex-col overflow-hidden">
+                    <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="menu-item">
                         Modifier
                     </Link>
-                    <Link href={`/web/admin/users/${props.user.Id}?tab=access`} data-nav class="focusable px-4 py-2 text-sm hover:bg-white/10">
+                    <Link href={`/web/admin/users/${props.user.Id}?tab=access`} data-nav class="menu-item">
                         Accès
                     </Link>
-                    <button type="button" data-nav class="focusable px-4 py-2 text-left text-sm text-red-400 hover:bg-white/10" onClick={props.onDelete}>
+                    <button type="button" data-nav class="menu-item text-red-400" onClick={props.onDelete}>
                         Supprimer
                     </button>
                 </div>
@@ -73,7 +73,7 @@ export default function Users() {
     return (
         <AdminLayout section="users" title="Utilisateurs">
             <Banner error={error() ?? (users.error ? message(users.error) : null)} />
-            <Link href="/web/admin/users/new" data-nav aria-label="Nouvel utilisateur" class="focusable mb-6 grid h-10 w-10 place-items-center rounded-full bg-raised">
+            <Link href="/web/admin/users/new" data-nav aria-label="Nouvel utilisateur" class="btn icon mb-6">
                 <Icon name="add" />
             </Link>
             <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">

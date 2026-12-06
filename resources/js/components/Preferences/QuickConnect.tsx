@@ -29,14 +29,14 @@ export default function QuickConnect() {
             <label class="flex flex-col space-y-2 text-sm text-soft">
                 Code de connexion rapide
                 <input
-                    class="focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]"
+                    class="field"
                     data-nav
                     value={code()}
                     onInput={(e) => setCode(e.currentTarget.value)}
                     required
                 />
             </label>
-            <button type="submit" class="focusable rounded-lg bg-accent py-3 font-semibold text-accent-on" data-nav>
+            <button type="submit" class="btn primary" data-nav>
                 Autoriser
             </button>
             <Show when={error()}>

@@ -27,7 +27,7 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
                     {(channel) => (
                         <label class="flex flex-col space-y-1 text-sm text-muted">
                             {channel.Name}
-                            <select class="focusable w-full rounded-md bg-raised px-3 py-2" data-nav onChange={(e) => map(channel.Value, e.currentTarget.value)}>
+                            <select class="field w-full" data-nav onChange={(e) => map(channel.Value, e.currentTarget.value)}>
                                 <option value="">Aucune</option>
                                 <For each={options()?.ProviderChannels}>
                                     {(guide) => (

@@ -5,9 +5,6 @@ import type { BaseItem } from '../../types';
 import Icon from '../Icon';
 import { instantMix, playIds, shuffle } from './playback';
 
-const ROUND =
-    'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
-
 /** Trailer, shuffle, instant mix and recording buttons, shown by the same rules as the reference page. */
 export default function Actions(props: { item: BaseItem; fail: (e: unknown) => void }) {
     const it = () => props.item;
@@ -46,24 +43,24 @@ export default function Actions(props: { item: BaseItem; fail: (e: unknown) => v
     return (
         <>
             <Show when={(it().LocalTrailerCount ?? 0) > 0 || it().RemoteTrailers?.length}>
-                <button type="button" class={ROUND} data-nav aria-label="Bande-annonce" onClick={run(trailers)}>
+                <button type="button" class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Bande-annonce" onClick={run(trailers)}>
                     <Icon name="movie" />
                 </button>
             </Show>
             <Show when={!program() && folder()}>
-                <button type="button" class={ROUND} data-nav aria-label="Mélanger" onClick={run(() => shuffle(it()))}>
+                <button type="button" class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Mélanger" onClick={run(() => shuffle(it()))}>
                     <Icon name="shuffle" />
                 </button>
             </Show>
             <Show when={music()}>
-                <button type="button" class={ROUND} data-nav aria-label="Mix instantané" onClick={run(() => instantMix(it()))}>
+                <button type="button" class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Mix instantané" onClick={run(() => instantMix(it()))}>
                     <Icon name="explore" />
                 </button>
             </Show>
             <Show when={program() && managed()}>
                 <button
                     type="button"
-                    class={ROUND}
+                    class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
                     data-nav
                     aria-label={timerId() ? 'Annuler l’enregistrement' : 'Enregistrer'}
                     aria-pressed={!!timerId()}
@@ -72,7 +69,7 @@ export default function Actions(props: { item: BaseItem; fail: (e: unknown) => v
                     <Icon name={timerId() ? 'cancel' : 'fiber_manual_record'} class={timerId() ? '' : 'text-red-500'} />
                 </button>
                 <Show when={it().IsSeries}>
-                    <button type="button" class={ROUND} data-nav aria-label="Enregistrer la série" onClick={run(recordSeries)}>
+                    <button type="button" class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Enregistrer la série" onClick={run(recordSeries)}>
                         <Icon name="repeat" />
                     </button>
                 </Show>

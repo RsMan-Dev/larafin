@@ -69,28 +69,30 @@ export default function Login() {
         <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
             <Logo />
             <Show when={error()}>
-                <p role="alert" class="w-full max-w-sm rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
+                <p role="alert" class="alert w-full max-w-sm">
                     {error()}
                 </p>
             </Show>
             <Show when={users()?.length}>
-                <section aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
+                <ul aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
                         {(u) => (
-                            <button
-                                type="button"
-                                data-nav
-                                class="focusable mb-6 flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
-                                onClick={() => pick(u.Name)}
-                            >
-                                <span class="flex size-20 items-center justify-center rounded-full bg-raised text-2xl font-semibold text-white">
-                                    {u.Name.charAt(0).toUpperCase()}
-                                </span>
-                                <span class="w-full truncate text-center">{u.Name}</span>
-                            </button>
+                            <li>
+                                <button
+                                    type="button"
+                                    data-nav
+                                    class="focusable flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
+                                    onClick={() => pick(u.Name)}
+                                >
+                                    <span class="flex size-20 items-center justify-center rounded-full bg-raised text-2xl font-semibold text-white">
+                                        {u.Name.charAt(0).toUpperCase()}
+                                    </span>
+                                    <span class="w-full truncate text-center">{u.Name}</span>
+                                </button>
+                            </li>
                         )}
                     </For>
-                </section>
+                </ul>
             </Show>
             <form
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
@@ -135,15 +137,15 @@ export default function Login() {
                     />
                     Se souvenir de moi
                 </label>
-                <button type="submit" disabled={form.processing} class="btn primary w-full py-3">
+                <button type="submit" disabled={form.processing} class="btn primary w-full">
                     Se connecter
                 </button>
                 <Show when={enabled()}>
-                    <button type="button" data-nav class="btn focusable w-full py-3" onClick={startQuick}>
+                    <button type="button" data-nav class="btn w-full" onClick={startQuick}>
                         Connexion rapide
                     </button>
                 </Show>
-                <a href="/web/forgotpasswordpin" data-nav class="btn focusable w-full py-3 text-center">
+                <a href="/web/forgotpasswordpin" data-nav class="btn w-full">
                     Mot de passe oublié ?
                 </a>
             </form>

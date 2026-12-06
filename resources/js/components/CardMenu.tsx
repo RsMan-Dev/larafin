@@ -7,7 +7,6 @@ import type { BaseItem, UserData } from '../types';
 export const playable = (item: BaseItem) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
-const ITEM = 'focusable flex w-full items-center whitespace-nowrap px-3 py-2 text-left text-sm text-soft hover:bg-white/10';
 
 /** The "more" popover of a card; closes on an outside click or Escape. */
 export default function CardMenu(props: {
@@ -36,22 +35,22 @@ export default function CardMenu(props: {
         <div
             ref={root}
             role="menu"
-            class={`anim-pop pointer-events-auto absolute ${flip() ? 'left-2' : 'right-2'} bottom-12 z-20 w-56 overflow-hidden rounded-lg bg-panel py-1 shadow-xl`}
+            class={`popover anim-pop pointer-events-auto absolute ${flip() ? 'left-2' : 'right-2'} bottom-12 z-20 w-56 overflow-hidden`}
         >
             <Show when={playable(props.item)}>
-                <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} data-media={props.item.MediaType} class={ITEM} data-nav>
+                <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} data-media={props.item.MediaType} class="menu-item" role="menuitem" data-nav>
                     Lire
                 </Link>
             </Show>
-            <button type="button" class={ITEM} data-nav onClick={() => void togglePlayed(props.item).then(props.onChange)}>
+            <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => void togglePlayed(props.item).then(props.onChange)}>
                 {props.userData?.Played ? 'Marquer comme non vu' : 'Marquer comme vu'}
             </button>
-            <button type="button" class={ITEM} data-nav onClick={() => void toggleFavorite(props.item).then(props.onChange)}>
+            <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => void toggleFavorite(props.item).then(props.onChange)}>
                 {props.userData?.IsFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
             </button>
             <Show when={props.item.SeriesId}>
                 {(id) => (
-                    <Link href={`/web/items/${id()}`} class={ITEM} data-nav>
+                    <Link href={`/web/items/${id()}`} class="menu-item" role="menuitem" data-nav>
                         Voir la série
                     </Link>
                 )}

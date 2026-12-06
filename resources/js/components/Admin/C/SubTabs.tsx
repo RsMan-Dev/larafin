@@ -8,7 +8,7 @@ export default function SubTabs<T extends string>(props: { tabs: [T, string][]; 
                 {([key, label]) => (
                     <button
                         type="button"
-                        class={`focusable rounded-full px-4 py-1.5 text-sm font-medium mb-2 ${props.current === key ? 'bg-soft text-ink' : 'bg-white/5 text-soft'}`}
+                        class="nav-link mb-2"
                         data-nav
                         aria-pressed={props.current === key}
                         onClick={() => props.pick(key)}

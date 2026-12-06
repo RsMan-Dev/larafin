@@ -13,9 +13,6 @@ const KIND = {
     Subtitle: { command: 'SetSubtitleStreamIndex', icon: 'subtitles', label: 'Sous-titres' },
 } as const;
 
-const button =
-    'focusable flex h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10';
-
 function Sheet(props: { label: string; choices: Choice[]; onPick: (index?: number) => void }) {
     return (
         <Dialog label={props.label} sheet onClose={() => props.onPick()}>
@@ -26,7 +23,7 @@ function Sheet(props: { label: string; choices: Choice[]; onPick: (index?: numbe
                             type="button"
                             role="menuitemradio"
                             aria-checked={c.active}
-                            class={`focusable flex w-full items-center space-x-3 px-4 py-2 text-left text-sm hover:bg-white/10 ${c.active ? 'text-accent' : 'text-soft'}`}
+                            class="menu-item"
                             data-nav
                             onClick={() => props.onPick(c.index)}
                         >
@@ -56,7 +53,7 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
     };
     return (
         <Show when={show()}>
-            <button type="button" data-nav aria-label={k.label} title={k.label} class={button} onClick={open}>
+            <button type="button" data-nav aria-label={k.label} title={k.label} class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10" onClick={open}>
                 <Icon name={k.icon} size={24} />
             </button>
         </Show>

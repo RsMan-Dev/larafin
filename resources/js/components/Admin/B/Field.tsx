@@ -1,7 +1,6 @@
 import { For, createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 
-const field = 'focusable w-full rounded-md bg-raised px-3 py-2';
 
 export function Input(props: {
     label: string;
@@ -20,7 +19,7 @@ export function Input(props: {
                 max={props.max}
                 value={props.value}
                 data-nav
-                class={field}
+                class="field w-full"
                 onInput={(e) => props.onInput(e.currentTarget.value)}
             />
         </label>
@@ -59,7 +58,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
                 type="text"
                 value={text()}
                 data-nav
-                class={field}
+                class="field w-full"
                 onInput={(e) => setText(e.currentTarget.value)}
                 onKeyDown={add}
             />
@@ -70,7 +69,7 @@ export function Tags(props: { label: string; values: string[]; onChange: (values
                             type="button"
                             data-nav
                             aria-label={`Retirer ${tag}`}
-                            class="focusable mb-2 rounded-full bg-white/10 px-3 py-1 text-sm text-soft"
+                            class="focusable chip mb-2"
                             onClick={() => props.onChange(props.values.filter((v) => v !== tag))}
                         >
                             {tag} ×
@@ -87,7 +86,7 @@ export function Save(props: { children?: JSX.Element; onClick: () => void }) {
         <button
             type="button"
             data-nav
-            class="focusable mt-4 self-start rounded-full bg-accent px-6 py-2 font-medium text-accent-on"
+            class="btn primary mt-4 self-start"
             onClick={props.onClick}
         >
             {props.children ?? 'Enregistrer'}

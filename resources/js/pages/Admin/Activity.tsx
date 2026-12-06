@@ -36,7 +36,7 @@ export default function Activity() {
                         {([label], i) => (
                             <button
                                 type="button"
-                                class={`focusable rounded-full px-4 py-1.5 text-sm ${filter() === i() ? 'bg-[#e6e9ef] text-ink' : 'bg-white/5 text-soft'}`}
+                                class="nav-link"
                                 data-nav
                                 aria-pressed={filter() === i()}
                                 onClick={() => pick(i())}
@@ -52,7 +52,7 @@ export default function Activity() {
                     </span>
                     <button
                         type="button"
-                        class="focusable grid h-9 w-9 place-items-center rounded-full disabled:opacity-40"
+                        class="btn icon"
                         data-nav
                         aria-label="Page précédente"
                         disabled={start() === 0}
@@ -62,7 +62,7 @@ export default function Activity() {
                     </button>
                     <button
                         type="button"
-                        class="focusable grid h-9 w-9 place-items-center rounded-full disabled:opacity-40"
+                        class="btn icon"
                         data-nav
                         aria-label="Page suivante"
                         disabled={start() + PAGE >= total()}
@@ -73,7 +73,7 @@ export default function Activity() {
                 </div>
             </div>
             <Notice text={log.error && message(log.error)} />
-            <div class="overflow-x-auto rounded-lg bg-raised">
+            <div class="surface overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-muted">
                         <tr class="border-b border-line">

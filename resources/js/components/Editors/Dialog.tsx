@@ -56,12 +56,12 @@ export function Tags(props: { label: string; value: string[]; onChange: (v: stri
     return (
         <div>
             <span class="label">{props.label}</span>
-            <div class="mt-1 flex flex-wrap gap-2">
+            <div class="mt-1 flex flex-wrap">
                 <For each={props.value}>
                     {(t) => (
                         <button
                             type="button"
-                            class="chip focusable"
+                            class="chip focusable mr-2 mb-2"
                             data-nav
                             title="Retirer"
                             onClick={() => props.onChange(props.value.filter((x) => x !== t))}
@@ -74,6 +74,7 @@ export function Tags(props: { label: string; value: string[]; onChange: (v: stri
             <div class="mt-1 flex space-x-2">
                 <input
                     class="field min-w-0 flex-1"
+                    aria-label={props.label}
                     data-nav
                     value={text()}
                     onInput={(e) => setText(e.currentTarget.value)}

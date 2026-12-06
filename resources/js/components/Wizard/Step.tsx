@@ -5,7 +5,6 @@ import { setApi } from '../../api';
 
 const STEPS = ['start', 'user', 'library', 'settings', 'remoteaccess', 'finish'];
 const SESSION = 'wizard-api';
-export const input = 'rounded bg-raised px-3 py-2 outline-none focus:outline-2 focus:outline-accent';
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The account made at the user step signs the later steps in: shared props carry no token before it exists. */
@@ -43,18 +42,18 @@ export default function Step(props: {
             >
                 <h1 class="text-xl font-semibold">{props.title}</h1>
                 <Show when={props.error}>
-                    <p role="alert" class="rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300">
+                    <p role="alert" class="alert">
                         {props.error}
                     </p>
                 </Show>
                 {props.children}
                 <div class="flex justify-between">
                     <Show when={at > 1} fallback={<span />}>
-                        <button type="button" class="focusable rounded bg-white/5 px-4 py-2 text-soft" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
+                        <button type="button" class="btn" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
                             Précédent
                         </button>
                     </Show>
-                    <button type="submit" class="focusable rounded bg-accent px-4 py-2 font-medium text-accent-on disabled:opacity-40" data-nav disabled={props.busy}>
+                    <button type="submit" class="btn primary" data-nav disabled={props.busy}>
                         {props.nextLabel ?? 'Suivant'}
                     </button>
                 </div>

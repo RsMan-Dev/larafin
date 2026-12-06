@@ -44,7 +44,7 @@ export default function Devices() {
             <div class="mb-4 flex justify-end">
                 <button
                     type="button"
-                    class="focusable rounded-full bg-red-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+                    class="btn danger"
                     data-nav
                     disabled={others().length === 0}
                     onClick={() => setRemoving({ ids: others().map((d) => d.Id), name: 'tous les appareils' })}
@@ -57,7 +57,7 @@ export default function Devices() {
             <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <For each={devices()?.Items}>
                     {(d) => (
-                        <li class="flex flex-col space-y-2 rounded-lg bg-raised p-4">
+                        <li class="flex flex-col space-y-2 surface p-4">
                             <p class="font-medium">{d.CustomName || d.Name}</p>
                             <p class="text-sm text-muted">
                                 {d.AppName} {d.AppVersion}
@@ -72,7 +72,7 @@ export default function Devices() {
                                     <div class="mt-auto flex space-x-2 pt-2">
                                         <button
                                             type="button"
-                                            class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm"
+                                            class="btn"
                                             data-nav
                                             onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
                                         >
@@ -81,7 +81,7 @@ export default function Devices() {
                                         <Show when={d.Id !== CURRENT}>
                                             <button
                                                 type="button"
-                                                class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm"
+                                                class="btn"
                                                 data-nav
                                                 onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
                                             >
@@ -103,14 +103,14 @@ export default function Devices() {
                                     </label>
                                     <input
                                         id={`device-${d.Id}`}
-                                        class="mb-2 min-w-0 flex-1 rounded-lg bg-panel px-3 py-2"
+                                        class="field mb-2 min-w-0 flex-1"
                                         value={renaming()?.value ?? ''}
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
-                                    <button type="submit" class="focusable mb-2 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-on" data-nav>
+                                    <button type="submit" class="btn primary mb-2" data-nav>
                                         Enregistrer
                                     </button>
-                                    <button type="button" class="focusable rounded-full bg-white/5 px-4 py-1.5 text-sm" data-nav onClick={() => setRenaming(null)}>
+                                    <button type="button" class="btn" data-nav onClick={() => setRenaming(null)}>
                                         Annuler
                                     </button>
                                 </form>

@@ -2,7 +2,7 @@ import { createSignal, For } from 'solid-js';
 import { api } from '../../api';
 import type { BaseItem } from '../../types';
 import { openLayer } from './host';
-import { BTN, Dialog, FIELD, PRIMARY } from './ui';
+import { Dialog } from './ui';
 
 const MODES: [string, string][] = [
     ['scan', 'Rechercher les fichiers nouveaux ou modifiés'],
@@ -48,12 +48,12 @@ export function refreshItems(items: BaseItem[]): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class={BTN} data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class={PRIMARY} data-nav onClick={() => void start()}>Actualiser</button>
+                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="btn primary" data-nav onClick={() => void start()}>Actualiser</button>
                     </>
                 }
             >
-                <select class={FIELD} data-nav value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
+                <select class="field w-full" data-nav aria-label="Mode" value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
                     <For each={MODES}>{([value, label]) => <option value={value}>{label}</option>}</For>
                 </select>
                 <label class="flex items-center space-x-2 text-sm">

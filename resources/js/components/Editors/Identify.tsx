@@ -89,22 +89,26 @@ export default function Identify(props: EditorProps) {
                 </label>
             </div>
             <Notice error={error()} empty={matches()?.length === 0 && 'Aucun résultat.'} />
-            <For each={matches() ?? []}>
-                {(m) => (
-                    <button type="button" class="focusable flex w-full space-x-3 rounded bg-raised p-2 text-left" data-nav onClick={() => void apply(m)}>
-                        <Show when={m.ImageUrl} fallback={<div class="h-20 w-14 shrink-0 rounded bg-black/30" />}>
-                            <img class="h-20 w-14 shrink-0 rounded object-cover" loading="lazy" src={m.ImageUrl} alt="" />
-                        </Show>
-                        <span class="min-w-0">
-                            <span class="block font-medium">
-                                {m.Name} {m.ProductionYear ? `(${m.ProductionYear})` : ''}
-                            </span>
-                            <span class="block text-xs text-muted">{m.SearchProviderName}</span>
-                            <span class="line-clamp-2 block text-sm text-soft">{m.Overview}</span>
-                        </span>
-                    </button>
-                )}
-            </For>
+            <ul>
+                <For each={matches() ?? []}>
+                    {(m) => (
+                        <li>
+                            <button type="button" class="surface focusable flex w-full space-x-3 p-2 text-left" data-nav onClick={() => void apply(m)}>
+                                <Show when={m.ImageUrl} fallback={<div class="h-20 w-14 shrink-0 rounded bg-black/30" />}>
+                                    <img class="h-20 w-14 shrink-0 rounded object-cover" loading="lazy" src={m.ImageUrl} alt="" />
+                                </Show>
+                                <span class="min-w-0">
+                                    <span class="block font-medium">
+                                        {m.Name} {m.ProductionYear ? `(${m.ProductionYear})` : ''}
+                                    </span>
+                                    <span class="block text-xs text-muted">{m.SearchProviderName}</span>
+                                    <span class="line-clamp-2 block text-sm text-soft">{m.Overview}</span>
+                                </span>
+                            </button>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </Dialog>
     );
 }

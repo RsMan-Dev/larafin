@@ -45,14 +45,12 @@ const loadViews = () =>
         },
     ));
 
-const entry = 'focusable relative flex items-center rounded-lg px-4 py-2.5 text-sm text-soft transition-colors duration-200';
-
 function Entry(props: { href: string; icon: string; label: string }) {
     const here = () => location.pathname === props.href;
     return (
         <Link
             href={props.href}
-            class={`${entry} ${here() ? 'bg-white/10 text-white' : ''}`}
+            class="nav-link relative flex items-center"
             data-nav
             aria-current={here() ? 'page' : undefined}
         >
@@ -68,28 +66,28 @@ function Entry(props: { href: string; icon: string; label: string }) {
 function Tabs(props: { tabs: Tab[]; class: string }) {
     return (
         <nav class={props.class}>
-            <For each={props.tabs}>
-                {(tab) => (
-                    <Link
-                        href={tab.href}
-                        ref={(el) => tab.current && queueMicrotask(() => el.scrollIntoView({ block: 'nearest', inline: 'center' }))}
+            <ul class="flex w-full items-center">
+                <For each={props.tabs}>
+                    {(tab) => (
                         // auto margins centre the row when it fits; justify-center would push overflow out of reach on the left
-                        class={`focusable mx-2 my-1 flex h-[2.5rem] shrink-0 items-center rounded-2xl px-5 first:ml-auto last:mr-auto ${
-                            tab.current ? 'bg-soft text-black' : 'bg-ink/85 text-soft'
-                        }`}
-                        data-nav
-                        aria-current={tab.current ? 'page' : undefined}
-                    >
-                        <Show when={tab.icon}>{(icon) => <Icon name={icon()} size={20} class="mr-2.5" />}</Show>
-                        {tab.label}
-                    </Link>
-                )}
-            </For>
+                        <li class="flex shrink-0 first:ml-auto last:mr-auto">
+                            <Link
+                                href={tab.href}
+                                ref={(el) => tab.current && queueMicrotask(() => el.scrollIntoView({ block: 'nearest', inline: 'center' }))}
+                                class="nav-link mx-2 my-1 flex h-[2.5rem] shrink-0 items-center"
+                                data-nav
+                                aria-current={tab.current ? 'page' : undefined}
+                            >
+                                <Show when={tab.icon}>{(icon) => <Icon name={icon()} size={20} class="mr-2.5" />}</Show>
+                                {tab.label}
+                            </Link>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </nav>
     );
 }
-
-const iconButton = 'focusable mx-1 grid h-[2.35rem] w-[2.35rem] shrink-0 place-items-center rounded-full text-soft transition-colors duration-200 hover:bg-white/10';
 
 /** The page frame: fixed top bar, side drawer, and padded content. */
 export default function AppShell(props: {
@@ -122,14 +120,14 @@ export default function AppShell(props: {
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">
                         <Show when={props.back}>
-                            <button type="button" class={iconButton} data-nav aria-label="Retour" onClick={() => history.back()}>
+                            <button type="button" class="btn icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
                                 <Icon name="arrow_back" />
                             </button>
-                            <Link href="/web" class={iconButton} data-nav aria-label="Accueil">
+                            <Link href="/web" class="btn icon mx-1" data-nav aria-label="Accueil">
                                 <Icon name="home" />
                             </Link>
                         </Show>
-                        <button type="button" class={iconButton} data-nav aria-label="Menu" onClick={() => setOpen(true)}>
+                        <button type="button" class="btn icon mx-1" data-nav aria-label="Menu" onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
                         <Show
@@ -145,9 +143,9 @@ export default function AppShell(props: {
                     </div>
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
                     <div class="ml-auto flex items-center space-x-1">
-                        <SyncPlayButton class={iconButton} />
+                        <SyncPlayButton class="btn icon mx-1" />
                         <CastMenu />
-                        <Link href="/web/search" class={iconButton} data-nav aria-label="Recherche">
+                        <Link href="/web/search" class="btn icon mx-1" data-nav aria-label="Recherche">
                             <Icon name="search" />
                         </Link>
                         <Link
@@ -188,34 +186,40 @@ export default function AppShell(props: {
             >
                 <Entry href="/web" icon="home" label="Accueil" />
                 <Entry href="/web?tab=favorites" icon="favorite" label="Favoris" />
-                <p class="px-4 pt-4 pb-1 text-sm text-muted">Médias</p>
-                <For each={mediaViews()}>
-                    {(view) => (
-                        <Entry
-                            href={view.CollectionType === 'livetv' ? '/web/livetv' : itemHref(view)}
-                            icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
-                            label={view.Name}
-                        />
-                    )}
-                </For>
+                <section>
+                    <h2 class="label px-4 pt-4 pb-1">Médias</h2>
+                    <For each={mediaViews()}>
+                        {(view) => (
+                            <Entry
+                                href={view.CollectionType === 'livetv' ? '/web/livetv' : itemHref(view)}
+                                icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
+                                label={view.Name}
+                            />
+                        )}
+                    </For>
+                </section>
                 <Show when={page.props.is_admin}>
-                    <p class="px-4 pt-4 pb-1 text-sm text-muted">Administration</p>
-                    <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
+                    <section>
+                        <h2 class="label px-4 pt-4 pb-1">Administration</h2>
+                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
+                    </section>
                 </Show>
-                <p class="px-4 pt-4 pb-1 text-sm text-muted">Utilisateur</p>
-                <Entry href="/web/preferences" icon="settings" label="Paramètres" />
-                <button
-                    type="button"
-                    class={entry}
-                    data-nav
-                    onClick={() => {
-                        forget();
-                        router.post('/web/logout');
-                    }}
-                >
-                    <Icon name="logout" class="mr-4 text-muted" />
-                    Se déconnecter
-                </button>
+                <section>
+                    <h2 class="label px-4 pt-4 pb-1">Utilisateur</h2>
+                    <Entry href="/web/preferences" icon="settings" label="Paramètres" />
+                    <button
+                        type="button"
+                        class="menu-item"
+                        data-nav
+                        onClick={() => {
+                            forget();
+                            router.post('/web/logout');
+                        }}
+                    >
+                        <Icon name="logout" class="mr-4 text-muted" />
+                        Se déconnecter
+                    </button>
+                </section>
             </aside>
             <Screensaver />
         </div>

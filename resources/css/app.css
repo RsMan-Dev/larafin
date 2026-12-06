@@ -120,7 +120,10 @@ body {
 .nav-link:focus {
     @apply bg-veil/10 text-fg;
 }
-.nav-link[aria-current='page'] {
+.nav-link[aria-current='page'],
+.nav-link[aria-current='true'],
+.nav-link[aria-selected='true'],
+.nav-link[aria-pressed='true'] {
     @apply bg-fg text-ink;
 }
 .btn {
@@ -143,6 +146,31 @@ body {
 .btn.danger:hover,
 .btn.danger:focus {
     @apply bg-red-500/30;
+}
+/* The size sits on .icon alone so that a size utility (h-12 w-12) still overrides it. */
+.icon {
+    @apply h-10 w-10 shrink-0;
+}
+.btn.icon {
+    @apply bg-transparent p-0;
+}
+.btn.icon:hover,
+.btn.icon:focus {
+    @apply bg-veil/10;
+}
+.menu-item {
+    @apply flex w-full items-center rounded-lg px-4 py-3 text-left text-soft;
+    outline: none;
+}
+.menu-item:hover,
+.menu-item:focus {
+    @apply bg-veil/10 text-fg;
+}
+.alert {
+    @apply rounded-lg bg-red-500/15 px-4 py-2 text-sm text-red-200;
+}
+.popover {
+    @apply rounded-lg bg-panel/95 p-2 shadow-xl;
 }
 .field {
     @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-fg placeholder:text-muted;

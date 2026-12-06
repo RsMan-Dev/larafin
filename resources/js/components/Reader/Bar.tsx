@@ -20,20 +20,20 @@ export default function Bar(props: { title: string; onClose: () => void; childre
     });
 
     return (
-        <div
+        <header
             class={`fixed inset-x-0 top-0 z-10 flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${visible() ? '' : 'invisible opacity-0'}`}
         >
             <button
                 type="button"
                 data-nav
                 aria-label="Fermer"
-                class="focusable flex h-12 w-12 max-sm:h-10 max-sm:w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+                class="btn icon h-12 w-12 max-sm:h-10 max-sm:w-10"
                 onClick={props.onClose}
             >
                 <Icon name="close" />
             </button>
             <p class="min-w-0 flex-1 truncate text-lg font-medium">{props.title}</p>
             {props.children}
-        </div>
+        </header>
     );
 }

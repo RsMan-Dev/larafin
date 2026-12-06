@@ -103,10 +103,12 @@ export default function Metadata(props: EditorProps) {
             onClose={props.onClose}
             footer={
                 <>
-                <button type="button" class="btn primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
-                    Enregistrer
-                </button>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>
+                    <button type="button" class="btn primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
+                        Enregistrer
+                    </button>
+                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                        Fermer
+                    </button>
                 </>
             }
         >
@@ -148,12 +150,12 @@ export default function Metadata(props: EditorProps) {
                         <Show when={isSeries}>
                             <div>
                                 <span class="label">Jours de diffusion</span>
-                                <div class="mt-1 flex flex-wrap gap-2">
+                                <div class="mt-1 flex flex-wrap">
                                     <For each={DAYS}>
                                         {(name, i) => (
                                             <button
                                                 type="button"
-                                                class={`chip focusable ${form.AirDays?.includes(name) ? 'bg-white text-ink' : ''}`}
+                                                class="nav-link mr-2 mb-2" aria-pressed={!!form.AirDays?.includes(name)}
                                                 data-nav
                                                 onClick={() => setForm('AirDays', toggle(form.AirDays, name))}
                                             >
@@ -222,10 +224,10 @@ export default function Metadata(props: EditorProps) {
                         </label>
                         <div>
                             <span class="label">Champs verrouillés</span>
-                            <div class="mt-1 flex flex-wrap gap-3">
+                            <div class="mt-1 flex flex-wrap">
                                 <For each={LOCKS}>
                                     {([key, name]) => (
-                                        <label class="flex items-center space-x-1">
+                                        <label class="mr-3 mb-2 flex items-center space-x-1">
                                             <input
                                                 type="checkbox"
                                                 data-nav
@@ -250,26 +252,28 @@ function PeopleList(props: { people: Person[]; onChange: (v: Person[]) => void }
     return (
         <div>
             <span class="label">Personnes</span>
-            <For each={props.people}>
-                {(p, i) => (
-                    <div class="mt-1 flex space-x-2">
-                        <input class="field min-w-0 flex-1" data-nav value={p.Name} onInput={(e) => set(i(), { Name: e.currentTarget.value })} />
-                        <select class="field" data-nav onChange={(e) => set(i(), { Type: e.currentTarget.value })}>
-                            <For each={PERSON_TYPES}>
-                                {(t) => (
-                                    <option value={t} selected={t === p.Type}>
-                                        {t}
-                                    </option>
-                                )}
-                            </For>
-                        </select>
-                        <input class="field min-w-0 flex-1" data-nav placeholder="Rôle" value={p.Role ?? ''} onInput={(e) => set(i(), { Role: e.currentTarget.value })} />
-                        <button type="button" class="btn danger" data-nav onClick={() => props.onChange(props.people.filter((_, j) => j !== i()))}>
-                            ✕
-                        </button>
-                    </div>
-                )}
-            </For>
+            <ul>
+                <For each={props.people}>
+                    {(p, i) => (
+                        <li class="mt-1 flex space-x-2">
+                            <input class="field min-w-0 flex-1" data-nav aria-label="Nom" value={p.Name} onInput={(e) => set(i(), { Name: e.currentTarget.value })} />
+                            <select class="field" data-nav aria-label="Type" onChange={(e) => set(i(), { Type: e.currentTarget.value })}>
+                                <For each={PERSON_TYPES}>
+                                    {(t) => (
+                                        <option value={t} selected={t === p.Type}>
+                                            {t}
+                                        </option>
+                                    )}
+                                </For>
+                            </select>
+                            <input class="field min-w-0 flex-1" data-nav aria-label="Rôle" placeholder="Rôle" value={p.Role ?? ''} onInput={(e) => set(i(), { Role: e.currentTarget.value })} />
+                            <button type="button" class="btn danger" data-nav onClick={() => props.onChange(props.people.filter((_, j) => j !== i()))}>
+                                ✕
+                            </button>
+                        </li>
+                    )}
+                </For>
+            </ul>
             <button type="button" class="btn mt-2" data-nav onClick={() => props.onChange([...props.people, { Name: '', Type: 'Actor' }])}>
                 Ajouter une personne
             </button>

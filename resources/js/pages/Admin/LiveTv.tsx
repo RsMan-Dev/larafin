@@ -8,7 +8,6 @@ import ProviderDialog from '../../components/Admin/LiveTv/ProviderDialog';
 import TunerDialog from '../../components/Admin/LiveTv/TunerDialog';
 import type { LiveTvConfig, Provider, Tuner } from '../../components/Admin/LiveTv/types';
 
-const btn = 'focusable rounded-full bg-white/5 px-4 py-1.5 text-sm';
 const KIND: Record<string, string> = { hdhomerun: 'HD Homerun', m3u: 'M3U', xmltv: 'XMLTV' };
 
 /** Live TV administration: tuners, guide providers and their channel mapping. */
@@ -48,21 +47,21 @@ export default function LiveTv() {
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
                         <h2 class="text-lg font-semibold">Tuners</h2>
-                        <button type="button" class={btn} data-nav onClick={() => setTuner(null)}>
+                        <button type="button" class="btn" data-nav onClick={() => setTuner(null)}>
                             Ajouter un tuner
                         </button>
                     </div>
                     <For each={config()?.TunerHosts} fallback={<p class="text-muted">Aucun tuner.</p>}>
                         {(t) => (
-                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel p-3">
+                            <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
                                     <p class="truncate font-medium">{t.FriendlyName || t.Url}</p>
                                     <p class="truncate text-sm text-muted">{KIND[t.Type] ?? t.Type} · {t.Url}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" class={btn} data-nav onClick={() => setTuner(t)}>Modifier</button>
-                                    <button type="button" class={btn} data-nav onClick={() => call(`/LiveTv/Tuners/${t.Id}/Reset`, { method: 'POST' }, 'Tuner réinitialisé')}>Réinitialiser</button>
-                                    <button type="button" class={btn} data-nav onClick={() => setDoomed({ url: '/LiveTv/TunerHosts', label: t.Id ?? '' })}>Supprimer</button>
+                                    <button type="button" class="btn" data-nav onClick={() => setTuner(t)}>Modifier</button>
+                                    <button type="button" class="btn" data-nav onClick={() => call(`/LiveTv/Tuners/${t.Id}/Reset`, { method: 'POST' }, 'Tuner réinitialisé')}>Réinitialiser</button>
+                                    <button type="button" class="btn" data-nav onClick={() => setDoomed({ url: '/LiveTv/TunerHosts', label: t.Id ?? '' })}>Supprimer</button>
                                 </div>
                             </div>
                         )}
@@ -71,20 +70,20 @@ export default function LiveTv() {
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
                         <h2 class="text-lg font-semibold">Fournisseurs de guide</h2>
-                        <button type="button" class={btn} data-nav onClick={() => setAdding(true)}>
+                        <button type="button" class="btn" data-nav onClick={() => setAdding(true)}>
                             Ajouter un fournisseur
                         </button>
                     </div>
                     <For each={config()?.ListingProviders} fallback={<p class="text-muted">Aucun fournisseur de guide.</p>}>
                         {(p: Provider) => (
-                            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-panel p-3">
+                            <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
                                     <p class="font-medium">{KIND[p.Type] ?? p.Type}</p>
                                     <p class="truncate text-sm text-muted">{p.Path}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" class={btn} data-nav onClick={() => setMapping(p.Id)}>Mapper les chaînes</button>
-                                    <button type="button" class={btn} data-nav onClick={() => setDoomed({ url: '/LiveTv/ListingProviders', label: p.Id })}>Supprimer</button>
+                                    <button type="button" class="btn" data-nav onClick={() => setMapping(p.Id)}>Mapper les chaînes</button>
+                                    <button type="button" class="btn" data-nav onClick={() => setDoomed({ url: '/LiveTv/ListingProviders', label: p.Id })}>Supprimer</button>
                                 </div>
                             </div>
                         )}

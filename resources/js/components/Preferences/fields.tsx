@@ -26,8 +26,6 @@ const localKey = (key: string) => `larafin-${userId()}-${key}`;
 /** A browser-local setting (the part of the reference that never leaves the device), as a string. */
 export const localPref = (key: string, def = ''): string => localStorage.getItem(localKey(key)) ?? def;
 
-const text = 'focusable rounded-lg bg-raised px-3 py-2.5 text-base text-[#e6e9ef]';
-
 function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unknown {
     const raw = f.where === 'user' ? user?.Configuration[f.key] : f.where === 'display' ? prefs?.CustomPrefs[f.key] : localStorage.getItem(localKey(f.key));
     if (f.type === 'hidden') return raw;
@@ -42,10 +40,10 @@ function Input(props: { field: Field; value: string; onChange: (v: string) => vo
             {f().label}
             <Show
                 when={f().type !== 'area'}
-                fallback={<textarea class={text} rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />}
+                fallback={<textarea class="field" rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />}
             >
                 <input
-                    class={f().type === 'color' ? 'focusable h-10 w-20 rounded-lg bg-raised' : text}
+                    class={f().type === 'color' ? 'field h-10 w-20' : 'field'}
                     type={f().type}
                     data-nav
                     value={props.value}

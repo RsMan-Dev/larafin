@@ -31,7 +31,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
     return (
         <AppShell title={props.title}>
             <Show when={open()}>
-                <div class="fixed inset-x-0 top-14 bottom-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} />
+                <button type="button" tabindex="-1" aria-hidden="true" class="fixed inset-x-0 top-14 bottom-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} />
             </Show>
             <nav
                 aria-label="Administration"
@@ -44,7 +44,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
                     {([key, href, label, icon]) => (
                         <Link
                             href={href}
-                            class={`focusable flex items-center rounded-lg px-4 py-2.5 text-sm ${props.section === key ? 'bg-white/10 text-white' : 'text-soft'}`}
+                            class="nav-link flex items-center"
                             data-nav
                             aria-current={props.section === key ? 'page' : undefined}
                         >
@@ -57,7 +57,7 @@ export default function AdminLayout(props: { section: string; title: string; chi
             <div class="md:ml-60">
                 <button
                     type="button"
-                    class="focusable mb-4 flex items-center rounded-full bg-raised px-4 py-2 text-sm md:hidden"
+                    class="btn mb-4 md:hidden"
                     data-nav
                     aria-expanded={open()}
                     onClick={() => setOpen(!open())}

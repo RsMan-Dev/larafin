@@ -57,7 +57,7 @@ export default function Lyrics(props: EditorProps) {
                 >
                     Rechercher
                 </button>
-                <label class="btn focusable" tabindex="0" data-nav>
+                <label class="btn" tabindex="0" data-nav>
                     Envoyer un fichier
                     <input
                         type="file"
@@ -75,27 +75,29 @@ export default function Lyrics(props: EditorProps) {
                 </label>
             </div>
             <Notice empty={found()?.length === 0 && 'Aucune parole trouvée.'} />
-            <For each={found() ?? []}>
-                {(f) => (
-                    <div class="rounded bg-raised p-3">
-                        <div class="flex items-center justify-between">
-                            <span>
-                                {f.Lyrics.Metadata?.Title} <span class="text-xs text-muted">{f.Lyrics.Metadata?.Artist} · {f.ProviderName}</span>
-                            </span>
-                            <button
-                                type="button"
-                                class="btn"
-                                data-nav
-                                disabled={busy()}
-                                onClick={() => void run(() => api(`/Audio/${id}/RemoteSearch/Lyrics/${encodeURIComponent(f.Id)}`, { method: 'POST' }))}
-                            >
-                                Télécharger
-                            </button>
-                        </div>
-                        <pre class="mt-2 max-h-32 overflow-y-auto text-sm whitespace-pre-wrap text-soft">{text(f.Lyrics)}</pre>
-                    </div>
-                )}
-            </For>
+            <ul>
+                <For each={found() ?? []}>
+                    {(f) => (
+                        <li class="surface p-3">
+                            <div class="flex items-center justify-between">
+                                <span>
+                                    {f.Lyrics.Metadata?.Title} <span class="text-xs text-muted">{f.Lyrics.Metadata?.Artist} · {f.ProviderName}</span>
+                                </span>
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    data-nav
+                                    disabled={busy()}
+                                    onClick={() => void run(() => api(`/Audio/${id}/RemoteSearch/Lyrics/${encodeURIComponent(f.Id)}`, { method: 'POST' }))}
+                                >
+                                    Télécharger
+                                </button>
+                            </div>
+                            <pre class="mt-2 max-h-32 overflow-y-auto text-sm whitespace-pre-wrap text-soft">{text(f.Lyrics)}</pre>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </Dialog>
     );
 }

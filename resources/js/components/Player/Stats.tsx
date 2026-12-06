@@ -101,20 +101,22 @@ export default function Stats(props: { video: HTMLVideoElement; item: BaseItem |
     };
 
     return (
-        <div class="absolute left-4 top-20 max-h-[70vh] max-w-[22rem] overflow-y-auto rounded-lg bg-panel/95 p-2 text-sm shadow-xl">
+        <div class="popover absolute left-4 top-20 max-h-[70vh] max-w-[22rem] overflow-y-auto">
             <For each={sections()}>
                 {(s) => (
-                    <div>
-                        <p class="px-3 py-2 font-medium">{s.title}</p>
-                        <For each={s.rows}>
-                            {([k, v]) => (
-                                <p class="flex justify-between space-x-4 px-3 py-1">
-                                    <span class="text-soft">{k}</span>
-                                    <span>{v}</span>
-                                </p>
-                            )}
-                        </For>
-                    </div>
+                    <section>
+                        <h3 class="label px-4 pt-4">{s.title}</h3>
+                        <dl>
+                            <For each={s.rows}>
+                                {([k, v]) => (
+                                    <div class="flex justify-between space-x-4 px-3 py-1">
+                                        <dt class="text-soft">{k}</dt>
+                                        <dd>{v}</dd>
+                                    </div>
+                                )}
+                            </For>
+                        </dl>
+                    </section>
                 )}
             </For>
             <button type="button" data-nav aria-label="Fermer" class="focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>

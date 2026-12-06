@@ -9,8 +9,6 @@ import { playHref, playIds, rememberPicks } from './playback';
 import { openItemMenu, type Outcome } from '../ItemMenu';
 import { downloadUrl } from '../ItemMenu/actions';
 
-const ROUND =
-    'focusable m-[0.5rem] grid h-[2.95rem] w-[2.95rem] place-items-center rounded-full text-soft hover:bg-white/10';
 const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
 const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';
 
@@ -158,13 +156,13 @@ export default function Hero(props: {
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
                     <Show when={book() && it().CanDownload}>
-                        <a class={ROUND} data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
+                        <a class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
                     </Show>
                     <button
                         type="button"
-                        class={ROUND}
+                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
                         data-nav
                         aria-label="Vu"
                         aria-pressed={!!it().UserData?.Played}
@@ -174,7 +172,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class={ROUND}
+                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
                         data-nav
                         aria-label="Favori"
                         aria-pressed={!!it().UserData?.IsFavorite}
@@ -184,7 +182,7 @@ export default function Hero(props: {
                     </button>
                     <button
                         type="button"
-                        class={ROUND}
+                        class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
                         data-nav
                         aria-label="Plus d'options"
                         onClick={() => void openItemMenu(it()).then(props.changed, props.fail)}
@@ -200,7 +198,7 @@ export default function Hero(props: {
                         <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>
                         <button
                             type="button"
-                            class={ROUND}
+                            class="btn icon m-[0.5rem] h-[2.95rem] w-[2.95rem]"
                             data-nav
                             aria-label={open() ? 'Réduire' : 'Développer'}
                             aria-expanded={open()}

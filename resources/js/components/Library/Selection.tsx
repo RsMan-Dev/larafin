@@ -11,10 +11,6 @@ import { canRefreshMetadata, refreshItems } from '../ItemMenu/Refresh';
 import { active, clear, markGone, patch, refresh, selectAll, selected } from './selectionStore';
 import { fail } from './state';
 
-const action = 'focusable flex shrink-0 items-center space-x-2 rounded-full px-3 py-1.5 text-sm hover:bg-white/10';
-const row = 'focusable block w-full rounded px-3 py-2 text-left text-sm hover:bg-white/10';
-const panel = 'absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto rounded-lg bg-panel p-2 shadow-xl';
-const option = 'focusable flex w-full items-center space-x-2 rounded px-3 py-2 text-left text-sm hover:bg-white/10';
 
 /** Dialog listing the user's collections or playlists, with a field to create a new one. */
 function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () => void }) {
@@ -30,24 +26,27 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const create = () => run(api(base, { method: 'POST', query: { Name: name().trim(), Ids: ids, UserId: userId() } }));
     return (
         <Dialog title={playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'} onClose={props.onDone}>
-                <div class="mb-3 max-h-56 overflow-y-auto">
-                    <For each={existing() ?? []}>
-                        {(item) => (
-                            <button type="button" class={row} data-nav onClick={() => void add(item.Id)}>
-                                {item.Name}
-                            </button>
-                        )}
-                    </For>
-                </div>
+            <div class="mb-3 max-h-56 overflow-y-auto">
+                <For each={existing() ?? []}>
+                    {(item) => (
+                        <button type="button" class="menu-item" data-nav onClick={() => void add(item.Id)}>
+                            {item.Name}
+                        </button>
+                    )}
+                </For>
+            </div>
+            <label class="mb-2 block">
+                <span class="sr-only">Nouveau nom</span>
                 <input
-                    class="focusable mb-2 w-full rounded bg-raised px-3 py-2 text-sm outline-none"
+                    class="field w-full"
                     placeholder="Nouveau nom"
                     value={name()}
                     onInput={(e) => setName(e.currentTarget.value)}
                 />
-                <button type="button" class={`${row} bg-accent text-accent-on disabled:opacity-40`} data-nav disabled={!name().trim()} onClick={() => void create()}>
-                    Créer
-                </button>
+            </label>
+            <button type="button" class="btn primary w-full" data-nav disabled={!name().trim()} onClick={() => void create()}>
+                Créer
+            </button>
         </Dialog>
     );
 }
@@ -94,7 +93,7 @@ export default function SelectionBar() {
     onMount(() => makeEventListener(document, 'keydown', escape));
 
     const item = (icon: string, label: string, onClick: () => void) => (
-        <button type="button" class={option} data-nav onClick={run(onClick)}>
+        <button type="button" class="menu-item" data-nav onClick={run(onClick)}>
             <Icon name={icon} size={20} />
             <span>{label}</span>
         </button>
@@ -103,16 +102,16 @@ export default function SelectionBar() {
     return (
         <Show when={active()}>
             <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
-                <button type="button" class={action} data-nav aria-label="Annuler" onClick={() => clear()}>
+                <button type="button" class="btn" data-nav aria-label="Annuler" onClick={() => clear()}>
                     <Icon name="close" />
                 </button>
                 <span class="mr-4 shrink-0">{selected().length} sélectionné(s)</span>
                 <div class="relative ml-auto">
-                    <button type="button" class={action} data-nav aria-label="Plus" onClick={() => setMore(!more())}>
+                    <button type="button" class="btn" data-nav aria-label="Plus" onClick={() => setMore(!more())}>
                         <Icon name="more_vert" size={20} />
                     </button>
                     <Show when={more()}>
-                        <div class={panel}>
+                        <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                             {item('select_all', 'Tout sélectionner', selectAll)}
                             <Show when={rights()?.collections}>{item('video_library', 'Ajouter à la collection', () => setTarget('BoxSet'))}</Show>
                             {item('playlist_add', 'Ajouter à la playlist', () => setTarget('Playlist'))}

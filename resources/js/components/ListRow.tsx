@@ -24,7 +24,7 @@ export const canRate = (item: BaseItem): boolean => !!item.UserData && !UNRATABL
 const action = (icon: string, label: string, on: boolean | undefined, click: () => void) => (
     <button
         type="button"
-        class={`focusable grid h-[2.1rem] w-[2.1rem] place-items-center rounded-full [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
+        class={`btn icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
         data-nav
         aria-label={label}
         onClick={click}
@@ -105,7 +105,7 @@ export default function ListRow(props: {
                     }
                 >
                     {/* a numbered row shows its number, the play button on hover or focus, as Jellyfin's track lists */}
-                    <Show when={props.index != null} fallback={play('h-10 w-10 shrink-0 rounded-full text-soft hover:bg-white/10')}>
+                    <Show when={props.index != null} fallback={play('btn icon')}>
                         <span class="relative grid h-10 w-10 shrink-0 place-items-center text-muted">
                             <span class="group-hover:invisible group-focus-within:invisible">{props.index}</span>
                             {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 focus:opacity-100 group-hover:opacity-100')}

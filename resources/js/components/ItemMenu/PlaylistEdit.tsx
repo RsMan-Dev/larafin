@@ -2,7 +2,7 @@ import { createSignal } from 'solid-js';
 import { api } from '../../api';
 import type { BaseItem } from '../../types';
 import { openLayer } from './host';
-import { BTN, Dialog, FIELD, PRIMARY } from './ui';
+import { Dialog } from './ui';
 
 /** Renames a playlist and sets whether it is public; resolves true when saved. */
 export function editPlaylist(item: BaseItem): Promise<boolean> {
@@ -17,12 +17,12 @@ export function editPlaylist(item: BaseItem): Promise<boolean> {
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" class={BTN} data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class={PRIMARY} data-nav disabled={!name().trim()} onClick={() => void save()}>Enregistrer</button>
+                        <button type="button" class="btn" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" class="btn primary" data-nav disabled={!name().trim()} onClick={() => void save()}>Enregistrer</button>
                     </>
                 }
             >
-                <input class={FIELD} data-nav value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input class="field w-full" data-nav aria-label="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
                 <label class="flex items-center space-x-2 text-sm">
                     <input type="checkbox" data-nav checked={pub()} onChange={(e) => setPub(e.currentTarget.checked)} />
                     <span>Playlist publique</span>

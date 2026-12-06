@@ -44,16 +44,18 @@ export default function Merge(props: EditorProps) {
             onClose={props.onClose}
             footer={
                 <>
-                <button
-                    type="button"
-                    class="btn primary"
-                    data-nav
-                    disabled={busy() || chosen().length === 0}
-                    onClick={() => void run(() => api('/Videos/MergeVersions', { method: 'POST', query: { ids: [id, ...chosen()].join(',') } }))}
-                >
-                    Fusionner les versions
-                </button>
-                    <button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>
+                    <button
+                        type="button"
+                        class="btn primary"
+                        data-nav
+                        disabled={busy() || chosen().length === 0}
+                        onClick={() => void run(() => api('/Videos/MergeVersions', { method: 'POST', query: { ids: [id, ...chosen()].join(',') } }))}
+                    >
+                        Fusionner les versions
+                    </button>
+                    <button type="button" class="btn" data-nav onClick={props.onClose}>
+                        Fermer
+                    </button>
                 </>
             }
         >
@@ -80,17 +82,21 @@ export default function Merge(props: EditorProps) {
                 </button>
             </div>
             <Notice empty={results()?.length === 0 && 'Aucun résultat.'} />
-            <For each={results() ?? []}>
-                {(i) => (
-                    <label class="flex items-center space-x-3 rounded bg-raised px-3 py-2">
-                        <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => toggle(i.Id)} />
-                        <span class="min-w-0">
-                            <span class="block truncate">{i.SeriesName ? `${i.SeriesName} · ${i.Name}` : i.Name} {i.ProductionYear ? `(${i.ProductionYear})` : ''}</span>
-                            <span class="block truncate text-xs text-muted">{String(i.Path ?? '')}</span>
-                        </span>
-                    </label>
-                )}
-            </For>
+            <ul>
+                <For each={results() ?? []}>
+                    {(i) => (
+                        <li>
+                            <label class="surface flex items-center space-x-3 px-3 py-2">
+                                <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => toggle(i.Id)} />
+                                <span class="min-w-0">
+                                    <span class="block truncate">{i.SeriesName ? `${i.SeriesName} · ${i.Name}` : i.Name} {i.ProductionYear ? `(${i.ProductionYear})` : ''}</span>
+                                    <span class="block truncate text-xs text-muted">{String(i.Path ?? '')}</span>
+                                </span>
+                            </label>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </Dialog>
     );
 }

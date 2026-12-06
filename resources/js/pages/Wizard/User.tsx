@@ -1,6 +1,6 @@
 import { createResource, createSignal } from 'solid-js';
 import { api } from '../../api';
-import Step, { goNext, input, message, rememberApi } from '../../components/Wizard/Step';
+import Step, { goNext, message, rememberApi } from '../../components/Wizard/Step';
 
 type Signed = { AccessToken: string; User: { Id: string } };
 
@@ -27,15 +27,15 @@ export default function User() {
         <Step step="user" title="Votre profil" error={error()} next={next}>
             <label class="grid gap-1 text-sm text-muted">
                 Nom d'utilisateur
-                <input class={input} required value={shown()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input class="field" required value={shown()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 Mot de passe
-                <input class={input} type="password" value={password()} onInput={(e) => setPassword(e.currentTarget.value)} />
+                <input class="field" type="password" value={password()} onInput={(e) => setPassword(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 Confirmation du mot de passe
-                <input class={input} type="password" value={again()} onInput={(e) => setAgain(e.currentTarget.value)} />
+                <input class="field" type="password" value={again()} onInput={(e) => setAgain(e.currentTarget.value)} />
             </label>
         </Step>
     );

@@ -27,7 +27,7 @@ export default function ProviderDialog(props: { onClose: () => void; onSaved: ()
         <Dialog title="Ajouter un fournisseur de guide (XMLTV)" onClose={props.onClose} footer={<button type="button" class="btn" data-nav onClick={props.onClose}>Fermer</button>}>
             <Banner error={error()} />
             <Input label="Adresse ou chemin du fichier XMLTV" value={path()} onInput={setPath} />
-            <button type="button" class="focusable self-start rounded-full bg-white/5 px-4 py-1.5 text-sm" data-nav onClick={browse}>
+            <button type="button" class="btn self-start" data-nav onClick={browse}>
                 Parcourir le serveur
             </button>
             <Save onClick={save} />

@@ -30,7 +30,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                 <Show when={genres()}>
                     <p class="text-sm text-muted">{genres()}</p>
                 </Show>
-                <div class="flex flex-wrap justify-end gap-2">
+                <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={airing(p())}>
                         <button type="button" class="btn primary" data-nav onClick={() => void watch(p().ChannelId)}>
                             <Icon name="play_arrow" size={18} />

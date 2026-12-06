@@ -83,7 +83,7 @@ export function Playlist(props: { id: string }) {
                                 <button
                                     type="button"
                                     data-nav
-                                    class="focusable grid h-10 w-10 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10"
+                                    class="btn icon"
                                     aria-label={`Plus pour ${t.Name}`}
                                     onClick={() => void openItemMenu(t, { playlistId: props.id }).then((o) => o !== 'none' && refetch())}
                                 >

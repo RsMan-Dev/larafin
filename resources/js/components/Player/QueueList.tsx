@@ -6,7 +6,6 @@ import { clock } from './Osd';
 import { nowPlaying, queueOps } from './nowplaying';
 import { reorderable } from './reorder';
 
-const button = 'focusable grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-white/10';
 
 const subtitle = (song: BaseItem) => ((song.Artists as string[] | undefined)?.join(', ') || song.SeriesName) ?? '';
 
@@ -52,13 +51,13 @@ export default function QueueList(props: { onChange?: () => void }) {
                                 <button
                                     type="button"
                                     data-nav
-                                    class={button}
+                                    class="btn icon"
                                     aria-label="Plus"
                                     onClick={() => void openItemMenu(song, { inList: true, siblings: np().queue }).then(() => props.onChange?.())}
                                 >
                                     <Icon name="more_vert" size={20} />
                                 </button>
-                                <button type="button" data-nav class={button} aria-label="Retirer" onClick={() => act(() => queueOps.remove(i()))}>
+                                <button type="button" data-nav class="btn icon" aria-label="Retirer" onClick={() => act(() => queueOps.remove(i()))}>
                                     <Icon name="close" size={20} />
                                 </button>
                             </li>

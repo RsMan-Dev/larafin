@@ -15,7 +15,7 @@ export function flash(set: (text: string | null) => void, text: string) {
 export function Banner(props: { error: string | null }) {
     return (
         <Show when={props.error}>
-            <p role="alert" class="rounded-md bg-red-500/15 px-4 py-2 text-sm text-red-300">
+            <p role="alert" class="alert">
                 {props.error}
             </p>
         </Show>

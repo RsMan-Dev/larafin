@@ -40,14 +40,14 @@ export default function Tasks() {
     return (
         <AdminLayout section="tasks" title="Tâches planifiées">
             <Show when={error() || tasks.error}>
-                <p role="alert" class="mb-6 rounded bg-red-950/60 px-3 py-2 text-sm text-red-200">{error() || `Erreur : ${tasks.error}`}</p>
+                <p role="alert" class="mb-6 alert">{error() || `Erreur : ${tasks.error}`}</p>
             </Show>
             <div class="grid gap-8">
                 <For each={groups()}>
                     {([category, items]) => (
                         <section class="grid gap-3">
-                            <h2 class="text-lg font-medium">{category}</h2>
-                            <ul class="grid divide-y divide-line rounded-lg bg-raised">
+                            <h2 class="section-title">{category}</h2>
+                            <ul class="surface grid divide-y divide-line">
                                 <For each={items}>
                                     {(task) => (
                                         <li class="flex items-center space-x-4 px-4 py-3">
@@ -60,7 +60,7 @@ export default function Tasks() {
                                             </Show>
                                             <button
                                                 type="button"
-                                                class="focusable grid h-10 w-10 shrink-0 place-items-center rounded-full text-soft hover:bg-white/10"
+                                                class="btn icon"
                                                 data-nav
                                                 aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
                                                 onClick={() =>
@@ -92,7 +92,7 @@ export default function Tasks() {
                                             <span>{triggerLabel(t)}</span>
                                             <button
                                                 type="button"
-                                                class="focusable grid h-9 w-9 place-items-center rounded-full text-soft hover:bg-white/10"
+                                                class="btn icon"
                                                 data-nav
                                                 aria-label="Supprimer le déclencheur"
                                                 onClick={() =>

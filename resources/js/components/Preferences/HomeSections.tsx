@@ -56,21 +56,23 @@ function Libraries(props: { views: BaseItem[]; state: State }) {
     return (
         <>
             <Heading>Mes médias : ordre et dossiers masqués</Heading>
-            <For each={order()}>
-                {(view, i) => (
-                    <div class="flex items-center space-x-2">
-                        <div class="flex-1">
-                            <Check label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => hide(view.Id, v)} />
-                        </div>
-                        <button type="button" class="focusable rounded-lg p-2" data-nav aria-label="Monter" disabled={i() === 0} onClick={() => move(i(), -1)}>
-                            <Icon name="arrow_upward" />
-                        </button>
-                        <button type="button" class="focusable rounded-lg p-2" data-nav aria-label="Descendre" disabled={i() === props.views.length - 1} onClick={() => move(i(), 1)}>
-                            <Icon name="arrow_downward" />
-                        </button>
-                    </div>
-                )}
-            </For>
+            <ul class="flex flex-col space-y-2">
+                <For each={order()}>
+                    {(view, i) => (
+                        <li class="flex items-center space-x-2">
+                            <div class="flex-1">
+                                <Check label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => hide(view.Id, v)} />
+                            </div>
+                            <button type="button" class="btn icon" data-nav aria-label="Monter" disabled={i() === 0} onClick={() => move(i(), -1)}>
+                                <Icon name="arrow_upward" />
+                            </button>
+                            <button type="button" class="btn icon" data-nav aria-label="Descendre" disabled={i() === props.views.length - 1} onClick={() => move(i(), 1)}>
+                                <Icon name="arrow_downward" />
+                            </button>
+                        </li>
+                    )}
+                </For>
+            </ul>
         </>
     );
 }

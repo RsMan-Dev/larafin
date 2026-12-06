@@ -51,11 +51,11 @@ export default function ImagePicker(props: { path: string; show: string; round?:
             </Show>
             <input type="file" accept="image/*" class="focusable text-sm text-soft" data-nav onChange={(e) => setFile(e.currentTarget.files?.[0])} />
             <div class="flex space-x-2">
-                <button type="button" class="focusable rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-on disabled:opacity-50" data-nav disabled={!file()} onClick={upload}>
+                <button type="button" class="btn primary" data-nav disabled={!file()} onClick={upload}>
                     Envoyer
                 </button>
                 <Show when={has()}>
-                    <button type="button" class="focusable rounded-full bg-raised px-4 py-2 text-sm" data-nav onClick={remove}>
+                    <button type="button" class="btn" data-nav onClick={remove}>
                         Supprimer
                     </button>
                 </Show>
