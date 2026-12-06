@@ -118,6 +118,7 @@ export default function Hero(props: {
                         data-ticks={it().UserData?.PlaybackPositionTicks}
                         class="focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black"
                         data-nav
+                        data-autofocus
                         onClick={() => rememberPicks(it().Id)}
                     >
                         <Icon name="play_arrow" class="mr-2" />

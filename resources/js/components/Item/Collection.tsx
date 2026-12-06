@@ -4,15 +4,15 @@ import Shelf from './Shelf';
 
 const PAGE = { Limit: 100, SortBy: 'SortName', Fields: FIELDS, ...IMAGE_QUERY };
 
-/** Films, then series, that carry a person, genre or studio. */
+/** What carries a person, genre or studio, one grid per type as the reference groups them. */
 export function Related(props: { id: string; by: 'PersonIds' | 'GenreIds' | 'StudioIds' }) {
     const query = (type: string) => ({ ...PAGE, [props.by]: props.id, Recursive: true, IncludeItemTypes: type });
+    const path = `/Users/${userId()}/Items`;
 
     return (
-        <>
-            <Shelf title="Films" grid path={`/Users/${userId()}/Items`} query={query('Movie')} />
-            <Shelf title="Séries" grid path={`/Users/${userId()}/Items`} query={query('Series')} />
-        </>
+        <For each={GROUPS.filter(([, type]) => type !== 'BoxSet')}>
+            {([title, type]) => <Shelf title={title} grid shape={type === 'MusicAlbum' ? 'square' : undefined} path={path} query={query(type)} />}
+        </For>
     );
 }
 

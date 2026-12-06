@@ -1,3 +1,5 @@
+import { localPref } from './components/Preferences/fields';
+
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
     ArrowDown: [0, 1],
@@ -13,8 +15,26 @@ const center = (el: Element): [number, number] => {
     return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
+/** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
+export const isTv = (): boolean => {
+    const layout = localPref('layout', 'auto');
+    return layout === 'tv' || (layout === 'auto' && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
+};
+
 /** Arrow-key focus navigation over every `[data-nav]` element; returns the listener remover. */
 export function installNav(): () => void {
+    // A remote has no pointer: on TV the page opens with its main action focused, as jellyfin-web's autoFocuser does.
+    // Pages fill in after their fetch, so wait up to 2 s for the main action, then take the first control.
+    let timer = 0;
+    const autofocus = (tries: number) => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        const el =
+            document.querySelector<HTMLElement>('[data-autofocus]') ??
+            (tries ? null : document.querySelector<HTMLElement>('main [data-nav]'));
+        if (el) el.focus();
+        else if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
+    };
+    if (isTv()) autofocus(20);
     const onKey = (e: KeyboardEvent) => {
         if (e.key === 'Backspace' || e.key === 'Escape') {
             if (!isField(e.target)) history.back();
@@ -52,5 +72,8 @@ export function installNav(): () => void {
         }
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', onKey);
+    };
 }

@@ -132,6 +132,9 @@ export default function Player(props: PlayerProps) {
         video.currentTime = clamp(sec, 0, total() || Infinity);
     };
     const skip = (sec: number) => seek(video.currentTime + sec);
+    // Only the direction counts: the lengths are the user's skip preferences, as in jellyfin-web.
+    const jump = (dir: number) =>
+        skip(dir < 0 ? -(Number(prefs().skipBackLength) || 10000) / 1000 : (Number(prefs().skipForwardLength) || 30000) / 1000);
     const setVol = (v: number) => {
         video.volume = clamp(v, 0, 1);
         video.muted = false;
@@ -248,8 +251,8 @@ export default function Player(props: PlayerProps) {
         ' ': togglePlay,
         k: togglePlay,
         K: togglePlay,
-        ArrowLeft: () => skip(-10),
-        ArrowRight: () => skip(10),
+        ArrowLeft: () => jump(-1),
+        ArrowRight: () => jump(1),
         ArrowUp: () => setVol(video.volume + 0.1),
         ArrowDown: () => setVol(video.volume - 0.1),
         f: toggleFullscreen,
@@ -272,7 +275,7 @@ export default function Player(props: PlayerProps) {
         if (e.pointerType !== 'touch') return togglePlay();
         const side = e.clientX < window.innerWidth / 2 ? -1 : 1;
         if (Date.now() - lastTap.at < DOUBLE_TAP_MS && side === lastTap.side) {
-            skip(side * 10);
+            jump(side);
             lastTap = { at: 0, side: 0 };
         } else lastTap = { at: Date.now(), side };
     };
@@ -385,7 +388,7 @@ export default function Player(props: PlayerProps) {
                 popup={popup()}
                 onBack={() => void stop()}
                 onTogglePlay={togglePlay}
-                onSkip={skip}
+                onSkip={jump}
                 onSeek={seek}
                 onVolume={setVol}
                 onMute={toggleMute}

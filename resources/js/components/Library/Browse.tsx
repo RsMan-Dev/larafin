@@ -131,7 +131,7 @@ export default function Browse(props: {
                                 <For each={data().Items}>
                                     {(item) => (
                                         <div class="relative">
-                                            <Card item={item} shape={mode() === 'thumb' ? 'backdrop' : 'portrait'} />
+                                            <Card item={item} shape={mode() === 'thumb' ? 'backdrop' : 'portrait'} menu={{ inList: true, siblings: data().Items, onSelect: () => setPicked([item.Id]) }} />
                                             <Show when={picked()}>
                                                 <button type="button" data-nav aria-label={item.Name} aria-pressed={picked()?.includes(item.Id)} class="focusable absolute inset-0 z-10 rounded-lg bg-black/30 text-left aria-pressed:ring-4 aria-pressed:ring-accent" onClick={() => pick(item.Id)}>
                                                     <Icon name={picked()?.includes(item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="m-2 text-white" />

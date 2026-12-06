@@ -1,10 +1,11 @@
 import { Link } from 'inertia-adapter-solid';
 import { For, Show, createSignal } from 'solid-js';
-import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../api';
+import { api, imageUrl, itemHref, toggleFavorite, togglePlayed, userId, yearLine } from '../api';
 import type { BaseItem, CardShape, UserData } from '../types';
 import { playable } from './CardMenu';
 import Icon from './Icon';
 import { openItemMenu } from './ItemMenu';
+import type { MenuContext } from './ItemMenu/commands';
 
 export const SIZE: Record<CardShape, [number, number]> = {
     portrait: [200, 300],
@@ -32,13 +33,19 @@ export default function Card(props: {
     subtitle?: boolean;
     href?: string;
     image?: string | null;
+    /** The list the card sits in, for the menu's "play from here" and "select". */
+    menu?: MenuContext;
 }) {
     const shape = props.shape ?? 'portrait';
     const [w, h] = SIZE[shape];
     const [data, setData] = createSignal<UserData | undefined>(props.item.UserData);
     const [gone, setGone] = createSignal(false);
+    // As jellyfin-web, the menu works on the whole item: a list row lacks the media sources some commands need.
     const openMenu = () =>
-        void openItemMenu(props.item).then((outcome) => outcome === 'removed' && setGone(true));
+        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`)
+            .catch(() => props.item)
+            .then((item) => openItemMenu(item, props.menu))
+            .then((outcome) => outcome === 'removed' && setGone(true));
     const [failed, setFailed] = createSignal(false);
     const [loaded, setLoaded] = createSignal(false);
     const backdrop = shape === 'backdrop';
