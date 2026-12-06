@@ -39,6 +39,7 @@ export default function Osd(props: {
     remaining: boolean;
     onToggleRemaining: () => void;
     popup: JSX.Element;
+    record?: JSX.Element;
     onBack: () => void;
     onTogglePlay: () => void;
     onSkip: (sec: number) => void;
@@ -95,6 +96,7 @@ export default function Osd(props: {
                     <Icon name="arrow_back" />
                 </button>
                 <p class="min-w-0 flex-1 truncate text-lg font-medium">{props.title}</p>
+                {props.record}
                 <Show when={props.endsAt}>{(end) => <p class="shrink-0 text-sm text-soft">{end()}</p>}</Show>
             </div>
             <div class="pointer-events-auto space-y-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-10 pb-3">

@@ -15,6 +15,7 @@ import { createStream } from '../components/Player/stream';
 import Osd, { clamp } from '../components/Player/Osd';
 import type { MenuName } from '../components/Player/Osd';
 import Menu from '../components/Player/Menu';
+import RecordButton from '../components/Player/RecordButton';
 import Stats from '../components/Player/Stats';
 import SubtitleSync from '../components/Player/SubtitleSync';
 import { shiftCues } from '../components/Player/offset';
@@ -30,6 +31,7 @@ type PlayerProps = {
     stream: string;
     position_seconds: number;
     next: string | null;
+    live?: boolean;
 };
 
 const TICKS_PER_SECOND = 10_000_000;
@@ -94,6 +96,7 @@ export default function Player(props: PlayerProps) {
     };
     const chapters = () =>
         chaptersOf(info()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
+    const airingId = () => (info()?.Type === 'TvChannel' ? (info() as { CurrentProgram?: { Id?: string } }).CurrentProgram?.Id : undefined);
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
     const textSubtitle = () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text');
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
@@ -111,6 +114,7 @@ export default function Player(props: PlayerProps) {
     });
 
     const send = (stopped = false) => {
+        if (props.live) return Promise.resolve(undefined);
         const body = { position_seconds: Math.floor(video.currentTime) };
         const token = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '';
         return fetch(`/web/items/${props.item.Id}/progress`, {
@@ -272,7 +276,7 @@ export default function Player(props: PlayerProps) {
     onMount(() => {
         subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
-        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
+        void api<BaseItem>(props.live ? `/LiveTv/Channels/${props.item.Id}` : `/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
             setInfo(item);
             const media = (item.MediaSources?.[0] ?? {}) as {
                 DefaultAudioStreamIndex?: number;
@@ -285,7 +289,7 @@ export default function Player(props: PlayerProps) {
             );
         }, fail);
         void customPrefs().then(setPrefs);
-        void loadSegments(props.item.Id).then(setSegments);
+        if (!props.live) void loadSegments(props.item.Id).then(setSegments);
         load(props.stream);
         applyAspect(video, localPref('aspectRatio', 'auto'));
         subs.setAspect(localPref('aspectRatio', 'auto'));
@@ -363,6 +367,7 @@ export default function Player(props: PlayerProps) {
                 chapters={chapters()}
                 itemId={props.item.Id}
                 trick={trick()}
+                record={airingId() ? <RecordButton programId={airingId()!} /> : undefined}
                 remaining={showRemaining()}
                 onToggleRemaining={toggleRemaining}
                 popup={

@@ -14,7 +14,8 @@ use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
-use crate::models::{Event, Item, Playback, User, UserItem};
+use crate::jellyfin::live_tv;
+use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -162,7 +163,12 @@ pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Pag
 }
 
 pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(query): Query<PlayQuery>) -> laravel::Result<Response> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
+    let Some(item) = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await? else {
+        // A TV channel plays its live encode; there is no position to resume nor a next item.
+        let channel = Channel::find(id).await?.or_abort(404)?;
+        let stream = format!("/web/items/{id}/live.m3u8");
+        return Ok(inertia::render("Player", props! { item => channel, stream, position_seconds => 0, next => None::<Uuid>, live => true }).into_response());
+    };
     if item.kind == "Photo" {
         return Ok(Redirect::to(format!("/web/items/{id}/slideshow")).into_response());
     }
@@ -184,6 +190,17 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
     };
     let stream = if item.browser_playable() { format!("/web/items/{id}/stream") } else { format!("/web/items/{id}/hls/main.m3u8") };
     Ok(inertia::render("Player", props! { item, stream, position_seconds, next }).into_response())
+}
+
+/// A channel's live encode, shared with the Jellyfin clients; its segments resolve under this path.
+pub async fn live_playlist(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    let channel = Channel::find(id).await?.or_abort(404)?;
+    Ok(live_tv::hls::playlist(&channel, "").await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+}
+
+pub async fn live_segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, String)>) -> laravel::Result<Response> {
+    let n: u32 = n.trim_end_matches(".ts").parse().ok().or_abort(404)?;
+    Ok(live_tv::hls::segment(id, n)?.with_header("content-type", "video/mp2t"))
 }
 
 pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
