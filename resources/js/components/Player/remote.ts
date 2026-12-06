@@ -1,18 +1,12 @@
 import { api, apiToken } from '../../api';
 import { player, type Repeat } from './controller';
+import { dispatch, onSocket } from './bus';
+
+export { onSocket };
 
 type Frame = { MessageType: string; Data: Record<string, unknown> & unknown };
-type Handler = (data: any) => void;
-
-const handlers = new Map<string, Handler[]>();
 let socket: WebSocket | undefined;
 let token = '';
-
-/** Subscribes to one message type of the session socket (SyncPlay, remote commands…); returns the unsubscribe. */
-export function onSocket(type: string, fn: Handler) {
-    handlers.set(type, [...(handlers.get(type) ?? []), fn]);
-    return () => handlers.set(type, (handlers.get(type) ?? []).filter((h) => h !== fn));
-}
 
 /** Sends a frame of the socket protocol when it is open. */
 export const sendSocket = (type: string, data?: unknown) => socket?.readyState === 1 && socket.send(JSON.stringify({ MessageType: type, Data: data }));
@@ -59,7 +53,7 @@ export function connectRemote() {
         socket = ws;
         ws.onmessage = (e) => {
             const frame = JSON.parse(String(e.data)) as Frame;
-            handlers.get(frame.MessageType)?.forEach((fn) => fn(frame.Data));
+            dispatch(frame.MessageType, frame.Data);
         };
         ws.onclose = () => {
             socket = undefined;

@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { api, userId } from '../../api';
-import { onSocket, sendSocket } from './remote';
+import { onSocket } from './bus';
+import { sendSocket } from './remote';
 
 export type Target = { id: string; name: string; client: string; deviceType?: string; supportedCommands: string[]; userName?: string };
 
