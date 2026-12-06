@@ -5,7 +5,10 @@ import type { BaseItem, CardShape, UserData } from '../types';
 import { playable } from './CardMenu';
 import Icon from './Icon';
 import { openItemMenu } from './ItemMenu';
+import { isTv } from '../nav';
 import type { MenuContext } from './ItemMenu/commands';
+
+const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
 
 export const SIZE: Record<CardShape, [number, number]> = {
     portrait: [200, 300],
@@ -46,6 +49,33 @@ export default function Card(props: {
             .catch(() => props.item)
             .then((item) => openItemMenu(item, props.menu))
             .then((outcome) => outcome === 'removed' && setGone(true));
+    // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
+    const select = () => (isTv() ? undefined : props.menu?.onSelect);
+    let touch = false;
+    const hold = (e: PointerEvent) => {
+        touch = e.pointerType === 'touch';
+        const onSelect = select();
+        if (!onSelect || e.button > 0 || (touch && !SAFARI)) return;
+        const [x, y] = [e.clientX, e.clientY];
+        const move = (m: PointerEvent) => (Math.abs(m.clientX - x) >= 5 || Math.abs(m.clientY - y) >= 5) && stop();
+        const stop = () => {
+            clearTimeout(timer);
+            removeEventListener('pointerup', stop);
+            removeEventListener('pointercancel', stop);
+            removeEventListener('pointermove', move);
+        };
+        const timer = setTimeout(() => {
+            stop();
+            onSelect();
+            // The release that ends the hold must not open the card nor untick it.
+            const swallow = (c: Event) => (c.preventDefault(), c.stopPropagation());
+            addEventListener('click', swallow, true);
+            addEventListener('pointerup', () => setTimeout(() => removeEventListener('click', swallow, true)), { once: true });
+        }, 550);
+        addEventListener('pointerup', stop);
+        addEventListener('pointercancel', stop);
+        addEventListener('pointermove', move);
+    };
     const [failed, setFailed] = createSignal(false);
     const [loaded, setLoaded] = createSignal(false);
     const backdrop = shape === 'backdrop';
@@ -60,10 +90,12 @@ export default function Card(props: {
         <div
             class={`group relative shrink-0 ${gone() ? 'hidden' : ''}`}
             style={{ width: `var(--card-${shape})` }}
+            onPointerDown={hold}
             onContextMenu={(e) => {
-                // Long press on touch screens opens the same menu as the "..." button.
                 e.preventDefault();
-                openMenu();
+                const onSelect = select();
+                if (touch && onSelect) onSelect();
+                else openMenu();
             }}
         >
             <Link href={props.href ?? itemHref(props.item)} class="focusable absolute inset-0 z-0 rounded-2xl" data-nav />
