@@ -1,6 +1,6 @@
 import { usePage } from 'inertia-adapter-solid';
-import { For, Show, createEffect, createResource, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, userId } from '../../api';
+import { For, Show, createEffect, createResource, createSignal, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import { loadUser } from '../Preferences/common';
 import type { SharedProps } from '../../types';
 import Icon from '../Icon';
@@ -19,8 +19,7 @@ export default function SyncPlayButton(props: { class: string }) {
 
     onMount(() => {
         const key = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
     const enabled = () => access() && access() !== 'None';
     createEffect(() => enabled() && page.props.api && connect(page.props.api.token));

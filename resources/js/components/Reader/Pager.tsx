@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
 
@@ -45,9 +46,8 @@ export default function Pager<T>(props: {
         e.preventDefault();
         keys[e.key]();
     };
-    onMount(() => document.addEventListener('keydown', onKey));
+    onMount(() => makeEventListener(document, 'keydown', onKey));
     onCleanup(() => {
-        document.removeEventListener('keydown', onKey);
         clearTimeout(tap.timer);
     });
     createEffect(on(() => props.index, () => setZoom(NO_ZOOM), { defer: true }));

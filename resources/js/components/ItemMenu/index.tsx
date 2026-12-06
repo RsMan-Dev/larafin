@@ -1,4 +1,5 @@
-import { For, onCleanup, onMount } from 'solid-js';
+import { For, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { BaseItem } from '../../types';
 import Icon from '../Icon';
 import { player } from '../Player/controller';
@@ -14,10 +15,9 @@ function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: strin
     let root!: HTMLDivElement;
     const escape = (e: KeyboardEvent) => e.key === 'Escape' && props.onPick();
     onMount(() => {
-        document.addEventListener('keydown', escape);
+        makeEventListener(document, 'keydown', escape);
         root.querySelector<HTMLElement>('button')?.focus();
     });
-    onCleanup(() => document.removeEventListener('keydown', escape));
     return (
         <div class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" onClick={() => props.onPick()}>
             <div

@@ -1,5 +1,6 @@
+import { makeEventListener } from '@solid-primitives/event-listener';
 import { Link } from 'inertia-adapter-solid';
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createSignal, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../api';
 import type { BaseItem, UserData } from '../types';
 
@@ -24,15 +25,11 @@ export default function CardMenu(props: {
         if (e.key === 'Escape') props.onClose();
     };
     onMount(() => {
-        document.addEventListener('pointerdown', outside);
-        document.addEventListener('keydown', escape);
+        makeEventListener(document, 'pointerdown', outside);
+        makeEventListener(document, 'keydown', escape);
         // Unscaled left edge: the pop-in animation scales the box around its centre.
         const r = root.getBoundingClientRect();
         setFlip(r.left + (r.width - root.offsetWidth) / 2 < 0);
-    });
-    onCleanup(() => {
-        document.removeEventListener('pointerdown', outside);
-        document.removeEventListener('keydown', escape);
     });
 
     return (

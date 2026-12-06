@@ -1,4 +1,5 @@
-import { For, Show, createSignal, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createSignal, onMount, type JSX } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { BaseItem } from '../../types';
 
 export type EditorProps = { item: BaseItem; onChange: () => void; onClose: () => void };
@@ -7,8 +8,7 @@ export type EditorProps = { item: BaseItem; onChange: () => void; onClose: () =>
 export function Dialog(props: { title: string; onClose: () => void; children: JSX.Element; footer?: JSX.Element }) {
     onMount(() => {
         const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
     return (
         <div class="anim-fade fixed inset-0 z-[70] grid place-items-center bg-black/70 p-3" onClick={props.onClose}>

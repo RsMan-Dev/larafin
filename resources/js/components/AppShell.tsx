@@ -1,5 +1,6 @@
 import { Link, router, usePage } from 'inertia-adapter-solid';
-import { For, Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import banner from '../../images/banner.png';
 import { api, itemHref, userId } from '../api';
@@ -109,8 +110,7 @@ export default function AppShell(props: {
         const key = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
         };
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
 
     return (

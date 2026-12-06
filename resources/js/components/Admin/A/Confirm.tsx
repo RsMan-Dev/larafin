@@ -1,4 +1,5 @@
-import { onCleanup, onMount } from 'solid-js';
+import { onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 
 /** In-app confirmation dialog; Escape or a click outside cancels. */
 export default function Confirm(props: { title: string; text: string; action: string; onConfirm: () => void; onClose: () => void }) {
@@ -6,8 +7,7 @@ export default function Confirm(props: { title: string; text: string; action: st
         const key = (e: KeyboardEvent) => {
             if (e.key === 'Escape') props.onClose();
         };
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
 
     return (

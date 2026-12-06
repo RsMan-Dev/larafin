@@ -1,3 +1,5 @@
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { makeTimer } from '@solid-primitives/timer';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import banner from '../../../images/banner.png';
 import { api, userId } from '../../api';
@@ -56,7 +58,6 @@ export default function Screensaver() {
     let py = -1;
     let run = 0;
     let timer = 0;
-    let poll = 0;
     let queue: Slide[] = [];
     let at = 0;
 
@@ -129,19 +130,12 @@ export default function Screensaver() {
     };
 
     onMount(() => {
-        EVENTS.forEach((e) => window.addEventListener(e, wake, { passive: true }));
-        window.addEventListener('pointermove', onMove, { passive: true });
-        document.addEventListener('pause', stamp, true);
-        document.addEventListener('ended', stamp, true);
-        poll = window.setInterval(check, POLL_MS);
-        onCleanup(() => {
-            EVENTS.forEach((e) => window.removeEventListener(e, wake));
-            window.removeEventListener('pointermove', onMove);
-            document.removeEventListener('pause', stamp, true);
-            document.removeEventListener('ended', stamp, true);
-            clearInterval(poll);
-            stop();
-        });
+        EVENTS.forEach((e) => makeEventListener(window, e, wake, { passive: true }));
+        makeEventListener(window, 'pointermove', onMove, { passive: true });
+        makeEventListener(document, 'pause', stamp, true);
+        makeEventListener(document, 'ended', stamp, true);
+        makeTimer(check, POLL_MS, setInterval);
+        onCleanup(() => stop());
     });
 
     return (

@@ -1,4 +1,5 @@
-import { createResource, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { api, userId } from '../../api';
 import type { ItemsResult, UserData } from '../../types';
@@ -27,8 +28,7 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const add = (id: string) => run(api(`${base}/${id}/Items`, { method: 'POST', query: { Ids: ids, UserId: userId() } }));
     const create = () => run(api(base, { method: 'POST', query: { Name: name().trim(), Ids: ids, UserId: userId() } }));
     const escape = (e: KeyboardEvent) => e.key === 'Escape' && props.onDone();
-    onMount(() => document.addEventListener('keydown', escape));
-    onCleanup(() => document.removeEventListener('keydown', escape));
+    onMount(() => makeEventListener(document, 'keydown', escape));
 
     return (
         <div class="fixed inset-0 z-[60] grid place-items-center bg-black/60" onClick={props.onDone}>
@@ -96,8 +96,7 @@ export default function SelectionBar() {
         if (more()) setMore(false);
         else clear();
     };
-    onMount(() => document.addEventListener('keydown', escape));
-    onCleanup(() => document.removeEventListener('keydown', escape));
+    onMount(() => makeEventListener(document, 'keydown', escape));
 
     const item = (icon: string, label: string, onClick: () => void) => (
         <button type="button" class={option} data-nav onClick={run(onClick)}>

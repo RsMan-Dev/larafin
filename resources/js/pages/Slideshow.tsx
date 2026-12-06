@@ -1,3 +1,5 @@
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { makeTimer } from '@solid-primitives/timer';
 import { createEffect, createResource, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
 import { authToken } from '../api';
 import Icon from '../components/Icon';
@@ -25,8 +27,7 @@ export default function Slideshow(props: { id: string }) {
     createEffect(() => {
         if (!playing()) return;
         if (index() >= count() - 1) return setPlaying(false);
-        const timer = window.setTimeout(() => setIndex(index() + 1), SLIDE_MS);
-        onCleanup(() => clearTimeout(timer));
+        makeTimer(() => setIndex(index() + 1), SLIDE_MS, setTimeout);
     });
 
     // A manual page change stops the show, as Swiper's disableOnInteraction does.
@@ -58,14 +59,10 @@ export default function Slideshow(props: { id: string }) {
 
     onMount(() => {
         wake();
-        document.addEventListener('keydown', onKey);
-        document.addEventListener('fullscreenchange', onFullscreenChange);
+        makeEventListener(document, 'keydown', onKey);
+        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
     });
-    onCleanup(() => {
-        clearTimeout(hideTimer);
-        document.removeEventListener('keydown', onKey);
-        document.removeEventListener('fullscreenchange', onFullscreenChange);
-    });
+    onCleanup(() => clearTimeout(hideTimer));
 
     const hidden = () => (idle() ? 'invisible opacity-0' : '');
 

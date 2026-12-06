@@ -1,4 +1,5 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import Icon from '../Icon';
 import { FIELD } from '../ItemMenu/ui';
 import type { ViewSettings, ViewTab } from './viewSettings';
@@ -34,12 +35,8 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
         };
-        document.addEventListener('mousedown', onDown);
-        document.addEventListener('keydown', onKey);
-        onCleanup(() => {
-            document.removeEventListener('mousedown', onDown);
-            document.removeEventListener('keydown', onKey);
-        });
+        makeEventListener(document, 'mousedown', onDown);
+        makeEventListener(document, 'keydown', onKey);
     });
 
     return (

@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../Icon';
 
@@ -15,11 +16,10 @@ export default function Bar(props: { title: string; onClose: () => void; childre
 
     onMount(() => {
         show();
-        window.addEventListener('pointermove', show);
+        makeEventListener(window, 'pointermove', show);
     });
     onCleanup(() => {
         window.clearTimeout(timer);
-        window.removeEventListener('pointermove', show);
     });
 
     return (

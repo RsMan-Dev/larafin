@@ -1,3 +1,5 @@
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { makeTimer } from '@solid-primitives/timer';
 import { router } from 'inertia-adapter-solid';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { api, endsAt, userId, yearLine } from '../api';
@@ -327,17 +329,17 @@ export default function Player(props: PlayerProps) {
             video.play().catch(() => undefined);
         };
         const onPause = () => void send();
-        const timer = setInterval(() => {
+        makeTimer(() => {
             if (!video.paused) void send();
-        }, 10000);
+        }, 10000, setInterval);
 
-        video.addEventListener('loadedmetadata', onMeta);
-        video.addEventListener('pause', onPause);
-        video.addEventListener('ended', onEnded);
-        events.forEach((ev) => video.addEventListener(ev, sync));
-        window.addEventListener('keydown', onKey);
-        window.addEventListener('wheel', onWheel);
-        document.addEventListener('fullscreenchange', onFullscreenChange);
+        makeEventListener(video, 'loadedmetadata', onMeta);
+        makeEventListener(video, 'pause', onPause);
+        makeEventListener(video, 'ended', onEnded);
+        events.forEach((ev) => makeEventListener(video, ev, sync));
+        makeEventListener(window, 'keydown', onKey);
+        makeEventListener(window, 'wheel', onWheel);
+        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
         const unbind = bindPlayer(video, props.item);
         const detach = player.attachVideo(video, props.item.Id);
         connectRemote();
@@ -346,17 +348,9 @@ export default function Player(props: PlayerProps) {
         onCleanup(() => {
             unbind();
             detach();
-            clearInterval(timer);
             clearTimeout(hideTimer);
             destroy();
             subs.dispose();
-            video.removeEventListener('loadedmetadata', onMeta);
-            video.removeEventListener('pause', onPause);
-            video.removeEventListener('ended', onEnded);
-            events.forEach((ev) => video.removeEventListener(ev, sync));
-            window.removeEventListener('keydown', onKey);
-            window.removeEventListener('wheel', onWheel);
-            document.removeEventListener('fullscreenchange', onFullscreenChange);
         });
     });
 

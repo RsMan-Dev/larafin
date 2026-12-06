@@ -1,4 +1,5 @@
 import { lazy, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { Component } from 'solid-js';
 import { progressReporter } from '../components/Reader/base';
 import type { Format, ReaderProps } from '../components/Reader/base';
@@ -29,9 +30,8 @@ export default function Reader(props: Props) {
     // The page can be closed without going through the Escape key or the bar.
     const onHide = () => void stop();
     const close = () => void stop().finally(() => history.back());
-    onMount(() => window.addEventListener('pagehide', onHide));
+    onMount(() => makeEventListener(window, 'pagehide', onHide));
     onCleanup(() => {
-        window.removeEventListener('pagehide', onHide);
         void stop();
     });
     const View = views[props.format];

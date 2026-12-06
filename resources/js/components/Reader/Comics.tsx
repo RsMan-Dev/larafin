@@ -1,4 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import Bar from './Bar';
 import Icon from '../Icon';
 import Pager from './Pager';
@@ -48,12 +49,11 @@ export default function Comics(props: ReaderProps) {
         if (e.key === 'Escape') props.onClose();
     };
     onMount(() => {
-        document.addEventListener('keydown', onKey);
+        makeEventListener(document, 'keydown', onKey);
         load().catch(() => setStatus('error'));
     });
     onCleanup(() => {
         alive = false;
-        document.removeEventListener('keydown', onKey);
         urls().forEach((u) => URL.revokeObjectURL(u));
     });
     createEffect(on(index, (i) => props.onProgress(i), { defer: true }));

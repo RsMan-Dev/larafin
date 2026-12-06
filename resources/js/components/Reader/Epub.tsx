@@ -1,4 +1,5 @@
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { Book, Rendition } from 'epubjs';
 import Bar from './Bar';
 import Icon from '../Icon';
@@ -63,7 +64,7 @@ export default function Epub(props: ReaderProps) {
     };
 
     onMount(() => {
-        window.addEventListener('keydown', onKey);
+        makeEventListener(window, 'keydown', onKey);
         void import('epubjs').then(async ({ default: ePub }) => {
             if (gone) return;
             const b = ePub(props.src, { openAs: 'epub' });
@@ -112,7 +113,6 @@ export default function Epub(props: ReaderProps) {
 
     onCleanup(() => {
         gone = true;
-        window.removeEventListener('keydown', onKey);
         rendition?.destroy();
         book?.destroy();
     });

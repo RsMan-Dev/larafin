@@ -1,4 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf';
 import Bar from './Bar';
 import Icon from '../Icon';
@@ -107,16 +108,13 @@ export default function Pdf(props: ReaderProps) {
 
     onMount(() => {
         load().catch(() => setFailed(true));
-        window.addEventListener('keydown', onKey);
-        window.addEventListener('resize', onResize);
-        document.addEventListener('fullscreenchange', onFullscreenChange);
+        makeEventListener(window, 'keydown', onKey);
+        makeEventListener(window, 'resize', onResize);
+        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
     });
     onCleanup(() => {
         alive = false;
         void doc?.destroy();
-        window.removeEventListener('keydown', onKey);
-        window.removeEventListener('resize', onResize);
-        document.removeEventListener('fullscreenchange', onFullscreenChange);
     });
 
     return (

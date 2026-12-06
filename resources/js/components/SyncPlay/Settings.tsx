@@ -1,4 +1,5 @@
-import { For, onCleanup, onMount } from 'solid-js';
+import { For, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import { type Settings as Values, change, settings } from './settings';
 
 const NUMBERS: [keyof Values, string][] = [
@@ -18,8 +19,7 @@ const box = 'flex items-center justify-between gap-4 py-1.5 text-sm';
 export default function Settings(props: { onClose: () => void }) {
     onMount(() => {
         const key = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
     return (
         <div class="anim-fade fixed inset-0 z-50 grid place-items-center bg-black/60" onClick={(e) => e.target === e.currentTarget && props.onClose()}>

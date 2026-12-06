@@ -1,5 +1,6 @@
 import { Link } from 'inertia-adapter-solid';
-import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { For, Show, createResource, createSignal, onMount } from 'solid-js';
 import { userId } from '../../api';
 import Icon from '../Icon';
 import { localPref } from '../Preferences/fields';
@@ -20,8 +21,7 @@ export default function CastMenu() {
 
     onMount(() => {
         const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
-        window.addEventListener('keydown', key);
-        onCleanup(() => window.removeEventListener('keydown', key));
+        makeEventListener(window, 'keydown', key);
     });
 
     const close = () => (setOpen(false), setAsk(false));

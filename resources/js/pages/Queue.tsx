@@ -1,5 +1,6 @@
 import { Link } from 'inertia-adapter-solid';
-import { For, Show, createMemo, onCleanup, onMount } from 'solid-js';
+import { For, Show, createMemo, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import { imageUrl } from '../api';
 import AppShell from '../components/AppShell';
 import Icon from '../components/Icon';
@@ -61,8 +62,7 @@ export default function Queue() {
     onMount(() => {
         // Space toggles playback unless a button or an input has the focus (keyHandler skips those).
         const onKey = keyHandler(() => ({ ' ': () => item() && player.togglePause() }), () => undefined);
-        window.addEventListener('keydown', onKey);
-        onCleanup(() => window.removeEventListener('keydown', onKey));
+        makeEventListener(window, 'keydown', onKey);
     });
 
     return (

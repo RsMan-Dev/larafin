@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import { api } from '../../../api';
 import Icon from '../../Icon';
 import Modal from '../C/Modal';
@@ -46,13 +47,10 @@ export default function Sessions() {
         }
     };
     onMount(() => {
-        document.addEventListener('visibilitychange', visibility);
+        makeEventListener(document, 'visibilitychange', visibility);
         if (!document.hidden) start();
     });
-    onCleanup(() => {
-        stop();
-        document.removeEventListener('visibilitychange', visibility);
-    });
+    onCleanup(stop);
 
     return (
         <section class="rounded-lg bg-raised p-4 lg:col-span-2">
