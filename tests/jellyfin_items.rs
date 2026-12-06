@@ -340,5 +340,8 @@ async fn items_sort_by_every_field_given(app: Application) -> laravel::Result<()
     assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=Audio&SortBy=Album,SortName").await, ["Trois", "Deux", "Un"]);
     assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=AlbumArtist,SortName").await, ["Zulu", "Alpha"]);
     assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=ProductionYear,SortName&SortOrder=Ascending,Descending").await, ["Zulu", "Alpha"]);
+    let mut alpha = alpha;
+    laravel::model::update!(alpha { year: 1999 }).await?;
+    assert_eq!(names("/Items?Recursive=true&IncludeItemTypes=MusicAlbum&SortBy=PremiereDate,SortName").await, ["Alpha", "Zulu"]);
     Ok(())
 }

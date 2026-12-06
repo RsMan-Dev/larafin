@@ -566,8 +566,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     for (i, field) in fields.iter().enumerate() {
         if *field == "Random" {
             items = items.order_by(db::random());
-        } else if let Some(key) = sort_key(field, &user) {
-            items = items.order_by(if descending(i) { key.desc() } else { key.asc() });
+        } else {
+            for key in sort_keys(field, &user) {
+                items = items.order_by(if descending(i) { key.desc() } else { key.asc() });
+            }
         }
     }
     // SortName settles ties.
@@ -584,14 +586,15 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
-fn sort_key(field: &str, user: &User) -> Option<db::Expr> {
+fn sort_keys(field: &str, user: &User) -> Vec<db::Expr> {
     // A track's album is its parent; an album answers for itself.
     let album = |c: &str| db::table("items as up").select([col(format!("up.{c}"))]).filter(col("up.kind").eq("MusicAlbum") & (col("up.id").eq(col("items.id")) | col("up.id").eq(col("items.parent_id")))).limit(1).into_expr();
     let mine = |c: &str| db::table("user_item").select([col(c).max()]).filter(col("user_item.item_id").eq(col("items.id")) & col("user_item.user_id").eq(user.id)).into_expr();
-    Some(match field {
+    vec![match field {
         "SortName" | "Name" => col("sort_name").into_expr(),
         "DateCreated" => col("created_at").into_expr(),
-        "PremiereDate" => col("premiere_date").into_expr(),
+        // Jellyfin dates an item without premiere by its year.
+        "PremiereDate" => return vec![col("year").into_expr(), col("premiere_date").into_expr()],
         "ProductionYear" => col("year").into_expr(),
         "CommunityRating" => col("community_rating").into_expr(),
         "CriticRating" => col("critic_rating").into_expr(),
@@ -606,8 +609,8 @@ fn sort_key(field: &str, user: &User) -> Option<db::Expr> {
         "DatePlayed" => mine("last_played_at"),
         "PlayCount" => mine("play_count"),
         "IsFavoriteOrLiked" => mine("is_favorite"),
-        _ => return None,
-    })
+        _ => return Vec::new(),
+    }]
 }
 
 /// `GET /items/{id}`: one item with its genres.
