@@ -228,7 +228,8 @@ impl Program {
 
     #[append]
     fn genres(&self) -> Vec<String> {
-        self.categories.to_vec()
+        // Jellyfin's XMLTV reader turns movie categories into IsMovie, not genres.
+        self.categories.iter().filter(|c| !c.eq_ignore_ascii_case("movie")).cloned().collect()
     }
 
     #[append]

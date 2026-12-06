@@ -363,6 +363,8 @@ async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: 
     assert_eq!((&genre["Chapters"], &genre["UserData"]["Key"]), (&json!([]), &json!("Genre-Drama")));
     let music = get("/MusicGenres/Rock").await.assert_ok().json();
     assert_eq!(music["UserData"]["Key"], "MusicGenre-Rock");
+    let listed = get("/MusicGenres").await.assert_ok().json();
+    assert!(listed["Items"].as_array().unwrap().iter().all(|g| g.get("ChildCount").is_none() && g.get("SongCount").is_none()), "{listed}");
     let artist = get("/Artists/Nobody").await.assert_ok().json();
     assert_eq!(artist["UserData"]["Key"], "Artist-Nobody");
     assert_eq!(get("/Years/2001").await.assert_ok().json()["Chapters"], json!([]));

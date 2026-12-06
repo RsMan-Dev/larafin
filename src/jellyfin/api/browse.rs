@@ -361,7 +361,12 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+    let counted = counts_asked(&query, &shape);
+    genres_of(auth, query, page, shape, server, counted).await
+}
+
+async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>, counted_asked: bool) -> laravel::Result<Json<Paged<Named>>> {
     let (favorite, query) = query.take_favorite();
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let mut base = Genre::query().filter(tagging(matching, &query));
@@ -380,7 +385,7 @@ pub async fn genres(Authenticated(user): Authenticated<User>, Query(query): Quer
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, genres.len()).await?;
     let ids: Vec<Uuid> = genres.iter().map(|g| g.id).collect();
-    let tally = if counts_asked(&query, &shape) { Some(genre_counts(&user, &query, &ids).await?) } else { None };
+    let tally = if counted_asked { Some(genre_counts(&user, &query, &ids).await?) } else { None };
     let items = genres.iter().map(|g| {
         let id = g.id.simple().to_string();
         Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Genre", id, &g.name, &server.id) }
@@ -405,8 +410,10 @@ async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, 
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
 pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Paged<Named>>> {
+    // Jellyfin counts a music genre's items only when asked: the kinds forced here are not a request for counts.
+    let counted = shape.has("ItemCounts");
     query.include_item_types = Some("Audio,MusicAlbum".to_owned());
-    let Json(mut paged) = genres(auth, Query(query), page, shape, server).await?;
+    let Json(mut paged) = genres_of(auth, Query(query), page, shape, server, counted).await?;
     paged.items.iter_mut().for_each(|g| g.kind = "MusicGenre");
     Ok(Json(paged))
 }

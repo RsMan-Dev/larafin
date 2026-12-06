@@ -115,6 +115,7 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     assert_eq!(repeat["RunTimeTicks"], 18_000_000_000i64, "{repeat}");
     assert_eq!((new["IsRepeat"].as_bool(), new["IsLive"].as_bool()), (None, Some(true)), "{new}");
     assert_eq!((film["IsMovie"].as_bool(), film["IsKids"].as_bool(), film["IsSeries"].as_bool(), film["EpisodeTitle"].as_str()), (Some(true), Some(true), None, None), "{film}");
+    assert_eq!(film["Genres"], json!(["Family"]), "{film}");
 
     let body = json!({ "Name": "Quiz", "RecordAnyChannel": true, "RecordNewOnly": true, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
     app.post("/LiveTv/SeriesTimers").header("authorization", &auth).json(body).await.assert_no_content();
