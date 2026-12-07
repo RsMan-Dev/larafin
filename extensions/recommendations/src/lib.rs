@@ -37,7 +37,7 @@ impl Default for Settings {
             tmdb_key: String::new(),
             region: "FR".into(),
             language: "fr-FR".into(),
-            shelves: "for-you\nbecause 3\ngenre 2\npopular trending".into(),
+            shelves: "for-you\nbecause 3\ngenre 2\npopular netflix prime disney canal\nnew\nperson 1\ngems\ncombo 2\nstart\nshort\nstudio 1\ndecade 1\npopular top\nbecause *\ngenre *\ncombo *\ntag *\nperson *\nstudio *".into(),
             per_page: 6.0,
             popularity_sources: "trending".into(),
             temperature: 0.3,
@@ -130,7 +130,7 @@ fn plan(user: &str, settings: &Settings, views: &[String]) -> Result<(Vec<Vec<Sh
         .iter()
         .map(|i| profile.score(i, i.tmdb.as_deref().and_then(|t| popular.get(t)).copied().unwrap_or(0.0), shown.get(&i.id).copied().unwrap_or(0)))
         .collect();
-    let mut builder = Builder { items: &items, profile: &profile, tmdb: &tmdb, scores, rng: Rng::seeded(&format!("{user}{day}")), temperature: settings.temperature, diversity: settings.diversity };
+    let mut builder = Builder { items: &items, profile: &profile, tmdb: &tmdb, scores, rng: Rng::seeded(&format!("{user}{day}")), temperature: settings.temperature, diversity: settings.diversity, index: shelves::index(&items) };
     let mut all: Vec<Shelf> = Vec::new();
     for line in shelves::lines(&settings.shelves) {
         for mut shelf in builder.line(&line) {

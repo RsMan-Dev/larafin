@@ -169,6 +169,8 @@ pub struct Profile {
     pub idf: HashMap<String, f64>,
     pub taste: HashMap<String, f64>,
     weights: Weights,
+    /// Each item's length as a weighted trait vector, by id.
+    norms: HashMap<String, f64>,
 }
 
 impl Profile {
@@ -188,7 +190,13 @@ impl Profile {
         }
         let norm = taste.values().map(|v| v * v).sum::<f64>().sqrt().max(1e-9);
         taste.values_mut().for_each(|v| *v /= norm);
-        Profile { idf, taste, weights: weights.clone() }
+        let mut profile = Profile { idf, taste, weights: weights.clone(), norms: HashMap::new() };
+        profile.norms = items.iter().map(|i| (i.id.clone(), i.features.iter().map(|f| profile.weight(f).powi(2)).sum::<f64>().sqrt().max(1e-9))).collect();
+        profile
+    }
+
+    fn weight(&self, feature: &str) -> f64 {
+        self.weights.of(feature) * self.idf.get(feature).copied().unwrap_or(0.0)
     }
 
     /// Cosine of the item against the profile, -1 to 1; 0 without history.
@@ -199,11 +207,20 @@ impl Profile {
     }
 
     /// Cosine between two items, for "because you watched" and diversity.
+    /// Both trait lists are sorted (see `Item::from`), so the common ones come from one merge.
     pub fn similarity(&self, a: &Item, b: &Item) -> f64 {
-        let w = |f: &String| self.weights.of(f) * self.idf[f];
-        let theirs: HashSet<&String> = b.features.iter().collect();
-        let dot: f64 = a.features.iter().filter(|f| theirs.contains(f)).map(|f| w(f) * w(f)).sum();
-        let norm = |i: &Item| i.features.iter().map(|f| w(f) * w(f)).sum::<f64>().sqrt().max(1e-9);
+        let (mut x, mut y, mut dot) = (0, 0, 0.0);
+        while let (Some(f), Some(g)) = (a.features.get(x), b.features.get(y)) {
+            match f.cmp(g) {
+                std::cmp::Ordering::Less => x += 1,
+                std::cmp::Ordering::Greater => y += 1,
+                std::cmp::Ordering::Equal => {
+                    dot += self.weight(f).powi(2);
+                    (x, y) = (x + 1, y + 1);
+                }
+            }
+        }
+        let norm = |i: &Item| self.norms.get(&i.id).copied().unwrap_or(1e-9);
         dot / (norm(a) * norm(b))
     }
 

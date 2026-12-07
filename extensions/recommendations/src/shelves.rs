@@ -9,6 +9,12 @@ use crate::tmdb::{Source, Tmdb, fuse};
 const SIZE: usize = 20;
 const MIN: usize = 6;
 const POOL: usize = 60;
+/// `*` as a count: every subject the user likes, up to this many shelves.
+const MANY: usize = 50;
+/// What a shelf already on the page of the same kind costs the next one, so kinds alternate.
+const SAME_KIND: f64 = 0.15;
+/// A title appears at most this often over all pages, and once per page.
+const REPEATS: u8 = 2;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Shelf {
@@ -71,6 +77,31 @@ pub struct Builder<'a> {
     pub rng: Rng,
     pub temperature: f64,
     pub diversity: f64,
+    /// Unseen titles by trait (`g:Horreur`, `d:1990`), so a shelf per subject costs its titles, not the library.
+    pub index: HashMap<String, Vec<usize>>,
+}
+
+/// The unseen titles of each trait.
+pub fn index(items: &[Item]) -> HashMap<String, Vec<usize>> {
+    let mut index: HashMap<String, Vec<usize>> = HashMap::new();
+    for (n, item) in items.iter().enumerate().filter(|(_, i)| i.fresh) {
+        for f in &item.features {
+            index.entry(f.clone()).or_default().push(n);
+        }
+    }
+    index
+}
+
+/// The subjects a repeated kind is about: its trait prefix and default title.
+fn subject(kind: &str) -> Option<(&'static str, &'static str)> {
+    Some(match kind {
+        "genre" => ("g:", "Parce que vous aimez : {}"),
+        "person" => ("p:", "Avec {}"),
+        "studio" => ("s:", "Signé {}"),
+        "tag" => ("t:", "Envie de {} ?"),
+        "decade" => ("d:", "Les années {}"),
+        _ => return None,
+    })
 }
 
 impl Builder<'_> {
@@ -84,13 +115,17 @@ impl Builder<'_> {
         pool.truncate(POOL);
         let mut noisy: Vec<(usize, f64)> = pool.into_iter().map(|(i, v)| (i, v + self.temperature * self.rng.gumbel())).collect();
         let mut chosen: Vec<usize> = Vec::new();
+        // Each candidate's closeness to the titles chosen so far, updated with the last one only.
+        let mut near = vec![0.0; noisy.len()];
         while chosen.len() < SIZE && !noisy.is_empty() {
-            let gain = |&(i, v): &(usize, f64)| {
-                let near = chosen.iter().map(|&c| self.profile.similarity(&self.items[i], &self.items[c])).fold(0.0, f64::max);
-                v - self.diversity * near
-            };
-            let best = (0..noisy.len()).max_by(|&a, &b| gain(&noisy[a]).total_cmp(&gain(&noisy[b]))).unwrap_or(0);
-            chosen.push(noisy.swap_remove(best).0);
+            let gain = |k: usize| noisy[k].1 - self.diversity * near[k];
+            let best = (0..noisy.len()).max_by(|&a, &b| gain(a).total_cmp(&gain(b))).unwrap_or(0);
+            let pick = noisy.swap_remove(best).0;
+            near.swap_remove(best);
+            for (k, &(i, _)) in noisy.iter().enumerate() {
+                near[k] = f64::max(near[k], self.profile.similarity(&self.items[i], &self.items[pick]));
+            }
+            chosen.push(pick);
         }
         chosen
     }
@@ -104,13 +139,22 @@ impl Builder<'_> {
         self.fresh().filter(|&i| keep(&self.items[i])).map(|i| (i, self.scores[i])).collect()
     }
 
+    /// The unseen titles having every one of `features`, with their relevance.
+    fn having(&self, features: &[&str]) -> Vec<(usize, f64)> {
+        let Some((first, rest)) = features.split_first() else { return Vec::new() };
+        let all = self.index.get(*first).map_or(&[][..], Vec::as_slice);
+        all.iter().filter(|&&i| rest.iter().all(|f| self.items[i].features.iter().any(|g| g == f))).map(|&i| (i, self.scores[i])).collect()
+    }
+
     /// The shelves one line makes; `count` how many for lines about a subject (genres, people, watched titles).
     pub fn line(&mut self, line: &Line) -> Vec<Shelf> {
-        let count = line.args.first().and_then(|a| a.parse::<usize>().ok()).unwrap_or(match line.kind.as_str() {
+        let first = line.args.first().map(String::as_str);
+        let count = if first == Some("*") { MANY } else { first.and_then(|a| a.parse::<usize>().ok()).map_or(0, |n| n.min(MANY)) };
+        let count = if first.is_some() { count } else { match line.kind.as_str() {
             "because" => 3,
             "genre" => 2,
             _ => 1,
-        });
+        } };
         let titled = |default: String, subject: &str| line.title.as_ref().map_or(default, |t| t.replace("{}", subject));
         let simple = |b: &mut Self, key: &str, title: &str, keep: &dyn Fn(&Item) -> bool| {
             let pool = b.scored(keep);
@@ -123,17 +167,32 @@ impl Builder<'_> {
             "start" => simple(self, "start", "Séries à commencer", &|i| i.series),
             "movies" => simple(self, "movies", "Films pour vous", &|i| !i.series),
             "new" => simple(self, "new", "Nouveautés pour vous", &|i| i.added_days <= 30.0),
-            "genre" | "person" => {
-                let (prefix, default) = if line.kind == "genre" { ("g:", "Parce que vous aimez : {}") } else { ("p:", "Avec {}") };
+            kind if subject(kind).is_some() => {
+                let (prefix, default) = subject(kind).unwrap_or_default();
                 let mut out = Vec::new();
                 for (subject, _) in self.profile.top(prefix) {
                     if out.len() == count {
                         break;
                     }
-                    let feature = format!("{prefix}{subject}");
-                    let pool = self.scored(|i| i.features.contains(&feature));
+                    let pool = self.having(&[&format!("{prefix}{subject}")]);
                     let title = titled(default.replace("{}", &subject), &subject);
-                    out.extend(self.shelf(format!("{}:{subject}", line.kind), title, pool));
+                    out.extend(self.shelf(format!("{kind}:{subject}"), title, pool));
+                }
+                out
+            }
+            // A liked genre in a liked decade, the strongest pairs first.
+            "combo" => {
+                let (genres, decades) = (self.profile.top("g:"), self.profile.top("d:"));
+                let mut pairs: Vec<(&str, &str, f64)> = genres.iter().take(8).flat_map(|(g, a)| decades.iter().take(5).map(move |(d, b)| (g.as_str(), d.as_str(), a * b))).collect();
+                pairs.sort_by(|a, b| b.2.total_cmp(&a.2));
+                let mut out = Vec::new();
+                for (genre, decade, _) in pairs {
+                    if out.len() == count {
+                        break;
+                    }
+                    let pool = self.having(&[&format!("d:{decade}"), &format!("g:{genre}")]);
+                    let subject = format!("{genre} des années {decade}");
+                    out.extend(self.shelf(format!("combo:{genre}:{decade}"), titled(subject.clone(), &subject), pool));
                 }
                 out
             }
@@ -192,21 +251,31 @@ fn join(names: &[String]) -> String {
     }
 }
 
-/// Orders the shelves by relevance and cuts them into pages of `per_page`, a title shown once per page.
+fn kind(shelf: &Shelf) -> &str {
+    shelf.key.split(':').next().unwrap_or_default()
+}
+
+/// Orders the shelves by relevance, kinds alternating within a page, and cuts them into pages of `per_page`;
+/// a title shows once per page and twice at most in all.
 pub fn pages(mut shelves: Vec<Shelf>, items: &[Item], per_page: usize) -> Vec<Vec<Shelf>> {
-    shelves.sort_by(|a, b| b.score.total_cmp(&a.score));
     let mut pages: Vec<Vec<Shelf>> = Vec::new();
     let mut used: HashSet<usize> = HashSet::new();
-    for mut shelf in shelves {
+    let mut shown: HashMap<usize, u8> = HashMap::new();
+    while !shelves.is_empty() {
         if pages.last().is_none_or(|p| p.len() >= per_page.max(1)) {
             pages.push(Vec::new());
             used.clear();
         }
+        let page = pages.last().map_or(&[][..], Vec::as_slice);
+        let value = |s: &Shelf| s.score - SAME_KIND * page.iter().filter(|p| kind(p) == kind(s)).count() as f64;
+        let best = (0..shelves.len()).max_by(|&a, &b| value(&shelves[a]).total_cmp(&value(&shelves[b]))).unwrap_or(0);
+        let mut shelf = shelves.swap_remove(best);
         if !shelf.picked.is_empty() {
-            shelf.picked.retain(|i| used.insert(*i));
+            shelf.picked.retain(|i| shown.get(i).copied().unwrap_or(0) < REPEATS && used.insert(*i));
             if shelf.picked.len() < MIN {
                 continue;
             }
+            shelf.picked.iter().for_each(|&i| *shown.entry(i).or_default() += 1);
             shelf.items = shelf.picked.iter().map(|&i| items[i].id.clone()).collect();
         }
         if let Some(page) = pages.last_mut() {
@@ -228,6 +297,52 @@ mod tests {
         assert_eq!((l[0].kind.as_str(), l[0].args.clone(), l[0].title.as_deref()), ("genre", vec!["3".to_owned()], Some("Envie de {} ?")));
         assert_eq!(l[1].args, vec!["netflix", "prime*2"]);
         assert_eq!(join(&["A".into(), "B".into(), "C".into()]), "A, B et C");
+    }
+
+    use crate::model::{Dto, Weights};
+
+    /// Unseen titles over 4 genres and 2 decades, a watched one liking each genre.
+    fn library() -> Vec<Item> {
+        let mut items = Vec::new();
+        for n in 0..80 {
+            let genre = ["Horreur", "Comédie", "Drame", "Western"][n % 4];
+            let dto = Dto { id: format!("{n}"), name: format!("{n}"), kind: "Movie".into(), genres: vec![genre.into()], production_year: Some(if n % 8 < 4 { 1990 } else { 2010 }), ..Dto::default() };
+            items.push(Item { taste: if n < 8 { 1.0 } else { 0.0 }, fresh: n >= 8, ..Item::from(dto, 20_000.0, &HashSet::new()) });
+        }
+        items
+    }
+
+    fn built(items: &[Item], profile: &Profile, text: &str) -> Vec<Shelf> {
+        let tmdb = Tmdb { key: String::new(), region: String::new(), language: String::new(), day: 0, down: Default::default() };
+        let mut b = Builder { items, profile, tmdb: &tmdb, scores: vec![0.0; items.len()], rng: Rng::seeded("t"), temperature: 0.0, diversity: 0.3, index: index(items) };
+        lines(text).iter().flat_map(|l| b.line(l)).collect()
+    }
+
+    #[test]
+    fn a_star_makes_a_shelf_per_liked_subject() {
+        let items = library();
+        let profile = Profile::new(&items, &Weights::default());
+        let keys: Vec<String> = built(&items, &profile, "genre *\ncombo 1\nstudio 2").into_iter().map(|s| s.key).collect();
+        assert_eq!(keys.iter().filter(|k| k.starts_with("genre:")).count(), 4);
+        assert_eq!(keys.iter().filter(|k| k.starts_with("combo:")).count(), 1);
+        assert!(keys.iter().all(|k| !k.starts_with("studio:")), "no studio, no studio shelf");
+    }
+
+    #[test]
+    fn pages_alternate_kinds_and_limit_repeats() {
+        let items = library();
+        let profile = Profile::new(&items, &Weights::default());
+        let mut shelves = built(&items, &profile, "genre *\ncombo *\nfor-you\nmovies");
+        shelves.iter_mut().for_each(|s| s.score = if s.key.starts_with("genre") { 1.0 } else { 0.9 });
+        let pages = pages(shelves, &items, 3);
+        assert_ne!(kind(&pages[0][0]), kind(&pages[0][1]), "a genre shelf then another kind");
+        let mut count: HashMap<&str, usize> = HashMap::new();
+        for page in &pages {
+            let ids: Vec<&String> = page.iter().flat_map(|s| &s.items).collect();
+            assert_eq!(ids.len(), ids.iter().collect::<HashSet<_>>().len(), "once per page");
+            ids.iter().for_each(|id| *count.entry(id.as_str()).or_default() += 1);
+        }
+        assert!(count.values().all(|&c| c <= REPEATS as usize));
     }
 
     #[test]
