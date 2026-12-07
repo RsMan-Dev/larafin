@@ -102,6 +102,7 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
         "RefreshPeople" if !scan_running().await? => refresh_people(&config.section::<Tmdb>(), progress).await,
         "KeyframeExtraction" => keyframe_extraction(&transcoding.ffprobe, progress).await,
         "AudioNormalization" => audio_normalization(&transcoding.ffmpeg, progress).await,
+        "TaskExtractMediaSegments" => extract_media_segments(progress).await,
         _ => Ok(()),
     }
 }
@@ -265,6 +266,20 @@ async fn keyframe_extraction(ffprobe: &str, progress: &mut Progress) -> laravel:
                 tracing::warn!(item = %video.id, error = ?e, "key frame extraction failed");
             }
         }
+        progress.report(100.0 * (index + 1) as f64 / count as f64).await?;
+    }
+    Ok(())
+}
+
+/// Asks the extensions with the `segments` hook for each video's intro, credits...
+async fn extract_media_segments(progress: &mut Progress) -> laravel::Result<()> {
+    if crate::extensions::with_hook("segments").is_empty() {
+        return Ok(());
+    }
+    let videos = Item::query().filter(Item::kind.is_in(["Movie", "Episode"]) & Item::path.is_not_null()).get().await?;
+    let count = videos.len();
+    for (index, video) in videos.iter().enumerate() {
+        crate::extensions::calls::detect_segments(video).await?;
         progress.report(100.0 * (index + 1) as f64 / count as f64).await?;
     }
     Ok(())

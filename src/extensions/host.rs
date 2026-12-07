@@ -1,0 +1,334 @@
+//! The WebAssembly side: one engine, one fresh instance per call (no state lives between calls but
+//! the extension's store), a wall-clock budget per call, and the host functions of `wit/extension.wit`.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+
+use laravel::db::{self, Values, values};
+use laravel::http::client;
+use laravel::prelude::*;
+use laravel::str::Uuid;
+use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
+use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
+
+use crate::config::transcoding::Transcoding;
+use crate::models::{Item, MediaSegment, User, media_file};
+
+wasmtime::component::bindgen!({
+    path: "wit",
+    world: "extension",
+    imports: { default: async },
+    exports: { default: async },
+});
+
+pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, Request, Response, Segment, SegmentKind};
+
+const TICK: Duration = Duration::from_millis(10);
+
+static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+    let mut config = Config::new();
+    config.epoch_interruption(true);
+    let engine = Engine::new(&config).expect("the wasmtime engine starts");
+    let ticking = engine.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(TICK);
+            ticking.increment_epoch();
+        }
+    });
+    engine
+});
+
+static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
+    let mut linker = Linker::new(&ENGINE);
+    wasmtime_wasi::p2::add_to_linker_async(&mut linker).expect("WASI links");
+    Extension::add_to_linker::<State, HasSelf<State>>(&mut linker, |state| state).expect("the host links");
+    linker
+});
+
+/// Tokens of the administrator account an extension with `admin` uses outside a user's request.
+static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+/// A compiled component, ready to instantiate.
+#[derive(Clone)]
+pub struct Server {
+    pre: ExtensionPre<State>,
+}
+
+/// Who a call serves: a signed-in user (with the token they called with), or larafin itself.
+#[derive(Clone, Default)]
+pub struct Caller {
+    pub user: Option<Uuid>,
+    pub token: Option<String>,
+    /// The scheduled task a `run-task` call reports its progress to.
+    pub task: Option<String>,
+}
+
+pub struct State {
+    wasi: WasiCtx,
+    table: ResourceTable,
+    limits: StoreLimits,
+    id: String,
+    name: String,
+    permissions: Vec<String>,
+    caller: Caller,
+}
+
+impl WasiView for State {
+    fn ctx(&mut self) -> WasiCtxView<'_> {
+        WasiCtxView { ctx: &mut self.wasi, table: &mut self.table }
+    }
+}
+
+impl Server {
+    pub async fn compile(path: PathBuf) -> Result<Self, String> {
+        let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Self> {
+            let component = Component::from_file(&ENGINE, &path)?;
+            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)? })
+        });
+        compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+    }
+
+    /// A fresh instance; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
+    pub async fn instance(&self, extension: &super::Extension, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Extension)> {
+        let state = State {
+            wasi: WasiCtx::builder().build(),
+            table: ResourceTable::new(),
+            limits: StoreLimitsBuilder::new().memory_size(512 << 20).instances(4).build(),
+            id: extension.manifest.id.clone(),
+            name: extension.manifest.name.clone(),
+            permissions: extension.manifest.permissions.clone(),
+            caller,
+        };
+        let mut store = Store::new(&ENGINE, state);
+        store.limiter(|state| &mut state.limits);
+        match budget {
+            Some(budget) => {
+                store.set_epoch_deadline((budget.as_millis() / TICK.as_millis()).max(1) as u64);
+                store.epoch_deadline_trap();
+            }
+            None => store.epoch_deadline_async_yield_and_update(1),
+        }
+        let bindings = self.pre.instantiate_async(&mut store).await?;
+        Ok((store, bindings))
+    }
+}
+
+impl State {
+    fn allow(&self, permission: &str) -> Result<(), String> {
+        if self.permissions.iter().any(|p| p == permission) { Ok(()) } else { Err(format!("denied: the manifest lacks the `{permission}` permission")) }
+    }
+
+    async fn api_token(&mut self) -> Result<String, String> {
+        if let Some(token) = &self.caller.token {
+            return Ok(token.clone());
+        }
+        self.allow("admin")?;
+        let known = ADMIN_TOKENS.lock().unwrap().get(&self.id).cloned();
+        if let Some(token) = known {
+            return Ok(token);
+        }
+        let admin = User::first_where(User::is_admin.eq(true)).await.map_err(|e| e.to_string())?.ok_or("no administrator")?;
+        let device = format!("larafin-extension-{}", self.id);
+        let (_, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION"), "127.0.0.1").await.map_err(|e| e.to_string())?;
+        ADMIN_TOKENS.lock().unwrap().insert(self.id.clone(), token.clone());
+        Ok(token)
+    }
+}
+
+impl larafin::extension::types::Host for State {}
+
+impl larafin::extension::host::Host for State {
+    async fn log(&mut self, level: LogLevel, message: String) {
+        let id = &self.id;
+        match level {
+            LogLevel::Debug => tracing::debug!(extension = id, "{message}"),
+            LogLevel::Info => tracing::info!(extension = id, "{message}"),
+            LogLevel::Warn => tracing::warn!(extension = id, "{message}"),
+            LogLevel::Error => tracing::error!(extension = id, "{message}"),
+        }
+    }
+
+    async fn settings(&mut self) -> String {
+        let merged = super::settings(&self.id).await.unwrap_or_default();
+        serde_json::to_string(&merged).unwrap_or_else(|_| "{}".into())
+    }
+
+    async fn get(&mut self, key: String) -> Option<Vec<u8>> {
+        if key.starts_with(':') { None } else { super::value(&self.id, &key).await.ok().flatten() }
+    }
+
+    async fn set(&mut self, key: String, value: Vec<u8>) {
+        if !key.starts_with(':') {
+            drop(super::put(&self.id, &key, value).await);
+        }
+    }
+
+    async fn delete(&mut self, key: String) {
+        if !key.starts_with(':') {
+            drop(super::forget(&self.id, &key).await);
+        }
+    }
+
+    async fn fetch(&mut self, request: Request) -> Result<Response, String> {
+        self.allow("http")?;
+        let url = if request.query.is_empty() { request.path.clone() } else { format!("{}?{}", request.path, request.query) };
+        send(url, request).await
+    }
+
+    async fn api(&mut self, request: Request) -> Result<Response, String> {
+        self.allow("api")?;
+        let token = self.api_token().await?;
+        let config = laravel::config();
+        let server = config.section::<laravel::config::server::Server>();
+        let host = if server.host == "0.0.0.0" || server.host == "::" { "127.0.0.1" } else { server.host.as_str() };
+        let path = request.path.trim_start_matches('/');
+        let url = format!("http://{host}:{}/{path}{}{}", server.port, if request.query.is_empty() { "" } else { "?" }, request.query);
+        let mut request = request;
+        request.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
+        request.headers.push(("Authorization".into(), format!("MediaBrowser Token=\"{token}\"")));
+        send(url, request).await
+    }
+
+    async fn frames(&mut self, item: String, start_seconds: f64, end_seconds: f64, rate: f64) -> Result<Vec<Frame>, String> {
+        self.allow("media")?;
+        let file = file_of(&item).await?;
+        let filter = format!("fps={rate},scale=9:8:flags=area,format=gray");
+        let raw = ffmpeg(start_seconds, end_seconds, &file, &["-an", "-sn", "-vf", &filter, "-f", "rawvideo", "-"]).await?;
+        Ok(raw.chunks_exact(72).enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
+    }
+
+    async fn audio_fingerprint(&mut self, item: String, start_seconds: f64, end_seconds: f64) -> Result<Vec<u32>, String> {
+        self.allow("media")?;
+        let file = file_of(&item).await?;
+        let raw = ffmpeg(start_seconds, end_seconds, &file, &["-vn", "-sn", "-ac", "1", "-f", "chromaprint", "-fp_format", "raw", "-"]).await?;
+        Ok(raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+    }
+
+    async fn save_segments(&mut self, item: String, segments: Vec<Segment>) {
+        if self.allow("segments").is_err() {
+            return;
+        }
+        let Ok(item) = Uuid::parse_str(&item) else { return };
+        if let Err(error) = replace_segments(&self.id, item, &segments).await {
+            tracing::error!(%error, extension = self.id, "segments not saved");
+        }
+    }
+
+    async fn progress(&mut self, percent: f64) {
+        if let Some(task) = &self.caller.task {
+            drop(laravel::cache::put(&crate::jellyfin::task_work::progress_key(task), percent, 1.days()).await);
+        }
+    }
+
+    async fn notify(&mut self, user: Option<String>, data: String) {
+        let message = Message { extension: &self.id, data };
+        match user.and_then(|u| Uuid::parse_str(&u).ok()) {
+            Some(user) => crate::jellyfin::socket::send_to_user(user, "ExtensionMessage", message),
+            None => crate::jellyfin::socket::send_all("ExtensionMessage", message),
+        }
+    }
+}
+
+/// What the web client of an extension receives through the socket.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct Message<'a> {
+    extension: &'a str,
+    data: String,
+}
+
+async fn send(url: String, request: Request) -> Result<Response, String> {
+    let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
+    let content_type = request.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case("content-type")).map_or("application/octet-stream".to_owned(), |(_, v)| v.clone());
+    let mut pending = client::request(method, url).timeout(30.seconds());
+    for (name, value) in request.headers.iter().filter(|(n, _)| !n.eq_ignore_ascii_case("content-type")) {
+        pending = pending.header(name, value);
+    }
+    if !request.body.is_empty() {
+        pending = pending.body(request.body, content_type);
+    }
+    let answer = pending.send().await.map_err(|e| e.to_string())?;
+    let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
+    Ok(Response { status: answer.status().as_u16(), headers, body: answer.bytes().to_vec() })
+}
+
+async fn file_of(item: &str) -> Result<PathBuf, String> {
+    let id = Uuid::parse_str(item).map_err(|e| e.to_string())?;
+    let item = Item::find(id).await.map_err(|e| e.to_string())?.ok_or("no such item")?;
+    media_file(item.path.as_deref().ok_or("the item has no file")?).map_err(|e| e.to_string())
+}
+
+async fn ffmpeg(start: f64, end: f64, file: &std::path::Path, output: &[&str]) -> Result<Vec<u8>, String> {
+    let program = laravel::config().section::<Transcoding>().ffmpeg.clone();
+    let window = [String::from("-ss"), format!("{start:.3}"), String::from("-t"), format!("{:.3}", (end - start).max(0.0))];
+    let done = tokio::process::Command::new(program)
+        .args(["-nostdin", "-loglevel", "error"])
+        .args(&window)
+        .arg("-i")
+        .arg(file)
+        .args(output)
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !done.status.success() {
+        return Err(String::from_utf8_lossy(&done.stderr).trim().to_owned());
+    }
+    Ok(done.stdout)
+}
+
+/// dHash of a 9×8 grey frame: each bit says whether a pixel is darker than its right neighbour.
+fn frame(seconds: f64, pixels: &[u8]) -> Frame {
+    let mut hash = 0u64;
+    for row in 0..8 {
+        for col in 0..8 {
+            let at = row * 9 + col;
+            hash = hash << 1 | u64::from(pixels[at] < pixels[at + 1]);
+        }
+    }
+    let luma = (pixels.iter().map(|&p| u32::from(p)).sum::<u32>() / pixels.len() as u32) as u8;
+    Frame { seconds, hash, luma }
+}
+
+pub fn kind_name(kind: SegmentKind) -> &'static str {
+    match kind {
+        SegmentKind::Unknown => "Unknown",
+        SegmentKind::Commercial => "Commercial",
+        SegmentKind::Preview => "Preview",
+        SegmentKind::Recap => "Recap",
+        SegmentKind::Outro => "Outro",
+        SegmentKind::Intro => "Intro",
+    }
+}
+
+pub async fn replace_segments(extension: &str, item: Uuid, segments: &[Segment]) -> laravel::Result<()> {
+    MediaSegment::query().filter(MediaSegment::item_id.eq(item) & MediaSegment::extension.eq(extension)).delete().await?;
+    let ticks = |seconds: f64| (seconds * 10_000_000.0).round() as i64;
+    let rows: Vec<Values> = segments
+        .iter()
+        .filter(|s| s.end_seconds > s.start_seconds)
+        .map(|s| values! { id: laravel::str::uuid(), item_id: item, extension: extension.to_owned(), kind: kind_name(s.kind).to_owned(), start_ticks: ticks(s.start_seconds), end_ticks: ticks(s.end_seconds) })
+        .collect();
+    if !rows.is_empty() {
+        db::table("media_segments").insert(rows).await?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_frame_hash_compares_neighbours() {
+        let mut pixels = [0u8; 72];
+        for row in 0..8 {
+            pixels[row * 9 + 8] = 255;
+        }
+        let frame = super::frame(1.0, &pixels);
+        assert_eq!(frame.hash, 0x0101_0101_0101_0101);
+        assert_eq!(frame.luma, 28);
+    }
+}

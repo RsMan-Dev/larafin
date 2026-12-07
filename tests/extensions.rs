@@ -1,0 +1,91 @@
+use std::time::{Duration, Instant};
+
+use app::extensions::{self, Caller, HostRequest};
+use app::models::{Item, Library, User};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+const MANIFEST: &str = r#"{
+    "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
+    "permissions": ["segments"], "hooks": ["routes", "segments"],
+    "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
+}"#;
+
+fn extensions_app() -> Application {
+    let root = std::env::temp_dir().join(format!("extensions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("hello")).unwrap();
+    std::fs::write(root.join("hello/extension.json"), MANIFEST).unwrap();
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/extensions/hello.wasm"), root.join("hello/server.wasm")).unwrap();
+    std::fs::write(root.join("hello/client.js"), "export default () => {}").unwrap();
+    app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
+}
+
+async fn token(app: &Application, name: &str) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": name, "Pw": "password" })).await;
+    format!(r#"MediaBrowser Token="{}""#, login.json()["AccessToken"].as_str().unwrap())
+}
+
+// One test: the loaded extensions are a process-wide registry.
+#[laravel::test(app = extensions_app)]
+async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    create!(User { name: "guest", password: "password" }).await?;
+    extensions::load_all().await?;
+    let hello = extensions::get("hello").expect("loaded");
+    assert_eq!(hello.error, None);
+    let (root, guest) = (token(&app, "root").await, token(&app, "guest").await);
+
+    // Its route runs as the caller, with the store and the settings' defaults.
+    let first = app.get("/extensions/hello/api/echo?name=a%20b").header("authorization", &guest).await;
+    first.assert_ok();
+    assert_eq!(first.json()["name"], "a b");
+    assert_eq!(first.json()["calls"], 1);
+    assert_eq!(first.json()["settings"], r#"{"greeting":"hi"}"#);
+    let second = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
+    assert_eq!(second.json()["calls"], 2);
+    assert!(second.json()["user"].as_str().is_some_and(|u| u.len() == 32));
+    app.get("/extensions/hello/api/echo").await.assert_status(401);
+
+    // Only an administrator lists and configures it.
+    app.get("/extensions").header("authorization", &guest).await.assert_status(403);
+    let listed = app.get("/extensions").header("authorization", &root).await;
+    assert_eq!(listed.json()[0]["id"], "hello");
+    assert_eq!(listed.json()[0]["values"]["greeting"], "hi");
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo", "unknown": 1 } })).await.assert_status(204);
+    let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"yo"}"#);
+
+    // Its web client is served for good, under the version the pages share.
+    let script = app.get("/extensions/hello/client.js").await;
+    script.assert_ok();
+    assert!(script.header("cache-control").is_some_and(|c| c.contains("immutable")));
+    app.get("/extensions/hello/server.wasm").await.assert_status(404);
+
+    // A route that never returns is stopped by its budget.
+    let started = Instant::now();
+    let spin = HostRequest { method: "GET".into(), path: "/spin".into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
+    let stopped = extensions::calls::handle_within(hello.clone(), Caller::default(), spin, Duration::from_millis(200)).await;
+    assert_eq!(stopped.status, 500);
+    assert!(started.elapsed() < Duration::from_secs(5));
+
+    // Its segments reach Jellyfin's `/MediaSegments`.
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/heat.mkv" }).await?;
+    assert_eq!(extensions::calls::detect_segments(&film).await?, 1);
+    let segments = app.get(&format!("/MediaSegments/{}", film.id.simple())).header("authorization", &guest).await;
+    segments.assert_ok();
+    assert_eq!(segments.json()["Items"][0]["Type"], "Intro");
+    assert_eq!(segments.json()["Items"][0]["StartTicks"], 10_000_000);
+    assert_eq!(segments.json()["Items"][0]["EndTicks"], 25_000_000);
+    let none = app.get(&format!("/MediaSegments/{}?includeSegmentTypes=Outro", film.id.simple())).header("authorization", &guest).await;
+    assert_eq!(none.json()["TotalRecordCount"], 0);
+
+    // Turned off, it answers nothing.
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "enabled": false })).await.assert_status(204);
+    app.get("/extensions/hello/api/echo").header("authorization", &guest).await.assert_status(404);
+    drop(admin);
+    Ok(())
+}

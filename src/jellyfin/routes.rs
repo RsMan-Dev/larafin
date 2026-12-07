@@ -3,9 +3,10 @@ use laravel::http::middleware::Timeout;
 use laravel::openapi::api;
 use laravel::prelude::*;
 
-use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, remote_search, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
+use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, media_segments, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, remote_search, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;
 use crate::jellyfin::api::audio;
+use crate::http::handlers::extensions;
 
 pub fn routes(route: &mut Router) {
     route.get("/System/Info/Public", api(system::public_info));
@@ -57,7 +58,12 @@ pub fn routes(route: &mut Router) {
     route.get("/Videos/{videoId}/{mediaSourceId}/Attachments/{index}", api(attachments::show));
     route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}", api(playback::subtitles)).middleware(Timeout::after(10.minutes()));
     route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}", api(playback::subtitles_from)).middleware(Timeout::after(10.minutes()));
+    route.get("/extensions/{id}/{file}", extensions::file);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
+        route.get("/extensions", extensions::index);
+        route.post("/extensions/{id}", extensions::update);
+        route.any("/extensions/{id}/api/{*path}", extensions::call);
+        route.post("/extensions/{id}/tasks/{name}", extensions::run_task);
         route.get("/Users/Me", api(users::me));
         route.get("/System/Info", api(system::info));
         route.get("/System/Endpoint", api(system::endpoint));
@@ -235,7 +241,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/PlayingItems/{itemId}", api(extras::playing_stopped));
         route.post("/UserItems/{itemId}/Rating", api(userdata::rate));
         route.delete("/UserItems/{itemId}/Rating", api(userdata::unrate));
-        route.get("/MediaSegments/{itemId}", api(browse::empty_page));
+        route.get("/MediaSegments/{itemId}", api(media_segments::index));
         route.get("/Users/{userId}/Items/{itemId}", api(items::show_for_user));
         route.get("/UserItems/Resume", api(items::resume));
         route.get("/Items/{itemId}/PlaybackInfo", api(live_tv::playback_info));

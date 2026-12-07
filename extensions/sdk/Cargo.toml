@@ -1,0 +1,10 @@
+[package]
+name = "larafin-sdk"
+description = "Write larafin server extensions in Rust: implement the hooks you need, then export!."
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+wit-bindgen = "0.57"
+serde.workspace = true
+serde_json.workspace = true

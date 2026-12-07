@@ -1,0 +1,156 @@
+//! Where larafin calls its extensions: each function picks the extensions that declare the hook.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use laravel::str::Uuid;
+use serde::Serialize;
+
+use super::host::{Event, EventKind, Request, Response, kind_name, replace_segments};
+use super::{Caller, Extension};
+use crate::models::{Document, Item};
+
+const ROUTE_BUDGET: Duration = Duration::from_secs(30);
+const EVENT_BUDGET: Duration = Duration::from_secs(10);
+
+fn failed(extension: &Extension, hook: &str, error: impl std::fmt::Display) {
+    tracing::error!(extension = extension.manifest.id, hook, "{error}");
+}
+
+/// `routes`: a request to `/extensions/<id>/api/...`; a trap or an overrun answers 500.
+pub async fn handle(extension: Arc<Extension>, caller: Caller, request: Request) -> Response {
+    handle_within(extension, caller, request, ROUTE_BUDGET).await
+}
+
+pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: Request, budget: Duration) -> Response {
+    let refused = |status: u16, text: &str| Response { status, headers: vec![("content-type".into(), "text/plain".into())], body: text.as_bytes().to_vec() };
+    if !extension.has("routes") {
+        return refused(404, "no routes");
+    }
+    let Some(server) = &extension.server else { return refused(404, "no server") };
+    let answer = async {
+        let (mut store, bindings) = server.instance(&extension, caller, Some(budget)).await?;
+        bindings.larafin_extension_hooks().call_handle(&mut store, &request).await
+    };
+    match answer.await {
+        Ok(response) => response,
+        Err(error) => {
+            failed(&extension, "routes", format!("{error:#}"));
+            refused(500, "the extension failed")
+        }
+    }
+}
+
+/// `events`: delivered off the caller's path, one task per extension.
+pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: impl Serialize) {
+    let listeners = super::with_hook("events");
+    if listeners.is_empty() {
+        return;
+    }
+    let event = Event { kind, user: user.map(|u| u.simple().to_string()), item: item.map(|i| i.simple().to_string()), data: serde_json::to_string(&data).unwrap_or_default() };
+    for extension in listeners {
+        let event = event.clone();
+        laravel::task::spawn(async move {
+            let Some(server) = &extension.server else { return };
+            let sent = async {
+                let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(EVENT_BUDGET)).await?;
+                bindings.larafin_extension_hooks().call_on_event(&mut store, &event).await
+            };
+            if let Err(error) = sent.await {
+                failed(&extension, "events", format!("{error:#}"));
+            }
+        });
+    }
+}
+
+/// `tasks`: one of the extension's scheduled tasks; `task` is the id its progress is shown under.
+pub async fn run_task(extension: &Extension, name: &str, task: &str) -> laravel::Result<()> {
+    let server = extension.server.as_ref().filter(|_| extension.has("tasks")).ok_or_else(|| laravel::Error::msg("no tasks"))?;
+    let caller = Caller { task: Some(task.to_owned()), ..Caller::default() };
+    let (mut store, bindings) = server.instance(extension, caller, None).await.map_err(|e| laravel::Error::msg(format!("{e:#}")))?;
+    let outcome = bindings.larafin_extension_hooks().call_run_task(&mut store, name).await.map_err(|e| laravel::Error::msg(format!("{e:#}")))?;
+    outcome.map_err(laravel::Error::msg)
+}
+
+/// What a hook receives of an item: its ids, place in its show, length and chapters.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct Brief {
+    id: String,
+    name: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    series_id: Option<String>,
+    season_id: Option<String>,
+    parent_index_number: Option<i32>,
+    index_number: Option<i32>,
+    production_year: Option<i32>,
+    run_time_ticks: Option<i64>,
+    provider_ids: BTreeMap<String, String>,
+    series_provider_ids: BTreeMap<String, String>,
+    chapters: Vec<BriefChapter>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct BriefChapter {
+    start_position_ticks: i64,
+    name: Option<String>,
+}
+
+pub async fn brief(item: &Item) -> laravel::Result<Brief> {
+    let chapters = match item.media_id {
+        Some(id) => Document::find(id).await?.map(|d| d.data.chapters.clone()).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let series_provider_ids = match item.series_id {
+        Some(id) => Item::find(id).await?.and_then(|s| s.provider_ids.map(|p| p.0)).unwrap_or_default(),
+        None => BTreeMap::new(),
+    };
+    let simple = |id: Uuid| id.simple().to_string();
+    Ok(Brief {
+        id: simple(item.id),
+        name: item.name.clone(),
+        kind: item.kind.clone(),
+        series_id: item.series_id.map(simple),
+        season_id: item.parent_id.filter(|_| item.kind == "Episode").map(simple),
+        parent_index_number: item.parent_index_number,
+        index_number: item.index_number,
+        production_year: item.year,
+        run_time_ticks: item.duration_ticks,
+        provider_ids: item.provider_ids.clone().map(|p| p.0).unwrap_or_default(),
+        series_provider_ids,
+        chapters: chapters.into_iter().map(|c| BriefChapter { start_position_ticks: (c.start_seconds * 10_000_000.0) as i64, name: c.name }).collect(),
+    })
+}
+
+/// `segments`: asks each extension for the item's segments and keeps what it answered.
+pub async fn detect_segments(item: &Item) -> laravel::Result<usize> {
+    let detectors = super::with_hook("segments");
+    if detectors.is_empty() {
+        return Ok(0);
+    }
+    let sent = serde_json::to_string(&brief(item).await?)?;
+    let mut found = 0;
+    for extension in detectors {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), None).await?;
+            bindings.larafin_extension_hooks().call_detect_segments(&mut store, &sent).await
+        };
+        match answer.await {
+            Ok(Ok(segments)) => {
+                found += segments.len();
+                replace_segments(&extension.manifest.id, item.id, &segments).await?;
+            }
+            Ok(Err(error)) => failed(&extension, "segments", error),
+            Err(error) => failed(&extension, "segments", format!("{error:#}")),
+        }
+    }
+    Ok(found)
+}
+
+pub fn segment_kind_name(kind: super::host::SegmentKind) -> &'static str {
+    kind_name(kind)
+}

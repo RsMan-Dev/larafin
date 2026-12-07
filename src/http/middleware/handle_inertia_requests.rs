@@ -13,6 +13,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             is_admin => request.can(AdminPolicy::manage, ()).await?,
             api => super::api_token::of(request).await?,
             theme => crate::jellyfin::api::dashboard::web_theme().await?,
+            extensions => crate::extensions::clients(),
         })
     }
 

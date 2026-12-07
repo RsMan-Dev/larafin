@@ -17,6 +17,7 @@ pub mod localization;
 pub mod music;
 pub mod music_providers;
 pub mod maintenance;
+pub mod media_segments;
 pub mod metadata;
 pub mod password_reset;
 pub mod playback;

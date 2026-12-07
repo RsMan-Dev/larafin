@@ -1,0 +1,181 @@
+// The contract between larafin and a server extension (a WebAssembly component built for wasm32-wasip2).
+// An extension implements only the hooks its manifest lists; the host never calls the others.
+package larafin:extension@1.0.0;
+
+interface types {
+    /// An HTTP exchange: a request to the extension's routes, a request it sends out, or an answer.
+    record request {
+        method: string,
+        /// Below the extension's prefix: `/search` for `/extensions/<id>/search`.
+        path: string,
+        query: string,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+        /// The signed-in user, as a 32-digit id, when the caller is one.
+        user: option<string>,
+    }
+
+    record response {
+        status: u16,
+        headers: list<tuple<string, string>>,
+        body: list<u8>,
+    }
+
+    /// Jellyfin's media segment kinds.
+    enum segment-kind { unknown, commercial, preview, recap, outro, intro }
+
+    record segment {
+        kind: segment-kind,
+        start-seconds: f64,
+        end-seconds: f64,
+    }
+
+    /// One sampled video frame: a 64-bit perceptual hash (dHash) and the mean luma, 0 to 255.
+    record frame {
+        seconds: f64,
+        hash: u64,
+        luma: u8,
+    }
+
+    /// Something that happened in larafin; `data` is the event's JSON.
+    record event {
+        kind: event-kind,
+        user: option<string>,
+        item: option<string>,
+        data: string,
+    }
+
+    enum event-kind {
+        playback-start, playback-progress, playback-stop,
+        item-added, item-updated, item-removed,
+        user-created, user-deleted, user-signed-in,
+        library-scanned, task-completed,
+    }
+
+    record remote-image {
+        kind: string,
+        url: string,
+        language: option<string>,
+        width: option<u32>,
+        height: option<u32>,
+    }
+
+    record subtitle-info {
+        id: string,
+        name: string,
+        language: string,
+        format: string,
+        hearing-impaired: bool,
+    }
+
+    record subtitle-file {
+        format: string,
+        language: string,
+        data: list<u8>,
+    }
+
+    /// What a playback hook decides: go on, go on with another URL, or refuse with a message.
+    variant playback-decision { allow, redirect(string), deny(string) }
+
+    record channel-entry {
+        id: string,
+        name: string,
+        folder: bool,
+        image: option<string>,
+        url: option<string>,
+        overview: option<string>,
+    }
+
+    record programme {
+        channel: string,
+        name: string,
+        start: string,
+        end: string,
+        overview: option<string>,
+        episode: option<string>,
+    }
+
+    enum log-level { debug, info, warn, error }
+}
+
+/// What larafin offers an extension. Calls outside the manifest's permissions fail with `denied`.
+interface host {
+    use types.{request, response, segment, frame, log-level};
+
+    log: func(level: log-level, message: string);
+
+    /// The extension's settings as the admin saved them, a JSON object (`{}` when unset).
+    settings: func() -> string;
+
+    /// The extension's own key-value store, kept in larafin's database.
+    get: func(key: string) -> option<list<u8>>;
+    set: func(key: string, value: list<u8>);
+    delete: func(key: string);
+
+    /// An outgoing HTTP request to `request.path` (a full URL). Permission `http`.
+    fetch: func(request: request) -> result<response, string>;
+
+    /// larafin's own API (`/Items`, `/Users/...`), answered in process. As the request's user when the
+    /// extension is serving one, else as an administrator (permission `admin`). Permission `api`.
+    api: func(request: request) -> result<response, string>;
+
+    /// Frames of an item's video between two positions, `rate` per second, hashed by the host. Permission `media`.
+    frames: func(item: string, start-seconds: f64, end-seconds: f64, rate: f64) -> result<list<frame>, string>;
+
+    /// A Chromaprint fingerprint of an item's audio between two positions. Permission `media`.
+    audio-fingerprint: func(item: string, start-seconds: f64, end-seconds: f64) -> result<list<u32>, string>;
+
+    /// Replaces the segments this extension gave an item. Permission `segments`.
+    save-segments: func(item: string, segments: list<segment>);
+
+    /// Progress of the running task, 0 to 100.
+    progress: func(percent: f64);
+
+    /// Pushes a message to the web clients of one user, or all; the extension's front receives it.
+    notify: func(user: option<string>, data: string);
+}
+
+/// Hooks an extension may implement; each is called only when the manifest lists it.
+interface hooks {
+    use types.{request, response, segment, event, remote-image, subtitle-info, subtitle-file, playback-decision, channel-entry, programme};
+
+    /// `routes`: requests to `/extensions/<id>/...`.
+    handle: func(request: request) -> response;
+
+    /// `events`: called from a queue after the fact, never on a request's path.
+    on-event: func(event: event);
+
+    /// `tasks`: one of the scheduled tasks the manifest declares.
+    run-task: func(name: string) -> result<_, string>;
+
+    /// `segments`: intro, credits, recap... of one item (its JSON, as `/Items/{id}` with chapters and provider ids).
+    detect-segments: func(item: string) -> result<list<segment>, string>;
+
+    /// `metadata`: fields to merge into an item at refresh, as a partial item JSON; none to keep it.
+    item-metadata: func(item: string) -> result<option<string>, string>;
+    item-images: func(item: string) -> result<list<remote-image>, string>;
+
+    /// `lyrics`: LRC or plain text.
+    find-lyrics: func(item: string) -> result<option<string>, string>;
+
+    /// `subtitles`
+    search-subtitles: func(item: string, language: string) -> result<list<subtitle-info>, string>;
+    fetch-subtitle: func(id: string) -> result<subtitle-file, string>;
+
+    /// `auth`: whether this user name and password sign in; none leaves the decision to larafin.
+    check-password: func(name: string, password: string) -> result<option<bool>, string>;
+
+    /// `playback`: before a stream starts; `item` and `user` are ids. Bounded by a short time budget.
+    playback-start: func(item: string, user: string) -> playback-decision;
+
+    /// `channels`: a channel's entries, the root without a folder.
+    channel-entries: func(folder: option<string>) -> result<list<channel-entry>, string>;
+
+    /// `livetv`: the guide of a time span (RFC 3339).
+    guide: func(start: string, end: string) -> result<list<programme>, string>;
+}
+
+world extension {
+    import host;
+    export hooks;
+}

@@ -1,0 +1,112 @@
+//! `/extensions`: the dashboard's list and settings, the files of each extension's web client, its
+//! API (`/extensions/{id}/api/...`, answered by its `routes` hook) and its tasks.
+
+use std::collections::BTreeMap;
+
+use laravel::axum::body::to_bytes;
+
+use laravel::http::NoContent;
+use laravel::http::header::{HeaderName, HeaderValue};
+use laravel::prelude::*;
+use laravel::validation::Valid;
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::extensions::{self, Caller, HostRequest, Manifest, calls};
+use crate::models::User;
+use crate::policies::AdminPolicy;
+
+/// The largest body an extension's route receives.
+const BODY_LIMIT: usize = 16 << 20;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    #[serde(flatten)]
+    manifest: Manifest,
+    enabled: bool,
+    error: Option<String>,
+    server: bool,
+    client: bool,
+    values: BTreeMap<String, Value>,
+}
+
+/// `GET /extensions`
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Listed>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let mut listed = Vec::new();
+    for e in extensions::all() {
+        listed.push(Listed {
+            values: extensions::settings(&e.manifest.id).await?,
+            manifest: e.manifest.clone(),
+            enabled: e.enabled,
+            error: e.error.clone(),
+            server: e.server.is_some(),
+            client: e.client,
+        });
+    }
+    Ok(Json(listed))
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct Update {
+    enabled: Option<bool>,
+    values: Option<BTreeMap<String, Value>>,
+}
+
+/// `POST /extensions/{id}`: turns an extension on or off, or saves its settings.
+pub async fn update(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Valid(update): Valid<Update>) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let extension = extensions::get(&id).ok_or_else(|| laravel::abort(404))?;
+    if let Some(values) = update.values {
+        let known: BTreeMap<String, Value> = values.into_iter().filter(|(k, _)| extension.manifest.settings.iter().any(|s| &s.key == k)).collect();
+        extensions::put(&id, extensions::SETTINGS, serde_json::to_vec(&known)?).await?;
+    }
+    if let Some(enabled) = update.enabled {
+        extensions::set_enabled(&id, enabled).await?;
+    }
+    Ok(NoContent)
+}
+
+/// `GET /extensions/{id}/{file}`: `client.js` or `style.css`, cached for good since its URL carries the version.
+pub async fn file(Params((id, file)): Params<(String, String)>) -> laravel::Result<Response> {
+    let content_type = match file.as_str() {
+        "client.js" => "text/javascript; charset=utf-8",
+        "style.css" => "text/css; charset=utf-8",
+        _ => return Err(laravel::abort(404)),
+    };
+    let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
+    let bytes = tokio::fs::read(extension.dir.join(&file)).await.map_err(|_| laravel::abort(404))?;
+    Ok(laravel::axum::body::Bytes::from(bytes).with_header("content-type", content_type).with_header("cache-control", "public, max-age=31536000, immutable").into_response())
+}
+
+/// `ANY /extensions/{id}/api/{*path}`: the request goes to the extension as the signed-in user.
+pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
+    let token = crate::jellyfin::auth::token(&request, true);
+    let method = request.method().to_string();
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let headers = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
+    // shortcut: a multipart body reaches the extension empty, the framework keeps only its fields; read raw bytes if an extension needs uploads.
+    let body = to_bytes(request.into_http().into_body(), BODY_LIMIT).await.map_err(|_| laravel::abort(413))?.to_vec();
+    let user = Some(me.id.simple().to_string());
+    let sent = HostRequest { method, path: format!("/{path}"), query, headers, body, user };
+    let answer = calls::handle(extension, Caller { user: Some(me.id), token, task: None }, sent).await;
+    let mut response = answer.body.into_response();
+    *response.status_mut() = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::BAD_GATEWAY);
+    for (name, value) in answer.headers {
+        if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
+            response.headers_mut().append(name, value);
+        }
+    }
+    Ok(response)
+}
+
+/// `POST /extensions/{id}/tasks/{name}`: runs one of the extension's tasks in the background.
+pub async fn run_task(Authenticated(me): Authenticated<User>, Params((id, name)): Params<(String, String)>) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let extension = extensions::get(&id).filter(|e| e.manifest.tasks.iter().any(|t| t.name == name)).ok_or_else(|| laravel::abort(404))?;
+    laravel::task::spawn(extensions::run_task(extension, name));
+    Ok(NoContent)
+}

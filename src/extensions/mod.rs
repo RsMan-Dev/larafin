@@ -1,0 +1,296 @@
+//! Extensions: one folder each under `storage/extensions`, holding `extension.json`, and optionally
+//! `server.wasm` (a component of `wit/extension.wit`), `client.js` and `style.css` for the web client.
+//! No hook runs on the path of a page: the client mounts its slots after the first render.
+
+mod host;
+pub mod calls;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, RwLock};
+use std::time::{Duration, UNIX_EPOCH};
+
+use laravel::config::app::App;
+use notify::{Event, RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
+
+use crate::models::ExtensionValue;
+
+pub use host::{Caller, Request as HostRequest, Server};
+
+/// The contract version this host speaks; a manifest naming another is not loaded.
+pub const API: u32 = 1;
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct Manifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub api: u32,
+    pub description: String,
+    /// `http`, `api`, `admin`, `media`, `segments`.
+    pub permissions: Vec<String>,
+    /// Server hooks the component implements: `routes`, `events`, `tasks`, `segments`, `metadata`...
+    pub hooks: Vec<String>,
+    pub tasks: Vec<TaskSpec>,
+    pub settings: Vec<Setting>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct TaskSpec {
+    pub name: String,
+    pub title: String,
+    /// Runs every this many hours; 0 only on demand.
+    pub hours: u32,
+}
+
+/// A field of the extension's settings form in the dashboard.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct Setting {
+    pub key: String,
+    pub label: String,
+    /// `text`, `secret`, `number`, `bool` or `select`.
+    pub kind: String,
+    pub default: serde_json::Value,
+    pub help: String,
+    pub options: Vec<String>,
+}
+
+pub struct Extension {
+    pub manifest: Manifest,
+    pub dir: PathBuf,
+    /// Changes with any file of the folder: the client's cache key.
+    pub stamp: u64,
+    pub enabled: bool,
+    pub client: bool,
+    pub style: bool,
+    pub server: Option<Server>,
+    pub error: Option<String>,
+}
+
+impl Extension {
+    pub fn has(&self, hook: &str) -> bool {
+        self.enabled && self.server.is_some() && self.manifest.hooks.iter().any(|h| h == hook)
+    }
+
+    pub fn may(&self, permission: &str) -> bool {
+        self.manifest.permissions.iter().any(|p| p == permission)
+    }
+}
+
+/// What the web client loads, shared with every page.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Client {
+    id: String,
+    module: Option<String>,
+    style: Option<String>,
+}
+
+static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::new(Default::default);
+static WATCHING: AtomicBool = AtomicBool::new(false);
+const ENABLED: &str = ":enabled";
+pub const SETTINGS: &str = ":settings";
+
+/// The `extensions` disk, `storage/extensions` unless `EXTENSIONS_ROOT` says otherwise.
+pub fn dir() -> PathBuf {
+    crate::models::disk_file("extensions", "").unwrap_or_else(|_| laravel::config().section::<App>().storage_path("extensions"))
+}
+
+pub fn get(id: &str) -> Option<Arc<Extension>> {
+    LOADED.read().unwrap().get(id).cloned()
+}
+
+pub fn all() -> Vec<Arc<Extension>> {
+    LOADED.read().unwrap().values().cloned().collect()
+}
+
+pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
+    all().into_iter().filter(|e| e.has(hook)).collect()
+}
+
+pub fn clients() -> Vec<Client> {
+    let shown = |e: &Extension, file: &str| format!("/extensions/{}/{file}?v={}", e.manifest.id, e.stamp);
+    all()
+        .iter()
+        .filter(|e| e.enabled && (e.client || e.style))
+        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")) })
+        .collect()
+}
+
+/// The first tick of the server loads every extension, then reloads one whenever its folder changes.
+pub async fn start() -> laravel::Result<()> {
+    if WATCHING.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+    load_all().await?;
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PathBuf>();
+    let root = dir();
+    std::fs::create_dir_all(&root)?;
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+        if let Ok(event) = event {
+            event.paths.into_iter().for_each(|p| drop(tx.send(p)));
+        }
+    })
+    .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    watcher.watch(&root, RecursiveMode::Recursive).map_err(|e| laravel::Error::msg(e.to_string()))?;
+    laravel::task::spawn(async move {
+        let _watcher = watcher;
+        while let Some(first) = rx.recv().await {
+            // A build writes several files: wait for the burst to end, then reload each folder once.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let mut touched = vec![first];
+            while let Ok(path) = rx.try_recv() {
+                touched.push(path);
+            }
+            let mut ids: Vec<String> = touched.iter().filter_map(|p| folder_of(&root, p)).collect();
+            ids.sort();
+            ids.dedup();
+            for id in &ids {
+                if let Err(error) = reload(id).await {
+                    tracing::error!(%error, extension = id, "extension not reloaded");
+                }
+            }
+            crate::jellyfin::socket::send_all("ExtensionsChanged", &ids);
+        }
+    });
+    Ok(())
+}
+
+fn folder_of(root: &Path, path: &Path) -> Option<String> {
+    path.strip_prefix(root).ok()?.components().next()?.as_os_str().to_str().map(str::to_owned)
+}
+
+pub async fn load_all() -> laravel::Result<()> {
+    let mut names = Vec::new();
+    if let Ok(mut entries) = tokio::fs::read_dir(dir()).await {
+        while let Some(entry) = entries.next_entry().await? {
+            if entry.file_type().await?.is_dir() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    for name in names {
+        reload(&name).await?;
+    }
+    Ok(())
+}
+
+/// Loads or unloads the extension of one folder; a broken one stays listed with its error.
+pub async fn reload(folder: &str) -> laravel::Result<()> {
+    let path = dir().join(folder);
+    let manifest_file = path.join("extension.json");
+    if !manifest_file.exists() {
+        LOADED.write().unwrap().retain(|_, e| e.dir != path);
+        return Ok(());
+    }
+    let extension = load(folder, path).await;
+    if extension.error.is_some() {
+        tracing::error!(extension = folder, error = extension.error.as_deref(), "extension not loaded");
+    }
+    LOADED.write().unwrap().insert(extension.manifest.id.clone(), Arc::new(extension));
+    Ok(())
+}
+
+async fn load(folder: &str, dir: PathBuf) -> Extension {
+    let manifest = tokio::fs::read(dir.join("extension.json")).await.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Manifest>(&b).map_err(|e| e.to_string()));
+    let (mut manifest, mut error) = match manifest {
+        Ok(manifest) => (manifest, None),
+        Err(e) => (Manifest::default(), Some(format!("extension.json: {e}"))),
+    };
+    if manifest.id != folder && error.is_none() {
+        error = Some(format!("the folder is `{folder}` but the id is `{}`", manifest.id));
+    }
+    if manifest.api != API && error.is_none() {
+        error = Some(format!("contract {} wanted, this server speaks {API}", manifest.api));
+    }
+    if manifest.id.is_empty() {
+        manifest.id = folder.to_owned();
+    }
+    let wasm = dir.join("server.wasm");
+    let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm)) {
+        Some(compiling) => match compiling.await {
+            Ok(server) => Some(server),
+            Err(e) => {
+                error = Some(format!("server.wasm: {e}"));
+                None
+            }
+        },
+        None => None,
+    };
+    let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().is_none_or(|v| v != b"0");
+    Extension { stamp: stamp(&dir), client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
+}
+
+fn stamp(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    entries
+        .flatten()
+        .filter_map(|e| e.metadata().ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .max()
+        .unwrap_or(0)
+}
+
+pub async fn value(extension: &str, key: &str) -> laravel::Result<Option<Vec<u8>>> {
+    Ok(ExtensionValue::first_where(ExtensionValue::extension.eq(extension) & ExtensionValue::key.eq(key)).await?.map(|v| v.value))
+}
+
+pub async fn put(extension: &str, key: &str, value: Vec<u8>) -> laravel::Result<()> {
+    ExtensionValue::update_or_create(
+        ExtensionValue::extension.eq(extension) & ExtensionValue::key.eq(key),
+        laravel::model::create!(ExtensionValue { value, .. }),
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn forget(extension: &str, key: &str) -> laravel::Result<()> {
+    ExtensionValue::query().filter(ExtensionValue::extension.eq(extension) & ExtensionValue::key.eq(key)).delete().await?;
+    Ok(())
+}
+
+/// The settings an extension sees: the manifest's defaults, overridden by what the admin saved.
+pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::Value>> {
+    let mut merged: BTreeMap<String, serde_json::Value> = get(id).map(|e| e.manifest.settings.iter().map(|s| (s.key.clone(), s.default.clone())).collect()).unwrap_or_default();
+    if let Some(stored) = value(id, SETTINGS).await? {
+        merged.extend(serde_json::from_slice::<BTreeMap<String, serde_json::Value>>(&stored).unwrap_or_default());
+    }
+    Ok(merged)
+}
+
+/// Runs one of an extension's tasks to its end, its progress kept as the scheduled tasks keep theirs.
+pub async fn run_task(extension: Arc<Extension>, name: String) {
+    let progress = format!("extension:{}:{name}", extension.manifest.id);
+    if let Err(error) = calls::run_task(&extension, &name, &progress).await {
+        tracing::error!(%error, extension = extension.manifest.id, task = name, "extension task failed");
+    }
+    let finished = laravel::now().timestamp().as_second().to_string().into_bytes();
+    drop(put(&extension.manifest.id, &format!(":ran:{name}"), finished).await);
+}
+
+/// Hourly: starts the extensions' tasks whose period has passed since they last ran.
+pub async fn schedule() -> laravel::Result<()> {
+    let now = laravel::now().timestamp().as_second();
+    for extension in with_hook("tasks") {
+        for task in extension.manifest.tasks.iter().filter(|t| t.hours > 0) {
+            let ran = value(&extension.manifest.id, &format!(":ran:{}", task.name)).await?.and_then(|b| String::from_utf8(b).ok()?.parse::<i64>().ok());
+            if ran.is_none_or(|at| now - at >= i64::from(task.hours) * 3600) {
+                // Marked now, so a long run is not started twice.
+                put(&extension.manifest.id, &format!(":ran:{}", task.name), now.to_string().into_bytes()).await?;
+                laravel::task::spawn(run_task(extension.clone(), task.name.clone()));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
+    put(id, ENABLED, if enabled { b"1".to_vec() } else { b"0".to_vec() }).await?;
+    reload(id).await?;
+    crate::jellyfin::socket::send_all("ExtensionsChanged", [id]);
+    Ok(())
+}

@@ -34,6 +34,8 @@ md-5 = "0.11"
 ring = "0.17"
 notify = "9"
 fancy-regex = "0.14"
+wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation", "pooling-allocator"] }
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

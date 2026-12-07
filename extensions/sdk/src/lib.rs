@@ -1,0 +1,229 @@
+//! The SDK of larafin's server extensions. Implement [`Extension`] (every hook has a default that does
+//! nothing), list the hooks you implement in `extension.json`, then call [`export!`]:
+//!
+//! ```ignore
+//! struct Hello;
+//! impl larafin_sdk::Extension for Hello {
+//!     fn handle(request: Request) -> Response { Response::text(200, "hello") }
+//! }
+//! larafin_sdk::export!(Hello);
+//! ```
+
+#[doc(hidden)]
+pub mod bindings {
+    wit_bindgen::generate!({
+        path: "../../wit",
+        world: "extension",
+        pub_export_macro: true,
+        export_macro_name: "__export",
+        default_bindings_module: "larafin_sdk::bindings",
+    });
+}
+
+use std::marker::PhantomData;
+
+use bindings::exports::larafin::extension::hooks::Guest;
+pub use bindings::larafin::extension::host;
+pub use bindings::larafin::extension::types::*;
+pub use serde_json;
+
+/// The hooks of `wit/extension.wit`; larafin calls only those `extension.json` lists.
+pub trait Extension {
+    fn handle(_request: Request) -> Response {
+        Response::text(404, "not found")
+    }
+    fn on_event(_event: Event) {}
+    fn run_task(name: String) -> Result<(), String> {
+        Err(format!("no task `{name}`"))
+    }
+    fn detect_segments(_item: String) -> Result<Vec<Segment>, String> {
+        Ok(Vec::new())
+    }
+    fn item_metadata(_item: String) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn item_images(_item: String) -> Result<Vec<RemoteImage>, String> {
+        Ok(Vec::new())
+    }
+    fn find_lyrics(_item: String) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn search_subtitles(_item: String, _language: String) -> Result<Vec<SubtitleInfo>, String> {
+        Ok(Vec::new())
+    }
+    fn fetch_subtitle(id: String) -> Result<SubtitleFile, String> {
+        Err(format!("no subtitle `{id}`"))
+    }
+    fn check_password(_name: String, _password: String) -> Result<Option<bool>, String> {
+        Ok(None)
+    }
+    fn playback_start(_item: String, _user: String) -> PlaybackDecision {
+        PlaybackDecision::Allow
+    }
+    fn channel_entries(_folder: Option<String>) -> Result<Vec<ChannelEntry>, String> {
+        Ok(Vec::new())
+    }
+    fn guide(_start: String, _end: String) -> Result<Vec<Programme>, String> {
+        Ok(Vec::new())
+    }
+}
+
+#[doc(hidden)]
+pub struct Adapter<T>(PhantomData<T>);
+
+impl<T: Extension> Guest for Adapter<T> {
+    fn handle(request: Request) -> Response {
+        T::handle(request)
+    }
+    fn on_event(event: Event) {
+        T::on_event(event)
+    }
+    fn run_task(name: String) -> Result<(), String> {
+        T::run_task(name)
+    }
+    fn detect_segments(item: String) -> Result<Vec<Segment>, String> {
+        T::detect_segments(item)
+    }
+    fn item_metadata(item: String) -> Result<Option<String>, String> {
+        T::item_metadata(item)
+    }
+    fn item_images(item: String) -> Result<Vec<RemoteImage>, String> {
+        T::item_images(item)
+    }
+    fn find_lyrics(item: String) -> Result<Option<String>, String> {
+        T::find_lyrics(item)
+    }
+    fn search_subtitles(item: String, language: String) -> Result<Vec<SubtitleInfo>, String> {
+        T::search_subtitles(item, language)
+    }
+    fn fetch_subtitle(id: String) -> Result<SubtitleFile, String> {
+        T::fetch_subtitle(id)
+    }
+    fn check_password(name: String, password: String) -> Result<Option<bool>, String> {
+        T::check_password(name, password)
+    }
+    fn playback_start(item: String, user: String) -> PlaybackDecision {
+        T::playback_start(item, user)
+    }
+    fn channel_entries(folder: Option<String>) -> Result<Vec<ChannelEntry>, String> {
+        T::channel_entries(folder)
+    }
+    fn guide(start: String, end: String) -> Result<Vec<Programme>, String> {
+        T::guide(start, end)
+    }
+}
+
+/// Exports a type implementing [`Extension`] as the component's hooks.
+#[macro_export]
+macro_rules! export {
+    ($extension:ty) => {
+        type __LarafinExtension = $crate::Adapter<$extension>;
+        $crate::bindings::__export!(__LarafinExtension with_types_in $crate::bindings);
+    };
+}
+
+impl Response {
+    pub fn new(status: u16, content_type: &str, body: Vec<u8>) -> Self {
+        Response { status, headers: vec![("content-type".into(), content_type.into())], body }
+    }
+
+    pub fn text(status: u16, text: &str) -> Self {
+        Self::new(status, "text/plain; charset=utf-8", text.as_bytes().to_vec())
+    }
+
+    pub fn json<T: serde::Serialize>(value: &T) -> Self {
+        match serde_json::to_vec(value) {
+            Ok(body) => Self::new(200, "application/json", body),
+            Err(e) => Self::text(500, &e.to_string()),
+        }
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    }
+
+    /// The body as JSON, or an error naming the status when the call failed.
+    pub fn parse<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        if !(200..300).contains(&self.status) {
+            return Err(format!("HTTP {}: {}", self.status, String::from_utf8_lossy(&self.body[..self.body.len().min(300)])));
+        }
+        serde_json::from_slice(&self.body).map_err(|e| e.to_string())
+    }
+}
+
+impl Request {
+    /// A request without body: `url` is a full URL for [`host::fetch`], a path for [`host::api`].
+    pub fn get(url: &str) -> Self {
+        let (path, query) = url.split_once('?').unwrap_or((url, ""));
+        Request { method: "GET".into(), path: path.into(), query: query.into(), headers: Vec::new(), body: Vec::new(), user: None }
+    }
+
+    pub fn post_json<T: serde::Serialize>(url: &str, value: &T) -> Self {
+        let mut request = Self::get(url);
+        request.method = "POST".into();
+        request.headers.push(("content-type".into(), "application/json".into()));
+        request.body = serde_json::to_vec(value).unwrap_or_default();
+        request
+    }
+
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.into(), value.into()));
+        self
+    }
+
+    /// The query string's value for `name`, percent-decoded.
+    pub fn param(&self, name: &str) -> Option<String> {
+        self.query.split('&').filter_map(|pair| pair.split_once('=')).find(|(k, _)| *k == name).map(|(_, v)| decode(v))
+    }
+
+    pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        serde_json::from_slice(&self.body).map_err(|e| e.to_string())
+    }
+}
+
+/// The extension's settings, as the admin saved them over the manifest's defaults.
+pub fn settings<T: serde::de::DeserializeOwned>() -> Result<T, String> {
+    serde_json::from_str(&host::settings()).map_err(|e| e.to_string())
+}
+
+pub fn encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+pub fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => out.push(b' '),
+            b'%' => match bytes.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok()) {
+                Some(b) => {
+                    out.push(b);
+                    i += 2;
+                }
+                None => out.push(b'%'),
+            },
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn decoding_reverses_encoding() {
+        for text in ["a b", "é/ü?&=", "100%", "%zz", "%4"] {
+            assert_eq!(super::decode(&super::encode(text)), text);
+        }
+        assert_eq!(super::decode("a+b%20c"), "a b c");
+        assert_eq!(super::decode("%4"), "%4");
+    }
+}

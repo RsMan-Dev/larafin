@@ -8,6 +8,7 @@ fn filesystems(env: &Env) -> Filesystems {
     if let Some(root) = env.get::<String>("LOCAL_DISK_ROOT") {
         filesystems.add_disk("local", LocalDisk::new(root).mount("/storage/private/local"));
     }
+    filesystems.add_disk("extensions", LocalDisk::new(env.get::<String>("EXTENSIONS_ROOT").unwrap_or_else(|| "storage/extensions".into())));
     filesystems.add_disk("media", LocalDisk::new(env.get::<String>("MEDIA_ROOT").unwrap_or_else(|| "storage/dev/media".into())));
     filesystems.add_disk("jellyfin", LocalDisk::new(env.get::<String>("JELLYFIN_CONFIG_DIR").unwrap_or_else(|| "storage/dev/jfconfig".into())));
     filesystems
