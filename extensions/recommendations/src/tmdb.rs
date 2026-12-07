@@ -1,0 +1,194 @@
+//! Outside popularity from TMDB: trending, popular, top rated, and what is popular on a streaming service,
+//! each a ranked list of `m<id>` (movie) and `t<id>` (show) kept a day.
+
+use std::collections::HashMap;
+
+use larafin_sdk::{Request, host};
+use serde::{Deserialize, Serialize};
+
+/// TMDB's watch provider ids for the usual services; any other id is accepted as a number.
+const SERVICES: [(&str, u32, &str); 8] = [
+    ("netflix", 8, "Netflix"),
+    ("prime", 119, "Prime Video"),
+    ("disney", 337, "Disney+"),
+    ("canal", 381, "Canal+"),
+    ("apple", 350, "Apple TV+"),
+    ("max", 1899, "Max"),
+    ("paramount", 531, "Paramount+"),
+    ("crunchyroll", 283, "Crunchyroll"),
+];
+
+pub struct Tmdb {
+    pub key: String,
+    pub region: String,
+    pub language: String,
+    pub day: i64,
+}
+
+#[derive(Deserialize)]
+struct Page {
+    #[serde(default)]
+    results: Vec<Entry>,
+}
+
+#[derive(Deserialize)]
+struct Entry {
+    id: u64,
+    media_type: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    day: i64,
+    ids: Vec<String>,
+}
+
+/// One source of a shelf: `trending`, `popular`, `top`, a service name or id, with an optional `*weight`.
+pub struct Source {
+    pub name: String,
+    pub weight: f64,
+}
+
+impl Source {
+    pub fn parse(text: &str) -> Source {
+        let (name, weight) = text.split_once('*').map_or((text, 1.0), |(n, w)| (n, w.parse().unwrap_or(1.0)));
+        Source { name: name.trim().trim_start_matches("provider:").to_lowercase(), weight }
+    }
+
+    fn service(&self) -> Option<(u32, String)> {
+        SERVICES
+            .iter()
+            .find(|(alias, id, _)| *alias == self.name || id.to_string() == self.name)
+            .map(|(_, id, label)| (*id, (*label).to_owned()))
+            .or_else(|| self.name.parse().ok().map(|id| (id, format!("service {id}"))))
+    }
+
+    /// What a shelf of this source is called.
+    pub fn label(&self) -> String {
+        match self.name.as_str() {
+            "trending" => "Tendances".into(),
+            "popular" => "Populaires".into(),
+            "top" => "Les mieux notés".into(),
+            _ => self.service().map_or_else(|| self.name.clone(), |(_, label)| label),
+        }
+    }
+}
+
+impl Tmdb {
+    fn get(&self, path: &str, query: &str) -> Vec<Entry> {
+        let bearer = self.key.len() > 40;
+        let auth = if bearer { String::new() } else { format!("&api_key={}", self.key) };
+        let url = format!("https://api.themoviedb.org/3{path}?language={}&region={}{query}{auth}", self.language, self.region);
+        let mut request = Request::get(&url).with_header("accept", "application/json");
+        if bearer {
+            request = request.with_header("authorization", &format!("Bearer {}", self.key));
+        }
+        match host::fetch(&request).and_then(|r| r.parse::<Page>()) {
+            Ok(page) => page.results,
+            Err(e) => {
+                host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {e}"));
+                Vec::new()
+            }
+        }
+    }
+
+    /// Three pages of a list, movies and shows tagged; `kind` when the list holds one kind only.
+    fn list(&self, path: &str, query: &str, kind: Option<char>) -> Vec<String> {
+        (1..=3)
+            .flat_map(|page| self.get(path, &format!("{query}&page={page}")))
+            .filter_map(|e| {
+                let k = kind.or(match e.media_type.as_deref() {
+                    Some("movie") => Some('m'),
+                    Some("tv") => Some('t'),
+                    _ => None,
+                })?;
+                Some(format!("{k}{}", e.id))
+            })
+            .collect()
+    }
+
+    fn cached(&self, key: &str, fetch: impl FnOnce() -> Vec<String>) -> Vec<String> {
+        let key = format!("tmdb:{}:{key}", self.region);
+        if let Some(kept) = host::get(&key).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()).filter(|k| k.day == self.day) {
+            return kept.ids;
+        }
+        let ids = fetch();
+        if !ids.is_empty() {
+            host::set(&key, &serde_json::to_vec(&Kept { day: self.day, ids: ids.clone() }).unwrap_or_default());
+        }
+        ids
+    }
+
+    /// The source's titles, most popular first.
+    pub fn ranked(&self, source: &Source) -> Vec<String> {
+        if self.key.is_empty() {
+            return Vec::new();
+        }
+        let both = |movie: &str, tv: &str, query: &str| interleave(self.list(movie, query, Some('m')), self.list(tv, query, Some('t')));
+        self.cached(&source.name, || match source.name.as_str() {
+            "trending" => self.list("/trending/all/week", "", None),
+            "popular" => both("/movie/popular", "/tv/popular", ""),
+            "top" => both("/movie/top_rated", "/tv/top_rated", ""),
+            _ => source.service().map_or_else(Vec::new, |(id, _)| {
+                let query = format!("&with_watch_providers={id}&watch_region={}&sort_by=popularity.desc", self.region);
+                both("/discover/movie", "/discover/tv", &query)
+            }),
+        })
+    }
+
+    /// TMDB's recommendations for one title (`m<id>` or `t<id>`).
+    pub fn recommended(&self, title: &str) -> Vec<String> {
+        if self.key.is_empty() || title.len() < 2 {
+            return Vec::new();
+        }
+        let (kind, id) = title.split_at(1);
+        let path = format!("/{}/{id}/recommendations", if kind == "t" { "tv" } else { "movie" });
+        self.cached(&format!("rec:{title}"), || self.get(&path, "").into_iter().map(|e| format!("{kind}{}", e.id)).collect())
+    }
+}
+
+fn interleave(a: Vec<String>, b: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(a.len() + b.len());
+    let (mut a, mut b) = (a.into_iter(), b.into_iter());
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return out,
+            (x, y) => out.extend(x.into_iter().chain(y)),
+        }
+    }
+}
+
+/// Reciprocal rank fusion of weighted lists, scaled so the best title is 1.
+pub fn fuse(lists: &[(Vec<String>, f64)]) -> HashMap<String, f64> {
+    let mut score: HashMap<String, f64> = HashMap::new();
+    for (list, weight) in lists {
+        for (rank, id) in list.iter().enumerate() {
+            *score.entry(id.clone()).or_default() += weight / (60.0 + rank as f64);
+        }
+    }
+    let best = score.values().copied().fold(0.0, f64::max).max(1e-9);
+    score.values_mut().for_each(|v| *v /= best);
+    score
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sources_read_names_ids_and_weights() {
+        let s = Source::parse("Netflix*2");
+        assert_eq!((s.service(), s.weight), (Some((8, "Netflix".into())), 2.0));
+        assert_eq!(Source::parse("provider:119").label(), "Prime Video");
+        assert_eq!(Source::parse("trending").label(), "Tendances");
+    }
+
+    #[test]
+    fn fusion_favours_titles_high_in_several_lists() {
+        let ids = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let fused = fuse(&[(ids(&["m1", "m2", "m3"]), 1.0), (ids(&["m2", "t9"]), 1.0)]);
+        assert_eq!(fused["m2"], 1.0);
+        assert!(fused["m1"] > fused["t9"] && fused["t9"] > 0.0);
+        assert_eq!(interleave(ids(&["a", "b", "c"]), ids(&["x"])), ids(&["a", "x", "b", "c"]));
+    }
+}

@@ -32,7 +32,7 @@ const fields = (settings: Setting[]): Field[] =>
     settings.map((s) => ({
         key: s.key,
         label: s.label,
-        kind: s.kind === 'select' ? 'select' : s.kind === 'bool' || s.kind === 'number' ? s.kind : 'text',
+        kind: (['select', 'bool', 'number', 'area'].includes(s.kind) ? s.kind : 'text') as Field['kind'],
         options: s.options.map((o) => [o, o]),
     }));
 

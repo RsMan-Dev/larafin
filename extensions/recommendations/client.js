@@ -1,0 +1,79 @@
+// Orders the home: the pinned sections first, then the server's plan of the day, where the libraries' own
+// shelves sit among the recommendations; "Voir plus" (or reaching the end) brings the next page.
+
+const post = (host, path, body) => host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+
+function more(host, next) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: 'Voir plus' });
+    button.dataset.nav = '';
+    button.onclick = next;
+    const watch = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && next(), { rootMargin: '400px 0px' });
+    watch.observe(button);
+    host.solid.core.onCleanup(() => watch.disconnect());
+    return button;
+}
+
+function hide(host, el, item) {
+    if (!item || !['Movie', 'Series'].includes(item.Type)) return;
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-4 block' });
+    button.dataset.nav = '';
+    const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = hidden ? 'Recommander à nouveau' : 'Ne plus recommander'));
+    host.fetch(`/hidden/${item.Id}`).then(show);
+    button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
+    el.append(button);
+    return () => button.remove();
+}
+
+export default function (host) {
+    const { createSignal, createComponent } = { ...host.solid.core, ...host.solid.web };
+    const [pages, setPages] = createSignal([]);
+    const [state, setState] = createSignal('idle');
+    const [pinned, setPinned] = createSignal();
+    const kept = new Map();
+    let views;
+
+    host.settings().then((s) => setPinned(String(s.pinned ?? '').split(',').map((x) => x.trim()).filter(Boolean)));
+
+    const load = () => {
+        if (state() === 'loading' || state() === 'end') return;
+        setState('loading');
+        host.fetch(`/home?page=${pages().length}&views=${views}`)
+            .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+            .then(({ shelves, more }) => {
+                setPages((p) => [...p, shelves]);
+                setState(more ? 'idle' : 'end');
+                const ids = shelves.flatMap((s) => s.items.slice(0, 8));
+                if (ids.length) post(host, '/seen', ids);
+            })
+            .catch(() => setState(pages().length ? 'end' : 'failed'));
+    };
+
+    const shelf = (s) => {
+        if (!kept.has(s.key))
+            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: s.title, shape: 'portrait', load: () => host.items(s.items) }) });
+        return kept.get(s.key);
+    };
+    const next = { key: 'rec:more', section: 'recommendations', view: () => more(host, load) };
+
+    host.filter('home.order', (entries) => {
+        const latest = entries.filter((e) => e.key.startsWith('latest:')).map((e) => e.key.slice(7)).join(',');
+        if (entries.length && latest !== views) {
+            views = latest;
+            kept.clear();
+            // Not while the home computes its list: a signal set here would rerun it mid-way.
+            queueMicrotask(() => (setPages([]), setState('idle'), load()));
+        }
+        const pin = pinned();
+        if (state() === 'failed' || !pin) return state() === 'failed' ? entries : [];
+        const top = entries.filter((e) => pin.includes(e.section));
+        const others = new Map(entries.map((e) => [e.key, e]));
+        const placed = (page) => page.map((s) => (s.items.length ? shelf(s) : others.get(s.key))).filter(Boolean);
+        const [first = [], ...later] = pages();
+        // Sections with no relevance of their own (Mes médias, TV) close the first page.
+        const loose = entries.filter((e) => !pin.includes(e.section) && !e.key.startsWith('latest:'));
+        const tail = state() === 'idle' && pages().length ? [next] : [];
+        return [...top, ...placed(first), ...(pages().length ? loose : []), ...later.flatMap(placed), ...tail];
+    });
+
+    host.slot('item.sections', (el, item) => hide(host, el, item));
+}

@@ -1,0 +1,31 @@
+{
+    "id": "recommendations",
+    "name": "Recommendations",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Shelves picked for each user from what they watched, liked and left, mixed with the library's own shelves; outside popularity from TMDB.",
+    "permissions": ["http", "api"],
+    "hooks": ["routes", "events"],
+    "settings": [
+        { "key": "shelves", "label": "Shelves", "kind": "area", "default": "for-you\nbecause 3\ngenre 2\npopular netflix prime disney canal\nnew\nperson 1\ngems\nstart\nshort\npopular top", "help": "One per line, `kind [count or sources] | title` ({} is the subject). Kinds: for-you, because N, genre N, person N, popular <sources>, new, gems, start, short, movies. Sources: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll or a TMDB provider id, each with an optional *weight." },
+        { "key": "pinned", "label": "Kept at the top", "kind": "text", "default": "resume,resumeaudio,resumebook,nextup", "help": "Home sections that stay first, in the user's order; the others are mixed. Among smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia" },
+        { "key": "per_page", "label": "Shelves per page", "kind": "number", "default": 6 },
+        { "key": "tmdb_key", "label": "TMDB API key or read token", "kind": "secret", "default": "" },
+        { "key": "region", "label": "Region", "kind": "text", "default": "FR" },
+        { "key": "language", "label": "Language", "kind": "text", "default": "fr-FR" },
+        { "key": "popularity_sources", "label": "Popularity in every score", "kind": "text", "default": "trending", "help": "Sources, as in the shelves" },
+        { "key": "temperature", "label": "Randomness", "kind": "number", "default": 0.3, "help": "0 always the best first; higher varies more from day to day" },
+        { "key": "diversity", "label": "Diversity within a shelf", "kind": "number", "default": 0.3 },
+        { "key": "affinity", "label": "Weight: the user's taste", "kind": "number", "default": 1.0 },
+        { "key": "quality", "label": "Weight: rating", "kind": "number", "default": 0.3 },
+        { "key": "recency", "label": "Weight: recently added", "kind": "number", "default": 0.3 },
+        { "key": "popularity", "label": "Weight: popularity", "kind": "number", "default": 0.4 },
+        { "key": "fatigue", "label": "Weight: shown without being watched", "kind": "number", "default": 0.3 },
+        { "key": "genre", "label": "Taste: genres", "kind": "number", "default": 1.0 },
+        { "key": "tag", "label": "Taste: tags", "kind": "number", "default": 0.5 },
+        { "key": "person", "label": "Taste: cast and directors", "kind": "number", "default": 0.7 },
+        { "key": "studio", "label": "Taste: studios", "kind": "number", "default": 0.3 },
+        { "key": "decade", "label": "Taste: decade", "kind": "number", "default": 0.3 },
+        { "key": "half_life", "label": "Days for a viewing to count half", "kind": "number", "default": 90 }
+    ]
+}

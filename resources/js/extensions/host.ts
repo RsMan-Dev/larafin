@@ -1,12 +1,14 @@
 import * as core from 'solid-js';
 import * as web from 'solid-js/web';
 import * as store from 'solid-js/store';
-import { authorization } from '../lib/api';
+import { authorization, FIELDS, IMAGE_QUERY } from '../lib/api';
 import { Link, router } from '../lib/inertia';
 import Card from '../components/molecules/Card';
 import Row from '../components/molecules/Row';
 import Icon from '../components/atoms/Icon';
 import Grid from '../components/atoms/Grid';
+import { Shelf } from '../components/organisms/Home/Shelf';
+import type { Entry } from '../lib/items';
 import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
 
 export type Client = { id: string; module: string | null; style: string | null };
@@ -14,7 +16,7 @@ export type Client = { id: string; module: string | null; style: string | null }
 /** Solid as the app runs it: an extension built with `solid-js` external maps it here, sharing one runtime. */
 const solid = { core, web, store };
 /** The app's own components, so an extension's cards and rows look and behave as the native ones. */
-const ui = { Card, Row, Grid, Icon, Link };
+const ui = { Card, Row, Grid, Icon, Link, Shelf };
 (globalThis as { larafin?: unknown }).larafin = { solid };
 
 const loaded = new Map<string, Client>();
@@ -39,6 +41,13 @@ function hostFor(id: string) {
         /** Its settings, those of kind `secret` left out. */
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
         visit: (href: string) => router.visit(href),
+        /** Library items by id, in that order, with what the app's cards show. */
+        items: (ids: string[]): Promise<Entry[]> => {
+            const query = new URLSearchParams({ ids: ids.join(','), fields: FIELDS, enableUserData: 'true', ...IMAGE_QUERY, imageTypeLimit: '1' });
+            return fetch(`/Items?${query}`, { headers: headers() })
+                .then((r) => (r.ok ? r.json() : { Items: [] }))
+                .then(({ Items }: { Items: Entry[] }) => ids.map((id) => Items.find((i) => i.Id === id)).filter((i): i is Entry => !!i));
+        },
     };
 }
 

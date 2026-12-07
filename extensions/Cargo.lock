@@ -141,6 +141,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "recommendations"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "seerr"
 version = "0.1.0"
 dependencies = [
