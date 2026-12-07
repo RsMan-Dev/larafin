@@ -18,6 +18,10 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     let home = app.get("/web").acting_as(&user).await;
     let page = home.assert_inertia();
     page.component("Home").equals("api.user_id", user.id.simple().to_string());
+    let preloaded = page.prop("preloaded").expect("the home page brings its first answers");
+    assert_eq!(preloaded[format!("/Users/{}", user.id.simple()).as_str()]["Id"], user.id.simple().to_string());
+    assert!(preloaded["/DisplayPreferences/usersettings?client=emby"].is_object());
+    assert_eq!(preloaded[format!("/Users/{}/Views", user.id.simple()).as_str()]["Items"][0]["Name"], "Films");
     let token = page.prop("api.token").and_then(|t| t.as_str()).expect("the page gets an API token").to_owned();
     app.get(format!("/users/{}/items/resume", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().assert_json_path("Items.0.Name", "Heat");
     let item = app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await;
