@@ -207,6 +207,11 @@ pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) ->
     inertia::render("Search", props! { q => query.q.unwrap_or_default() })
 }
 
+/// A page an extension draws: its client fills the page for `path`.
+pub async fn extension(_: Authenticated<User>, Params((id, path)): Params<(String, String)>) -> Page {
+    inertia::render("Extension", props! { id => id, path => path })
+}
+
 /// The queue and lyrics pages read the playing item client-side, so they take no props.
 pub async fn queue(_: Authenticated<User>) -> Page {
     inertia::render("Queue", ())

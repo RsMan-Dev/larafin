@@ -1,12 +1,21 @@
-.seerr-row { margin: 1.5rem 0; }
-.seerr-heading { margin-bottom: 0.6rem; font-size: 1.25rem; }
-.seerr-scroller { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.5rem; scroll-snap-type: x proximity; }
-.seerr-card { flex: 0 0 9rem; min-width: 0; scroll-snap-align: start; font-size: 0.85rem; }
-.seerr-poster { aspect-ratio: 2 / 3; overflow: hidden; border-radius: 0.4rem; background: rgb(127 127 127 / 0.2); }
-.seerr-poster img { width: 100%; height: 100%; object-fit: cover; }
-.seerr-title { margin-top: 0.3rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.seerr-year { opacity: 0.6; }
-.seerr-request, .seerr-status { display: inline-block; margin-top: 0.3rem; padding: 0.15rem 0.6rem; border-radius: 0.3rem; font-size: 0.75rem; }
-.seerr-request { border: 0; background: #6366f1; color: #fff; cursor: pointer; }
-.seerr-request:disabled { opacity: 0.7; cursor: default; }
-.seerr-status { background: rgb(127 127 127 / 0.25); }
+.seerr-tag { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: bold; }
+.seerr-tag-0, .seerr-tag-1 { background: var(--c-accent); color: var(--c-on-accent); }
+.seerr-tag-2 { background: #f59e0b; color: #1c1917; }
+.seerr-tag-3 { background: #0ea5e9; color: #fff; }
+.seerr-tag-4, .seerr-tag-5 { background: #16a34a; color: #fff; }
+.seerr-links a { margin: 0 0.5rem 0.5rem 0; }
+.seerr-backdrop { position: absolute; left: -3.3vw; top: 0; width: calc(100% + 6.6vw); height: 59vh; max-width: none; object-fit: cover; mask-image: linear-gradient(to bottom, #000 50%, transparent); }
+.seerr-hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; text-align: center; padding-top: 2rem; }
+.seerr-hero.seerr-over { padding-top: calc(59vh - 9rem); }
+.seerr-hero .poster { width: 10rem; }
+.seerr-title { font-size: 4rem; font-weight: 200; line-height: 1.2; color: #fff; }
+.seerr-meta { color: var(--c-soft); }
+.seerr-hero .btn.primary { border-radius: 999px; padding: 0 1.6rem; height: 3rem; font-weight: 600; }
+.seerr-overview { max-width: 60rem; margin: 1.5rem auto; color: var(--c-soft); line-height: 1.6; }
+@media (max-width: 767px) { .seerr-title { font-size: 2.4rem; } }
+.seerr-requests li { margin: 0.25rem 0; }
+.seerr-seasons { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.seerr-page { position: relative; }
+.seerr-hero .stack { align-items: center; }
+.seerr-more { align-self: center; padding: 0 2rem; }
+.seerr-bio { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }

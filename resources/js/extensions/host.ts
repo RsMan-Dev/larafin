@@ -2,13 +2,19 @@ import * as core from 'solid-js';
 import * as web from 'solid-js/web';
 import * as store from 'solid-js/store';
 import { authorization } from '../lib/api';
-import { router } from '../lib/inertia';
+import { Link, router } from '../lib/inertia';
+import Card from '../components/molecules/Card';
+import Row from '../components/molecules/Row';
+import Icon from '../components/atoms/Icon';
+import Grid from '../components/atoms/Grid';
 import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
 
 export type Client = { id: string; module: string | null; style: string | null };
 
 /** Solid as the app runs it: an extension built with `solid-js` external maps it here, sharing one runtime. */
 const solid = { core, web, store };
+/** The app's own components, so an extension's cards and rows look and behave as the native ones. */
+const ui = { Card, Row, Grid, Icon, Link };
 (globalThis as { larafin?: unknown }).larafin = { solid };
 
 const loaded = new Map<string, Client>();
@@ -19,7 +25,12 @@ function hostFor(id: string) {
     return {
         id,
         solid,
+        ui,
         slot: (name: string, render: Render, order?: number) => addSlot(id, name, render, order),
+        /** Draws its page, `/web/extensions/<id>/<path>`; `render` gets the path as its context. */
+        page: (render: Render) => addSlot(id, `page:${id}`, render),
+        /** Renders `component` with `props` into `el`, in the app's runtime; returns the undo. */
+        mount: <P extends Record<string, unknown>>(el: Element, component: core.Component<P>, props: P) => web.render(() => web.createComponent(component, props), el),
         filter: (name: string, filter: Filter, order?: number) => addFilter(id, name, filter, order),
         /** Its own server routes, `/extensions/<id>/api<path>`. */
         fetch: (path: string, init?: RequestInit) => fetch(`/extensions/${id}/api${path}`, { ...init, headers: headers(init) }),

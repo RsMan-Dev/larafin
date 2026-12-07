@@ -47,13 +47,16 @@ export default function Card(props: {
     image?: string | null;
     /** The list the card sits in, for the menu's "play from here" and "select". */
     menu?: MenuContext;
+    /** False for an entry outside the library: a link alone, no play, menu or selection. */
+    actions?: boolean;
 }) {
     const look = props.look;
     const shape = look?.shape ?? props.shape ?? 'portrait';
     const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
-    const sel = () => props.selectable !== false && !isTv();
+    const acts = props.actions !== false;
+    const sel = () => acts && props.selectable !== false && !isTv();
     const menu = (): MenuContext => ({ onSelect: sel() ? () => (mountSelectionBar(), start(props.item)) : undefined, ...props.menu });
     // As jellyfin-web, the menu works on the whole item: a list row lacks the media sources some commands need.
     // The menu's chunk downloads while the item loads.
@@ -90,6 +93,7 @@ export default function Card(props: {
             data-shape={shape}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
             onContextMenu={(e) => {
+                if (!acts) return;
                 e.preventDefault();
                 const onSelect = select();
                 if (touch && onSelect) onSelect();
@@ -157,7 +161,7 @@ export default function Card(props: {
                     </div>
                 )}
                 {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
-                {!active() && (
+                {acts && !active() && (
                     <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
                         {playable(props.item) && (
                             <Link

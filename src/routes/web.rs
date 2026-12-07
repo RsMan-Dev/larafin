@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
         route.get("/web/items/{id}/hls/live/{n}", web::live_segment);
         route.post("/web/items/{id}/progress", web::progress);
         route.get("/web/search", web::search);
+        route.get("/web/extensions/{id}/{*path}", web::extension);
         route.get("/web/queue", web::queue);
         route.get("/web/lyrics", web::lyrics);
         route.get("/web/livetv", async || Redirect::to("/web/livetv/programs"));
