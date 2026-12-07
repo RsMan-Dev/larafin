@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { For } from 'solid-js';
 import type { Item } from '../../../api/types.gen';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
@@ -46,15 +46,21 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
         const list = streams().map((s) => ({ index: s.Index ?? -1, label: s.DisplayTitle ?? s.Language ?? String(s.Index), active: s.Index === active() }));
         return props.kind === 'Subtitle' ? [{ index: -1, label: 'Aucun', active: (active() ?? -1) < 0 }, ...list] : list;
     };
-    const open = async () => {
-        const index = await openLayer<number | undefined>((done) => <Sheet label={k.label} choices={choices()} onPick={done} />);
-        if (index !== undefined) await sendCommand(k.command, { Index: index });
-    };
     return (
-        <Show when={!!target() && !!target()?.supportedCommands.includes(k.command) && streams().length > 1}>
-            <button type="button" data-nav aria-label={k.label} title={k.label} class="icon big" onClick={open}>
+        !!target() && !!target()?.supportedCommands.includes(k.command) && streams().length > 1 && (
+            <button
+                type="button"
+                data-nav
+                aria-label={k.label}
+                title={k.label}
+                class="icon big"
+                onClick={async () => {
+                    const index = await openLayer<number | undefined>((done) => <Sheet label={k.label} choices={choices()} onPick={done} />);
+                    if (index !== undefined) await sendCommand(k.command, { Index: index });
+                }}
+            >
                 <Icon name={k.icon} size={24} />
             </button>
-        </Show>
+        )
     );
 }

@@ -94,9 +94,7 @@ export default function Metadata(props: EditorProps) {
             }
         >
             <Alert text={error() ?? (data.error ? 'Chargement impossible.' : null)} />
-            <Show when={data.loading}>
-                <p class="text-soft">Chargement…</p>
-            </Show>
+            {data.loading && <p class="text-soft">Chargement…</p>}
             <Show when={ready() && data()}>
                 {(d) => (
                     <>
@@ -106,26 +104,30 @@ export default function Metadata(props: EditorProps) {
                         <div class="grid grid-cols-2 gap-3">
                             <TextField label="Date de sortie" type="date" value={day(form.PremiereDate)} onInput={(v) => setForm('PremiereDate', v)} />
                             <TextField label="Année" type="number" value={form.ProductionYear} onInput={(v) => setForm('ProductionYear', num(v))} />
-                            <Show when={isSeries}>
-                                <TextField label="Date de fin" type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
-                                <SelectField
-                                    label="Statut"
-                                    value={form.Status}
-                                    options={STATUSES.map((s): [string, string] => [s, s])}
-                                    onChange={(v) => setForm('Status', v)}
-                                />
-                            </Show>
-                            <Show when={numbered}>
-                                <TextField label="Numéro" type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
-                                <Show when={kind !== 'Season'}>
-                                    <TextField
-                                        label="Numéro de saison / disque"
-                                        type="number"
-                                        value={form.ParentIndexNumber}
-                                        onInput={(v) => setForm('ParentIndexNumber', num(v))}
+                            {isSeries && (
+                                <>
+                                    <TextField label="Date de fin" type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
+                                    <SelectField
+                                        label="Statut"
+                                        value={form.Status}
+                                        options={STATUSES.map((s): [string, string] => [s, s])}
+                                        onChange={(v) => setForm('Status', v)}
                                     />
-                                </Show>
-                            </Show>
+                                </>
+                            )}
+                            {numbered && (
+                                <>
+                                    <TextField label="Numéro" type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
+                                    {kind !== 'Season' && (
+                                        <TextField
+                                            label="Numéro de saison / disque"
+                                            type="number"
+                                            value={form.ParentIndexNumber}
+                                            onInput={(v) => setForm('ParentIndexNumber', num(v))}
+                                        />
+                                    )}
+                                </>
+                            )}
                             <TextField label="Note du public" type="number" value={form.CommunityRating} onInput={(v) => setForm('CommunityRating', num(v))} />
                             <TextField label="Note de la critique" type="number" value={form.CriticRating} onInput={(v) => setForm('CriticRating', num(v))} />
                         </div>

@@ -55,9 +55,7 @@ function Entry(props: { href: string; icon: string; label: string }) {
             data-nav
             aria-current={here() ? 'page' : undefined}
         >
-            <Show when={here()}>
-                <span class="absolute inset-y-1 left-0 w-1 rounded bg-accent" />
-            </Show>
+            {here() && <span class="absolute inset-y-1 left-0 w-1 rounded bg-accent" />}
             <Icon name={props.icon} class="mr-4 text-muted" />
             {props.label}
         </Link>
@@ -106,10 +104,9 @@ export default function AppShell(props: {
     }));
 
     onMount(() => {
-        const key = (e: KeyboardEvent) => {
+        makeEventListener(window, 'keydown', (e) => {
             if (e.key === 'Escape') setOpen(false);
-        };
-        makeEventListener(window, 'keydown', key);
+        });
     });
 
     return (
@@ -120,14 +117,16 @@ export default function AppShell(props: {
             >
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">
-                        <Show when={props.back}>
-                            <button type="button" class="icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
-                                <Icon name="arrow_back" />
-                            </button>
-                            <Link href="/web" class="btn icon mx-1" data-nav aria-label="Accueil">
-                                <Icon name="home" />
-                            </Link>
-                        </Show>
+                        {props.back && (
+                            <>
+                                <button type="button" class="icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
+                                    <Icon name="arrow_back" />
+                                </button>
+                                <Link href="/web" class="btn icon mx-1" data-nav aria-label="Accueil">
+                                    <Icon name="home" />
+                                </Link>
+                            </>
+                        )}
                         <button type="button" class="icon mx-1" data-nav aria-label="Menu" onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
@@ -196,12 +195,12 @@ export default function AppShell(props: {
                         )}
                     </For>
                 </section>
-                <Show when={page.props.is_admin}>
+                {page.props.is_admin && (
                     <section>
                         <h2 class="label px-4 pt-4 pb-1">Administration</h2>
                         <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
                     </section>
-                </Show>
+                )}
                 <section>
                     <h2 class="label px-4 pt-4 pb-1">Utilisateur</h2>
                     <Entry href="/web/preferences" icon="settings" label="Paramètres" />

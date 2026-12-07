@@ -6,14 +6,15 @@ import type { Channel, EntryResource, Item, Named, Person, Program, UserDataReso
 /** Anything the API writes as an item: each extends `BaseItem` and is told apart by its `Type`. */
 export type Entry = Item | EntryResource | View | Named | Person | Channel | Program;
 
-// A Record over Item['Type'] so tsc fails when the spec adds or drops a kind.
-const ITEM_KINDS: Record<Item['Type'], true> = {
-    Movie: true, Series: true, Season: true, Episode: true, Audio: true, AudioBook: true, MusicAlbum: true, MusicArtist: true, MusicVideo: true,
-    Video: true, Book: true, Photo: true, PhotoAlbum: true, BoxSet: true, Playlist: true, Trailer: true, Recording: true,
-};
+// Checked both ways against Item['Type']: tsc fails when the spec adds or drops a kind.
+const ITEM_KINDS = [
+    'Movie', 'Series', 'Season', 'Episode', 'Audio', 'AudioBook', 'MusicAlbum', 'MusicArtist', 'MusicVideo',
+    'Video', 'Book', 'Photo', 'PhotoAlbum', 'BoxSet', 'Playlist', 'Trailer', 'Recording',
+] as const satisfies readonly Item['Type'][];
+export type ItemKindsComplete<Missing extends never = Exclude<Item['Type'], (typeof ITEM_KINDS)[number]>> = Missing;
 
 /** A library item, as opposed to a folder, a name, a person, a channel or a programme. */
-export const isItem = (entry: Entry): entry is Item => entry.Type in ITEM_KINDS;
+export const isItem = (entry: Entry): entry is Item => (ITEM_KINDS as readonly string[]).includes(entry.Type);
 
 /** An item list's items; an empty list when the call fails, so a shelf just hides. */
 export const listItems = <T>(call: Promise<{ Items: T[] }>) => call.then((r) => r.Items, (): T[] => []);

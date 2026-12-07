@@ -28,9 +28,7 @@ export default function Reader(props: Props) {
     let stopped: Promise<unknown> | undefined;
     const stop = () => (stopped ??= reporter.stop(last));
     // The page can be closed without going through the Escape key or the bar.
-    const onHide = () => void stop();
-    const close = () => void stop().finally(() => history.back());
-    onMount(() => makeEventListener(window, 'pagehide', onHide));
+    onMount(() => makeEventListener(window, 'pagehide', () => void stop()));
     onCleanup(() => {
         void stop();
     });
@@ -46,7 +44,7 @@ export default function Reader(props: Props) {
                     last = p;
                     reporter.report(p);
                 }}
-                onClose={close}
+                onClose={() => void stop().finally(() => history.back())}
             />
         </div>
     );

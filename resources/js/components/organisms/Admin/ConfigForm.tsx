@@ -21,9 +21,6 @@ type Props = {
     onSaved: (next: Obj) => void;
 };
 
-const parts = (text: string, nums: boolean) =>
-    text.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (nums ? Number(s) : s));
-
 /** A resource's value, or undefined while loading or failed (reading a failed resource throws). */
 export const loaded = <T,>(r: Resource<T>) => (r.error ? undefined : r());
 
@@ -83,7 +80,7 @@ function Fields(props: Props & { value: Obj }) {
             ) : kind === 'number' ? (
                 <input type="number" class="w-full min-w-0" value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
             ) : kind === 'list' || kind === 'nums' ? (
-                <input class="w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, parts(e.currentTarget.value, kind === 'nums'))} />
+                <input class="w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
             ) : (
                 <input class="w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             );
@@ -106,9 +103,7 @@ function Fields(props: Props & { value: Obj }) {
                 </button>
                 <Alert text={error()} />
             </div>
-            <Show when={saved()}>
-                <p role="status" class="fixed right-6 bottom-6 rounded bg-raised px-4 py-2 shadow-lg">Enregistré</p>
-            </Show>
+            {saved() && <p role="status" class="fixed right-6 bottom-6 rounded bg-raised px-4 py-2 shadow-lg">Enregistré</p>}
         </form>
     );
 }

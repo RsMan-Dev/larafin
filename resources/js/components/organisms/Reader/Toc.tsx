@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js';
+import { For } from 'solid-js';
 import Icon from '../../atoms/Icon';
 
 export type NavItem = { href: string; label: string; subitems?: NavItem[] };
@@ -19,9 +19,7 @@ function Entries(props: { items: NavItem[]; depth: number; onPick: (href: string
                         >
                             {item.label}
                         </button>
-                        <Show when={item.subitems?.length}>
-                            <Entries items={item.subitems ?? []} depth={props.depth + 1} onPick={props.onPick} />
-                        </Show>
+                        {!!item.subitems?.length && <Entries items={item.subitems ?? []} depth={props.depth + 1} onPick={props.onPick} />}
                     </li>
                 )}
             </For>
@@ -30,11 +28,6 @@ function Entries(props: { items: NavItem[]; depth: number; onPick: (href: string
 }
 
 export default function Toc(props: { items: NavItem[]; onPick: (href: string) => void; onClose: () => void }) {
-    const pick = (href: string) => {
-        props.onPick(href);
-        props.onClose();
-    };
-
     return (
         <aside class="fixed inset-y-0 left-0 z-20 flex w-80 max-w-full flex-col overflow-y-auto bg-raised text-[#e6e9ef] shadow-lg">
             <header class="flex items-center justify-between px-3 py-3">
@@ -49,7 +42,14 @@ export default function Toc(props: { items: NavItem[]; onPick: (href: string) =>
                     <Icon name="close" />
                 </button>
             </header>
-            <Entries items={props.items} depth={0} onPick={pick} />
+            <Entries
+                items={props.items}
+                depth={0}
+                onPick={(href) => {
+                    props.onPick(href);
+                    props.onClose();
+                }}
+            />
         </aside>
     );
 }

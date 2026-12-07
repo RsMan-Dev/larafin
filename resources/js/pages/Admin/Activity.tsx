@@ -21,10 +21,6 @@ export default function Activity() {
         (q) => Dashboard_activity({ query: { startIndex: q.start, limit: PAGE, hasUserId: q.hasUserId } }),
     );
     const total = () => log()?.TotalRecordCount ?? 0;
-    const pick = (i: number) => {
-        setFilter(i);
-        setStart(0);
-    };
 
     return (
         <AdminLayout section="activity" title="Activité">
@@ -37,7 +33,10 @@ export default function Activity() {
                                 class="nav-link"
                                 data-nav
                                 aria-pressed={filter() === i()}
-                                onClick={() => pick(i())}
+                                onClick={() => {
+                                    setFilter(i());
+                                    setStart(0);
+                                }}
                             >
                                 {label}
                             </button>

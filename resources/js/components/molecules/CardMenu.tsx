@@ -17,15 +17,11 @@ export default function CardMenu(props: {
 }) {
     let root!: HTMLDivElement;
     const [flip, setFlip] = createSignal(false);
-    const outside = (e: PointerEvent) => {
-        if (!root.parentElement?.contains(e.target as Node)) props.onClose();
-    };
-    const escape = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') props.onClose();
-    };
     onMount(() => {
-        makeEventListener(document, 'pointerdown', outside);
-        makeEventListener(document, 'keydown', escape);
+        makeEventListener(document, 'pointerdown', (e) => {
+            if (!root.parentElement?.contains(e.target as Node)) props.onClose();
+        });
+        makeEventListener(document, 'keydown', (e) => e.key === 'Escape' && props.onClose());
         // Unscaled left edge: the pop-in animation scales the box around its centre.
         const r = root.getBoundingClientRect();
         setFlip(r.left + (r.width - root.offsetWidth) / 2 < 0);
@@ -37,11 +33,11 @@ export default function CardMenu(props: {
             role="menu"
             class={`popover anim-pop pointer-events-auto absolute ${flip() ? 'left-2' : 'right-2'} bottom-12 z-20 w-56 overflow-hidden`}
         >
-            <Show when={playable(props.item)}>
+            {playable(props.item) && (
                 <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} data-media={props.item.MediaType} class="menu-item" role="menuitem" data-nav>
                     Lire
                 </Link>
-            </Show>
+            )}
             <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => void togglePlayed(props.item).then(props.onChange)}>
                 {props.userData?.Played ? 'Marquer comme non vu' : 'Marquer comme vu'}
             </button>

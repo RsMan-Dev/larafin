@@ -9,13 +9,18 @@ export default function RemoteAccess() {
     const [remote, setRemote] = createSignal(true);
     const [mapping, setMapping] = createSignal(false);
     const [error, setError] = createSignal('');
-    const next = () =>
-        Startup_done({ body: { EnableRemoteAccess: remote(), EnableAutomaticPortMapping: mapping() } }).then(
-            () => goNext('remoteaccess'),
-            (e) => setError(message(e)),
-        );
     return (
-        <Step step="remoteaccess" title="Accès distant" error={error()} next={next}>
+        <Step
+            step="remoteaccess"
+            title="Accès distant"
+            error={error()}
+            next={() =>
+                Startup_done({ body: { EnableRemoteAccess: remote(), EnableAutomaticPortMapping: mapping() } }).then(
+                    () => goNext('remoteaccess'),
+                    (e) => setError(message(e)),
+                )
+            }
+        >
             <CheckField label="Autoriser les connexions à distance à ce serveur" checked={remote()} onChange={setRemote} />
             <CheckField label="Activer le mappage automatique des ports" checked={mapping()} onChange={setMapping} />
         </Step>

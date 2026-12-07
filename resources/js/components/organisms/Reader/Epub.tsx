@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { createSignal, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makePersisted } from '@solid-primitives/storage';
 import type { Book, Rendition } from 'epubjs';
@@ -57,11 +57,6 @@ export default function Epub(props: ReaderProps) {
         action();
     };
 
-    const cycleTheme = () => {
-        const next = THEME_ORDER[(THEME_ORDER.indexOf(theme()) + 1) % THEME_ORDER.length];
-        setStoredTheme(next);
-        rendition?.themes.select(next);
-    };
     const sizeStep = (delta: number) => {
         const i = FONT_SIZES.indexOf(font()) + delta;
         if (i < 0 || i >= FONT_SIZES.length) return;
@@ -127,7 +122,11 @@ export default function Epub(props: ReaderProps) {
                 <button type="button" data-nav aria-label="Table des matières" class="icon big" onClick={() => setTocOpen(true)}>
                     <Icon name="toc" />
                 </button>
-                <button type="button" data-nav aria-label="Thème" class="icon big" onClick={cycleTheme}>
+                <button type="button" data-nav aria-label="Thème" class="icon big" onClick={() => {
+                    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme()) + 1) % THEME_ORDER.length];
+                    setStoredTheme(next);
+                    rendition?.themes.select(next);
+                }}>
                     <Icon name="palette" />
                 </button>
                 <button type="button" data-nav aria-label="Texte plus petit" class="icon big" onClick={() => sizeStep(-1)}>
@@ -146,13 +145,13 @@ export default function Epub(props: ReaderProps) {
             <button type="button" data-nav aria-label="Page suivante" class="icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 right-2" onClick={() => turn(true)}>
                 <Icon name="chevron_right" />
             </button>
-            <Show when={tocOpen()}>
+            {tocOpen() && (
                 <Toc
                     items={toc()}
                     onPick={(href) => void rendition?.display(href.replace(/^\.\.\//, ''))}
                     onClose={() => setTocOpen(false)}
                 />
-            </Show>
+            )}
         </div>
     );
 }

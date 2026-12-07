@@ -1,4 +1,4 @@
-import { lazy, onCleanup, onMount, Show } from 'solid-js';
+import { lazy, onCleanup, onMount } from 'solid-js';
 import { useSearchParams } from '../lib/inertia';
 import AppShell from '../components/templates/AppShell';
 import Feed from '../components/organisms/Home/Feed';
@@ -18,9 +18,7 @@ export default function Home() {
                 { label: 'Favoris', href: '/web?tab=favorites', icon: 'favorite', current: favorites() },
             ]}
         >
-            <Show when={favorites()} fallback={<Feed />}>
-                <Favorites />
-            </Show>
+            {favorites() ? <Favorites /> : <Feed />}
         </AppShell>
     );
 }

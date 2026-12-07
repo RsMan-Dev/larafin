@@ -1,4 +1,4 @@
-import { createResource, For, Show } from 'solid-js';
+import { createResource, For } from 'solid-js';
 import { Browse_filters } from '../../../api/apis/Browse';
 import { FLAGS, fail, go } from './state';
 
@@ -53,12 +53,8 @@ export const filtersActive = (p: URLSearchParams) =>
 function Group(props: { title: string; param: string; sep?: string; items: [string, string][]; p: URLSearchParams }) {
     const sep = props.sep ?? ',';
     const current = () => split(props.p, props.param, sep);
-    const toggle = (v: string) => {
-        const c = current();
-        go({ [props.param]: (c.includes(v) ? c.filter((x) => x !== v) : [...c, v]).join(sep) || null, page: null });
-    };
     return (
-        <Show when={props.items.length}>
+        props.items.length > 0 && (
             <section>
                 <h3 class="label px-3 pt-2 pb-1">{props.title}</h3>
                 <ul>
@@ -66,7 +62,16 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
                         {([key, label]) => (
                             <li>
                                 <label class="menu-item">
-                                    <input type="checkbox" class="focusable" data-nav checked={current().includes(key)} onChange={() => toggle(key)} />
+                                    <input
+                                        type="checkbox"
+                                        class="focusable"
+                                        data-nav
+                                        checked={current().includes(key)}
+                                        onChange={() => {
+                                            const c = current();
+                                            go({ [props.param]: (c.includes(key) ? c.filter((x) => x !== key) : [...c, key]).join(sep) || null, page: null });
+                                        }}
+                                    />
                                     <span>{label}</span>
                                 </label>
                             </li>
@@ -74,7 +79,7 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
                     </For>
                 </ul>
             </section>
-        </Show>
+        )
     );
 }
 
@@ -87,13 +92,13 @@ export default function Filters(props: { parent: string; types?: string; p: URLS
     return (
         <>
             <Group title="Statut" param="filters" items={FLAGS} p={props.p} />
-            <Show when={!['Audio', 'MusicAlbum', 'MusicArtist', 'Playlist', 'BoxSet'].includes(props.types ?? '')}>
-                <Group title="Fonctionnalités" param="features" items={FEATURES} p={props.p} />
-                <Group title="Type de vidéo" param="features" items={VIDEO_TYPES} p={props.p} />
-            </Show>
-            <Show when={props.types === 'Series'}>
-                <Group title="Statut de la série" param="features" items={STATUS} p={props.p} />
-            </Show>
+            {!['Audio', 'MusicAlbum', 'MusicArtist', 'Playlist', 'BoxSet'].includes(props.types ?? '') && (
+                <>
+                    <Group title="Fonctionnalités" param="features" items={FEATURES} p={props.p} />
+                    <Group title="Type de vidéo" param="features" items={VIDEO_TYPES} p={props.p} />
+                </>
+            )}
+            {props.types === 'Series' && <Group title="Statut de la série" param="features" items={STATUS} p={props.p} />}
             <Group title="Genres" param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />
             <Group title="Classification" param="ratings" sep="|" items={pairs(opts()?.OfficialRatings)} p={props.p} />
             <Group title="Étiquettes" param="tags" sep="|" items={pairs(opts()?.Tags)} p={props.p} />

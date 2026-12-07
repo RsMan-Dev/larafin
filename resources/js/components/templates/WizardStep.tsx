@@ -1,5 +1,5 @@
 import { router } from '../../lib/inertia';
-import { type JSX, Show } from 'solid-js';
+import type { JSX } from 'solid-js';
 import Alert from '../atoms/Alert';
 import Logo from '../atoms/Logo';
 import { setApi } from '../../lib/api';
@@ -46,11 +46,13 @@ export default function Step(props: {
                 <Alert text={props.error} />
                 {props.children}
                 <div class="flex justify-between">
-                    <Show when={at > 1} fallback={<span />}>
+                    {at > 1 ? (
                         <button type="button" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
                             Précédent
                         </button>
-                    </Show>
+                    ) : (
+                        <span />
+                    )}
                     <button type="submit" class="primary" data-nav disabled={props.busy}>
                         {props.nextLabel ?? 'Suivant'}
                     </button>

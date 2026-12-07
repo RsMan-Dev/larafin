@@ -61,16 +61,11 @@ export default function Login() {
         }
     }
 
-    const pick = (name: string) => {
-        form.setData('name', name);
-        password.focus();
-    };
-
     return (
         <main class="page flex flex-col items-center justify-center space-y-8 px-4 py-10">
             <Logo />
             <Alert text={error()} />
-            <Show when={users()?.length}>
+            {!!users()?.length && (
                 <ul aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
                         {(u) => (
@@ -79,7 +74,10 @@ export default function Login() {
                                     type="button"
                                     data-nav
                                     class="bare focusable flex w-24 flex-col items-center space-y-2 rounded-xl p-2 text-sm text-soft"
-                                    onClick={() => pick(u.Name)}
+                                    onClick={() => {
+                                        form.setData('name', u.Name);
+                                        password.focus();
+                                    }}
                                 >
                                     <span class="flex size-20 items-center justify-center rounded-full bg-raised text-2xl font-semibold text-white">
                                         {u.Name.charAt(0).toUpperCase()}
@@ -90,7 +88,7 @@ export default function Login() {
                         )}
                     </For>
                 </ul>
-            </Show>
+            )}
             <form
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
@@ -141,11 +139,13 @@ export default function Login() {
                     <section class="surface flex w-full max-w-sm flex-col items-center space-y-3 p-6 text-center">
                         <p class="label">Code de connexion rapide</p>
                         <p class="text-5xl font-bold tracking-widest text-accent">{s().Code}</p>
-                        <Show when={!approved()} fallback={<p class="text-soft">Code approuvé, connexion…</p>}>
+                        {!approved() ? (
                             <p class="text-sm text-soft">
                                 Saisissez ce code dans un appareil déjà connecté (Paramètres &gt; Connexion rapide).
                             </p>
-                        </Show>
+                        ) : (
+                            <p class="text-soft">Code approuvé, connexion…</p>
+                        )}
                     </section>
                 )}
             </Show>

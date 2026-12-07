@@ -42,9 +42,7 @@ export default function QuickConnect() {
             <Show when={error()}>
                 <Alert text={error()} />
             </Show>
-            <Show when={done()}>
-                <p role="status" class="text-soft">Appareil autorisé.</p>
-            </Show>
+            {done() && <p role="status" class="text-soft">Appareil autorisé.</p>}
         </form>
     );
 }

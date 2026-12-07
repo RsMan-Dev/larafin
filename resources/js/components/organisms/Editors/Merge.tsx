@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, createSignal } from 'solid-js';
 import { message } from '../../../lib/errors';
 import { userId } from '../../../lib/api';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
@@ -45,7 +45,6 @@ export default function Merge(props: EditorProps) {
             setError(`Recherche impossible (${message(e)}).`);
         }
     };
-    const toggle = (other: string) => setChosen(chosen().includes(other) ? chosen().filter((x) => x !== other) : [...chosen(), other]);
 
     return (
         <Dialog
@@ -69,18 +68,20 @@ export default function Merge(props: EditorProps) {
             }
         >
             <Alert text={error()} />
-            <Show when={versions > 1}>
-                <p class="text-soft">Cet élément regroupe {versions} versions.</p>
-                <button
-                    type="button"
-                    class="danger"
-                    data-nav
-                    disabled={busy()}
-                    onClick={() => void run(() => Versions_split({ path: { itemId: id } }))}
-                >
-                    Séparer les versions
-                </button>
-            </Show>
+            {versions > 1 && (
+                <>
+                    <p class="text-soft">Cet élément regroupe {versions} versions.</p>
+                    <button
+                        type="button"
+                        class="danger"
+                        data-nav
+                        disabled={busy()}
+                        onClick={() => void run(() => Versions_split({ path: { itemId: id } }))}
+                    >
+                        Séparer les versions
+                    </button>
+                </>
+            )}
             <p class="text-soft">Cherchez les autres fichiers à regrouper avec cet élément.</p>
             <div class="flex items-end space-x-2">
                 <div class="flex-1" onKeyDown={(e) => e.key === 'Enter' && void search()}>
@@ -90,15 +91,13 @@ export default function Merge(props: EditorProps) {
                     Rechercher
                 </button>
             </div>
-            <Show when={results()?.length === 0}>
-                <p class="text-soft">Aucun résultat.</p>
-            </Show>
+            {results()?.length === 0 && <p class="text-soft">Aucun résultat.</p>}
             <ul>
                 <For each={results() ?? []}>
                     {(i) => (
                         <li>
                             <label class="surface flex items-center space-x-3 px-3 py-2">
-                                <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => toggle(i.Id)} />
+                                <input type="checkbox" data-nav checked={chosen().includes(i.Id)} onChange={() => setChosen(chosen().includes(i.Id) ? chosen().filter((x) => x !== i.Id) : [...chosen(), i.Id])} />
                                 <span class="min-w-0">
                                     <span class="block truncate">{i.SeriesName ? `${i.SeriesName} · ${i.Name}` : i.Name} {i.ProductionYear ? `(${i.ProductionYear})` : ''}</span>
                                     <span class="block truncate text-xs text-muted">{String(i.Path ?? '')}</span>

@@ -1,4 +1,4 @@
-import { createResource, For, lazy, Show, type JSX } from 'solid-js';
+import { createResource, For, lazy, type JSX } from 'solid-js';
 import { Items_latestUsersByUserId, Items_resumeUsersByUserIdItems, Items_userViewsUsersByUserIdViews } from '../../../api/apis/Items';
 import { Shows_nextUp } from '../../../api/apis/Shows';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
@@ -18,7 +18,6 @@ export default function Feed() {
     const [views] = createResource(() => Items_userViewsUsersByUserIdViews({ path: { userId: userId() } }).then((r) => r.Items, () => []));
     const [settings] = createResource(() => Promise.all([loadUser(), loadDisplay()]).catch(() => undefined));
     const config = () => settings()?.[0].Configuration;
-    const sections = () => DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs?.[`homesection${i}`] || fallback);
     const mine = () => (views() ?? []).filter((v) => !config()?.MyMediaExcludes?.includes(v.Id));
 
     const home: Record<string, () => JSX.Element> = {
@@ -26,11 +25,7 @@ export default function Feed() {
         resume: () => <Shelf title="Reprendre" shape="backdrop" load={resume('Video')} />,
         resumeaudio: () => <Shelf title="Reprendre l'écoute" shape="square" load={resume('Audio')} />,
         resumebook: () => <Shelf title="Reprendre la lecture" shape="portrait" load={resume('Book')} />,
-        livetv: () => (
-            <Show when={views()?.some((v) => v.CollectionType === 'livetv')}>
-                <LiveTvSection />
-            </Show>
-        ),
+        livetv: () => views()?.some((v) => v.CollectionType === 'livetv') && <LiveTvSection />,
         nextup: () => (
             <Shelf
                 title="À suivre"
@@ -58,8 +53,8 @@ export default function Feed() {
     };
 
     return (
-        <Show when={settings.state !== 'pending'}>
-            <For each={sections()}>{(section) => home[section]?.()}</For>
-        </Show>
+        settings.state !== 'pending' && (
+            <For each={DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs?.[`homesection${i}`] || fallback)}>{(section) => home[section]?.()}</For>
+        )
     );
 }

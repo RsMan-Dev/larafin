@@ -25,11 +25,6 @@ export default function Devices() {
             (e) => setError(message(e)),
         );
 
-    const drop = (ids: string[]) =>
-        Promise.all(ids.map((id) => Dashboard_deviceDestroy({ query: { id } })))
-            .catch((e) => setError(message(e)))
-            .finally(() => void refetch());
-
     return (
         <AdminLayout section="devices" title="Appareils">
             <div class="mb-4 flex justify-end">
@@ -57,29 +52,7 @@ export default function Devices() {
                             <Show when={d.DateLastActivity}>
                                 {(t) => <time class="text-sm text-muted">Dernière activité {relative(t())}</time>}
                             </Show>
-                            <Show
-                                when={renaming()?.id === d.Id}
-                                fallback={
-                                    <div class="mt-auto flex space-x-2 pt-2">
-                                        <button
-                                            type="button"
-                                            data-nav
-                                            onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
-                                        >
-                                            Renommer
-                                        </button>
-                                        <Show when={d.Id !== CURRENT}>
-                                            <button
-                                                type="button"
-                                                data-nav
-                                                onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
-                                            >
-                                                Supprimer
-                                            </button>
-                                        </Show>
-                                    </div>
-                                }
-                            >
+                            {renaming()?.id === d.Id ? (
                                 <form
                                     class="mt-auto wrap pt-2"
                                     onSubmit={(e) => {
@@ -103,7 +76,26 @@ export default function Devices() {
                                         Annuler
                                     </button>
                                 </form>
-                            </Show>
+                            ) : (
+                                <div class="mt-auto flex space-x-2 pt-2">
+                                    <button
+                                        type="button"
+                                        data-nav
+                                        onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
+                                    >
+                                        Renommer
+                                    </button>
+                                    {d.Id !== CURRENT && (
+                                        <button
+                                            type="button"
+                                            data-nav
+                                            onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
+                                        >
+                                            Supprimer
+                                        </button>
+                                    )}
+                                </div>
+                            )}
                         </li>
                     )}
                 </For>
@@ -117,7 +109,9 @@ export default function Devices() {
                         action="Supprimer"
                         onClose={() => setRemoving(null)}
                         onConfirm={() => {
-                            void drop(r().ids);
+                            void Promise.all(r().ids.map((id) => Dashboard_deviceDestroy({ query: { id } })))
+                                .catch((e) => setError(message(e)))
+                                .finally(() => void refetch());
                             setRemoving(null);
                         }}
                     />

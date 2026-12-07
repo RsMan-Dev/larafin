@@ -8,8 +8,6 @@ import Alert from '../../components/atoms/Alert';
 import type { User } from '../../api/types.gen';
 import Icon from '../../components/atoms/Icon';
 
-const activity = (date?: string | null) => (date ? `Dernière activité ${date.slice(0, 10)}` : 'Jamais connecté');
-
 function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: () => void }) {
     const flags = () => [props.user.Policy.IsAdministrator && 'Administrateur', props.user.Policy.IsDisabled && 'Désactivé'];
     return (
@@ -22,10 +20,8 @@ function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: 
                     <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="focusable block truncate rounded font-medium">
                         {props.user.Name}
                     </Link>
-                    <p class="text-sm text-muted">{activity(props.user.LastActivityDate)}</p>
-                    <Show when={flags().some(Boolean)}>
-                        <p class="text-sm text-accent">{flags().filter(Boolean).join(' · ')}</p>
-                    </Show>
+                    <p class="text-sm text-muted">{props.user.LastActivityDate ? `Dernière activité ${props.user.LastActivityDate.slice(0, 10)}` : 'Jamais connecté'}</p>
+                    {flags().some(Boolean) && <p class="text-sm text-accent">{flags().filter(Boolean).join(' · ')}</p>}
                 </div>
                 <button
                     type="button"
@@ -38,7 +34,7 @@ function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: 
                     <Icon name="more_vert" />
                 </button>
             </div>
-            <Show when={props.open}>
+            {props.open && (
                 <div class="popover absolute right-3 bottom-16 z-10 flex flex-col overflow-hidden">
                     <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="menu-item">
                         Modifier
@@ -50,7 +46,7 @@ function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: 
                         Supprimer
                     </button>
                 </div>
-            </Show>
+            )}
         </article>
     );
 }

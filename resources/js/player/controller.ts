@@ -35,10 +35,6 @@ let video: HTMLVideoElement | null = null;
 const target = (): HTMLMediaElement => video ?? audio;
 const plain = (id: string) => id.replace(/-/g, '');
 
-// An audio element sends no Authorization header: the token goes in the URL (`ApiKey`; `api_key` is legacy only).
-const audioUrl = (id: string) =>
-    `/Audio/${id}/universal?${new URLSearchParams({ UserId: userId(), Container: CONTAINERS, TranscodingContainer: 'mp3', TranscodingProtocol: 'http', AudioCodec: 'mp3', ApiKey: authToken() })}`;
-
 const fetchItems = (query: NonNullable<ItemsIndexUsersByUserIdData['query']>) =>
     Items_indexUsersByUserId({ path: { userId: userId() }, query: { fields: FIELDS, ...query } }).then((r): Entry[] => r.Items);
 
@@ -110,7 +106,8 @@ const load = (i: number, startTicks = 0) => {
     if (!item) return;
     report('Playing/Stopped');
     setIndex(i);
-    audio.src = audioUrl(item.Id);
+    // An audio element sends no Authorization header: the token goes in the URL (`ApiKey`; `api_key` is legacy only).
+    audio.src = `/Audio/${item.Id}/universal?${new URLSearchParams({ UserId: userId(), Container: CONTAINERS, TranscodingContainer: 'mp3', TranscodingProtocol: 'http', AudioCodec: 'mp3', ApiKey: authToken() })}`;
     if (startTicks) audio.addEventListener('loadedmetadata', () => (audio.currentTime = startTicks / TICKS), { once: true });
     void audio.play().catch(() => undefined);
     report('Playing', item);

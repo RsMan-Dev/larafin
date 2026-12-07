@@ -25,7 +25,6 @@ export default function Guide() {
     const [open, setOpen] = createSignal<Program>();
     const [all] = createResource(channels);
     const start = () => midnight(offset());
-    const end = () => midnight(offset() + 1);
     const visible = createMemo(() => (all() ?? []).slice(0, shown()));
     void refresh();
 
@@ -46,10 +45,9 @@ export default function Guide() {
     });
     const place = (p: Program) => {
         const from = Math.max(Date.parse(p.StartDate), start());
-        const to = Math.min(Date.parse(p.EndDate), end());
+        const to = Math.min(Date.parse(p.EndDate), midnight(offset() + 1));
         return { left: `${((from - start()) / MINUTE) * PX}px`, width: `${Math.max(((to - from) / MINUTE) * PX - 2, 4)}px` };
     };
-    const jumpToNow = (el: HTMLElement) => queueMicrotask(() => (el.scrollLeft = offset() === 0 ? Math.max(((Date.now() - start()) / MINUTE - 30) * PX, 0) : 0));
 
     return (
         <>
@@ -68,7 +66,7 @@ export default function Guide() {
                     )}
                 </For>
             </div>
-            <div ref={jumpToNow} class="scroller overflow-x-auto">
+            <div ref={(el) => queueMicrotask(() => (el.scrollLeft = offset() === 0 ? Math.max(((Date.now() - start()) / MINUTE - 30) * PX, 0) : 0))} class="scroller overflow-x-auto">
                 <div class="relative" style={{ width: `${24 * 60 * PX + 160}px` }}>
                     <ul class="flex h-8 pl-40 text-xs text-muted">
                         <For each={Array.from({ length: 24 }, (_, h) => h)}>
@@ -115,11 +113,11 @@ export default function Guide() {
                     </For>
                 </div>
             </div>
-            <Show when={(all()?.length ?? 0) > shown()}>
+            {(all()?.length ?? 0) > shown() && (
                 <button type="button" class="mt-3" data-nav onClick={() => setShown((n) => n + PAGE)}>
                     Plus de chaînes
                 </button>
-            </Show>
+            )}
             <Show when={open()}>{(p) => <ProgramDialog program={p()} onClose={() => setOpen(undefined)} />}</Show>
         </>
     );

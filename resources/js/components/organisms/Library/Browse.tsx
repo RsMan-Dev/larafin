@@ -47,10 +47,6 @@ export default function Browse(props: {
     // The tab's default view applies only until the user saves a choice for this library.
     const preset: Partial<ViewSettings> = props.defaultView === 'list' ? { ViewMode: 'list' } : props.defaultView === 'thumb' ? { ImageType: 'Thumb' } : {};
     const [settings, setSettings] = createSignal<ViewSettings>({ ...loadSettings(tab, props.view.Id), ...(saved ? {} : preset) });
-    const change = (next: ViewSettings) => {
-        saveSettings(tab, props.view.Id, next);
-        setSettings(next);
-    };
     const look = () => cardLook(settings(), tab);
     const lines = (entry: Entry) => {
         const item = isItem(entry) ? entry : undefined;
@@ -110,7 +106,7 @@ export default function Browse(props: {
                         <button type="button" class="icon h-9 w-9" data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
                         </button>
-                        <Show when={menu() === 'sort'}>
+                        {menu() === 'sort' && (
                             <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                                 <For each={props.sorts ?? SORTS}>
                                     {([key, label]) => (
@@ -123,31 +119,31 @@ export default function Browse(props: {
                                     {order() === 'Ascending' ? 'Croissant' : 'Décroissant'}
                                 </button>
                             </div>
-                        </Show>
+                        )}
                     </div>
                     <div class="relative">
                         <button type="button" class="icon h-9 w-9" data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
                             <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>
-                        <Show when={menu() === 'filter'}>
+                        {menu() === 'filter' && (
                             <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                                 <Filters parent={props.view.Id} types={props.types} p={p()} />
                             </div>
-                        </Show>
+                        )}
                     </div>
-                    <ViewSettingsButton tab={tab} settings={settings()} onChange={change} />
+                    <ViewSettingsButton
+                        tab={tab}
+                        settings={settings()}
+                        onChange={(next) => {
+                            saveSettings(tab, props.view.Id, next);
+                            setSettings(next);
+                        }}
+                    />
                 </div>
             </div>
             <div class="flex space-x-4">
                 <div class="min-w-0 flex-1">
-                    <Show
-                        when={settings().ViewMode === 'list'}
-                        fallback={
-                            <div class={`${GRID} ${COLUMNS[look().shape]}`}>
-                                <For each={data().Items}>{(item) => <Card item={item} look={look()} menu={{ inList: true, siblings: data().Items }} />}</For>
-                            </div>
-                        }
-                    >
+                    {settings().ViewMode === 'list' ? (
                         <ul class="flex flex-col">
                             <For each={data().Items}>
                                 {(item) => (
@@ -157,7 +153,11 @@ export default function Browse(props: {
                                 )}
                             </For>
                         </ul>
-                    </Show>
+                    ) : (
+                        <div class={`${GRID} ${COLUMNS[look().shape]}`}>
+                            <For each={data().Items}>{(item) => <Card item={item} look={look()} menu={{ inList: true, siblings: data().Items }} />}</For>
+                        </div>
+                    )}
                 </div>
                 <nav class="hidden flex-col items-center text-xs md:flex" aria-label="Alphabet">
                     <For each={LETTERS}>

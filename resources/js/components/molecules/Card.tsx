@@ -53,8 +53,7 @@ export default function Card(props: {
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
     const sel = () => props.selectable !== false && !isTv();
-    const pick = () => (mountSelectionBar(), start(props.item));
-    const menu = (): MenuContext => ({ onSelect: sel() ? pick : undefined, ...props.menu });
+    const menu = (): MenuContext => ({ onSelect: sel() ? () => (mountSelectionBar(), start(props.item)) : undefined, ...props.menu });
     // As jellyfin-web, the menu works on the whole item: a list row lacks the media sources some commands need.
     // The menu's chunk downloads while the item loads.
     const openMenu = () => (
@@ -66,7 +65,6 @@ export default function Card(props: {
     // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
     const select = () => (sel() ? menu().onSelect : undefined);
     let touch = false;
-    const track = (e: PointerEvent) => (touch = e.pointerType === 'touch');
     let el!: HTMLDivElement;
     createLongPress(() => el, () => select()?.(), 550, (e) => !!select() && e.button === 0 && !(e.pointerType === 'touch' && !SAFARI));
     onMount(() => {
@@ -89,7 +87,7 @@ export default function Card(props: {
             ref={el}
             class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
             data-shape={shape}
-            onPointerDown={track}
+            onPointerDown={(e) => (touch = e.pointerType === 'touch')}
             onContextMenu={(e) => {
                 e.preventDefault();
                 const onSelect = select();
@@ -116,12 +114,11 @@ export default function Card(props: {
                     when={image()}
                     fallback={
                         <div class="flex h-full w-full items-center justify-center p-4 text-center">
-                            <Show
-                                when={props.item.Type === 'CollectionFolder' && backdrop}
-                                fallback={<Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />}
-                            >
+                            {props.item.Type === 'CollectionFolder' && backdrop ? (
                                 <span class="text-2xl font-bold text-white">{props.item.Name}</span>
-                            </Show>
+                            ) : (
+                                <Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />
+                            )}
                         </div>
                     }
                 >
@@ -137,32 +134,30 @@ export default function Card(props: {
                         />
                     )}
                 </Show>
-                <Show when={!!look && !look.title && !!image()}>
+                {!!look && !look.title && !!image() && (
                     <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
                         {name()}
                     </div>
-                </Show>
-                <Show when={info().Played}>
+                )}
+                {info().Played && (
                     <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
                         <Icon name="check" size={16} />
                     </span>
-                </Show>
-                <Show when={!info().Played && count() > 0}>
+                )}
+                {!info().Played && count() > 0 && (
                     <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-accent-on">
                         {count() > 99 ? '99+' : count()}
                     </span>
-                </Show>
-                <Show when={pct() > 0 && pct() < 100}>
+                )}
+                {pct() > 0 && pct() < 100 && (
                     <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
                         <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
                     </div>
-                </Show>
-                <Show when={active()}>
-                    <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />
-                </Show>
-                <Show when={!active()}>
+                )}
+                {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
+                {!active() && (
                     <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
-                        <Show when={playable(props.item)}>
+                        {playable(props.item) && (
                             <Link
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
@@ -173,7 +168,7 @@ export default function Card(props: {
                             >
                                 <Icon name="play_arrow" />
                             </Link>
-                        </Show>
+                        )}
                         <div class="ml-auto flex">
                             <For
                                 each={[
@@ -196,19 +191,15 @@ export default function Card(props: {
                             </For>
                         </div>
                     </div>
-                </Show>
+                )}
             </div>
             {/* ElegantFin hides library captions: the tile carries the name */}
-            <Show when={!library}>
+            {!library && (
                 <div class="mt-3 px-2 text-center">
-                    <Show when={look ? look.title || !image() : (props.title ?? true)}>
-                        <div class="truncate">{name()}</div>
-                    </Show>
-                    <Show when={look ? look.year : (props.subtitle ?? true)}>
-                        <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>
-                    </Show>
+                    {(look ? look.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
+                    {(look ? look.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
                 </div>
-            </Show>
+            )}
         </div>
     );
 }

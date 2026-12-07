@@ -30,14 +30,17 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const run = (job: Promise<unknown>) => job.then(props.onDone, fail);
     const ids = props.ids.join(',');
     // Playlist creation takes its ids in the body, collection creation in the query.
-    const add = (id: string) => run(playlist ? Playlists_add({ path: { playlistId: id }, query: { ids } }) : Collections_add({ path: { collectionId: id }, query: { ids } }));
-    const create = () => run(playlist ? Playlists_store({ body: { Name: name().trim(), Ids: props.ids } }) : Collections_store({ query: { name: name().trim(), ids } }));
     return (
         <Dialog title={playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'} onClose={props.onDone}>
             <div class="mb-3 max-h-56 overflow-y-auto">
                 <For each={existing() ?? []}>
                     {(item) => (
-                        <button type="button" class="menu-item" data-nav onClick={() => void add(item.Id)}>
+                        <button
+                            type="button"
+                            class="menu-item"
+                            data-nav
+                            onClick={() => void run(playlist ? Playlists_add({ path: { playlistId: item.Id }, query: { ids } }) : Collections_add({ path: { collectionId: item.Id }, query: { ids } }))}
+                        >
                             {item.Name}
                         </button>
                     )}
@@ -52,7 +55,13 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
                     onInput={(e) => setName(e.currentTarget.value)}
                 />
             </label>
-            <button type="button" class="primary w-full" data-nav disabled={!name().trim()} onClick={() => void create()}>
+            <button
+                type="button"
+                class="primary w-full"
+                data-nav
+                disabled={!name().trim()}
+                onClick={() => void run(playlist ? Playlists_store({ body: { Name: name().trim(), Ids: props.ids } }) : Collections_store({ query: { name: name().trim(), ids } }))}
+            >
                 Créer
             </button>
         </Dialog>
@@ -65,14 +74,9 @@ export default function SelectionBar() {
     const [target, setTarget] = createSignal<'BoxSet' | 'Playlist' | null>(null);
     const [more, setMore] = createSignal(false);
     const ids = () => selected().map((i) => i.Id);
-    const run = (fn: () => void) => () => (setMore(false), fn());
     const mark = (call: (o: { path: { userId: string; itemId: string } }) => Promise<unknown>, data: Partial<UserDataResource>) => {
         const list = ids();
         Promise.all(list.map((id) => call({ path: { userId: userId(), itemId: id } }))).then(() => (patch(list, data), clear()), fail);
-    };
-    const merge = () => {
-        if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');
-        void Versions_merge({ query: { ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
     };
     const remove = () => {
         void deleteItems(selected()).then((deleted) => {
@@ -82,33 +86,23 @@ export default function SelectionBar() {
             refresh();
         });
     };
-    const reload = () => {
-        void refreshItems(selected()).then((queued) => {
-            if (!queued) return;
-            clear();
-            refresh();
-        });
-    };
-    const refreshable = () => {
-        const first = selected()[0];
-        return !!first && canRefreshMetadata(first, !!rights()?.admin);
-    };
-    const escape = (e: KeyboardEvent) => {
-        if (e.key !== 'Escape' || !active()) return;
-        if (more()) setMore(false);
-        else clear();
-    };
-    onMount(() => makeEventListener(document, 'keydown', escape));
+    onMount(() =>
+        makeEventListener(document, 'keydown', (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || !active()) return;
+            if (more()) setMore(false);
+            else clear();
+        }),
+    );
 
     const item = (icon: string, label: string, onClick: () => void) => (
-        <button type="button" class="menu-item" data-nav onClick={run(onClick)}>
+        <button type="button" class="menu-item" data-nav onClick={() => (setMore(false), onClick())}>
             <Icon name={icon} size={20} />
             <span>{label}</span>
         </button>
     );
 
     return (
-        <Show when={active()}>
+        active() && (
             <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
                 <button type="button" data-nav aria-label="Annuler" onClick={() => clear()}>
                     <Icon name="close" />
@@ -118,26 +112,37 @@ export default function SelectionBar() {
                     <button type="button" data-nav aria-label="Plus" onClick={() => setMore(!more())}>
                         <Icon name="more_vert" size={20} />
                     </button>
-                    <Show when={more()}>
+                    {more() && (
                         <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
                             {item('select_all', 'Tout sélectionner', selectAll)}
-                            <Show when={rights()?.collections}>{item('video_library', 'Ajouter à la collection', () => setTarget('BoxSet'))}</Show>
+                            {rights()?.collections && item('video_library', 'Ajouter à la collection', () => setTarget('BoxSet'))}
                             {item('playlist_add', 'Ajouter à la playlist', () => setTarget('Playlist'))}
-                            <Show when={rights()?.deletion}>{item('delete', 'Supprimer', remove)}</Show>
-                            <Show when={rights()?.admin}>{item('merge_type', 'Regrouper les versions', merge)}</Show>
+                            {rights()?.deletion && item('delete', 'Supprimer', remove)}
+                            {rights()?.admin &&
+                                item('merge_type', 'Regrouper les versions', () => {
+                                    if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');
+                                    void Versions_merge({ query: { ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
+                                })}
                             {item('check', 'Vu', () => mark(Userdata_playedForUser, { Played: true }))}
                             {item('remove_done', 'Non vu', () => mark(Userdata_unplayedForUser, { Played: false }))}
                             {item('favorite', 'Favori', () => mark(Userdata_favoriteForUser, { IsFavorite: true }))}
                             {item('heart_broken', 'Retirer des favoris', () => mark(Userdata_unfavoriteForUser, { IsFavorite: false }))}
-                            <Show when={refreshable()}>{item('refresh', 'Actualiser les métadonnées', reload)}</Show>
+                            {!!selected()[0] && canRefreshMetadata(selected()[0], !!rights()?.admin) &&
+                                item('refresh', 'Actualiser les métadonnées', () => {
+                                    void refreshItems(selected()).then((queued) => {
+                                        if (!queued) return;
+                                        clear();
+                                        refresh();
+                                    });
+                                })}
                         </div>
-                    </Show>
+                    )}
                 </div>
                 <Show when={target()}>
                     {(kind) => <Target kind={kind()} ids={ids()} onDone={() => (setTarget(null), clear())} />}
                 </Show>
             </div>
-        </Show>
+        )
     );
 }
 

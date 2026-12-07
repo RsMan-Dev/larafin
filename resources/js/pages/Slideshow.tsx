@@ -30,16 +30,7 @@ export default function Slideshow(props: { id: string }) {
         makeTimer(() => setIndex(index() + 1), SLIDE_MS, setTimeout);
     });
 
-    // A manual page change stops the show, as Swiper's disableOnInteraction does.
-    const go = (i: number) => {
-        setPlaying(false);
-        setIndex(i);
-    };
     const togglePlay = () => setPlaying(!playing());
-    const toggleFullscreen = () =>
-        (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
-            () => undefined,
-        );
 
     const hideLater = debounce(() => setIdle(true), HIDE_AFTER_MS);
     const wake = () => {
@@ -54,22 +45,25 @@ export default function Slideshow(props: { id: string }) {
             togglePlay();
         }
     };
-    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
         wake();
         makeEventListener(document, 'keydown', onKey);
-        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
+        makeEventListener(document, 'fullscreenchange', () => setFullscreen(Boolean(document.fullscreenElement)));
     });
 
     const hidden = () => (idle() ? 'invisible opacity-0' : '');
 
     return (
         <div class={`relative h-screen w-screen overflow-hidden bg-black ${idle() ? 'cursor-none' : ''}`} onPointerMove={wake}>
+            {/* A manual page change stops the show, as Swiper's disableOnInteraction does. */}
             <Pager
                 items={slides()?.ids ?? []}
                 index={index()}
-                onIndex={go}
+                onIndex={(i) => {
+                    setPlaying(false);
+                    setIndex(i);
+                }}
                 render={(id) => <img src={photoUrl(id, width)} alt="" class="max-h-full max-w-full object-contain" />}
                 controls={!idle()}
             />
@@ -82,20 +76,26 @@ export default function Slideshow(props: { id: string }) {
                         <Icon name="download" />
                     </a>
                 </Show>
-                <Show when={canFullscreen}>
-                    <button type="button" data-nav aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'} class="icon h-12 w-12" onClick={toggleFullscreen}>
+                {canFullscreen && (
+                    <button
+                        type="button"
+                        data-nav
+                        aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
+                        class="icon h-12 w-12"
+                        onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}
+                    >
                         <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
-                </Show>
+                )}
                 <button type="button" data-nav aria-label="Fermer" class="icon h-12 w-12" onClick={() => history.back()}>
                     <Icon name="close" />
                 </button>
             </div>
-            <Show when={count()}>
+            {count() > 0 && (
                 <p class={`pointer-events-none absolute inset-x-0 bottom-3 text-center text-sm text-soft transition-opacity ${hidden()}`}>
                     {index() + 1} / {count()}
                 </p>
-            </Show>
+            )}
         </div>
     );
 }

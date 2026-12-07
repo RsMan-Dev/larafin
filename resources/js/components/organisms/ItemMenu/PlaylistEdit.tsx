@@ -12,8 +12,6 @@ export function editPlaylist(item: Entry): Promise<boolean> {
         const [pub, setPub] = createSignal(false);
         // The item does not carry its openness: the playlist's details do, as jellyfin-web reads them.
         void Playlists_show({ path: { playlistId: item.Id } }).then((detail) => setPub(detail.OpenAccess), () => {});
-        const save = () =>
-            Playlists_update({ path: { playlistId: item.Id }, body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false));
         return (
             <Dialog
                 title="Modifier la playlist"
@@ -21,7 +19,7 @@ export function editPlaylist(item: Entry): Promise<boolean> {
                 footer={
                     <>
                         <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="primary" data-nav disabled={!name().trim()} onClick={() => void save()}>Enregistrer</button>
+                        <button type="button" class="primary" data-nav disabled={!name().trim()} onClick={() => void Playlists_update({ path: { playlistId: item.Id }, body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false))}>Enregistrer</button>
                     </>
                 }
             >

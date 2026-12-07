@@ -36,7 +36,7 @@ export default function Networking() {
     const [network, { mutate }] = createResource(() => Dashboard_network());
     return (
         <AdminLayout section="networking" title="Réseau">
-            <ConfigForm value={loaded(network)} error={network.error} fields={[...PORTS, ...ACCESS, ...FILTER]} save={(d) => Dashboard_updateNetwork({ body: d })} onSaved={(n) => mutate(n)} />
+            <ConfigForm value={loaded(network)} error={network.error} fields={[...PORTS, ...ACCESS, ...FILTER]} save={(d) => Dashboard_updateNetwork({ body: d })} onSaved={mutate} />
         </AdminLayout>
     );
 }

@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, createSignal } from 'solid-js';
 import type { DayOfWeek, Trigger, TriggerInput, TriggerKind } from '../../../api/types.gen';
 
 const MINUTE = 6e8; // ticks per minute
@@ -46,19 +46,19 @@ export default function TriggerForm(props: { add: (trigger: TriggerInput) => voi
             <select aria-label="Type de déclencheur" onChange={(e) => setType(TYPES[e.currentTarget.selectedIndex][0])}>
                 <For each={TYPES}>{([v, text]) => <option value={v} selected={v === type()}>{text}</option>}</For>
             </select>
-            <Show when={type() === 'WeeklyTrigger'}>
+            {type() === 'WeeklyTrigger' && (
                 <select aria-label="Jour" onChange={(e) => setDay(DAYS[e.currentTarget.selectedIndex][0])}>
                     <For each={DAYS}>{([v, text]) => <option value={v} selected={v === day()}>{text}</option>}</For>
                 </select>
-            </Show>
-            <Show when={type() === 'DailyTrigger' || type() === 'WeeklyTrigger'}>
+            )}
+            {(type() === 'DailyTrigger' || type() === 'WeeklyTrigger') && (
                 <input type="time" required aria-label="Heure" value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
-            </Show>
-            <Show when={type() === 'IntervalTrigger'}>
+            )}
+            {type() === 'IntervalTrigger' && (
                 <select aria-label="Intervalle" onChange={(e) => setInterval(Number(e.currentTarget.value))}>
                     <For each={INTERVALS}>{(v) => <option value={v} selected={v === interval()}>{every(v)}</option>}</For>
                 </select>
-            </Show>
+            )}
             <label class="grid gap-1 text-sm text-muted">
                 Durée maximale en heures (0 = illimitée)
                 <input type="number" min="0" step="0.5" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />

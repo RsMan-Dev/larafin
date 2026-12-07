@@ -31,14 +31,12 @@ function Bar(props: { folder: FolderStorage }) {
 /** Folders of the server and of each library with their disk usage (`/System/Info/Storage`). */
 export default function Storage() {
     const [info] = createResource(() => Dashboard_storageInfo());
-    const folders = () => LABELS.map(([key, label]) => [label, info()?.[key]] as const).filter(([, f]) => f);
-    const libraries = () => info()?.Libraries ?? [];
     return (
         <section class="surface p-4 lg:col-span-2">
             <h2 class="section-title">Stockage</h2>
             <Alert text={info.error && message(info.error)} />
             <ul class="grid gap-4 md:grid-cols-2">
-                <For each={info.error ? [] : folders()}>
+                <For each={info.error ? [] : LABELS.map(([key, label]) => [label, info()?.[key]] as const).filter(([, f]) => f)}>
                     {([label, f]) => (
                         <li class="grid gap-1 text-sm">
                             <p>{label}</p>
@@ -47,7 +45,7 @@ export default function Storage() {
                         </li>
                     )}
                 </For>
-                <For each={info.error ? [] : libraries()}>
+                <For each={info.error ? [] : (info()?.Libraries ?? [])}>
                     {(lib) => (
                         <For each={lib.Folders}>
                             {(f) => (

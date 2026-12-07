@@ -14,11 +14,9 @@ export default function Tasks() {
     const [openId, setOpenId] = createSignal<string>();
     const [error, setError] = createSignal('');
     const list = () => loaded(tasks) ?? [];
-    const running = () => list().some((t) => t.State === 'Running');
-    const current = () => list().find((t) => t.Id === openId());
 
     createEffect(() => {
-        if (!running()) return;
+        if (!list().some((t) => t.State === 'Running')) return;
         const timer = setInterval(refetch, 3000);
         onCleanup(() => clearInterval(timer));
     });
@@ -53,9 +51,7 @@ export default function Tasks() {
                                                 <span class="block truncate">{task.Name}</span>
                                                 <span class="block truncate text-sm text-muted">{task.Description}</span>
                                             </button>
-                                            <Show when={task.State === 'Running'}>
-                                                <span class="text-sm text-accent">En cours</span>
-                                            </Show>
+                                            {task.State === 'Running' && <span class="text-sm text-accent">En cours</span>}
                                             <button
                                                 type="button"
                                                 class="icon"
@@ -75,10 +71,10 @@ export default function Tasks() {
                     )}
                 </For>
             </div>
-            <Show when={current()}>
+            <Show when={list().find((t) => t.Id === openId())}>
                 {(task) => (
                     <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" data-nav onClick={() => setOpenId()}>Fermer</button>}>
-                        <Show when={task().Triggers.length} fallback={<p class="text-muted">Aucun déclencheur.</p>}>
+                        {task().Triggers.length > 0 ? (
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
                                     {(t, i) => (
@@ -99,7 +95,9 @@ export default function Tasks() {
                                     )}
                                 </For>
                             </ul>
-                        </Show>
+                        ) : (
+                            <p class="text-muted">Aucun déclencheur.</p>
+                        )}
                         <TriggerForm add={(t) => act(Tasks_triggers({ path: { taskId: task().Id }, body: [...task().Triggers, t] }))} />
                     </Dialog>
                 )}

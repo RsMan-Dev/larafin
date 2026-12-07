@@ -26,12 +26,8 @@ export default function AudioBar() {
                 <>
                 <div class="h-24" />
                 <section class="fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl" aria-label="Lecture en cours">
-                    <Show when={panel() === 'queue'}>
-                        <QueueList />
-                    </Show>
-                    <Show when={panel() === 'lyrics'}>
-                        <LyricsView compact itemId={song().Id} />
-                    </Show>
+                    {panel() === 'queue' && <QueueList />}
+                    {panel() === 'lyrics' && <LyricsView compact itemId={song().Id} />}
                     <input
                         type="range"
                         aria-label="Position"
@@ -65,11 +61,11 @@ export default function AudioBar() {
                         <button type="button" data-nav class="icon" aria-label="Répéter" onClick={player.cycleRepeat}>
                             <Icon name={np().repeat === 'one' ? 'repeat_one' : 'repeat'} class={np().repeat === 'none' ? '' : 'text-accent'} />
                         </button>
-                        <Show when={song().HasLyrics}>
+                        {song().HasLyrics && (
                             <button type="button" data-nav class="icon" aria-label="Paroles" onClick={() => toggle('lyrics')}>
                                 <Icon name="lyrics" />
                             </button>
-                        </Show>
+                        )}
                         <Link href="/web/lyrics" class="btn icon" aria-label="Page des paroles" data-nav>
                             <Icon name="open_in_new" />
                         </Link>

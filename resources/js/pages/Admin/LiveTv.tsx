@@ -93,12 +93,8 @@ export default function LiveTv() {
                     </For>
                 </section>
             </div>
-            <Show when={tuner() !== undefined}>
-                <TunerDialog tuner={tuner() ?? null} onClose={() => setTuner(undefined)} onSaved={saved} />
-            </Show>
-            <Show when={adding()}>
-                <ProviderDialog onClose={() => setAdding(false)} onSaved={saved} />
-            </Show>
+            {tuner() !== undefined && <TunerDialog tuner={tuner() ?? null} onClose={() => setTuner(undefined)} onSaved={saved} />}
+            {adding() && <ProviderDialog onClose={() => setAdding(false)} onSaved={saved} />}
             <Show when={mapping()}>{(id) => <MappingDialog providerId={id()} onClose={() => setMapping(null)} />}</Show>
             <Show when={doomed()}>
                 <Confirm title="Confirmation" text="Supprimer cet élément ?" action="Supprimer" onConfirm={remove} onClose={() => setDoomed(null)} />

@@ -58,14 +58,14 @@ export default function Keys() {
                 >
                     <Icon name="add" />
                 </button>
-                <Show when={adding()}>
+                {adding() && (
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                         <TextField label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
                         <button type="submit" data-nav class="primary">
                             Créer
                         </button>
                     </form>
-                </Show>
+                )}
             </div>
             <div class="surface overflow-x-auto">
                 <table class="w-full text-left text-sm">
@@ -100,9 +100,7 @@ export default function Keys() {
                         </For>
                     </tbody>
                 </table>
-                <Show when={keys()?.length === 0}>
-                    <p class="px-4 py-6 text-muted">Aucune clé d'API</p>
-                </Show>
+                {keys()?.length === 0 && <p class="px-4 py-6 text-muted">Aucune clé d'API</p>}
             </div>
             <Show when={doomed()}>
                 {(key) => (

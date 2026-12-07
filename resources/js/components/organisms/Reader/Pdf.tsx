@@ -90,17 +90,6 @@ export default function Pdf(props: ReaderProps) {
         props.onProgress(next);
     };
 
-    const onResize = () => {
-        cache.clear();
-        if (total()) void show(index());
-    };
-
-    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
-    const toggleFullscreen = () => {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else void document.documentElement.requestFullscreen();
-    };
-
     const actions: KeyActions = { Escape: () => props.onClose() };
     for (const key in STEPS) actions[key] = () => go(index() + STEPS[key]);
     const onKey = keyHandler(() => actions, () => undefined);
@@ -108,8 +97,11 @@ export default function Pdf(props: ReaderProps) {
     onMount(() => {
         load().catch(() => setFailed(true));
         makeEventListener(window, 'keydown', onKey);
-        makeEventListener(window, 'resize', onResize);
-        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
+        makeEventListener(window, 'resize', () => {
+            cache.clear();
+            if (total()) void show(index());
+        });
+        makeEventListener(document, 'fullscreenchange', () => setFullscreen(Boolean(document.fullscreenElement)));
     });
     onCleanup(() => {
         alive = false;
@@ -136,14 +128,15 @@ export default function Pdf(props: ReaderProps) {
                     data-nav
                     aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
                     class="icon big"
-                    onClick={toggleFullscreen}
+                    onClick={() => {
+                        if (document.fullscreenElement) void document.exitFullscreen();
+                        else void document.documentElement.requestFullscreen();
+                    }}
                 >
                     <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                 </button>
             </Bar>
-            <Show when={!total()}>
-                <p class="text-lg">{failed() ? 'Impossible d’ouvrir ce document.' : 'Chargement…'}</p>
-            </Show>
+            {!total() && <p class="text-lg">{failed() ? 'Impossible d’ouvrir ce document.' : 'Chargement…'}</p>}
             <div ref={host} class="flex h-full w-full items-center justify-center" />
             <Show when={total()}>
                 <button

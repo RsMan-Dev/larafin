@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { MediaStreamJson } from '../../../api/types.gen';
 import { isItem, type Entry } from '../../../lib/items';
@@ -22,9 +22,9 @@ export default function Sources(props: { item: Entry }) {
     const label = (s: MediaStreamJson) => s.DisplayTitle ?? s.Codec?.toUpperCase() ?? String(s.Index);
 
     return (
-        <Show when={streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0}>
+        streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0 && (
             <div class="surface overflow-hidden p-[1rem] text-sm">
-                <Show when={sources().length > 1}>
+                {sources().length > 1 && (
                     <Row label="Version">
                         <select
                             name="MediaSourceId"
@@ -35,15 +35,15 @@ export default function Sources(props: { item: Entry }) {
                             <For each={sources()}>{(s) => <option value={s.Id}>{s.Name}</option>}</For>
                         </select>
                     </Row>
-                </Show>
-                <Show when={streams('Video').length}>
+                )}
+                {streams('Video').length > 0 && (
                     <Row label="Flux vidéo">
                         <select class="min-w-0 flex-1" disabled>
                             <For each={streams('Video')}>{(s) => <option>{label(s)}</option>}</For>
                         </select>
                     </Row>
-                </Show>
-                <Show when={streams('Audio').length}>
+                )}
+                {streams('Audio').length > 0 && (
                     <Row label="Flux audio">
                         <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1" disabled={streams('Audio').length < 2}>
                             <For each={streams('Audio')}>
@@ -55,8 +55,8 @@ export default function Sources(props: { item: Entry }) {
                             </For>
                         </select>
                     </Row>
-                </Show>
-                <Show when={streams('Subtitle').length}>
+                )}
+                {streams('Subtitle').length > 0 && (
                     <Row label="Sous-titres">
                         <select name="SubtitleStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1">
                             <option value="" selected={(source()?.DefaultSubtitleStreamIndex ?? -1) === -1}>
@@ -71,8 +71,8 @@ export default function Sources(props: { item: Entry }) {
                             </For>
                         </select>
                     </Row>
-                </Show>
+                )}
             </div>
-        </Show>
+        )
     );
 }

@@ -48,17 +48,9 @@ export default function Queue() {
     // A remote target only gets the volume and mute controls it can act on; the local player always has them.
 
     const seek = (ticks: number) => player.seek(Math.max(0, Math.min(ticks, np().runtimeTicks || Infinity)));
-    const nudge = (e: KeyboardEvent) => {
-        const step = STEP[e.key];
-        if (!step) return;
-        e.preventDefault();
-        seek(np().positionTicks + step);
-    };
-
     onMount(() => {
         // Space toggles playback unless a button or an input has the focus (keyHandler skips those).
-        const onKey = keyHandler(() => ({ ' ': () => item() && player.togglePause() }), () => undefined);
-        makeEventListener(window, 'keydown', onKey);
+        makeEventListener(window, 'keydown', keyHandler(() => ({ ' ': () => item() && player.togglePause() }), () => undefined));
     });
 
     return (
@@ -105,7 +97,12 @@ export default function Queue() {
                             value={np().positionTicks}
                             disabled={!np().canSeek}
                             data-nav
-                            onKeyDown={nudge}
+                            onKeyDown={(e) => {
+                                const step = STEP[e.key];
+                                if (!step) return;
+                                e.preventDefault();
+                                seek(np().positionTicks + step);
+                            }}
                             onChange={(e) => seek(Number(e.currentTarget.value))}
                         />
                         <span>{clock(np().runtimeTicks / 1e7)}</span>
@@ -123,10 +120,10 @@ export default function Queue() {
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center space-x-2">
-                        <Show when={!target() || cmds().includes('Mute')}>
+                        {(!target() || cmds().includes('Mute')) && (
                             <Btn icon={np().muted ? 'volume_off' : 'volume_up'} label={np().muted ? 'Réactiver le son' : 'Muet'} onClick={() => player.setMuted(!np().muted)} />
-                        </Show>
-                        <Show when={!target() || cmds().includes('SetVolume')}>
+                        )}
+                        {(!target() || cmds().includes('SetVolume')) && (
                             <input
                                 type="range"
                                 min="0"
@@ -136,20 +133,20 @@ export default function Queue() {
                                 value={np().volume ?? 0}
                                 onChange={(e) => player.setVolume(Number(e.currentTarget.value) / 100)}
                             />
-                        </Show>
+                        )}
                         <Tracks kind="Audio" />
                         <Tracks kind="Subtitle" />
-                        <Show when={!!target() && cmds().includes('ToggleFullscreen') && item()?.MediaType === 'Video'}>
+                        {!!target() && cmds().includes('ToggleFullscreen') && item()?.MediaType === 'Video' && (
                             <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
-                        </Show>
-                        <Show when={item()?.MediaType === 'Audio'}>
+                        )}
+                        {item()?.MediaType === 'Audio' && (
                             <Link href="/web/lyrics" class="btn icon big max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
                                 <Icon name="lyrics" size={24} />
                             </Link>
-                        </Show>
-                        <Show when={np().queue.length}>
+                        )}
+                        {np().queue.length > 0 && (
                             <Btn icon="playlist_add" label="Enregistrer comme liste" onClick={() => void addToPlaylist(np().queue)} />
-                        </Show>
+                        )}
                     </div>
 
                     <section class="surface">

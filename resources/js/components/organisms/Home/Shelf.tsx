@@ -15,15 +15,15 @@ export function Shelf(props: { title: string; href?: string; shape: CardShape; l
     const [near, setNear] = createSignal(false);
     const [observe, { remove }] = createViewportObserver({ rootMargin: '200px 0px' });
     const [items] = createResource(near, () => props.load().catch(() => []));
-    const watch = (el: HTMLElement) =>
-        observe(el, (e) => {
-            if (!e.isIntersecting) return;
-            remove(el);
-            setNear(true);
-        });
     return (
         <Row
-            ref={watch}
+            ref={(el) =>
+                observe(el, (e) => {
+                    if (!e.isIntersecting) return;
+                    remove(el);
+                    setNear(true);
+                })
+            }
             title={props.title}
             href={props.href}
             shape={props.shape}

@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal } from 'solid-js';
+import { For, createResource, createSignal } from 'solid-js';
 import { Libraries_index } from '../../api/apis/Libraries';
 import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
@@ -9,7 +9,6 @@ export default function Library() {
     const [folders, { refetch }] = createResource(() => Libraries_index());
     const [adding, setAdding] = createSignal(false);
     const [error, setError] = createSignal('');
-    const done = (call: Promise<unknown>) => call.then(() => (setError(''), refetch()), (e) => setError(message(e)));
     return (
         <Step step="library" title="Bibliothèques" error={error() || (folders.error && message(folders.error))} next={() => goNext('library')}>
             <ul class="grid gap-2">
@@ -25,9 +24,14 @@ export default function Library() {
             <button type="button" class="justify-self-start" data-nav onClick={() => setAdding(true)}>
                 Ajouter une bibliothèque
             </button>
-            <Show when={adding()}>
-                <LibraryDialog dialog={{ kind: 'add' }} folders={folders() ?? []} close={() => setAdding(false)} done={done} />
-            </Show>
+            {adding() && (
+                <LibraryDialog
+                    dialog={{ kind: 'add' }}
+                    folders={folders() ?? []}
+                    close={() => setAdding(false)}
+                    done={(call) => call.then(() => (setError(''), refetch()), (e) => setError(message(e)))}
+                />
+            )}
         </Step>
     );
 }

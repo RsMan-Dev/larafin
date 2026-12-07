@@ -26,10 +26,6 @@ export default function LiveTvRecordings() {
     const flag = (key: keyof LiveTvOptions, fallback = true) => Boolean(key in edits() ? edits()[key] : (config()?.[key] ?? fallback));
     const set = (key: keyof LiveTvOptions, value: unknown) => setEdits({ ...edits(), [key]: value });
 
-    const browse = async (key: keyof LiveTvOptions) => {
-        const path = await pickFolder({ title: 'Dossier sur le serveur', initialPath: text(key) });
-        if (path) set(key, path);
-    };
     const save = async () => {
         try {
             await Dashboard_updateLiveTv({ body: { ...config(), ...edits() } });
@@ -48,7 +44,14 @@ export default function LiveTvRecordings() {
                         <div class="grow">
                             <TextField label={label} value={text(key)} onInput={(v) => set(key, v)} />
                         </div>
-                        <button type="button" data-nav onClick={() => browse(key)}>
+                        <button
+                            type="button"
+                            data-nav
+                            onClick={async () => {
+                                const path = await pickFolder({ title: 'Dossier sur le serveur', initialPath: text(key) });
+                                if (path) set(key, path);
+                            }}
+                        >
                             Parcourir
                         </button>
                     </div>

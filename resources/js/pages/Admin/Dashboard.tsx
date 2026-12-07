@@ -77,7 +77,7 @@ export default function Dashboard() {
                             data-nav
                             onClick={() =>
                                 setPending({
-                                    call: () => Maintenance_restart(),
+                                    call: Maintenance_restart,
                                     title: 'Redémarrer le serveur ?',
                                     text: 'Les lecteurs et les appareils connectés seront interrompus.',
                                     action: 'Redémarrer',
@@ -94,7 +94,7 @@ export default function Dashboard() {
                             data-nav
                             onClick={() =>
                                 setPending({
-                                    call: () => Maintenance_shutdown(),
+                                    call: Maintenance_shutdown,
                                     title: 'Arrêter le serveur ?',
                                     text: 'Le serveur devra être relancé à la main.',
                                     action: 'Arrêter',
@@ -112,19 +112,19 @@ export default function Dashboard() {
                     <Alert text={error()} />
                 </section>
 
-                <Show when={info()?.HasPendingRestart || info()?.HasUpdateAvailable}>
+                {(info()?.HasPendingRestart || info()?.HasUpdateAvailable) && (
                     <section class="surface p-4 lg:col-span-2">
                         <h2 class="section-title">Alertes</h2>
                         <ul class="grid gap-2 text-sm">
-                            <Show when={info()?.HasPendingRestart}>
+                            {info()?.HasPendingRestart && (
                                 <li class="flex items-center space-x-2"><Icon name="warning" class="text-accent" /><span>Un redémarrage du serveur est nécessaire.</span></li>
-                            </Show>
-                            <Show when={info()?.HasUpdateAvailable}>
+                            )}
+                            {info()?.HasUpdateAvailable && (
                                 <li class="flex items-center space-x-2"><Icon name="system_update" class="text-accent" /><span>Une mise à jour du serveur est disponible.</span></li>
-                            </Show>
+                            )}
                         </ul>
                     </section>
-                </Show>
+                )}
 
                 <section class="surface p-4">
                     <h2 class="section-title">Activité récente</h2>

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makePersisted } from '@solid-primitives/storage';
 import Bar from './Bar';
@@ -49,11 +49,10 @@ export default function Comics(props: ReaderProps) {
         setStatus('ready');
     };
 
-    const onKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') props.onClose();
-    };
     onMount(() => {
-        makeEventListener(document, 'keydown', onKey);
+        makeEventListener(document, 'keydown', (e) => {
+            if (e.key === 'Escape') props.onClose();
+        });
         load().catch(() => setStatus('error'));
     });
     onCleanup(() => {
@@ -62,31 +61,22 @@ export default function Comics(props: ReaderProps) {
     });
     createEffect(on(index, (i) => props.onProgress(i), { defer: true }));
 
-    const toggleRtl = () => {
-        setRtl(!rtl());
-    };
-    const togglePages = () => {
-        const n = perView() === 1 ? 2 : 1;
-        setPerView(n);
-    };
-
     return (
         <div class="fixed inset-0 bg-black text-white">
             <Bar title={props.name} onClose={props.onClose}>
-                <Show when={status() === 'ready'}>
-                    <span class="shrink-0 tabular-nums">{index() + 1} / {urls().length}</span>
-                    <button type="button" data-nav class="icon big" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={toggleRtl}>
-                        <Icon name="swap_horiz" />
-                    </button>
-                    <button type="button" data-nav class="icon big" aria-label="Double page" aria-pressed={perView() === 2} onClick={togglePages}>
-                        <Icon name={perView() === 2 ? 'devices_fold' : 'import_contacts'} />
-                    </button>
-                </Show>
+                {status() === 'ready' && (
+                    <>
+                        <span class="shrink-0 tabular-nums">{index() + 1} / {urls().length}</span>
+                        <button type="button" data-nav class="icon big" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={() => setRtl(!rtl())}>
+                            <Icon name="swap_horiz" />
+                        </button>
+                        <button type="button" data-nav class="icon big" aria-label="Double page" aria-pressed={perView() === 2} onClick={() => setPerView(perView() === 1 ? 2 : 1)}>
+                            <Icon name={perView() === 2 ? 'devices_fold' : 'import_contacts'} />
+                        </button>
+                    </>
+                )}
             </Bar>
-            <Show
-                when={status() === 'ready'}
-                fallback={<p class="grid h-full place-items-center text-lg">{status() === 'error' ? 'Archive illisible' : "Chargement de l'archive…"}</p>}
-            >
+            {status() === 'ready' ? (
                 <Pager
                     items={urls()}
                     index={index()}
@@ -95,7 +85,9 @@ export default function Comics(props: ReaderProps) {
                     rtl={rtl()}
                     render={(url, i) => <img src={url} alt={`Page ${i + 1}`} class="max-h-full max-w-full object-contain" />}
                 />
-            </Show>
+            ) : (
+                <p class="grid h-full place-items-center text-lg">{status() === 'error' ? 'Archive illisible' : "Chargement de l'archive…"}</p>
+            )}
         </div>
     );
 }

@@ -9,8 +9,6 @@ import { openLayer } from './host';
 export function deleteItem(item: Entry): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [error, setError] = createSignal('');
-        const remove = () =>
-            Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'));
         return (
             <Dialog
                 title={item.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer'}
@@ -18,7 +16,14 @@ export function deleteItem(item: Entry): Promise<boolean> {
                 footer={
                     <>
                         <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="danger" data-nav onClick={() => void remove()}>
+                        <button
+                            type="button"
+                            class="danger"
+                            data-nav
+                            onClick={() =>
+                                void Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'))
+                            }
+                        >
                             Supprimer
                         </button>
                     </>
@@ -40,12 +45,6 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
     return openLayer<string[]>((done) => {
         const [error, setError] = createSignal('');
         const one = items.length === 1 ? items[0] : undefined;
-        const remove = () =>
-            Promise.all(items.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
-                const deleted = ids.filter((id) => id !== '');
-                if (deleted.length < items.length) setError('La suppression a échoué.');
-                done(deleted);
-            });
         return (
             <Dialog
                 title={one ? (one.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer') : 'Supprimer les éléments'}
@@ -53,7 +52,18 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
                 footer={
                     <>
                         <button type="button" data-nav onClick={() => done([])}>Annuler</button>
-                        <button type="button" class="danger" data-nav onClick={() => void remove()}>
+                        <button
+                            type="button"
+                            class="danger"
+                            data-nav
+                            onClick={() =>
+                                void Promise.all(items.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
+                                    const deleted = ids.filter((id) => id !== '');
+                                    if (deleted.length < items.length) setError('La suppression a échoué.');
+                                    done(deleted);
+                                })
+                            }
+                        >
                             Supprimer
                         </button>
                     </>

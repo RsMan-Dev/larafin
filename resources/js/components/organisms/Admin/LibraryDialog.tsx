@@ -50,13 +50,12 @@ function Add(props: { done: Done; close: () => void }) {
     const [name, setName] = createSignal('');
     const [kind, setKind] = createSignal('movies');
     const [path, setPath] = createSignal('');
-    const submit = (e: SubmitEvent) => {
-        e.preventDefault();
-        props.done(Libraries_store({ body: {}, query: { name: name(), collectionType: kind(), paths: path() } }));
-        props.close();
-    };
     return (
-        <form class="grid gap-4" onSubmit={submit}>
+        <form class="grid gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            props.done(Libraries_store({ body: {}, query: { name: name(), collectionType: kind(), paths: path() } }));
+            props.close();
+        }}>
             <label class="grid gap-1 text-sm text-muted">
                 Nom
                 <input class="w-full min-w-0" required value={name()} onInput={(e) => setName(e.currentTarget.value)} />
@@ -81,13 +80,12 @@ function Add(props: { done: Done; close: () => void }) {
 
 function Rename(props: { name: string; done: Done; close: () => void }) {
     const [next, setNext] = createSignal(props.name);
-    const submit = (e: SubmitEvent) => {
-        e.preventDefault();
-        props.done(Libraries_rename({ query: { name: props.name, newName: next() } }));
-        props.close();
-    };
     return (
-        <form class="grid gap-4" onSubmit={submit}>
+        <form class="grid gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            props.done(Libraries_rename({ query: { name: props.name, newName: next() } }));
+            props.close();
+        }}>
             <label class="grid gap-1 text-sm text-muted">
                 Nom
                 <input class="w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
@@ -99,11 +97,6 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
 
 function Paths(props: { name: string; locations: string[]; done: Done }) {
     const [path, setPath] = createSignal('');
-    const add = (e: SubmitEvent) => {
-        e.preventDefault();
-        props.done(Libraries_addPath({ body: { Name: props.name, Path: path() } }));
-        setPath('');
-    };
     return (
         <div class="grid gap-4">
             <ul class="grid gap-2 text-sm">
@@ -118,7 +111,11 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                     )}
                 </For>
             </ul>
-            <form class="flex space-x-2" onSubmit={add}>
+            <form class="flex space-x-2" onSubmit={(e) => {
+                e.preventDefault();
+                props.done(Libraries_addPath({ body: { Name: props.name, Path: path() } }));
+                setPath('');
+            }}>
                 <input class="w-full min-w-0 flex-1" required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
                 <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
                 <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>

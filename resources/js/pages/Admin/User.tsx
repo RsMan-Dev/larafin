@@ -61,8 +61,8 @@ function NewUser() {
     return (
         <form onSubmit={create} class="flex max-w-md flex-col space-y-4">
             <Alert text={error()} />
-            <TextField label="Nom" value={name()} onInput={(v) => setName(v)} />
-            <TextField label="Mot de passe" type="password" value={password()} onInput={(v) => setPassword(v)} />
+            <TextField label="Nom" value={name()} onInput={setName} />
+            <TextField label="Mot de passe" type="password" value={password()} onInput={setPassword} />
             <button
                 type="submit"
                 disabled={busy()}
@@ -83,7 +83,7 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
             <ImagePicker store={(data) => Images_userStore({ query: { userId: props.user.Id }, body: data })} destroy={() => Images_userDestroy({ query: { userId: props.user.Id } })} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
-            <TextField label="Nom" value={name()} onInput={(v) => setName(v)} />
+            <TextField label="Nom" value={name()} onInput={setName} />
             <CheckField label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
             <CheckField label="Désactiver cet utilisateur" checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
             <For each={FLAGS}>
@@ -146,10 +146,6 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
     const [day, setDay] = createSignal('Everyday');
     const [start, setStart] = createSignal(0);
     const [end, setEnd] = createSignal(24);
-    const addSchedule = () => {
-        const next: AccessSchedule ={ Id: 0, UserId: props.user.Id, DayOfWeek: day(), StartHour: start(), EndHour: end() };
-        props.set('AccessSchedules', [...(props.policy.AccessSchedules ?? []), next]);
-    };
     return (
         <div class="flex max-w-2xl flex-col space-y-4">
             <label class="stack text-sm text-muted">
@@ -195,7 +191,14 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
                 </label>
                 <TextField label="Début (h)" type="number" min={0} max={24} value={start()} onInput={(v) => setStart(Number(v))} />
                 <TextField label="Fin (h)" type="number" min={0} max={24} value={end()} onInput={(v) => setEnd(Number(v))} />
-                <button type="button" data-nav onClick={addSchedule}>
+                <button
+                    type="button"
+                    data-nav
+                    onClick={() => {
+                        const next: AccessSchedule = { Id: 0, UserId: props.user.Id, DayOfWeek: day(), StartHour: start(), EndHour: end() };
+                        props.set('AccessSchedules', [...(props.policy.AccessSchedules ?? []), next]);
+                    }}
+                >
                     Ajouter la plage
                 </button>
             </div>
@@ -209,18 +212,17 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
     const [confirm, setConfirm] = createSignal('');
     const [error, setError] = createSignal<string | null>(null);
     const send = (newPw: string) => props.save(Users_password({ query: { userId: props.user.Id }, body: { NewPw: newPw } }));
-    const put = () => {
-        if (pw() !== confirm()) return setError('Les deux mots de passe ne correspondent pas.');
-        setError(null);
-        send(pw());
-    };
     return (
         <div class="flex max-w-md flex-col space-y-3">
             <Alert text={error()} />
-            <TextField label="Nouveau mot de passe" type="password" value={pw()} onInput={(v) => setPw(v)} />
-            <TextField label="Confirmation" type="password" value={confirm()} onInput={(v) => setConfirm(v)} />
+            <TextField label="Nouveau mot de passe" type="password" value={pw()} onInput={setPw} />
+            <TextField label="Confirmation" type="password" value={confirm()} onInput={setConfirm} />
             <div class="flex space-x-2">
-                <button type="button" class="primary self-start" data-nav onClick={put}>Enregistrer</button>
+                <button type="button" class="primary self-start" data-nav onClick={() => {
+                    if (pw() !== confirm()) return setError('Les deux mots de passe ne correspondent pas.');
+                    setError(null);
+                    send(pw());
+                }}>Enregistrer</button>
                 <button type="button" data-nav class="mt-4" onClick={() => send('')}>
                     Vider le mot de passe
                 </button>
@@ -288,9 +290,7 @@ function Edit(props: { id: string }) {
 export default function User(props: { id: string }) {
     return (
         <AdminLayout section="users" title={props.id === 'new' ? 'Nouvel utilisateur' : 'Utilisateur'}>
-            <Show when={props.id === 'new'} fallback={<Edit id={props.id} />}>
-                <NewUser />
-            </Show>
+            {props.id === 'new' ? <NewUser /> : <Edit id={props.id} />}
         </AdminLayout>
     );
 }

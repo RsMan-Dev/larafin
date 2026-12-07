@@ -8,7 +8,6 @@ import Dialog from '../../../molecules/Dialog';
 export default function MappingDialog(props: { providerId: string; onClose: () => void }) {
     const [options] = createResource(() => LiveTv_channelMappingOptions({ query: { providerId: props.providerId } }));
     const [error, setError] = createSignal<string | null>(null);
-    const mapped = (id: string) => options()?.Mappings.find((m) => m.Id === id)?.ProviderChannelId ?? '';
 
     const map = async (tuner: string, guide: string) => {
         if (!guide) return;
@@ -31,7 +30,7 @@ export default function MappingDialog(props: { providerId: string; onClose: () =
                                 <option value="">Aucune</option>
                                 <For each={options()?.ProviderChannels}>
                                     {(guide) => (
-                                        <option value={guide.Value} selected={mapped(channel.Value) === guide.Value}>
+                                        <option value={guide.Value} selected={(options()?.Mappings.find((m) => m.Id === channel.Value)?.ProviderChannelId ?? '') === guide.Value}>
                                             {guide.Name}
                                         </option>
                                     )}

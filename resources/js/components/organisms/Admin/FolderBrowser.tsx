@@ -23,11 +23,6 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
     const [entries] = createResource(path, (p) =>
         Libraries_contents({ query: { path: p, includeFiles: props.includeFiles || undefined } }),
     );
-    const up = () =>
-        Libraries_parent({ query: { path: path() } }).then(
-            (p) => p && go(p),
-            () => {},
-        );
         const failure = () => start.error ?? entries.error;
 
     return (
@@ -39,7 +34,7 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
                 <Alert text={failure() && message(failure())} />
                 <ul class="surface grid min-h-40 overflow-y-auto">
                     <li>
-                        <button type="button" class="menu-item" data-nav onClick={up}>
+                        <button type="button" class="menu-item" data-nav onClick={() => Libraries_parent({ query: { path: path() } }).then((p) => p && go(p), () => {})}>
                             <Icon name="arrow_upward" size={20} />
                             <span>..</span>
                         </button>

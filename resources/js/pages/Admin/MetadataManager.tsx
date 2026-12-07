@@ -33,14 +33,14 @@ function Node(props: { item: Entry; depth: number; pick: (item: Entry) => void; 
                     {props.item.Name}
                 </button>
             </div>
-            <Show when={open()}>
+            {open() && (
                 <ul>
                     <Show when={items.error}>
                         <li class="px-2 text-sm text-red-200">{message(items.error)}</li>
                     </Show>
                     <For each={items.error ? [] : items()}>{(child) => <Node item={child} depth={props.depth + 1} pick={props.pick} picked={props.picked} />}</For>
                 </ul>
-            </Show>
+            )}
         </li>
     );
 }

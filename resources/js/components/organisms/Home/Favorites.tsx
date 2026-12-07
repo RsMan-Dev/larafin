@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For } from 'solid-js';
 import { Browse_persons } from '../../../api/apis/Browse';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
@@ -27,9 +27,7 @@ export default function Favorites() {
         <>
             <For each={GROUPS}>{([title, type, shape]) => <Shelf title={title} shape={shape} load={favorites(type)} />}</For>
             <Shelf title="Personnes" shape="portrait" load={() => shelfItems(Browse_persons({ query: { isFavorite: true } })).then(count)} />
-            <Show when={empties() === GROUPS.length + 1}>
-                <p class="empty">Aucun favori</p>
-            </Show>
+            {empties() === GROUPS.length + 1 && <p class="empty">Aucun favori</p>}
         </>
     );
 }

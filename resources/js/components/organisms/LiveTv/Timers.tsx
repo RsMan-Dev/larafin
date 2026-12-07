@@ -15,9 +15,7 @@ export function Schedule() {
     };
     return (
         <>
-            <Show when={timers().length === 0}>
-                <p class="mt-16 text-center text-lg text-muted">Aucun enregistrement programmé</p>
-            </Show>
+            {timers().length === 0 && <p class="mt-16 text-center text-lg text-muted">Aucun enregistrement programmé</p>}
             <For each={days()}>
                 {([label, items]) => (
                     <section class="mb-6">
@@ -51,9 +49,7 @@ export function SeriesRules() {
     onMount(() => void refresh());
     return (
         <>
-            <Show when={seriesTimers().length === 0}>
-                <p class="mt-16 text-center text-lg text-muted">Aucune série programmée</p>
-            </Show>
+            {seriesTimers().length === 0 && <p class="mt-16 text-center text-lg text-muted">Aucune série programmée</p>}
             <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                 <For each={seriesTimers()}>
                     {(s) => (

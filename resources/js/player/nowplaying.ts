@@ -32,11 +32,11 @@ const REPEAT: Record<string, NowPlaying['repeat']> = { RepeatAll: 'all', RepeatO
 const [local, setLocal] = createSignal({ ...player.state });
 player.subscribe((s) => setLocal({ ...s }));
 
-const fetchItems = (ids: string) =>
-    Items_indexUsersByUserId({ path: { userId: userId() }, query: { ids, fields: 'PrimaryImageAspectRatio' } }).then((r): Listed[] => r.Items);
-
 // Keyed on the id list: session frames repeat the same list, so they do not refetch.
-const [found] = createResource(() => (remoteSession()?.NowPlayingQueue ?? []).map((e) => e.Id).join(',') || null, fetchItems);
+const [found] = createResource(
+    () => (remoteSession()?.NowPlayingQueue ?? []).map((e) => e.Id).join(',') || null,
+    (ids) => Items_indexUsersByUserId({ path: { userId: userId() }, query: { ids, fields: 'PrimaryImageAspectRatio' } }).then((r): Listed[] => r.Items),
+);
 
 const entries = (s: Session): Entry[] => s.NowPlayingQueue ?? [];
 

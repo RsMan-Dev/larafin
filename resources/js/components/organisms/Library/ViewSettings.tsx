@@ -1,5 +1,5 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For } from 'solid-js';
 import Icon from '../../atoms/Icon';
 import CheckField from '../../molecules/CheckField';
 import SelectField from '../../molecules/SelectField';
@@ -27,14 +27,12 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
     // Closing listeners exist only while the panel is open.
     createEffect(() => {
         if (!open()) return;
-        const onDown = (e: MouseEvent) => {
+        makeEventListener(document, 'mousedown', (e: MouseEvent) => {
             if (!root.contains(e.target as Node)) setOpen(false);
-        };
-        const onKey = (e: KeyboardEvent) => {
+        });
+        makeEventListener(document, 'keydown', (e: KeyboardEvent) => {
             if (e.key === 'Escape') setOpen(false);
-        };
-        makeEventListener(document, 'mousedown', onDown);
-        makeEventListener(document, 'keydown', onKey);
+        });
     });
 
     return (
@@ -42,32 +40,30 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
             <button type="button" class="icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <Icon name="tune" />
             </button>
-            <Show when={open()}>
+            {open() && (
                 <div class="popover absolute right-0 top-full z-30 mt-1 w-64">
                     <For each={VIEW_MODES}>
                         {([mode, label]) => (
                             <button type="button" class="menu-item" data-nav aria-pressed={props.settings.ViewMode === mode} onClick={() => set('ViewMode', mode)}>
                                 <span class="flex-1">{label}</span>
-                                <Show when={props.settings.ViewMode === mode}>
-                                    <Icon name="check" />
-                                </Show>
+                                {props.settings.ViewMode === mode && <Icon name="check" />}
                             </button>
                         )}
                     </For>
-                    <Show when={props.settings.ViewMode === 'grid'}>
+                    {props.settings.ViewMode === 'grid' && (
                         <div class="mt-2 space-y-2 border-t border-white/10 px-3 pt-2 text-sm">
-                            <Show when={imageTypeVisible(props.tab)}>
+                            {imageTypeVisible(props.tab) && (
                                 <SelectField label="Type d'image" value={props.settings.ImageType} options={IMAGE_TYPES} onChange={(v) => set('ImageType', v as ViewSettings['ImageType'])} />
-                            </Show>
+                            )}
                             <CheckField label="Afficher le titre" checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
-                            <Show when={imageTypeVisible(props.tab)}>
+                            {imageTypeVisible(props.tab) && (
                                 <CheckField label="Afficher l'année" checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
-                            </Show>
+                            )}
                             <CheckField label="Mise en page en cartes" checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
                         </div>
-                    </Show>
+                    )}
                 </div>
-            </Show>
+            )}
         </div>
     );
 }

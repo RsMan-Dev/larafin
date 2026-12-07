@@ -50,16 +50,16 @@ export default function Actions(props: { item: Entry; fail: (e: unknown) => void
                     <Icon name="movie" />
                 </button>
             </Show>
-            <Show when={!program() && folder()}>
+            {!program() && folder() && (
                 <button type="button" class="icon action" data-nav aria-label="Mélanger" onClick={run(() => shuffle(it()))}>
                     <Icon name="shuffle" />
                 </button>
-            </Show>
-            <Show when={['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type)}>
+            )}
+            {['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type) && (
                 <button type="button" class="icon action" data-nav aria-label="Mix instantané" onClick={run(() => instantMix(it()))}>
                     <Icon name="explore" />
                 </button>
-            </Show>
+            )}
             <Show when={program() && managed()}>
                 <button
                     type="button"

@@ -45,7 +45,6 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
         }
     };
     const patch = (next: SeriesTimerInput) => setRule((r) => r && { ...r, ...next });
-    const toggleDay = (name: string, on: boolean) => patch({ Days: DAYS.map(([d]) => d).filter((d) => (d === name ? on : rule()?.Days?.includes(d))) });
 
     const save = async (e: SubmitEvent) => {
         e.preventDefault();
@@ -74,16 +73,11 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
         }
     };
 
-    const remove = () => (props.timer ? cancelTimer(props.timer.Id) : cancelSeriesTimer(props.series!.Id)).then(props.onClose, (err) => setError(`Erreur : ${err}`));
-    const title = () => (props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer');
-
     return (
-        <Dialog title={title()} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer'} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
-                <Show when={props.program?.IsSeries && !existing()}>
-                    <CheckField label="Enregistrer la série" checked={asSeries()} onChange={loadRule} />
-                </Show>
+                {props.program?.IsSeries && !existing() && <CheckField label="Enregistrer la série" checked={asSeries()} onChange={loadRule} />}
                 <label class="grid gap-1 text-sm">
                     Marge avant (minutes)
                     <input type="number" min="0" data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
@@ -100,7 +94,7 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                             <CheckField label="Toutes les chaînes" checked={r().RecordAnyChannel ?? false} onChange={(v) => patch({ RecordAnyChannel: v })} />
                             <CheckField label="À toute heure" checked={r().RecordAnyTime ?? false} onChange={(v) => patch({ RecordAnyTime: v })} />
                             <div class="grid grid-cols-4 gap-x-4 gap-y-2">
-                                <For each={DAYS}>{([d, label]) => <CheckField label={label} checked={(r().Days ?? []).includes(d)} onChange={(v) => toggleDay(d, v)} />}</For>
+                                <For each={DAYS}>{([d, label]) => <CheckField label={label} checked={(r().Days ?? []).includes(d)} onChange={(v) => patch({ Days: DAYS.map(([x]) => x).filter((x) => (x === d ? v : rule()?.Days?.includes(x))) })} />}</For>
                             </div>
                             <SelectField label="Conserver" value={r().KeepUntil ?? ''} options={KEEP} onChange={(v) => patch({ KeepUntil: v })} />
                             <label class="grid gap-1 text-sm">
@@ -113,7 +107,12 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                 <Alert text={error()} />
                 <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={existing()}>
-                        <button type="button" class="danger" data-nav onClick={remove}>
+                        <button
+                            type="button"
+                            class="danger"
+                            data-nav
+                            onClick={() => (props.timer ? cancelTimer(props.timer.Id) : cancelSeriesTimer(props.series!.Id)).then(props.onClose, (err) => setError(`Erreur : ${err}`))}
+                        >
                             {props.series ? 'Annuler la série' : 'Annuler l\'enregistrement'}
                         </button>
                     </Show>

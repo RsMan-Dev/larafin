@@ -53,9 +53,7 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
                 </select>
                 <Show when={!chosen()}>
                     <input class="w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
-                    <Show when={playlist}>
-                        <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />
-                    </Show>
+                    {playlist && <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />}
                 </Show>
                 <Alert text={error()} />
             </Dialog>

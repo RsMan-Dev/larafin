@@ -77,9 +77,7 @@ export default function Identify(props: EditorProps) {
                 <CheckField label="Remplacer les images existantes" checked={replaceImages()} onChange={setReplaceImages} />
             </div>
             <Alert text={error()} />
-            <Show when={matches()?.length === 0}>
-                <p class="text-soft">Aucun résultat.</p>
-            </Show>
+            {matches()?.length === 0 && <p class="text-soft">Aucun résultat.</p>}
             <ul>
                 <For each={matches() ?? []}>
                     {(m) => (

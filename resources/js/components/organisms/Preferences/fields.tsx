@@ -35,24 +35,20 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
 
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {
     const f = () => props.field;
-    return (
-        <Show
-            when={f().type === 'area' || f().type === 'color'}
-            fallback={<TextField label={f().label ?? ''} type={f().type} value={props.value} help={f().help} onInput={props.onChange} />}
-        >
-            <label class="stack text-sm text-soft">
-                {f().label}
-                <Show
-                    when={f().type === 'area'}
-                    fallback={<input class="field h-10 w-20" type="color" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />}
-                >
-                    <textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
-                </Show>
-                <Show when={f().help}>
-                    <span class="text-muted">{f().help}</span>
-                </Show>
-            </label>
-        </Show>
+    return f().type === 'area' || f().type === 'color' ? (
+        <label class="stack text-sm text-soft">
+            {f().label}
+            {f().type === 'area' ? (
+                <textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
+            ) : (
+                <input class="field h-10 w-20" type="color" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
+            )}
+            <Show when={f().help}>
+                <span class="text-muted">{f().help}</span>
+            </Show>
+        </label>
+    ) : (
+        <TextField label={f().label ?? ''} type={f().type} value={props.value} help={f().help} onInput={props.onChange} />
     );
 }
 
@@ -87,15 +83,15 @@ function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPref
                         <Show when={f.heading}>
                             <h2 class="text-xl font-semibold">{f.heading}</h2>
                         </Show>
-                        <Show when={f.type === 'select'}>
+                        {f.type === 'select' && (
                             <SelectField label={f.label ?? ''} value={String(values[f.key])} options={f.options ?? []} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                        </Show>
-                        <Show when={f.type === 'check'}>
+                        )}
+                        {f.type === 'check' && (
                             <CheckField label={f.label ?? ''} checked={values[f.key] === true} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                        </Show>
-                        <Show when={f.type !== 'select' && f.type !== 'check' && f.type !== 'hidden'}>
+                        )}
+                        {f.type !== 'select' && f.type !== 'check' && f.type !== 'hidden' && (
                             <Input field={f} value={String(values[f.key])} onChange={(v) => setValues(f.key, v)} />
-                        </Show>
+                        )}
                     </>
                 )}
             </For>

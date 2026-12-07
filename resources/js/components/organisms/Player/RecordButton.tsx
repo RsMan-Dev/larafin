@@ -42,22 +42,24 @@ export default function RecordButton(props: { programId: string }) {
     };
 
     return (
-        <Show when={managed()}>
-            <button
-                type="button"
-                data-nav
-                class="bare focusable flex h-12 shrink-0 items-center rounded-full px-3 hover:bg-white/10 max-sm:h-10"
-                aria-label={booked() ? "Annuler l'enregistrement" : 'Enregistrer'}
-                onClick={() => void toggle()}
-            >
-                <Icon name="fiber_manual_record" class="text-red-400" />
-                <Show when={booked()}>
-                    <Icon name="stop" class="text-red-400" />
+        managed() && (
+            <>
+                <button
+                    type="button"
+                    data-nav
+                    class="bare focusable flex h-12 shrink-0 items-center rounded-full px-3 hover:bg-white/10 max-sm:h-10"
+                    aria-label={booked() ? "Annuler l'enregistrement" : 'Enregistrer'}
+                    onClick={() => void toggle()}
+                >
+                    <Icon name="fiber_manual_record" class="text-red-400" />
+                    <Show when={booked()}>
+                        <Icon name="stop" class="text-red-400" />
+                    </Show>
+                </button>
+                <Show when={error()}>
+                    <span role="alert" class="ml-2 text-xs text-red-400">{error()}</span>
                 </Show>
-            </button>
-            <Show when={error()}>
-                <span role="alert" class="ml-2 text-xs text-red-400">{error()}</span>
-            </Show>
-        </Show>
+            </>
+        )
     );
 }

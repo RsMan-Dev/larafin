@@ -14,13 +14,12 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
         (id) => Music_lyrics({ path: { itemId: id } }).catch(() => undefined),
     );
     const lines = () => lyrics()?.Lyrics ?? [];
-    const synced = () => lines()[0]?.Start != null;
     const rows: HTMLElement[] = [];
     let scroll: Scroll = 'instant';
 
     // The line sung now: the last one whose Start has passed (ticks, like the position).
     const active = createMemo(() => {
-        if (!synced()) return -1;
+        if (lines()[0]?.Start == null) return -1;
         const pos = nowPlaying().positionTicks;
         let at = -1;
         lines().forEach((l, n) => l.Start != null && l.Start <= pos && (at = n));
@@ -53,7 +52,6 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
     };
 
     const manual = () => (scroll = 'off');
-    const keys = (e: KeyboardEvent) => e.key === 'ArrowUp' || e.key === 'ArrowDown' ? manual() : undefined;
 
     return (
         <Show when={lyrics()}>
@@ -61,9 +59,9 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
                 class={props.compact ? 'max-h-80 overflow-y-auto p-2 text-base' : 'overflow-y-auto p-8 text-center text-xl'}
                 onWheel={manual}
                 onTouchMove={manual}
-                onKeyDown={keys}
+                onKeyDown={(e) => (e.key === 'ArrowUp' || e.key === 'ArrowDown' ? manual() : undefined)}
             >
-                <Show when={lines().length} fallback={<p class="text-muted">Aucune parole</p>}>
+                {lines().length > 0 ? (
                     <For each={lines()}>
                         {(line, i) => (
                             <button
@@ -77,7 +75,9 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
                             </button>
                         )}
                     </For>
-                </Show>
+                ) : (
+                    <p class="text-muted">Aucune parole</p>
+                )}
             </div>
         </Show>
     );

@@ -10,7 +10,7 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 
 export default function Cast(props: { people: Person[]; title?: string }) {
     return (
-        <Show when={props.people.length > 0}>
+        props.people.length > 0 && (
             <section class="mb-10">
                 <h2 class="pt-3 pb-[0.3rem] text-[1.5rem] font-semibold">{props.title ?? 'Distribution & équipe'}</h2>
                 <ul class="scroller flex space-x-3 overflow-x-auto py-1.5">
@@ -41,6 +41,6 @@ export default function Cast(props: { people: Person[]; title?: string }) {
                     </For>
                 </ul>
             </section>
-        </Show>
+        )
     );
 }

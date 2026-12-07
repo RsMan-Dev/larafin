@@ -1,4 +1,4 @@
-import { Show, createSignal } from 'solid-js';
+import { createSignal } from 'solid-js';
 import Icon from '../atoms/Icon';
 import { message } from '../../lib/errors';
 import Alert from '../atoms/Alert';
@@ -29,29 +29,35 @@ export default function ImagePicker(props: {
             setError(message(e));
         }
     };
-    const remove = () =>
-        props.destroy().then(
-            () => setHas(false),
-            (e) => setError(message(e)),
-        );
     const shape = props.round ? 'h-24 w-24 rounded-full' : 'h-24 max-w-full rounded';
 
     return (
         <div class="grid gap-3">
             <Alert text={error()} />
-            <Show when={has()} fallback={<Icon name="image" size={48} class={`grid ${shape} w-24 place-items-center bg-raised text-muted`} />}>
+            {has() ? (
                 <img src={`${props.show}${props.show.includes('?') ? '&' : '?'}tag=${stamp()}`} alt="" class={`${shape} object-cover`} onError={() => setHas(false)} />
-            </Show>
+            ) : (
+                <Icon name="image" size={48} class={`grid ${shape} w-24 place-items-center bg-raised text-muted`} />
+            )}
             <input type="file" accept="image/*" class="focusable text-sm text-soft" data-nav onChange={(e) => setFile(e.currentTarget.files?.[0])} />
             <div class="flex space-x-2">
                 <button type="button" class="primary" data-nav disabled={!file()} onClick={upload}>
                     Envoyer
                 </button>
-                <Show when={has()}>
-                    <button type="button" data-nav onClick={remove}>
+                {has() && (
+                    <button
+                        type="button"
+                        data-nav
+                        onClick={() =>
+                            props.destroy().then(
+                                () => setHas(false),
+                                (e) => setError(message(e)),
+                            )
+                        }
+                    >
                         Supprimer
                     </button>
-                </Show>
+                )}
             </div>
         </div>
     );

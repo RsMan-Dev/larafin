@@ -1,9 +1,9 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { Edit_imageDestroyByImageIndex, Edit_imageIndex, Edit_imageMove, Edit_imageStore } from '../../../api/apis/Edit';
 import { Metadata_download, Metadata_images } from '../../../api/apis/Metadata';
+import type { ImageInfo } from '../../../api/types.gen';
 import { base64 } from '../../../lib/files';
 import { message } from '../../../lib/errors';
-import type { ImageInfo } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
@@ -38,19 +38,13 @@ export default function Images(props: EditorProps) {
             setError(`Échec (${message(e)}).`);
         }
     };
-    const upload = (kind: string, file: File) =>
-        run(async () => Edit_imageStore({ path: { itemId: id, imageType: kind }, headers: { 'Content-Type': file.type }, body: await base64(file) }));
-    const remove = (i: ImageInfo) =>
-        run(() => Edit_imageDestroyByImageIndex({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex } }));
     const move = (i: ImageInfo, to: number) =>
         run(() => Edit_imageMove({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex }, query: { newIndex: to } }));
 
     return (
         <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
             <Alert text={error() ?? (images.error ? 'Chargement impossible.' : null)} />
-            <Show when={images.loading}>
-                <p class="text-soft">Chargement…</p>
-            </Show>
+            {images.loading && <p class="text-soft">Chargement…</p>}
             <For each={KINDS}>
                 {([kind, name]) => {
                     const list = () => (images() ?? []).filter((i) => i.ImageType === kind);
@@ -72,17 +66,22 @@ export default function Images(props: EditorProps) {
                                                 {Math.round(i.Size / 1024)} Ko
                                             </p>
                                             <div class="flex space-x-1">
-                                                <Show when={kind === 'Backdrop' && at() > 0}>
+                                                {kind === 'Backdrop' && at() > 0 && (
                                                     <button type="button" data-nav aria-label="Avancer" onClick={() => void move(i, at() - 1)}>
                                                         ←
                                                     </button>
-                                                </Show>
-                                                <Show when={kind === 'Backdrop' && at() < list().length - 1}>
+                                                )}
+                                                {kind === 'Backdrop' && at() < list().length - 1 && (
                                                     <button type="button" data-nav aria-label="Reculer" onClick={() => void move(i, at() + 1)}>
                                                         →
                                                     </button>
-                                                </Show>
-                                                <button type="button" class="danger" data-nav onClick={() => void remove(i)}>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    class="danger"
+                                                    data-nav
+                                                    onClick={() => void run(() => Edit_imageDestroyByImageIndex({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex } }))}
+                                                >
                                                     Supprimer
                                                 </button>
                                             </div>
@@ -99,7 +98,10 @@ export default function Images(props: EditorProps) {
                                         class="hidden"
                                         onChange={(e) => {
                                             const file = e.currentTarget.files?.[0];
-                                            if (file) void upload(kind, file);
+                                            if (file)
+                                                void run(async () =>
+                                                    Edit_imageStore({ path: { itemId: id, imageType: kind }, headers: { 'Content-Type': file.type }, body: await base64(file) }),
+                                                );
                                             e.currentTarget.value = '';
                                         }}
                                     />
@@ -155,12 +157,8 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                 <CheckField label="Toutes les langues" checked={allLanguages()} onChange={(v) => (setPage(0), setAllLanguages(v))} />
             </div>
             <Alert text={result.error ? 'Recherche impossible.' : null} />
-            <Show when={result.loading}>
-                <p class="text-soft">Chargement…</p>
-            </Show>
-            <Show when={result() && !result.loading && result()?.Images.length === 0}>
-                <p class="py-6 text-soft">Aucune image trouvée.</p>
-            </Show>
+            {result.loading && <p class="text-soft">Chargement…</p>}
+            {result() && !result.loading && result()?.Images.length === 0 && <p class="py-6 text-soft">Aucune image trouvée.</p>}
             <div class="mt-3 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
                 <For each={result()?.Images ?? []}>
                     {(img) => (

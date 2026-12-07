@@ -73,17 +73,13 @@ export function Artists(props: Props & { album?: boolean }) {
     return <Grid items={artists() ?? []} shape="square" />;
 }
 
-const TODAY_MS = () => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today.getTime();
-};
-
 /** « Aujourd'hui », « Demain », then « Lundi 8 déc. ». */
 function dayLabel(key: string) {
     if (!key) return 'Date inconnue';
     const day = new Date(`${key}T00:00:00`);
-    const diff = Math.round((day.getTime() - TODAY_MS()) / 864e5);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((day.getTime() - today.getTime()) / 864e5);
     if (diff === 0) return "Aujourd'hui";
     if (diff === 1) return 'Demain';
     const text = day.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });

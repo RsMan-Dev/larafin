@@ -1,14 +1,14 @@
-import { createResource, For, Show } from 'solid-js';
+import { createResource, For } from 'solid-js';
 import { Items_show } from '../../../api/apis/Items';
-import type { MediaSourceJson, MediaStreamJson } from '../../../api/types.gen';
+import type { MediaStreamJson } from '../../../api/types.gen';
 import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import Dialog from '../../molecules/Dialog';
 
 const SHOWN = ['Codec', 'Profile', 'Level', 'Language', 'Title', 'Width', 'Height', 'AspectRatio', 'BitRate', 'BitDepth', 'VideoRange', 'VideoRangeType', 'ColorSpace', 'ColorTransfer', 'ColorPrimaries', 'DvProfile', 'RealFrameRate', 'Channels', 'ChannelLayout', 'SampleRate', 'PixelFormat', 'IsInterlaced', 'IsDefault', 'IsForced', 'IsExternal', 'RefFrames', 'NalLengthSize'];
 
-const label = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1 $2');
-const rows = (o: Record<string, unknown>, keys: string[]) => keys.filter((k) => o[k] != null && o[k] !== '').map((k) => [label(k), String(o[k])] as const);
+const rows = (o: Record<string, unknown>, keys: string[]) =>
+    keys.filter((k) => o[k] != null && o[k] !== '').map((k) => [k.replace(/([a-z])([A-Z])/g, '$1 $2'), String(o[k])] as const);
 
 /** Full media info (container, every stream) of the item's sources. */
 export function showMediaInfo(item: Entry): Promise<void> {
@@ -16,7 +16,6 @@ export function showMediaInfo(item: Entry): Promise<void> {
         const [sources] = createResource(() =>
             Items_show({ path: { itemId: item.Id } }).then((r) => ('MediaSources' in r ? r.MediaSources : undefined) ?? []),
         );
-        const copy = (s: MediaSourceJson) => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined);
         return (
             <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" data-nav onClick={() => done()}>Fermer</button>}>
                 <div class="grid max-h-[65vh] gap-4 overflow-y-auto text-sm">
@@ -27,13 +26,18 @@ export function showMediaInfo(item: Entry): Promise<void> {
                                 <For each={s.MediaStreams}>
                                     {(st: MediaStreamJson) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
                                 </For>
-                                <button type="button" class="justify-self-start" data-nav onClick={() => copy(s)}>Copier</button>
+                                <button
+                                    type="button"
+                                    class="justify-self-start"
+                                    data-nav
+                                    onClick={() => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined)}
+                                >
+                                    Copier
+                                </button>
                             </div>
                         )}
                     </For>
-                    <Show when={sources()?.length === 0}>
-                        <p class="text-muted">Aucune information.</p>
-                    </Show>
+                    {sources()?.length === 0 && <p class="text-muted">Aucune information.</p>}
                 </div>
             </Dialog>
         );

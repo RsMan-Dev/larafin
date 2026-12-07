@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, createSignal } from 'solid-js';
 
 /** An editable list of strings: one chip each, removed on click, and an input to add more. */
 export default function TagInput(props: { label: string; values: string[]; onChange: (values: string[]) => void }) {
@@ -11,7 +11,7 @@ export default function TagInput(props: { label: string; values: string[]; onCha
     return (
         <fieldset class="stack text-sm text-soft">
             <legend>{props.label}</legend>
-            <Show when={props.values.length}>
+            {props.values.length > 0 && (
                 <div class="wrap">
                     <For each={props.values}>
                         {(tag) => (
@@ -21,7 +21,7 @@ export default function TagInput(props: { label: string; values: string[]; onCha
                         )}
                     </For>
                 </div>
-            </Show>
+            )}
             <div class="flex space-x-2">
                 <input
                     class="min-w-0 flex-1"

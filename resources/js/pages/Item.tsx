@@ -5,7 +5,6 @@ import { Browse_similar } from '../api/apis/Browse';
 import { detailBackdrop, isItem, listItems, type Entry } from '../lib/items';
 import { Items_showForUser } from '../api/apis/Items';
 import { Shows_episodes } from '../api/apis/Shows';
-import type { UserDataResource } from '../api/types.gen';
 import AppShell from '../components/templates/AppShell';
 import Cast from '../components/organisms/Item/Cast';
 import { Albums, Children, Playlist, Related } from '../components/organisms/Item/Collection';
@@ -18,16 +17,12 @@ import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
-import type { CardShape } from '../types';
 
 /** The calls this page starts first, shared with its preload so both build the same URLs. */
 const itemCalls = (itemId: string) => ({
     item: Items_showForUser({ path: { userId: userId(), itemId } }),
     similar: Browse_similar({ path: { itemId }, query: { limit: 12 } }),
 });
-
-const shapeOf = (type: string): CardShape =>
-    type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait';
 
 // The Item-only view of an entry: seasons, episodes, media sources and streams exist on items alone.
 const media = (entry: Entry) => (isItem(entry) ? entry : undefined);
@@ -77,9 +72,6 @@ function Detail(props: { id: string }) {
         return pending;
     });
     const [error, setError] = createSignal('');
-    const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
-    const changed = (outcome: string) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined);
-    const update = (data: UserDataResource) => mutate((i) => i && { ...i, UserData: data });
     // A backdrop that fails to load falls back to the layout without one, as if the item had none.
     const [broken, setBroken] = createSignal(false);
     const backdrop = (it: Entry) => (broken() ? null : detailBackdrop(it));
@@ -102,7 +94,13 @@ function Detail(props: { id: string }) {
                                 />
                             )}
                         </Show>
-                        <Hero item={it()} backdrop={!!backdrop(it())} update={update} fail={fail} changed={changed} />
+                        <Hero
+                            item={it()}
+                            backdrop={!!backdrop(it())}
+                            update={(data) => mutate((i) => i && { ...i, UserData: data })}
+                            fail={(e) => setError(e instanceof Error ? e.message : String(e))}
+                            changed={(outcome) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined)}
+                        />
                     </div>
                     <Info item={it()} />
                     <Show when={media(it())}>
@@ -115,10 +113,8 @@ function Detail(props: { id: string }) {
                     <Cast people={(media(it())?.People ?? []).filter((p) => p.Type !== 'GuestStar')} />
                     <Cast title="Invités" people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
-                    <Show when={['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type)}>
-                        <MoreFromArtist item={it()} />
-                    </Show>
-                    <Shelf title="Plus comme ceci" load={() => listItems(calls.similar)} shape={shapeOf(it().Type)} />
+                    {['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type) && <MoreFromArtist item={it()} />}
+                    <Shelf title="Plus comme ceci" load={() => listItems(calls.similar)} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
                 </>
             )}
         </Show>

@@ -48,18 +48,12 @@ export default function Libraries() {
             },
             (e) => setError(`Erreur : ${e}`),
         );
-    const metadata = (): Field[] => [
-        { key: 'PreferredMetadataLanguage', label: 'Langue de métadonnées préférée', kind: 'select', options: locale.language() },
-        { key: 'MetadataCountryCode', label: 'Pays/Région', kind: 'select', options: locale.country() },
-        ...CHAPTERS,
-    ];
-
     return (
         <AdminLayout section="libraries" title="Bibliothèques">
             <div class="grid gap-6">
                 <SubTabs tabs={TABS} current={tab()} pick={setTab} />
                 <Alert text={error() || (folders.error && `Erreur : ${folders.error}`)} />
-                <Show when={tab() === 'folders'}>
+                {tab() === 'folders' && (
                     <div class="grid gap-4">
                         <div class="wrap">
                             <button type="button" class="primary mb-2" data-nav onClick={() => setDialog({ kind: 'add' })}>
@@ -73,16 +67,24 @@ export default function Libraries() {
                             <For each={list()}>{(folder) => <LibraryCard folder={folder} open={setDialog} act={act} />}</For>
                         </div>
                     </div>
-                </Show>
-                <Show when={tab() === 'display'}>
-                    <ConfigForm value={loaded(system)} error={system.error} fields={DISPLAY} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => mutate(n)} />
-                </Show>
-                <Show when={tab() === 'metadata'}>
-                    <ConfigForm value={loaded(system)} error={system.error ?? locale.error()} fields={metadata()} save={(d) => Dashboard_update({ body: d })} onSaved={(n) => mutate(n)} />
-                </Show>
-                <Show when={tab() === 'nfo'}>
-                    <NfoSettings />
-                </Show>
+                )}
+                {tab() === 'display' && (
+                    <ConfigForm value={loaded(system)} error={system.error} fields={DISPLAY} save={(d) => Dashboard_update({ body: d })} onSaved={mutate} />
+                )}
+                {tab() === 'metadata' && (
+                    <ConfigForm
+                        value={loaded(system)}
+                        error={system.error ?? locale.error()}
+                        fields={[
+                            { key: 'PreferredMetadataLanguage', label: 'Langue de métadonnées préférée', kind: 'select', options: locale.language() },
+                            { key: 'MetadataCountryCode', label: 'Pays/Région', kind: 'select', options: locale.country() },
+                            ...CHAPTERS,
+                        ]}
+                        save={(d) => Dashboard_update({ body: d })}
+                        onSaved={mutate}
+                    />
+                )}
+                {tab() === 'nfo' && <NfoSettings />}
             </div>
             <Show when={dialog()}>
                 {(d) => <LibraryDialog dialog={d()} folders={list()} close={() => setDialog()} done={act} />}

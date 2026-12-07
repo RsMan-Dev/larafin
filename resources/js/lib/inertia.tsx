@@ -111,15 +111,17 @@ export const router = {
 
 export function Link(props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }): JSX.Element {
     const [own, rest] = splitProps(props, ['onClick']);
-    const click = (e: MouseEvent & { currentTarget: HTMLAnchorElement; target: Element }) => {
-        if (typeof own.onClick === 'function') own.onClick(e);
-        const plain = !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || rest.target || rest.download);
-        if (e.defaultPrevented || !plain) return;
-        e.preventDefault();
-        void visit(props.href);
-    };
     return (
-        <a {...rest} onClick={click}>
+        <a
+            {...rest}
+            onClick={(e) => {
+                if (typeof own.onClick === 'function') own.onClick(e);
+                const plain = !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || rest.target || rest.download);
+                if (e.defaultPrevented || !plain) return;
+                e.preventDefault();
+                void visit(props.href);
+            }}
+        >
             {props.children}
         </a>
     );

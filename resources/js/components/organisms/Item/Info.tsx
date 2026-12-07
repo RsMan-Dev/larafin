@@ -38,7 +38,7 @@ export default function Info(props: { item: Entry }) {
 
     return (
         <section class="mb-10 mt-4 grid gap-6">
-            <Show when={props.item.Type === 'Person'}>
+            {props.item.Type === 'Person' && (
                 <div class="text-soft">
                     <Show when={birth()}>{(b) => <p>Né(e) le {b()}</p>}</Show>
                     <Show when={place()}>
@@ -49,7 +49,7 @@ export default function Info(props: { item: Entry }) {
                         )}
                     </Show>
                 </div>
-            </Show>
+            )}
             <Show when={item()?.ExternalUrls?.length}>
                 <div class="wrap">
                     <For each={item()?.ExternalUrls}>
@@ -68,7 +68,7 @@ export default function Info(props: { item: Entry }) {
                 </div>
             </Show>
             <div class="grid gap-[1.5rem] md:grid-cols-2">
-                <Show when={rows().length > 0}>
+                {rows().length > 0 && (
                     <dl class="surface overflow-hidden text-sm">
                         <For each={rows()}>
                             {([label, list]) => (
@@ -94,10 +94,8 @@ export default function Info(props: { item: Entry }) {
                             )}
                         </For>
                     </dl>
-                </Show>
-                <Show when={props.item.Type !== 'Person' && !item()?.IsFolder}>
-                    <Sources item={props.item} />
-                </Show>
+                )}
+                {props.item.Type !== 'Person' && !item()?.IsFolder && <Sources item={props.item} />}
             </div>
             <Show when={sources().length}>
                 <details class="surface overflow-hidden px-4 py-3 text-sm">

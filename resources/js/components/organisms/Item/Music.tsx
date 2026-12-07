@@ -1,4 +1,4 @@
-import { createResource, For, Show } from 'solid-js';
+import { createResource, For } from 'solid-js';
 import { userId } from '../../../lib/api';
 import { isItem, listItems, type Entry } from '../../../lib/items';
 import { clock } from '../../../lib/time';
@@ -16,8 +16,6 @@ export function Tracks(props: { id: string }) {
     const [tracks] = createResource(() =>
         listItems<Entry>(Items_indexUsersByUserId({ path: { userId: userId() }, query: { parentId: props.id, sortBy: 'ParentIndexNumber,IndexNumber,SortName', limit: 500, fields: 'ArtistItems' } })),
     );
-    const discs = () => new Set((tracks() ?? []).map(disc));
-    const multi = () => discs().size > 1;
     const from = (at: number) => () => playIds((tracks() ?? []).slice(at).map((t) => t.Id));
     // The track's artists, named only when they differ from the album artist (as jellyfin-web does).
     const credit = (t: Entry) => {
@@ -27,16 +25,16 @@ export function Tracks(props: { id: string }) {
     };
 
     return (
-        <Show when={tracks()?.length}>
+        !!tracks()?.length && (
             <section class="mb-10">
                 <h2 class="mb-3 text-[1.4rem] font-semibold">Pistes</h2>
                 <ol class="divide-y divide-line">
                     <For each={tracks()}>
                         {(t, i) => (
                             <>
-                                <Show when={multi() && (i() === 0 || disc(tracks()![i() - 1]) !== disc(t))}>
+                                {new Set((tracks() ?? []).map(disc)).size > 1 && (i() === 0 || disc(tracks()![i() - 1]) !== disc(t)) && (
                                     <li class="px-3 pb-1 pt-4 font-semibold text-soft">Disque {disc(t)}</li>
-                                </Show>
+                                )}
                                 <li>
                                     <ListRow
                                         item={t}
@@ -53,7 +51,7 @@ export function Tracks(props: { id: string }) {
                     </For>
                 </ol>
             </section>
-        </Show>
+        )
     );
 }
 
@@ -67,12 +65,12 @@ export function MoreFromArtist(props: { item: Entry }) {
     };
 
     return (
-        <Show when={artist() || owners().length}>
+        (artist() || owners().length > 0) && (
             <Shelf
                 title={artist() ? 'Apparaît sur' : `Plus de ${owners()[0]?.Name}`}
                 load={() => listItems<Entry>(Items_indexUsersByUserId({ path: { userId: userId() }, query: query() }))}
                 shape="square"
             />
-        </Show>
+        )
     );
 }

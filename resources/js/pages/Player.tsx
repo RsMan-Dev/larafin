@@ -57,11 +57,6 @@ export default function Player(props: PlayerProps) {
         return i && isItem(i) ? i : null;
     };
     const [showRemaining, setShowRemaining] = createSignal(localPref('enableVideoRemainingTime') === 'true');
-    const trick = () => pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id);
-    const toggleRemaining = () => {
-        setShowRemaining(!showRemaining());
-        setLocalPref('enableVideoRemainingTime', String(showRemaining()));
-    };
     const [error, setError] = createSignal<string | null>(null);
     const [time, setTime] = createSignal(0);
     const [length, setLength] = createSignal(0);
@@ -114,7 +109,6 @@ export default function Player(props: PlayerProps) {
     };
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
-    const attachments = () => (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? [];
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
@@ -136,11 +130,6 @@ export default function Player(props: PlayerProps) {
 
     const playNext = () => {
         if (next()) void router.visit(`/web/items/${next()}/play`);
-    };
-    const playPrevious = () => {
-        const prev = queuedBefore(props.item.Id);
-        if (prev) void router.visit(`/web/items/${prev}/play`);
-        else seek(0);
     };
 
     // A new subtitle track starts unshifted.
@@ -210,7 +199,7 @@ export default function Player(props: PlayerProps) {
         const before = source();
         setAudio(a);
         setSubtitle(s);
-        subs.show(subStream(), attachments());
+        subs.show(subStream(), (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
         setOpenMenu(null);
         if (source() === before) return;
         startAt = video.currentTime || startAt;
@@ -253,7 +242,11 @@ export default function Player(props: PlayerProps) {
         L: unlessLive(() => jump(1)),
         ...ratioKeys((r) => props.live || seek(total() * r)),
         N: playNext,
-        P: playPrevious,
+        P: () => {
+            const prev = queuedBefore(props.item.Id);
+            if (prev) void router.visit(`/web/items/${prev}/play`);
+            else seek(0);
+        },
         '>': () => setRate(neighbourSpeed(video.playbackRate, 1)),
         '<': () => setRate(neighbourSpeed(video.playbackRate, -1)),
         PageUp: unlessLive(() => chapterJump(1)),
@@ -264,12 +257,6 @@ export default function Player(props: PlayerProps) {
         H: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
     };
     const onKey = keyHandler(() => actions, wake);
-    // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
-    const onWheel = (e: WheelEvent) => {
-        if (openMenu() || !e.deltaY) return;
-        setVol(video.volume - Math.sign(e.deltaY) * 0.1);
-        wake();
-    };
 
     let lastTap = { at: 0, side: 0 };
     const onSurface = (e: PointerEvent) => {
@@ -298,7 +285,6 @@ export default function Player(props: PlayerProps) {
         'volumechange',
         'ratechange',
     ] as const;
-    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
 
     onMount(() => {
         onCleanup(watchMouseIdle());
@@ -324,22 +310,25 @@ export default function Player(props: PlayerProps) {
         applyAspect(video, localPref('aspectRatio', 'auto'));
         subs.setAspect(localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
-        const onMeta = () => {
-            video.currentTime = startAt;
-            video.play().catch(() => undefined);
-        };
-        const onPause = () => void send();
         makeTimer(() => {
             if (!video.paused) void send();
         }, 10000, setInterval);
 
-        makeEventListener(video, 'loadedmetadata', onMeta);
-        makeEventListener(video, 'pause', onPause);
+        makeEventListener(video, 'loadedmetadata', () => {
+            video.currentTime = startAt;
+            video.play().catch(() => undefined);
+        });
+        makeEventListener(video, 'pause', () => void send());
         makeEventListener(video, 'ended', onEnded);
         events.forEach((ev) => makeEventListener(video, ev, sync));
         makeEventListener(window, 'keydown', onKey);
-        makeEventListener(window, 'wheel', onWheel);
-        makeEventListener(document, 'fullscreenchange', onFullscreenChange);
+        // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
+        makeEventListener(window, 'wheel', (e: WheelEvent) => {
+            if (openMenu() || !e.deltaY) return;
+            setVol(video.volume - Math.sign(e.deltaY) * 0.1);
+            wake();
+        });
+        makeEventListener(document, 'fullscreenchange', () => setFullscreen(Boolean(document.fullscreenElement)));
         // The Android app's media session and back button, only inside the app.
         let unbind = () => undefined as void;
         let gone = false;
@@ -394,10 +383,13 @@ export default function Player(props: PlayerProps) {
                 next={Boolean(next())}
                 chapters={chapters()}
                 itemId={props.item.Id}
-                trick={trick()}
+                trick={pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id)}
                 record={airingId() ? <RecordButton programId={airingId()!} /> : undefined}
                 remaining={showRemaining()}
-                onToggleRemaining={toggleRemaining}
+                onToggleRemaining={() => {
+                    setShowRemaining(!showRemaining());
+                    setLocalPref('enableVideoRemainingTime', String(showRemaining()));
+                }}
                 popup={
                     <>
                         <Popup
@@ -410,7 +402,7 @@ export default function Player(props: PlayerProps) {
                             onAudio={(a) => pick(a, subtitle())}
                             onSubtitle={(s) => pick(audio(), s)}
                         />
-                        <Show when={openMenu() === 'chapters'}>
+                        {openMenu() === 'chapters' && (
                             <Menu
                                 title="Chapitres"
                                 items={chapters().map((c, i) => ({
@@ -419,8 +411,8 @@ export default function Player(props: PlayerProps) {
                                     onPick: () => (seek(c.ticks / TICKS_PER_SECOND), setOpenMenu(null)),
                                 }))}
                             />
-                        </Show>
-                        <Show when={openMenu() === 'settings'}>
+                        )}
+                        {openMenu() === 'settings' && (
                             <Menu title="Réglages" items={[
                                 { label: `Format d'image : ${ASPECTS.find((a) => a.id === localPref('aspectRatio', 'auto'))?.label ?? 'Auto'}`, onPick: () => setOpenMenu('aspect') },
                                 { label: `Vitesse de lecture : ${speed()}x`, onPick: () => setOpenMenu('speed') },
@@ -429,16 +421,16 @@ export default function Player(props: PlayerProps) {
                                 { label: 'Données de lecture', active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
                                 ...(subtitle() === -1 ? [] : [{ label: 'Décalage des sous-titres', active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
                             ]} />
-                        </Show>
-                        <Show when={openMenu() === 'quality'}>
+                        )}
+                        {openMenu() === 'quality' && (
                             <Menu title="Qualité" items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
-                        </Show>
-                        <Show when={openMenu() === 'repeat'}>
+                        )}
+                        {openMenu() === 'repeat' && (
                             <Menu title="Mode de répétition" items={REPEATS.map((r) => ({ label: r.label, active: r.id === player.repeat(), onPick: () => (player.setRepeat(r.id), setOpenMenu(null)) }))} />
-                        </Show>
-                        <Show when={openMenu() === 'aspect'}>
+                        )}
+                        {openMenu() === 'aspect' && (
                             <Menu title="Format d'image" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
-                        </Show>
+                        )}
                     </>
                 }
                 onBack={() => void stop()}
@@ -461,7 +453,7 @@ export default function Player(props: PlayerProps) {
                     </button>
                 )}
             </Show>
-            <Show when={Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS}>
+            {Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS && (
                 <div class="popover absolute right-4 bottom-36 flex items-center space-x-3">
                     <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
                     <button
@@ -481,13 +473,9 @@ export default function Player(props: PlayerProps) {
                         Annuler
                     </button>
                 </div>
-            </Show>
-            <Show when={showStats()}>
-                <Stats video={video} item={info()} url={source()} onClose={() => setShowStats(false)} />
-            </Show>
-            <Show when={showOffset()}>
-                <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => setShowOffset(false)} />
-            </Show>
+            )}
+            {showStats() && <Stats video={video} item={info()} url={source()} onClose={() => setShowStats(false)} />}
+            {showOffset() && <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => setShowOffset(false)} />}
             <Show when={error()}>
                 {(msg) => (
                     <div class="absolute inset-0 grid place-items-center bg-black/70">

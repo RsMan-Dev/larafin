@@ -60,21 +60,6 @@ export default function Osd(props: {
         const r = bar.getBoundingClientRect();
         return clamp((e.clientX - r.left) / r.width, 0, 1);
     };
-    const onDown = (e: PointerEvent) => {
-        bar.setPointerCapture(e.pointerId);
-        setDrag(at(e));
-        setHover(drag());
-    };
-    const onMove = (e: PointerEvent) => {
-        const v = at(e);
-        setHover(v);
-        if (drag() !== null) setDrag(v);
-    };
-    const onUp = () => {
-        const v = drag();
-        if (v !== null) props.onSeek(v * props.total);
-        setDrag(null);
-    };
 
     return (
         <div
@@ -101,9 +86,21 @@ export default function Osd(props: {
                         aria-valuemax={props.total}
                         aria-valuenow={shown()}
                         class="focusable relative flex h-6 flex-1 cursor-pointer touch-none items-center"
-                        onPointerDown={onDown}
-                        onPointerMove={onMove}
-                        onPointerUp={onUp}
+                        onPointerDown={(e) => {
+                            bar.setPointerCapture(e.pointerId);
+                            setDrag(at(e));
+                            setHover(drag());
+                        }}
+                        onPointerMove={(e) => {
+                            const v = at(e);
+                            setHover(v);
+                            if (drag() !== null) setDrag(v);
+                        }}
+                        onPointerUp={() => {
+                            const v = drag();
+                            if (v !== null) props.onSeek(v * props.total);
+                            setDrag(null);
+                        }}
                         onPointerLeave={() => drag() === null && setHover(null)}
                     >
                         {/* explicit top: old WebViews misplace absolute children of a flex box */}
@@ -124,7 +121,7 @@ export default function Osd(props: {
                             class="absolute top-1/2 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent"
                             style={{ left: `${ratio() * 100}%` }}
                         />
-                        <Show when={hover() !== null}>
+                        {hover() !== null && (
                             <div
                                 class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center space-y-1"
                                 style={{ left: `${bubbleX()}px` }}
@@ -137,7 +134,7 @@ export default function Osd(props: {
                                     {many() && chapterAt(hover() ?? 0) ? ` · ${chapterAt(hover() ?? 0)}` : ''}
                                 </span>
                             </div>
-                        </Show>
+                        )}
                     </div>
                     <button type="button" data-nav class="bare focusable w-14 tabular-nums" onClick={props.onToggleRemaining}>
                         {props.remaining ? `-${clock(props.total - shown())}` : clock(props.total)}
@@ -145,7 +142,7 @@ export default function Osd(props: {
                 </div>
                 <div class="relative flex items-center space-x-1 sm:space-x-2">
                     {props.popup}
-                    <Show when={many()}>
+                    {many() && (
                         <button
                             type="button"
                             data-nav
@@ -155,7 +152,7 @@ export default function Osd(props: {
                         >
                             <Icon name="skip_previous" />
                         </button>
-                    </Show>
+                    )}
                     <button
                         type="button"
                         data-nav
@@ -183,7 +180,7 @@ export default function Osd(props: {
                     >
                         <Icon name="forward_30" />
                     </button>
-                    <Show when={many()}>
+                    {many() && (
                         <button
                             type="button"
                             data-nav
@@ -193,8 +190,8 @@ export default function Osd(props: {
                         >
                             <Icon name="skip_next" />
                         </button>
-                    </Show>
-                    <Show when={props.next}>
+                    )}
+                    {props.next && (
                         <button
                             type="button"
                             data-nav
@@ -204,7 +201,7 @@ export default function Osd(props: {
                         >
                             <Icon name="skip_next" />
                         </button>
-                    </Show>
+                    )}
                     <button
                         type="button"
                         data-nav
@@ -226,7 +223,7 @@ export default function Osd(props: {
                         onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
                     />
                     <span class="flex-1" />
-                    <Show when={many()}>
+                    {many() && (
                         <button
                             type="button"
                             data-nav
@@ -237,7 +234,7 @@ export default function Osd(props: {
                         >
                             <Icon name="list" />
                         </button>
-                    </Show>
+                    )}
                     <button
                         type="button"
                         data-nav
@@ -268,7 +265,7 @@ export default function Osd(props: {
                     >
                         {props.speed}x
                     </button>
-                    <Show when={props.pip}>
+                    {props.pip && (
                         <button
                             type="button"
                             data-nav
@@ -278,7 +275,7 @@ export default function Osd(props: {
                         >
                             <Icon name="picture_in_picture_alt" />
                         </button>
-                    </Show>
+                    )}
                     <button
                         type="button"
                         data-nav

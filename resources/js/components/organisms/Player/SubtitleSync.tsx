@@ -2,7 +2,6 @@ import { OFFSET_MAX, OFFSET_STEP, offsetAt } from '../../../player/offset';
 
 /** Bar above the OSD that delays or advances the subtitles, in seconds. */
 export default function SubtitleSync(props: { value: number; onChange: (sec: number) => void; onClose: () => void }) {
-    const text = () => `${props.value > 0 ? '+' : ''}${props.value.toFixed(1).replace('.', ',')} s`;
     return (
         <div
             role="dialog"
@@ -25,7 +24,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
             <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
                 +
             </button>
-            <span class="w-20 text-right">{text()}</span>
+            <span class="w-20 text-right">{`${props.value > 0 ? '+' : ''}${props.value.toFixed(1).replace('.', ',')} s`}</span>
             <button type="button" data-nav class="bare focusable h-12 rounded px-4" onClick={props.onClose}>
                 Fermer
             </button>

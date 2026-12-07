@@ -19,7 +19,6 @@ const PARTS: [keyof Options, string][] = [
 const fileName = (path: string) => path.split('/').pop() ?? path;
 // The server stamps archives with Unix seconds; Jellyfin sends an ISO date.
 const when = (d: string) => relative(/^\d+$/.test(d) ? new Date(Number(d) * 1000).toISOString() : d);
-const contents = (o?: Options) => PARTS.filter(([k]) => o?.[k]).map(([, label]) => label).join(', ');
 
 /** Server backups: create one with the chosen parts, restore one (the server restarts). */
 export default function Backups() {
@@ -62,7 +61,7 @@ export default function Backups() {
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate">{fileName(b.Path ?? '')}</p>
                                     <p class="truncate text-sm text-muted">
-                                        {when(b.DateCreated ?? '')} · version {b.ServerVersion} · {contents(b.Options)}
+                                        {when(b.DateCreated ?? '')} · version {b.ServerVersion} · {PARTS.filter(([k]) => b.Options?.[k]).map(([, label]) => label).join(', ')}
                                     </p>
                                 </div>
                                 <button type="button" data-nav onClick={() => setRestoring(b)}>

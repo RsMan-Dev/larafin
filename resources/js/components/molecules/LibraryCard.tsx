@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, createSignal } from 'solid-js';
 import { System_refreshLibraries } from '../../api/apis/System';
 import Icon from '../atoms/Icon';
 
@@ -14,7 +14,6 @@ export default function LibraryCard(props: {
     act: (call: Promise<unknown>, reload?: boolean) => void;
 }) {
     const [menu, setMenu] = createSignal(false);
-    const pick = (d: Dialog) => props.open(d);
     return (
         <article class="grid w-72 content-between gap-3 surface p-4">
             <div class="flex items-start justify-between space-x-2">
@@ -26,14 +25,14 @@ export default function LibraryCard(props: {
                     <button type="button" class="icon" data-nav aria-label="Options" aria-expanded={menu()} onClick={() => setMenu(!menu())}>
                         <Icon name="more_vert" />
                     </button>
-                    <Show when={menu()}>
+                    {menu() && (
                         <div class="popover absolute right-0 z-10 mt-1 grid min-w-52" onClick={() => setMenu(false)}>
-                            <button type="button" class="menu-item" data-nav onClick={() => pick({ kind: 'rename', name: props.folder.Name })}>Renommer</button>
-                            <button type="button" class="menu-item" data-nav onClick={() => pick({ kind: 'options', name: props.folder.Name })}>Gérer la bibliothèque</button>
-                            <button type="button" class="menu-item" data-nav onClick={() => pick({ kind: 'paths', name: props.folder.Name })}>Gérer les dossiers</button>
-                            <button type="button" class="menu-item text-red-300" data-nav onClick={() => pick({ kind: 'delete', name: props.folder.Name })}>Supprimer</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'rename', name: props.folder.Name })}>Renommer</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'options', name: props.folder.Name })}>Gérer la bibliothèque</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'paths', name: props.folder.Name })}>Gérer les dossiers</button>
+                            <button type="button" class="menu-item text-red-300" data-nav onClick={() => props.open({ kind: 'delete', name: props.folder.Name })}>Supprimer</button>
                         </div>
-                    </Show>
+                    )}
                 </div>
             </div>
             <ul class="grid gap-1 text-sm text-muted">

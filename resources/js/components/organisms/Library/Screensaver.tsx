@@ -1,6 +1,6 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeTimer } from '@solid-primitives/timer';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, onCleanup, onMount } from 'solid-js';
 import Logo from '../../atoms/Logo';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { userId } from '../../../lib/api';
@@ -61,7 +61,6 @@ export default function Screensaver() {
     let queue: Slide[] = [];
     let at = 0;
 
-    const playing = () => [...document.querySelectorAll('video')].some((v) => !v.paused);
     const stamp = () => {
         lastStop = Date.now();
     };
@@ -76,14 +75,6 @@ export default function Screensaver() {
         lastInput = Date.now();
         stop();
     };
-    // A pointermove without any displacement is not user activity.
-    const onMove = (e: PointerEvent) => {
-        if (e.clientX === px && e.clientY === py) return;
-        px = e.clientX;
-        py = e.clientY;
-        wake();
-    };
-
     const logo = () => {
         setKind('logo');
         const move = () => setPos([5 + Math.random() * 70, 5 + Math.random() * 80]);
@@ -122,50 +113,60 @@ export default function Screensaver() {
             },
         );
     };
-    const check = () => {
-        if (active() || mode() === 'none' || playing()) return;
-        const delay = seconds('screensaverTime', 180, 5);
-        const now = Date.now();
-        if (now - lastInput >= delay && now - lastStop >= delay) start();
-    };
-
     onMount(() => {
         EVENTS.forEach((e) => makeEventListener(window, e, wake, { passive: true }));
-        makeEventListener(window, 'pointermove', onMove, { passive: true });
+        // A pointermove without any displacement is not user activity.
+        makeEventListener(
+            window,
+            'pointermove',
+            (e: PointerEvent) => {
+                if (e.clientX === px && e.clientY === py) return;
+                px = e.clientX;
+                py = e.clientY;
+                wake();
+            },
+            { passive: true },
+        );
         makeEventListener(document, 'pause', stamp, true);
         makeEventListener(document, 'ended', stamp, true);
-        makeTimer(check, POLL_MS, setInterval);
+        makeTimer(
+            () => {
+                if (active() || mode() === 'none' || [...document.querySelectorAll('video')].some((v) => !v.paused)) return;
+                const delay = seconds('screensaverTime', 180, 5);
+                const now = Date.now();
+                if (now - lastInput >= delay && now - lastStop >= delay) start();
+            },
+            POLL_MS,
+            setInterval,
+        );
         onCleanup(() => stop());
     });
 
     return (
-        <Show when={active()}>
+        active() && (
             <div class="fixed inset-0 z-[100] overflow-hidden bg-black">
-                <Show
-                    when={kind() === 'logo'}
-                    fallback={
-                        <>
-                            {[0, 1].map((i) => (
-                                <img
-                                    src={layers()[i]?.url}
-                                    alt=""
-                                    class="absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms]"
-                                    style={{ opacity: front() === i ? 1 : 0 }}
-                                />
-                            ))}
-                            <span class="absolute bottom-4 left-4 rounded bg-black/60 px-3 py-1 text-lg text-white">
-                                {layers()[front()]?.name}
-                            </span>
-                        </>
-                    }
-                >
+                {kind() === 'logo' ? (
                     <Logo
                         aria-hidden="true"
                         class="absolute left-0 top-0 h-16 w-auto transition-transform duration-[8000ms] ease-linear"
                         style={{ transform: `translate(${pos()[0] * 0.01 * innerWidth}px, ${pos()[1] * 0.01 * innerHeight}px)` }}
                     />
-                </Show>
+                ) : (
+                    <>
+                        {[0, 1].map((i) => (
+                            <img
+                                src={layers()[i]?.url}
+                                alt=""
+                                class="absolute inset-0 h-full w-full object-cover transition-opacity duration-[240ms]"
+                                style={{ opacity: front() === i ? 1 : 0 }}
+                            />
+                        ))}
+                        <span class="absolute bottom-4 left-4 rounded bg-black/60 px-3 py-1 text-lg text-white">
+                            {layers()[front()]?.name}
+                        </span>
+                    </>
+                )}
             </div>
-        </Show>
+        )
     );
 }

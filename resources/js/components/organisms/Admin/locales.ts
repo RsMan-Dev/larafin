@@ -12,14 +12,12 @@ export function locales(on: () => boolean) {
                 Localization_options(),
             ]),
     );
-    const cultures = () => (data.error ? [] : (data()?.[0] ?? []));
-    const countries = () => (data.error ? [] : (data()?.[1] ?? []));
     return {
         error: () => data.error,
         ui: (): [string, string][] => (data.error ? [] : (data()?.[2] ?? [])).map((o) => [o.Value, o.Name]),
         language: (): [string, string][] => [
-            ...new Map(cultures().map((c) => [c.TwoLetterISOLanguageName, c.DisplayName])).entries(),
+            ...new Map((data.error ? [] : (data()?.[0] ?? [])).map((c) => [c.TwoLetterISOLanguageName, c.DisplayName])).entries(),
         ],
-        country: (): [string, string][] => countries().map((c) => [c.TwoLetterISORegionName, c.DisplayName]),
+        country: (): [string, string][] => (data.error ? [] : (data()?.[1] ?? [])).map((c) => [c.TwoLetterISORegionName, c.DisplayName]),
     };
 }

@@ -1,7 +1,6 @@
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { FIELDS, userId } from '../../../lib/api';
 import { imageUrl } from '../../../lib/items';
-import type { Entry } from '../../../lib/items';
 import { connectRemote, onSocket } from '../../../player/remote';
 
 const NEW: Record<string, string> = { Movie: 'Nouveau film', Episode: 'Nouvel épisode', Audio: 'Nouvelle piste', Video: 'Nouvelle vidéo' };
@@ -39,11 +38,6 @@ async function show(title: string, body: string, tag: string, icon?: string | nu
     if (close) setTimeout(() => note.close(), close);
 }
 
-function announce(item: Entry) {
-    const body = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName} - ${item.Name}` : item.Name;
-    void show(NEW[item.Type] ?? 'Nouvel élément', body, `newItem${item.Id}`, imageUrl(item, 'Primary', 80), 15000);
-}
-
 /** Server notices stay silent only while this page is focused and playing a video. */
 function notice(title: string) {
     if (!(document.hasFocus() && watching())) void show(title, '', 'restart');
@@ -71,7 +65,12 @@ export function initNotifications() {
                 fields: FIELDS,
             },
         })
-            .then((r) => r.Items.forEach(announce))
+            .then((r) =>
+                r.Items.forEach((item) => {
+                    const body = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName} - ${item.Name}` : item.Name;
+                    void show(NEW[item.Type] ?? 'Nouvel élément', body, `newItem${item.Id}`, imageUrl(item, 'Primary', 80), 15000);
+                }),
+            )
             .catch(() => undefined);
     });
     onSocket('ServerRestarting', () => notice('Le serveur redémarre'));

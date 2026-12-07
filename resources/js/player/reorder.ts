@@ -10,17 +10,12 @@ export function reorderable(list: HTMLElement, opts: Options): () => void {
     const rows = () => Array.from(list.querySelectorAll<HTMLElement>(opts.item));
     const rowOf = (t: Element) => t.closest(opts.item) as HTMLElement | null;
 
-    const grip = (e: PointerEvent) => {
-        const t = e.target as Element;
-        const row = rowOf(t);
-        return row && list.contains(row) && t.closest(opts.handle) ? row : null;
-    };
-
     const reset = (d: Drag) => d.els.forEach((row) => { row.style.transform = ''; row.classList.remove('dragging'); });
 
     const down = (e: PointerEvent) => {
-        const row = grip(e);
-        if (!row || drag) return;
+        const t = e.target as Element;
+        const row = rowOf(t);
+        if (!row || !list.contains(row) || !t.closest(opts.handle) || drag) return;
         const els = rows();
         const top0 = list.getBoundingClientRect().top - list.scrollTop;
         const from = els.indexOf(row);

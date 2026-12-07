@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, on, onMount } from 'solid-js';
+import { For, createEffect, createSignal, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX } from 'solid-js';
@@ -51,35 +51,18 @@ export default function Pager<T>(props: {
     onMount(() => makeEventListener(document, 'keydown', onKey));
     createEffect(on(() => props.index, () => setZoom(NO_ZOOM), { defer: true }));
 
-    const onTouchStart = (e: TouchEvent) => {
-        swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    };
-    const onTouchEnd = (e: TouchEvent) => {
-        if (zoom().page >= 0) return;
-        const dx = e.changedTouches[0].clientX - swipe.x;
-        const dy = e.changedTouches[0].clientY - swipe.y;
-        if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
-    };
-
-    const toggleZoom = (page: number, e: MouseEvent) => {
-        if (zoom().page === page) return setZoom(NO_ZOOM);
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        setZoom({ page, ox: ((e.clientX - r.left) / r.width) * 100, oy: ((e.clientY - r.top) / r.height) * 100, x: 0, y: 0 });
-    };
     const onClick = (page: number, e: MouseEvent) => {
         if (press.moved) return;
         if (props.zoom === false) return props.onTap?.();
         tapLater.clear();
         if (Date.now() - tap.time < 300) {
             tap.time = 0;
-            return toggleZoom(page, e);
+            if (zoom().page === page) return setZoom(NO_ZOOM);
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            return setZoom({ page, ox: ((e.clientX - r.left) / r.width) * 100, oy: ((e.clientY - r.top) / r.height) * 100, x: 0, y: 0 });
         }
         tap.time = Date.now();
         tapLater();
-    };
-
-    const onDown = (e: PointerEvent) => {
-        press = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false };
     };
     const onMove = (e: PointerEvent) => {
         if (!e.buttons) return;
@@ -110,7 +93,16 @@ export default function Pager<T>(props: {
 
 
     return (
-        <div class="relative h-full w-full overflow-hidden" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <div
+            class="relative h-full w-full overflow-hidden"
+            onTouchStart={(e) => (swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+            onTouchEnd={(e) => {
+                if (zoom().page >= 0) return;
+                const dx = e.changedTouches[0].clientX - swipe.x;
+                const dy = e.changedTouches[0].clientY - swipe.y;
+                if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+            }}
+        >
             <div
                 class="absolute inset-0"
                 style={{
@@ -123,7 +115,7 @@ export default function Pager<T>(props: {
                         <div
                             class="absolute top-0 flex h-full items-center justify-center"
                             style={pageStyle(i)}
-                            onPointerDown={onDown}
+                            onPointerDown={(e) => (press = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false })}
                             onPointerMove={onMove}
                             onClick={(e) => onClick(i, e)}
                         >
@@ -132,7 +124,7 @@ export default function Pager<T>(props: {
                     )}
                 </For>
             </div>
-            <Show when={props.controls !== false}>
+            {props.controls !== false && (
                 <div class="pointer-events-none absolute inset-x-0 top-1/2 flex justify-between px-2">
                     <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
                         disabled={props.rtl ? props.index >= last() : props.index <= 0} onClick={() => step(-1)}>
@@ -143,7 +135,7 @@ export default function Pager<T>(props: {
                         <Icon name="chevron_right" />
                     </button>
                 </div>
-            </Show>
+            )}
         </div>
     );
 }

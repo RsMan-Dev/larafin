@@ -23,9 +23,7 @@ export default function ProgramCard(props: { program: Program }) {
             </div>
             <p class="mt-1 truncate text-sm">{p().Name}</p>
             <p class="truncate text-xs text-muted">{p().EpisodeTitle ?? span(p().StartDate, p().EndDate)}</p>
-            <Show when={open()}>
-                <ProgramDialog program={p()} onClose={() => setOpen(false)} />
-            </Show>
+            {open() && <ProgramDialog program={p()} onClose={() => setOpen(false)} />}
         </div>
     );
 }

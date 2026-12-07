@@ -25,9 +25,6 @@ export default function Row(props: {
         setAtStart(box.scrollLeft <= 0);
         setAtEnd(box.scrollLeft + box.clientWidth >= box.scrollWidth - 1);
     };
-    const onScroll = () => {
-        if (!frame) frame = requestAnimationFrame(update);
-    };
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
     onCleanup(() => cancelAnimationFrame(frame));
 
@@ -59,7 +56,9 @@ export default function Row(props: {
                         box = el;
                         update();
                     }}
-                    onScroll={onScroll}
+                    onScroll={() => {
+                        if (!frame) frame = requestAnimationFrame(update);
+                    }}
                     class="scroller flex snap-x snap-proximity space-x-[0.75rem] overflow-x-auto py-[0.375rem] [&>*]:snap-start"
                 >
                     <For each={props.items}>

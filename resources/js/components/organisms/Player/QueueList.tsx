@@ -1,4 +1,4 @@
-import { For, Show, createMemo, onCleanup, onMount } from 'solid-js';
+import { For, createMemo, onCleanup, onMount } from 'solid-js';
 import type { Item } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
@@ -39,9 +39,7 @@ export default function QueueList(props: { onChange?: () => void }) {
                                     <Icon name="drag_indicator" size={20} />
                                 </span>
                                 <button type="button" data-nav class="bare focusable flex h-12 min-w-0 flex-1 items-center px-2 text-left" onClick={() => act(() => queueOps.jump(i()))}>
-                                    <Show when={cur()}>
-                                        <Icon name={np().paused ? 'pause' : 'play_arrow'} class="mr-2 text-accent" size={18} />
-                                    </Show>
+                                    {cur() && <Icon name={np().paused ? 'pause' : 'play_arrow'} class="mr-2 text-accent" size={18} />}
                                     <span class="min-w-0 flex-1 truncate">
                                         {song.Name}
                                         <span class="ml-2 text-xs text-muted">{subtitle(song)}</span>
@@ -65,9 +63,7 @@ export default function QueueList(props: { onChange?: () => void }) {
                     }}
                 </For>
             </ol>
-            <Show when={np().queue.length === 0}>
-                <p class="p-3 text-sm text-muted">La file d'attente est vide</p>
-            </Show>
+            {np().queue.length === 0 && <p class="p-3 text-sm text-muted">La file d'attente est vide</p>}
         </>
     );
 }

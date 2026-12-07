@@ -20,10 +20,6 @@ export default function TunerDialog(props: { tuner: TunerHostInfo | null; onClos
     const [count, setCount] = createSignal(props.tuner?.TunerCount ?? 0);
     const [error, setError] = createSignal<string | null>(null);
 
-    const browse = async () => {
-        const path = await pickFolder({ title: 'Fichier de la liste M3U', includeFiles: true });
-        if (path) setUrl(path);
-    };
     const save = async () => {
         try {
             const body = { Id: props.tuner?.Id ?? undefined, Type: kind(), Url: url().trim(), FriendlyName: name().trim() || null, TunerCount: count() };
@@ -49,7 +45,10 @@ export default function TunerDialog(props: { tuner: TunerHostInfo | null; onClos
             </label>
             <TextField label={kind() === 'hdhomerun' ? 'Adresse de l’appareil' : 'Adresse ou chemin de la liste M3U'} value={url()} onInput={setUrl} />
             {kind() === 'm3u' && (
-                <button type="button" class="self-start" data-nav onClick={browse}>
+                <button type="button" class="self-start" data-nav onClick={async () => {
+                    const path = await pickFolder({ title: 'Fichier de la liste M3U', includeFiles: true });
+                    if (path) setUrl(path);
+                }}>
                     Parcourir le serveur
                 </button>
             )}

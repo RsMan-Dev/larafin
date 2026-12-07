@@ -64,13 +64,6 @@ onSocket('Sessions', (list: Session[]) => {
     feed(list);
 });
 
-async function pollSession() {
-    // Frames arrive every few hundred ms while the socket is open; polling only covers a closed socket.
-    if (Date.now() - lastFrame < 5000) return;
-    const list = await Dashboard_sessions({ query: { controllableByUserId: userId() } }).catch(() => undefined);
-    if (list) feed(list);
-}
-
 /** Chooses the controlled session, or `null` to go back to « Mon appareil ». */
 export function setTarget(t: Target | null) {
     clearInterval(timer);
@@ -82,7 +75,12 @@ export function setTarget(t: Target | null) {
         return;
     }
     sendSocket('SessionsStart', '100,800');
-    timer = setInterval(pollSession, 5000);
+    // Frames arrive every few hundred ms while the socket is open; polling only covers a closed socket.
+    timer = setInterval(async () => {
+        if (Date.now() - lastFrame < 5000) return;
+        const list = await Dashboard_sessions({ query: { controllableByUserId: userId() } }).catch(() => undefined);
+        if (list) feed(list);
+    }, 5000);
 }
 
 /** Starts playback on the target; a `null` target makes it a no-op. */

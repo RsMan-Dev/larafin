@@ -57,7 +57,7 @@ export default function General() {
                         error={system.error ?? locale.error()}
                         fields={fields()}
                         save={(d) => Dashboard_update({ body: d })}
-                        onSaved={(n) => setSystem(n)}
+                        onSaved={setSystem}
                     />
                 </section>
                 <section class="grid gap-4">
@@ -77,13 +77,13 @@ export default function General() {
                 <section class="grid gap-4">
                     <h2 class="section-title">Image de marque</h2>
                     <h3 class="text-sm text-muted">Écran de démarrage</h3>
-                    <ImagePicker store={(data) => Images_splashStore({ body: data })} destroy={() => Images_splashDestroy()} show="/Branding/Splashscreen" />
+                    <ImagePicker store={(data) => Images_splashStore({ body: data })} destroy={Images_splashDestroy} show="/Branding/Splashscreen" />
                     <ConfigForm
                         value={loaded(branding)}
                         error={branding.error}
                         fields={BRANDING}
                         save={(d) => Dashboard_updateBranding({ body: d })}
-                        onSaved={(n) => setBranding(n)}
+                        onSaved={setBranding}
                     />
                 </section>
             </div>

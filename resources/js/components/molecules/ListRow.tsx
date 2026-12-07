@@ -56,7 +56,6 @@ export default function ListRow(props: {
     const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const [failed, setFailed] = createSignal(false);
-    const src = () => (failed() || kind === 'none' ? null : imageUrl(props.item, props.imageKind ?? 'Primary', kind === 'large' ? 400 : 200));
     const pct = () => data()?.PlayedPercentage ?? 0;
     const overview = () => ('Overview' in props.item ? props.item.Overview : null);
     // As Card: the menu works on the whole item, a list row lacks the media sources some commands need.
@@ -87,9 +86,9 @@ export default function ListRow(props: {
                 onClick={(e: MouseEvent) => active() && (e.preventDefault(), toggle(props.item))}
             />
             <div class="pointer-events-none relative flex min-w-0 flex-1 items-center space-x-3">
-                <Show when={kind !== 'none'}>
+                {kind !== 'none' && (
                     <div class={`relative shrink-0 overflow-hidden rounded bg-raised ${kind === 'large' ? 'h-[5.625rem] w-40' : 'h-12 w-12'}`}>
-                        <Show when={src()}>
+                        <Show when={failed() ? null : imageUrl(props.item, props.imageKind ?? 'Primary', kind === 'large' ? 400 : 200)}>
                             {(s) => <img src={s()} alt="" loading="lazy" class="h-full w-full object-cover" onError={() => setFailed(true)} />}
                         </Show>
                         <Show when={props.onPlay}>{play('absolute inset-0')}</Show>
@@ -99,23 +98,20 @@ export default function ListRow(props: {
                             </div>
                         </Show>
                     </div>
-                </Show>
-                <Show
-                    when={props.onPlay && kind === 'none'}
-                    fallback={
-                        <Show when={props.index != null}>
-                            <span class="w-8 shrink-0 text-center text-muted">{props.index}</span>
-                        </Show>
-                    }
-                >
-                    {/* a numbered row shows its number, the play button on hover or focus, as Jellyfin's track lists */}
-                    <Show when={props.index != null} fallback={play('btn icon')}>
+                )}
+                {/* a numbered row shows its number, the play button on hover or focus, as Jellyfin's track lists */}
+                {!!props.onPlay && kind === 'none' ? (
+                    props.index != null ? (
                         <span class="relative grid h-10 w-10 shrink-0 place-items-center text-muted">
                             <span class="group-hover:invisible group-focus-within:invisible">{props.index}</span>
                             {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 focus:opacity-100 group-hover:opacity-100')}
                         </span>
-                    </Show>
-                </Show>
+                    ) : (
+                        play('btn icon')
+                    )
+                ) : (
+                    props.index != null && <span class="w-8 shrink-0 text-center text-muted">{props.index}</span>
+                )}
                 <div class="min-w-0 flex-1">
                     <For each={(props.lines ?? [props.item.Name]).filter(Boolean)}>
                         {(line, i) => <div class={i() ? 'truncate text-sm text-muted' : 'truncate font-semibold'}>{line}</div>}
@@ -124,23 +120,19 @@ export default function ListRow(props: {
                         <p class="line-clamp-3 text-sm text-soft">{overview()}</p>
                     </Show>
                 </div>
-                <Show when={props.side?.length}>
+                {!!props.side?.length && (
                     <div class="hidden shrink-0 space-x-4 text-sm text-muted md:block">
                         <For each={props.side}>{(s) => <span>{s}</span>}</For>
                     </div>
-                </Show>
+                )}
             </div>
-            <Show when={!isTv()}>
+            {!isTv() && (
                 <div class="pointer-events-auto relative flex shrink-0">
-                    <Show when={(props.played ?? true) && canMarkPlayed(props.item)}>
-                        {action('check', 'Vu', data()?.Played, () => void togglePlayed({ ...props.item, UserData: data() }).then(setData))}
-                    </Show>
-                    <Show when={(props.favorite ?? true) && canRate(props.item)}>
-                        {action('favorite', 'Favori', data()?.IsFavorite, () => void toggleFavorite({ ...props.item, UserData: data() }).then(setData))}
-                    </Show>
-                    <Show when={props.more ?? true}>{action('more_vert', 'Plus', false, openMenu)}</Show>
+                    {(props.played ?? true) && canMarkPlayed(props.item) && action('check', 'Vu', data()?.Played, () => void togglePlayed({ ...props.item, UserData: data() }).then(setData))}
+                    {(props.favorite ?? true) && canRate(props.item) && action('favorite', 'Favori', data()?.IsFavorite, () => void toggleFavorite({ ...props.item, UserData: data() }).then(setData))}
+                    {(props.more ?? true) && action('more_vert', 'Plus', false, openMenu)}
                 </div>
-            </Show>
+            )}
         </div>
     );
 }

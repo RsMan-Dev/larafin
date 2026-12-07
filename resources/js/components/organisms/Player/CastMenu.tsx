@@ -21,21 +21,10 @@ export default function CastMenu() {
     });
     const [list] = createResource(() => open() && !target(), (go) => (go ? listTargets().catch(() => [] as Target[]) : []));
 
-    onMount(() => {
-        const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
-        makeEventListener(window, 'keydown', key);
-    });
+    onMount(() => makeEventListener(window, 'keydown', (e: KeyboardEvent) => e.key === 'Escape' && close()));
 
     const close = () => (setOpen(false), setAsk(false));
-    const pick = (t: Target) => (setTarget(t), close());
     const disconnect = () => (setTarget(null), close());
-    const endSession = async () => {
-        await sendCommand('EndSession');
-        disconnect();
-    };
-    const toggleAuto = () => {
-        setAuto(!auto());
-    };
 
     return (
         <>
@@ -50,45 +39,54 @@ export default function CastMenu() {
                 <Icon name={target() ? 'cast_connected' : 'cast'} class={target() ? 'text-accent' : ''} />
                 <Show when={target()}>{(t) => <span class="max-sm:hidden max-w-[10rem] truncate text-sm">{t().name}</span>}</Show>
             </button>
-            <Show when={open()}>
-                <button type="button" tabIndex={-1} aria-label="Fermer" class="bare fixed inset-0 z-50" onClick={close} />
-                <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
-                    <Show when={!target()}>
-                        <p class="label px-4 pt-4">Diffuser sur l'appareil</p>
-                        <For each={list()} fallback={<p class="px-3 py-2 text-sm text-muted">Aucun appareil disponible</p>}>
-                            {(t) => (
-                                <button type="button" class="menu-item" data-nav onClick={() => pick(t)}>
-                                    <Icon name="cast" class="mr-3 text-muted" />
-                                    <span class="min-w-0 flex-1">
-                                        <span class="block truncate">{`${t.name} - ${t.client}`}</span>
-                                        <span class="block truncate text-xs text-muted">{t.userName}</span>
-                                    </span>
-                                </button>
-                            )}
-                        </For>
-                    </Show>
-                    <Show when={target()}>
-                        {(t) => (
+            {open() && (
+                <>
+                    <button type="button" tabIndex={-1} aria-label="Fermer" class="bare fixed inset-0 z-50" onClick={close} />
+                    <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
+                        {!target() && (
                             <>
-                                <p class="truncate px-3 pt-1 text-sm">{t().name}</p>
-                                <p class="truncate px-3 pb-1 text-xs text-muted">{t().client}</p>
-                                <Show when={t().supportedCommands.includes('DisplayContent')}>
-                                    <button type="button" role="menuitemcheckbox" aria-checked={dup()} class="menu-item" data-nav onClick={() => (setDup(!dup()), void sendCommand('DisplayContent'))}>
-                                        <Icon name={dup() ? 'check_box' : 'check_box_outline_blank'} class="mr-3 text-muted" />
-                                        Dupliquer l'affichage
+                                <p class="label px-4 pt-4">Diffuser sur l'appareil</p>
+                                <For each={list()} fallback={<p class="px-3 py-2 text-sm text-muted">Aucun appareil disponible</p>}>
+                                    {(t) => (
+                                        <button type="button" class="menu-item" data-nav onClick={() => (setTarget(t), close())}>
+                                            <Icon name="cast" class="mr-3 text-muted" />
+                                            <span class="min-w-0 flex-1">
+                                                <span class="block truncate">{`${t.name} - ${t.client}`}</span>
+                                                <span class="block truncate text-xs text-muted">{t.userName}</span>
+                                            </span>
+                                        </button>
+                                    )}
+                                </For>
+                            </>
+                        )}
+                        <Show when={target()}>
+                            {(t) => (
+                                <>
+                                    <p class="truncate px-3 pt-1 text-sm">{t().name}</p>
+                                    <p class="truncate px-3 pb-1 text-xs text-muted">{t().client}</p>
+                                    {t().supportedCommands.includes('DisplayContent') && (
+                                        <button type="button" role="menuitemcheckbox" aria-checked={dup()} class="menu-item" data-nav onClick={() => (setDup(!dup()), void sendCommand('DisplayContent'))}>
+                                            <Icon name={dup() ? 'check_box' : 'check_box_outline_blank'} class="mr-3 text-muted" />
+                                            Dupliquer l'affichage
+                                        </button>
+                                    )}
+                                    <button type="button" role="menuitemcheckbox" aria-checked={auto()} class="menu-item" data-nav onClick={() => setAuto(!auto())}>
+                                        <Icon name={auto() ? 'check_box' : 'check_box_outline_blank'} class="mr-3 text-muted" />
+                                        Diffusion automatique
                                     </button>
-                                </Show>
-                                <button type="button" role="menuitemcheckbox" aria-checked={auto()} class="menu-item" data-nav onClick={toggleAuto}>
-                                    <Icon name={auto() ? 'check_box' : 'check_box_outline_blank'} class="mr-3 text-muted" />
-                                    Diffusion automatique
-                                </button>
-                                <Link href="/web/queue" class="menu-item" data-nav onClick={close}>
-                                    <Icon name="settings_remote" class="mr-3 text-muted" />
-                                    Télécommande
-                                </Link>
-                                <Show
-                                    when={ask()}
-                                    fallback={
+                                    <Link href="/web/queue" class="menu-item" data-nav onClick={close}>
+                                        <Icon name="settings_remote" class="mr-3 text-muted" />
+                                        Télécommande
+                                    </Link>
+                                    {ask() ? (
+                                        <>
+                                            <p class="px-3 pt-2 text-sm">Terminer la session sur cet appareil ?</p>
+                                            <div class="flex space-x-2 px-3 pb-1">
+                                                <button type="button" class="menu-item" data-nav onClick={() => void sendCommand('EndSession').then(disconnect)}>Oui</button>
+                                                <button type="button" class="menu-item" data-nav onClick={() => setAsk(false)}>Non</button>
+                                            </div>
+                                        </>
+                                    ) : (
                                         <button
                                             type="button"
                                             class="menu-item"
@@ -98,19 +96,13 @@ export default function CastMenu() {
                                             <Icon name="link_off" class="mr-3 text-muted" />
                                             Déconnecter
                                         </button>
-                                    }
-                                >
-                                    <p class="px-3 pt-2 text-sm">Terminer la session sur cet appareil ?</p>
-                                    <div class="flex space-x-2 px-3 pb-1">
-                                        <button type="button" class="menu-item" data-nav onClick={() => void endSession()}>Oui</button>
-                                        <button type="button" class="menu-item" data-nav onClick={() => setAsk(false)}>Non</button>
-                                    </div>
-                                </Show>
-                            </>
-                        )}
-                    </Show>
-                </div>
-            </Show>
+                                    )}
+                                </>
+                            )}
+                        </Show>
+                    </div>
+                </>
+            )}
         </>
     );
 }

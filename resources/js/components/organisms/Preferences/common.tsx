@@ -85,9 +85,9 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
             <button type="submit" class="primary" data-nav disabled={busy()}>
                 Enregistrer
             </button>
-            <Show when={saved()}>
+            {saved() && (
                 <output class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-raised px-5 py-3 text-sm">Enregistré</output>
-            </Show>
+            )}
         </form>
     );
 }

@@ -16,16 +16,12 @@ const layoutOf = (): string => {
     return /Mobi|Android/i.test(navigator.userAgent) || window.innerWidth < 640 ? 'mobile' : 'desktop';
 };
 
-const paletteOf = (component: string): string => {
-    const name = localPref(component.startsWith('Admin/') ? 'dashboardTheme' : 'appTheme', 'dark');
-    return PALETTES.includes(name) ? name : 'dark';
-};
-
 /** Sets the layout and palette attributes on <html>; called on every Inertia page render. */
 export function applyAppearance(component: string): void {
     current = component;
     document.documentElement.dataset.layout = layoutOf();
-    document.documentElement.dataset.palette = paletteOf(component);
+    const name = localPref(component.startsWith('Admin/') ? 'dashboardTheme' : 'appTheme', 'dark');
+    document.documentElement.dataset.palette = PALETTES.includes(name) ? name : 'dark';
 }
 
 // Other tabs and the preferences page change the settings without a reload.

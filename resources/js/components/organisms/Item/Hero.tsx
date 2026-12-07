@@ -54,7 +54,7 @@ export default function Hero(props: {
                 class={`flex flex-col items-center text-center ${props.backdrop ? 'pt-[59vh] md:pt-[calc(59vh+2.6rem)]' : 'pt-[7.9rem]'}`}
             >
                 {/* without a backdrop Jellyfin shows a wide, square or book item's own image card above the title */}
-                <Show when={!props.backdrop && (wide() || square() || book())}>
+                {!props.backdrop && (wide() || square() || book()) && (
                     <div
                         class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-[13.1rem] w-[13.1rem] max-md:h-[7.75rem] max-md:w-[7.75rem]' : book() ? 'h-[13.1rem] w-[8.75rem] max-md:h-[7.75rem] max-md:w-[5.2rem]' : 'h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]'}`}
                     >
@@ -70,34 +70,33 @@ export default function Hero(props: {
                             )}
                         </Show>
                     </div>
-                </Show>
-                <Show
-                    when={it().Type === 'Episode'}
-                    fallback={
-                        <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
-                            {(src) => (
-                                <img
-                                    src={src()}
-                                    alt={it().Name}
-                                    class="max-h-[8rem] max-w-[80vw]"
-                                    onError={() => setLogoFailed(true)}
-                                />
-                            )}
-                        </Show>
-                    }
-                >
-                    <h1 class={TITLE}>
-                        <Link href={`/web/items/${item()?.SeriesId}`} class="focusable rounded" data-nav>
-                            {item()?.SeriesName}
-                        </Link>
-                    </h1>
-                    <p class="text-[2rem] font-semibold text-soft max-md:text-[1.3rem]">
-                        <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
-                            {item()?.SeasonName}
-                        </Link>
-                        {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
-                    </p>
-                </Show>
+                )}
+                {it().Type === 'Episode' ? (
+                    <>
+                        <h1 class={TITLE}>
+                            <Link href={`/web/items/${item()?.SeriesId}`} class="focusable rounded" data-nav>
+                                {item()?.SeriesName}
+                            </Link>
+                        </h1>
+                        <p class="text-[2rem] font-semibold text-soft max-md:text-[1.3rem]">
+                            <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
+                                {item()?.SeasonName}
+                            </Link>
+                            {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
+                        </p>
+                    </>
+                ) : (
+                    <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
+                        {(src) => (
+                            <img
+                                src={src()}
+                                alt={it().Name}
+                                class="max-h-[8rem] max-w-[80vw]"
+                                onError={() => setLogoFailed(true)}
+                            />
+                        )}
+                    </Show>
+                )}
                 <Show when={item()?.OriginalTitle && item()?.OriginalTitle !== it().Name}>
                     <p class="text-muted">{item()?.OriginalTitle}</p>
                 </Show>
@@ -143,8 +142,8 @@ export default function Hero(props: {
                         <Icon name="play_arrow" class="mr-2" />
                         {resume() > 0 ? `Reprendre à ${clock(resume())}` : 'Lire'}
                     </Link>
-                    <Show when={resume() > 0}>
-                        {/* data-ticks 0 keeps the TV app's play link starting from the beginning too */}
+                    {resume() > 0 && (
+                        /* data-ticks 0 keeps the TV app's play link starting from the beginning too */
                         <Link
                             href={`/web/items/${it().Id}/play`}
                             data-ticks={0}
@@ -156,14 +155,14 @@ export default function Hero(props: {
                             <Icon name="replay" class="mr-2" />
                             Depuis le début
                         </Link>
-                    </Show>
+                    )}
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
-                    <Show when={book() && canDownload(it())}>
+                    {book() && canDownload(it()) && (
                         <a class="btn icon action" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
-                    </Show>
+                    )}
                     <button
                         type="button"
                         class="icon action"

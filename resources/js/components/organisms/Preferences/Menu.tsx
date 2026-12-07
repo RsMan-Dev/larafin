@@ -1,5 +1,5 @@
 import { Link, router } from '../../../lib/inertia';
-import { For, Show } from 'solid-js';
+import { For } from 'solid-js';
 import Icon from '../../atoms/Icon';
 
 const SECTIONS: [string, string, string][] = [
@@ -28,14 +28,14 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         </li>
                     )}
                 </For>
-                <Show when={props.isAdmin}>
+                {props.isAdmin && (
                     <li>
                         <Link href="/web/admin" class="menu-item" data-nav>
                             <Icon name="dashboard" class="mr-4 text-muted" />
                             Tableau de bord
                         </Link>
                     </li>
-                </Show>
+                )}
                 <li>
                     <button
                         type="button"

@@ -1,5 +1,5 @@
 import { Link } from '../../lib/inertia';
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, createSignal, onCleanup, onMount } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { installNav } from '../../input/nav';
 import AppShell from './AppShell';
@@ -30,9 +30,9 @@ export default function AdminLayout(props: { section: string; title: string; chi
 
     return (
         <AppShell title={props.title}>
-            <Show when={open()}>
+            {open() && (
                 <button type="button" tabindex="-1" aria-hidden="true" class="bare fixed inset-x-0 top-14 bottom-0 z-30 bg-black/50 md:hidden" onClick={() => setOpen(false)} />
-            </Show>
+            )}
             <nav
                 aria-label="Administration"
                 class={`fixed top-14 bottom-0 left-0 z-40 w-60 max-w-[85vw] flex-col space-y-1 overflow-y-auto bg-panel p-2 md:flex ${open() ? 'flex' : 'hidden'}`}

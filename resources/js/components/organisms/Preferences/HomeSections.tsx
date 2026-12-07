@@ -53,7 +53,6 @@ function Libraries(props: { views: View[]; state: State }) {
         ids.splice(index + by, 0, ...ids.splice(index, 1));
         props.state.set('OrderedViews', ids);
     };
-    const hide = (id: string, hidden: boolean) => props.state.set('MyMediaExcludes', hidden ? [...excludes(), id] : excludes().filter((v) => v !== id));
     return (
         <>
             <h2 class="text-xl font-semibold">Mes médias : ordre et dossiers masqués</h2>
@@ -62,7 +61,7 @@ function Libraries(props: { views: View[]; state: State }) {
                     {(view, i) => (
                         <li class="flex items-center space-x-2">
                             <div class="flex-1">
-                                <CheckField label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => hide(view.Id, v)} />
+                                <CheckField label={`Masquer ${view.Name}`} checked={excludes().includes(view.Id)} onChange={(v) => props.state.set('MyMediaExcludes', v ? [...excludes(), view.Id] : excludes().filter((x) => x !== view.Id))} />
                             </div>
                             <button type="button" class="icon" data-nav aria-label="Monter" disabled={i() === 0} onClick={() => move(i(), -1)}>
                                 <Icon name="arrow_upward" />

@@ -25,14 +25,11 @@ const find = (types: string) => (term: string) =>
         },
     }).then((r) => r.Items, () => []);
 
-const findPersons = (term: string) =>
-    Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => []);
-
 const ROWS: [string, CardShape, (term: string) => Promise<Entry[]>][] = [
     ['Films', 'portrait', find('Movie')],
     ['Séries', 'portrait', find('Series')],
     ['Épisodes', 'backdrop', find('Episode')],
-    ['Personnes', 'portrait', findPersons],
+    ['Personnes', 'portrait', (term) => Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => [])],
     ['Collections', 'portrait', find('BoxSet')],
     ['Artistes', 'square', find('MusicArtist')],
     ['Albums', 'square', find('MusicAlbum')],
@@ -47,16 +44,12 @@ function Results(props: { term: () => string; kind: () => string }) {
         shape,
         res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0],
     }));
-    const none = () => rows.every((r) => !r.res.loading && !r.res()?.length);
-
     return (
         <>
             <For each={rows}>
                 {(r) => <Row title={r.title} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
             </For>
-            <Show when={none()}>
-                <p class="empty">Aucun résultat</p>
-            </Show>
+            {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">Aucun résultat</p>}
         </>
     );
 }

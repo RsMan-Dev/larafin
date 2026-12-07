@@ -8,12 +8,6 @@ import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
-const progress = (s: Session) => {
-    const total = s.NowPlayingItem?.RunTimeTicks;
-    return total ? Math.min(100, ((s.PlayState?.PositionTicks ?? 0) / total) * 100) : 0;
-};
-
-
 /** Active devices, refreshed every 10 s while the tab is visible. */
 export default function Sessions() {
     const [sessions, { refetch }] = createResource(() => Dashboard_sessions());
@@ -30,15 +24,14 @@ export default function Sessions() {
         clearInterval(timer);
         timer = undefined;
     };
-    const visibility = () => {
-        if (document.hidden) stop();
-        else {
-            void refetch();
-            start();
-        }
-    };
     onMount(() => {
-        makeEventListener(document, 'visibilitychange', visibility);
+        makeEventListener(document, 'visibilitychange', () => {
+            if (document.hidden) stop();
+            else {
+                void refetch();
+                start();
+            }
+        });
         if (!document.hidden) start();
     });
     onCleanup(stop);
@@ -61,15 +54,15 @@ export default function Sessions() {
                                     <>
                                         <p class="truncate text-sm">
                                             {item().Name}
-                                            <Show when={s.PlayState?.IsPaused}> (en pause)</Show>
+                                            {s.PlayState?.IsPaused && ' (en pause)'}
                                         </p>
                                         <div class="h-1 rounded bg-white/10">
-                                            <div class="h-1 rounded bg-accent" style={{ width: `${progress(s)}%` }} />
+                                            <div class="h-1 rounded bg-accent" style={{ width: `${s.NowPlayingItem?.RunTimeTicks ? Math.min(100, ((s.PlayState?.PositionTicks ?? 0) / s.NowPlayingItem.RunTimeTicks) * 100) : 0}%` }} />
                                         </div>
                                     </>
                                 )}
                             </Show>
-                            <Show when={s.SupportsRemoteControl}>
+                            {s.SupportsRemoteControl && (
                                 <div class="flex space-x-1">
                                     <Show when={s.NowPlayingItem}>
                                         <button type="button" class="icon" data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
@@ -83,7 +76,7 @@ export default function Sessions() {
                                         <Icon name="message" />
                                     </button>
                                 </div>
-                            </Show>
+                            )}
                         </li>
                     )}
                 </For>

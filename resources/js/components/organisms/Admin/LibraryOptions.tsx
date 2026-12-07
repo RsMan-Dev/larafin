@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { Libraries_options } from '../../../api/apis/Libraries';
 import { Providers_availableOptions } from '../../../api/apis/Providers';
-import type { AvailableOptions, Choice } from '../../../api/types.gen';
+import type { Choice } from '../../../api/types.gen';
 import type { VirtualFolder } from '../../molecules/LibraryCard';
 import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
@@ -93,8 +93,6 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
         return { ...merged(), TypeOptions: [...rest, { ...typeOptions(type), Type: type, ...patch }] };
     };
     const enabled = (type: string, key: string, all: Choice[]) => typeOptions(type)[key] ?? all.filter((c) => c.DefaultEnabled).map((c) => c.Name);
-    const readers = (a: AvailableOptions) => a.MetadataReaders.map((c) => c.Name).filter((n) => !(merged().DisabledLocalMetadataReaders ?? []).includes(n));
-    const saveProviders = () => post(merged()).then(() => setDraft({}), () => {});
     const stage = (patch: Obj) => setDraft((d) => ({ ...d, ...patch }));
 
     return (
@@ -114,7 +112,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                         <Providers
                             title="Lecteurs de métadonnées locales"
                             all={a().MetadataReaders.map((c) => c.Name)}
-                            on={readers(a())}
+                            on={a().MetadataReaders.map((c) => c.Name).filter((n) => !(merged().DisabledLocalMetadataReaders ?? []).includes(n))}
                             change={(on) => stage({ DisabledLocalMetadataReaders: a().MetadataReaders.map((c) => c.Name).filter((n) => !on.includes(n)) })}
                         />
                         <Providers
@@ -142,7 +140,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                                 </div>
                             )}
                         </For>
-                        <button type="button" class="primary justify-self-start" data-nav onClick={saveProviders}>
+                        <button type="button" class="primary justify-self-start" data-nav onClick={() => post(merged()).then(() => setDraft({}), () => {})}>
                             Enregistrer les fournisseurs
                         </button>
                     </section>

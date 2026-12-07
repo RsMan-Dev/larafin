@@ -53,7 +53,7 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     add(downloadable && FOLDER_DOWNLOAD.includes(type), 'downloadall', 'Tout télécharger', 'file_download');
     add(downloadable && !folder && ['Video', 'Audio', 'Photo'].includes(item.MediaType ?? ''), 'download', 'Télécharger', 'file_download');
     add(downloadable && !folder && ['Video', 'Audio', 'Photo'].includes(item.MediaType ?? ''), 'copystreamurl', 'Copier l’URL du flux', 'link');
-    add('CanDelete' in item && item.CanDelete && !view(item), 'delete', deleteLabel(type), 'delete', true);
+    add('CanDelete' in item && item.CanDelete && !view(item), 'delete', type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer', 'delete', true);
     add(type === 'Playlist' && item.CanDelete, 'editplaylist', 'Modifier la playlist', 'edit');
     add(a.admin && type !== 'Program' && !view(item), 'edit', 'Modifier les métadonnées', 'edit');
     add(a.admin && type !== 'Program', 'editimages', 'Modifier les images', 'image');
@@ -71,8 +71,4 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     add(item.Type === 'Audio' && (item.ArtistItems as unknown[] | undefined)?.length, 'artistlink', 'Voir l’artiste', 'person');
     add(item.Type === 'Audio' && item.HasLyrics, 'lyricslink', 'Voir les paroles', 'lyrics');
     return out;
-}
-
-function deleteLabel(type: string): string {
-    return type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer';
 }
