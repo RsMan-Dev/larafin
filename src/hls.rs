@@ -180,7 +180,8 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     shift(&mut audios, |c| if surround { matches!(c, "dts" | "truehd") } else { matches!(c, "ac3" | "eac3") });
     let audio_map = audio
         .and_then(|a| a.index)
-        .or(o.audio_stream_index)
+        // -1 is how clients say the file has no audio.
+        .or(o.audio_stream_index.filter(|i| *i >= 0))
         .map_or("0:a:0?".to_owned(), |i| format!("0:{}", crate::models::file_index(streams, i)));
     let asked = o
         .max_audio_channels
