@@ -19,29 +19,29 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Users_public = <ThrowOnError extends boolean = false>(options?: Options<UsersPublicData, ThrowOnError>): RequestResult<UsersPublicResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersPublicResponses, unknown, ThrowOnError>({ url: '/users/public', ...options });
+export const Users_public = <ThrowOnError extends boolean = false>(options?: Options<UsersPublicData, ThrowOnError>): RequestResult<UsersPublicResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersPublicResponses, unknown, ThrowOnError>({ url: '/Users/Public', ...options });
 export const Users_authenticateByName = <ThrowOnError extends boolean = false>(options: Options<UsersAuthenticateByNameData, ThrowOnError>): RequestResult<UsersAuthenticateByNameResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersAuthenticateByNameResponses, unknown, ThrowOnError>({
-    url: '/users/authenticate_by_name',
+    url: '/Users/AuthenticateByName',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Users_me = <ThrowOnError extends boolean = false>(options?: Options<UsersMeData, ThrowOnError>): RequestResult<UsersMeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersMeResponses, unknown, ThrowOnError>({ url: '/users/me', ...options });
-export const Users_destroy = <ThrowOnError extends boolean = false>(options: Options<UsersDestroyData, ThrowOnError>): RequestResult<UsersDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<UsersDestroyResponses, unknown, ThrowOnError>({ url: '/users/{id}', ...options });
-export const Users_show = <ThrowOnError extends boolean = false>(options: Options<UsersShowData, ThrowOnError>): RequestResult<UsersShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<UsersShowResponses, unknown, ThrowOnError>({ url: '/users/{id}', ...options });
+export const Users_me = <ThrowOnError extends boolean = false>(options?: Options<UsersMeData, ThrowOnError>): RequestResult<UsersMeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersMeResponses, unknown, ThrowOnError>({ url: '/Users/Me', ...options });
+export const Users_destroy = <ThrowOnError extends boolean = false>(options: Options<UsersDestroyData, ThrowOnError>): RequestResult<UsersDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<UsersDestroyResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
+export const Users_show = <ThrowOnError extends boolean = false>(options: Options<UsersShowData, ThrowOnError>): RequestResult<UsersShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<UsersShowResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
 export const Users_password = <ThrowOnError extends boolean = false>(options: Options<UsersPasswordData, ThrowOnError>): RequestResult<UsersPasswordResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPasswordResponses, unknown, ThrowOnError>({
-    url: '/users/password',
+    url: '/Users/Password',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Users_index = <ThrowOnError extends boolean = false>(options?: Options<UsersIndexData, ThrowOnError>): RequestResult<UsersIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersIndexResponses, unknown, ThrowOnError>({ url: '/users', ...options });
+export const Users_index = <ThrowOnError extends boolean = false>(options?: Options<UsersIndexData, ThrowOnError>): RequestResult<UsersIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersIndexResponses, unknown, ThrowOnError>({ url: '/Users', ...options });
 export const Users_update = <ThrowOnError extends boolean = false>(options: Options<UsersUpdateData, ThrowOnError>): RequestResult<UsersUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersUpdateResponses, unknown, ThrowOnError>({
-    url: '/users',
+    url: '/Users',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -49,7 +49,7 @@ export const Users_update = <ThrowOnError extends boolean = false>(options: Opti
     }
 });
 export const Users_store = <ThrowOnError extends boolean = false>(options: Options<UsersStoreData, ThrowOnError>): RequestResult<UsersStoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersStoreResponses, unknown, ThrowOnError>({
-    url: '/users/new',
+    url: '/Users/New',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -57,7 +57,7 @@ export const Users_store = <ThrowOnError extends boolean = false>(options: Optio
     }
 });
 export const Users_policy = <ThrowOnError extends boolean = false>(options: Options<UsersPolicyData, ThrowOnError>): RequestResult<UsersPolicyResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPolicyResponses, unknown, ThrowOnError>({
-    url: '/users/{id}/policy',
+    url: '/Users/{userId}/Policy',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -65,7 +65,7 @@ export const Users_policy = <ThrowOnError extends boolean = false>(options: Opti
     }
 });
 export const Users_configuration = <ThrowOnError extends boolean = false>(options: Options<UsersConfigurationData, ThrowOnError>): RequestResult<UsersConfigurationResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersConfigurationResponses, unknown, ThrowOnError>({
-    url: '/users/configuration',
+    url: '/Users/Configuration',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -73,11 +73,11 @@ export const Users_configuration = <ThrowOnError extends boolean = false>(option
     }
 });
 export const Users_configurationOf = <ThrowOnError extends boolean = false>(options: Options<UsersConfigurationOfData, ThrowOnError>): RequestResult<UsersConfigurationOfResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersConfigurationOfResponses, unknown, ThrowOnError>({
-    url: '/users/{id}/configuration',
+    url: '/Users/{userId}/Configuration',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Users_logout = <ThrowOnError extends boolean = false>(options?: Options<UsersLogoutData, ThrowOnError>): RequestResult<UsersLogoutResponses, unknown, ThrowOnError> => (options?.client ?? client).post<UsersLogoutResponses, unknown, ThrowOnError>({ url: '/sessions/logout', ...options });
+export const Users_logout = <ThrowOnError extends boolean = false>(options?: Options<UsersLogoutData, ThrowOnError>): RequestResult<UsersLogoutResponses, unknown, ThrowOnError> => (options?.client ?? client).post<UsersLogoutResponses, unknown, ThrowOnError>({ url: '/Sessions/Logout', ...options });

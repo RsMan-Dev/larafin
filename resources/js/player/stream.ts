@@ -1,9 +1,9 @@
 import { createSignal } from 'solid-js';
-import type { BaseItem } from '../types';
+import type { Item } from '../api/types.gen';
 import { maxBitrate, maxWidth } from './prefs';
 import { kindOf } from './subtitles';
 
-export type Stream = NonNullable<BaseItem['MediaStreams']>[number];
+export type Stream = NonNullable<Item['MediaStreams']>[number];
 
 type StreamOptions = {
     video: () => HTMLVideoElement;

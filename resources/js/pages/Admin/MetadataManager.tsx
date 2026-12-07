@@ -1,12 +1,12 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api, userId } from '../../lib/api';
+import { Items_index, Items_userViews } from '../../api/apis/Items';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { openEditor } from '../../components/organisms/Editors';
 import type { EditorKind } from '../../components/organisms/Editors';
 import Icon from '../../components/atoms/Icon';
-import type { BaseItem } from '../../types';
+import type { Entry } from '../../lib/items';
 
 const ACTIONS: [EditorKind, string][] = [
     ['metadata', 'Modifier les métadonnées'],
@@ -15,10 +15,10 @@ const ACTIONS: [EditorKind, string][] = [
     ['subtitles', 'Sous-titres'],
 ];
 const children = (parentId?: string) =>
-    api<{ Items: BaseItem[] }>('/Items', { query: { userId: userId(), parentId, sortBy: 'SortName', fields: 'ChildCount', enableImages: false } }).then((r) => r.Items);
+    Items_index({ query: { parentId, sortBy: 'SortName', fields: 'ChildCount', enableImages: false } }).then((r) => r.Items);
 
 /** One tree row; folders load their children on first expansion. */
-function Node(props: { item: BaseItem; depth: number; pick: (item: BaseItem) => void; picked?: string }) {
+function Node(props: { item: Entry; depth: number; pick: (item: Entry) => void; picked?: string }) {
     const [open, setOpen] = createSignal(false);
     const [items] = createResource(() => (open() ? props.item.Id : undefined), children);
     return (
@@ -47,8 +47,8 @@ function Node(props: { item: BaseItem; depth: number; pick: (item: BaseItem) => 
 
 /** The metadata manager: browse the libraries as a tree, edit the picked item with the item editors. */
 export default function MetadataManager() {
-    const [roots] = createResource(() => api<{ Items: BaseItem[] }>('/UserViews', { query: { userId: userId() } }).then((r) => r.Items));
-    const [picked, setPicked] = createSignal<BaseItem>();
+    const [roots] = createResource(() => Items_userViews().then((r) => r.Items));
+    const [picked, setPicked] = createSignal<Entry>();
     const [notice, setNotice] = createSignal('');
     const edit = (kind: EditorKind) => {
         const item = picked();

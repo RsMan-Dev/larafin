@@ -1,6 +1,7 @@
-import { api, FIELDS, userId } from '../../../lib/api';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
+import { FIELDS, userId } from '../../../lib/api';
 import { imageUrl } from '../../../lib/items';
-import type { BaseItem, ItemsResult } from '../../../types';
+import type { Entry } from '../../../lib/items';
 import { connectRemote, onSocket } from '../../../player/remote';
 
 const NEW: Record<string, string> = { Movie: 'Nouveau film', Episode: 'Nouvel épisode', Audio: 'Nouvelle piste', Video: 'Nouvelle vidéo' };
@@ -38,7 +39,7 @@ async function show(title: string, body: string, tag: string, icon?: string | nu
     if (close) setTimeout(() => note.close(), close);
 }
 
-function announce(item: BaseItem) {
+function announce(item: Entry) {
     const body = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName} - ${item.Name}` : item.Name;
     void show(NEW[item.Type] ?? 'Nouvel élément', body, `newItem${item.Id}`, imageUrl(item, 'Primary', 80), 15000);
 }
@@ -57,16 +58,17 @@ export function initNotifications() {
     onSocket('LibraryChanged', (d: { ItemsAdded?: string[] }) => {
         const ids = (d.ItemsAdded ?? []).slice(0, 12);
         if (!ids.length || !userId() || watching()) return;
-        void api<ItemsResult>(`/Users/${userId()}/Items`, {
+        void Items_indexUsersByUserId({
+            path: { userId: userId() },
             query: {
-                Recursive: true,
-                Limit: 3,
-                Filters: 'IsNotFolder',
-                SortBy: 'DateCreated',
-                SortOrder: 'Descending',
-                Ids: ids.join(','),
-                MediaTypes: 'Audio,Video',
-                Fields: FIELDS,
+                recursive: true,
+                limit: 3,
+                filters: 'IsNotFolder',
+                sortBy: 'DateCreated',
+                sortOrder: 'Descending',
+                ids: ids.join(','),
+                mediaTypes: 'Audio,Video',
+                fields: FIELDS,
             },
         })
             .then((r) => r.Items.forEach(announce))

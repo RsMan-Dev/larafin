@@ -4,10 +4,10 @@ import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
 import CheckField from '../components/molecules/CheckField';
+import { Users_public } from '../api/apis/Users';
 import { QuickConnect_connect, QuickConnect_enabled, QuickConnect_initiate } from '../api/apis/QuickConnect';
 import type { Status } from '../api/types.gen';
 
-type Candidate = { Name: string };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -20,8 +20,7 @@ export default function Login() {
     let timer: number | undefined;
 
     const [users] = createResource(() =>
-        fetch('/Users/Public')
-            .then((r) => (r.ok ? (r.json() as Promise<Candidate[]>) : Promise.reject(new Error(`${r.status} /Users/Public`))))
+        Users_public()
             .catch((e) => {
                 setError(message(e));
                 return [];

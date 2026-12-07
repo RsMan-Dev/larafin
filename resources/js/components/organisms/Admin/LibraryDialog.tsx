@@ -1,6 +1,5 @@
 import { For, createMemo, createSignal, type JSX } from 'solid-js';
-import { Libraries_addPath, Libraries_destroy, Libraries_removePath, Libraries_rename } from '../../../api/apis/Libraries';
-import { api } from '../../../lib/api';
+import { Libraries_addPath, Libraries_destroy, Libraries_removePath, Libraries_rename, Libraries_store } from '../../../api/apis/Libraries';
 import Icon from '../../atoms/Icon';
 import type { Dialog, VirtualFolder } from '../../molecules/LibraryCard';
 import { pickFolder } from './FolderBrowser';
@@ -53,7 +52,7 @@ function Add(props: { done: Done; close: () => void }) {
     const [path, setPath] = createSignal('');
     const submit = (e: SubmitEvent) => {
         e.preventDefault();
-        props.done(api('/Library/VirtualFolders', { method: 'POST', query: { name: name(), collectionType: kind(), paths: path() } }));
+        props.done(Libraries_store({ body: {}, query: { name: name(), collectionType: kind(), paths: path() } }));
         props.close();
     };
     return (
@@ -84,7 +83,7 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
     const [next, setNext] = createSignal(props.name);
     const submit = (e: SubmitEvent) => {
         e.preventDefault();
-        props.done(Libraries_rename({ query: { name: props.name, new_name: next() } }));
+        props.done(Libraries_rename({ query: { name: props.name, newName: next() } }));
         props.close();
     };
     return (

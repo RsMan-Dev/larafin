@@ -3,8 +3,10 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
 import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, userId } from '../lib/api';
-import { endsAt, yearLine } from '../lib/items';
+import { userId } from '../lib/api';
+import { Items_showForUser } from '../api/apis/Items';
+import { LiveTv_channel } from '../api/apis/LiveTv';
+import { endsAt, isItem, yearLine } from '../lib/items';
 import { player } from '../player/controller';
 import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../player/prefs';
 import { pickTrick } from '../components/organisms/Player/Trickplay';
@@ -29,7 +31,8 @@ import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../player/setting
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../player/chapters';
 import { pickedTracks, queuedAfter, queuedBefore } from '../platform/playLink';
 import { watchMouseIdle } from '../hooks/mouseIdle';
-import type { BaseItem } from '../types';
+import { sendProgress } from '../components/organisms/Reader/base';
+import type { Channel, Detail, Item } from '../api/types.gen';
 
 type PlayerProps = {
     item: { Id: string; Name: string };
@@ -47,7 +50,12 @@ const DOUBLE_TAP_MS = 300;
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
     let subs!: ReturnType<typeof createSubs>;
-    const [info, setInfo] = createSignal<BaseItem | null>(null);
+    const [info, setInfo] = createSignal<Item | Channel | null>(null);
+    // The library item, when the page shows one: a live channel has no runtime, chapters or source to read.
+    const playable = () => {
+        const i = info();
+        return i && isItem(i) ? i : null;
+    };
     const [showRemaining, setShowRemaining] = createSignal(localPref('enableVideoRemainingTime') === 'true');
     const trick = () => pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id);
     const toggleRemaining = () => {
@@ -89,7 +97,7 @@ export default function Player(props: PlayerProps) {
     // A "Play all" queue goes first; otherwise the server's next episode.
     const next = () => queuedAfter(props.item.Id) ?? props.next;
 
-    const total = () => length() || (info()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
+    const total = () => length() || (playable()?.RunTimeTicks ?? 0) / TICKS_PER_SECOND;
     const remaining = () => total() - time();
     const title = () => {
         const item = info();
@@ -99,8 +107,11 @@ export default function Player(props: PlayerProps) {
             : item.Name;
     };
     const chapters = () =>
-        chaptersOf(info()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
-    const airingId = () => (info()?.Type === 'TvChannel' ? (info() as { CurrentProgram?: { Id?: string } }).CurrentProgram?.Id : undefined);
+        chaptersOf(playable()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
+    const airingId = () => {
+        const i = info();
+        return i?.Type === 'TvChannel' ? i.CurrentProgram?.Id : undefined;
+    };
     const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
     const attachments = () => (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? [];
@@ -116,20 +127,7 @@ export default function Player(props: PlayerProps) {
         fail,
     });
 
-    const send = (stopped = false) => {
-        if (props.live) return Promise.resolve(undefined);
-        const body = { position_seconds: Math.floor(video.currentTime) };
-        const token = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '';
-        return fetch(`/web/items/${props.item.Id}/progress`, {
-            method: 'POST',
-            headers: {
-                'content-type': 'application/json',
-                accept: 'application/json',
-                'x-xsrf-token': decodeURIComponent(token),
-            },
-            body: JSON.stringify(stopped ? { ...body, stopped: true } : body),
-        });
-    };
+    const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped));
 
     const stop = () =>
         send(true)
@@ -174,7 +172,7 @@ export default function Player(props: PlayerProps) {
     };
     const skip = (sec: number) => seek(video.currentTime + sec);
     const chapterJump = (dir: -1 | 1) => {
-        const list = chaptersOf(info());
+        const list = chaptersOf(playable());
         const target = dir > 0 ? nextChapterStart(list, ticks()) : previousChapterStart(list, ticks());
         if (target !== null) seek(target / TICKS_PER_SECOND);
         else (dir > 0 ? playNext() : seek(0));
@@ -306,7 +304,9 @@ export default function Player(props: PlayerProps) {
         onCleanup(watchMouseIdle());
         subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
-        void api<BaseItem>(props.live ? `/LiveTv/Channels/${props.item.Id}` : `/Users/${userId()}/Items/${props.item.Id}`).then((item) => {
+        const loaded: Promise<Detail | Channel> = props.live ? LiveTv_channel({ path: { channelId: props.item.Id } }) : Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } });
+        void loaded.then((item) => {
+            if (!isItem(item) && item.Type !== 'TvChannel') return;
             setInfo(item);
             const media = (item.MediaSources?.[0] ?? {}) as {
                 DefaultAudioStreamIndex?: number;
@@ -369,7 +369,7 @@ export default function Player(props: PlayerProps) {
                     {(s) => (
                         <track
                             kind="subtitles"
-                            srclang={s.Language}
+                            srclang={s.Language ?? undefined}
                             label={label(s)}
                             src={`/videos/${props.item.Id}/${props.item.Id}/subtitles/${s.Index}/stream.vtt`}
                             ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
@@ -381,7 +381,7 @@ export default function Player(props: PlayerProps) {
             <div class="absolute inset-0" onPointerUp={onSurface} />
             <Osd
                 title={title()}
-                endsAt={endsAt(info()?.RunTimeTicks, time() * TICKS_PER_SECOND)}
+                endsAt={endsAt(playable()?.RunTimeTicks, time() * TICKS_PER_SECOND)}
                 visible={visible()}
                 paused={paused()}
                 time={time()}

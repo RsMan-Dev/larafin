@@ -64,7 +64,7 @@ export default function Users() {
     const remove = async (user: User) => {
         setDoomed(null);
         try {
-            await Users_destroy({ path: { id: user.Id } });
+            await Users_destroy({ path: { userId: user.Id } });
             mutate(users()?.filter((u) => u.Id !== user.Id));
         } catch (e) {
             setError(message(e));

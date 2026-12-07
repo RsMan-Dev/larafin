@@ -1,7 +1,6 @@
 import { router } from '../../../lib/inertia';
-import { api, userId } from '../../../lib/api';
-import { downloadUrl } from '../../../lib/items';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { downloadUrl, isItem } from '../../../lib/items';
+import type { Entry } from '../../../lib/items';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../../../player/controller';
 import { addToCollection, addToPlaylist } from './AddTo';
@@ -12,8 +11,9 @@ import { editPlaylist } from './PlaylistEdit';
 import { playItem } from '../Item/playback';
 import { refreshItem } from './Refresh';
 import { Collections_remove } from '../../../api/apis/Collections';
-import { Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
-import { Recordings_cancelSeriesTimer, Recordings_cancelTimer } from '../../../api/apis/Recordings';
+import { Items_index } from '../../../api/apis/Items';
+import { Music_byId } from '../../../api/apis/Music';
+import { Playlists_entries, Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
 
 /** What the host should do afterwards: nothing, reload the item, or drop it from its list. */
 export type Outcome = 'none' | 'changed' | 'removed';
@@ -34,11 +34,11 @@ const visit = (url: string) => void router.visit(url);
 const changed = (ok: boolean): Outcome => (ok ? 'changed' : 'none');
 
 /** Items to play for a folder, artist or genre, shuffled when asked. */
-async function expand(item: BaseItem, shuffle: boolean): Promise<string[]> {
+async function expand(item: Entry, shuffle: boolean): Promise<string[]> {
     const scope: Record<string, string> =
-        item.Type === 'MusicArtist' ? { ArtistIds: item.Id } : item.Type === 'MusicGenre' || item.Type === 'Genre' ? { GenreIds: item.Id } : { ParentId: item.Id };
-    const r = await api<ItemsResult>('/Items', {
-        query: { ...scope, Recursive: true, MediaTypes: 'Audio,Video', SortBy: shuffle ? 'Random' : 'SortName', Limit: 300, userId: userId() },
+        item.Type === 'MusicArtist' ? { artistIds: item.Id } : item.Type === 'MusicGenre' || item.Type === 'Genre' ? { GenreIds: item.Id } : { parentId: item.Id };
+    const r = await Items_index({
+        query: { ...scope, recursive: true, mediaTypes: 'Audio,Video', sortBy: shuffle ? 'Random' : 'SortName', limit: 300 },
     });
     return r.Items.map((i) => i.Id);
 }
@@ -51,8 +51,8 @@ function download(id: string) {
 }
 
 /** Runs one menu command on an item. */
-export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): Promise<Outcome> {
-    const ids = () => (item.IsFolder ? expand(item, false) : Promise.resolve([item.Id]));
+export async function runCommand(id: string, item: Entry, ctx: MenuContext): Promise<Outcome> {
+    const ids = () => ('IsFolder' in item && item.IsFolder ? expand(item, false) : Promise.resolve([item.Id]));
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
         case 'slideshow':
@@ -76,7 +76,7 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
             await player.play(await expand(item, true));
             return 'none';
         case 'instantmix': {
-            const mix = await api<ItemsResult>(`/Items/${item.Id}/InstantMix`, { query: { userId: userId(), limit: 200 } });
+            const mix = await Music_byId({ path: { itemId: item.Id } });
             await player.play(mix.Items.map((i) => i.Id));
             return 'none';
         }
@@ -90,16 +90,10 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
             return changed(await addToPlaylist([item]));
         case 'editplaylist':
             return changed(await editPlaylist(item));
-        case 'canceltimer':
-            await Recordings_cancelTimer({ path: { id: String(item.TimerId ?? item.Id) } });
-            return 'changed';
-        case 'cancelseriestimer':
-            await Recordings_cancelSeriesTimer({ path: { id: String(item.SeriesTimerId ?? item.Id) } });
-            return 'changed';
         case 'download':
             return download(item.Id), 'none';
         case 'downloadall': {
-            const r = await api<ItemsResult>('/Items', { query: { ParentId: item.Id, Recursive: true, MediaTypes: 'Audio,Video', userId: userId() } });
+            const r = await Items_index({ query: { parentId: item.Id, recursive: true, mediaTypes: 'Audio,Video' } });
             r.Items.forEach((i) => download(i.Id));
             return 'none';
         }
@@ -113,22 +107,24 @@ export async function runCommand(id: string, item: BaseItem, ctx: MenuContext): 
         case 'refresh':
             return changed(await refreshItem(item));
         case 'removefromplaylist':
-            await Playlists_remove({ path: { id: ctx.playlistId ?? '' }, query: { entry_ids: String(item.PlaylistItemId) } });
+            if (!('PlaylistItemId' in item)) return 'none';
+            await Playlists_remove({ path: { playlistId: ctx.playlistId ?? '' }, query: { entryIds: item.PlaylistItemId } });
             return 'removed';
         case 'movetop':
         case 'movebottom': {
-            const total = await api<ItemsResult>(`/Playlists/${ctx.playlistId}/Items`, { query: { userId: userId(), limit: 1 } });
+            if (!('PlaylistItemId' in item)) return 'none';
+            const total = await Playlists_entries({ path: { playlistId: ctx.playlistId ?? '' }, query: { limit: 1 } });
             const index = id === 'movetop' ? 0 : total.TotalRecordCount - 1;
-            await Playlists_moveItem({ path: { id: ctx.playlistId ?? '', entry_id: String(item.PlaylistItemId), new_index: index } });
+            await Playlists_moveItem({ path: { playlistId: ctx.playlistId ?? '', itemId: item.PlaylistItemId, newIndex: index } });
             return 'changed';
         }
         case 'removefromcollection':
-            await Collections_remove({ path: { id: ctx.collectionId ?? '' }, query: { ids: item.Id } });
+            await Collections_remove({ path: { collectionId: ctx.collectionId ?? '' }, query: { ids: item.Id } });
             return 'removed';
         case 'albumlink':
-            return visit(`/web/items/${item.AlbumId}`), 'none';
+            return visit(`/web/items/${isItem(item) ? item.AlbumId : ''}`), 'none';
         case 'artistlink':
-            return visit(`/web/items/${(item.ArtistItems as { Id: string }[])[0].Id}`), 'none';
+            return visit(`/web/items/${isItem(item) ? (item.ArtistItems?.[0]?.Id ?? '') : ''}`), 'none';
         case 'lyricslink':
             return visit(`/web/items/${item.Id}`), 'none';
         default:

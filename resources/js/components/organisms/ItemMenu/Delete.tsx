@@ -1,16 +1,16 @@
 import { createSignal } from 'solid-js';
 import { Deletion_destroy } from '../../../api/apis/Deletion';
-import type { BaseItem } from '../../../types';
+import type { Entry } from '../../../lib/items';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import { openLayer } from './host';
 
 /** Confirms, then deletes the item from disk and library; resolves true once deleted. */
-export function deleteItem(item: BaseItem): Promise<boolean> {
+export function deleteItem(item: Entry): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [error, setError] = createSignal('');
         const remove = () =>
-            Deletion_destroy({ path: { id: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'));
+            Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'));
         return (
             <Dialog
                 title={item.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer'}
@@ -36,12 +36,12 @@ export function deleteItem(item: BaseItem): Promise<boolean> {
 }
 
 /** Confirms, then deletes the items from disk and library; resolves the ids actually deleted. */
-export function deleteItems(items: BaseItem[]): Promise<string[]> {
+export function deleteItems(items: Entry[]): Promise<string[]> {
     return openLayer<string[]>((done) => {
         const [error, setError] = createSignal('');
         const one = items.length === 1 ? items[0] : undefined;
         const remove = () =>
-            Promise.all(items.map((item) => Deletion_destroy({ path: { id: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
+            Promise.all(items.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
                 const deleted = ids.filter((id) => id !== '');
                 if (deleted.length < items.length) setError('La suppression a échoué.');
                 done(deleted);

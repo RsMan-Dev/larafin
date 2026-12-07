@@ -1,11 +1,14 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { api, itemCalls, userId } from '../lib/api';
-import { detailBackdrop, imageUrl } from '../lib/items';
+import { itemCalls, userId } from '../lib/api';
+import { detailBackdrop, isItem, listItems, type Entry } from '../lib/items';
+import { Items_showForUser } from '../api/apis/Items';
+import { Shows_episodes } from '../api/apis/Shows';
+import type { UserDataResource } from '../api/types.gen';
 import AppShell from '../components/templates/AppShell';
 import Cast from '../components/organisms/Item/Cast';
 import { Albums, Children, Playlist, Related } from '../components/organisms/Item/Collection';
 import Episodes from '../components/organisms/Item/Episodes';
-import { Scenes, Schedule, Specials } from '../components/organisms/Item/Extras';
+import { Schedule, Specials } from '../components/organisms/Item/Extras';
 import Hero from '../components/organisms/Item/Hero';
 import Info from '../components/organisms/Item/Info';
 import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
@@ -13,29 +16,34 @@ import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
-import type { BaseItem, CardShape, ItemsResult, UserData } from '../types';
+import type { CardShape } from '../types';
 
 const shapeOf = (type: string): CardShape =>
     type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait';
 
+// The Item-only view of an entry: seasons, episodes, media sources and streams exist on items alone.
+const media = (entry: Entry) => (isItem(entry) ? entry : undefined);
+
 /** Type-specific sections. */
-function Kind(props: { item: BaseItem }) {
-    const user = userId();
+function Kind(props: { item: Entry }) {
 
     const type = createMemo(() => props.item.Type);
     const kinds: Record<string, () => JSX.Element> = {
         Series: () => (
-            <>
-                <Series item={props.item} />
-                <Schedule item={props.item} />
-            </>
+            <Show when={media(props.item)}>
+                {(m) => (
+                    <>
+                        <Series item={m()} />
+                        <Schedule item={m()} />
+                    </>
+                )}
+            </Show>
         ),
-        Season: () => <Episodes item={props.item} />,
+        Season: () => <Show when={media(props.item)}>{(m) => <Episodes item={m()} />}</Show>,
         Episode: () => (
             <Shelf
                 title="Autres épisodes de la saison"
-                path={`/Shows/${props.item.SeriesId}/Episodes`}
-                query={{ SeasonId: props.item.SeasonId ?? '', userId: user }}
+                load={() => listItems(Shows_episodes({ path: { seriesId: media(props.item)?.SeriesId ?? '' }, query: { seasonId: media(props.item)?.SeasonId ?? '' } }))}
                 shape="backdrop"
             />
         ),
@@ -54,19 +62,19 @@ function Kind(props: { item: BaseItem }) {
 function Detail(props: { id: string }) {
     const calls = itemCalls(props.id);
     calls.similar.catch(() => undefined);
-    let first: Promise<BaseItem> | null = calls.item;
+    let first: Promise<Entry> | null = calls.item;
     const [item, { mutate, refetch }] = createResource(() => {
-        const pending = first ?? api<BaseItem>(`/Users/${userId()}/Items/${props.id}`);
+        const pending = first ?? Items_showForUser({ path: { userId: userId(), itemId: props.id } });
         first = null;
         return pending;
     });
     const [error, setError] = createSignal('');
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const changed = (outcome: string) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined);
-    const update = (data: UserData) => mutate((i) => i && { ...i, UserData: data });
+    const update = (data: UserDataResource) => mutate((i) => i && { ...i, UserData: data });
     // A backdrop that fails to load falls back to the layout without one, as if the item had none.
     const [broken, setBroken] = createSignal(false);
-    const backdrop = () => (broken() ? null : detailBackdrop(item()!));
+    const backdrop = (it: Entry) => (broken() ? null : detailBackdrop(it));
 
     return (
         <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : 'Chargement…'}</p>}>
@@ -75,7 +83,7 @@ function Detail(props: { id: string }) {
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
                     <Alert text={error()} />
                     <div class="relative -mt-[5.5rem]">
-                        <Show when={backdrop()}>
+                        <Show when={backdrop(it())}>
                             {(src) => (
                                 <img
                                     src={src()}
@@ -86,24 +94,23 @@ function Detail(props: { id: string }) {
                                 />
                             )}
                         </Show>
-                        <Hero item={it()} backdrop={!!backdrop()} update={update} fail={fail} changed={changed} />
+                        <Hero item={it()} backdrop={!!backdrop(it())} update={update} fail={fail} changed={changed} />
                     </div>
                     <Info item={it()} />
-                    <Specials item={it()} />
-                    <Scenes item={it()} />
-                    <Cast people={(it().People ?? []).filter((p) => p.Type !== 'GuestStar')} />
-                    <Cast title="Invités" people={(it().People ?? []).filter((p) => p.Type === 'GuestStar')} />
+                    <Show when={media(it())}>
+                        {(m) => (
+                            <>
+                                <Specials item={m()} />
+                            </>
+                        )}
+                    </Show>
+                    <Cast people={(media(it())?.People ?? []).filter((p) => p.Type !== 'GuestStar')} />
+                    <Cast title="Invités" people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
                     <Show when={['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type)}>
                         <MoreFromArtist item={it()} />
                     </Show>
-                    <Shelf
-                        title="Plus comme ceci"
-                        path={`/Items/${it().Id}/Similar`}
-                        query={{ userId: userId(), Limit: 12 }}
-                        items={calls.similar}
-                        shape={shapeOf(it().Type)}
-                    />
+                    <Shelf title="Plus comme ceci" load={() => listItems(calls.similar)} shape={shapeOf(it().Type)} />
                 </>
             )}
         </Show>

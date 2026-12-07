@@ -19,18 +19,18 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Backup_index = <ThrowOnError extends boolean = false>(options?: Options<BackupIndexData, ThrowOnError>): RequestResult<BackupIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<BackupIndexResponses, unknown, ThrowOnError>({ url: '/backup', ...options });
+export const Backup_index = <ThrowOnError extends boolean = false>(options?: Options<BackupIndexData, ThrowOnError>): RequestResult<BackupIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<BackupIndexResponses, unknown, ThrowOnError>({ url: '/Backup', ...options });
 export const Backup_create = <ThrowOnError extends boolean = false>(options: Options<BackupCreateData, ThrowOnError>): RequestResult<BackupCreateResponses, unknown, ThrowOnError> => (options.client ?? client).post<BackupCreateResponses, unknown, ThrowOnError>({
-    url: '/backup/create',
+    url: '/Backup/Create',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Backup_manifest = <ThrowOnError extends boolean = false>(options: Options<BackupManifestData, ThrowOnError>): RequestResult<BackupManifestResponses, unknown, ThrowOnError> => (options.client ?? client).get<BackupManifestResponses, unknown, ThrowOnError>({ url: '/backup/manifest', ...options });
+export const Backup_manifest = <ThrowOnError extends boolean = false>(options: Options<BackupManifestData, ThrowOnError>): RequestResult<BackupManifestResponses, unknown, ThrowOnError> => (options.client ?? client).get<BackupManifestResponses, unknown, ThrowOnError>({ url: '/Backup/Manifest', ...options });
 export const Backup_restore = <ThrowOnError extends boolean = false>(options: Options<BackupRestoreData, ThrowOnError>): RequestResult<BackupRestoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<BackupRestoreResponses, unknown, ThrowOnError>({
-    url: '/backup/restore',
+    url: '/Backup/Restore',
     ...options,
     headers: {
         'Content-Type': 'application/json',

@@ -19,50 +19,50 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Recordings_stream = <ThrowOnError extends boolean = false>(options: Options<RecordingsStreamData, ThrowOnError>): RequestResult<RecordingsStreamResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsStreamResponses, unknown, ThrowOnError>({ url: '/live_tv/live_recordings/{id}/stream', ...options });
-export const Recordings_timers = <ThrowOnError extends boolean = false>(options?: Options<RecordingsTimersData, ThrowOnError>): RequestResult<RecordingsTimersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsTimersResponses, unknown, ThrowOnError>({ url: '/live_tv/timers', ...options });
+export const Recordings_stream = <ThrowOnError extends boolean = false>(options: Options<RecordingsStreamData, ThrowOnError>): RequestResult<RecordingsStreamResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsStreamResponses, unknown, ThrowOnError>({ url: '/LiveTv/LiveRecordings/{recordingId}/stream', ...options });
+export const Recordings_timers = <ThrowOnError extends boolean = false>(options?: Options<RecordingsTimersData, ThrowOnError>): RequestResult<RecordingsTimersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsTimersResponses, unknown, ThrowOnError>({ url: '/LiveTv/Timers', ...options });
 export const Recordings_storeTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsStoreTimerData, ThrowOnError>): RequestResult<RecordingsStoreTimerResponses, unknown, ThrowOnError> => (options.client ?? client).post<RecordingsStoreTimerResponses, unknown, ThrowOnError>({
-    url: '/live_tv/timers',
+    url: '/LiveTv/Timers',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Recordings_timerDefaults = <ThrowOnError extends boolean = false>(options?: Options<RecordingsTimerDefaultsData, ThrowOnError>): RequestResult<RecordingsTimerDefaultsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsTimerDefaultsResponses, unknown, ThrowOnError>({ url: '/live_tv/timers/defaults', ...options });
-export const Recordings_cancelTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsCancelTimerData, ThrowOnError>): RequestResult<RecordingsCancelTimerResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsCancelTimerResponses, unknown, ThrowOnError>({ url: '/live_tv/timers/{id}', ...options });
-export const Recordings_timer = <ThrowOnError extends boolean = false>(options: Options<RecordingsTimerData, ThrowOnError>): RequestResult<RecordingsTimerResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsTimerResponses, unknown, ThrowOnError>({ url: '/live_tv/timers/{id}', ...options });
+export const Recordings_timerDefaults = <ThrowOnError extends boolean = false>(options?: Options<RecordingsTimerDefaultsData, ThrowOnError>): RequestResult<RecordingsTimerDefaultsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsTimerDefaultsResponses, unknown, ThrowOnError>({ url: '/LiveTv/Timers/Defaults', ...options });
+export const Recordings_cancelTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsCancelTimerData, ThrowOnError>): RequestResult<RecordingsCancelTimerResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsCancelTimerResponses, unknown, ThrowOnError>({ url: '/LiveTv/Timers/{timerId}', ...options });
+export const Recordings_timer = <ThrowOnError extends boolean = false>(options: Options<RecordingsTimerData, ThrowOnError>): RequestResult<RecordingsTimerResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsTimerResponses, unknown, ThrowOnError>({ url: '/LiveTv/Timers/{timerId}', ...options });
 export const Recordings_updateTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsUpdateTimerData, ThrowOnError>): RequestResult<RecordingsUpdateTimerResponses, unknown, ThrowOnError> => (options.client ?? client).post<RecordingsUpdateTimerResponses, unknown, ThrowOnError>({
-    url: '/live_tv/timers/{id}',
+    url: '/LiveTv/Timers/{timerId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Recordings_seriesTimers = <ThrowOnError extends boolean = false>(options?: Options<RecordingsSeriesTimersData, ThrowOnError>): RequestResult<RecordingsSeriesTimersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsSeriesTimersResponses, unknown, ThrowOnError>({ url: '/live_tv/series_timers', ...options });
+export const Recordings_seriesTimers = <ThrowOnError extends boolean = false>(options?: Options<RecordingsSeriesTimersData, ThrowOnError>): RequestResult<RecordingsSeriesTimersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsSeriesTimersResponses, unknown, ThrowOnError>({ url: '/LiveTv/SeriesTimers', ...options });
 export const Recordings_storeSeriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsStoreSeriesTimerData, ThrowOnError>): RequestResult<RecordingsStoreSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).post<RecordingsStoreSeriesTimerResponses, unknown, ThrowOnError>({
-    url: '/live_tv/series_timers',
+    url: '/LiveTv/SeriesTimers',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Recordings_cancelSeriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsCancelSeriesTimerData, ThrowOnError>): RequestResult<RecordingsCancelSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsCancelSeriesTimerResponses, unknown, ThrowOnError>({ url: '/live_tv/series_timers/{id}', ...options });
-export const Recordings_seriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsSeriesTimerData, ThrowOnError>): RequestResult<RecordingsSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsSeriesTimerResponses, unknown, ThrowOnError>({ url: '/live_tv/series_timers/{id}', ...options });
+export const Recordings_cancelSeriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsCancelSeriesTimerData, ThrowOnError>): RequestResult<RecordingsCancelSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsCancelSeriesTimerResponses, unknown, ThrowOnError>({ url: '/LiveTv/SeriesTimers/{timerId}', ...options });
+export const Recordings_seriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsSeriesTimerData, ThrowOnError>): RequestResult<RecordingsSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsSeriesTimerResponses, unknown, ThrowOnError>({ url: '/LiveTv/SeriesTimers/{timerId}', ...options });
 export const Recordings_updateSeriesTimer = <ThrowOnError extends boolean = false>(options: Options<RecordingsUpdateSeriesTimerData, ThrowOnError>): RequestResult<RecordingsUpdateSeriesTimerResponses, unknown, ThrowOnError> => (options.client ?? client).post<RecordingsUpdateSeriesTimerResponses, unknown, ThrowOnError>({
-    url: '/live_tv/series_timers/{id}',
+    url: '/LiveTv/SeriesTimers/{timerId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Recordings_recordings = <ThrowOnError extends boolean = false>(options?: Options<RecordingsRecordingsData, ThrowOnError>): RequestResult<RecordingsRecordingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsRecordingsResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings', ...options });
-export const Recordings_folders = <ThrowOnError extends boolean = false>(options?: Options<RecordingsFoldersData, ThrowOnError>): RequestResult<RecordingsFoldersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsFoldersResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/folders', ...options });
-export const Recordings_groups = <ThrowOnError extends boolean = false>(options?: Options<RecordingsGroupsData, ThrowOnError>): RequestResult<RecordingsGroupsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsGroupsResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/groups', ...options });
-export const Recordings_groupsSeries = <ThrowOnError extends boolean = false>(options?: Options<RecordingsGroupsSeriesData, ThrowOnError>): RequestResult<RecordingsGroupsSeriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsGroupsSeriesResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/series', ...options });
-export const Recordings_group = <ThrowOnError extends boolean = false>(options: Options<RecordingsGroupData, ThrowOnError>): RequestResult<RecordingsGroupResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsGroupResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/groups/{id}', ...options });
-export const Recordings_destroyRecording = <ThrowOnError extends boolean = false>(options: Options<RecordingsDestroyRecordingData, ThrowOnError>): RequestResult<RecordingsDestroyRecordingResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsDestroyRecordingResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/{id}', ...options });
-export const Recordings_recording = <ThrowOnError extends boolean = false>(options: Options<RecordingsRecordingData, ThrowOnError>): RequestResult<RecordingsRecordingResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsRecordingResponses, unknown, ThrowOnError>({ url: '/live_tv/recordings/{id}', ...options });
+export const Recordings_recordings = <ThrowOnError extends boolean = false>(options?: Options<RecordingsRecordingsData, ThrowOnError>): RequestResult<RecordingsRecordingsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsRecordingsResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings', ...options });
+export const Recordings_folders = <ThrowOnError extends boolean = false>(options?: Options<RecordingsFoldersData, ThrowOnError>): RequestResult<RecordingsFoldersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsFoldersResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/Folders', ...options });
+export const Recordings_groups = <ThrowOnError extends boolean = false>(options?: Options<RecordingsGroupsData, ThrowOnError>): RequestResult<RecordingsGroupsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsGroupsResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/Groups', ...options });
+export const Recordings_groupsSeries = <ThrowOnError extends boolean = false>(options?: Options<RecordingsGroupsSeriesData, ThrowOnError>): RequestResult<RecordingsGroupsSeriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecordingsGroupsSeriesResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/Series', ...options });
+export const Recordings_group = <ThrowOnError extends boolean = false>(options: Options<RecordingsGroupData, ThrowOnError>): RequestResult<RecordingsGroupResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsGroupResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/Groups/{groupId}', ...options });
+export const Recordings_destroyRecording = <ThrowOnError extends boolean = false>(options: Options<RecordingsDestroyRecordingData, ThrowOnError>): RequestResult<RecordingsDestroyRecordingResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RecordingsDestroyRecordingResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/{recordingId}', ...options });
+export const Recordings_recording = <ThrowOnError extends boolean = false>(options: Options<RecordingsRecordingData, ThrowOnError>): RequestResult<RecordingsRecordingResponses, unknown, ThrowOnError> => (options.client ?? client).get<RecordingsRecordingResponses, unknown, ThrowOnError>({ url: '/LiveTv/Recordings/{recordingId}', ...options });

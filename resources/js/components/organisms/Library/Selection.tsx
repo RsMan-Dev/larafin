@@ -1,11 +1,13 @@
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { api, userId } from '../../../lib/api';
-import { Versions_merge } from '../../../api/apis/Versions';
+import { userId } from '../../../lib/api';
+import { Collections_add, Collections_store } from '../../../api/apis/Collections';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
+import { Playlists_add, Playlists_store } from '../../../api/apis/Playlists';
 import { Userdata_favoriteForUser, Userdata_playedForUser, Userdata_unfavoriteForUser, Userdata_unplayedForUser } from '../../../api/apis/Userdata';
-import { listItems } from '../../../lib/items';
-import type { UserData } from '../../../types';
+import { Versions_merge } from '../../../api/apis/Versions';
+import type { UserDataResource } from '../../../api/types.gen';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import { access } from '../ItemMenu/access';
@@ -20,13 +22,16 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const playlist = props.kind === 'Playlist';
     const [name, setName] = createSignal('');
     const [existing] = createResource(() =>
-        listItems(`/Users/${userId()}/Items`, { IncludeItemTypes: props.kind, Recursive: true, SortBy: 'SortName' }),
+        Items_indexUsersByUserId({ path: { userId: userId() }, query: { includeItemTypes: props.kind, recursive: true, sortBy: 'SortName' } }).then(
+            (r) => r.Items,
+            () => [],
+        ),
     );
     const run = (job: Promise<unknown>) => job.then(props.onDone, fail);
     const ids = props.ids.join(',');
-    const base = playlist ? '/Playlists' : '/Collections';
-    const add = (id: string) => run(api(`${base}/${id}/Items`, { method: 'POST', query: { Ids: ids, UserId: userId() } }));
-    const create = () => run(api(base, { method: 'POST', query: { Name: name().trim(), Ids: ids, UserId: userId() } }));
+    // Playlist creation takes its ids in the body, collection creation in the query.
+    const add = (id: string) => run(playlist ? Playlists_add({ path: { playlistId: id }, query: { ids } }) : Collections_add({ path: { collectionId: id }, query: { ids } }));
+    const create = () => run(playlist ? Playlists_store({ body: { Name: name().trim(), Ids: props.ids } }) : Collections_store({ query: { name: name().trim(), ids } }));
     return (
         <Dialog title={playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'} onClose={props.onDone}>
             <div class="mb-3 max-h-56 overflow-y-auto">
@@ -61,9 +66,9 @@ export default function SelectionBar() {
     const [more, setMore] = createSignal(false);
     const ids = () => selected().map((i) => i.Id);
     const run = (fn: () => void) => () => (setMore(false), fn());
-    const mark = (call: (o: { path: { user_id: string; id: string } }) => Promise<unknown>, data: Partial<UserData>) => {
+    const mark = (call: (o: { path: { userId: string; itemId: string } }) => Promise<unknown>, data: Partial<UserDataResource>) => {
         const list = ids();
-        Promise.all(list.map((id) => call({ path: { user_id: userId(), id } }))).then(() => (patch(list, data), clear()), fail);
+        Promise.all(list.map((id) => call({ path: { userId: userId(), itemId: id } }))).then(() => (patch(list, data), clear()), fail);
     };
     const merge = () => {
         if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');

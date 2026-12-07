@@ -1,32 +1,17 @@
 import { For, createSignal, onCleanup } from 'solid-js';
-import type { BaseItem } from '../../../types';
-
-type Stream = {
-    Type: string;
-    Index: number;
-    Codec?: string;
-    Profile?: string;
-    Width?: number;
-    Height?: number;
-    BitRate?: number;
-    Channels?: number;
-    SampleRate?: number;
-    VideoRangeType?: string;
-    RealFrameRate?: number;
-    AverageFrameRate?: number;
-    IsDefault?: boolean;
-};
+import type { Channel, Item } from '../../../api/types.gen';
+import { isItem } from '../../../lib/items';
 
 type Row = [string, string];
 type Section = { title: string; rows: Row[] };
 
-const rate = (bps?: number) => (bps ? (bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`) : undefined);
-const size = (bytes?: number) => (bytes ? (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} Go` : `${Math.round(bytes / 1e6)} Mo`) : undefined);
+const rate = (bps?: number | null) => (bps ? (bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`) : undefined);
+const size = (bytes?: number | null) => (bytes ? (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} Go` : `${Math.round(bytes / 1e6)} Mo`) : undefined);
 // Keeps only the fields the item defines, as jellyfin-web does.
 const shown = (rows: [string, unknown][]) =>
     rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)] as Row);
 
-export default function Stats(props: { video: HTMLVideoElement; item: BaseItem | null; url: string; onClose: () => void }) {
+export default function Stats(props: { video: HTMLVideoElement; item: Item | Channel | null; url: string; onClose: () => void }) {
     const [tick, setTick] = createSignal(0);
     const timer = setInterval(() => setTick((n) => n + 1), 1000);
     onCleanup(() => clearInterval(timer));
@@ -46,9 +31,10 @@ export default function Stats(props: { video: HTMLVideoElement; item: BaseItem |
         const query = new URLSearchParams(props.url.split('?')[1] ?? '');
         const transcoding = props.url.includes('.m3u8');
         const quality = video.getVideoPlaybackQuality?.();
-        const streams = (item?.MediaStreams ?? []) as Stream[];
+        const streams = item?.MediaStreams ?? [];
         // The server puts size and bitrate on the media source, not on the item.
-        const source = (item?.MediaSources?.[0] ?? {}) as { Size?: number; Bitrate?: number };
+        const first = item?.MediaSources?.[0];
+        const source = first && 'ETag' in first ? first : undefined;
         const v = streams.find((s) => s.Type === 'Video');
         const wantedAudio = query.get('AudioStreamIndex');
         const a =
@@ -70,9 +56,9 @@ export default function Stats(props: { video: HTMLVideoElement; item: BaseItem |
             ['Vitesse', `${video.playbackRate}×`],
         ]);
         const origin: Row[] = shown([
-            ['Conteneur', item?.Container],
-            ['Taille', size(source.Size)],
-            ['Débit total', rate(source.Bitrate)],
+            ['Conteneur', item && isItem(item) ? item.Container : undefined],
+            ['Taille', size(source?.Size)],
+            ['Débit total', rate(source?.Bitrate)],
             ['Codec vidéo', v?.Codec],
             ['Profil vidéo', v?.Profile],
             ['Résolution', v?.Width ? `${v.Width} x ${v.Height}` : undefined],

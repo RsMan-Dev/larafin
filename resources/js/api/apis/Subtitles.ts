@@ -19,16 +19,16 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Subtitles_searchRemote = <ThrowOnError extends boolean = false>(options: Options<SubtitlesSearchRemoteData, ThrowOnError>): RequestResult<SubtitlesSearchRemoteResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesSearchRemoteResponses, unknown, ThrowOnError>({ url: '/items/{id}/remote_search/subtitles/{language}', ...options });
-export const Subtitles_downloadRemote = <ThrowOnError extends boolean = false>(options: Options<SubtitlesDownloadRemoteData, ThrowOnError>): RequestResult<SubtitlesDownloadRemoteResponses, unknown, ThrowOnError> => (options.client ?? client).post<SubtitlesDownloadRemoteResponses, unknown, ThrowOnError>({ url: '/items/{id}/remote_search/subtitles/{language}', ...options });
-export const Subtitles_remoteFile = <ThrowOnError extends boolean = false>(options: Options<SubtitlesRemoteFileData, ThrowOnError>): RequestResult<SubtitlesRemoteFileResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesRemoteFileResponses, unknown, ThrowOnError>({ url: '/providers/subtitles/subtitles/{subtitle}', ...options });
+export const Subtitles_searchRemote = <ThrowOnError extends boolean = false>(options: Options<SubtitlesSearchRemoteData, ThrowOnError>): RequestResult<SubtitlesSearchRemoteResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesSearchRemoteResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/RemoteSearch/Subtitles/{language}', ...options });
+export const Subtitles_downloadRemote = <ThrowOnError extends boolean = false>(options: Options<SubtitlesDownloadRemoteData, ThrowOnError>): RequestResult<SubtitlesDownloadRemoteResponses, unknown, ThrowOnError> => (options.client ?? client).post<SubtitlesDownloadRemoteResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/RemoteSearch/Subtitles/{language}', ...options });
+export const Subtitles_remoteFile = <ThrowOnError extends boolean = false>(options: Options<SubtitlesRemoteFileData, ThrowOnError>): RequestResult<SubtitlesRemoteFileResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesRemoteFileResponses, unknown, ThrowOnError>({ url: '/Providers/Subtitles/Subtitles/{subtitleId}', ...options });
 export const Subtitles_upload = <ThrowOnError extends boolean = false>(options: Options<SubtitlesUploadData, ThrowOnError>): RequestResult<SubtitlesUploadResponses, unknown, ThrowOnError> => (options.client ?? client).post<SubtitlesUploadResponses, unknown, ThrowOnError>({
-    url: '/videos/{id}/subtitles',
+    url: '/Videos/{itemId}/Subtitles',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Subtitles_destroy = <ThrowOnError extends boolean = false>(options: Options<SubtitlesDestroyData, ThrowOnError>): RequestResult<SubtitlesDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<SubtitlesDestroyResponses, unknown, ThrowOnError>({ url: '/videos/{id}/subtitles/{index}', ...options });
-export const Subtitles_playlist = <ThrowOnError extends boolean = false>(options: Options<SubtitlesPlaylistData, ThrowOnError>): RequestResult<SubtitlesPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesPlaylistResponses, unknown, ThrowOnError>({ url: '/videos/{id}/{source}/subtitles/{index}/subtitles.m3u8', ...options });
+export const Subtitles_destroy = <ThrowOnError extends boolean = false>(options: Options<SubtitlesDestroyData, ThrowOnError>): RequestResult<SubtitlesDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<SubtitlesDestroyResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/Subtitles/{index}', ...options });
+export const Subtitles_playlist = <ThrowOnError extends boolean = false>(options: Options<SubtitlesPlaylistData, ThrowOnError>): RequestResult<SubtitlesPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<SubtitlesPlaylistResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/subtitles.m3u8', ...options });

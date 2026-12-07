@@ -1,8 +1,9 @@
 import { For, Show, createMemo, createResource, createSignal, lazy } from 'solid-js';
-import { api, userId } from '../../../lib/api';
+import { LiveTv_searchPrograms } from '../../../api/apis/LiveTv';
 import Icon from '../../atoms/Icon';
 const ProgramDialog = lazy(() => import('./ProgramDialog'));
 import { airing, channels, day, hour, refresh, timerOf, watch } from './data';
+import { listItems } from '../../../lib/items';
 import type { Program } from './data';
 
 /** Pixels per minute: an hour is 192 px wide. */
@@ -32,15 +33,15 @@ export default function Guide() {
         () => [visible().map((c) => c.Id), start()] as const,
         ([ids, from]) =>
             ids.length === 0
-                ? Promise.resolve([] as Program[])
-                : api<{ Items: Program[] }>('/LiveTv/Programs', {
-                      method: 'POST',
-                      body: { UserId: userId(), ChannelIds: ids, MinEndDate: new Date(from).toISOString(), MaxStartDate: new Date(from + 86_400_000).toISOString() },
-                  }).then((r) => r.Items, () => []),
+                ? Promise.resolve<Program[]>([])
+                : listItems(LiveTv_searchPrograms({ body: { ChannelIds: ids, MinEndDate: new Date(from).toISOString(), MaxStartDate: new Date(from + 86_400_000).toISOString() } })),
     );
     const byChannel = createMemo(() => {
         const map = new Map<string, Program[]>();
-        for (const p of guide() ?? []) (map.get(p.ChannelId) ?? map.set(p.ChannelId, []).get(p.ChannelId)!).push(p);
+        for (const p of guide() ?? []) {
+            const id = p.ChannelId ?? '';
+            (map.get(id) ?? map.set(id, []).get(id)!).push(p);
+        }
         return map;
     });
     const place = (p: Program) => {

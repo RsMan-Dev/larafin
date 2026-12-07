@@ -6,7 +6,7 @@ import type { Program } from './data';
 
 /** A shelf of programmes for one set of guide filters. */
 export function ProgramShelf(props: { title: string; query: Record<string, string | number | boolean> }) {
-    const [items] = createResource(() => programs({ Limit: 24, ...props.query }));
+    const [items] = createResource(() => programs({ limit: 24, ...props.query }));
     return <Row title={props.title} items={items() ?? []} card={(p) => <ProgramCard program={p as Program} />} />;
 }
 

@@ -1,8 +1,9 @@
 import { Link } from '../../../lib/inertia';
 import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
-import { formatRuntime, yearLine } from '../../../lib/items';
-import type { BaseItem } from '../../../types';
+import { formatRuntime, isItem, yearLine, type Entry } from '../../../lib/items';
+import type { View } from '../../../api/types.gen';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { localPref } from '../../../lib/api';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
@@ -28,7 +29,7 @@ const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : und
 
 /** The main grid of a library tab: toolbar, paged cards or list, and the alphabet. */
 export default function Browse(props: {
-    view: BaseItem;
+    view: View;
     params: () => URLSearchParams;
     types?: string;
     favorite?: boolean;
@@ -51,29 +52,32 @@ export default function Browse(props: {
         setSettings(next);
     };
     const look = () => cardLook(settings(), tab);
-    const lines = (item: BaseItem) =>
-        tab === 'songs' ? [item.Name, Array.isArray(item.Artists) ? item.Artists.join(', ') : str(item.AlbumArtist), str(item.Album)]
-        : tab === 'episodes' ? [str(item.SeriesName), item.Name]
-        : [item.Name, yearLine(item)];
+    const lines = (entry: Entry) => {
+        const item = isItem(entry) ? entry : undefined;
+        const artists = item?.Artists;
+        return tab === 'songs' ? [entry.Name, Array.isArray(artists) ? artists.join(', ') : str(item?.AlbumArtist), str(item?.Album)]
+        : tab === 'episodes' ? [str(item?.SeriesName), entry.Name]
+        : [entry.Name, yearLine(entry)];
+    };
 
     const query = () => ({
-        ParentId: props.view.Id,
-        Recursive: props.recursive ?? true,
-        IncludeItemTypes: props.types,
-        Fields: FIELDS,
+        parentId: props.view.Id,
+        recursive: props.recursive ?? true,
+        includeItemTypes: props.types,
+        fields: FIELDS,
         ...IMAGE_QUERY,
-        EnableImageTypes: 'Primary,Backdrop,Thumb,Logo,Banner',
-        SortBy: p().get('sort') ?? 'SortName',
-        SortOrder: p().get('order') ?? 'Ascending',
-        StartIndex: (page() - 1) * PAGE_SIZE,
-        Limit: PAGE_SIZE,
+        enableImageTypes: 'Primary,Backdrop,Thumb,Logo,Banner',
+        sortBy: p().get('sort') ?? 'SortName',
+        sortOrder: p().get('order') ?? 'Ascending',
+        startIndex: (page() - 1) * PAGE_SIZE,
+        limit: PAGE_SIZE,
         ...filterQuery(p(), props.favorite),
-        NameStartsWith: letter() && letter() !== '#' ? letter() : undefined,
-        NameLessThan: letter() === '#' ? 'A' : undefined,
+        nameStartsWith: letter() && letter() !== '#' ? letter() : undefined,
+        nameLessThan: letter() === '#' ? 'A' : undefined,
     });
-    const [res, { refetch }] = createResource(query, (q) => fetchItems(`/Users/${userId()}/Items`, q));
+    const [res, { refetch }] = createResource(query, (q) => fetchItems(Items_indexUsersByUserId({ path: { userId: userId() }, query: q })));
     onCleanup(onRefresh(() => void refetch()));
-    const data = () => res() ?? { Items: [], TotalRecordCount: 0 };
+    const data = () => res() ?? { Items: [], TotalRecordCount: 0, StartIndex: 0 };
     const from = () => (data().Items.length ? (page() - 1) * PAGE_SIZE + 1 : 0);
     const to = () => (page() - 1) * PAGE_SIZE + data().Items.length;
     const order = () => p().get('order') ?? 'Ascending';
@@ -92,7 +96,7 @@ export default function Browse(props: {
                 </button>
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), Fields: undefined, StartIndex: undefined, Limit: 300 })} class="btn primary mb-1 ml-2" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), fields: undefined, startIndex: undefined, limit: 300 })} class="btn primary mb-1 ml-2" data-nav aria-label="Lire tout">
                             <Icon name="play_arrow" size={20} />
                             <span class="max-md:hidden">Lire tout</span>
                         </Link>
@@ -148,7 +152,7 @@ export default function Browse(props: {
                             <For each={data().Items}>
                                 {(item) => (
                                     <li>
-                                        <ListRow item={item} image="small" lines={lines(item)} side={[formatRuntime(item.RunTimeTicks)]} menu={{ inList: true, siblings: data().Items, onSelect: () => start(item) }} />
+                                        <ListRow item={item} image="small" lines={lines(item)} side={[formatRuntime((isItem(item) ? item.RunTimeTicks : null) ?? 0)]} menu={{ inList: true, siblings: data().Items, onSelect: () => start(item) }} />
                                     </li>
                                 )}
                             </For>

@@ -47,7 +47,7 @@ const toTarget = (s: Session): Target => ({
 
 /** Sessions of the user that accept remote control, without this web app's own device. */
 export async function listTargets(): Promise<Target[]> {
-    const all = await Dashboard_sessions({ query: { controllable_by_user_id: userId() } });
+    const all = await Dashboard_sessions({ query: { controllableByUserId: userId() } });
     return all.filter((s) => s.DeviceId !== 'larafin-web' && s.SupportsRemoteControl).map(toTarget);
 }
 
@@ -67,7 +67,7 @@ onSocket('Sessions', (list: Session[]) => {
 async function pollSession() {
     // Frames arrive every few hundred ms while the socket is open; polling only covers a closed socket.
     if (Date.now() - lastFrame < 5000) return;
-    const list = await Dashboard_sessions({ query: { controllable_by_user_id: userId() } }).catch(() => undefined);
+    const list = await Dashboard_sessions({ query: { controllableByUserId: userId() } }).catch(() => undefined);
     if (list) feed(list);
 }
 
@@ -90,15 +90,15 @@ export async function sendPlay(ids: string[], opts: PlayOpts = {}): Promise<void
     const t = current();
     if (!t) return;
     await Remote_play({
-        path: { id: t.id },
+        path: { sessionId: t.id },
         query: {
-            item_ids: ids.join(','),
-            play_command: opts.command,
-            start_position_ticks: opts.startTicks,
-            start_index: opts.startIndex,
-            media_source_id: opts.mediaSourceId,
-            audio_stream_index: opts.audioStreamIndex,
-            subtitle_stream_index: opts.subtitleStreamIndex,
+            itemIds: ids.join(','),
+            playCommand: opts.command,
+            startPositionTicks: opts.startTicks,
+            startIndex: opts.startIndex,
+            mediaSourceId: opts.mediaSourceId,
+            audioStreamIndex: opts.audioStreamIndex,
+            subtitleStreamIndex: opts.subtitleStreamIndex,
         },
     }).catch(() => undefined);
 }
@@ -111,8 +111,8 @@ export async function sendState(
     const t = current();
     if (!t) return;
     await Remote_playstate({
-        path: { id: t.id, command },
-        query: { seek_position_ticks: command === 'Seek' ? seekTicks : undefined },
+        path: { sessionId: t.id, command },
+        query: { seekPositionTicks: command === 'Seek' ? seekTicks : undefined },
     }).catch(() => undefined);
 }
 
@@ -121,5 +121,5 @@ export async function sendCommand(name: string, args?: Record<string, string | n
     const t = current();
     if (!t) return;
     const Arguments = Object.fromEntries(Object.entries(args ?? {}).map(([k, v]) => [k, String(v)]));
-    await Remote_general({ path: { id: t.id }, body: { Name: name, Arguments } }).catch(() => undefined);
+    await Remote_general({ path: { sessionId: t.id }, body: { Name: name, Arguments } }).catch(() => undefined);
 }

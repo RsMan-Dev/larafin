@@ -19,106 +19,106 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Dashboard_show = <ThrowOnError extends boolean = false>(options?: Options<DashboardShowData, ThrowOnError>): RequestResult<DashboardShowResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardShowResponses, unknown, ThrowOnError>({ url: '/system/configuration', ...options });
+export const Dashboard_show = <ThrowOnError extends boolean = false>(options?: Options<DashboardShowData, ThrowOnError>): RequestResult<DashboardShowResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardShowResponses, unknown, ThrowOnError>({ url: '/System/Configuration', ...options });
 export const Dashboard_update = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateData, ThrowOnError>): RequestResult<DashboardUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateResponses, unknown, ThrowOnError>({
-    url: '/system/configuration',
+    url: '/System/Configuration',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_encoding = <ThrowOnError extends boolean = false>(options?: Options<DashboardEncodingData, ThrowOnError>): RequestResult<DashboardEncodingResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardEncodingResponses, unknown, ThrowOnError>({ url: '/system/configuration/encoding', ...options });
+export const Dashboard_encoding = <ThrowOnError extends boolean = false>(options?: Options<DashboardEncodingData, ThrowOnError>): RequestResult<DashboardEncodingResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardEncodingResponses, unknown, ThrowOnError>({ url: '/System/Configuration/encoding', ...options });
 export const Dashboard_updateEncoding = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateEncodingData, ThrowOnError>): RequestResult<DashboardUpdateEncodingResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateEncodingResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/encoding',
+    url: '/System/Configuration/encoding',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_network = <ThrowOnError extends boolean = false>(options?: Options<DashboardNetworkData, ThrowOnError>): RequestResult<DashboardNetworkResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardNetworkResponses, unknown, ThrowOnError>({ url: '/system/configuration/network', ...options });
+export const Dashboard_network = <ThrowOnError extends boolean = false>(options?: Options<DashboardNetworkData, ThrowOnError>): RequestResult<DashboardNetworkResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardNetworkResponses, unknown, ThrowOnError>({ url: '/System/Configuration/network', ...options });
 export const Dashboard_updateNetwork = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateNetworkData, ThrowOnError>): RequestResult<DashboardUpdateNetworkResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateNetworkResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/network',
+    url: '/System/Configuration/network',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_metadata = <ThrowOnError extends boolean = false>(options?: Options<DashboardMetadataData, ThrowOnError>): RequestResult<DashboardMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardMetadataResponses, unknown, ThrowOnError>({ url: '/system/configuration/metadata', ...options });
+export const Dashboard_metadata = <ThrowOnError extends boolean = false>(options?: Options<DashboardMetadataData, ThrowOnError>): RequestResult<DashboardMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardMetadataResponses, unknown, ThrowOnError>({ url: '/System/Configuration/metadata', ...options });
 export const Dashboard_updateMetadata = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateMetadataData, ThrowOnError>): RequestResult<DashboardUpdateMetadataResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateMetadataResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/metadata',
+    url: '/System/Configuration/metadata',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_xbmcMetadata = <ThrowOnError extends boolean = false>(options?: Options<DashboardXbmcMetadataData, ThrowOnError>): RequestResult<DashboardXbmcMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardXbmcMetadataResponses, unknown, ThrowOnError>({ url: '/system/configuration/xbmcmetadata', ...options });
+export const Dashboard_xbmcMetadata = <ThrowOnError extends boolean = false>(options?: Options<DashboardXbmcMetadataData, ThrowOnError>): RequestResult<DashboardXbmcMetadataResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardXbmcMetadataResponses, unknown, ThrowOnError>({ url: '/System/Configuration/xbmcmetadata', ...options });
 export const Dashboard_updateXbmcMetadata = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateXbmcMetadataData, ThrowOnError>): RequestResult<DashboardUpdateXbmcMetadataResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateXbmcMetadataResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/xbmcmetadata',
+    url: '/System/Configuration/xbmcmetadata',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_liveTv = <ThrowOnError extends boolean = false>(options?: Options<DashboardLiveTvData, ThrowOnError>): RequestResult<DashboardLiveTvResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardLiveTvResponses, unknown, ThrowOnError>({ url: '/system/configuration/livetv', ...options });
+export const Dashboard_liveTv = <ThrowOnError extends boolean = false>(options?: Options<DashboardLiveTvData, ThrowOnError>): RequestResult<DashboardLiveTvResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardLiveTvResponses, unknown, ThrowOnError>({ url: '/System/Configuration/livetv', ...options });
 export const Dashboard_updateLiveTv = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateLiveTvData, ThrowOnError>): RequestResult<DashboardUpdateLiveTvResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateLiveTvResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/livetv',
+    url: '/System/Configuration/livetv',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_branding = <ThrowOnError extends boolean = false>(options?: Options<DashboardBrandingData, ThrowOnError>): RequestResult<DashboardBrandingResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardBrandingResponses, unknown, ThrowOnError>({ url: '/system/configuration/branding', ...options });
+export const Dashboard_branding = <ThrowOnError extends boolean = false>(options?: Options<DashboardBrandingData, ThrowOnError>): RequestResult<DashboardBrandingResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardBrandingResponses, unknown, ThrowOnError>({ url: '/System/Configuration/Branding', ...options });
 export const Dashboard_updateBranding = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateBrandingData, ThrowOnError>): RequestResult<DashboardUpdateBrandingResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateBrandingResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/branding',
+    url: '/System/Configuration/Branding',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_webThemeSection = <ThrowOnError extends boolean = false>(options?: Options<DashboardWebThemeSectionData, ThrowOnError>): RequestResult<DashboardWebThemeSectionResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardWebThemeSectionResponses, unknown, ThrowOnError>({ url: '/system/configuration/webtheme', ...options });
+export const Dashboard_webThemeSection = <ThrowOnError extends boolean = false>(options?: Options<DashboardWebThemeSectionData, ThrowOnError>): RequestResult<DashboardWebThemeSectionResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardWebThemeSectionResponses, unknown, ThrowOnError>({ url: '/System/Configuration/webtheme', ...options });
 export const Dashboard_updateWebTheme = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateWebThemeData, ThrowOnError>): RequestResult<DashboardUpdateWebThemeResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateWebThemeResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/webtheme',
+    url: '/System/Configuration/webtheme',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_showNamed = <ThrowOnError extends boolean = false>(options: Options<DashboardShowNamedData, ThrowOnError>): RequestResult<DashboardShowNamedResponses, unknown, ThrowOnError> => (options.client ?? client).get<DashboardShowNamedResponses, unknown, ThrowOnError>({ url: '/system/configuration/{key}', ...options });
+export const Dashboard_showNamed = <ThrowOnError extends boolean = false>(options: Options<DashboardShowNamedData, ThrowOnError>): RequestResult<DashboardShowNamedResponses, unknown, ThrowOnError> => (options.client ?? client).get<DashboardShowNamedResponses, unknown, ThrowOnError>({ url: '/System/Configuration/{key}', ...options });
 export const Dashboard_updateNamed = <ThrowOnError extends boolean = false>(options: Options<DashboardUpdateNamedData, ThrowOnError>): RequestResult<DashboardUpdateNamedResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardUpdateNamedResponses, unknown, ThrowOnError>({
-    url: '/system/configuration/{key}',
+    url: '/System/Configuration/{key}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_sessions = <ThrowOnError extends boolean = false>(options?: Options<DashboardSessionsData, ThrowOnError>): RequestResult<DashboardSessionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardSessionsResponses, unknown, ThrowOnError>({ url: '/sessions', ...options });
-export const Dashboard_deviceDestroy = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceDestroyData, ThrowOnError>): RequestResult<DashboardDeviceDestroyResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<DashboardDeviceDestroyResponses, unknown, ThrowOnError>({ url: '/devices', ...options });
-export const Dashboard_deviceIndex = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceIndexData, ThrowOnError>): RequestResult<DashboardDeviceIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceIndexResponses, unknown, ThrowOnError>({ url: '/devices', ...options });
-export const Dashboard_deviceInfo = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceInfoData, ThrowOnError>): RequestResult<DashboardDeviceInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceInfoResponses, unknown, ThrowOnError>({ url: '/devices/info', ...options });
-export const Dashboard_deviceOptions = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceOptionsData, ThrowOnError>): RequestResult<DashboardDeviceOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceOptionsResponses, unknown, ThrowOnError>({ url: '/devices/options', ...options });
+export const Dashboard_sessions = <ThrowOnError extends boolean = false>(options?: Options<DashboardSessionsData, ThrowOnError>): RequestResult<DashboardSessionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardSessionsResponses, unknown, ThrowOnError>({ url: '/Sessions', ...options });
+export const Dashboard_deviceDestroy = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceDestroyData, ThrowOnError>): RequestResult<DashboardDeviceDestroyResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<DashboardDeviceDestroyResponses, unknown, ThrowOnError>({ url: '/Devices', ...options });
+export const Dashboard_deviceIndex = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceIndexData, ThrowOnError>): RequestResult<DashboardDeviceIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceIndexResponses, unknown, ThrowOnError>({ url: '/Devices', ...options });
+export const Dashboard_deviceInfo = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceInfoData, ThrowOnError>): RequestResult<DashboardDeviceInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceInfoResponses, unknown, ThrowOnError>({ url: '/Devices/Info', ...options });
+export const Dashboard_deviceOptions = <ThrowOnError extends boolean = false>(options?: Options<DashboardDeviceOptionsData, ThrowOnError>): RequestResult<DashboardDeviceOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardDeviceOptionsResponses, unknown, ThrowOnError>({ url: '/Devices/Options', ...options });
 export const Dashboard_deviceOptionsUpdate = <ThrowOnError extends boolean = false>(options: Options<DashboardDeviceOptionsUpdateData, ThrowOnError>): RequestResult<DashboardDeviceOptionsUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<DashboardDeviceOptionsUpdateResponses, unknown, ThrowOnError>({
-    url: '/devices/options',
+    url: '/Devices/Options',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Dashboard_storageInfo = <ThrowOnError extends boolean = false>(options?: Options<DashboardStorageInfoData, ThrowOnError>): RequestResult<DashboardStorageInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardStorageInfoResponses, unknown, ThrowOnError>({ url: '/system/info/storage', ...options });
-export const Dashboard_activity = <ThrowOnError extends boolean = false>(options?: Options<DashboardActivityData, ThrowOnError>): RequestResult<DashboardActivityResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardActivityResponses, unknown, ThrowOnError>({ url: '/system/activity_log/entries', ...options });
-export const Dashboard_authProviders = <ThrowOnError extends boolean = false>(options?: Options<DashboardAuthProvidersData, ThrowOnError>): RequestResult<DashboardAuthProvidersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardAuthProvidersResponses, unknown, ThrowOnError>({ url: '/auth/providers', ...options });
-export const Dashboard_resetProviders = <ThrowOnError extends boolean = false>(options?: Options<DashboardResetProvidersData, ThrowOnError>): RequestResult<DashboardResetProvidersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardResetProvidersResponses, unknown, ThrowOnError>({ url: '/auth/password_reset_providers', ...options });
-export const Dashboard_apiKeys = <ThrowOnError extends boolean = false>(options?: Options<DashboardApiKeysData, ThrowOnError>): RequestResult<DashboardApiKeysResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardApiKeysResponses, unknown, ThrowOnError>({ url: '/auth/keys', ...options });
-export const Dashboard_apiKeyStore = <ThrowOnError extends boolean = false>(options?: Options<DashboardApiKeyStoreData, ThrowOnError>): RequestResult<DashboardApiKeyStoreResponses, unknown, ThrowOnError> => (options?.client ?? client).post<DashboardApiKeyStoreResponses, unknown, ThrowOnError>({ url: '/auth/keys', ...options });
-export const Dashboard_apiKeyDestroy = <ThrowOnError extends boolean = false>(options: Options<DashboardApiKeyDestroyData, ThrowOnError>): RequestResult<DashboardApiKeyDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DashboardApiKeyDestroyResponses, unknown, ThrowOnError>({ url: '/auth/keys/{key}', ...options });
-export const Dashboard_metadataOptions = <ThrowOnError extends boolean = false>(options?: Options<DashboardMetadataOptionsData, ThrowOnError>): RequestResult<DashboardMetadataOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardMetadataOptionsResponses, unknown, ThrowOnError>({ url: '/system/configuration/metadata_options/default', ...options });
-export const Dashboard_physicalPaths = <ThrowOnError extends boolean = false>(options?: Options<DashboardPhysicalPathsData, ThrowOnError>): RequestResult<DashboardPhysicalPathsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardPhysicalPathsResponses, unknown, ThrowOnError>({ url: '/library/physical_paths', ...options });
+export const Dashboard_storageInfo = <ThrowOnError extends boolean = false>(options?: Options<DashboardStorageInfoData, ThrowOnError>): RequestResult<DashboardStorageInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardStorageInfoResponses, unknown, ThrowOnError>({ url: '/System/Info/Storage', ...options });
+export const Dashboard_activity = <ThrowOnError extends boolean = false>(options?: Options<DashboardActivityData, ThrowOnError>): RequestResult<DashboardActivityResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardActivityResponses, unknown, ThrowOnError>({ url: '/System/ActivityLog/Entries', ...options });
+export const Dashboard_authProviders = <ThrowOnError extends boolean = false>(options?: Options<DashboardAuthProvidersData, ThrowOnError>): RequestResult<DashboardAuthProvidersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardAuthProvidersResponses, unknown, ThrowOnError>({ url: '/Auth/Providers', ...options });
+export const Dashboard_resetProviders = <ThrowOnError extends boolean = false>(options?: Options<DashboardResetProvidersData, ThrowOnError>): RequestResult<DashboardResetProvidersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardResetProvidersResponses, unknown, ThrowOnError>({ url: '/Auth/PasswordResetProviders', ...options });
+export const Dashboard_apiKeys = <ThrowOnError extends boolean = false>(options?: Options<DashboardApiKeysData, ThrowOnError>): RequestResult<DashboardApiKeysResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardApiKeysResponses, unknown, ThrowOnError>({ url: '/Auth/Keys', ...options });
+export const Dashboard_apiKeyStore = <ThrowOnError extends boolean = false>(options?: Options<DashboardApiKeyStoreData, ThrowOnError>): RequestResult<DashboardApiKeyStoreResponses, unknown, ThrowOnError> => (options?.client ?? client).post<DashboardApiKeyStoreResponses, unknown, ThrowOnError>({ url: '/Auth/Keys', ...options });
+export const Dashboard_apiKeyDestroy = <ThrowOnError extends boolean = false>(options: Options<DashboardApiKeyDestroyData, ThrowOnError>): RequestResult<DashboardApiKeyDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DashboardApiKeyDestroyResponses, unknown, ThrowOnError>({ url: '/Auth/Keys/{key}', ...options });
+export const Dashboard_metadataOptions = <ThrowOnError extends boolean = false>(options?: Options<DashboardMetadataOptionsData, ThrowOnError>): RequestResult<DashboardMetadataOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardMetadataOptionsResponses, unknown, ThrowOnError>({ url: '/System/Configuration/MetadataOptions/Default', ...options });
+export const Dashboard_physicalPaths = <ThrowOnError extends boolean = false>(options?: Options<DashboardPhysicalPathsData, ThrowOnError>): RequestResult<DashboardPhysicalPathsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<DashboardPhysicalPathsResponses, unknown, ThrowOnError>({ url: '/Library/PhysicalPaths', ...options });

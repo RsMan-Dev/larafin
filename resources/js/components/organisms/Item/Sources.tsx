@@ -1,10 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import type { JSX } from 'solid-js';
-import type { BaseItem } from '../../../types';
-
-type Stream = NonNullable<BaseItem['MediaStreams']>[number];
-type Source = { Id: string; Name?: string; MediaStreams?: Stream[]; DefaultAudioStreamIndex?: number; DefaultSubtitleStreamIndex?: number };
-
+import type { MediaStreamJson } from '../../../api/types.gen';
+import { isItem, type Entry } from '../../../lib/items';
 
 function Row(props: { label: string; children: JSX.Element }) {
     return (
@@ -16,12 +13,13 @@ function Row(props: { label: string; children: JSX.Element }) {
 }
 
 /** Version, video, audio and subtitle pickers of the item's sources; the player reads them when it opens. */
-export default function Sources(props: { item: BaseItem }) {
-    const sources = () => (props.item.MediaSources ?? []) as Source[];
+export default function Sources(props: { item: Entry }) {
+    const item = () => (isItem(props.item) ? props.item : undefined);
+    const sources = () => item()?.MediaSources ?? [];
     const [at, setAt] = createSignal(0);
-    const source = (): Source => sources()[at()] ?? { Id: props.item.Id, MediaStreams: props.item.MediaStreams };
-    const streams = (type: string) => (source().MediaStreams ?? props.item.MediaStreams ?? []).filter((s) => s.Type === type);
-    const label = (s: Stream) => s.DisplayTitle ?? s.Codec?.toUpperCase() ?? String(s.Index);
+    const source = () => sources()[at()];
+    const streams = (type: string) => (source()?.MediaStreams ?? item()?.MediaStreams ?? []).filter((s) => s.Type === type);
+    const label = (s: MediaStreamJson) => s.DisplayTitle ?? s.Codec?.toUpperCase() ?? String(s.Index);
 
     return (
         <Show when={streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0}>
@@ -50,7 +48,7 @@ export default function Sources(props: { item: BaseItem }) {
                         <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1" disabled={streams('Audio').length < 2}>
                             <For each={streams('Audio')}>
                                 {(s) => (
-                                    <option value={s.Index} selected={s.Index === source().DefaultAudioStreamIndex}>
+                                    <option value={s.Index ?? undefined} selected={s.Index === source()?.DefaultAudioStreamIndex}>
                                         {label(s)}
                                     </option>
                                 )}
@@ -61,12 +59,12 @@ export default function Sources(props: { item: BaseItem }) {
                 <Show when={streams('Subtitle').length}>
                     <Row label="Sous-titres">
                         <select name="SubtitleStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1">
-                            <option value="" selected={(source().DefaultSubtitleStreamIndex ?? -1) === -1}>
+                            <option value="" selected={(source()?.DefaultSubtitleStreamIndex ?? -1) === -1}>
                                 Désactivés
                             </option>
                             <For each={streams('Subtitle')}>
                                 {(s) => (
-                                    <option value={s.Index} selected={s.Index === source().DefaultSubtitleStreamIndex}>
+                                    <option value={s.Index ?? undefined} selected={s.Index === source()?.DefaultSubtitleStreamIndex}>
                                         {label(s)}
                                     </option>
                                 )}

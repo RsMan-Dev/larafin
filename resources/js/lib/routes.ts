@@ -1,5 +1,5 @@
 import type { Component } from 'solid-js';
-import { prefetching } from './api';
+import { prefetching } from './api-client';
 
 /** A page may declare the GETs it starts first, from its URL's parameters, so a link can start them early. */
 // Inertia passes each page its own props at runtime.

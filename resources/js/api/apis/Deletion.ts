@@ -19,5 +19,5 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Deletion_destroyMany = <ThrowOnError extends boolean = false>(options?: Options<DeletionDestroyManyData, ThrowOnError>): RequestResult<DeletionDestroyManyResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<DeletionDestroyManyResponses, unknown, ThrowOnError>({ url: '/items', ...options });
-export const Deletion_destroy = <ThrowOnError extends boolean = false>(options: Options<DeletionDestroyData, ThrowOnError>): RequestResult<DeletionDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DeletionDestroyResponses, unknown, ThrowOnError>({ url: '/items/{id}', ...options });
+export const Deletion_destroyMany = <ThrowOnError extends boolean = false>(options?: Options<DeletionDestroyManyData, ThrowOnError>): RequestResult<DeletionDestroyManyResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<DeletionDestroyManyResponses, unknown, ThrowOnError>({ url: '/Items', ...options });
+export const Deletion_destroy = <ThrowOnError extends boolean = false>(options: Options<DeletionDestroyData, ThrowOnError>): RequestResult<DeletionDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<DeletionDestroyResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}', ...options });

@@ -1,7 +1,8 @@
 import { router } from '../../../lib/inertia';
-import { api, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { Music_byId, Music_byIdAlbums, Music_byIdArtists } from '../../../api/apis/Music';
+import { isItem, type Entry } from '../../../lib/items';
 import { player } from '../../../player/controller';
 
 // Same session keys as platform/native.ts and Reader/slides.ts: the player pages read them when they open.
@@ -23,8 +24,8 @@ export function playPhotos(ids: string[], auto = true) {
 }
 
 /** Photo ids directly under the parent, as the photo album lists them. */
-const photoIds = async (query: { parent_id: string; sort_by?: string }) =>
-    (await Items_indexUsersByUserId({ path: { user_id: userId() }, query: { include_item_types: 'Photo', limit: 1000, ...query } })).Items.map((i) => i.Id);
+const photoIds = async (query: { parentId: string; sortBy?: string }) =>
+    (await Items_indexUsersByUserId({ path: { userId: userId() }, query: { includeItemTypes: 'Photo', limit: 1000, ...query } })).Items.map((i) => i.Id);
 
 /** The version picked on the item page: each version is its own item, the player plays the picked one. */
 const versionOf = (id: string) =>
@@ -62,35 +63,38 @@ const shuffled = <T>(list: T[]): T[] => {
 };
 
 /** "Mélanger": every playable descendant (or the item itself), in random order. */
-export async function shuffle(item: BaseItem) {
-    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parent_id: item.Id, sort_by: 'Random' }), true);
+export async function shuffle(item: Entry) {
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parentId: item.Id, sortBy: 'Random' }), true);
     const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
-    const query: Record<string, string | number | boolean> = { Recursive: true, IncludeItemTypes: media, Limit: 300, Fields: '' };
-    if (item.Type === 'MusicArtist') query.ArtistIds = item.Id;
-    else if (item.Type === 'MusicGenre') query.GenreIds = item.Id;
-    else query.ParentId = item.Id;
-    const found = await api<ItemsResult>(`/Users/${userId()}/Items`, { query });
+    const scope = item.Type === 'MusicArtist' ? { artistIds: item.Id } : item.Type === 'MusicGenre' ? { GenreIds: item.Id } : { parentId: item.Id };
+    const found = await Items_indexUsersByUserId({ path: { userId: userId() }, query: { recursive: true, includeItemTypes: media, limit: 300, ...scope } });
     playIds(shuffled(found.Items.map((i) => i.Id)));
 }
 
 /** "Lire" on a photo or photo album opens the slideshow; `shuffle` starts its timed advance. */
-export async function playItem(item: BaseItem, opts?: { shuffle?: boolean }) {
+export async function playItem(item: Entry, opts?: { shuffle?: boolean }) {
     const auto = !!opts?.shuffle;
     if (item.MediaType === 'Photo') {
-        if (!item.ParentId) return playPhotos([item.Id], auto);
-        const ids = await photoIds({ parent_id: item.ParentId, sort_by: 'SortName' });
+        const parentId = isItem(item) ? item.ParentId : null;
+        if (!parentId) return playPhotos([item.Id], auto);
+        const ids = await photoIds({ parentId, sortBy: 'SortName' });
         const at = Math.max(0, ids.indexOf(item.Id));
         // shortcut: the queue is rotated to start on the picked photo, so the ones before it come last
         return playPhotos([...ids.slice(at), ...ids.slice(0, at)], auto);
     }
-    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parent_id: item.Id, sort_by: 'SortName' }), auto);
+    if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parentId: item.Id, sortBy: 'SortName' }), auto);
     if (item.Type === 'Book') return router.visit(`/web/items/${item.Id}/read`);
     playIds([item.Id]);
 }
 
 /** "Mix instantané": the server's mix built from the item. */
-export async function instantMix(item: BaseItem) {
-    const path = item.Type === 'MusicAlbum' ? 'Albums' : item.Type === 'MusicArtist' ? 'Artists' : 'Items';
-    const found = await api<ItemsResult>(`/${path}/${item.Id}/InstantMix`, { query: { userId: userId(), Limit: 100 } });
+export async function instantMix(item: Entry) {
+    const path = { itemId: item.Id };
+    const query = { userId: userId(), limit: 100 };
+    const found = await (item.Type === 'MusicAlbum'
+        ? Music_byIdAlbums({ path, query })
+        : item.Type === 'MusicArtist'
+          ? Music_byIdArtists({ path, query })
+          : Music_byId({ path, query }));
     playIds(found.Items.map((i) => i.Id));
 }

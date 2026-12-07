@@ -1,8 +1,13 @@
 import { router } from '../lib/inertia';
 import { createSignal } from 'solid-js';
-import { api, authToken, userId } from '../lib/api';
+import { authToken, userId } from '../lib/api';
+import { isItem } from '../lib/items';
+import type { Entry } from '../lib/items';
 import { Playback_progress, Playback_start, Playback_stopped } from '../api/apis/Playback';
-import type { BaseItem, ItemsResult } from '../types';
+import { Items_indexUsersByUserId } from '../api/apis/Items';
+import { Playlists_entries } from '../api/apis/Playlists';
+import { Shows_episodes, Shows_nextUp } from '../api/apis/Shows';
+import type { Item, ItemsIndexUsersByUserIdData } from '../api/types.gen';
 import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
 export type PlayerState = { itemId?: string; paused: boolean; positionTicks: number; rate: number; volume?: number; muted?: boolean; buffering?: boolean; ended?: boolean };
@@ -18,11 +23,11 @@ const CONTAINERS = 'opus,webm|opus,mp3,aac,m4a|aac,m4b|aac,flac,webma,webm|webma
 const FIELDS = 'PrimaryImageAspectRatio,MediaSources,Genres';
 const REPEAT_MODE: Record<Repeat, string> = { none: 'RepeatNone', all: 'RepeatAll', one: 'RepeatOne' };
 
-const [queue, setQueue] = createSignal<BaseItem[]>([]);
+const [queue, setQueue] = createSignal<Item[]>([]);
 const [index, setIndex] = createSignal(-1);
 const [repeat, setRepeat] = createSignal<Repeat>('none');
 const [shuffled, setShuffled] = createSignal(false);
-let original: BaseItem[] = [];
+let original: Item[] = [];
 
 const audio = new Audio();
 let video: HTMLVideoElement | null = null;
@@ -34,30 +39,30 @@ const plain = (id: string) => id.replace(/-/g, '');
 const audioUrl = (id: string) =>
     `/Audio/${id}/universal?${new URLSearchParams({ UserId: userId(), Container: CONTAINERS, TranscodingContainer: 'mp3', TranscodingProtocol: 'http', AudioCodec: 'mp3', ApiKey: authToken() })}`;
 
-const fetchItems = (query: Record<string, string | number | boolean>) =>
-    api<ItemsResult>(`/Users/${userId()}/Items`, { query: { Fields: FIELDS, ...query } }).then((r) => r.Items);
+const fetchItems = (query: NonNullable<ItemsIndexUsersByUserIdData['query']>) =>
+    Items_indexUsersByUserId({ path: { userId: userId() }, query: { fields: FIELDS, ...query } }).then((r): Entry[] => r.Items);
 
 /** A show plays from its next unplayed episode on, like Jellyfin; all its episodes when none is next. */
-const showEpisodes = async (seriesId: string): Promise<BaseItem[]> => {
-    const next = (await api<ItemsResult>('/Shows/NextUp', { query: { SeriesId: seriesId, Limit: 1 } })).Items[0]?.Id;
-    const query = { Fields: FIELDS, Limit: 100, startItemId: next };
-    return (await api<ItemsResult>(`/Shows/${seriesId}/Episodes`, { query })).Items;
+const showEpisodes = async (seriesId: string): Promise<Item[]> => {
+    const next = (await Shows_nextUp({ query: { seriesId, limit: 1 } })).Items[0]?.Id;
+    const query = { fields: FIELDS, limit: 100, startItemId: next };
+    return (await Shows_episodes({ path: { seriesId }, query })).Items;
 };
 
 /** Folders (album, playlist, artist, series…) stand for the playable items inside them. */
-async function expand(ids: string[]): Promise<BaseItem[]> {
-    const items = ids.length ? await fetchItems({ Ids: ids.join(',') }) : [];
+async function expand(ids: string[]): Promise<Item[]> {
+    const items = ids.length ? await fetchItems({ ids: ids.join(',') }) : [];
     items.sort((a, b) => ids.indexOf(plain(a.Id)) - ids.indexOf(plain(b.Id)));
-    const out: BaseItem[] = [];
+    const out: Item[] = [];
     for (const item of items) {
         if (item.Type === 'Playlist')
-            out.push(...(await api<ItemsResult>(`/Playlists/${item.Id}/Items`, { query: { Fields: FIELDS } })).Items);
+            out.push(...(await Playlists_entries({ path: { playlistId: item.Id }, query: { fields: FIELDS } })).Items);
         else if (item.Type === 'MusicArtist')
-            out.push(...(await fetchItems({ ArtistIds: item.Id, Recursive: true, IncludeItemTypes: 'Audio', SortBy: 'Album,ParentIndexNumber,IndexNumber,SortName' })));
+            out.push(...(await fetchItems({ artistIds: item.Id, recursive: true, includeItemTypes: 'Audio', sortBy: 'Album,ParentIndexNumber,IndexNumber,SortName' })).filter(isItem));
         else if (item.Type === 'Series') out.push(...(await showEpisodes(item.Id)));
-        else if (item.IsFolder)
-            out.push(...(await fetchItems({ ParentId: item.Id, Recursive: true, IncludeItemTypes: 'Audio,Episode,Movie,Video', SortBy: 'ParentIndexNumber,IndexNumber,SortName' })));
-        else out.push(item);
+        else if ('IsFolder' in item && item.IsFolder)
+            out.push(...(await fetchItems({ parentId: item.Id, recursive: true, includeItemTypes: 'Audio,Episode,Movie,Video', sortBy: 'ParentIndexNumber,IndexNumber,SortName' })).filter(isItem));
+        else if (isItem(item)) out.push(item);
     }
     return out;
 }

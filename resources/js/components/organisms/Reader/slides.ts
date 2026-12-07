@@ -13,17 +13,17 @@ export async function loadSlides(id: string): Promise<{ ids: string[]; start: nu
     sessionStorage.removeItem(AUTO);
     let ids = JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]') as string[];
     if (!ids.includes(bare(id))) {
-        const item = await Items_showForUser({ path: { user_id: userId(), id } });
+        const item = await Items_showForUser({ path: { userId: userId(), itemId: id } });
         const parentId = 'ParentId' in item ? item.ParentId : null;
         ids = parentId
             ? (
                   await Items_indexUsersByUserId({
-                      path: { user_id: userId() },
+                      path: { userId: userId() },
                       query: {
-                          parent_id: parentId,
-                          include_item_types: 'Photo',
-                          sort_by: 'SortName',
-                          sort_order: 'Ascending',
+                          parentId,
+                          includeItemTypes: 'Photo',
+                          sortBy: 'SortName',
+                          sortOrder: 'Ascending',
                           limit: 1000,
                       },
                   })

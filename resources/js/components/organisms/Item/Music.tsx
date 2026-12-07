@@ -1,27 +1,29 @@
 import { createResource, For, Show } from 'solid-js';
 import { userId } from '../../../lib/api';
-import { listItems } from '../../../lib/items';
+import { isItem, listItems, type Entry } from '../../../lib/items';
 import { clock } from '../../../lib/time';
-import type { BaseItem } from '../../../types';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';
 import { playIds } from './playback';
 import Shelf from '../../molecules/Shelf';
 
-type Named = { Name: string; Id: string };
+// The disc a track sits on; 1 when the server gives none.
+const disc = (t: Entry) => (isItem(t) ? t.ParentIndexNumber : null) ?? 1;
 
 /** The tracks of an album: disc headings when there are several, one play button per track that queues the rest. */
 export function Tracks(props: { id: string }) {
     const [tracks] = createResource(() =>
-        listItems(`/Users/${userId()}/Items`, { ParentId: props.id, SortBy: 'ParentIndexNumber,IndexNumber,SortName', Limit: 500, Fields: 'ArtistItems' }),
+        listItems<Entry>(Items_indexUsersByUserId({ path: { userId: userId() }, query: { parentId: props.id, sortBy: 'ParentIndexNumber,IndexNumber,SortName', limit: 500, fields: 'ArtistItems' } })),
     );
-    const discs = () => new Set((tracks() ?? []).map((t) => t.ParentIndexNumber ?? 1));
+    const discs = () => new Set((tracks() ?? []).map(disc));
     const multi = () => discs().size > 1;
     const from = (at: number) => () => playIds((tracks() ?? []).slice(at).map((t) => t.Id));
     // The track's artists, named only when they differ from the album artist (as jellyfin-web does).
-    const credit = (t: BaseItem) => {
-        const names = ((t.ArtistItems ?? []) as Named[]).map((a) => a.Name).join(', ');
-        return names !== t.AlbumArtist ? names : null;
+    const credit = (t: Entry) => {
+        const i = isItem(t) ? t : undefined;
+        const names = (i?.ArtistItems ?? []).map((a) => a.Name).join(', ');
+        return names !== i?.AlbumArtist ? names : null;
     };
 
     return (
@@ -32,17 +34,17 @@ export function Tracks(props: { id: string }) {
                     <For each={tracks()}>
                         {(t, i) => (
                             <>
-                                <Show when={multi() && (i() === 0 || (tracks()![i() - 1].ParentIndexNumber ?? 1) !== (t.ParentIndexNumber ?? 1))}>
-                                    <li class="px-3 pb-1 pt-4 font-semibold text-soft">Disque {t.ParentIndexNumber ?? 1}</li>
+                                <Show when={multi() && (i() === 0 || disc(tracks()![i() - 1]) !== disc(t))}>
+                                    <li class="px-3 pb-1 pt-4 font-semibold text-soft">Disque {disc(t)}</li>
                                 </Show>
                                 <li>
                                     <ListRow
                                         item={t}
                                         image="none"
-                                        index={t.IndexNumber}
+                                        index={isItem(t) ? t.IndexNumber : undefined}
                                         onPlay={from(i())}
                                         lines={[t.Name, credit(t)]}
-                                        side={t.RunTimeTicks ? [clock(t.RunTimeTicks / 1e7)] : []}
+                                        side={isItem(t) && t.RunTimeTicks ? [clock(t.RunTimeTicks / 1e7)] : []}
                                         menu={{ inList: true, siblings: tracks(), onSelect: () => start(t) }}
                                     />
                                 </li>
@@ -56,20 +58,19 @@ export function Tracks(props: { id: string }) {
 }
 
 /** Other albums of the artist: "Appears on" for an artist page, "More from X" for an album or a track. */
-export function MoreFromArtist(props: { item: BaseItem }) {
+export function MoreFromArtist(props: { item: Entry }) {
     const artist = () => props.item.Type === 'MusicArtist';
-    const owners = () => ((props.item.AlbumArtists ?? props.item.ArtistItems ?? []) as Named[]);
+    const owners = () => (isItem(props.item) ? (props.item.AlbumArtists ?? props.item.ArtistItems) : null) ?? [];
     const query = () => {
-        const base = { IncludeItemTypes: 'MusicAlbum', Recursive: true, ExcludeItemIds: props.item.Id, SortBy: 'PremiereDate,ProductionYear,SortName', SortOrder: 'Descending', Limit: 50 };
-        return artist() ? { ...base, ContributingArtistIds: props.item.Id } : { ...base, AlbumArtistIds: owners().map((a) => a.Id).join(',') };
+        const base = { includeItemTypes: 'MusicAlbum', recursive: true, excludeItemIds: props.item.Id, sortBy: 'PremiereDate,ProductionYear,SortName', sortOrder: 'Descending', limit: 50 };
+        return artist() ? { ...base, contributingArtistIds: props.item.Id } : { ...base, albumArtistIds: owners().map((a) => a.Id ?? '').join(',') };
     };
 
     return (
         <Show when={artist() || owners().length}>
             <Shelf
                 title={artist() ? 'Apparaît sur' : `Plus de ${owners()[0]?.Name}`}
-                path={`/Users/${userId()}/Items`}
-                query={query()}
+                load={() => listItems<Entry>(Items_indexUsersByUserId({ path: { userId: userId() }, query: query() }))}
                 shape="square"
             />
         </Show>

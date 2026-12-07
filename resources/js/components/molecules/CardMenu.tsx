@@ -3,16 +3,16 @@ import { Link } from '../../lib/inertia';
 import { Show, createSignal, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../../lib/items';
 import { playable } from './Card';
-import type { BaseItem, UserData } from '../../types';
+import type { Item, UserDataResource } from '../../api/types.gen';
 import '../../platform/playLink';
 
 
 
 /** The "more" popover of a card; closes on an outside click or Escape. */
 export default function CardMenu(props: {
-    item: BaseItem;
-    userData?: UserData;
-    onChange: (data: UserData) => void;
+    item: Item;
+    userData?: UserDataResource;
+    onChange: (data: UserDataResource) => void;
     onClose: () => void;
 }) {
     let root!: HTMLDivElement;

@@ -19,4 +19,4 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Recommendations_index = <ThrowOnError extends boolean = false>(options?: Options<RecommendationsIndexData, ThrowOnError>): RequestResult<RecommendationsIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecommendationsIndexResponses, unknown, ThrowOnError>({ url: '/movies/recommendations', ...options });
+export const Recommendations_index = <ThrowOnError extends boolean = false>(options?: Options<RecommendationsIndexData, ThrowOnError>): RequestResult<RecommendationsIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<RecommendationsIndexResponses, unknown, ThrowOnError>({ url: '/Movies/Recommendations', ...options });

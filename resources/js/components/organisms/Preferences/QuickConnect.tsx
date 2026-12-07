@@ -13,7 +13,7 @@ export default function QuickConnect() {
         setDone(false);
         setError('');
         try {
-            await QuickConnect_authorize({ query: { code: code(), user_id: userId() } });
+            await QuickConnect_authorize({ query: { code: code(), userId: userId() } });
             setDone(true);
             setCode('');
         } catch (err) {

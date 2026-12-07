@@ -1,6 +1,10 @@
 import { For, Show, createSignal } from 'solid-js';
-import { api, userId } from '../../../lib/api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { message } from '../../../lib/errors';
+import { userId } from '../../../lib/api';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
+import type { Item } from '../../../api/types.gen';
+import { isItem } from '../../../lib/items';
+import type { Entry } from '../../../lib/items';
 import { Versions_merge, Versions_split } from '../../../api/apis/Versions';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
@@ -11,7 +15,7 @@ export default function Merge(props: EditorProps) {
     const id = props.item.Id;
     const versions = Number(props.item.MediaSourceCount ?? 1);
     const [term, setTerm] = createSignal(props.item.Name);
-    const [results, setResults] = createSignal<BaseItem[] | null>(null);
+    const [results, setResults] = createSignal<Item[] | null>(null);
     const [chosen, setChosen] = createSignal<string[]>([]);
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
@@ -24,19 +28,21 @@ export default function Merge(props: EditorProps) {
             props.onChange();
             props.onClose();
         } catch (e) {
-            setError(`Échec (${(e as Error).message}).`);
+            setError(`Échec (${message(e)}).`);
             setBusy(false);
         }
     };
     const search = async () => {
         setError(null);
         try {
-            const found = await api<ItemsResult>('/Items', {
-                query: { userId: userId(), recursive: true, includeItemTypes: props.item.Type, searchTerm: term(), limit: 30, fields: 'Path,MediaSourceCount' },
+            const found = await Items_indexUsersByUserId({
+                path: { userId: userId() },
+                query: { recursive: true, includeItemTypes: props.item.Type, searchTerm: term(), limit: 30, fields: 'Path,MediaSourceCount' },
             });
-            setResults(found.Items.filter((i) => i.Id !== id));
+            const listed: Entry[] = found.Items;
+            setResults(listed.filter(isItem).filter((i) => i.Id !== id));
         } catch (e) {
-            setError(`Recherche impossible (${(e as Error).message}).`);
+            setError(`Recherche impossible (${message(e)}).`);
         }
     };
     const toggle = (other: string) => setChosen(chosen().includes(other) ? chosen().filter((x) => x !== other) : [...chosen(), other]);
@@ -70,7 +76,7 @@ export default function Merge(props: EditorProps) {
                     class="danger"
                     data-nav
                     disabled={busy()}
-                    onClick={() => void run(() => Versions_split({ path: { id } }))}
+                    onClick={() => void run(() => Versions_split({ path: { itemId: id } }))}
                 >
                     Séparer les versions
                 </button>

@@ -1,6 +1,6 @@
 import { For, createResource } from 'solid-js';
 import { Dashboard_storageInfo } from '../../../api/apis/Dashboard';
-import type { Folder, Storage } from '../../../api/types.gen';
+import type { FolderStorage, Storage } from '../../../api/types.gen';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 
@@ -15,7 +15,7 @@ const LABELS: [Exclude<keyof Storage, 'Libraries'>, string][] = [
 ];
 const gb = (n: number) => `${(n / 1e9).toFixed(1)} Go`;
 
-function Bar(props: { folder: Folder }) {
+function Bar(props: { folder: FolderStorage }) {
     const total = () => props.folder.FreeSpace + props.folder.UsedSpace;
     const known = () => props.folder.FreeSpace >= 0 && props.folder.UsedSpace >= 0 && total() > 0;
     return (

@@ -19,22 +19,22 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Remote_capabilities = <ThrowOnError extends boolean = false>(options?: Options<RemoteCapabilitiesData, ThrowOnError>): RequestResult<RemoteCapabilitiesResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RemoteCapabilitiesResponses, unknown, ThrowOnError>({ url: '/sessions/capabilities', ...options });
+export const Remote_capabilities = <ThrowOnError extends boolean = false>(options?: Options<RemoteCapabilitiesData, ThrowOnError>): RequestResult<RemoteCapabilitiesResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RemoteCapabilitiesResponses, unknown, ThrowOnError>({ url: '/Sessions/Capabilities', ...options });
 export const Remote_fullCapabilities = <ThrowOnError extends boolean = false>(options: Options<RemoteFullCapabilitiesData, ThrowOnError>): RequestResult<RemoteFullCapabilitiesResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteFullCapabilitiesResponses, unknown, ThrowOnError>({
-    url: '/sessions/capabilities/full',
+    url: '/Sessions/Capabilities/Full',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Remote_nowViewing = <ThrowOnError extends boolean = false>(options?: Options<RemoteNowViewingData, ThrowOnError>): RequestResult<RemoteNowViewingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RemoteNowViewingResponses, unknown, ThrowOnError>({ url: '/sessions/viewing', ...options });
-export const Remote_play = <ThrowOnError extends boolean = false>(options: Options<RemotePlayData, ThrowOnError>): RequestResult<RemotePlayResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemotePlayResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/playing', ...options });
-export const Remote_playstate = <ThrowOnError extends boolean = false>(options: Options<RemotePlaystateData, ThrowOnError>): RequestResult<RemotePlaystateResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemotePlaystateResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/playing/{command}', ...options });
-export const Remote_named = <ThrowOnError extends boolean = false>(options: Options<RemoteNamedData, ThrowOnError>): RequestResult<RemoteNamedResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteNamedResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/system/{command}', ...options });
-export const Remote_namedCommand = <ThrowOnError extends boolean = false>(options: Options<RemoteNamedCommandData, ThrowOnError>): RequestResult<RemoteNamedCommandResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteNamedCommandResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/command/{command}', ...options });
+export const Remote_nowViewing = <ThrowOnError extends boolean = false>(options?: Options<RemoteNowViewingData, ThrowOnError>): RequestResult<RemoteNowViewingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RemoteNowViewingResponses, unknown, ThrowOnError>({ url: '/Sessions/Viewing', ...options });
+export const Remote_play = <ThrowOnError extends boolean = false>(options: Options<RemotePlayData, ThrowOnError>): RequestResult<RemotePlayResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemotePlayResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/Playing', ...options });
+export const Remote_playstate = <ThrowOnError extends boolean = false>(options: Options<RemotePlaystateData, ThrowOnError>): RequestResult<RemotePlaystateResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemotePlaystateResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/Playing/{command}', ...options });
+export const Remote_named = <ThrowOnError extends boolean = false>(options: Options<RemoteNamedData, ThrowOnError>): RequestResult<RemoteNamedResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteNamedResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/System/{command}', ...options });
+export const Remote_namedCommand = <ThrowOnError extends boolean = false>(options: Options<RemoteNamedCommandData, ThrowOnError>): RequestResult<RemoteNamedCommandResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteNamedCommandResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/Command/{command}', ...options });
 export const Remote_general = <ThrowOnError extends boolean = false>(options: Options<RemoteGeneralData, ThrowOnError>): RequestResult<RemoteGeneralResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteGeneralResponses, unknown, ThrowOnError>({
-    url: '/sessions/{id}/command',
+    url: '/Sessions/{sessionId}/Command',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -42,13 +42,13 @@ export const Remote_general = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 export const Remote_message = <ThrowOnError extends boolean = false>(options: Options<RemoteMessageData, ThrowOnError>): RequestResult<RemoteMessageResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteMessageResponses, unknown, ThrowOnError>({
-    url: '/sessions/{id}/message',
+    url: '/Sessions/{sessionId}/Message',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Remote_viewing = <ThrowOnError extends boolean = false>(options: Options<RemoteViewingData, ThrowOnError>): RequestResult<RemoteViewingResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteViewingResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/viewing', ...options });
-export const Remote_removeUser = <ThrowOnError extends boolean = false>(options: Options<RemoteRemoveUserData, ThrowOnError>): RequestResult<RemoteRemoveUserResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RemoteRemoveUserResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/user/{user_id}', ...options });
-export const Remote_addUser = <ThrowOnError extends boolean = false>(options: Options<RemoteAddUserData, ThrowOnError>): RequestResult<RemoteAddUserResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteAddUserResponses, unknown, ThrowOnError>({ url: '/sessions/{id}/user/{user_id}', ...options });
+export const Remote_viewing = <ThrowOnError extends boolean = false>(options: Options<RemoteViewingData, ThrowOnError>): RequestResult<RemoteViewingResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteViewingResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/Viewing', ...options });
+export const Remote_removeUser = <ThrowOnError extends boolean = false>(options: Options<RemoteRemoveUserData, ThrowOnError>): RequestResult<RemoteRemoveUserResponses, unknown, ThrowOnError> => (options.client ?? client).delete<RemoteRemoveUserResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/User/{userId}', ...options });
+export const Remote_addUser = <ThrowOnError extends boolean = false>(options: Options<RemoteAddUserData, ThrowOnError>): RequestResult<RemoteAddUserResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteAddUserResponses, unknown, ThrowOnError>({ url: '/Sessions/{sessionId}/User/{userId}', ...options });

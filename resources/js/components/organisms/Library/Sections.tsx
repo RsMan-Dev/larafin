@@ -1,22 +1,25 @@
 import { createMemo, createResource, For } from 'solid-js';
-import { api, FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
-import type { BaseItem } from '../../../types';
+import { Browse_albumArtists, Browse_artists, Browse_genres, Browse_studios } from '../../../api/apis/Browse';
+import { Items_indexUsersByUserId, Items_latestUsersByUserId, Items_resumeUsersByUserIdItems } from '../../../api/apis/Items';
+import { Shows_upcoming } from '../../../api/apis/Shows';
+import type { View, ItemsIndexUsersByUserIdData } from '../../../api/types.gen';
+import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
+import { isItem, type Entry } from '../../../lib/items';
 import Grid from '../../atoms/Grid';
 import Row from '../../molecules/Row';
 import { fail, list } from './state';
 
-type Props = { view: BaseItem };
+type Props = { view: View };
+type Query = NonNullable<ItemsIndexUsersByUserIdData['query']>;
 
-const rowShape = (view: BaseItem) => (view.CollectionType === 'music' ? 'square' : 'portrait');
+const rowShape = (view: View) => (view.CollectionType === 'music' ? 'square' : 'portrait');
 
 export function Suggestions(props: Props) {
     const [resume] = createResource(() =>
-        list(`/Users/${userId()}/Items/Resume`, { ParentId: props.view.Id, Limit: 12, Fields: FIELDS, ...IMAGE_QUERY }),
+        list(Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 12, fields: FIELDS, ...IMAGE_QUERY } })),
     );
     const [latest] = createResource(() =>
-        api<BaseItem[]>(`/Users/${userId()}/Items/Latest`, {
-            query: { ParentId: props.view.Id, Limit: 16, Fields: FIELDS, ...IMAGE_QUERY, GroupItems: true },
-        }).catch((e) => (fail(e), [])),
+        Items_latestUsersByUserId({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 16, fields: FIELDS, ...IMAGE_QUERY } }).catch((e) => (fail(e), [])),
     );
 
     return (
@@ -28,37 +31,44 @@ export function Suggestions(props: Props) {
 }
 
 /** One shelf of the library's items for a genre, titled with a link to the genre. */
-function GenreRow(props: Props & { genre: BaseItem; types?: string }) {
+function GenreRow(props: Props & { genre: Entry; types?: string }) {
     const [items] = createResource(() =>
-        list(`/Users/${userId()}/Items`, {
-            ParentId: props.view.Id,
-            Recursive: true,
-            IncludeItemTypes: props.types,
-            Genres: props.genre.Name,
-            SortBy: 'SortName',
-            Limit: 12,
-            Fields: FIELDS,
-            ...IMAGE_QUERY,
-        }),
+        list(
+            Items_indexUsersByUserId({
+                path: { userId: userId() },
+                query: {
+                    parentId: props.view.Id,
+                    recursive: true,
+                    includeItemTypes: props.types,
+                    genres: props.genre.Name,
+                    sortBy: 'SortName',
+                    limit: 12,
+                    fields: FIELDS,
+                    ...IMAGE_QUERY,
+                },
+            }),
+        ),
     );
 
     return <Row title={props.genre.Name} href={`/web/items/${props.genre.Id}`} items={items() ?? []} shape={rowShape(props.view)} />;
 }
 
 export function Genres(props: Props & { types?: string }) {
-    const [genres] = createResource(() => list('/Genres', { ParentId: props.view.Id }));
+    const [genres] = createResource(() => list(Browse_genres({ query: { parentId: props.view.Id } })));
 
     return <For each={genres() ?? []}>{(genre) => <GenreRow view={props.view} types={props.types} genre={genre} />}</For>;
 }
 
 export function Studios(props: Props) {
-    const [studios] = createResource(() => list('/Studios', { ParentId: props.view.Id }));
+    const [studios] = createResource(() => list(Browse_studios({ query: { parentId: props.view.Id } })));
 
     return <Grid items={studios() ?? []} shape="backdrop" />;
 }
 
 export function Artists(props: Props & { album?: boolean }) {
-    const [artists] = createResource(() => list(props.album ? '/Artists/AlbumArtists' : '/Artists', { ParentId: props.view.Id, Fields: FIELDS, ...IMAGE_QUERY }));
+    const [artists] = createResource(() =>
+        list((props.album ? Browse_albumArtists : Browse_artists)({ query: { parentId: props.view.Id, fields: FIELDS, ...IMAGE_QUERY } })),
+    );
 
     return <Grid items={artists() ?? []} shape="square" />;
 }
@@ -81,13 +91,12 @@ function dayLabel(key: string) {
 }
 
 export function Upcoming(props: Props) {
-    const [items] = createResource(() =>
-        list('/Shows/Upcoming', { ParentId: props.view.Id, Fields: FIELDS, ...IMAGE_QUERY }),
-    );
+    const [items] = createResource(() => list(Shows_upcoming({ query: { parentId: props.view.Id, fields: FIELDS, ...IMAGE_QUERY } })));
     const days = createMemo(() => {
-        const groups = new Map<string, BaseItem[]>();
+        const groups = new Map<string, Entry[]>();
         for (const item of items() ?? []) {
-            const key = item.PremiereDate ? new Date(item.PremiereDate).toLocaleDateString('en-CA') : '';
+            const date = isItem(item) ? item.PremiereDate : null;
+            const key = date ? new Date(date).toLocaleDateString('en-CA') : '';
             groups.set(key, [...(groups.get(key) ?? []), item]);
         }
         return [...groups];
@@ -107,32 +116,38 @@ export function Upcoming(props: Props) {
 
 export function Playlists() {
     const [lists] = createResource(() =>
-        list(`/Users/${userId()}/Items`, { IncludeItemTypes: 'Playlist', Recursive: true, MediaTypes: 'Audio', SortBy: 'SortName', Fields: FIELDS, ...IMAGE_QUERY }),
+        list(
+            Items_indexUsersByUserId({
+                path: { userId: userId() },
+                query: { includeItemTypes: 'Playlist', recursive: true, mediaTypes: 'Audio', sortBy: 'SortName', fields: FIELDS, ...IMAGE_QUERY },
+            }),
+        ),
     );
 
     return <Grid items={lists() ?? []} shape="square" />;
 }
 
 /** One music shelf: items (or artists) matching a query. */
-function MusicRow(props: Props & { title: string; path?: string; query: Record<string, string | number | boolean> }) {
-    const [items] = createResource(() =>
-        list(props.path ?? `/Users/${userId()}/Items`, { ParentId: props.view.Id, Recursive: true, Limit: 16, Fields: FIELDS, ...IMAGE_QUERY, ...props.query }),
-    );
+function MusicRow(props: Props & { title: string; artists?: boolean; query: Query }) {
+    const [items] = createResource(() => {
+        const query = { parentId: props.view.Id, recursive: true, limit: 16, fields: FIELDS, ...IMAGE_QUERY, ...props.query };
+        return list(props.artists ? Browse_artists({ query }) : Items_indexUsersByUserId({ path: { userId: userId() }, query }));
+    });
 
     return <Row title={props.title} items={items() ?? []} shape="square" />;
 }
 
 export function MusicSuggestions(props: Props) {
-    const played = { Filters: 'IsPlayed', IncludeItemTypes: 'Audio' };
-    const favorite = { Filters: 'IsFavorite', SortBy: 'SortName' };
+    const played: Query = { filters: 'IsPlayed', includeItemTypes: 'Audio' };
+    const favorite: Query = { filters: 'IsFavorite', sortBy: 'SortName' };
     return (
         <>
             <Suggestions view={props.view} />
-            <MusicRow view={props.view} title="Lus récemment" query={{ ...played, SortBy: 'DatePlayed', SortOrder: 'Descending' }} />
-            <MusicRow view={props.view} title="Les plus écoutés" query={{ ...played, SortBy: 'PlayCount', SortOrder: 'Descending' }} />
-            <MusicRow view={props.view} title="Albums favoris" query={{ ...favorite, IncludeItemTypes: 'MusicAlbum' }} />
-            <MusicRow view={props.view} title="Artistes favoris" path="/Artists" query={favorite} />
-            <MusicRow view={props.view} title="Morceaux favoris" query={{ ...favorite, IncludeItemTypes: 'Audio' }} />
+            <MusicRow view={props.view} title="Lus récemment" query={{ ...played, sortBy: 'DatePlayed', sortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title="Les plus écoutés" query={{ ...played, sortBy: 'PlayCount', sortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title="Albums favoris" query={{ ...favorite, includeItemTypes: 'MusicAlbum' }} />
+            <MusicRow view={props.view} title="Artistes favoris" artists query={favorite} />
+            <MusicRow view={props.view} title="Morceaux favoris" query={{ ...favorite, includeItemTypes: 'Audio' }} />
         </>
     );
 }

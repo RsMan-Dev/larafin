@@ -11,7 +11,7 @@ type Scroll = 'instant' | 'smooth' | 'off';
 export default function LyricsView(props: { itemId: string; compact?: boolean }) {
     const [lyrics] = createResource(
         () => props.itemId,
-        (id) => Music_lyrics({ path: { id } }).catch(() => undefined),
+        (id) => Music_lyrics({ path: { itemId: id } }).catch(() => undefined),
     );
     const lines = () => lyrics()?.Lyrics ?? [];
     const synced = () => lines()[0]?.Start != null;

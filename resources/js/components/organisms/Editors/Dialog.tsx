@@ -1,3 +1,3 @@
-import type { BaseItem } from '../../../types';
+import type { Item } from '../../../api/types.gen';
 
-export type EditorProps = { item: BaseItem; onChange: () => void; onClose: () => void };
+export type EditorProps = { item: Item; onChange: () => void; onClose: () => void };

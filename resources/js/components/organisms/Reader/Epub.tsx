@@ -98,7 +98,7 @@ export default function Epub(props: ReaderProps) {
             // The typings omit the OPF direction attribute, which epubjs does expose.
             rtl = ((await b.loaded.metadata) as { direction?: string }).direction === 'rtl';
             b.loaded.navigation.then((nav) => setToc(nav.toc));
-            const app = await loadDisplay().then((p) => p.CustomPrefs.appTheme, () => undefined);
+            const app = await loadDisplay().then((p) => p.CustomPrefs?.appTheme, () => undefined);
             if (gone) return;
             setAppTheme(app === 'light' ? 'light' : 'dark');
             r.themes.select(theme());

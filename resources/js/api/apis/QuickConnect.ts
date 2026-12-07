@@ -20,14 +20,14 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 export const QuickConnect_authenticate = <ThrowOnError extends boolean = false>(options: Options<QuickConnectAuthenticateData, ThrowOnError>): RequestResult<QuickConnectAuthenticateResponses, unknown, ThrowOnError> => (options.client ?? client).post<QuickConnectAuthenticateResponses, unknown, ThrowOnError>({
-    url: '/users/authenticate_with_quick_connect',
+    url: '/Users/AuthenticateWithQuickConnect',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const QuickConnect_enabled = <ThrowOnError extends boolean = false>(options?: Options<QuickConnectEnabledData, ThrowOnError>): RequestResult<QuickConnectEnabledResponses, unknown, ThrowOnError> => (options?.client ?? client).get<QuickConnectEnabledResponses, unknown, ThrowOnError>({ url: '/quick_connect/enabled', ...options });
-export const QuickConnect_initiate = <ThrowOnError extends boolean = false>(options?: Options<QuickConnectInitiateData, ThrowOnError>): RequestResult<QuickConnectInitiateResponses, unknown, ThrowOnError> => (options?.client ?? client).post<QuickConnectInitiateResponses, unknown, ThrowOnError>({ url: '/quick_connect/initiate', ...options });
-export const QuickConnect_connect = <ThrowOnError extends boolean = false>(options: Options<QuickConnectConnectData, ThrowOnError>): RequestResult<QuickConnectConnectResponses, unknown, ThrowOnError> => (options.client ?? client).get<QuickConnectConnectResponses, unknown, ThrowOnError>({ url: '/quick_connect/connect', ...options });
-export const QuickConnect_authorize = <ThrowOnError extends boolean = false>(options: Options<QuickConnectAuthorizeData, ThrowOnError>): RequestResult<QuickConnectAuthorizeResponses, unknown, ThrowOnError> => (options.client ?? client).post<QuickConnectAuthorizeResponses, unknown, ThrowOnError>({ url: '/quick_connect/authorize', ...options });
+export const QuickConnect_enabled = <ThrowOnError extends boolean = false>(options?: Options<QuickConnectEnabledData, ThrowOnError>): RequestResult<QuickConnectEnabledResponses, unknown, ThrowOnError> => (options?.client ?? client).get<QuickConnectEnabledResponses, unknown, ThrowOnError>({ url: '/QuickConnect/Enabled', ...options });
+export const QuickConnect_initiate = <ThrowOnError extends boolean = false>(options?: Options<QuickConnectInitiateData, ThrowOnError>): RequestResult<QuickConnectInitiateResponses, unknown, ThrowOnError> => (options?.client ?? client).post<QuickConnectInitiateResponses, unknown, ThrowOnError>({ url: '/QuickConnect/Initiate', ...options });
+export const QuickConnect_connect = <ThrowOnError extends boolean = false>(options: Options<QuickConnectConnectData, ThrowOnError>): RequestResult<QuickConnectConnectResponses, unknown, ThrowOnError> => (options.client ?? client).get<QuickConnectConnectResponses, unknown, ThrowOnError>({ url: '/QuickConnect/Connect', ...options });
+export const QuickConnect_authorize = <ThrowOnError extends boolean = false>(options: Options<QuickConnectAuthorizeData, ThrowOnError>): RequestResult<QuickConnectAuthorizeResponses, unknown, ThrowOnError> => (options.client ?? client).post<QuickConnectAuthorizeResponses, unknown, ThrowOnError>({ url: '/QuickConnect/Authorize', ...options });

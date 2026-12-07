@@ -1,10 +1,9 @@
 import { For, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_activity } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
-import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
 import Icon from '../../components/atoms/Icon';
 
 const PAGE = 50;
@@ -19,10 +18,7 @@ export default function Activity() {
     const [start, setStart] = createSignal(0);
     const [log] = createResource(
         () => ({ start: start(), hasUserId: FILTERS[filter()][1] }),
-        (q) =>
-            api<Paged<ActivityEntry>>('/System/ActivityLog/Entries', {
-                query: { startIndex: q.start, limit: PAGE, hasUserId: q.hasUserId },
-            }),
+        (q) => Dashboard_activity({ query: { startIndex: q.start, limit: PAGE, hasUserId: q.hasUserId } }),
     );
     const total = () => log()?.TotalRecordCount ?? 0;
     const pick = (i: number) => {

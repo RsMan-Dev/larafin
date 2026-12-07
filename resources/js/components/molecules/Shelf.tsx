@@ -1,20 +1,17 @@
 import { createResource, Show } from 'solid-js';
-import { api } from '../../lib/api';
-import type { CardShape, ItemsResult } from '../../types';
+import type { CardShape } from '../../types';
+import type { Entry } from '../../lib/items';
 import Grid from '../atoms/Grid';
 import Row from './Row';
 
 /** A row or a grid fed by one API call; renders nothing when empty. */
 export default function Shelf(props: {
     title: string;
-    path: string;
-    query: Record<string, string | number | boolean>;
+    load: () => Promise<Entry[]>;
     shape?: CardShape;
     grid?: boolean;
-    /** The same call, already started by the page so it runs alongside the page's own. */
-    items?: Promise<ItemsResult>;
 }) {
-    const [res] = createResource(() => (props.items ?? api<ItemsResult>(props.path, { query: props.query })).then((r) => r.Items, () => []));
+    const [res] = createResource(() => props.load());
 
     return (
         <Show when={props.grid} fallback={<Row title={props.title} items={res() ?? []} shape={props.shape} />}>

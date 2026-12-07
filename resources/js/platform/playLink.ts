@@ -1,4 +1,5 @@
-import { api, userId } from '../lib/api';
+import { Items_indexUsersByUserId } from '../api/apis/Items';
+import { userId } from '../lib/api';
 
 // Imported by the components that show play links: the click hands the player its tracks and queue.
 
@@ -50,7 +51,7 @@ const onPlayLink = (e: MouseEvent) => {
     // Like Jellyfin's "play all": the whole query, up to 300 items; the page shown stands in until it answers.
     const query = link.dataset.queueQuery;
     const whole = query
-        ? api<{ Items: { Id: string }[] }>(`/Users/${userId()}/Items`, { query: JSON.parse(query) }).then(
+        ? Items_indexUsersByUserId({ path: { userId: userId() }, query: JSON.parse(query) }).then(
               (r) => (sessionStorage.setItem(QUEUE, JSON.stringify(r.Items.map((i) => i.Id))), r.Items.map((i) => i.Id)),
               () => queue,
           )

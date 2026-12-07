@@ -1,19 +1,17 @@
 import { Show, createSignal } from 'solid-js';
-import { api, authToken } from '../../lib/api';
 import Icon from '../atoms/Icon';
 import { message } from '../../lib/errors';
 import Alert from '../atoms/Alert';
+import { base64 } from '../../lib/files';
 
-const base64 = (file: File) =>
-    new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1]);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-    });
-
-/** Shows an image the server holds, uploads a replacement (base64 body, as Jellyfin takes it) or deletes it. `path` may carry a query. */
-export default function ImagePicker(props: { path: string; show: string; round?: boolean; empty?: boolean }) {
+/** Shows an image the server holds, uploads a replacement (base64 text, as the server reads it) or deletes it; the page passes the calls that store and destroy it. */
+export default function ImagePicker(props: {
+    store: (data: string) => Promise<unknown>;
+    destroy: () => Promise<unknown>;
+    show: string;
+    round?: boolean;
+    empty?: boolean;
+}) {
     const [stamp, setStamp] = createSignal(Date.now());
     const [has, setHas] = createSignal(!props.empty);
     const [file, setFile] = createSignal<File>();
@@ -23,12 +21,7 @@ export default function ImagePicker(props: { path: string; show: string; round?:
         if (!picked) return;
         setError('');
         try {
-            const res = await fetch(props.path, {
-                method: 'POST',
-                headers: { Authorization: `MediaBrowser Client="larafin web", Device="Navigateur", DeviceId="larafin-web", Version="1", Token="${authToken()}"`, 'Content-Type': picked.type },
-                body: await base64(picked),
-            });
-            if (!res.ok) throw new Error(`${res.status} ${props.path}`);
+            await props.store(await base64(picked));
             setHas(true);
             setStamp(Date.now());
             setFile(undefined);
@@ -37,7 +30,7 @@ export default function ImagePicker(props: { path: string; show: string; round?:
         }
     };
     const remove = () =>
-        api(props.path, { method: 'DELETE' }).then(
+        props.destroy().then(
             () => setHas(false),
             (e) => setError(message(e)),
         );

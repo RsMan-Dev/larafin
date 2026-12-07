@@ -19,9 +19,9 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Syncplay_index = <ThrowOnError extends boolean = false>(options?: Options<SyncplayIndexData, ThrowOnError>): RequestResult<SyncplayIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SyncplayIndexResponses, unknown, ThrowOnError>({ url: '/sync_play/list', ...options });
+export const Syncplay_index = <ThrowOnError extends boolean = false>(options?: Options<SyncplayIndexData, ThrowOnError>): RequestResult<SyncplayIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<SyncplayIndexResponses, unknown, ThrowOnError>({ url: '/SyncPlay/List', ...options });
 export const Syncplay_create = <ThrowOnError extends boolean = false>(options: Options<SyncplayCreateData, ThrowOnError>): RequestResult<SyncplayCreateResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayCreateResponses, unknown, ThrowOnError>({
-    url: '/sync_play/new',
+    url: '/SyncPlay/New',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -29,19 +29,19 @@ export const Syncplay_create = <ThrowOnError extends boolean = false>(options: O
     }
 });
 export const Syncplay_join = <ThrowOnError extends boolean = false>(options: Options<SyncplayJoinData, ThrowOnError>): RequestResult<SyncplayJoinResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayJoinResponses, unknown, ThrowOnError>({
-    url: '/sync_play/join',
+    url: '/SyncPlay/Join',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Syncplay_leave = <ThrowOnError extends boolean = false>(options?: Options<SyncplayLeaveData, ThrowOnError>): RequestResult<SyncplayLeaveResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayLeaveResponses, unknown, ThrowOnError>({ url: '/sync_play/leave', ...options });
-export const Syncplay_pause = <ThrowOnError extends boolean = false>(options?: Options<SyncplayPauseData, ThrowOnError>): RequestResult<SyncplayPauseResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayPauseResponses, unknown, ThrowOnError>({ url: '/sync_play/pause', ...options });
-export const Syncplay_unpause = <ThrowOnError extends boolean = false>(options?: Options<SyncplayUnpauseData, ThrowOnError>): RequestResult<SyncplayUnpauseResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayUnpauseResponses, unknown, ThrowOnError>({ url: '/sync_play/unpause', ...options });
-export const Syncplay_stop = <ThrowOnError extends boolean = false>(options?: Options<SyncplayStopData, ThrowOnError>): RequestResult<SyncplayStopResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayStopResponses, unknown, ThrowOnError>({ url: '/sync_play/stop', ...options });
+export const Syncplay_leave = <ThrowOnError extends boolean = false>(options?: Options<SyncplayLeaveData, ThrowOnError>): RequestResult<SyncplayLeaveResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayLeaveResponses, unknown, ThrowOnError>({ url: '/SyncPlay/Leave', ...options });
+export const Syncplay_pause = <ThrowOnError extends boolean = false>(options?: Options<SyncplayPauseData, ThrowOnError>): RequestResult<SyncplayPauseResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayPauseResponses, unknown, ThrowOnError>({ url: '/SyncPlay/Pause', ...options });
+export const Syncplay_unpause = <ThrowOnError extends boolean = false>(options?: Options<SyncplayUnpauseData, ThrowOnError>): RequestResult<SyncplayUnpauseResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayUnpauseResponses, unknown, ThrowOnError>({ url: '/SyncPlay/Unpause', ...options });
+export const Syncplay_stop = <ThrowOnError extends boolean = false>(options?: Options<SyncplayStopData, ThrowOnError>): RequestResult<SyncplayStopResponses, unknown, ThrowOnError> => (options?.client ?? client).post<SyncplayStopResponses, unknown, ThrowOnError>({ url: '/SyncPlay/Stop', ...options });
 export const Syncplay_seek = <ThrowOnError extends boolean = false>(options: Options<SyncplaySeekData, ThrowOnError>): RequestResult<SyncplaySeekResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplaySeekResponses, unknown, ThrowOnError>({
-    url: '/sync_play/seek',
+    url: '/SyncPlay/Seek',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -49,7 +49,7 @@ export const Syncplay_seek = <ThrowOnError extends boolean = false>(options: Opt
     }
 });
 export const Syncplay_ping = <ThrowOnError extends boolean = false>(options: Options<SyncplayPingData, ThrowOnError>): RequestResult<SyncplayPingResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayPingResponses, unknown, ThrowOnError>({
-    url: '/sync_play/ping',
+    url: '/SyncPlay/Ping',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -57,7 +57,7 @@ export const Syncplay_ping = <ThrowOnError extends boolean = false>(options: Opt
     }
 });
 export const Syncplay_buffering = <ThrowOnError extends boolean = false>(options: Options<SyncplayBufferingData, ThrowOnError>): RequestResult<SyncplayBufferingResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayBufferingResponses, unknown, ThrowOnError>({
-    url: '/sync_play/buffering',
+    url: '/SyncPlay/Buffering',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -65,7 +65,7 @@ export const Syncplay_buffering = <ThrowOnError extends boolean = false>(options
     }
 });
 export const Syncplay_ready = <ThrowOnError extends boolean = false>(options: Options<SyncplayReadyData, ThrowOnError>): RequestResult<SyncplayReadyResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayReadyResponses, unknown, ThrowOnError>({
-    url: '/sync_play/ready',
+    url: '/SyncPlay/Ready',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -73,7 +73,7 @@ export const Syncplay_ready = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 export const Syncplay_ignoreWait = <ThrowOnError extends boolean = false>(options: Options<SyncplayIgnoreWaitData, ThrowOnError>): RequestResult<SyncplayIgnoreWaitResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayIgnoreWaitResponses, unknown, ThrowOnError>({
-    url: '/sync_play/set_ignore_wait',
+    url: '/SyncPlay/SetIgnoreWait',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -81,7 +81,7 @@ export const Syncplay_ignoreWait = <ThrowOnError extends boolean = false>(option
     }
 });
 export const Syncplay_setNewQueue = <ThrowOnError extends boolean = false>(options: Options<SyncplaySetNewQueueData, ThrowOnError>): RequestResult<SyncplaySetNewQueueResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplaySetNewQueueResponses, unknown, ThrowOnError>({
-    url: '/sync_play/set_new_queue',
+    url: '/SyncPlay/SetNewQueue',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -89,7 +89,7 @@ export const Syncplay_setNewQueue = <ThrowOnError extends boolean = false>(optio
     }
 });
 export const Syncplay_setPlaylistItem = <ThrowOnError extends boolean = false>(options: Options<SyncplaySetPlaylistItemData, ThrowOnError>): RequestResult<SyncplaySetPlaylistItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplaySetPlaylistItemResponses, unknown, ThrowOnError>({
-    url: '/sync_play/set_playlist_item',
+    url: '/SyncPlay/SetPlaylistItem',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -97,7 +97,7 @@ export const Syncplay_setPlaylistItem = <ThrowOnError extends boolean = false>(o
     }
 });
 export const Syncplay_nextItem = <ThrowOnError extends boolean = false>(options: Options<SyncplayNextItemData, ThrowOnError>): RequestResult<SyncplayNextItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayNextItemResponses, unknown, ThrowOnError>({
-    url: '/sync_play/next_item',
+    url: '/SyncPlay/NextItem',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -105,7 +105,7 @@ export const Syncplay_nextItem = <ThrowOnError extends boolean = false>(options:
     }
 });
 export const Syncplay_previousItem = <ThrowOnError extends boolean = false>(options: Options<SyncplayPreviousItemData, ThrowOnError>): RequestResult<SyncplayPreviousItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayPreviousItemResponses, unknown, ThrowOnError>({
-    url: '/sync_play/previous_item',
+    url: '/SyncPlay/PreviousItem',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -113,7 +113,7 @@ export const Syncplay_previousItem = <ThrowOnError extends boolean = false>(opti
     }
 });
 export const Syncplay_remove = <ThrowOnError extends boolean = false>(options: Options<SyncplayRemoveData, ThrowOnError>): RequestResult<SyncplayRemoveResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayRemoveResponses, unknown, ThrowOnError>({
-    url: '/sync_play/remove_from_playlist',
+    url: '/SyncPlay/RemoveFromPlaylist',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -121,7 +121,7 @@ export const Syncplay_remove = <ThrowOnError extends boolean = false>(options: O
     }
 });
 export const Syncplay_moveItem = <ThrowOnError extends boolean = false>(options: Options<SyncplayMoveItemData, ThrowOnError>): RequestResult<SyncplayMoveItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayMoveItemResponses, unknown, ThrowOnError>({
-    url: '/sync_play/move_playlist_item',
+    url: '/SyncPlay/MovePlaylistItem',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -129,7 +129,7 @@ export const Syncplay_moveItem = <ThrowOnError extends boolean = false>(options:
     }
 });
 export const Syncplay_queue = <ThrowOnError extends boolean = false>(options: Options<SyncplayQueueData, ThrowOnError>): RequestResult<SyncplayQueueResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayQueueResponses, unknown, ThrowOnError>({
-    url: '/sync_play/queue',
+    url: '/SyncPlay/Queue',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -137,7 +137,7 @@ export const Syncplay_queue = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 export const Syncplay_repeatMode = <ThrowOnError extends boolean = false>(options: Options<SyncplayRepeatModeData, ThrowOnError>): RequestResult<SyncplayRepeatModeResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayRepeatModeResponses, unknown, ThrowOnError>({
-    url: '/sync_play/set_repeat_mode',
+    url: '/SyncPlay/SetRepeatMode',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -145,11 +145,11 @@ export const Syncplay_repeatMode = <ThrowOnError extends boolean = false>(option
     }
 });
 export const Syncplay_shuffleMode = <ThrowOnError extends boolean = false>(options: Options<SyncplayShuffleModeData, ThrowOnError>): RequestResult<SyncplayShuffleModeResponses, unknown, ThrowOnError> => (options.client ?? client).post<SyncplayShuffleModeResponses, unknown, ThrowOnError>({
-    url: '/sync_play/set_shuffle_mode',
+    url: '/SyncPlay/SetShuffleMode',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Syncplay_show = <ThrowOnError extends boolean = false>(options: Options<SyncplayShowData, ThrowOnError>): RequestResult<SyncplayShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<SyncplayShowResponses, unknown, ThrowOnError>({ url: '/sync_play/{id}', ...options });
+export const Syncplay_show = <ThrowOnError extends boolean = false>(options: Options<SyncplayShowData, ThrowOnError>): RequestResult<SyncplayShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<SyncplayShowResponses, unknown, ThrowOnError>({ url: '/SyncPlay/{id}', ...options });

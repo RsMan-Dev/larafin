@@ -1,6 +1,6 @@
 // The client the generated functions in resources/js/api call: a URL from the operation's path and
-// query, sent by `api()` (auth header, preloaded GETs). It resolves to the success body and throws otherwise.
-import { api } from './api';
+// query, sent with the user's auth header (preloaded GETs taken once). It resolves to the success body and throws otherwise.
+import { authToken, authorization } from './api';
 
 export type TDataShape = {
     body?: unknown;
@@ -32,21 +32,57 @@ type Method = <TResponses, TError = unknown, ThrowOnError extends boolean = fals
 
 export type Client = Record<'get' | 'post' | 'put' | 'patch' | 'delete', Method>;
 
+// GETs started before their page asks for them, taken once by the first identical call.
+const early = new Map<string, Promise<unknown>>();
+let stash: Map<string, Promise<unknown>> | null = null;
+
+/** Runs `start` with its GETs kept for the first identical call within 5 s: a page's preload. */
+export function prefetching(start: () => void): void {
+    if (!authToken()) return;
+    stash = early;
+    try {
+        start();
+    } finally {
+        stash = null;
+    }
+    setTimeout(() => early.clear(), 5000);
+}
+
+async function send(verb: string, url: string, request: Request): Promise<unknown> {
+    const raw = request.bodySerializer === null && request.body !== undefined;
+    const headers: Record<string, string> = { Authorization: authorization(), ...request.headers };
+    if (request.body !== undefined && !raw) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, {
+        method: verb,
+        headers,
+        body: request.body === undefined ? undefined : raw ? (request.body as BodyInit) : JSON.stringify(request.body),
+    });
+    if (!res.ok) throw new Error(`${res.status} ${url.split('?')[0]}`);
+    if (res.status === 204) return undefined;
+    const text = await res.text();
+    // a plain-text body (a log file) is returned as it came
+    return text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text || undefined;
+}
+
 const method =
     (verb: string): Method =>
     (request) => {
-        const url = request.url.replace(/\{(\w+)\}/g, (_, key) => encodeURIComponent(String(request.path?.[key])));
-        const query = Object.fromEntries(
-            Object.entries(request.query ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : (v as string)]),
-        );
-        const type = request.headers?.['Content-Type'];
-        const raw = request.bodySerializer === null && request.body !== undefined;
-        return api(url, {
-            method: verb === 'GET' ? undefined : verb,
-            query,
-            body: raw ? undefined : request.body,
-            raw: raw ? { data: request.body as BodyInit, type: type ?? 'application/octet-stream' } : undefined,
-        });
+        const path = request.url.replace(/\{(\w+)\}/g, (_, key) => encodeURIComponent(String(request.path?.[key])));
+        const params = Object.entries(request.query ?? {}).filter(([, v]) => v != null);
+        const qs = new URLSearchParams(params.map(([k, v]) => [k, Array.isArray(v) ? v.join(',') : String(v)])).toString();
+        const url = qs ? `${path}?${qs}` : path;
+        const get = verb === 'GET';
+        const hit = get && !stash ? early.get(url) : undefined;
+        if (hit) {
+            early.delete(url);
+            return hit as never;
+        }
+        const sent = send(verb, url, request);
+        if (get && stash) {
+            sent.catch(() => undefined);
+            stash.set(url, sent);
+        }
+        return sent as never;
     };
 
 const client: Client = { get: method('GET'), post: method('POST'), put: method('PUT'), patch: method('PATCH'), delete: method('DELETE') };

@@ -19,31 +19,31 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Startup_configuration = <ThrowOnError extends boolean = false>(options?: Options<StartupConfigurationData, ThrowOnError>): RequestResult<StartupConfigurationResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupConfigurationResponses, unknown, ThrowOnError>({ url: '/startup/configuration', ...options });
+export const Startup_configuration = <ThrowOnError extends boolean = false>(options?: Options<StartupConfigurationData, ThrowOnError>): RequestResult<StartupConfigurationResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupConfigurationResponses, unknown, ThrowOnError>({ url: '/Startup/Configuration', ...options });
 export const Startup_updateConfiguration = <ThrowOnError extends boolean = false>(options: Options<StartupUpdateConfigurationData, ThrowOnError>): RequestResult<StartupUpdateConfigurationResponses, unknown, ThrowOnError> => (options.client ?? client).post<StartupUpdateConfigurationResponses, unknown, ThrowOnError>({
-    url: '/startup/configuration',
+    url: '/Startup/Configuration',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Startup_user = <ThrowOnError extends boolean = false>(options?: Options<StartupUserData, ThrowOnError>): RequestResult<StartupUserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupUserResponses, unknown, ThrowOnError>({ url: '/startup/user', ...options });
+export const Startup_user = <ThrowOnError extends boolean = false>(options?: Options<StartupUserData, ThrowOnError>): RequestResult<StartupUserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupUserResponses, unknown, ThrowOnError>({ url: '/Startup/User', ...options });
 export const Startup_storeUser = <ThrowOnError extends boolean = false>(options: Options<StartupStoreUserData, ThrowOnError>): RequestResult<StartupStoreUserResponses, unknown, ThrowOnError> => (options.client ?? client).post<StartupStoreUserResponses, unknown, ThrowOnError>({
-    url: '/startup/user',
+    url: '/Startup/User',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Startup_userFirstUser = <ThrowOnError extends boolean = false>(options?: Options<StartupUserFirstUserData, ThrowOnError>): RequestResult<StartupUserFirstUserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupUserFirstUserResponses, unknown, ThrowOnError>({ url: '/startup/first_user', ...options });
+export const Startup_userFirstUser = <ThrowOnError extends boolean = false>(options?: Options<StartupUserFirstUserData, ThrowOnError>): RequestResult<StartupUserFirstUserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<StartupUserFirstUserResponses, unknown, ThrowOnError>({ url: '/Startup/FirstUser', ...options });
 export const Startup_done = <ThrowOnError extends boolean = false>(options: Options<StartupDoneData, ThrowOnError>): RequestResult<StartupDoneResponses, unknown, ThrowOnError> => (options.client ?? client).post<StartupDoneResponses, unknown, ThrowOnError>({
-    url: '/startup/remote_access',
+    url: '/Startup/RemoteAccess',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Startup_complete = <ThrowOnError extends boolean = false>(options?: Options<StartupCompleteData, ThrowOnError>): RequestResult<StartupCompleteResponses, unknown, ThrowOnError> => (options?.client ?? client).post<StartupCompleteResponses, unknown, ThrowOnError>({ url: '/startup/complete', ...options });
+export const Startup_complete = <ThrowOnError extends boolean = false>(options?: Options<StartupCompleteData, ThrowOnError>): RequestResult<StartupCompleteResponses, unknown, ThrowOnError> => (options?.client ?? client).post<StartupCompleteResponses, unknown, ThrowOnError>({ url: '/Startup/Complete', ...options });

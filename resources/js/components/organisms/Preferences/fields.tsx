@@ -26,7 +26,8 @@ export type State = { get: (key: string) => any; set: (key: string, value: unkno
 
 
 function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unknown {
-    const raw = f.where === 'user' ? user?.Configuration[f.key] : f.where === 'display' ? prefs?.CustomPrefs[f.key] : localStorage.getItem(localKey(f.key));
+    const config: Record<string, unknown> = { ...user?.Configuration };
+    const raw = f.where === 'user' ? config[f.key] : f.where === 'display' ? prefs?.CustomPrefs?.[f.key] : localStorage.getItem(localKey(f.key));
     if (f.type === 'hidden') return raw;
     const value = raw === undefined || raw === null ? f.def ?? '' : raw;
     return f.type === 'check' ? value === true || value === 'true' : String(value);

@@ -1,11 +1,9 @@
 import { createResource, For, Show } from 'solid-js';
-import { api, userId } from '../../../lib/api';
-import type { BaseItem } from '../../../types';
+import { Items_show } from '../../../api/apis/Items';
+import type { MediaSourceJson, MediaStreamJson } from '../../../api/types.gen';
+import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import Dialog from '../../molecules/Dialog';
-
-type Stream = Record<string, unknown> & { Type: string; Index: number };
-type Source = { Name?: string; Path?: string; Container?: string; Size?: number; Bitrate?: number; MediaStreams?: Stream[] };
 
 const SHOWN = ['Codec', 'Profile', 'Level', 'Language', 'Title', 'Width', 'Height', 'AspectRatio', 'BitRate', 'BitDepth', 'VideoRange', 'VideoRangeType', 'ColorSpace', 'ColorTransfer', 'ColorPrimaries', 'DvProfile', 'RealFrameRate', 'Channels', 'ChannelLayout', 'SampleRate', 'PixelFormat', 'IsInterlaced', 'IsDefault', 'IsForced', 'IsExternal', 'RefFrames', 'NalLengthSize'];
 
@@ -13,12 +11,12 @@ const label = (key: string) => key.replace(/([a-z])([A-Z])/g, '$1 $2');
 const rows = (o: Record<string, unknown>, keys: string[]) => keys.filter((k) => o[k] != null && o[k] !== '').map((k) => [label(k), String(o[k])] as const);
 
 /** Full media info (container, every stream) of the item's sources. */
-export function showMediaInfo(item: BaseItem): Promise<void> {
+export function showMediaInfo(item: Entry): Promise<void> {
     return openLayer<void>((done) => {
         const [sources] = createResource(() =>
-            api<{ MediaSources?: Source[] }>(`/Items/${item.Id}`, { query: { userId: userId() } }).then((r) => r.MediaSources ?? []),
+            Items_show({ path: { itemId: item.Id } }).then((r) => ('MediaSources' in r ? r.MediaSources : undefined) ?? []),
         );
-        const copy = (s: Source) => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined);
+        const copy = (s: MediaSourceJson) => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined);
         return (
             <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" data-nav onClick={() => done()}>Fermer</button>}>
                 <div class="grid max-h-[65vh] gap-4 overflow-y-auto text-sm">
@@ -27,7 +25,7 @@ export function showMediaInfo(item: BaseItem): Promise<void> {
                             <div class="grid gap-2">
                                 <Table title={s.Name ?? 'Source'} rows={[...rows(s, ['Path', 'Container', 'Size', 'Bitrate'])]} />
                                 <For each={s.MediaStreams}>
-                                    {(st) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
+                                    {(st: MediaStreamJson) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
                                 </For>
                                 <button type="button" class="justify-self-start" data-nav onClick={() => copy(s)}>Copier</button>
                             </div>

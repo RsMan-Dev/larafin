@@ -19,5 +19,5 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Trickplay_playlist = <ThrowOnError extends boolean = false>(options: Options<TrickplayPlaylistData, ThrowOnError>): RequestResult<TrickplayPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<TrickplayPlaylistResponses, unknown, ThrowOnError>({ url: '/videos/{id}/trickplay/{width}/tiles.m3u8', ...options });
-export const Trickplay_tile = <ThrowOnError extends boolean = false>(options: Options<TrickplayTileData, ThrowOnError>): RequestResult<TrickplayTileResponses, unknown, ThrowOnError> => (options.client ?? client).get<TrickplayTileResponses, unknown, ThrowOnError>({ url: '/videos/{id}/trickplay/{width}/{file}', ...options });
+export const Trickplay_playlist = <ThrowOnError extends boolean = false>(options: Options<TrickplayPlaylistData, ThrowOnError>): RequestResult<TrickplayPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<TrickplayPlaylistResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/Trickplay/{width}/tiles.m3u8', ...options });
+export const Trickplay_tile = <ThrowOnError extends boolean = false>(options: Options<TrickplayTileData, ThrowOnError>): RequestResult<TrickplayTileResponses, unknown, ThrowOnError> => (options.client ?? client).get<TrickplayTileResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/Trickplay/{width}/{file}', ...options });

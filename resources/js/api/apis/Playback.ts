@@ -19,16 +19,16 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Playback_stream = <ThrowOnError extends boolean = false>(options: Options<PlaybackStreamData, ThrowOnError>): RequestResult<PlaybackStreamResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackStreamResponses, unknown, ThrowOnError>({ url: '/videos/{id}/stream', ...options });
-export const Playback_streamAs = <ThrowOnError extends boolean = false>(options: Options<PlaybackStreamAsData, ThrowOnError>): RequestResult<PlaybackStreamAsResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackStreamAsResponses, unknown, ThrowOnError>({ url: '/videos/{id}/stream.{container}', ...options });
-export const Playback_subtitles = <ThrowOnError extends boolean = false>(options: Options<PlaybackSubtitlesData, ThrowOnError>): RequestResult<PlaybackSubtitlesResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackSubtitlesResponses, unknown, ThrowOnError>({ url: '/videos/{id}/{source}/subtitles/{index}/{file}', ...options });
-export const Playback_subtitlesFrom = <ThrowOnError extends boolean = false>(options: Options<PlaybackSubtitlesFromData, ThrowOnError>): RequestResult<PlaybackSubtitlesFromResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackSubtitlesFromResponses, unknown, ThrowOnError>({ url: '/videos/{id}/{source}/subtitles/{index}/{start}/{file}', ...options });
-export const Playback_playlist = <ThrowOnError extends boolean = false>(options: Options<PlaybackPlaylistData, ThrowOnError>): RequestResult<PlaybackPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackPlaylistResponses, unknown, ThrowOnError>({ url: '/audio/{id}/master.m3u8', ...options });
-export const Playback_playlistMainM3u8 = <ThrowOnError extends boolean = false>(options: Options<PlaybackPlaylistMainM3U8Data, ThrowOnError>): RequestResult<PlaybackPlaylistMainM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackPlaylistMainM3U8Responses, unknown, ThrowOnError>({ url: '/audio/{id}/main.m3u8', ...options });
-export const Playback_legacyPlaylist = <ThrowOnError extends boolean = false>(options: Options<PlaybackLegacyPlaylistData, ThrowOnError>): RequestResult<PlaybackLegacyPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackLegacyPlaylistResponses, unknown, ThrowOnError>({ url: '/videos/{id}/hls/{playlist}/stream.m3u8', ...options });
-export const Playback_stopEncoding = <ThrowOnError extends boolean = false>(options?: Options<PlaybackStopEncodingData, ThrowOnError>): RequestResult<PlaybackStopEncodingResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<PlaybackStopEncodingResponses, unknown, ThrowOnError>({ url: '/videos/active_encodings', ...options });
+export const Playback_stream = <ThrowOnError extends boolean = false>(options: Options<PlaybackStreamData, ThrowOnError>): RequestResult<PlaybackStreamResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackStreamResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/stream', ...options });
+export const Playback_streamAs = <ThrowOnError extends boolean = false>(options: Options<PlaybackStreamAsData, ThrowOnError>): RequestResult<PlaybackStreamAsResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackStreamAsResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/stream.{container}', ...options });
+export const Playback_subtitles = <ThrowOnError extends boolean = false>(options: Options<PlaybackSubtitlesData, ThrowOnError>): RequestResult<PlaybackSubtitlesResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackSubtitlesResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}', ...options });
+export const Playback_subtitlesFrom = <ThrowOnError extends boolean = false>(options: Options<PlaybackSubtitlesFromData, ThrowOnError>): RequestResult<PlaybackSubtitlesFromResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackSubtitlesFromResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}', ...options });
+export const Playback_playlist = <ThrowOnError extends boolean = false>(options: Options<PlaybackPlaylistData, ThrowOnError>): RequestResult<PlaybackPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackPlaylistResponses, unknown, ThrowOnError>({ url: '/Audio/{itemId}/master.m3u8', ...options });
+export const Playback_playlistMainM3u8 = <ThrowOnError extends boolean = false>(options: Options<PlaybackPlaylistMainM3U8Data, ThrowOnError>): RequestResult<PlaybackPlaylistMainM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackPlaylistMainM3U8Responses, unknown, ThrowOnError>({ url: '/Audio/{itemId}/main.m3u8', ...options });
+export const Playback_legacyPlaylist = <ThrowOnError extends boolean = false>(options: Options<PlaybackLegacyPlaylistData, ThrowOnError>): RequestResult<PlaybackLegacyPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaybackLegacyPlaylistResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/hls/{playlistId}/stream.m3u8', ...options });
+export const Playback_stopEncoding = <ThrowOnError extends boolean = false>(options?: Options<PlaybackStopEncodingData, ThrowOnError>): RequestResult<PlaybackStopEncodingResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<PlaybackStopEncodingResponses, unknown, ThrowOnError>({ url: '/Videos/ActiveEncodings', ...options });
 export const Playback_start = <ThrowOnError extends boolean = false>(options: Options<PlaybackStartData, ThrowOnError>): RequestResult<PlaybackStartResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaybackStartResponses, unknown, ThrowOnError>({
-    url: '/sessions/playing',
+    url: '/Sessions/Playing',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -36,7 +36,7 @@ export const Playback_start = <ThrowOnError extends boolean = false>(options: Op
     }
 });
 export const Playback_progress = <ThrowOnError extends boolean = false>(options: Options<PlaybackProgressData, ThrowOnError>): RequestResult<PlaybackProgressResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaybackProgressResponses, unknown, ThrowOnError>({
-    url: '/sessions/playing/progress',
+    url: '/Sessions/Playing/Progress',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -44,11 +44,11 @@ export const Playback_progress = <ThrowOnError extends boolean = false>(options:
     }
 });
 export const Playback_stopped = <ThrowOnError extends boolean = false>(options: Options<PlaybackStoppedData, ThrowOnError>): RequestResult<PlaybackStoppedResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaybackStoppedResponses, unknown, ThrowOnError>({
-    url: '/sessions/playing/stopped',
+    url: '/Sessions/Playing/Stopped',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Playback_ping = <ThrowOnError extends boolean = false>(options?: Options<PlaybackPingData, ThrowOnError>): RequestResult<PlaybackPingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<PlaybackPingResponses, unknown, ThrowOnError>({ url: '/sessions/playing/ping', ...options });
+export const Playback_ping = <ThrowOnError extends boolean = false>(options?: Options<PlaybackPingData, ThrowOnError>): RequestResult<PlaybackPingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<PlaybackPingResponses, unknown, ThrowOnError>({ url: '/Sessions/Playing/Ping', ...options });

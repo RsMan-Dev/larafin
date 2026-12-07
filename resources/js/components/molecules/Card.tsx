@@ -1,9 +1,10 @@
 import { Link } from '../../lib/inertia';
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
-import { api, userId } from '../../lib/api';
+import { userId } from '../../lib/api';
+import { Items_showForUser } from '../../api/apis/Items';
 import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../../lib/items';
-import type { ImageKind } from '../../lib/items';
-import type { BaseItem, CardShape, UserData } from '../../types';
+import type { Entry, ImageKind } from '../../lib/items';
+import type { CardShape } from '../../types';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../hooks/appearance';
@@ -13,7 +14,7 @@ import { active, gone as isGone, has, mountSelectionBar, patched, register, star
 import type { CardLook } from '../organisms/Library/viewSettings';
 import '../../platform/playLink';
 
-export const playable = (item: BaseItem) =>
+export const playable = (item: Entry) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
@@ -34,7 +35,7 @@ const ICONS: Record<string, string> = {
 
 /** A poster card: image or placeholder, badges, hover actions, caption, selection. */
 export default function Card(props: {
-    item: BaseItem;
+    item: Entry;
     shape?: Shape;
     /** Look of a Browse view: its shape, image type, frame and caption flags. */
     look?: CardLook;
@@ -48,7 +49,7 @@ export default function Card(props: {
 }) {
     const look = props.look;
     const shape = look?.shape ?? props.shape ?? 'portrait';
-    const [data, setData] = createSignal<UserData | undefined>(props.item.UserData);
+    const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
     const sel = () => props.selectable !== false && !isTv();
@@ -58,7 +59,7 @@ export default function Card(props: {
     // The menu's chunk downloads while the item loads.
     const openMenu = () => (
         void loadItemMenu(),
-        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`)
+        void Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } })
             .catch(() => props.item)
             .then((item) => openItemMenu(item, menu()))
             .then((outcome) => outcome === 'removed' && setGone(true)));

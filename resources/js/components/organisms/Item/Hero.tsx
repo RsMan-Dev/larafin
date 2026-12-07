@@ -1,7 +1,7 @@
 import { Link, router } from '../../../lib/inertia';
 import { createSignal, Show } from 'solid-js';
-import { downloadUrl, endsAt, formatRuntime, imageUrl, toggleFavorite, togglePlayed, yearLine } from '../../../lib/items';
-import type { BaseItem, UserData } from '../../../types';
+import { downloadUrl, endsAt, formatRuntime, imageUrl, isItem, toggleFavorite, togglePlayed, yearLine, type Entry } from '../../../lib/items';
+import type { UserDataResource } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { clock } from '../../../lib/time';
 import Actions from './Actions';
@@ -12,29 +12,35 @@ import '../../../platform/playLink';
 
 const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
 const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';
+// Fields that only some entry kinds declare; the others have none.
+const isFolder = (e: Entry) => ('IsFolder' in e ? e.IsFolder : false);
+const canDownload = (e: Entry) => ('CanDownload' in e ? e.CanDownload : false);
+const taglines = (e: Entry): unknown[] | null | undefined => ('Taglines' in e ? e.Taglines : undefined);
 
 /** Centred title over the backdrop, info line, action buttons, then tagline and overview. */
 export default function Hero(props: {
-    item: BaseItem;
+    item: Entry;
     backdrop: boolean;
-    update: (data: UserData) => void;
+    update: (data: UserDataResource) => void;
     fail: (e: unknown) => void;
     /** After a menu command: reload the item, or leave the page when it was deleted. */
     changed?: (outcome: Outcome) => void;
 }) {
     const it = () => props.item;
+    // The item-only fields: a person, a name or a view never carries them.
+    const item = () => (isItem(props.item) ? props.item : undefined);
     const [logoFailed, setLogoFailed] = createSignal(false);
     const [open, setOpen] = createSignal(false);
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
     const book = () => it().Type === 'Book';
-    const act = (fn: (item: BaseItem) => Promise<UserData>) => () => fn(it()).then(props.update, props.fail);
+    const act = (fn: (item: Entry) => Promise<UserDataResource>) => () => fn(it()).then(props.update, props.fail);
     // seconds to resume from; folders have no position to resume
-    const resume = () => (it().IsFolder ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
+    const resume = () => (isFolder(it()) ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
     // the picked version opens in the player; a plain click on the item's own link stays a link
     const play = (e: MouseEvent, fromStart: boolean) => {
         // a folder or a song has no player page: the controller expands it, songs go to the now-playing bar
-        if (it().IsFolder || it().MediaType === 'Audio') return void (e.preventDefault(), playIds([it().Id]));
+        if (isFolder(it()) || it().MediaType === 'Audio') return void (e.preventDefault(), playIds([it().Id]));
         rememberPicks(it().Id);
         const href = playHref(it().Id, fromStart);
         if (!fromStart && href === `/web/items/${it().Id}/play`) return;
@@ -81,37 +87,37 @@ export default function Hero(props: {
                     }
                 >
                     <h1 class={TITLE}>
-                        <Link href={`/web/items/${it().SeriesId}`} class="focusable rounded" data-nav>
-                            {it().SeriesName}
+                        <Link href={`/web/items/${item()?.SeriesId}`} class="focusable rounded" data-nav>
+                            {item()?.SeriesName}
                         </Link>
                     </h1>
                     <p class="text-[2rem] font-semibold text-soft max-md:text-[1.3rem]">
-                        <Link href={`/web/items/${it().SeasonId}`} class="focusable rounded" data-nav>
-                            {it().SeasonName}
+                        <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
+                            {item()?.SeasonName}
                         </Link>
-                        {` - ${it().IndexNumber != null ? `${it().IndexNumber}. ` : ''}${it().Name}`}
+                        {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
                     </p>
                 </Show>
-                <Show when={it().OriginalTitle && it().OriginalTitle !== it().Name}>
-                    <p class="text-muted">{it().OriginalTitle}</p>
+                <Show when={item()?.OriginalTitle && item()?.OriginalTitle !== it().Name}>
+                    <p class="text-muted">{item()?.OriginalTitle}</p>
                 </Show>
                 <p class="mt-3 flex flex-wrap items-center justify-center -ml-[0.5rem] *:ml-[0.5rem] text-soft">
                     <span>
-                        {it().Type === 'Episode' && it().PremiereDate
-                            ? new Date(it().PremiereDate!).toLocaleDateString('fr-FR')
+                        {it().Type === 'Episode' && item()?.PremiereDate
+                            ? new Date(item()?.PremiereDate ?? '').toLocaleDateString('fr-FR')
                             : yearLine(it())}
                     </span>
-                    <Show when={it().RunTimeTicks}>
-                        <span>{formatRuntime(it().RunTimeTicks)}</span>
+                    <Show when={item()?.RunTimeTicks}>
+                        <span>{formatRuntime(item()?.RunTimeTicks)}</span>
                     </Show>
-                    <Show when={it().OfficialRating}>
+                    <Show when={item()?.OfficialRating}>
                         {(r) => (
                             <span class="rounded-[0.375rem] border border-line px-[0.4rem] text-[0.75rem] font-semibold">
                                 {r()}
                             </span>
                         )}
                     </Show>
-                    <Show when={it().CommunityRating}>
+                    <Show when={item()?.CommunityRating}>
                         {(r) => (
                             <span class="flex items-center">
                                 <Icon name="star" size={18} class="mr-1 text-[#f2b01e]" />
@@ -119,10 +125,10 @@ export default function Hero(props: {
                             </span>
                         )}
                     </Show>
-                    <Show when={it().CriticRating}>
+                    <Show when={item()?.CriticRating}>
                         {(r) => <span aria-label="Critique">🍅 {Math.round(r())} %</span>}
                     </Show>
-                    <Show when={it().MediaType === 'Video' ? endsAt(it().RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null}>{(e) => <span>{e()}</span>}</Show>
+                    <Show when={it().MediaType === 'Video' ? endsAt(item()?.RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null}>{(e) => <span>{e()}</span>}</Show>
                 </p>
                 <div class="mt-6 flex flex-wrap items-center justify-center">
                     <Link
@@ -153,7 +159,7 @@ export default function Hero(props: {
                     </Show>
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
-                    <Show when={book() && it().CanDownload}>
+                    <Show when={book() && canDownload(it())}>
                         <a class="btn icon action" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
@@ -189,8 +195,8 @@ export default function Hero(props: {
                     </button>
                 </div>
             </div>
-            <Show when={it().Taglines?.[0]}>{(t) => <p class="mt-8 italic text-muted">{t()}</p>}</Show>
-            <Show when={it().Overview}>
+            <Show when={taglines(it())?.[0]}>{(t) => <p class="mt-8 italic text-muted">{String(t())}</p>}</Show>
+            <Show when={item()?.Overview}>
                 {(o) => (
                     <div class="mt-8 flex items-end space-x-2">
                         <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>

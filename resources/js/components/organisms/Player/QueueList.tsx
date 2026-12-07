@@ -1,5 +1,5 @@
 import { For, Show, createMemo, onCleanup, onMount } from 'solid-js';
-import type { BaseItem } from '../../../types';
+import type { Item } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
 import { clock } from '../../../lib/time';
@@ -7,7 +7,7 @@ import { nowPlaying, queueOps } from '../../../player/nowplaying';
 import { reorderable } from '../../../player/reorder';
 
 
-const subtitle = (song: BaseItem) => ((song.Artists as string[] | undefined)?.join(', ') || song.SeriesName) ?? '';
+const subtitle = (song: Item) => (song.Artists?.join(', ') || song.SeriesName) ?? '';
 
 /** The play queue, local or remote; every action goes through queueOps, so no state is copied here. */
 export default function QueueList(props: { onChange?: () => void }) {

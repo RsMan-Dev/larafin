@@ -1,10 +1,11 @@
 import { For } from 'solid-js';
-import type { BaseItem, CardShape } from '../../types';
+import type { Entry } from '../../lib/items';
+import type { CardShape } from '../../types';
 import Card from '../molecules/Card';
 import type { CardLook } from '../organisms/Library/viewSettings';
 
 /** A responsive grid of cards; each card stretches to its column. */
-export default function Grid(props: { items: BaseItem[]; shape?: CardShape; look?: CardLook }) {
+export default function Grid(props: { items: Entry[]; shape?: CardShape; look?: CardLook }) {
     const shape = props.look?.shape ?? props.shape ?? 'portrait';
     // The banner has no --card-* variable: its column is a fixed width.
     const min = shape === 'banner' ? '18rem' : `var(--card-${shape})`;

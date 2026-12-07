@@ -1,7 +1,8 @@
 import { Link } from '../../lib/inertia';
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 import type { JSX } from 'solid-js';
-import type { BaseItem, CardShape } from '../../types';
+import type { CardShape } from '../../types';
+import type { Entry } from '../../lib/items';
 import Card from './Card';
 import Icon from '../atoms/Icon';
 
@@ -9,9 +10,9 @@ import Icon from '../atoms/Icon';
 export default function Row(props: {
     title: string;
     href?: string;
-    items: BaseItem[];
+    items: Entry[];
     shape?: CardShape;
-    card?: (item: BaseItem) => JSX.Element;
+    card?: (item: Entry) => JSX.Element;
     ref?: (el: HTMLElement) => void;
 }) {
     let box!: HTMLDivElement;

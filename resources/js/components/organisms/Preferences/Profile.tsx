@@ -1,9 +1,7 @@
-import { usePage } from '../../../lib/inertia';
 import { Show, createResource, createSignal } from 'solid-js';
 import { userId } from '../../../lib/api';
-import { Images_userDestroy } from '../../../api/apis/Images';
+import { Images_userDestroy, Images_userStore } from '../../../api/apis/Images';
 import { Users_password } from '../../../api/apis/Users';
-import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
 import Alert from '../../atoms/Alert';
 import { Form, Loaded, forgetUser, loadUser } from './common';
@@ -11,32 +9,23 @@ import type { UserDto } from './common';
 
 /** Avatar and password, the two forms of the profile. */
 export default function Profile() {
-    const page = usePage<SharedProps>();
     const [res] = createResource(loadUser);
-    return (
-        <Loaded res={res}>
-            {(user) => <ProfileForms user={user} token={page.props.api?.token ?? ''} />}
-        </Loaded>
-    );
+    return <Loaded res={res}>{(user) => <ProfileForms user={user} />}</Loaded>;
 }
 
-function ProfileForms(props: { user: UserDto; token: string }) {
+function ProfileForms(props: { user: UserDto }) {
     return (
         <>
-            <Avatar tag={props.user.PrimaryImageTag} token={props.token} />
+            <Avatar tag={props.user.PrimaryImageTag ?? undefined} />
             <Password />
         </>
     );
 }
 
-function Avatar(props: { tag?: string; token: string }) {
+function Avatar(props: { tag?: string }) {
     const [tag, setTag] = createSignal(props.tag);
     const [file, setFile] = createSignal<File>();
     const [error, setError] = createSignal('');
-    const headers = (type?: string): Record<string, string> => ({
-        Authorization: `MediaBrowser Client="larafin web", Device="Navigateur", DeviceId="larafin-web", Version="1", Token="${props.token}"`,
-        ...(type ? { 'Content-Type': type } : {}),
-    });
     const upload = async () => {
         const picked = file();
         if (!picked) return;
@@ -46,8 +35,7 @@ function Avatar(props: { tag?: string; token: string }) {
             reader.onerror = () => reject(reader.error);
             reader.readAsDataURL(picked);
         });
-        const res = await fetch(`/UserImage?userId=${userId()}`, { method: 'POST', headers: headers(picked.type), body: base64 });
-        if (!res.ok) throw new Error(`${res.status} /UserImage`);
+        await Images_userStore({ query: { userId: userId() }, body: base64, headers: { 'Content-Type': picked.type } });
         forgetUser();
         setTag(String(Date.now()));
         setFile(undefined);
@@ -55,7 +43,7 @@ function Avatar(props: { tag?: string; token: string }) {
     const remove = async () => {
         setError('');
         try {
-            await Images_userDestroy({ query: { user_id: userId() } });
+            await Images_userDestroy({ query: { userId: userId() } });
             forgetUser();
             setTag(undefined);
         } catch (err) {
@@ -99,7 +87,7 @@ function Password() {
         <Form
             onSave={async () => {
                 await Users_password({
-                    query: { user_id: userId() },
+                    query: { userId: userId() },
                     body: { CurrentPw: current(), NewPw: next() },
                 });
                 setCurrent('');

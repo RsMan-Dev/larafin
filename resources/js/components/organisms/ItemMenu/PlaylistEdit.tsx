@@ -1,17 +1,19 @@
 import { createSignal } from 'solid-js';
-import { Playlists_update } from '../../../api/apis/Playlists';
-import type { BaseItem } from '../../../types';
+import { Playlists_show, Playlists_update } from '../../../api/apis/Playlists';
+import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 
 /** Renames a playlist and sets whether it is public; resolves true when saved. */
-export function editPlaylist(item: BaseItem): Promise<boolean> {
+export function editPlaylist(item: Entry): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [name, setName] = createSignal(item.Name);
-        const [pub, setPub] = createSignal(!!item.IsPublic);
+        const [pub, setPub] = createSignal(false);
+        // The item does not carry its openness: the playlist's details do, as jellyfin-web reads them.
+        void Playlists_show({ path: { playlistId: item.Id } }).then((detail) => setPub(detail.OpenAccess), () => {});
         const save = () =>
-            Playlists_update({ path: { id: item.Id }, body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false));
+            Playlists_update({ path: { playlistId: item.Id }, body: { Name: name(), IsPublic: pub() } }).then(() => done(true), () => done(false));
         return (
             <Dialog
                 title="Modifier la playlist"

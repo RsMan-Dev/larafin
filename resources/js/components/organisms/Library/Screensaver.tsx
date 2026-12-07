@@ -2,9 +2,8 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeTimer } from '@solid-primitives/timer';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import Logo from '../../atoms/Logo';
-import { api, userId } from '../../../lib/api';
-import type { ItemsResult } from '../../../types';
-import { localPref } from '../../../lib/api';
+import { Items_indexUsersByUserId } from '../../../api/apis/Items';
+import { localPref, userId } from '../../../lib/api';
 
 type Mode = 'none' | 'backdrop' | 'logo';
 type Slide = { url: string; name: string };
@@ -25,16 +24,16 @@ const mode = (): Mode => {
 };
 
 async function loadSlides(): Promise<Slide[]> {
-    const res = await api<ItemsResult>(`/Users/${userId()}/Items`, {
+    const res = await Items_indexUsersByUserId({
+        path: { userId: userId() },
         query: {
-            ImageTypes: 'Backdrop',
-            EnableImageTypes: 'Backdrop',
-            IncludeItemTypes: 'Movie,Series,MusicArtist',
-            SortBy: 'Random',
-            Recursive: true,
-            Fields: 'Taglines',
-            ImageTypeLimit: 10,
-            Limit: 200,
+            enableImageTypes: 'Backdrop',
+            includeItemTypes: 'Movie,Series,MusicArtist',
+            sortBy: 'Random',
+            recursive: true,
+            fields: 'Taglines',
+            imageTypeLimit: 10,
+            limit: 200,
         },
     });
     return res.Items.flatMap((i) => {

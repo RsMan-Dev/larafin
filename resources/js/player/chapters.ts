@@ -1,11 +1,11 @@
-import type { BaseItem } from '../types';
+import type { Item } from '../api/types.gen';
 
 export type Chapter = { Name?: string; StartPositionTicks: number; ImageTag?: string };
 
 // Jellyfin's "previous" goes back to the chapter before the current one unless we are within 10 s of its start.
 const PREVIOUS_MARGIN_TICKS = 100_000_000;
 
-export function chaptersOf(item: BaseItem | null): Chapter[] {
+export function chaptersOf(item: Item | null): Chapter[] {
     return ((item?.Chapters ?? []) as Chapter[]);
 }
 

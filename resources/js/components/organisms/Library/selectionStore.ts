@@ -1,32 +1,33 @@
 import { createSignal } from 'solid-js';
 import { router } from '../../../lib/inertia';
 import { isTv } from '../../../hooks/appearance';
-import type { BaseItem, UserData } from '../../../types';
+import type { UserDataResource } from '../../../api/types.gen';
+import type { Entry } from '../../../lib/items';
 
 // Module-level store: any page or card reads the same selection without a provider in AppShell.
-const [picked, setPicked] = createSignal<BaseItem[]>([]);
+const [picked, setPicked] = createSignal<Entry[]>([]);
 const [removed, setRemoved] = createSignal<string[]>([]);
-const [patches, setPatches] = createSignal<Record<string, Partial<UserData>>>({});
-const cards = new Map<HTMLElement, BaseItem>();
+const [patches, setPatches] = createSignal<Record<string, Partial<UserDataResource>>>({});
+const cards = new Map<HTMLElement, Entry>();
 const refreshers = new Set<() => void>();
 
-export const selected = (): BaseItem[] => picked();
+export const selected = (): Entry[] => picked();
 export const active = (): boolean => picked().length > 0;
 export const has = (id: string): boolean => picked().some((i) => i.Id === id);
 
-export function toggle(item: BaseItem) {
+export function toggle(item: Entry) {
     if (has(item.Id)) setPicked(picked().filter((i) => i.Id !== item.Id));
     else setPicked([...picked(), item]);
 }
 
 /** Long press starts the mode on the card; TV has no multi-select. */
-export function start(item: BaseItem) {
+export function start(item: Entry) {
     if (!isTv() && !has(item.Id)) setPicked([...picked(), item]);
 }
 
 export const clear = () => setPicked([]);
 
-export function register(el: HTMLElement, item: BaseItem) {
+export function register(el: HTMLElement, item: Entry) {
     cards.set(el, item);
     return () => {
         cards.delete(el);
@@ -46,9 +47,9 @@ export function markGone(ids: string[]) {
     setPicked(picked().filter((i) => !ids.includes(i.Id)));
 }
 
-export const patched = (id: string): Partial<UserData> | undefined => patches()[id];
+export const patched = (id: string): Partial<UserDataResource> | undefined => patches()[id];
 
-export function patch(ids: string[], data: Partial<UserData>) {
+export function patch(ids: string[], data: Partial<UserDataResource>) {
     const next = { ...patches() };
     for (const id of ids) next[id] = { ...next[id], ...data };
     setPatches(next);

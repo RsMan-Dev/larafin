@@ -19,12 +19,12 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Tasks_index = <ThrowOnError extends boolean = false>(options?: Options<TasksIndexData, ThrowOnError>): RequestResult<TasksIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<TasksIndexResponses, unknown, ThrowOnError>({ url: '/scheduled_tasks', ...options });
-export const Tasks_show = <ThrowOnError extends boolean = false>(options: Options<TasksShowData, ThrowOnError>): RequestResult<TasksShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<TasksShowResponses, unknown, ThrowOnError>({ url: '/scheduled_tasks/{id}', ...options });
-export const Tasks_stop = <ThrowOnError extends boolean = false>(options: Options<TasksStopData, ThrowOnError>): RequestResult<TasksStopResponses, unknown, ThrowOnError> => (options.client ?? client).delete<TasksStopResponses, unknown, ThrowOnError>({ url: '/scheduled_tasks/running/{id}', ...options });
-export const Tasks_run = <ThrowOnError extends boolean = false>(options: Options<TasksRunData, ThrowOnError>): RequestResult<TasksRunResponses, unknown, ThrowOnError> => (options.client ?? client).post<TasksRunResponses, unknown, ThrowOnError>({ url: '/scheduled_tasks/running/{id}', ...options });
+export const Tasks_index = <ThrowOnError extends boolean = false>(options?: Options<TasksIndexData, ThrowOnError>): RequestResult<TasksIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<TasksIndexResponses, unknown, ThrowOnError>({ url: '/ScheduledTasks', ...options });
+export const Tasks_show = <ThrowOnError extends boolean = false>(options: Options<TasksShowData, ThrowOnError>): RequestResult<TasksShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<TasksShowResponses, unknown, ThrowOnError>({ url: '/ScheduledTasks/{taskId}', ...options });
+export const Tasks_stop = <ThrowOnError extends boolean = false>(options: Options<TasksStopData, ThrowOnError>): RequestResult<TasksStopResponses, unknown, ThrowOnError> => (options.client ?? client).delete<TasksStopResponses, unknown, ThrowOnError>({ url: '/ScheduledTasks/Running/{taskId}', ...options });
+export const Tasks_run = <ThrowOnError extends boolean = false>(options: Options<TasksRunData, ThrowOnError>): RequestResult<TasksRunResponses, unknown, ThrowOnError> => (options.client ?? client).post<TasksRunResponses, unknown, ThrowOnError>({ url: '/ScheduledTasks/Running/{taskId}', ...options });
 export const Tasks_triggers = <ThrowOnError extends boolean = false>(options: Options<TasksTriggersData, ThrowOnError>): RequestResult<TasksTriggersResponses, unknown, ThrowOnError> => (options.client ?? client).post<TasksTriggersResponses, unknown, ThrowOnError>({
-    url: '/scheduled_tasks/{id}/triggers',
+    url: '/ScheduledTasks/{taskId}/Triggers',
     ...options,
     headers: {
         'Content-Type': 'application/json',

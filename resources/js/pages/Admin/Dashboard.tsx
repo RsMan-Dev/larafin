@@ -1,5 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../lib/api';
+import { Dashboard_activity } from '../../api/apis/Dashboard';
 import { Maintenance_restart, Maintenance_shutdown } from '../../api/apis/Maintenance';
 import { System_info, System_refreshLibraries } from '../../api/apis/System';
 import { Tasks_index } from '../../api/apis/Tasks';
@@ -10,7 +10,6 @@ import Sessions from '../../components/organisms/Admin/Sessions';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { SEVERITY_ICON, relative } from '../../components/organisms/Admin/shared';
-import type { ActivityEntry, Paged } from '../../components/organisms/Admin/shared';
 import Storage from '../../components/organisms/Admin/Storage';
 import Icon from '../../components/atoms/Icon';
 
@@ -26,7 +25,7 @@ type Pending = { call: () => Promise<unknown>; title: string; text: string; acti
 
 export default function Dashboard() {
     const [info] = createResource(() => System_info());
-    const [activity] = createResource(() => api<Paged<ActivityEntry>>('/System/ActivityLog/Entries', { query: { limit: 7 } }));
+    const [activity] = createResource(() => Dashboard_activity({ query: { limit: 7 } }));
     const [tasks] = createResource(() => Tasks_index());
     const [pending, setPending] = createSignal<Pending | null>(null);
     const [notice, setNotice] = createSignal<string | null>(null);

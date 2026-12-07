@@ -20,7 +20,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 export const RemoteSearch_apply = <ThrowOnError extends boolean = false>(options: Options<RemoteSearchApplyData, ThrowOnError>): RequestResult<RemoteSearchApplyResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteSearchApplyResponses, unknown, ThrowOnError>({
-    url: '/items/remote_search/apply/{id}',
+    url: '/Items/RemoteSearch/Apply/{itemId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -28,7 +28,7 @@ export const RemoteSearch_apply = <ThrowOnError extends boolean = false>(options
     }
 });
 export const RemoteSearch_search = <ThrowOnError extends boolean = false>(options: Options<RemoteSearchSearchData, ThrowOnError>): RequestResult<RemoteSearchSearchResponses, unknown, ThrowOnError> => (options.client ?? client).post<RemoteSearchSearchResponses, unknown, ThrowOnError>({
-    url: '/items/remote_search/{kind}',
+    url: '/Items/RemoteSearch/{kind}',
     ...options,
     headers: {
         'Content-Type': 'application/json',

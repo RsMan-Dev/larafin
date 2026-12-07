@@ -1,9 +1,9 @@
 import { For, Show } from 'solid-js';
 import { Link } from '../../../lib/inertia';
-import type { BaseItem } from '../../../types';
+import type { Item } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 
-type Person = NonNullable<BaseItem['People']>[number];
+type Person = NonNullable<Item['People']>[number];
 
 /** Cast and crew avatars in a horizontal scroller, each linking to the person. */
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

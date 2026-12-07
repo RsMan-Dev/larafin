@@ -1,8 +1,9 @@
 import { Link } from '../../lib/inertia';
 import { createSignal, For, Show } from 'solid-js';
-import { api, userId } from '../../lib/api';
+import { userId } from '../../lib/api';
+import { Items_showForUser } from '../../api/apis/Items';
 import { imageUrl, itemHref, toggleFavorite, togglePlayed } from '../../lib/items';
-import type { BaseItem, UserData } from '../../types';
+import type { Entry } from '../../lib/items';
 import { isTv } from '../../hooks/appearance';
 import { createLongPress } from '../../hooks/longPress';
 import Icon from '../atoms/Icon';
@@ -17,10 +18,10 @@ const MARKABLE = ['AudioPodcast', 'AudioBook', 'Series', 'Season', 'BoxSet', 'Bo
 const UNRATABLE = ['Program', 'Timer', 'SeriesTimer', 'CollectionFolder', 'UserView', 'Channel'];
 
 /** jellyfin-web's rule: videos, podcasts, audiobooks and containers have a Played button; music tracks do not. */
-export const canMarkPlayed = (item: BaseItem): boolean => VIDEO.includes(item.Type) || MARKABLE.includes(item.Type);
+export const canMarkPlayed = (item: Entry): boolean => VIDEO.includes(item.Type) || MARKABLE.includes(item.Type);
 
 /** Any item with user data can be favourited, except live-TV and library entries. */
-export const canRate = (item: BaseItem): boolean => !!item.UserData && !UNRATABLE.includes(item.Type);
+export const canRate = (item: Entry): boolean => !!item.UserData && !UNRATABLE.includes(item.Type);
 
 const action = (icon: string, label: string, on: boolean | undefined, click: () => void) => (
     <button
@@ -36,9 +37,9 @@ const action = (icon: string, label: string, on: boolean | undefined, click: () 
 
 /** A list row: optional image or number, name and lines, side texts, and the Played, Favorite and menu buttons. */
 export default function ListRow(props: {
-    item: BaseItem;
+    item: Entry;
     href?: string;
-    index?: number | string;
+    index?: number | string | null;
     image?: 'none' | 'small' | 'large';
     imageKind?: 'Primary' | 'Thumb';
     lines?: (string | null | undefined)[];
@@ -52,15 +53,16 @@ export default function ListRow(props: {
     menu?: MenuContext;
 }) {
     const kind = props.image ?? 'none';
-    const [data, setData] = createSignal<UserData | undefined>(props.item.UserData);
+    const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const [failed, setFailed] = createSignal(false);
     const src = () => (failed() || kind === 'none' ? null : imageUrl(props.item, props.imageKind ?? 'Primary', kind === 'large' ? 400 : 200));
     const pct = () => data()?.PlayedPercentage ?? 0;
+    const overview = () => ('Overview' in props.item ? props.item.Overview : null);
     // As Card: the menu works on the whole item, a list row lacks the media sources some commands need.
     const openMenu = () => (
         void loadItemMenu(),
-        void api<BaseItem>(`/Users/${userId()}/Items/${props.item.Id}`)
+        void Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } })
             .catch(() => props.item)
             .then((item) => openItemMenu(item, props.menu))
             .then((outcome) => outcome === 'removed' && setGone(true)));
@@ -118,8 +120,8 @@ export default function ListRow(props: {
                     <For each={(props.lines ?? [props.item.Name]).filter(Boolean)}>
                         {(line, i) => <div class={i() ? 'truncate text-sm text-muted' : 'truncate font-semibold'}>{line}</div>}
                     </For>
-                    <Show when={props.overview && props.item.Overview}>
-                        <p class="line-clamp-3 text-sm text-soft">{props.item.Overview}</p>
+                    <Show when={props.overview && overview()}>
+                        <p class="line-clamp-3 text-sm text-soft">{overview()}</p>
                     </Show>
                 </div>
                 <Show when={props.side?.length}>

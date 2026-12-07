@@ -1,6 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
 import { Browse_filters } from '../../../api/apis/Browse';
-import type { Filters as Options } from '../../../api/types.gen';
 import { FLAGS, fail, go } from './state';
 
 const FEATURES: [string, string][] = [
@@ -30,20 +29,20 @@ export function filterQuery(p: URLSearchParams, favorite?: boolean) {
     const has = (k: string) => (features.includes(k) ? true : undefined);
     const hd = features.includes('IsHD') ? true : features.includes('IsSD') ? false : undefined;
     return {
-        Filters: [favorite ? 'IsFavorite' : '', ...split(p, 'filters')].filter(Boolean).join(',') || undefined,
-        Genres: p.get('genres') ?? undefined,
-        Years: p.get('years') ?? undefined,
-        OfficialRatings: p.get('ratings') ?? undefined,
-        Tags: p.get('tags') ?? undefined,
-        SeriesStatus: split(p, 'features').filter((f) => f === 'Continuing' || f === 'Ended').join(',') || undefined,
-        HasSubtitles: has('HasSubtitles'),
-        HasTrailer: has('HasTrailer'),
-        HasSpecialFeature: has('HasSpecialFeature'),
-        HasThemeSong: has('HasThemeSong'),
-        HasThemeVideo: has('HasThemeVideo'),
-        IsHD: hd,
-        Is4K: has('Is4K'),
-        Is3D: has('Is3D'),
+        filters: [favorite ? 'IsFavorite' : '', ...split(p, 'filters')].filter(Boolean).join(',') || undefined,
+        genres: p.get('genres') ?? undefined,
+        years: p.get('years') ?? undefined,
+        officialRatings: p.get('ratings') ?? undefined,
+        tags: p.get('tags') ?? undefined,
+        seriesStatus: split(p, 'features').filter((f) => f === 'Continuing' || f === 'Ended').join(',') || undefined,
+        hasSubtitles: has('HasSubtitles'),
+        hasTrailer: has('HasTrailer'),
+        hasSpecialFeature: has('HasSpecialFeature'),
+        hasThemeSong: has('HasThemeSong'),
+        hasThemeVideo: has('HasThemeVideo'),
+        isHD: hd,
+        is4K: has('Is4K'),
+        is3D: has('Is3D'),
     };
 }
 
@@ -82,7 +81,7 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
 /** The filter popover: status, features, video type, genres, ratings, tags, years. */
 export default function Filters(props: { parent: string; types?: string; p: URLSearchParams }) {
     const [opts] = createResource(() =>
-        Browse_filters({ query: { parent_id: props.parent, include_item_types: props.types } }).catch((e) => (fail(e), undefined)),
+        Browse_filters({ query: { parentId: props.parent, includeItemTypes: props.types } }).catch((e) => (fail(e), undefined)),
     );
     const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
     return (

@@ -1,7 +1,8 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
-import { Edit_imageDestroyByIndex, Edit_imageIndex, Edit_imageMove } from '../../../api/apis/Edit';
-import { Metadata_images } from '../../../api/apis/Metadata';
+import { Edit_imageDestroyByImageIndex, Edit_imageIndex, Edit_imageMove, Edit_imageStore } from '../../../api/apis/Edit';
+import { Metadata_download, Metadata_images } from '../../../api/apis/Metadata';
+import { base64 } from '../../../lib/files';
+import { message } from '../../../lib/errors';
 import type { ImageInfo } from '../../../api/types.gen';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
@@ -21,17 +22,9 @@ const KINDS: [string, string][] = [
 ];
 const PAGE = 30;
 
-const toBase64 = (file: File) =>
-    new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-    });
-
 export default function Images(props: EditorProps) {
     const id = props.item.Id;
-    const [images, { refetch }] = createResource(() => Edit_imageIndex({ path: { id } }));
+    const [images, { refetch }] = createResource(() => Edit_imageIndex({ path: { itemId: id } }));
     const [error, setError] = createSignal<string | null>(null);
     const [remoteKind, setRemoteKind] = createSignal<string | null>(null);
 
@@ -42,16 +35,15 @@ export default function Images(props: EditorProps) {
             props.onChange();
             await refetch();
         } catch (e) {
-            setError(`Échec (${(e as Error).message}).`);
+            setError(`Échec (${message(e)}).`);
         }
     };
     const upload = (kind: string, file: File) =>
-        run(async () =>
-            api(`/Items/${id}/Images/${kind}`, { method: 'POST', raw: { data: await toBase64(file), type: file.type } }),
-        );
-    const remove = (i: ImageInfo) => run(() => Edit_imageDestroyByIndex({ path: { id, kind: i.ImageType, index: i.ImageIndex } }));
+        run(async () => Edit_imageStore({ path: { itemId: id, imageType: kind }, headers: { 'Content-Type': file.type }, body: await base64(file) }));
+    const remove = (i: ImageInfo) =>
+        run(() => Edit_imageDestroyByImageIndex({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex } }));
     const move = (i: ImageInfo, to: number) =>
-        run(() => Edit_imageMove({ path: { id, kind: i.ImageType, index: i.ImageIndex }, query: { new_index: to } }));
+        run(() => Edit_imageMove({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex }, query: { newIndex: to } }));
 
     return (
         <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
@@ -125,12 +117,9 @@ export default function Images(props: EditorProps) {
                     <RemoteBrowser
                         id={id}
                         kind={kind()}
-                        onPick={(url, provider) =>
+                        onPick={(url) =>
                             run(async () => {
-                                await api(`/Items/${id}/RemoteImages/Download`, {
-                                    method: 'POST',
-                                    query: { type: kind(), imageUrl: url, providerName: provider },
-                                });
+                                await Metadata_download({ path: { itemId: id }, query: { type: kind(), imageUrl: url } });
                                 setRemoteKind(null);
                             })
                         }
@@ -150,8 +139,8 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
         () => ({ provider: provider(), all: allLanguages(), page: page() }),
         (q) =>
             Metadata_images({
-                path: { id: props.id },
-                query: { type: props.kind, provider_name: q.provider || undefined, include_all_languages: q.all, start_index: q.page * PAGE, limit: PAGE },
+                path: { itemId: props.id },
+                query: { type: props.kind, providerName: q.provider || undefined, includeAllLanguages: q.all, startIndex: q.page * PAGE, limit: PAGE },
             }),
     );
     return (
@@ -169,7 +158,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             <Show when={result.loading}>
                 <p class="text-soft">Chargement…</p>
             </Show>
-            <Show when={result() && !result.loading && result()!.Images.length === 0}>
+            <Show when={result() && !result.loading && result()?.Images.length === 0}>
                 <p class="py-6 text-soft">Aucune image trouvée.</p>
             </Show>
             <div class="mt-3 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">

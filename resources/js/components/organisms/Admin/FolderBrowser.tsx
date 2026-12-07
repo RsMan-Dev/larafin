@@ -1,7 +1,6 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { Libraries_contents, Libraries_defaultBrowser, Libraries_parent } from '../../../api/apis/Libraries';
-import type { Entry } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
@@ -22,7 +21,7 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
         () => Libraries_defaultBrowser().then((d) => go(d.Path)),
     );
     const [entries] = createResource(path, (p) =>
-        Libraries_contents({ query: { path: p, include_files: props.includeFiles || undefined } }),
+        Libraries_contents({ query: { path: p, includeFiles: props.includeFiles || undefined } }),
     );
     const up = () =>
         Libraries_parent({ query: { path: path() } }).then(

@@ -1,6 +1,7 @@
 import { createComponent } from 'solid-js';
 import { render } from 'solid-js/web';
-import type { BaseItem } from '../../../types';
+import { isItem } from '../../../lib/items';
+import type { Entry } from '../../../lib/items';
 import type { EditorProps } from './Dialog';
 
 export type EditorKind = 'metadata' | 'images' | 'identify' | 'subtitles' | 'lyrics' | 'merge';
@@ -15,7 +16,9 @@ const loaders: Record<EditorKind, () => Promise<{ default: (p: EditorProps) => i
 };
 
 /** Opens an admin item editor; resolves when it closes, true if the item changed. */
-export async function openEditor(kind: EditorKind, item: BaseItem): Promise<boolean> {
+export async function openEditor(kind: EditorKind, item: Entry): Promise<boolean> {
+    // Only library items have editors: folders, people, channels and programmes are not edited here.
+    if (!isItem(item)) return false;
     const editor = (await loaders[kind]()).default;
     return new Promise((resolve) => {
         const host = document.createElement('div');

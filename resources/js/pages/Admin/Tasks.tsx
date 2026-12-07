@@ -62,7 +62,7 @@ export default function Tasks() {
                                                 data-nav
                                                 aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
                                                 onClick={() =>
-                                                    act(task.State === 'Running' ? Tasks_stop({ path: { id: task.Id } }) : Tasks_run({ path: { id: task.Id } }))
+                                                    act(task.State === 'Running' ? Tasks_stop({ path: { taskId: task.Id } }) : Tasks_run({ path: { taskId: task.Id } }))
                                                 }
                                             >
                                                 <Icon name={task.State === 'Running' ? 'stop' : 'play_arrow'} />
@@ -90,7 +90,7 @@ export default function Tasks() {
                                                 data-nav
                                                 aria-label="Supprimer le déclencheur"
                                                 onClick={() =>
-                                                    act(Tasks_triggers({ path: { id: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
+                                                    act(Tasks_triggers({ path: { taskId: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
                                                 }
                                             >
                                                 <Icon name="delete" />
@@ -100,7 +100,7 @@ export default function Tasks() {
                                 </For>
                             </ul>
                         </Show>
-                        <TriggerForm add={(t) => act(Tasks_triggers({ path: { id: task().Id }, body: [...task().Triggers, t] }))} />
+                        <TriggerForm add={(t) => act(Tasks_triggers({ path: { taskId: task().Id }, body: [...task().Triggers, t] }))} />
                     </Dialog>
                 )}
             </Show>

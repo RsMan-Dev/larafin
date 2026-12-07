@@ -2,6 +2,7 @@ import { createMemo, createResource } from 'solid-js';
 import { Dashboard_branding, Dashboard_show, Dashboard_update, Dashboard_updateBranding, Dashboard_updateWebTheme, Dashboard_webThemeSection } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
+import { Images_splashDestroy, Images_splashStore } from '../../api/apis/Images';
 import ImagePicker from '../../components/molecules/ImagePicker';
 import { locales } from '../../components/organisms/Admin/locales';
 
@@ -76,7 +77,7 @@ export default function General() {
                 <section class="grid gap-4">
                     <h2 class="section-title">Image de marque</h2>
                     <h3 class="text-sm text-muted">Écran de démarrage</h3>
-                    <ImagePicker path="/Branding/Splashscreen" show="/Branding/Splashscreen" />
+                    <ImagePicker store={(data) => Images_splashStore({ body: data })} destroy={() => Images_splashDestroy()} show="/Branding/Splashscreen" />
                     <ConfigForm
                         value={loaded(branding)}
                         error={branding.error}

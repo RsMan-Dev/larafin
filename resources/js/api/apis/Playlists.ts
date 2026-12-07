@@ -20,31 +20,31 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 export const Playlists_store = <ThrowOnError extends boolean = false>(options: Options<PlaylistsStoreData, ThrowOnError>): RequestResult<PlaylistsStoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsStoreResponses, unknown, ThrowOnError>({
-    url: '/playlists',
+    url: '/Playlists',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Playlists_show = <ThrowOnError extends boolean = false>(options: Options<PlaylistsShowData, ThrowOnError>): RequestResult<PlaylistsShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsShowResponses, unknown, ThrowOnError>({ url: '/playlists/{id}', ...options });
+export const Playlists_show = <ThrowOnError extends boolean = false>(options: Options<PlaylistsShowData, ThrowOnError>): RequestResult<PlaylistsShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsShowResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}', ...options });
 export const Playlists_update = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUpdateData, ThrowOnError>): RequestResult<PlaylistsUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsUpdateResponses, unknown, ThrowOnError>({
-    url: '/playlists/{id}',
+    url: '/Playlists/{playlistId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const Playlists_remove = <ThrowOnError extends boolean = false>(options: Options<PlaylistsRemoveData, ThrowOnError>): RequestResult<PlaylistsRemoveResponses, unknown, ThrowOnError> => (options.client ?? client).delete<PlaylistsRemoveResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/items', ...options });
-export const Playlists_entries = <ThrowOnError extends boolean = false>(options: Options<PlaylistsEntriesData, ThrowOnError>): RequestResult<PlaylistsEntriesResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsEntriesResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/items', ...options });
-export const Playlists_add = <ThrowOnError extends boolean = false>(options: Options<PlaylistsAddData, ThrowOnError>): RequestResult<PlaylistsAddResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsAddResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/items', ...options });
-export const Playlists_moveItem = <ThrowOnError extends boolean = false>(options: Options<PlaylistsMoveItemData, ThrowOnError>): RequestResult<PlaylistsMoveItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsMoveItemResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/items/{entry_id}/move/{new_index}', ...options });
-export const Playlists_users = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUsersData, ThrowOnError>): RequestResult<PlaylistsUsersResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsUsersResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/users', ...options });
-export const Playlists_unshare = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUnshareData, ThrowOnError>): RequestResult<PlaylistsUnshareResponses, unknown, ThrowOnError> => (options.client ?? client).delete<PlaylistsUnshareResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/users/{user_id}', ...options });
-export const Playlists_user = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUserData, ThrowOnError>): RequestResult<PlaylistsUserResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsUserResponses, unknown, ThrowOnError>({ url: '/playlists/{id}/users/{user_id}', ...options });
+export const Playlists_remove = <ThrowOnError extends boolean = false>(options: Options<PlaylistsRemoveData, ThrowOnError>): RequestResult<PlaylistsRemoveResponses, unknown, ThrowOnError> => (options.client ?? client).delete<PlaylistsRemoveResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Items', ...options });
+export const Playlists_entries = <ThrowOnError extends boolean = false>(options: Options<PlaylistsEntriesData, ThrowOnError>): RequestResult<PlaylistsEntriesResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsEntriesResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Items', ...options });
+export const Playlists_add = <ThrowOnError extends boolean = false>(options: Options<PlaylistsAddData, ThrowOnError>): RequestResult<PlaylistsAddResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsAddResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Items', ...options });
+export const Playlists_moveItem = <ThrowOnError extends boolean = false>(options: Options<PlaylistsMoveItemData, ThrowOnError>): RequestResult<PlaylistsMoveItemResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsMoveItemResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Items/{itemId}/Move/{newIndex}', ...options });
+export const Playlists_users = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUsersData, ThrowOnError>): RequestResult<PlaylistsUsersResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsUsersResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Users', ...options });
+export const Playlists_unshare = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUnshareData, ThrowOnError>): RequestResult<PlaylistsUnshareResponses, unknown, ThrowOnError> => (options.client ?? client).delete<PlaylistsUnshareResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Users/{userId}', ...options });
+export const Playlists_user = <ThrowOnError extends boolean = false>(options: Options<PlaylistsUserData, ThrowOnError>): RequestResult<PlaylistsUserResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsUserResponses, unknown, ThrowOnError>({ url: '/Playlists/{playlistId}/Users/{userId}', ...options });
 export const Playlists_shareWith = <ThrowOnError extends boolean = false>(options: Options<PlaylistsShareWithData, ThrowOnError>): RequestResult<PlaylistsShareWithResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsShareWithResponses, unknown, ThrowOnError>({
-    url: '/playlists/{id}/users/{user_id}',
+    url: '/Playlists/{playlistId}/Users/{userId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',

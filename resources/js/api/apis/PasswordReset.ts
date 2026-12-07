@@ -20,7 +20,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 export const PasswordReset_start = <ThrowOnError extends boolean = false>(options: Options<PasswordResetStartData, ThrowOnError>): RequestResult<PasswordResetStartResponses, unknown, ThrowOnError> => (options.client ?? client).post<PasswordResetStartResponses, unknown, ThrowOnError>({
-    url: '/users/forgot_password',
+    url: '/Users/ForgotPassword',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -28,7 +28,7 @@ export const PasswordReset_start = <ThrowOnError extends boolean = false>(option
     }
 });
 export const PasswordReset_redeem = <ThrowOnError extends boolean = false>(options: Options<PasswordResetRedeemData, ThrowOnError>): RequestResult<PasswordResetRedeemResponses, unknown, ThrowOnError> => (options.client ?? client).post<PasswordResetRedeemResponses, unknown, ThrowOnError>({
-    url: '/users/forgot_password/pin',
+    url: '/Users/ForgotPassword/Pin',
     ...options,
     headers: {
         'Content-Type': 'application/json',

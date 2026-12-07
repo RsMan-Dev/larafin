@@ -1,29 +1,34 @@
 import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
-import type { Resource } from 'solid-js';
 import { Link, router } from '../lib/inertia';
 import { FIELDS, IMAGE_QUERY, userId } from '../lib/api';
-import { itemHref, listItems } from '../lib/items';
+import { itemHref } from '../lib/items';
+import { Browse_persons } from '../api/apis/Browse';
+import { Items_indexUsersByUserId } from '../api/apis/Items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';
 import { installNav } from '../input/nav';
-import type { BaseItem, CardShape } from '../types';
+import type { Entry } from '../lib/items';
+import type { CardShape } from '../types';
 
 const find = (types: string) => (term: string) =>
-    listItems(`/Users/${userId()}/Items`, {
-        searchTerm: term,
-        IncludeItemTypes: types,
-        Recursive: true,
-        Limit: 24,
-        Fields: FIELDS,
-        ...IMAGE_QUERY,
-    });
+    Items_indexUsersByUserId({
+        path: { userId: userId() },
+        query: {
+            searchTerm: term,
+            includeItemTypes: types,
+            recursive: true,
+            limit: 24,
+            fields: FIELDS,
+            ...IMAGE_QUERY,
+        },
+    }).then((r) => r.Items, () => []);
 
 const findPersons = (term: string) =>
-    listItems('/Persons', { searchTerm: term, userId: userId(), Limit: 24, Fields: FIELDS, ...IMAGE_QUERY });
+    Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => []);
 
-const ROWS: [string, CardShape, (term: string) => Promise<BaseItem[]>][] = [
+const ROWS: [string, CardShape, (term: string) => Promise<Entry[]>][] = [
     ['Films', 'portrait', find('Movie')],
     ['Séries', 'portrait', find('Series')],
     ['Épisodes', 'backdrop', find('Episode')],
@@ -40,7 +45,7 @@ function Results(props: { term: () => string; kind: () => string }) {
     const rows = ROWS.map(([title, shape, fetch]) => ({
         title,
         shape,
-        res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0] as Resource<BaseItem[]>,
+        res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0],
     }));
     const none = () => rows.every((r) => !r.res.loading && !r.res()?.length);
 
@@ -58,12 +63,10 @@ function Results(props: { term: () => string; kind: () => string }) {
 
 function Suggestions() {
     const [items] = createResource(() =>
-        listItems(`/Users/${userId()}/Items`, {
-            SortBy: 'IsFavoriteOrLiked,Random',
-            IncludeItemTypes: 'Movie,Series',
-            Recursive: true,
-            Limit: 20,
-        }),
+        Items_indexUsersByUserId({
+            path: { userId: userId() },
+            query: { sortBy: 'IsFavoriteOrLiked,Random', includeItemTypes: 'Movie,Series', recursive: true, limit: 20 },
+        }).then((r) => r.Items, () => []),
     );
 
     return (

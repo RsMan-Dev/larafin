@@ -3,9 +3,10 @@ import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
-import { api, userId } from '../../lib/api';
+import { Items_userViews } from '../../api/apis/Items';
+import type { View } from '../../api/types.gen';
 import { itemHref } from '../../lib/items';
-import type { BaseItem, ItemsResult, SharedProps } from '../../types';
+import type { SharedProps } from '../../types';
 // Out of the entry: they render after the first paint.
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
@@ -35,9 +36,9 @@ const ADMIN: [string, string, string][] = [
 ];
 
 /** The media views, fetched once per session. */
-let views: Promise<BaseItem[]> | undefined;
+let views: Promise<View[]> | undefined;
 const loadViews = () =>
-    (views ??= api<ItemsResult>('/UserViews', { query: { userId: userId() } }).then(
+    (views ??= Items_userViews().then(
         (r) => r.Items,
         () => {
             views = undefined;
@@ -99,7 +100,7 @@ export default function AppShell(props: {
 }) {
     const page = usePage<SharedProps>();
     const [open, setOpen] = createSignal(false);
-    const [mediaViews, setViews] = createSignal<BaseItem[]>([]);
+    const [mediaViews, setViews] = createSignal<View[]>([]);
     createEffect(on(open, (o) => {
         if (o) void loadViews().then(setViews);
     }));

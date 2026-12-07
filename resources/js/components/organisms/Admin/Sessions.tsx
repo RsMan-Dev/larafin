@@ -21,7 +21,7 @@ export default function Sessions() {
     const [text, setText] = createSignal('');
     const [error, setError] = createSignal('');
     const send = (call: Promise<unknown>) => call.then(() => setError(''), (e) => setError(message(e)));
-    const playing = (s: Session, command: string) => send(Remote_playstate({ path: { id: s.Id, command } }));
+    const playing = (s: Session, command: string) => send(Remote_playstate({ path: { sessionId: s.Id, command } }));
     let timer: number | undefined;
     const start = () => {
         timer ??= window.setInterval(() => void refetch(), 10_000);
@@ -95,7 +95,7 @@ export default function Sessions() {
                             class="grid gap-4"
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                void send(Remote_message({ path: { id: s().Id }, body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
+                                void send(Remote_message({ path: { sessionId: s().Id }, body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
                                 setTarget();
                                 setText('');
                             }}

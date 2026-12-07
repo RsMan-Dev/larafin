@@ -4,7 +4,7 @@ import { SPEEDS } from '../../../player/keys';
 import type { Stream } from '../../../player/stream';
 
 
-export const label = (s: { DisplayTitle?: string; Index: number }) => s.DisplayTitle ?? `Piste ${s.Index}`;
+export const label = (s: { DisplayTitle?: string; Index?: number | null }) => s.DisplayTitle ?? `Piste ${s.Index}`;
 
 type PopupProps = {
     menu: MenuName | null;
@@ -38,7 +38,7 @@ export default function Popup(props: PopupProps) {
                         items={tracks('Audio').map((s) => ({
                             label: label(s),
                             active: s.Index === props.audio,
-                            onPick: () => props.onAudio(s.Index),
+                            onPick: () => s.Index != null && props.onAudio(s.Index),
                         }))}
                     />
                 );
@@ -51,7 +51,7 @@ export default function Popup(props: PopupProps) {
                             ...tracks('Subtitle').map((s) => ({
                                 label: label(s),
                                 active: s.Index === props.subtitle,
-                                onPick: () => props.onSubtitle(s.Index),
+                                onPick: () => s.Index != null && props.onSubtitle(s.Index),
                             })),
                         ]}
                     />

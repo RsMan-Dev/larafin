@@ -1,15 +1,13 @@
 import { For, Show, createMemo, createResource, createSignal } from 'solid-js';
 import { Libraries_options } from '../../../api/apis/Libraries';
 import { Providers_availableOptions } from '../../../api/apis/Providers';
-import type { AvailableOptions } from '../../../api/types.gen';
+import type { AvailableOptions, Choice } from '../../../api/types.gen';
 import type { VirtualFolder } from '../../molecules/LibraryCard';
 import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
 import { locales } from './locales';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
-
-type Choice = { Name: string; DefaultEnabled: boolean };
 
 const KINDS = new Set(['tvshows']);
 const FIELDS = (kind: string, lang: [string, string][], country: [string, string][]): Field[] => [
@@ -49,8 +47,6 @@ const FIELDS = (kind: string, lang: [string, string][], country: [string, string
     { key: 'PreferNonstandardArtistsTag', label: 'Préférer la balise ARTISTS quand elle existe', kind: 'bool' },
 ];
 
-const toggle = (list: string[], name: string, on: boolean) => (on ? [...new Set([...list, name])] : list.filter((n) => n !== name));
-
 /** Checkboxes over a list of provider names; enabled ones are kept in the order the server offers them. */
 function Providers(props: { title: string; all: string[]; on: string[]; change: (on: string[]) => void }) {
     return (
@@ -75,10 +71,10 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
     const [current, setCurrent] = createSignal<Obj>(props.folder?.LibraryOptions ?? {});
     const [error, setError] = createSignal('');
     const locale = locales(() => true);
-    const [available] = createResource(() => Providers_availableOptions({ query: { library_content_type: kind() || undefined } }));
+    const [available] = createResource(() => Providers_availableOptions({ query: { libraryContentType: kind() || undefined } }));
     const fields = createMemo(() => FIELDS(kind(), locale.language(), locale.country()));
     const post = (next: Obj) =>
-        Libraries_options({ body: { Id: (props.folder as { ItemId?: string }).ItemId, LibraryOptions: next } }).then(
+        Libraries_options({ body: { Id: props.folder?.ItemId, LibraryOptions: next } }).then(
             () => {
                 setCurrent(next);
                 setError('');

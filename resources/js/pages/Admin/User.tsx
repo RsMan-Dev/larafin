@@ -1,10 +1,10 @@
 import { router, useSearchParams } from '../../lib/inertia';
 import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
-import { api } from '../../lib/api';
 import { Users_password, Users_policy, Users_show, Users_store, Users_update } from '../../api/apis/Users';
 import { Localization_parentalRatings } from '../../api/apis/Localization';
 import { Dashboard_deviceIndex } from '../../api/apis/Dashboard';
+import { Items_views } from '../../api/apis/Items';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
@@ -12,9 +12,9 @@ import TextField from '../../components/molecules/TextField';
 import CheckField from '../../components/molecules/CheckField';
 import TagInput from '../../components/molecules/TagInput';
 import Toast, { flash } from '../../components/atoms/Toast';
+import { Images_userDestroy, Images_userStore } from '../../api/apis/Images';
 import ImagePicker from '../../components/molecules/ImagePicker';
-import type { User as AdminUser, UserPolicy } from '../../api/types.gen';
-import type { Paged, Schedule } from '../../components/organisms/Admin/types';
+import type { AccessSchedule, User as AdminUser, UserPolicy } from '../../api/types.gen';
 
 const TABS = [
     ['profile', 'Profil'],
@@ -37,7 +37,6 @@ const FLAGS: [BoolKey, string][] = [
     ['EnableSharedDeviceControl', 'Autoriser le contrôle des appareils partagés'],
 ];
 
-type Named = { Id: string; Name: string; CustomName?: string | null };
 type SetPolicy = <K extends keyof UserPolicy>(key: K, value: UserPolicy[K]) => void;
 
 function NewUser() {
@@ -83,7 +82,7 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
     );
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
-            <ImagePicker path={`/UserImage?userId=${props.user.Id}`} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
+            <ImagePicker store={(data) => Images_userStore({ query: { userId: props.user.Id }, body: data })} destroy={() => Images_userDestroy({ query: { userId: props.user.Id } })} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
             <TextField label="Nom" value={name()} onInput={(v) => setName(v)} />
             <CheckField label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
             <CheckField label="Désactiver cet utilisateur" checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
@@ -96,8 +95,8 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
             <button type="button" class="primary self-start" data-nav
                 onClick={() =>
                     props.save([
-                        Users_update({ query: { user_id: props.user.Id }, body: { Name: name() } }),
-                        Users_policy({ path: { id: props.user.Id }, body: { ...unwrap(props.policy) } }),
+                        Users_update({ query: { userId: props.user.Id }, body: { Name: name() } }),
+                        Users_policy({ path: { userId: props.user.Id }, body: { ...unwrap(props.policy) } }),
                     ])
                 }
             >Enregistrer</button>
@@ -107,7 +106,7 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
 
 function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void }) {
     const [data] = createResource(() =>
-        Promise.all([api<Paged<Named>>('/Library/MediaFolders'), Dashboard_deviceIndex()]),
+        Promise.all([Items_views(), Dashboard_deviceIndex()]),
     );
     const toggle = (key: 'EnabledFolders' | 'EnabledDevices', id: string, on: boolean) => {
         const list = props.policy[key] ?? [];
@@ -148,7 +147,7 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
     const [start, setStart] = createSignal(0);
     const [end, setEnd] = createSignal(24);
     const addSchedule = () => {
-        const next: Schedule = { Id: 0, UserId: props.user.Id, DayOfWeek: day(), StartHour: start(), EndHour: end() };
+        const next: AccessSchedule ={ Id: 0, UserId: props.user.Id, DayOfWeek: day(), StartHour: start(), EndHour: end() };
         props.set('AccessSchedules', [...(props.policy.AccessSchedules ?? []), next]);
     };
     return (
@@ -209,7 +208,7 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
     const [pw, setPw] = createSignal('');
     const [confirm, setConfirm] = createSignal('');
     const [error, setError] = createSignal<string | null>(null);
-    const send = (newPw: string) => props.save(Users_password({ query: { user_id: props.user.Id }, body: { NewPw: newPw } }));
+    const send = (newPw: string) => props.save(Users_password({ query: { userId: props.user.Id }, body: { NewPw: newPw } }));
     const put = () => {
         if (pw() !== confirm()) return setError('Les deux mots de passe ne correspondent pas.');
         setError(null);
@@ -244,7 +243,7 @@ function Form(props: { user: AdminUser }) {
             (e) => setError(message(e)),
         );
     };
-    const savePolicy = () => save([Users_policy({ path: { id: props.user.Id }, body: { ...unwrap(policy) } })]);
+    const savePolicy = () => save([Users_policy({ path: { userId: props.user.Id }, body: { ...unwrap(policy) } })]);
 
     const panes: Record<string, () => JSX.Element> = {
         profile: () => <Profile user={props.user} policy={policy} set={set} save={save} />,
@@ -277,7 +276,7 @@ function Form(props: { user: AdminUser }) {
 }
 
 function Edit(props: { id: string }) {
-    const [user] = createResource(() => Users_show({ path: { id: props.id } }));
+    const [user] = createResource(() => Users_show({ path: { userId: props.id } }));
     return (
         <>
             <Alert text={user.error ? message(user.error) : null} />

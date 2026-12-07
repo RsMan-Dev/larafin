@@ -19,4 +19,4 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const Providers_availableOptions = <ThrowOnError extends boolean = false>(options?: Options<ProvidersAvailableOptionsData, ThrowOnError>): RequestResult<ProvidersAvailableOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ProvidersAvailableOptionsResponses, unknown, ThrowOnError>({ url: '/libraries/available_options', ...options });
+export const Providers_availableOptions = <ThrowOnError extends boolean = false>(options?: Options<ProvidersAvailableOptionsData, ThrowOnError>): RequestResult<ProvidersAvailableOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ProvidersAvailableOptionsResponses, unknown, ThrowOnError>({ url: '/Libraries/AvailableOptions', ...options });

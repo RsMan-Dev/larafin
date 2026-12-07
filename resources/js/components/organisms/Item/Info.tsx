@@ -1,31 +1,40 @@
 import { For, Show } from 'solid-js';
 import { Link } from '../../../lib/inertia';
-import type { BaseItem } from '../../../types';
+import { isItem, type Entry } from '../../../lib/items';
 import Sources from './Sources';
 
-type Named = { Name: string; Id: string };
-type Source = { Path?: string; Bitrate?: number };
-
+type Named = { Name: string; Id?: string | null };
 
 /** Genre, crew and studio table, stream pickers, collapsible media info and external links. */
-export default function Info(props: { item: BaseItem }) {
-    const crew = (type: string): Named[] => (props.item.People ?? []).filter((p) => p.Type === type);
-    const rows = (): [string, Named[]][] =>
-        [
-            [(props.item.GenreItems?.length ?? 0) > 1 ? 'Genres' : 'Genre', props.item.GenreItems ?? []],
-            ['Artistes', ((props.item.AlbumArtists as Named[] | undefined) ?? [])],
+export default function Info(props: { item: Entry }) {
+    // Only items carry the media fields; a person or a collection shows none of them.
+    const item = () => (isItem(props.item) ? props.item : undefined);
+    const sources = () => item()?.MediaSources ?? [];
+    const crew = (type: string): Named[] => (item()?.People ?? []).filter((p) => p.Type === type);
+    const rows = (): [string, Named[]][] => {
+        const all: [string, Named[]][] = [
+            [(item()?.GenreItems?.length ?? 0) > 1 ? 'Genres' : 'Genre', item()?.GenreItems ?? []],
+            ['Artistes', item()?.AlbumArtists ?? []],
             ['Réalisateur', crew('Director')],
             ['Scénaristes', crew('Writer')],
-            ['Studios', props.item.Studios ?? []],
-        ].filter(([, list]) => list.length > 0) as [string, Named[]][];
-    const source = (): Source => (props.item.MediaSources?.[0] ?? {}) as Source;
+            ['Studios', item()?.Studios ?? []],
+        ];
+        return all.filter(([, list]) => list.length > 0);
+    };
+    const source = () => sources()[0];
     const mbps = () => {
-        const bitrate = source().Bitrate ?? 0;
+        const bitrate = source()?.Bitrate ?? 0;
         return bitrate ? `${(bitrate / 1_000_000).toFixed(1)} Mb/s` : '—';
     };
-    const birth = () =>
-        props.item.PremiereDate ? new Date(props.item.PremiereDate).toLocaleDateString('fr-FR') : null;
-    const place = () => (props.item.ProductionLocations as string[] | undefined)?.join(', ');
+    const size = () => {
+        const i = item();
+        return i?.Width && i?.Height ? `${i.Width} × ${i.Height}` : '—';
+    };
+    const birth = () => {
+        const date = item()?.PremiereDate;
+        return date ? new Date(date).toLocaleDateString('fr-FR') : null;
+    };
+    const place = () => item()?.ProductionLocations?.join(', ');
 
     return (
         <section class="mb-10 mt-4 grid gap-6">
@@ -41,9 +50,9 @@ export default function Info(props: { item: BaseItem }) {
                     </Show>
                 </div>
             </Show>
-            <Show when={props.item.ExternalUrls?.length}>
+            <Show when={item()?.ExternalUrls?.length}>
                 <div class="wrap">
-                    <For each={props.item.ExternalUrls}>
+                    <For each={item()?.ExternalUrls}>
                         {(l) => (
                             <a
                                 href={l.Url}
@@ -71,7 +80,7 @@ export default function Info(props: { item: BaseItem }) {
                                                 <>
                                                     {i() > 0 ? ', ' : ''}
                                                     <Link
-                                                        href={`/web/items/${x.Id}`}
+                                                        href={`/web/items/${x.Id ?? ''}`}
                                                         class="focusable rounded"
                                                         data-nav
                                                     >
@@ -86,29 +95,27 @@ export default function Info(props: { item: BaseItem }) {
                         </For>
                     </dl>
                 </Show>
-                <Show when={props.item.Type !== 'Person' && !props.item.IsFolder}>
+                <Show when={props.item.Type !== 'Person' && !item()?.IsFolder}>
                     <Sources item={props.item} />
                 </Show>
             </div>
-            <Show when={props.item.MediaSources?.length}>
+            <Show when={sources().length}>
                 <details class="surface overflow-hidden px-4 py-3 text-sm">
                     <summary class="focusable cursor-pointer rounded font-semibold" data-nav>
                         Infos média
                     </summary>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
                         <dt class="text-muted">Conteneur</dt>
-                        <dd>{props.item.Container ?? '—'}</dd>
+                        <dd>{item()?.Container ?? '—'}</dd>
                         <dt class="text-muted">Chemin</dt>
-                        <dd class="break-all">{source().Path ?? 'Absent'}</dd>
+                        <dd class="break-all">{source()?.Path ?? 'Absent'}</dd>
                         <dt class="text-muted">Débit</dt>
                         <dd>{mbps()}</dd>
                         <dt class="text-muted">Résolution</dt>
-                        <dd>
-                            {props.item.Width && props.item.Height ? `${props.item.Width} × ${props.item.Height}` : '—'}
-                        </dd>
+                        <dd>{size()}</dd>
                         <dt class="text-muted">Codecs</dt>
                         <dd>
-                            {(props.item.MediaStreams ?? [])
+                            {(item()?.MediaStreams ?? [])
                                 .map((s) => s.Codec)
                                 .filter(Boolean)
                                 .join(', ') || '—'}

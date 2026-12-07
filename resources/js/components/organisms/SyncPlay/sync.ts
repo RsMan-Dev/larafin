@@ -1,6 +1,5 @@
 import { createSignal } from 'solid-js';
-import { api } from '../../../lib/api';
-import { Syncplay_index } from '../../../api/apis/Syncplay';
+import { Syncplay_buffering, Syncplay_index, Syncplay_join, Syncplay_pause, Syncplay_ready, Syncplay_seek, Syncplay_setNewQueue, Syncplay_unpause } from '../../../api/apis/Syncplay';
 import type { GroupInfo } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { settings } from './settings';
@@ -23,9 +22,9 @@ const [group, setGroup] = createSignal<GroupInfo | null>(null);
 const [notice, setNotice] = createSignal('');
 export { group, notice };
 
-export const post = (path: string, body: object = {}) => api(`/sync_play/${path}`, { method: 'POST', body }).catch(() => {});
-export const groups = () => Syncplay_index().catch(() => [] as GroupInfo[]);
-export const join = (id: string) => post('join', { GroupId: id });
+export const post = (sent: Promise<unknown>) => sent.catch(() => {});
+export const groups = () => Syncplay_index().catch(() => []);
+export const join = (id: string) => post(Syncplay_join({ body: { GroupId: id } }));
 
 let queue: Queue | undefined;
 /** Server position at `at` (ms), while the group plays. */
@@ -47,7 +46,7 @@ async function load(q: Queue) {
     const ids = q.Playlist.map((e) => e.ItemId);
     const id = current();
     if (!id) return;
-    post('buffering');
+    post(Syncplay_buffering({ body: {} }));
     mute(3000);
     if (player.state.itemId === id) player.seek(q.StartPositionTicks);
     else await player.play(ids.slice(q.PlayingItemIndex), q.StartPositionTicks);
@@ -55,7 +54,7 @@ async function load(q: Queue) {
     player.pause();
     anchor = { at: Date.now(), ticks: q.StartPositionTicks, playing: false };
     mute();
-    post('ready');
+    post(Syncplay_ready({ body: {} }));
 }
 
 function run(c: Command) {
@@ -72,7 +71,7 @@ function run(c: Command) {
     player.pause();
     player.seek(c.PositionTicks);
     anchor = { at: Date.now(), ticks: c.PositionTicks, playing: false };
-    if (c.Command === 'Seek') post('ready');
+    if (c.Command === 'Seek') post(Syncplay_ready({ body: {} }));
 }
 
 function update(type: string, data: any) {
@@ -103,10 +102,10 @@ player.subscribe((s) => {
     if (!group() || now < quiet) return;
     if (s.itemId && s.itemId !== before.item && s.itemId !== current()) {
         mute(3000);
-        void post('set_new_queue', { PlayingQueue: [s.itemId], PlayingItemPosition: 0, StartPositionTicks: s.positionTicks });
-    } else if (s.paused !== before.paused) void post(s.paused ? 'pause' : 'unpause');
+        void post(Syncplay_setNewQueue({ body: { PlayingQueue: [s.itemId], PlayingItemPosition: 0, StartPositionTicks: s.positionTicks } }));
+    } else if (s.paused !== before.paused) void post(s.paused ? Syncplay_pause() : Syncplay_unpause());
     else if (Math.abs(s.positionTicks - before.ticks - (before.paused ? 0 : (now - before.at) * TICKS * s.rate)) > 2000 * TICKS) {
-        void post('seek', { PositionTicks: s.positionTicks });
+        void post(Syncplay_seek({ body: { PositionTicks: s.positionTicks } }));
     }
 });
 

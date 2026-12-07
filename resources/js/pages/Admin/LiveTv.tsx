@@ -63,7 +63,7 @@ export default function LiveTv() {
                                 </div>
                                 <div class="flex space-x-2">
                                     <button type="button" data-nav onClick={() => setTuner(t)}>Modifier</button>
-                                    <button type="button" data-nav onClick={() => call(() => LiveTv_resetTuner({ path: { id: t.Id ?? '' } }), 'Tuner réinitialisé')}>Réinitialiser</button>
+                                    <button type="button" data-nav onClick={() => call(() => LiveTv_resetTuner({ path: { tunerId: t.Id ?? '' } }), 'Tuner réinitialisé')}>Réinitialiser</button>
                                     <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyTunerHost({ query: { id: t.Id ?? '' } }) })}>Supprimer</button>
                                 </div>
                             </div>

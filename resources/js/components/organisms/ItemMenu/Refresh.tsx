@@ -1,6 +1,6 @@
 import { createSignal, For } from 'solid-js';
-import { api } from '../../../lib/api';
-import type { BaseItem } from '../../../types';
+import { Edit_refresh } from '../../../api/apis/Edit';
+import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
@@ -12,34 +12,32 @@ const MODES: [string, string][] = [
 ];
 
 /** Whether the metadata of the item can be refreshed; mirrors jellyfin-web canRefreshMetadata. */
-export const canRefreshMetadata = (item: BaseItem, admin: boolean): boolean =>
+export const canRefreshMetadata = (item: Entry, admin: boolean): boolean =>
     admin &&
-    item.CollectionType !== 'livetv' &&
-    !['Timer', 'SeriesTimer', 'Program', 'TvChannel'].includes(item.Type) &&
+    !('CollectionType' in item && item.CollectionType === 'livetv') &&
+    !['Program', 'TvChannel'].includes(item.Type) &&
     !(item.Type === 'Recording' && item.Status !== 'Completed') &&
     item.Id.indexOf('local') !== 0;
 
-export function refreshItem(item: BaseItem): Promise<boolean> {
+export function refreshItem(item: Entry): Promise<boolean> {
     return refreshItems([item]);
 }
 
 /** Asks how to refresh the items, then starts the refresh; resolves true when at least one was queued. */
-export function refreshItems(items: BaseItem[]): Promise<boolean> {
+export function refreshItems(items: Entry[]): Promise<boolean> {
     return openLayer<boolean>((done) => {
         const [mode, setMode] = createSignal('missing');
         const [images, setImages] = createSignal(false);
         const [trickplay, setTrickplay] = createSignal(false);
         const start = () => {
             const scan = mode() === 'scan';
-            return Promise.all(items.map((item) => api(`/Items/${item.Id}/Refresh`, {
-                method: 'POST',
+            return Promise.all(items.map((item) => Edit_refresh({
+                path: { itemId: item.Id },
                 query: {
-                    Recursive: true,
-                    ImageRefreshMode: scan ? 'None' : 'FullRefresh',
-                    MetadataRefreshMode: scan ? 'ValidationOnly' : 'FullRefresh',
-                    ReplaceAllImages: !scan && images(),
-                    RegenerateTrickplay: !scan && trickplay(),
-                    ReplaceAllMetadata: mode() === 'all',
+                    metadataRefreshMode: scan ? 'ValidationOnly' : 'FullRefresh',
+                    replaceAllImages: !scan && images(),
+                    regenerateTrickplay: !scan && trickplay(),
+                    replaceAllMetadata: mode() === 'all',
                 },
             }).then(() => true, () => false))).then((queued) => done(queued.some(Boolean)));
         };

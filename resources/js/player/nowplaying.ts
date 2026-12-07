@@ -1,13 +1,16 @@
 import { createResource, createSignal } from 'solid-js';
-import { api, userId } from '../lib/api';
-import type { BaseItem, ItemsResult } from '../types';
+import { Items_indexUsersByUserId } from '../api/apis/Items';
+import { userId } from '../lib/api';
+import { isItem } from '../lib/items';
+import type { Entry as Listed } from '../lib/items';
+import type { Item } from '../api/types.gen';
 import { player } from './controller';
 import { remoteSession, sendPlay, sendState, target } from './target';
 import type { Session } from './target';
 
 export type NowPlaying = {
     remote: boolean;
-    item?: BaseItem;
+    item?: Item;
     paused: boolean;
     positionTicks: number;
     runtimeTicks: number;
@@ -16,7 +19,7 @@ export type NowPlaying = {
     repeat: 'none' | 'all' | 'one';
     shuffled: boolean;
     canSeek: boolean;
-    queue: BaseItem[];
+    queue: Item[];
     index: number;
 };
 
@@ -30,7 +33,7 @@ const [local, setLocal] = createSignal({ ...player.state });
 player.subscribe((s) => setLocal({ ...s }));
 
 const fetchItems = (ids: string) =>
-    api<ItemsResult>(`/Users/${userId()}/Items`, { query: { Ids: ids, Fields: 'PrimaryImageAspectRatio' } }).then((r) => r.Items);
+    Items_indexUsersByUserId({ path: { userId: userId() }, query: { ids, fields: 'PrimaryImageAspectRatio' } }).then((r): Listed[] => r.Items);
 
 // Keyed on the id list: session frames repeat the same list, so they do not refetch.
 const [found] = createResource(() => (remoteSession()?.NowPlayingQueue ?? []).map((e) => e.Id).join(',') || null, fetchItems);
@@ -49,11 +52,14 @@ const playList = (es: Entry[], at: number) =>
 export function nowPlaying(): NowPlaying {
     const s = remoteSession();
     if (target()) {
-        const item = s?.NowPlayingItem as BaseItem | undefined;
+        const item = s?.NowPlayingItem ?? undefined;
         const es = s ? entries(s) : [];
         const got = found() ?? [];
-        const queue: BaseItem[] = es.length
-            ? es.map((e) => ({ ...(got.find((i) => plain(i.Id) === plain(e.Id)) ?? { Id: e.Id, Name: '', Type: '' }), PlaylistItemId: e.PlaylistItemId }))
+        const queue: Item[] = es.length
+            ? es.flatMap((e) => {
+                  const hit = got.find((i) => plain(i.Id) === plain(e.Id));
+                  return hit && isItem(hit) ? [{ ...hit, PlaylistItemId: e.PlaylistItemId }] : [];
+              })
             : item
               ? [item]
               : [];

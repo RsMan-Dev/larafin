@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { message } from '../../../lib/errors';
 import { Metadata_externalIds } from '../../../api/apis/Metadata';
 import { RemoteSearch_apply, RemoteSearch_search } from '../../../api/apis/RemoteSearch';
 import type { RemoteSearchResult } from '../../../api/types.gen';
@@ -10,7 +11,7 @@ import type { EditorProps } from './Dialog';
 
 export default function Identify(props: EditorProps) {
     const kind = props.item.Type;
-    const [infos] = createResource(() => Metadata_externalIds({ path: { id: props.item.Id } }));
+    const [infos] = createResource(() => Metadata_externalIds({ path: { itemId: props.item.Id } }));
     const [name, setName] = createSignal(props.item.Name);
     const [year, setYear] = createSignal(props.item.ProductionYear ? String(props.item.ProductionYear) : '');
     const [ids, setIds] = createSignal<Record<string, string>>({});
@@ -35,7 +36,7 @@ export default function Identify(props: EditorProps) {
                 }),
             );
         } catch (e) {
-            setError(`Recherche impossible (${(e as Error).message}).`);
+            setError(`Recherche impossible (${message(e)}).`);
         } finally {
             setBusy(false);
         }
@@ -44,11 +45,11 @@ export default function Identify(props: EditorProps) {
         setBusy(true);
         setError(null);
         try {
-            await RemoteSearch_apply({ path: { id: props.item.Id }, query: { replace_all_images: replaceImages() }, body: match });
+            await RemoteSearch_apply({ path: { itemId: props.item.Id }, query: { replaceAllImages: replaceImages() }, body: match });
             props.onChange();
             props.onClose();
         } catch (e) {
-            setError(`Application impossible (${(e as Error).message}).`);
+            setError(`Application impossible (${message(e)}).`);
             setBusy(false);
         }
     };

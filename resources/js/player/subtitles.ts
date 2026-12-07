@@ -1,7 +1,7 @@
 import { Attachments_fonts } from '../api/apis/Attachments';
 
 export type SubKind = 'ass' | 'pgs' | 'text';
-export type SubStream = { Index: number; Codec?: string; IsTextSubtitleStream?: boolean };
+export type SubStream = { Index?: number | null; Codec?: string | null; IsTextSubtitleStream?: boolean };
 export type Attachment = { MimeType?: string; DeliveryUrl?: string };
 type Aspect = 'contain' | 'cover' | 'fill';
 type Renderer = { dispose(): void; timeOffset: number; aspectRatio?: Aspect };
@@ -10,7 +10,7 @@ const ASS_CODECS = ['ass', 'ssa'];
 const PGS_CODECS = ['pgssub', 'pgs', 'hdmv_pgs_subtitle'];
 
 /** Image subtitles other than PGS (dvdsub, dvbsub, vobsub) stay burned in by the HLS transcode. */
-export function kindOf(stream: { Codec?: string; IsTextSubtitleStream?: boolean }): SubKind | 'burn' {
+export function kindOf(stream: { Codec?: string | null; IsTextSubtitleStream?: boolean }): SubKind | 'burn' {
     const codec = (stream.Codec ?? '').toLowerCase();
     if (ASS_CODECS.includes(codec)) return 'ass';
     if (PGS_CODECS.includes(codec)) return 'pgs';

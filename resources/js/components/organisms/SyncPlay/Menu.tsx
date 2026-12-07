@@ -6,6 +6,7 @@ import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
 import Settings from './Settings';
 import { connect, group, groups, join, notice, post } from './sync';
+import { Syncplay_create, Syncplay_leave } from '../../../api/apis/Syncplay';
 
 /** The header's SyncPlay button and its menu; absent when the user's policy gives no access. */
 export default function SyncPlayButton(props: { class: string }) {
@@ -46,7 +47,7 @@ export default function SyncPlayButton(props: { class: string }) {
                                     )}
                                 </For>
                                 <Show when={access() === 'CreateAndJoinGroups'}>
-                                    <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post('new'))}>
+                                    <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post(Syncplay_create({ body: {} })))}>
                                         <Icon name="add" class="mr-3 text-muted" />
                                         Créer un nouveau groupe
                                     </button>
@@ -62,7 +63,7 @@ export default function SyncPlayButton(props: { class: string }) {
                                     <Icon name="settings" class="mr-3 text-muted" />
                                     Paramètres
                                 </button>
-                                <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post('leave'))}>
+                                <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post(Syncplay_leave()))}>
                                     <Icon name="exit_to_app" class="mr-3 text-muted" />
                                     Quitter le groupe
                                 </button>

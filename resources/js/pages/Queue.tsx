@@ -12,10 +12,10 @@ import { nowPlaying } from '../player/nowplaying';
 import QueueList from '../components/organisms/Player/QueueList';
 import { sendCommand, target } from '../player/target';
 import Tracks from '../components/organisms/Player/Tracks';
-import type { BaseItem } from '../types';
+import type { Item } from '../api/types.gen';
 
-// Music and album fields that BaseItem does not declare.
-type Music = BaseItem & { Album?: string; AlbumId?: string; ArtistItems?: { Id: string; Name: string }[] };
+// Music and album fields that Item does not declare.
+type Music = Item & { Album?: string; AlbumId?: string; ArtistItems?: { Id: string; Name: string }[] };
 
 // Seek steps in ticks (10 000 000 per second), as player/remote.ts and player/keys.ts.
 const BACK = 100_000_000;

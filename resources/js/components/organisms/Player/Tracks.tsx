@@ -1,11 +1,11 @@
 import { For, Show } from 'solid-js';
-import type { BaseItem } from '../../../types';
+import type { Item } from '../../../api/types.gen';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import { openLayer } from '../ItemMenu/host';
 import { remoteSession, sendCommand, target } from '../../../player/target';
 
-type Stream = NonNullable<BaseItem['MediaStreams']>[number];
+type Stream = NonNullable<Item['MediaStreams']>[number];
 type Choice = { index: number; label: string; active: boolean };
 
 const KIND = {
@@ -43,7 +43,7 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
     const streams = () => ((remoteSession()?.NowPlayingItem?.MediaStreams as Stream[] | undefined) ?? []).filter((s) => s.Type === props.kind);
     const active = () => (props.kind === 'Audio' ? remoteSession()?.PlayState?.AudioStreamIndex : remoteSession()?.PlayState?.SubtitleStreamIndex);
     const choices = (): Choice[] => {
-        const list = streams().map((s) => ({ index: s.Index, label: s.DisplayTitle ?? s.Language ?? String(s.Index), active: s.Index === active() }));
+        const list = streams().map((s) => ({ index: s.Index ?? -1, label: s.DisplayTitle ?? s.Language ?? String(s.Index), active: s.Index === active() }));
         return props.kind === 'Subtitle' ? [{ index: -1, label: 'Aucun', active: (active() ?? -1) < 0 }, ...list] : list;
     };
     const open = async () => {

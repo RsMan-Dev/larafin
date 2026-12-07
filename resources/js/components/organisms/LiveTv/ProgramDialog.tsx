@@ -22,7 +22,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
         >
             <Dialog title={title()} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
                 <p class="text-sm text-muted">
-                    {names()?.get(p().ChannelId)} - {span(p().StartDate, p().EndDate)}
+                    {names()?.get(p().ChannelId ?? '')} - {span(p().StartDate, p().EndDate)}
                 </p>
                 <Show when={p().Overview}>
                     <p class="max-h-60 overflow-y-auto text-sm">{p().Overview}</p>
@@ -32,7 +32,10 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                 </Show>
                 <div class="flex flex-wrap justify-end space-x-2">
                     <Show when={airing(p())}>
-                        <button type="button" class="primary" data-nav onClick={() => void watch(p().ChannelId)}>
+                        <button type="button" class="primary" data-nav onClick={() => {
+                            const channelId = p().ChannelId;
+                            if (channelId) void watch(channelId);
+                        }}>
                             <Icon name="play_arrow" size={18} />
                             Regarder
                         </button>

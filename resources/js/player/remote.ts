@@ -1,4 +1,4 @@
-import { apiToken } from '../lib/api';
+import { authToken } from '../lib/api';
 import { Remote_fullCapabilities } from '../api/apis/Remote';
 import { player, type Repeat } from './controller';
 import { dispatch, onSocket } from './bus';
@@ -43,7 +43,7 @@ onSocket('ForceKeepAlive', () => sendSocket('KeepAlive'));
 
 /** Opens the session socket once, so other sessions can control this one; call again freely. */
 export function connectRemote() {
-    token = token || apiToken();
+    token = token || authToken();
     if (socket || !token) return;
     void Remote_fullCapabilities({
         body: { PlayableMediaTypes: ['Audio', 'Video'], SupportedCommands: ['SetVolume', 'Mute', 'Unmute', 'ToggleMute', 'SetRepeatMode', 'SetShuffleQueue'], SupportsMediaControl: true },

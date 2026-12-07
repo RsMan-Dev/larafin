@@ -1,24 +1,23 @@
 import { createResource, createSignal, For, Show } from 'solid-js';
-import { api, userId } from '../../../lib/api';
-import type { BaseItem, ItemsResult } from '../../../types';
+import { Items_index } from '../../../api/apis/Items';
+import { Collections_add, Collections_store } from '../../../api/apis/Collections';
+import { Playlists_add, Playlists_store } from '../../../api/apis/Playlists';
+import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 
 const NEW = '';
-const AUDIO = ['Audio', 'MusicAlbum', 'MusicArtist', 'MusicGenre'];
 
 type Target = 'BoxSet' | 'Playlist';
 
 /** Picks an existing collection/playlist or names a new one, then adds the items; resolves true when done. */
-function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
+function addTo(target: Target, items: Entry[]): Promise<boolean> {
     const playlist = target === 'Playlist';
     return openLayer<boolean>((done) => {
         const [lists] = createResource(() =>
-            api<ItemsResult>('/Items', {
-                query: { IncludeItemTypes: target, Recursive: true, SortBy: 'SortName', userId: userId() },
-            }).then((r) => r.Items),
+            Items_index({ query: { includeItemTypes: target, recursive: true, sortBy: 'SortName' } }).then((r) => r.Items),
         );
         const [chosen, setChosen] = createSignal(NEW);
         const [name, setName] = createSignal('');
@@ -26,15 +25,13 @@ function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
         const [error, setError] = createSignal('');
         const ids = items.map((i) => i.Id);
         const run = () => {
-            const base = playlist ? '/Playlists' : '/Collections';
             const request = chosen()
-                ? api(`${base}/${chosen()}/Items`, { method: 'POST', query: { ids: ids.join(','), userId: userId() } })
+                ? playlist
+                    ? Playlists_add({ path: { playlistId: chosen() }, query: { ids: ids.join(',') } })
+                    : Collections_add({ path: { collectionId: chosen() }, query: { ids: ids.join(',') } })
                 : playlist
-                  ? api(base, {
-                        method: 'POST',
-                        body: { Name: name(), Ids: ids, UserId: userId(), IsPublic: pub(), MediaType: AUDIO.includes(items[0]?.Type) ? 'Audio' : 'Video' },
-                    })
-                  : api(base, { method: 'POST', query: { name: name(), ids: ids.join(',') } });
+                  ? Playlists_store({ body: { Name: name(), Ids: ids, IsPublic: pub() } })
+                  : Collections_store({ query: { name: name(), ids: ids.join(',') } });
             return request.then(() => done(true), () => setError('L’ajout a échoué.'));
         };
         return (
@@ -66,5 +63,5 @@ function addTo(target: Target, items: BaseItem[]): Promise<boolean> {
     });
 }
 
-export const addToCollection = (items: BaseItem[]) => addTo('BoxSet', items);
-export const addToPlaylist = (items: BaseItem[]) => addTo('Playlist', items);
+export const addToCollection = (items: Entry[]) => addTo('BoxSet', items);
+export const addToPlaylist = (items: Entry[]) => addTo('Playlist', items);

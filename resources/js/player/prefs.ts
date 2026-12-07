@@ -1,4 +1,5 @@
-import { api, userId } from '../lib/api';
+import { userId } from '../lib/api';
+import { Browse_emptyPageMediaSegmentsByItemId } from '../api/apis/Browse';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { localPref } from '../lib/api';
 
@@ -10,8 +11,8 @@ export type Segment = { Id?: string; Type: string; StartTicks: number; EndTicks:
 /** The user's display preferences (custom values). */
 export const customPrefs = () =>
     loadDisplay().then(
-        (d) => (d.CustomPrefs ?? {}) as Record<string, string>,
-        () => ({}) as Record<string, string>,
+        (d) => d.CustomPrefs ?? {},
+        () => ({}),
     );
 
 /** Skip action for a segment type: None, AskToSkip or Skip. */
@@ -19,7 +20,7 @@ export const segmentAction = (prefs: Record<string, string>, type: string) =>
     prefs[`segmentTypeAction-${type}`] ?? (type === 'Intro' ? 'AskToSkip' : 'None');
 
 export const loadSegments = (id: string) =>
-    api<{ Items: Segment[] }>(`/MediaSegments/${id}`).then((r) => r.Items ?? [], () => [] as Segment[]);
+    Browse_emptyPageMediaSegmentsByItemId({ path: { itemId: id } }).then((r) => r.Items, () => []);
 
 const SHADOWS: Record<string, string> = {
     none: 'none',

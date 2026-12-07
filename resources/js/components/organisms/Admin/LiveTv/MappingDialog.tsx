@@ -6,7 +6,7 @@ import Dialog from '../../../molecules/Dialog';
 
 /** Pairs each tuner channel with a channel of the guide; a pick is saved at once. */
 export default function MappingDialog(props: { providerId: string; onClose: () => void }) {
-    const [options] = createResource(() => LiveTv_channelMappingOptions({ query: { provider_id: props.providerId } }));
+    const [options] = createResource(() => LiveTv_channelMappingOptions({ query: { providerId: props.providerId } }));
     const [error, setError] = createSignal<string | null>(null);
     const mapped = (id: string) => options()?.Mappings.find((m) => m.Id === id)?.ProviderChannelId ?? '';
 

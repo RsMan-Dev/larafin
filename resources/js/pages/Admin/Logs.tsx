@@ -1,26 +1,16 @@
-import { usePage } from '../../lib/inertia';
 import { For, createResource, createSignal } from 'solid-js';
-import { Maintenance_index } from '../../api/apis/Maintenance';
+import { Maintenance_index, Maintenance_show } from '../../api/apis/Maintenance';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { relative } from '../../components/organisms/Admin/shared';
-import type { SharedProps } from '../../types';
 
 const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} Mo` : `${Math.ceil(bytes / 1024)} Ko`);
 
 export default function Logs() {
-    const page = usePage<SharedProps>();
     const [logs] = createResource(() => Maintenance_index());
     const [name, setName] = createSignal<string | null>(null);
-    // The log is plain text, so api() (which parses JSON) is not used; the auth header matches api.ts.
-    const [text] = createResource(name, async (file) => {
-        const token = page.props.api?.token;
-        const auth = `MediaBrowser Client="larafin web", Device="Navigateur", DeviceId="larafin-web", Version="1"${token ? `, Token="${token}"` : ''}`;
-        const res = await fetch(`/System/Logs/Log?name=${encodeURIComponent(file)}`, { headers: { Authorization: auth } });
-        if (!res.ok) throw new Error(`${res.status} /System/Logs/Log`);
-        return res.text();
-    });
+    const [text] = createResource(name, (file) => Maintenance_show({ query: { name: file } }));
 
     return (
         <AdminLayout section="logs" title="Journaux">

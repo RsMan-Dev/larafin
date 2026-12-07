@@ -19,13 +19,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
-export const LiveTv_streamFile = <ThrowOnError extends boolean = false>(options: Options<LiveTvStreamFileData, ThrowOnError>): RequestResult<unknown, unknown, ThrowOnError> => (options.client ?? client).get<unknown, unknown, ThrowOnError>({ url: '/live_tv/live_stream_files/{id}/{file}', ...options });
-export const LiveTv_segment = <ThrowOnError extends boolean = false>(options: Options<LiveTvSegmentData, ThrowOnError>): RequestResult<LiveTvSegmentResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvSegmentResponses, unknown, ThrowOnError>({ url: '/videos/{id}/hls/{playlist}/{segment}', ...options });
-export const LiveTv_notAChannel = <ThrowOnError extends boolean = false>(options: Options<LiveTvNotAChannelData, ThrowOnError>): RequestResult<LiveTvNotAChannelResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvNotAChannelResponses, unknown, ThrowOnError>({ url: '/channels/{id}/features', ...options });
-export const LiveTv_notAChannelItems = <ThrowOnError extends boolean = false>(options: Options<LiveTvNotAChannelItemsData, ThrowOnError>): RequestResult<LiveTvNotAChannelItemsResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvNotAChannelItemsResponses, unknown, ThrowOnError>({ url: '/channels/{id}/items', ...options });
-export const LiveTv_playbackInfo = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaybackInfoData, ThrowOnError>): RequestResult<LiveTvPlaybackInfoResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaybackInfoResponses, unknown, ThrowOnError>({ url: '/items/{id}/playback_info', ...options });
+export const LiveTv_streamFile = <ThrowOnError extends boolean = false>(options: Options<LiveTvStreamFileData, ThrowOnError>): RequestResult<unknown, unknown, ThrowOnError> => (options.client ?? client).get<unknown, unknown, ThrowOnError>({ url: '/LiveTv/LiveStreamFiles/{streamId}/{file}', ...options });
+export const LiveTv_segment = <ThrowOnError extends boolean = false>(options: Options<LiveTvSegmentData, ThrowOnError>): RequestResult<LiveTvSegmentResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvSegmentResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/hls/{playlistId}/{segment}', ...options });
+export const LiveTv_notAChannel = <ThrowOnError extends boolean = false>(options: Options<LiveTvNotAChannelData, ThrowOnError>): RequestResult<LiveTvNotAChannelResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvNotAChannelResponses, unknown, ThrowOnError>({ url: '/Channels/{channelId}/Features', ...options });
+export const LiveTv_notAChannelItems = <ThrowOnError extends boolean = false>(options: Options<LiveTvNotAChannelItemsData, ThrowOnError>): RequestResult<LiveTvNotAChannelItemsResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvNotAChannelItemsResponses, unknown, ThrowOnError>({ url: '/Channels/{channelId}/Items', ...options });
+export const LiveTv_playbackInfo = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaybackInfoData, ThrowOnError>): RequestResult<LiveTvPlaybackInfoResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaybackInfoResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/PlaybackInfo', ...options });
 export const LiveTv_playbackInfoPost = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaybackInfoPostData, ThrowOnError>): RequestResult<LiveTvPlaybackInfoPostResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvPlaybackInfoPostResponses, unknown, ThrowOnError>({
-    url: '/items/{id}/playback_info',
+    url: '/Items/{itemId}/PlaybackInfo',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -33,66 +33,66 @@ export const LiveTv_playbackInfoPost = <ThrowOnError extends boolean = false>(op
     }
 });
 export const LiveTv_openStream = <ThrowOnError extends boolean = false>(options: Options<LiveTvOpenStreamData, ThrowOnError>): RequestResult<LiveTvOpenStreamResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvOpenStreamResponses, unknown, ThrowOnError>({
-    url: '/live_streams/open',
+    url: '/LiveStreams/Open',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const LiveTv_closeStream = <ThrowOnError extends boolean = false>(options?: Options<LiveTvCloseStreamData, ThrowOnError>): RequestResult<LiveTvCloseStreamResponses, unknown, ThrowOnError> => (options?.client ?? client).post<LiveTvCloseStreamResponses, unknown, ThrowOnError>({ url: '/live_streams/close', ...options });
-export const LiveTv_streamInfo = <ThrowOnError extends boolean = false>(options?: Options<LiveTvStreamInfoData, ThrowOnError>): RequestResult<LiveTvStreamInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvStreamInfoResponses, unknown, ThrowOnError>({ url: '/live_streams/media_info', ...options });
-export const LiveTv_destroyTunerHost = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDestroyTunerHostData, ThrowOnError>): RequestResult<LiveTvDestroyTunerHostResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<LiveTvDestroyTunerHostResponses, unknown, ThrowOnError>({ url: '/live_tv/tuner_hosts', ...options });
+export const LiveTv_closeStream = <ThrowOnError extends boolean = false>(options?: Options<LiveTvCloseStreamData, ThrowOnError>): RequestResult<LiveTvCloseStreamResponses, unknown, ThrowOnError> => (options?.client ?? client).post<LiveTvCloseStreamResponses, unknown, ThrowOnError>({ url: '/LiveStreams/Close', ...options });
+export const LiveTv_streamInfo = <ThrowOnError extends boolean = false>(options?: Options<LiveTvStreamInfoData, ThrowOnError>): RequestResult<LiveTvStreamInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvStreamInfoResponses, unknown, ThrowOnError>({ url: '/LiveStreams/MediaInfo', ...options });
+export const LiveTv_destroyTunerHost = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDestroyTunerHostData, ThrowOnError>): RequestResult<LiveTvDestroyTunerHostResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<LiveTvDestroyTunerHostResponses, unknown, ThrowOnError>({ url: '/LiveTv/TunerHosts', ...options });
 export const LiveTv_storeTunerHost = <ThrowOnError extends boolean = false>(options: Options<LiveTvStoreTunerHostData, ThrowOnError>): RequestResult<LiveTvStoreTunerHostResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvStoreTunerHostResponses, unknown, ThrowOnError>({
-    url: '/live_tv/tuner_hosts',
+    url: '/LiveTv/TunerHosts',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const LiveTv_tunerTypes = <ThrowOnError extends boolean = false>(options?: Options<LiveTvTunerTypesData, ThrowOnError>): RequestResult<LiveTvTunerTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvTunerTypesResponses, unknown, ThrowOnError>({ url: '/live_tv/tuner_hosts/types', ...options });
-export const LiveTv_discover = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDiscoverData, ThrowOnError>): RequestResult<LiveTvDiscoverResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDiscoverResponses, unknown, ThrowOnError>({ url: '/live_tv/tuners/discover', ...options });
-export const LiveTv_discoverDiscvover = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDiscoverDiscvoverData, ThrowOnError>): RequestResult<LiveTvDiscoverDiscvoverResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDiscoverDiscvoverResponses, unknown, ThrowOnError>({ url: '/live_tv/tuners/discvover', ...options });
-export const LiveTv_resetTuner = <ThrowOnError extends boolean = false>(options: Options<LiveTvResetTunerData, ThrowOnError>): RequestResult<LiveTvResetTunerResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvResetTunerResponses, unknown, ThrowOnError>({ url: '/live_tv/tuners/{id}/reset', ...options });
-export const LiveTv_destroyListingProvider = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDestroyListingProviderData, ThrowOnError>): RequestResult<LiveTvDestroyListingProviderResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<LiveTvDestroyListingProviderResponses, unknown, ThrowOnError>({ url: '/live_tv/listing_providers', ...options });
+export const LiveTv_tunerTypes = <ThrowOnError extends boolean = false>(options?: Options<LiveTvTunerTypesData, ThrowOnError>): RequestResult<LiveTvTunerTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvTunerTypesResponses, unknown, ThrowOnError>({ url: '/LiveTv/TunerHosts/Types', ...options });
+export const LiveTv_discover = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDiscoverData, ThrowOnError>): RequestResult<LiveTvDiscoverResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDiscoverResponses, unknown, ThrowOnError>({ url: '/LiveTv/Tuners/Discover', ...options });
+export const LiveTv_discoverDiscvover = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDiscoverDiscvoverData, ThrowOnError>): RequestResult<LiveTvDiscoverDiscvoverResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDiscoverDiscvoverResponses, unknown, ThrowOnError>({ url: '/LiveTv/Tuners/Discvover', ...options });
+export const LiveTv_resetTuner = <ThrowOnError extends boolean = false>(options: Options<LiveTvResetTunerData, ThrowOnError>): RequestResult<LiveTvResetTunerResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvResetTunerResponses, unknown, ThrowOnError>({ url: '/LiveTv/Tuners/{tunerId}/Reset', ...options });
+export const LiveTv_destroyListingProvider = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDestroyListingProviderData, ThrowOnError>): RequestResult<LiveTvDestroyListingProviderResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<LiveTvDestroyListingProviderResponses, unknown, ThrowOnError>({ url: '/LiveTv/ListingProviders', ...options });
 export const LiveTv_storeListingProvider = <ThrowOnError extends boolean = false>(options: Options<LiveTvStoreListingProviderData, ThrowOnError>): RequestResult<LiveTvStoreListingProviderResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvStoreListingProviderResponses, unknown, ThrowOnError>({
-    url: '/live_tv/listing_providers',
+    url: '/LiveTv/ListingProviders',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const LiveTv_defaultListingProvider = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDefaultListingProviderData, ThrowOnError>): RequestResult<LiveTvDefaultListingProviderResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDefaultListingProviderResponses, unknown, ThrowOnError>({ url: '/live_tv/listing_providers/default', ...options });
-export const LiveTv_lineups = <ThrowOnError extends boolean = false>(options?: Options<LiveTvLineupsData, ThrowOnError>): RequestResult<LiveTvLineupsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvLineupsResponses, unknown, ThrowOnError>({ url: '/live_tv/listing_providers/lineups', ...options });
-export const LiveTv_countries = <ThrowOnError extends boolean = false>(options?: Options<LiveTvCountriesData, ThrowOnError>): RequestResult<LiveTvCountriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvCountriesResponses, unknown, ThrowOnError>({ url: '/live_tv/listing_providers/schedules_direct/countries', ...options });
-export const LiveTv_headends = <ThrowOnError extends boolean = false>(options?: Options<LiveTvHeadendsData, ThrowOnError>): RequestResult<LiveTvHeadendsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvHeadendsResponses, unknown, ThrowOnError>({ url: '/live_tv/listing_providers/schedules_direct/headends', ...options });
-export const LiveTv_channelMappingOptions = <ThrowOnError extends boolean = false>(options?: Options<LiveTvChannelMappingOptionsData, ThrowOnError>): RequestResult<LiveTvChannelMappingOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvChannelMappingOptionsResponses, unknown, ThrowOnError>({ url: '/live_tv/channel_mapping_options', ...options });
+export const LiveTv_defaultListingProvider = <ThrowOnError extends boolean = false>(options?: Options<LiveTvDefaultListingProviderData, ThrowOnError>): RequestResult<LiveTvDefaultListingProviderResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvDefaultListingProviderResponses, unknown, ThrowOnError>({ url: '/LiveTv/ListingProviders/Default', ...options });
+export const LiveTv_lineups = <ThrowOnError extends boolean = false>(options?: Options<LiveTvLineupsData, ThrowOnError>): RequestResult<LiveTvLineupsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvLineupsResponses, unknown, ThrowOnError>({ url: '/LiveTv/ListingProviders/Lineups', ...options });
+export const LiveTv_countries = <ThrowOnError extends boolean = false>(options?: Options<LiveTvCountriesData, ThrowOnError>): RequestResult<LiveTvCountriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvCountriesResponses, unknown, ThrowOnError>({ url: '/LiveTv/ListingProviders/SchedulesDirect/Countries', ...options });
+export const LiveTv_headends = <ThrowOnError extends boolean = false>(options?: Options<LiveTvHeadendsData, ThrowOnError>): RequestResult<LiveTvHeadendsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvHeadendsResponses, unknown, ThrowOnError>({ url: '/LiveTv/ListingProviders/SchedulesDirect/Headends', ...options });
+export const LiveTv_channelMappingOptions = <ThrowOnError extends boolean = false>(options?: Options<LiveTvChannelMappingOptionsData, ThrowOnError>): RequestResult<LiveTvChannelMappingOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvChannelMappingOptionsResponses, unknown, ThrowOnError>({ url: '/LiveTv/ChannelMappingOptions', ...options });
 export const LiveTv_mapChannel = <ThrowOnError extends boolean = false>(options: Options<LiveTvMapChannelData, ThrowOnError>): RequestResult<LiveTvMapChannelResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvMapChannelResponses, unknown, ThrowOnError>({
-    url: '/live_tv/channel_mappings',
+    url: '/LiveTv/ChannelMappings',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const LiveTv_info = <ThrowOnError extends boolean = false>(options?: Options<LiveTvInfoData, ThrowOnError>): RequestResult<LiveTvInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvInfoResponses, unknown, ThrowOnError>({ url: '/live_tv/info', ...options });
-export const LiveTv_guideInfo = <ThrowOnError extends boolean = false>(options?: Options<LiveTvGuideInfoData, ThrowOnError>): RequestResult<LiveTvGuideInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvGuideInfoResponses, unknown, ThrowOnError>({ url: '/live_tv/guide_info', ...options });
-export const LiveTv_channels = <ThrowOnError extends boolean = false>(options?: Options<LiveTvChannelsData, ThrowOnError>): RequestResult<LiveTvChannelsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvChannelsResponses, unknown, ThrowOnError>({ url: '/live_tv/channels', ...options });
-export const LiveTv_channel = <ThrowOnError extends boolean = false>(options: Options<LiveTvChannelData, ThrowOnError>): RequestResult<LiveTvChannelResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvChannelResponses, unknown, ThrowOnError>({ url: '/live_tv/channels/{id}', ...options });
-export const LiveTv_programs = <ThrowOnError extends boolean = false>(options?: Options<LiveTvProgramsData, ThrowOnError>): RequestResult<LiveTvProgramsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvProgramsResponses, unknown, ThrowOnError>({ url: '/live_tv/programs', ...options });
+export const LiveTv_info = <ThrowOnError extends boolean = false>(options?: Options<LiveTvInfoData, ThrowOnError>): RequestResult<LiveTvInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvInfoResponses, unknown, ThrowOnError>({ url: '/LiveTv/Info', ...options });
+export const LiveTv_guideInfo = <ThrowOnError extends boolean = false>(options?: Options<LiveTvGuideInfoData, ThrowOnError>): RequestResult<LiveTvGuideInfoResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvGuideInfoResponses, unknown, ThrowOnError>({ url: '/LiveTv/GuideInfo', ...options });
+export const LiveTv_channels = <ThrowOnError extends boolean = false>(options?: Options<LiveTvChannelsData, ThrowOnError>): RequestResult<LiveTvChannelsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvChannelsResponses, unknown, ThrowOnError>({ url: '/LiveTv/Channels', ...options });
+export const LiveTv_channel = <ThrowOnError extends boolean = false>(options: Options<LiveTvChannelData, ThrowOnError>): RequestResult<LiveTvChannelResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvChannelResponses, unknown, ThrowOnError>({ url: '/LiveTv/Channels/{channelId}', ...options });
+export const LiveTv_programs = <ThrowOnError extends boolean = false>(options?: Options<LiveTvProgramsData, ThrowOnError>): RequestResult<LiveTvProgramsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvProgramsResponses, unknown, ThrowOnError>({ url: '/LiveTv/Programs', ...options });
 export const LiveTv_searchPrograms = <ThrowOnError extends boolean = false>(options: Options<LiveTvSearchProgramsData, ThrowOnError>): RequestResult<LiveTvSearchProgramsResponses, unknown, ThrowOnError> => (options.client ?? client).post<LiveTvSearchProgramsResponses, unknown, ThrowOnError>({
-    url: '/live_tv/programs',
+    url: '/LiveTv/Programs',
     ...options,
     headers: {
         'Content-Type': 'application/json',
         ...options.headers
     }
 });
-export const LiveTv_recommended = <ThrowOnError extends boolean = false>(options?: Options<LiveTvRecommendedData, ThrowOnError>): RequestResult<LiveTvRecommendedResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvRecommendedResponses, unknown, ThrowOnError>({ url: '/live_tv/programs/recommended', ...options });
-export const LiveTv_program = <ThrowOnError extends boolean = false>(options: Options<LiveTvProgramData, ThrowOnError>): RequestResult<LiveTvProgramResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvProgramResponses, unknown, ThrowOnError>({ url: '/live_tv/programs/{id}', ...options });
-export const LiveTv_playlist = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistData, ThrowOnError>): RequestResult<LiveTvPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistResponses, unknown, ThrowOnError>({ url: '/videos/{id}/master.m3u8', ...options });
-export const LiveTv_playlistMainM3u8 = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistMainM3U8Data, ThrowOnError>): RequestResult<LiveTvPlaylistMainM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistMainM3U8Responses, unknown, ThrowOnError>({ url: '/videos/{id}/main.m3u8', ...options });
-export const LiveTv_segmentHls1 = <ThrowOnError extends boolean = false>(options: Options<LiveTvSegmentHls1Data, ThrowOnError>): RequestResult<LiveTvSegmentHls1Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvSegmentHls1Responses, unknown, ThrowOnError>({ url: '/videos/{id}/hls1/{playlist}/{segment}', ...options });
-export const LiveTv_playlistLiveM3u8 = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistLiveM3U8Data, ThrowOnError>): RequestResult<LiveTvPlaylistLiveM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistLiveM3U8Responses, unknown, ThrowOnError>({ url: '/videos/{id}/live.m3u8', ...options });
+export const LiveTv_recommended = <ThrowOnError extends boolean = false>(options?: Options<LiveTvRecommendedData, ThrowOnError>): RequestResult<LiveTvRecommendedResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LiveTvRecommendedResponses, unknown, ThrowOnError>({ url: '/LiveTv/Programs/Recommended', ...options });
+export const LiveTv_program = <ThrowOnError extends boolean = false>(options: Options<LiveTvProgramData, ThrowOnError>): RequestResult<LiveTvProgramResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvProgramResponses, unknown, ThrowOnError>({ url: '/LiveTv/Programs/{programId}', ...options });
+export const LiveTv_playlist = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistData, ThrowOnError>): RequestResult<LiveTvPlaylistResponses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistResponses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/master.m3u8', ...options });
+export const LiveTv_playlistMainM3u8 = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistMainM3U8Data, ThrowOnError>): RequestResult<LiveTvPlaylistMainM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistMainM3U8Responses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/main.m3u8', ...options });
+export const LiveTv_segmentHls1 = <ThrowOnError extends boolean = false>(options: Options<LiveTvSegmentHls1Data, ThrowOnError>): RequestResult<LiveTvSegmentHls1Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvSegmentHls1Responses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/hls1/{playlistId}/{segment}', ...options });
+export const LiveTv_playlistLiveM3u8 = <ThrowOnError extends boolean = false>(options: Options<LiveTvPlaylistLiveM3U8Data, ThrowOnError>): RequestResult<LiveTvPlaylistLiveM3U8Responses, unknown, ThrowOnError> => (options.client ?? client).get<LiveTvPlaylistLiveM3U8Responses, unknown, ThrowOnError>({ url: '/Videos/{itemId}/live.m3u8', ...options });

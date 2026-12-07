@@ -1,15 +1,15 @@
 import { createResource, For } from 'solid-js';
 import { router } from '../../../lib/inertia';
-import { userId } from '../../../lib/api';
 import { formatRuntime, listItems } from '../../../lib/items';
-import type { BaseItem } from '../../../types';
+import { Shows_episodes } from '../../../api/apis/Shows';
+import type { Item } from '../../../api/types.gen';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';
 
 /** The episodes of a season, as list rows: thumbnail, « 1. Nom », runtime, rating, synopsis, Played, Favorite, menu and progress. */
-export default function Episodes(props: { item: BaseItem }) {
+export default function Episodes(props: { item: Item }) {
     const [episodes] = createResource(() =>
-        listItems(`/Shows/${props.item.SeriesId}/Episodes`, { SeasonId: props.item.Id, userId: userId(), Fields: 'Overview' }),
+        listItems(Shows_episodes({ path: { seriesId: props.item.SeriesId ?? '' }, query: { seasonId: props.item.Id, fields: 'Overview' } })),
     );
 
     return (

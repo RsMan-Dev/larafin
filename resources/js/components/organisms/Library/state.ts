@@ -1,11 +1,8 @@
 import { createSignal } from 'solid-js';
 import { router } from '../../../lib/inertia';
-import { api } from '../../../lib/api';
-import type { ItemsResult } from '../../../types';
+import type { ItemPage, Listing } from '../../../api/types.gen';
 
 export const PAGE_SIZE = 100;
-
-export type Query = Record<string, string | number | boolean | undefined>;
 
 export const SORTS: [string, string][] = [
     ['SortName', 'Nom'],
@@ -76,15 +73,15 @@ export { error };
 /** Shows a failed request in the page banner instead of swallowing it. */
 export const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
-const EMPTY: ItemsResult = { Items: [], TotalRecordCount: 0 };
+const EMPTY: ItemPage = { Items: [], TotalRecordCount: 0, StartIndex: 0 };
 
-export const fetchItems = (path: string, query: Query) =>
-    api<ItemsResult>(path, { query }).catch((e) => {
+export const fetchItems = (call: Promise<Listing>) =>
+    call.catch((e) => {
         fail(e);
         return EMPTY;
     });
 
-export const list = (path: string, query: Query) => fetchItems(path, query).then((r) => r.Items);
+export const list = (call: Promise<Listing>) => fetchItems(call).then((r) => r.Items);
 
 /** Changes the query string through Inertia (keeps history and back button); null removes a key. */
 export function go(patch: Record<string, string | null>) {

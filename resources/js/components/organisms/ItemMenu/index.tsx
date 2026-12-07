@@ -1,5 +1,5 @@
 import { For } from 'solid-js';
-import type { BaseItem } from '../../../types';
+import type { Entry } from '../../../lib/items';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import { player } from '../../../player/controller';
@@ -11,7 +11,7 @@ import { openLayer } from './host';
 export type { MenuContext } from './commands';
 export type { Outcome } from './actions';
 
-function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: string) => void }) {
+function Sheet(props: { item: Entry; commands: Command[]; onPick: (id?: string) => void }) {
     return (
         <Dialog label={props.item.Name} sheet onClose={() => props.onPick()}>
             <div role="menu" class="py-2">
@@ -35,7 +35,7 @@ function Sheet(props: { item: BaseItem; commands: Command[]; onPick: (id?: strin
 }
 
 /** The one item context menu (cards, item page, lists): resolves once the chosen command has finished. */
-export async function openItemMenu(item: BaseItem, ctx: MenuContext = {}): Promise<Outcome> {
+export async function openItemMenu(item: Entry, ctx: MenuContext = {}): Promise<Outcome> {
     const rights = await access();
     const commands = getCommands(item, rights, { playerActive: !!player.state.itemId, canQueue: !!player.state.itemId, ...ctx });
     if (!commands.length) return 'none';

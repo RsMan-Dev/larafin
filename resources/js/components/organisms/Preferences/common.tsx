@@ -1,43 +1,38 @@
 import { Show, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX, Resource } from 'solid-js';
-import { api, userId } from '../../../lib/api';
-import { Users_configuration } from '../../../api/apis/Users';
+import { userId } from '../../../lib/api';
+import { Users_configuration, Users_show } from '../../../api/apis/Users';
+import { System_showDisplayPreferences, System_updateDisplayPreferences } from '../../../api/apis/System';
+import type { DisplayPreferencesDto, DisplayPrefs, User, UserConfiguration } from '../../../api/types.gen';
+
+export type { DisplayPrefs };
 import Alert from '../../atoms/Alert';
 
-export type UserConfig = {
-    [key: string]: unknown;
-    PlayDefaultAudioTrack: boolean;
-    AudioLanguagePreference?: string;
-    SubtitleLanguagePreference: string;
-    SubtitleMode: string;
-    EnableNextEpisodeAutoPlay: boolean;
-    HidePlayedInLatest: boolean;
-    MyMediaExcludes: string[];
-};
+export type UserConfig = UserConfiguration;
 
-export type DisplayPrefs = { CustomPrefs: Record<string, string | null>; [key: string]: unknown };
-
-export type UserDto = { Name: string; PrimaryImageTag?: string; Configuration: UserConfig; Policy: Record<string, unknown> };
+export type UserDto = User;
 
 // Read once and shared by every page (the shell remounts on each visit); a save drops the copy.
 let user: Promise<UserDto> | undefined;
 let display: Promise<DisplayPrefs> | undefined;
 const once = <T,>(p: Promise<T>, drop: () => void) => (p.catch(drop), p);
 
-export const loadUser = (): Promise<UserDto> => (user ??= once(api<UserDto>(`/Users/${userId()}`), () => (user = undefined)));
+export const loadUser = (): Promise<UserDto> => (user ??= once(Users_show({ path: { userId: userId() } }), () => (user = undefined)));
 export const loadDisplay = (): Promise<DisplayPrefs> =>
     (display ??= once(
-        api<DisplayPrefs>('/DisplayPreferences/usersettings', { query: { userId: userId(), client: 'emby' } }),
+        System_showDisplayPreferences({ path: { displayPreferencesId: 'usersettings' }, query: { client: 'emby' } }),
         () => (display = undefined),
     ));
 export const forgetUser = () => (user = undefined);
 export const saveUser = (configuration: UserConfig) =>
-    Users_configuration({ query: { user_id: userId() }, body: configuration }).finally(() => (user = undefined));
-export const saveDisplay = (prefs: DisplayPrefs) =>
-    api('/DisplayPreferences/usersettings', { method: 'POST', query: { userId: userId(), client: 'emby' }, body: prefs }).finally(
-        () => (display = undefined),
-    );
+    Users_configuration({ query: { userId: userId() }, body: configuration }).finally(() => (user = undefined));
+export const saveDisplay = (prefs: DisplayPreferencesDto) =>
+    System_updateDisplayPreferences({
+        path: { displayPreferencesId: 'usersettings' },
+        query: { client: 'emby' },
+        body: prefs,
+    }).finally(() => (display = undefined));
 
 export const LANGUAGES: [string, string][] = [
     ['', "N'importe quelle langue"],

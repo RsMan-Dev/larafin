@@ -1,6 +1,8 @@
 import { router } from '../lib/inertia';
 import { makePersisted } from '@solid-primitives/storage';
 import { createSignal } from 'solid-js';
+import { Users_authenticateByName } from '../api/apis/Users';
+import { Remote_fullCapabilities } from '../api/apis/Remote';
 
 // Bridge to the official Jellyfin Android app, which wraps this page in a WebView and injects window.NativeShell.
 
@@ -102,13 +104,7 @@ export const inApp = (): boolean => !!window.NativeShell;
 export async function signIn(name: string, password: string): Promise<void> {
     await loaded();
     if (!inApp()) return;
-    const res = await fetch('/Users/AuthenticateByName', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: authorization() },
-        body: JSON.stringify({ Username: name, Pw: password }),
-    });
-    if (!res.ok) throw new Error(`AuthenticateByName ${res.status}`);
-    const body = await res.json();
+    const body = await Users_authenticateByName({ body: { Username: name, Pw: password }, headers: { Authorization: authorization() } });
     const server = {
         Id: body.ServerId,
         ManualAddress: location.origin,
@@ -123,14 +119,13 @@ export async function announce(): Promise<void> {
     await loaded();
     const server = credentials();
     if (!inApp() || !server) return;
-    await fetch('/Sessions/Capabilities/Full', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: authorization(server.AccessToken) },
-        body: JSON.stringify({
+    await Remote_fullCapabilities({
+        headers: { Authorization: authorization(server.AccessToken) },
+        body: {
             PlayableMediaTypes: ['Video', 'Audio'],
             SupportedCommands: ['SetVolume'],
             SupportsMediaControl: true,
-        }),
+        },
     });
 }
 
