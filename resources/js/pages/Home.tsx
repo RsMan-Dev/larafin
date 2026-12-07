@@ -3,7 +3,6 @@ import { useSearchParams } from '../lib/inertia';
 import AppShell from '../components/templates/AppShell';
 import Feed, { type FeedSent } from '../components/organisms/Home/Feed';
 import { installNav } from '../input/nav';
-import Slot from '../extensions/Slot';
 
 const Favorites = lazy(() => import('../components/organisms/Home/Favorites'));
 
@@ -22,10 +21,7 @@ export default function Home(props: { sent?: FeedSent }) {
             {favorites() ? (
                 <Favorites />
             ) : (
-                <>
-                    <Feed sent={props.sent} />
-                    <Slot name="home.sections" />
-                </>
+                <Feed sent={props.sent} />
             )}
         </AppShell>
     );

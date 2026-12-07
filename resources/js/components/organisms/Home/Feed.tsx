@@ -45,7 +45,7 @@ export default function Feed(props: { sent?: FeedSent }) {
     // An entry keeps its first object, so a shelf already drawn stays when the list changes.
     const kept = new Map<string, HomeEntry>();
     const once = (entry: HomeEntry) => kept.get(entry.key) ?? (kept.set(entry.key, entry), entry);
-    // One entry per shelf, the libraries' latest each their own, so an extension may reorder them (`home.order`).
+    // One entry per shelf, the libraries' latest each their own, so an extension may add, drop or reorder sections (`home.sections`).
     const entries = createMemo((): HomeEntry[] =>
         settings.state === 'pending'
             ? []
@@ -73,5 +73,5 @@ export default function Feed(props: { sent?: FeedSent }) {
               }).map(once),
     );
 
-    return <For each={applyFilter('home.order', entries())}>{(entry) => entry.view()}</For>;
+    return <For each={applyFilter('home.sections', entries())}>{(entry) => entry.view()}</For>;
 }

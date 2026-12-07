@@ -1,6 +1,13 @@
 // Orders the home: the pinned sections first, then the server's plan of the day, where the libraries' own
 // shelves sit among the recommendations; "Voir plus" (or reaching the end) brings the next page.
 
+/** Library items by id, in the plan's order. */
+const items = (host, ids) =>
+    host
+        .api(`/Items?ids=${ids.join(',')}&enableUserData=true&fields=PrimaryImageAspectRatio,ProductionYear&imageTypeLimit=1`)
+        .then((r) => (r.ok ? r.json() : { Items: [] }))
+        .then(({ Items }) => ids.map((id) => Items.find((i) => i.Id === id)).filter(Boolean));
+
 const post = (host, path, body) => host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
 
 function more(host, next) {
@@ -50,12 +57,13 @@ export default function (host) {
 
     const shelf = (s) => {
         if (!kept.has(s.key))
-            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: s.title, shape: 'portrait', load: () => host.items(s.items) }) });
+            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: s.title, shape: 'portrait', load: () => items(host, s.items) }) });
         return kept.get(s.key);
     };
     const next = { key: 'rec:more', section: 'recommendations', view: () => more(host, load) };
 
-    host.filter('home.order', (entries) => {
+    // Last, so the sections other extensions add are already in the list.
+    host.filter('home.sections', (entries) => {
         const latest = entries.filter((e) => e.key.startsWith('latest:')).map((e) => e.key.slice(7)).join(',');
         if (entries.length && latest !== views) {
             views = latest;
@@ -69,11 +77,11 @@ export default function (host) {
         const others = new Map(entries.map((e) => [e.key, e]));
         const placed = (page) => page.map((s) => (s.items.length ? shelf(s) : others.get(s.key))).filter(Boolean);
         const [first = [], ...later] = pages();
-        // Sections with no relevance of their own (Mes médias, TV) close the first page.
+        // Sections it cannot rank (Mes médias, TV, other extensions') close the first page.
         const loose = entries.filter((e) => !pin.includes(e.section) && !e.key.startsWith('latest:'));
         const tail = state() === 'idle' && pages().length ? [next] : [];
         return [...top, ...placed(first), ...(pages().length ? loose : []), ...later.flatMap(placed), ...tail];
-    });
+    }, 100);
 
     host.slot('item.sections', (el, item) => hide(host, el, item));
 }

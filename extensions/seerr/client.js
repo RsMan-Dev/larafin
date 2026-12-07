@@ -306,7 +306,18 @@ function page(host, el, path) {
 
 export default async function (host) {
     const settings = await host.settings();
-    host.slot('home.sections', (el) => all(String(settings.home_rows ?? '').split(',').map((k) => homeRow(host, el, k.trim()))));
+    // One home section per row, made once so the home keeps it drawn when its list changes.
+    const rows = String(settings.home_rows ?? '').split(',').map((k) => k.trim()).filter(Boolean).map((key) => ({
+        key: `seerr:${key}`,
+        section: 'seerr',
+        view: () => {
+            const el = document.createElement('div');
+            const undo = homeRow(host, el, key);
+            host.solid.core.onCleanup(() => undo?.());
+            return el;
+        },
+    }));
+    host.filter('home.sections', (entries) => [...entries, ...rows]);
     host.slot('card.badges', (el, item) => {
         if (!item?.Seerr || item.Seerr.type === 'person') return none;
         const { status } = item.Seerr;
