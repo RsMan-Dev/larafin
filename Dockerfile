@@ -24,7 +24,8 @@ WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public
 COPY resources/views resources/views
-ENV APP_ENV=production APP_DEBUG=false \
+# SERVER_PORT matches the served port: extensions call the API back through it.
+ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 \
     FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
 VOLUME /app/storage
