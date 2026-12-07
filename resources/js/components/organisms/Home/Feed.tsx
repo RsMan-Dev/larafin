@@ -4,14 +4,14 @@ import { Shows_nextUp } from '../../../api/apis/Shows';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import Row from '../../molecules/Row';
 import { loadDisplay, loadUser } from '../Preferences/common';
-import { Shelf, shelfItems } from './Shelf';
+import { Shelf } from './Shelf';
 
 const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
 
 const DEFAULT_SECTIONS = ['smallLibraryTiles', 'resume', 'resumeaudio', 'resumebook', 'livetv', 'nextup', 'latestmedia'];
 
 const resume = (media: string) => () =>
-    shelfItems(Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { limit: 12, recursive: true, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, mediaTypes: media } }));
+    Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { limit: 12, recursive: true, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, mediaTypes: media } });
 
 /** The home sections, in the order and presence chosen in the user's home preferences. */
 export default function Feed() {
@@ -30,7 +30,7 @@ export default function Feed() {
             <Shelf
                 title="À suivre"
                 shape="backdrop"
-                load={() => shelfItems(Shows_nextUp({ query: { limit: 24, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false } }))}
+                load={() => Shows_nextUp({ query: { limit: 24, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false } })}
             />
         ),
         latestmedia: () => (

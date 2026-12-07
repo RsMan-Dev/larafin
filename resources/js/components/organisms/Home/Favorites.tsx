@@ -2,8 +2,8 @@ import { createSignal, For } from 'solid-js';
 import { Browse_persons } from '../../../api/apis/Browse';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
-import type { Entry } from '../../../lib/items';
-import { Shelf, shelfItems } from './Shelf';
+import { listItems, type Entry } from '../../../lib/items';
+import { Shelf } from './Shelf';
 
 const GROUPS = [
     ['Films', 'Movie', 'portrait'],
@@ -19,14 +19,14 @@ export default function Favorites() {
     const [empties, setEmpties] = createSignal(0);
     const count = (items: Entry[]) => (items.length || setEmpties((n) => n + 1), items);
     const favorites = (type: string) => () =>
-        shelfItems(
+        listItems<Entry>(
             Items_indexUsersByUserId({ path: { userId: userId() }, query: { filters: 'IsFavorite', recursive: true, includeItemTypes: type, sortBy: 'SortName', fields: FIELDS, ...IMAGE_QUERY } }),
         ).then(count);
 
     return (
         <>
             <For each={GROUPS}>{([title, type, shape]) => <Shelf title={title} shape={shape} load={favorites(type)} />}</For>
-            <Shelf title="Personnes" shape="portrait" load={() => shelfItems(Browse_persons({ query: { isFavorite: true } })).then(count)} />
+            <Shelf title="Personnes" shape="portrait" load={() => listItems<Entry>(Browse_persons({ query: { isFavorite: true } })).then(count)} />
             {empties() === GROUPS.length + 1 && <p class="empty">Aucun favori</p>}
         </>
     );

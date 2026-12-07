@@ -2,7 +2,7 @@ import { createMemo, createResource, createSignal, onCleanup, onMount, Show, typ
 import { userId } from '../lib/api';
 import { prefetching } from '../lib/api-client';
 import { Browse_similar } from '../api/apis/Browse';
-import { detailBackdrop, isItem, listItems, type Entry } from '../lib/items';
+import { detailBackdrop, isItem, type Entry } from '../lib/items';
 import { Items_showForUser } from '../api/apis/Items';
 import { Shows_episodes } from '../api/apis/Shows';
 import AppShell from '../components/templates/AppShell';
@@ -46,7 +46,7 @@ function Kind(props: { item: Entry }) {
         Episode: () => (
             <Shelf
                 title="Autres épisodes de la saison"
-                load={() => listItems(Shows_episodes({ path: { seriesId: media(props.item)?.SeriesId ?? '' }, query: { seasonId: media(props.item)?.SeasonId ?? '' } }))}
+                load={() => Shows_episodes({ path: { seriesId: media(props.item)?.SeriesId ?? '' }, query: { seasonId: media(props.item)?.SeasonId ?? '' } })}
                 shape="backdrop"
             />
         ),
@@ -114,7 +114,7 @@ function Detail(props: { id: string }) {
                     <Cast title="Invités" people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
                     {['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type) && <MoreFromArtist item={it()} />}
-                    <Shelf title="Plus comme ceci" load={() => listItems(calls.similar)} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
+                    <Shelf title="Plus comme ceci" load={() => calls.similar} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
                 </>
             )}
         </Show>

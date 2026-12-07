@@ -1,26 +1,15 @@
 import { For, createResource } from 'solid-js';
 import { Recordings_folders, Recordings_recordings } from '../../../api/apis/Recordings';
-import type { RecordingsRecordingsData } from '../../../api/types.gen';
 import { FIELDS, IMAGE_QUERY } from '../../../lib/api';
 import Row from '../../molecules/Row';
+import type { CardShape } from '../../../types';
 import { listItems, type Entry } from '../../../lib/items';
 
-type Load = () => Promise<{ Items: Entry[] }>;
-type Shape = 'backdrop' | 'portrait';
+/** The recordings shelves, keyed by the filter each one sets. */
+const KINDS = { isInProgress: 'Enregistrements en cours', isSeries: 'Épisodes', isMovie: 'Films', isSports: 'Sport', isKids: 'Enfants' };
 
-const recordings = (query: NonNullable<RecordingsRecordingsData['query']>): Load => () =>
-    Recordings_recordings({ query: { fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, ...query } });
-
-const SECTIONS: [string, Shape, Load][] = [
-    ['Enregistrements en cours', 'backdrop', recordings({ isInProgress: true })],
-    ['Épisodes', 'backdrop', recordings({ isSeries: true })],
-    ['Films', 'portrait', recordings({ isMovie: true })],
-    ['Sport', 'backdrop', recordings({ isSports: true })],
-    ['Enfants', 'backdrop', recordings({ isKids: true })],
-    ["Dossiers d'enregistrement", 'backdrop', () => Recordings_folders()],
-];
-
-function Shelf(props: { title: string; shape: Shape; load: Load }) {
+// Not molecules/Shelf: its grid would weigh on the Live TV page.
+function Shelf(props: { title: string; shape: CardShape; load: () => Promise<{ Items: Entry[] }> }) {
     const [items] = createResource(() => listItems(props.load()));
     return <Row title={props.title} items={items() ?? []} shape={props.shape} />;
 }
@@ -29,7 +18,16 @@ function Shelf(props: { title: string; shape: Shape; load: Load }) {
 export default function Recordings() {
     return (
         <>
-            <For each={SECTIONS}>{([title, shape, load]) => <Shelf title={title} shape={shape} load={load} />}</For>
+            <For each={Object.entries(KINDS)}>
+                {([flag, title]) => (
+                    <Shelf
+                        title={title}
+                        shape={flag === 'isMovie' ? 'portrait' : 'backdrop'}
+                        load={() => Recordings_recordings({ query: { fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, [flag]: true } })}
+                    />
+                )}
+            </For>
+            <Shelf title="Dossiers d'enregistrement" shape="backdrop" load={Recordings_folders} />
         </>
     );
 }

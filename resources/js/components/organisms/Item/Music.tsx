@@ -68,7 +68,7 @@ export function MoreFromArtist(props: { item: Entry }) {
         (artist() || owners().length > 0) && (
             <Shelf
                 title={artist() ? 'Apparaît sur' : `Plus de ${owners()[0]?.Name}`}
-                load={() => listItems<Entry>(Items_indexUsersByUserId({ path: { userId: userId() }, query: query() }))}
+                load={() => Items_indexUsersByUserId({ path: { userId: userId() }, query: query() })}
                 shape="square"
             />
         )

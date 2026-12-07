@@ -7,11 +7,11 @@ import Row from './Row';
 /** A row or a grid fed by one API call; renders nothing when empty. */
 export default function Shelf(props: {
     title: string;
-    load: () => Promise<Entry[]>;
+    load: () => Promise<Entry[] | { Items: Entry[] }>;
     shape?: CardShape;
     grid?: boolean;
 }) {
-    const [res] = createResource(() => props.load());
+    const [res] = createResource(() => props.load().then((r) => ('Items' in r ? r.Items : r), () => []));
 
     return (
         props.grid ? (
