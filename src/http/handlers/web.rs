@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use axum::extract::FromRequestParts;
 use serde_json::value::RawValue;
 
 use laravel::auth::{Auth, Authenticated};
@@ -20,6 +19,7 @@ use crate::hls;
 use crate::http::middleware::api_token;
 use crate::jellyfin::api::{browse, items, system, users};
 use crate::jellyfin::live_tv;
+use crate::jellyfin::shape::Shape;
 use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
@@ -118,54 +118,59 @@ pub async fn logout(auth: Auth<User>, inertia: Inertia, request: Request) -> lar
     Ok(redirect!(show_login))
 }
 
-const DISPLAY: &str = "/DisplayPreferences/usersettings?client=emby";
-
-/// Pages read their data from the Jellyfin API with the session's token; the first ones come with the page.
-/// The home page brings the user, their display preferences and their libraries: its sections start from them.
+/// Pages read their data from the Jellyfin API with the session's token. A page loaded in full is sent with what it shows
+/// first, named as the page reads it; a visit inside the app goes without: the page has it from its preload, or asks.
 #[laravel::auth::page(home)]
-pub async fn home(me: Authenticated<User>, server: Section<Server>) -> laravel::Result<Page> {
-    let id = me.0.id.simple().to_string();
-    let (user, display, views) = tokio::join!(
-        users::show(me.clone(), Params(id.clone()), server.clone()),
-        async { system::show_display_preferences(me.clone(), Params("usersettings".into()), query(DISPLAY).await?).await },
-        items::user_views(me.clone(), server),
-    );
-    let preloaded = answers([(format!("/Users/{id}"), answer(user).await), (DISPLAY.into(), answer(display).await), (format!("/Users/{id}/Views"), answer(views).await)]);
-    Ok(inertia::render("Home", props! { preloaded => preloaded }))
+pub async fn home(me: Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
+    let sent = if visit(&request) { Sent::new() } else {
+        let (user, display, views) = tokio::join!(
+            users::show(me.clone(), Params(me.0.id.simple().to_string()), server.clone()),
+            display(&me),
+            items::user_views(me.clone(), server),
+        );
+        sent([("user", answer(user).await), ("display", answer(display).await), ("views", answer(views).await)])
+    };
+    Ok(inertia::render("Home", props! { sent => sent }))
 }
 
 /// A library page, sent with the library and the display preferences its view starts from.
 pub async fn library(me: Authenticated<User>, Params(id): Params<Uuid>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
-    let (id, me_id) = (id.simple().to_string(), me.0.id.simple().to_string());
-    let (library, display) = tokio::join!(
-        items::show(me.clone(), Params(id.clone()), server, request),
-        async { system::show_display_preferences(me.clone(), Params("usersettings".into()), query(DISPLAY).await?).await },
-    );
-    let preloaded = answers([(format!("/Users/{me_id}/Items/{id}"), answer(library).await), (DISPLAY.into(), answer(display).await)]);
-    Ok(inertia::render("Library", props! { id => id, preloaded => preloaded }))
+    let id = id.simple().to_string();
+    let sent = if visit(&request) { Sent::new() } else {
+        let (view, display) = tokio::join!(items::show(me.clone(), Params(id.clone()), server, request), display(&me));
+        sent([("view", answer(view).await), ("display", answer(display).await)])
+    };
+    Ok(inertia::render("Library", props! { id => id, sent => sent }))
 }
 
-/// The item page, sent with the API's answers to its first calls so it shows without waiting on them.
+/// The item page, sent with the item and its similar items.
 pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
-    let (id, me_id) = (id.simple().to_string(), me.0.id.simple().to_string());
-    let similar = format!("/Items/{id}/Similar?limit=12");
-    let (detail, related) = tokio::join!(
-        items::show(me.clone(), Params(id.clone()), server.clone(), request),
-        async { browse::similar(me.clone(), Params(id.clone()), query(&similar).await?, query(&similar).await?, server).await },
-    );
-    let preloaded = answers([(format!("/Users/{me_id}/Items/{id}"), answer(detail).await), (similar, answer(related).await)]);
-    Ok(inertia::render("Item", props! { id => id, preloaded => preloaded }))
+    let id = id.simple().to_string();
+    let sent = if visit(&request) { Sent::new() } else {
+        let (item, similar) = tokio::join!(
+            items::show(me.clone(), Params(id.clone()), server.clone(), request),
+            browse::similar(me.clone(), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default()), server),
+        );
+        sent([("item", answer(item).await), ("similar", answer(similar).await)])
+    };
+    Ok(inertia::render("Item", props! { id => id, sent => sent }))
 }
 
-/// A query string read as the API reads it, so a preloaded answer is the one its URL gives.
-async fn query<Q: FromRequestParts<(), Rejection = laravel::Error>>(url: &str) -> laravel::Result<Q> {
-    let mut parts = http::Request::get(url).body(()).ok().or_abort(400)?.into_parts().0;
-    Q::from_request_parts(&mut parts, &()).await
+/// What a page shows first, by the name the page reads it under.
+type Sent = BTreeMap<&'static str, Box<RawValue>>;
+
+fn sent<const N: usize>(answers: [(&'static str, Option<Box<RawValue>>); N]) -> Sent {
+    answers.into_iter().filter_map(|(name, body)| Some((name, body?))).collect()
 }
 
-/// The answers a page brings, by the URL the client asks each at.
-fn answers<const N: usize>(answers: [(String, Option<Box<RawValue>>); N]) -> BTreeMap<String, Box<RawValue>> {
-    answers.into_iter().filter_map(|(url, body)| Some((url, body?))).collect()
+/// A visit from inside the app, as opposed to a page loaded in full.
+fn visit(request: &Request) -> bool {
+    request.header("x-inertia").is_some()
+}
+
+/// The display preferences the web client keeps, as it asks for them.
+async fn display(me: &Authenticated<User>) -> laravel::Result<impl IntoResponse> {
+    system::show_display_preferences(me.clone(), Params("usersettings".into()), Query(system::ClientFilter::of("emby"))).await
 }
 
 /// The JSON an API handler answered, or none when it failed: the page then asks for it itself.

@@ -18,9 +18,11 @@ let user: Promise<UserDto> | undefined;
 let display: Promise<DisplayPrefs> | undefined;
 const once = <T,>(p: Promise<T>, drop: () => void) => (p.catch(drop), p);
 
-export const loadUser = (): Promise<UserDto> => (user ??= once(Users_show({ path: { userId: userId() } }), () => (user = undefined)));
-export const loadDisplay = (): Promise<DisplayPrefs> =>
-    (display ??= once(
+/** The user; `sent`, the copy the server sent with the page, is kept when none is read yet. */
+export const loadUser = (sent?: UserDto): Promise<UserDto> =>
+    (user ??= sent ? Promise.resolve(sent) : once(Users_show({ path: { userId: userId() } }), () => (user = undefined)));
+export const loadDisplay = (sent?: DisplayPrefs): Promise<DisplayPrefs> =>
+    (display ??= sent ? Promise.resolve(sent) : once(
         System_showDisplayPreferences({ path: { displayPreferencesId: 'usersettings' }, query: { client: 'emby' } }),
         () => (display = undefined),
     ));

@@ -9,7 +9,7 @@ import type { UserDto } from './common';
 
 /** Avatar and password, the two forms of the profile. */
 export default function Profile() {
-    const [res] = createResource(loadUser);
+    const [res] = createResource(() => loadUser());
     return <Loaded res={res}>{(user) => <ProfileForms user={user} />}</Loaded>;
 }
 

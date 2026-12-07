@@ -1,7 +1,6 @@
 // The part of the Inertia protocol this app speaks: JSON page visits, history, scroll, the XSRF cookie and version reloads.
 import { batch, createComponent, createSignal, splitProps, type Component, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
-import { preloaded } from './api-client';
 
 export type Page<P = Record<string, unknown>> = {
     component: string;
@@ -54,9 +53,8 @@ export const useSearchParams = () => () => new URLSearchParams(current().url.spl
 
 async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void> {
     const component = await resolve(page.component, page);
-    // fresh answers only: a page from history would hand back stale ones
-    if (push && page.props.preloaded) preloaded(page.props.preloaded as Record<string, unknown>);
-    delete page.props.preloaded;
+    // what the server sent with a page is fresh once: a page from history would hand it back stale
+    if (!push) delete page.props.sent;
     const keep = opts.preserveState && component === mounted()?.component;
     batch(() => {
         setCurrent(page);

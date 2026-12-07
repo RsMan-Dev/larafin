@@ -1,6 +1,5 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { userId } from '../lib/api';
-import { prefetching } from '../lib/api-client';
 import { Browse_similar } from '../api/apis/Browse';
 import { detailBackdrop, isItem, type Entry } from '../lib/items';
 import { Items_showForUser } from '../api/apis/Items';
@@ -18,11 +17,16 @@ import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
 
-/** The calls this page starts first, shared with its preload so both build the same URLs. */
+/** The calls this page starts first. */
 const itemCalls = (itemId: string) => ({
-    item: Items_showForUser({ path: { userId: userId(), itemId } }),
+    item: Items_showForUser({ path: { userId: userId(), itemId } }) as Promise<Entry>,
     similar: Browse_similar({ path: { itemId }, query: { limit: 12 } }),
 });
+type Calls = ReturnType<typeof itemCalls>;
+type Sent = { item?: Entry; similar?: Awaited<Calls['similar']> };
+
+// Calls a link's intent started, taken by the page they were for within 5 s.
+const preloads = new Map<string, Calls>();
 
 // The Item-only view of an entry: seasons, episodes, media sources and streams exist on items alone.
 const media = (entry: Entry) => (isItem(entry) ? entry : undefined);
@@ -62,8 +66,10 @@ function Kind(props: { item: Entry }) {
 }
 
 /** Loads one item and lays out its page; the page keys it by id so a new item starts clean. */
-function Detail(props: { id: string }) {
-    const calls = itemCalls(props.id);
+function Detail(props: { id: string; sent?: Sent }) {
+    const sent = props.sent;
+    const calls = sent?.item && sent.similar ? { item: Promise.resolve(sent.item), similar: Promise.resolve(sent.similar) } : preloads.get(props.id) ?? itemCalls(props.id);
+    preloads.delete(props.id);
     calls.similar.catch(() => undefined);
     let first: Promise<Entry> | null = calls.item;
     const [item, { mutate, refetch }] = createResource(() => {
@@ -121,16 +127,22 @@ function Detail(props: { id: string }) {
     );
 }
 
-export default function Item(props: { id: string }) {
+export default function Item(props: { id: string; sent?: Sent }) {
     onMount(() => onCleanup(installNav()));
 
     return (
         <AppShell back transparent>
             <Show when={props.id} keyed>
-                {(id) => <Detail id={id} />}
+                {(id) => <Detail id={id} sent={props.sent} />}
             </Show>
         </AppShell>
     );
 }
 
-Item.preload = (id: string) => prefetching(() => void itemCalls(id));
+Item.preload = (id: string) => {
+    if (preloads.has(id)) return;
+    const calls = itemCalls(id);
+    calls.item.catch(() => preloads.delete(id));
+    preloads.set(id, calls);
+    setTimeout(() => preloads.delete(id), 5000);
+};

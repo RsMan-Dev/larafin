@@ -3,7 +3,8 @@ import { Items_latestUsersByUserId, Items_resumeUsersByUserIdItems, Items_userVi
 import { Shows_nextUp } from '../../../api/apis/Shows';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import Row from '../../molecules/Row';
-import { loadDisplay, loadUser } from '../Preferences/common';
+import { loadDisplay, loadUser, type UserDto } from '../Preferences/common';
+import type { DisplayPrefs } from '../../../api/types.gen';
 import { Shelf } from './Shelf';
 
 const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
@@ -22,9 +23,13 @@ const SHELVES: Record<string, ComponentProps<typeof Shelf>> = {
 };
 
 /** The home sections, in the order and presence chosen in the user's home preferences. */
-export default function Feed() {
-    const [views] = createResource(() => Items_userViewsUsersByUserIdViews({ path: { userId: userId() } }).then((r) => r.Items, () => []));
-    const [settings] = createResource(() => Promise.all([loadUser(), loadDisplay()]).catch(() => undefined));
+export type FeedSent = { user?: UserDto; display?: DisplayPrefs; views?: Awaited<ReturnType<typeof Items_userViewsUsersByUserIdViews>> };
+
+export default function Feed(props: { sent?: FeedSent }) {
+    const [views] = createResource(() =>
+        (props.sent?.views ? Promise.resolve(props.sent.views) : Items_userViewsUsersByUserIdViews({ path: { userId: userId() } })).then((r) => r.Items, () => []),
+    );
+    const [settings] = createResource(() => Promise.all([loadUser(props.sent?.user), loadDisplay(props.sent?.display)]).catch(() => undefined));
     const config = () => settings()?.[0].Configuration;
     const mine = () => (views() ?? []).filter((v) => !config()?.MyMediaExcludes?.includes(v.Id));
 

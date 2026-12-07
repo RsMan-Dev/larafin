@@ -8,20 +8,20 @@ import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upc
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { installNav } from '../input/nav';
-import type { Detail, View } from '../api/types.gen';
+import type { Detail, DisplayPrefs, View } from '../api/types.gen';
 
 // The folder kinds a library page can show; the other details are items, people, names.
 const isView = (d: Detail): d is View => ['CollectionFolder', 'UserView', 'Folder', 'ManualPlaylistsFolder', 'UserRootFolder'].includes(d.Type);
 
-export default function Library(props: { id: string }) {
+export default function Library(props: { id: string; sent?: { view?: Detail; display?: DisplayPrefs } }) {
     onMount(() => onCleanup(installNav()));
     const params = useSearchParams();
 
     const [view] = createResource(() =>
-        Items_showForUser({ path: { userId: userId(), itemId: props.id } }).then((d) => (isView(d) ? d : undefined)).catch((e) => (fail(e), undefined)),
+        (props.sent?.view ? Promise.resolve(props.sent.view) : Items_showForUser({ path: { userId: userId(), itemId: props.id } })).then((d) => (isView(d) ? d : undefined)).catch((e) => (fail(e), undefined)),
     );
     const tabs = () => TABS[view()?.CollectionType ?? ''] ?? DEFAULT_TABS;
-    const [prefs] = createResource(() => loadDisplay().catch(() => undefined));
+    const [prefs] = createResource(() => loadDisplay(props.sent?.display).catch(() => undefined));
     const landing = () => prefs()?.CustomPrefs?.[`landing-${props.id}`];
     // A memo: a sort or filter change in the URL must not rebuild the tab.
     const tab = createMemo(() => params().get('tab') ?? (landing() && tabs().some((t) => t[0] === landing()) ? landing()! : tabs()[0][0]));

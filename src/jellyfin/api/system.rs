@@ -205,6 +205,12 @@ pub struct ClientFilter {
     client: Option<String>,
 }
 
+impl ClientFilter {
+    pub fn of(client: &str) -> Self {
+        ClientFilter { client: Some(client.into()) }
+    }
+}
+
 /// `GET /DisplayPreferences/{id}?client=`: a missing `client` is a 400 as Jellyfin's `[Required]`; the stored preferences, or the defaults when none are stored.
 pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<DisplayPrefs>> {
     let client = filters.client.or_abort(400)?;

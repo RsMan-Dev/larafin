@@ -22,6 +22,7 @@ use crate::models::{Genre, Image, Item, Library, NameFavorite, Person, User};
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct Paging {
     search_term: Option<String>,
     #[serde(default)]
@@ -31,6 +32,13 @@ pub struct Paging {
     name_less_than: Option<String>,
     name_starts_with_or_greater: Option<String>,
     parent_id: Option<String>,
+}
+
+impl Paging {
+    /// The first `limit` entries.
+    pub fn first(limit: u64) -> Self {
+        Paging { limit: Some(limit), ..Default::default() }
+    }
 }
 
 /// The credit filters of `/persons`.
