@@ -1,0 +1,42 @@
+import { createSignal } from 'solid-js';
+
+/** Draws into `el`; may return what undoes it. Any framework, or none, may draw. */
+export type Render = (el: HTMLElement, ctx: any) => void | (() => void);
+export type Filter = (value: any, ctx: any) => any;
+type Entry<T> = { id: string; use: T; order: number };
+
+// A leaf module the pages import; the loader (host.ts) comes only once an extension exists.
+const [version, bump] = createSignal(undefined, { equals: false });
+const slots = new Map<string, Entry<Render>[]>();
+const filters = new Map<string, Entry<Filter>[]>();
+
+function add<T>(map: Map<string, Entry<T>[]>, name: string, entry: Entry<T>) {
+    map.set(name, [...(map.get(name) ?? []), entry].sort((a, b) => a.order - b.order));
+    bump();
+}
+
+export const addSlot = (id: string, name: string, use: Render, order = 0) => add(slots, name, { id, use, order });
+export const addFilter = (id: string, name: string, use: Filter, order = 0) => add(filters, name, { id, use, order });
+
+/** What fills an emplacement; tracked, so a reload redraws it. */
+export const registered = (name: string) => (version(), slots.get(name) ?? []);
+
+/** Passes `value` through every filter of `name`, in order; a failing filter is skipped. */
+export function applyFilter<T>(name: string, value: T, ctx?: unknown): T {
+    version();
+    return (filters.get(name) ?? []).reduce((v, f) => {
+        try {
+            return f.use(v, ctx) ?? v;
+        } catch (error) {
+            console.error(`extension ${f.id}: filter ${name}`, error);
+            return v;
+        }
+    }, value);
+}
+
+export function removeAll(id: string) {
+    for (const map of [slots, filters] as Map<string, Entry<unknown>[]>[]) {
+        for (const [name, list] of map) map.set(name, list.filter((e) => e.id !== id));
+    }
+    bump();
+}

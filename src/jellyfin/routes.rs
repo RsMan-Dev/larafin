@@ -62,6 +62,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/extensions", extensions::index);
         route.post("/extensions/{id}", extensions::update);
+        route.get("/extensions/{id}/settings", extensions::settings);
         route.any("/extensions/{id}/api/{*path}", extensions::call);
         route.post("/extensions/{id}/tasks/{name}", extensions::run_task);
         route.get("/Users/Me", api(users::me));

@@ -13,6 +13,7 @@ import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
 import type { CardLook } from '../organisms/Library/viewSettings';
 import '../../platform/playLink';
+import Slot from '../../extensions/Slot';
 
 export const playable = (item: Entry) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
@@ -139,6 +140,7 @@ export default function Card(props: {
                         {name()}
                     </div>
                 )}
+                <Slot name="card.badges" ctx={props.item} class="absolute top-2 left-2 flex gap-1" />
                 {info().Played && (
                     <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
                         <Icon name="check" size={16} />

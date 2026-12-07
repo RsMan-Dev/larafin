@@ -16,6 +16,7 @@ const LINKS = [
     ['networking', '/web/admin/networking', 'Réseau', 'lan'],
     ['keys', '/web/admin/keys', "Clés d'API", 'key'],
     ['tasks', '/web/admin/tasks', 'Tâches planifiées', 'schedule'],
+    ['extensions', '/web/admin/extensions', 'Extensions', 'extension'],
     ['livetv', '/web/admin/livetv', 'Live TV', 'live_tv'],
     ['livetv-dvr', '/web/admin/livetv-dvr', 'Enregistrements', 'fiber_manual_record'],
     ['logs', '/web/admin/logs', 'Journaux', 'article'],

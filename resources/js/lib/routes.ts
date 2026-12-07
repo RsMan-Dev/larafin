@@ -36,6 +36,7 @@ const lazy: Record<string, () => Promise<Module>> = {
     'Admin/Networking': () => import('../pages/Admin/Networking'),
     'Admin/Playback': () => import('../pages/Admin/Playback'),
     'Admin/Tasks': () => import('../pages/Admin/Tasks'),
+    'Admin/Extensions': () => import('../pages/Admin/Extensions'),
     'Admin/User': () => import('../pages/Admin/User'),
     'Admin/Users': () => import('../pages/Admin/Users'),
     'Wizard/Finish': () => import('../pages/Wizard/Finish'),

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::ExtensionValue;
 
-pub use host::{Caller, Request as HostRequest, Server};
+pub use host::{Caller, EventKind, Request as HostRequest, Server};
 
 /// The contract version this host speaks; a manifest naming another is not loaded.
 pub const API: u32 = 1;
@@ -154,7 +154,7 @@ pub async fn start() -> laravel::Result<()> {
                     tracing::error!(%error, extension = id, "extension not reloaded");
                 }
             }
-            crate::jellyfin::socket::send_all("ExtensionsChanged", &ids);
+            crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
         }
     });
     Ok(())
@@ -291,6 +291,6 @@ pub async fn schedule() -> laravel::Result<()> {
 pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
     put(id, ENABLED, if enabled { b"1".to_vec() } else { b"0".to_vec() }).await?;
     reload(id).await?;
-    crate::jellyfin::socket::send_all("ExtensionsChanged", [id]);
+    crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
     Ok(())
 }

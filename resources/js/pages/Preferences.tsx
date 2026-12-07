@@ -11,6 +11,7 @@ import Profile from '../components/organisms/Preferences/Profile';
 import QuickConnect from '../components/organisms/Preferences/QuickConnect';
 import Subtitles from '../components/organisms/Preferences/Subtitles';
 import type { SharedProps } from '../types';
+import Slot from '../extensions/Slot';
 
 const PAGES = {
     profile: Profile,
@@ -42,6 +43,9 @@ export default function Preferences(props: { section: keyof typeof PAGES | null 
                         <Dynamic component={PAGES[section()]} />
                     </div>
                 )}
+            </Show>
+            <Show when={!props.section}>
+                <Slot name="settings.sections" />
             </Show>
         </AppShell>
     );

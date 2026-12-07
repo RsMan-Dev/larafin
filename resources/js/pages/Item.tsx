@@ -16,6 +16,7 @@ import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
+import Slot from '../extensions/Slot';
 
 /** The calls this page starts first. */
 const itemCalls = (itemId: string) => ({
@@ -121,6 +122,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                     <Kind item={it()} />
                     {['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type) && <MoreFromArtist item={it()} />}
                     <Shelf title="Plus comme ceci" load={() => calls.similar} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
+                    <Slot name="item.sections" ctx={it()} />
                 </>
             )}
         </Show>

@@ -58,6 +58,16 @@ struct LibraryChanged {
     collection_folders: Vec<String>,
 }
 
+/// What the extensions' `library-scanned` event carries: every changed id.
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct LibraryScanned<'a> {
+    library: Uuid,
+    added: &'a [Uuid],
+    updated: &'a [Uuid],
+    removed: &'a [Uuid],
+}
+
 /// Sends the changes to every open session; the web client reads only the first 12 added items.
 fn announce(counts: &Counts) {
     let ids = |list: &[Uuid]| list.iter().map(|id| id.simple().to_string()).collect::<Vec<_>>();
@@ -77,6 +87,8 @@ fn announce(counts: &Counts) {
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let counts = scan_library(library, ffprobe).await?;
     announce(&counts);
+    let changed = LibraryScanned { library: library.id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
+    crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
     Ok(counts)
 }
 

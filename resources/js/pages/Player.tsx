@@ -33,6 +33,7 @@ import { pickedTracks, queuedAfter, queuedBefore } from '../platform/playLink';
 import { watchMouseIdle } from '../hooks/mouseIdle';
 import { sendProgress } from '../components/organisms/Reader/base';
 import type { Channel, Detail, Item } from '../api/types.gen';
+import Slot from '../extensions/Slot';
 
 type PlayerProps = {
     item: { Id: string; Name: string };
@@ -353,6 +354,7 @@ export default function Player(props: PlayerProps) {
             onPointerMove={wake}
             onPointerDown={wake}
         >
+            <Slot name="player.overlay" ctx={{ item: props.item, video: () => video }} />
             <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full">
                 <Show when={tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text')} keyed>
                     {(s) => (

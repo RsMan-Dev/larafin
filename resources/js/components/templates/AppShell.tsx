@@ -10,6 +10,7 @@ import type { SharedProps } from '../../types';
 // Out of the entry: they render after the first paint.
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
+import Slot from '../../extensions/Slot';
 const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
 const AudioBar = lazy(() => import('../organisms/Player/AudioBar'));
 const CastMenu = lazy(() => import('../organisms/Player/CastMenu'));
@@ -195,6 +196,7 @@ export default function AppShell(props: {
                         )}
                     </For>
                 </section>
+                <Slot name="nav.links" />
                 {page.props.is_admin && (
                     <section>
                         <h2 class="label px-4 pt-4 pb-1">Administration</h2>

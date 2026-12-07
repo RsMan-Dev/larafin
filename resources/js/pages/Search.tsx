@@ -10,6 +10,7 @@ import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';
 import { installNav } from '../input/nav';
 import type { Entry } from '../lib/items';
+import Slot from '../extensions/Slot';
 import type { CardShape } from '../types';
 
 const find = (types: string) => (term: string) =>
@@ -123,6 +124,7 @@ export default function Search(props: { q: string | null }) {
                     </For>
                 </div>
                 <Results term={term} kind={kind} />
+                <Slot name="search.results" ctx={{ term: term(), kind: kind() }} />
             </Show>
         </AppShell>
     );

@@ -9,6 +9,7 @@ import { setPrefsUser } from './lib/prefs';
 import type { SharedProps } from './types';
 import { loadPage } from './lib/routes';
 import { start } from './lib/inertia';
+import { onSocket } from './player/bus';
 
 // Only what this device needs is grafted: TV remote keys, a gamepad once one connects, the Android app's bridge.
 if (isTv()) void import('./input/tvKeys');
@@ -19,6 +20,11 @@ addEventListener('load', () => {
     void import('./components/organisms/Notifications/notifications').then((m) => m.initNotifications());
 });
 
+// Extensions load after the first render, and only where some exist; the server announces every change.
+const extensions = (clients: SharedProps['extensions']) => void import('./extensions/host').then((m) => m.load(clients));
+onSocket('ExtensionsChanged', extensions);
+let extended = false;
+
 // Set the look, read from the incoming page's user settings, before it mounts.
 void start(document.getElementById('app')!, async (name, page) => {
     const Page = await loadPage(name);
@@ -26,5 +32,11 @@ void start(document.getElementById('app')!, async (name, page) => {
     document.documentElement.dataset.theme = shared.theme;
     setPrefsUser(shared.api?.user_id);
     applyAppearance(name);
+    const clients = shared.extensions ?? [];
+    if (!extended && clients.length) {
+        if (document.readyState === 'complete') extensions(clients);
+        else addEventListener('load', () => extensions(clients));
+    }
+    extended = true;
     return Page;
 });

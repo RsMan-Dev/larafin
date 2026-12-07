@@ -301,6 +301,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
         return Err(laravel::abort(400));
     }
     let user = create!(User { name: name, password: &new.password }).await?;
+    crate::extensions::calls::dispatch(crate::extensions::EventKind::UserCreated, Some(user.id), None, ());
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     let view = UserView { server_id: server.id.clone() };
     Ok(Scoped(view, user))

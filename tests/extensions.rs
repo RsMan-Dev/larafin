@@ -58,6 +58,10 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
     assert_eq!(echo.json()["settings"], r#"{"greeting":"yo"}"#);
 
+    // Its web client reads the settings, never a secret one.
+    let public = app.get("/extensions/hello/settings").header("authorization", &guest).await;
+    assert_eq!(public.json()["greeting"], "yo");
+
     // Its web client is served for good, under the version the pages share.
     let script = app.get("/extensions/hello/client.js").await;
     script.assert_ok();

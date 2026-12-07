@@ -69,6 +69,14 @@ pub async fn update(Authenticated(me): Authenticated<User>, Params(id): Params<S
     Ok(NoContent)
 }
 
+/// `GET /extensions/{id}/settings`: what its web client may read, `secret` fields left out.
+pub async fn settings(Authenticated(_me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<BTreeMap<String, Value>>> {
+    let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
+    let mut values = extensions::settings(&id).await?;
+    values.retain(|k, _| extension.manifest.settings.iter().any(|s| &s.key == k && s.kind != "secret"));
+    Ok(Json(values))
+}
+
 /// `GET /extensions/{id}/{file}`: `client.js` or `style.css`, cached for good since its URL carries the version.
 pub async fn file(Params((id, file)): Params<(String, String)>) -> laravel::Result<Response> {
     let content_type = match file.as_str() {

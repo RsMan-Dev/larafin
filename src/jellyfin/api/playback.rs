@@ -1,5 +1,6 @@
 //! Playback: the media source a client starts from, the file itself, and the position reports.
 
+use crate::extensions::{EventKind, calls};
 use std::collections::HashMap;
 
 use laravel::http::NoContent;
@@ -333,6 +334,7 @@ pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<
 pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
     let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Start).await?;
+    calls::dispatch(EventKind::PlaybackStart, Some(user.id), Some(item.id), report.position_ticks);
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     log(&user, &item, &request, false).await?;
     Ok(NoContent)
@@ -342,6 +344,7 @@ pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest
 pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
     let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Progress).await?;
+    calls::dispatch(EventKind::PlaybackProgress, Some(user.id), Some(item.id), report.position_ticks);
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     Ok(NoContent)
 }
@@ -349,6 +352,7 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
     let item = save(&user, &input, Event::Stop).await?;
+    calls::dispatch(EventKind::PlaybackStop, Some(user.id), Some(item.id), input.position_ticks);
     forget_playing(input.request()).await?;
     log(&user, &item, input.request(), true).await?;
     Ok(NoContent)
