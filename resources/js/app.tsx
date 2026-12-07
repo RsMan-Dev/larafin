@@ -33,10 +33,11 @@ void start(document.getElementById('app')!, async (name, page) => {
     setPrefsUser(shared.api?.user_id);
     applyAppearance(name);
     const clients = shared.extensions ?? [];
-    if (!extended && clients.length) {
+    // Their calls need the signed-in user: the login page waits for the next one.
+    if (!extended && clients.length && shared.api?.user_id) {
+        extended = true;
         if (document.readyState === 'complete') extensions(clients);
         else addEventListener('load', () => extensions(clients));
     }
-    extended = true;
     return Page;
 });

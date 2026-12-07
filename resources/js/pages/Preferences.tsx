@@ -45,7 +45,7 @@ export default function Preferences(props: { section: keyof typeof PAGES | null 
                 )}
             </Show>
             <Show when={!props.section}>
-                <Slot name="settings.sections" />
+                <Slot name="settings.sections" class="mx-auto block max-w-2xl px-4" />
             </Show>
         </AppShell>
     );
