@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import laravel from 'laravel-vite-plugin';
 import solid from 'vite-plugin-solid';
 import uno from 'unocss/vite';
@@ -24,6 +27,19 @@ export default defineConfig({
         }),
         solid(),
         uno(),
+        // The server sends `x.js.br` or `x.js.gz` beside `x.js`: compressed once here, at the best level.
+        {
+            name: 'precompress',
+            apply: 'build',
+            writeBundle(options, bundle) {
+                for (const file of Object.keys(bundle).filter((f) => /\.(js|css|svg)$/.test(f))) {
+                    const path = join(options.dir ?? 'public/build', file);
+                    const data = readFileSync(path);
+                    writeFileSync(`${path}.br`, brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }));
+                    writeFileSync(`${path}.gz`, gzipSync(data, { level: 9 }));
+                }
+            },
+        },
     ]),
     // LG OLED65CS6LA runs webOS 10.3 (Chromium 120).
     // The Jellyfin Android app renders in the system WebView, which can be years old:
