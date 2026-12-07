@@ -1,6 +1,7 @@
 //! Outside popularity from TMDB: trending, popular, top rated, and what is popular on a streaming service,
 //! each a ranked list of `m<id>` (movie) and `t<id>` (show) kept a day.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use larafin_sdk::{Request, host};
@@ -18,11 +19,28 @@ const SERVICES: [(&str, u32, &str); 8] = [
     ("crunchyroll", 283, "Crunchyroll"),
 ];
 
+/// Once a call fails (outage, rate limit, bad key), TMDB is left alone for this long, in seconds.
+const PAUSE: u64 = 900;
+
+/// Where the pause is kept: per key, so a corrected key is tried at once.
+fn down(key: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    key.trim().hash(&mut hash);
+    format!("tmdb:down:{:x}", hash.finish())
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 pub struct Tmdb {
     pub key: String,
     pub region: String,
     pub language: String,
     pub day: i64,
+    /// Until when TMDB is paused, in seconds since 1970; 0 when it answers.
+    pub down: Cell<u64>,
 }
 
 #[derive(Deserialize)]
@@ -75,7 +93,15 @@ impl Source {
 }
 
 impl Tmdb {
+    pub fn new(key: &str, region: &str, language: &str, day: i64) -> Tmdb {
+        let until = host::get(&down(key)).and_then(|b| String::from_utf8(b).ok()?.parse::<u64>().ok()).filter(|u| *u > now());
+        Tmdb { key: key.trim().into(), region: region.into(), language: language.into(), day, down: Cell::new(until.unwrap_or(0)) }
+    }
+
     fn get(&self, path: &str, query: &str) -> Vec<Entry> {
+        if self.down.get() > 0 {
+            return Vec::new();
+        }
         let bearer = self.key.len() > 40;
         let auth = if bearer { String::new() } else { format!("&api_key={}", self.key) };
         let url = format!("https://api.themoviedb.org/3{path}?language={}&region={}{query}{auth}", self.language, self.region);
@@ -86,6 +112,8 @@ impl Tmdb {
         match host::fetch(&request).and_then(|r| r.parse::<Page>()) {
             Ok(page) => page.results,
             Err(e) => {
+                self.down.set(now() + PAUSE);
+                host::set(&down(&self.key), self.down.get().to_string().as_bytes());
                 host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {e}"));
                 Vec::new()
             }
@@ -109,10 +137,15 @@ impl Tmdb {
 
     fn cached(&self, key: &str, fetch: impl FnOnce() -> Vec<String>) -> Vec<String> {
         let key = format!("tmdb:{}:{key}", self.region);
-        if let Some(kept) = host::get(&key).and_then(|b| serde_json::from_slice::<Kept>(&b).ok()).filter(|k| k.day == self.day) {
-            return kept.ids;
+        let kept = host::get(&key).and_then(|b| serde_json::from_slice::<Kept>(&b).ok());
+        if let Some(kept) = kept.as_ref().filter(|k| k.day == self.day) {
+            return kept.ids.clone();
         }
         let ids = fetch();
+        if self.down.get() > 0 {
+            // A list cut short is not kept; an older one beats none.
+            return kept.map_or(ids, |k| k.ids);
+        }
         if !ids.is_empty() {
             host::set(&key, &serde_json::to_vec(&Kept { day: self.day, ids: ids.clone() }).unwrap_or_default());
         }

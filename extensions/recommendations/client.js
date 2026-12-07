@@ -8,7 +8,9 @@ const items = (host, ids) =>
         .then((r) => (r.ok ? r.json() : { Items: [] }))
         .then(({ Items }) => ids.map((id) => Items.find((i) => i.Id === id)).filter(Boolean));
 
-const post = (host, path, body) => host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+// Offline or refused: the answer is "not ok", never an unhandled rejection.
+const post = (host, path, body) =>
+    host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(() => ({ ok: false }));
 
 function more(host, next) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: 'Voir plus' });
@@ -25,7 +27,7 @@ function hide(host, el, item) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-4 block' });
     button.dataset.nav = '';
     const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = hidden ? 'Recommander à nouveau' : 'Ne plus recommander'));
-    host.fetch(`/hidden/${item.Id}`).then(show);
+    host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
     button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
     el.append(button);
     return () => button.remove();
@@ -44,15 +46,19 @@ export default function (host) {
     const load = () => {
         if (state() === 'loading' || state() === 'end') return;
         setState('loading');
+        const asked = views;
+        // A first plan slow to come (TMDB, a large library): the home shows in its own order, and stays so.
+        if (!pages().length) setTimeout(() => state() === 'loading' && !pages().length && setState('failed'), 2500);
         host.fetch(`/home?page=${pages().length}&views=${views}`)
             .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
             .then(({ shelves, more }) => {
+                if (state() !== 'loading' || asked !== views) return;
                 setPages((p) => [...p, shelves]);
                 setState(more ? 'idle' : 'end');
                 const ids = shelves.flatMap((s) => s.items.slice(0, 8));
                 if (ids.length) post(host, '/seen', ids);
             })
-            .catch(() => setState(pages().length ? 'end' : 'failed'));
+            .catch(() => state() === 'loading' && asked === views && setState(pages().length ? 'end' : 'failed'));
     };
 
     const shelf = (s) => {
