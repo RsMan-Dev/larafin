@@ -6,10 +6,29 @@ use laravel::str::Uuid;
 
 use crate::models::Item;
 
+/// The columns the order reads: a migration loads just these, whatever columns `Item` gains later.
+#[derive(laravel::db::FromRow)]
+pub struct Episode {
+    pub id: Uuid,
+    pub kind: String,
+    pub parent_id: Option<Uuid>,
+    pub series_id: Option<Uuid>,
+    pub sort_name: String,
+    pub index_number: Option<i32>,
+    pub parent_index_number: Option<i32>,
+}
+
+impl From<&Item> for Episode {
+    fn from(i: &Item) -> Self {
+        Episode { id: i.id, kind: i.kind.clone(), parent_id: i.parent_id, series_id: i.series_id, sort_name: i.sort_name.clone(),
+            index_number: i.index_number, parent_index_number: i.parent_index_number }
+    }
+}
+
 /// Per episode: its place in the series listing (`None` when no season lists it), then in aired order.
-fn positions(series: Uuid, seasons: &[&Item], episodes: &[&Item]) -> Vec<(Uuid, Option<i32>, i32)> {
+fn positions(series: Uuid, seasons: &[&Episode], episodes: &[&Episode]) -> Vec<(Uuid, Option<i32>, i32)> {
     // Aired order: specials first, by number, then by season and number (missing ones count as -1); then by name.
-    let key = |e: &Item| match e.parent_index_number {
+    let key = |e: &Episode| match e.parent_index_number {
         Some(0) => (0, i64::from(e.index_number.unwrap_or(0))),
         pin => (1, i64::from(pin.unwrap_or(-1)) * 1000 + i64::from(e.index_number.unwrap_or(-1))),
     };
@@ -51,8 +70,8 @@ fn positions(series: Uuid, seasons: &[&Item], episodes: &[&Item]) -> Vec<(Uuid, 
 }
 
 /// Every episode's positions, from the seasons (children of the series) and episodes (by `series_id`) of its series.
-pub fn order(items: &[Item]) -> Vec<(Uuid, Option<i32>, i32)> {
-    let mut by_series: HashMap<Uuid, (Vec<&Item>, Vec<&Item>)> = HashMap::new();
+pub fn order(items: &[Episode]) -> Vec<(Uuid, Option<i32>, i32)> {
+    let mut by_series: HashMap<Uuid, (Vec<&Episode>, Vec<&Episode>)> = HashMap::new();
     for item in items.iter().filter(|i| matches!(i.kind.as_str(), "Season" | "Episode")) {
         let Some(series) = (if item.kind == "Season" { item.parent_id } else { item.series_id }) else { continue };
         let entry = by_series.entry(series).or_default();
@@ -72,7 +91,7 @@ pub async fn rebuild(scope: Condition) -> laravel::Result<()> {
     }
     let items = Item::query().filter((Item::series_id.is_in(&series) | Item::parent_id.is_in(&series)) & Item::kind.is_in(["Season", "Episode"])).get().await?;
     let current: HashMap<Uuid, (Option<i32>, Option<i32>)> = items.iter().map(|i| (i.id, (i.listing_position, i.aired_position))).collect();
-    for (episode, listing, aired) in order(&items) {
+    for (episode, listing, aired) in order(&items.iter().map(Episode::from).collect::<Vec<_>>()) {
         if current[&episode] != (listing, Some(aired)) {
             Item::query().filter(Item::id.eq(episode)).update().listing_position(listing).aired_position(Some(aired)).await?;
         }
