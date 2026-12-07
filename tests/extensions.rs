@@ -58,6 +58,12 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
     assert_eq!(echo.json()["settings"], r#"{"greeting":"yo"}"#);
 
+    // A value saved empty keeps the default.
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": null } })).await.assert_status(204);
+    let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"hi"}"#);
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
+
     // Its web client reads the settings, never a secret one.
     let public = app.get("/extensions/hello/settings").header("authorization", &guest).await;
     assert_eq!(public.json()["greeting"], "yo");

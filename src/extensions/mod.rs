@@ -257,7 +257,8 @@ pub async fn forget(extension: &str, key: &str) -> laravel::Result<()> {
 pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::Value>> {
     let mut merged: BTreeMap<String, serde_json::Value> = get(id).map(|e| e.manifest.settings.iter().map(|s| (s.key.clone(), s.default.clone())).collect()).unwrap_or_default();
     if let Some(stored) = value(id, SETTINGS).await? {
-        merged.extend(serde_json::from_slice::<BTreeMap<String, serde_json::Value>>(&stored).unwrap_or_default());
+        // A value saved empty (null) keeps the default, so the extension still reads its type.
+        merged.extend(serde_json::from_slice::<BTreeMap<String, serde_json::Value>>(&stored).unwrap_or_default().into_iter().filter(|(_, v)| !v.is_null()));
     }
     Ok(merged)
 }
