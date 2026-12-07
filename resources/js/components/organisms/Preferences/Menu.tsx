@@ -1,5 +1,5 @@
 import { Link, router } from '../../../lib/inertia';
-import { For } from 'solid-js';
+import { createSignal, For } from 'solid-js';
 import Icon from '../../atoms/Icon';
 
 const SECTIONS: [string, string, string][] = [
@@ -14,6 +14,9 @@ const SECTIONS: [string, string, string][] = [
 
 /** The settings index: one link per section, then the admin dashboard and sign-out. */
 export default function Menu(props: { name: string; isAdmin: boolean }) {
+    // the app injects its shell after the page script, by the window's load
+    const [shell, setShell] = createSignal(window.NativeShell);
+    if (document.readyState !== 'complete') addEventListener('load', () => setShell(window.NativeShell), { once: true });
     return (
         <nav class="mx-auto flex max-w-2xl flex-col space-y-1">
             <h2 class="px-4 pb-2 text-xl font-semibold">{props.name}</h2>
@@ -28,6 +31,15 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         </li>
                     )}
                 </For>
+                {/* the Android app's own settings (video player type...), as jellyfin-web's "Client settings" */}
+                {shell()?.openClientSettings && (
+                    <li>
+                        <button type="button" class="menu-item" data-nav onClick={() => shell()?.openClientSettings?.()}>
+                            <Icon name="phone_android" class="mr-4 text-muted" />
+                            Paramètres de l'application
+                        </button>
+                    </li>
+                )}
                 {props.isAdmin && (
                     <li>
                         <Link href="/web/admin" class="menu-item" data-nav>

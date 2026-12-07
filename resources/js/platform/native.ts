@@ -15,6 +15,7 @@ type Shell = {
     updateMediaSession?(info: Record<string, unknown>): void;
     hideMediaSession?(): void;
     selectServer?(): void;
+    openClientSettings?(): void;
     AppHost?: { deviceId?(): string; deviceName?(): string; appName?(): string; appVersion?(): string; exit?(): void };
 };
 type PlaybackManager = {
