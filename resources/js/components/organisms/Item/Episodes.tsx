@@ -3,6 +3,7 @@ import { router } from '../../../lib/inertia';
 import { formatRuntime, listItems } from '../../../lib/items';
 import { Shows_episodes } from '../../../api/apis/Shows';
 import type { Item } from '../../../api/types.gen';
+import { nativePlay } from '../../../platform/playLink';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';
 
@@ -26,7 +27,7 @@ export default function Episodes(props: { item: Item }) {
                                 overview
                                 side={[formatRuntime(e.RunTimeTicks), ...(e.CommunityRating ? [`★ ${e.CommunityRating.toFixed(1)}`] : [])]}
                                 progress
-                                onPlay={() => router.visit(`/web/items/${e.Id}/play`)}
+                                onPlay={() => nativePlay([e.Id], e.UserData?.PlaybackPositionTicks) || router.visit(`/web/items/${e.Id}/play`)}
                                 menu={{ inList: true, siblings: episodes(), onSelect: () => start(e) }}
                             />
                         </li>

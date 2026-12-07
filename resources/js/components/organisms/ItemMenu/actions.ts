@@ -8,6 +8,7 @@ import type { MenuContext } from './commands';
 import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
 import { editPlaylist } from './PlaylistEdit';
+import { nativePlay } from '../../../platform/playLink';
 import { playItem } from '../Item/playback';
 import { refreshItem } from './Refresh';
 import { Collections_remove } from '../../../api/apis/Collections';
@@ -58,6 +59,7 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
         case 'slideshow':
             return await playItem(item), 'none';
         case 'resume':
+            if (isItem(item) && item.MediaType === 'Video' && nativePlay([item.Id], item.UserData?.PlaybackPositionTicks)) return 'none';
             return visit(`/web/items/${item.Id}/play`), 'none';
         case 'playallfromhere': {
             const list = ctx.siblings ?? [item];

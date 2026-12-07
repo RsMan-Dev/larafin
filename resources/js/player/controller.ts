@@ -8,6 +8,7 @@ import { Items_indexUsersByUserId } from '../api/apis/Items';
 import { Playlists_entries } from '../api/apis/Playlists';
 import { Shows_episodes, Shows_nextUp } from '../api/apis/Shows';
 import type { Item, ItemsIndexUsersByUserIdData } from '../api/types.gen';
+import { nativePlay } from '../platform/playLink';
 import { remoteSession, sendCommand, sendPlay, sendState, target as remoteTarget } from './target';
 
 export type PlayerState = { itemId?: string; paused: boolean; positionTicks: number; rate: number; volume?: number; muted?: boolean; buffering?: boolean; ended?: boolean };
@@ -190,6 +191,7 @@ export const player = {
         arm();
         const items = await expand(itemIds.map(plain));
         if (!items.length) return;
+        if (items[0].MediaType === 'Video' && nativePlay(items.map((i) => i.Id), startTicks)) return;
         if (items[0].MediaType !== 'Audio') {
             sessionStorage.setItem(QUEUE_KEY, JSON.stringify(items.map((i) => plain(i.Id))));
             sessionStorage.setItem(START_KEY, JSON.stringify({ id: plain(items[0].Id), ticks: startTicks }));

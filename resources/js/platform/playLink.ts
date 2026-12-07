@@ -66,13 +66,17 @@ const onPlayLink = (e: MouseEvent) => {
     if (!window.NativePlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
-    void whole.then((ids) => {
-        const options = { ids: ids.length ? ids : [id], startPositionTicks: Number(link.dataset.ticks ?? 0), ...tracks };
-        window.NativePlayer?.loadPlayer(
-            JSON.stringify(options),
-            JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
-        );
-    });
+    void whole.then((ids) => nativePlay(ids.length ? ids : [id], Number(link.dataset.ticks ?? 0), tracks));
+};
+
+/** Every video launch goes through here: the app's ExoPlayer takes it when the app enables it, true then. */
+export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks = {}): boolean => {
+    if (!window.NativePlayer?.isEnabled()) return false;
+    window.NativePlayer.loadPlayer(
+        JSON.stringify({ ids, startPositionTicks, ...tracks }),
+        JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
+    );
+    return true;
 };
 
 export type PlayRequest = { ids: Promise<string[]>; ticks: number; tracks: Tracks };
