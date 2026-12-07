@@ -18,7 +18,7 @@ use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::jellyfin::configuration::{BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
+use crate::jellyfin::configuration::{BrandingOptions, BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
 use crate::jellyfin::scoped::Scoped;
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
@@ -196,8 +196,17 @@ sections! {
     "metadata": MetadataConfiguration => metadata, update_metadata;
     "xbmcmetadata": XbmcMetadataOptions => xbmc_metadata, update_xbmc_metadata;
     "livetv": LiveTvOptions => live_tv, update_live_tv;
-    "branding": BrandingOptionsDto => branding, update_branding;
     "webtheme": WebTheme => web_theme_section, update_web_theme;
+}
+
+/// `GET /System/Configuration/Branding`: the whole section, where the DTO taken by its `POST` lacks the splash screen file.
+pub async fn branding(Authenticated(_): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<BrandingOptions>> {
+    Ok(Json(serde_json::from_value(section("branding", &server).await?)?))
+}
+
+/// `POST /System/Configuration/Branding`
+pub async fn update_branding(Authenticated(me): Authenticated<User>, Valid(body): Valid<BrandingOptionsDto>) -> laravel::Result<NoContent> {
+    store(&me, "branding", sent(body)?).await
 }
 
 /// The web UI's theme (`webtheme` section), a larafin addition: `jellyfin` or `elegantfin`.

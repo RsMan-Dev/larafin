@@ -300,8 +300,8 @@ async fn a_dashboard_section_returns_the_keys_it_does_not_read(app: Application)
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let sent = json!({ "Theme": "elegantfin", "FutureKey": { "Nested": [1, "two", null] }, "Flag": false });
-    app.post("/System/Configuration/webtheme").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(sent.clone()).await.assert_no_content();
-    let back = app.get("/System/Configuration/webtheme").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    app.post("/System/Configuration/futuresection").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(sent.clone()).await.assert_no_content();
+    let back = app.get("/System/Configuration/futuresection").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(back, sent);
     Ok(())
 }

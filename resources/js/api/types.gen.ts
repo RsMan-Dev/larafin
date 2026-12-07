@@ -677,6 +677,16 @@ export type ListingsProviderInfo = {
 };
 
 /**
+ * The stored `branding` section, as Jellyfin's `GetNamedConfiguration` returns it: the DTO and the splash screen file.
+ */
+export type BrandingOptions = {
+    LoginDisclaimer?: string | null;
+    CustomCss?: string | null;
+    SplashscreenEnabled?: boolean | null;
+    SplashscreenLocation?: string | null;
+};
+
+/**
  * The web UI's theme (`webtheme` section), a larafin addition: `jellyfin` or `elegantfin`.
  */
 export type WebTheme = {
@@ -5168,7 +5178,10 @@ export type DashboardBrandingData = {
 };
 
 export type DashboardBrandingResponses = {
-    200: BrandingOptionsDto;
+    /**
+     * The stored `branding` section, as Jellyfin's `GetNamedConfiguration` returns it: the DTO and the splash screen file.
+     */
+    200: BrandingOptions;
 };
 
 export type DashboardBrandingResponse = DashboardBrandingResponses[keyof DashboardBrandingResponses];

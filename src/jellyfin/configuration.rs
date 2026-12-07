@@ -629,6 +629,21 @@ pub struct LiveTvOptions {
     pub save_recording_images: Option<bool>,
 }
 
+/// The stored `branding` section, as Jellyfin's `GetNamedConfiguration` returns it: the DTO and the splash screen file.
+#[laravel::input]
+#[derive(Clone, Default, Serialize)]
+#[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
+pub struct BrandingOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub login_disclaimer: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom_css: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub splashscreen_enabled: Option<bool>,
+    pub splashscreen_location: Option<String>,
+}
+
 #[laravel::input]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]

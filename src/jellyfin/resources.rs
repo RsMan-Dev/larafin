@@ -516,7 +516,7 @@ pub async fn content_language(request: laravel::prelude::Request, next: laravel:
     next.run(request).await.with_header("content-language", culture)
 }
 
-/// Lets a client count pages: `page` (from 1) and `per_page` become Jellyfin's `StartIndex` and `Limit`
+/// Lets a client count pages: `page` (from 1) and `per_page` (camelCased by `case::rewrite`) become Jellyfin's `StartIndex` and `Limit`
 /// in every list, unless the request already gives them.
 #[laravel::http::middleware]
 pub async fn page_numbers(mut request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {
@@ -526,11 +526,11 @@ pub async fn page_numbers(mut request: laravel::prelude::Request, next: laravel:
 
 fn page_window(input: &mut serde_json::Map<String, serde_json::Value>) {
     let number = |key: &str| input.get(key).and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()));
-    let Some(per_page) = number("per_page") else { return };
+    let Some(per_page) = number("perPage") else { return };
     let start = number("page").map(|page| page.max(1).saturating_sub(1).saturating_mul(per_page));
     input.entry("limit").or_insert_with(|| per_page.to_string().into());
     if let Some(start) = start {
-        input.entry("start_index").or_insert_with(|| start.to_string().into());
+        input.entry("startIndex").or_insert_with(|| start.to_string().into());
     }
 }
 
@@ -541,14 +541,14 @@ mod tests {
         let window = |query: serde_json::Value| {
             let mut input = query.as_object().cloned().unwrap();
             super::page_window(&mut input);
-            (input.get("start_index").cloned(), input.get("limit").cloned())
+            (input.get("startIndex").cloned(), input.get("limit").cloned())
         };
         let s = |v: &str| Some(serde_json::Value::from(v));
-        assert_eq!(window(serde_json::json!({"page": "3", "per_page": "20"})), (s("40"), s("20")));
-        assert_eq!(window(serde_json::json!({"page": "0", "per_page": "20"})), (s("0"), s("20")));
-        assert_eq!(window(serde_json::json!({"per_page": "5"})), (None, s("5")));
+        assert_eq!(window(serde_json::json!({"page": "3", "perPage": "20"})), (s("40"), s("20")));
+        assert_eq!(window(serde_json::json!({"page": "0", "perPage": "20"})), (s("0"), s("20")));
+        assert_eq!(window(serde_json::json!({"perPage": "5"})), (None, s("5")));
         assert_eq!(window(serde_json::json!({"page": "2"})), (None, None));
-        assert_eq!(window(serde_json::json!({"page": "2", "per_page": "5", "start_index": "1"})), (s("1"), s("5")));
+        assert_eq!(window(serde_json::json!({"page": "2", "perPage": "5", "startIndex": "1"})), (s("1"), s("5")));
     }
 
     #[test]
