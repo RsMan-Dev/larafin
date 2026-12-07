@@ -141,6 +141,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "seerr"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "segments-chapters"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "segments-video"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"

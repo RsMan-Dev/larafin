@@ -1,0 +1,14 @@
+[package]
+name = "segments-chapters"
+description = "Skip segments from chapter names, TheIntroDB and SkipDB."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,10 @@
+.badge-quality {
+    padding: 0 0.3rem;
+    border-radius: 0.2rem;
+    background: rgb(0 0 0 / 0.72);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.1rem;
+    letter-spacing: 0.02em;
+}

@@ -1,0 +1,16 @@
+{
+    "id": "seerr",
+    "name": "Seerr",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Seerr's recommendations on the home page, its results beside the search, and a request button on movies, shows and people not in the library.",
+    "permissions": ["http", "api"],
+    "hooks": ["routes"],
+    "settings": [
+        { "key": "url", "label": "Seerr address", "kind": "text", "default": "", "help": "http://seerr:5055" },
+        { "key": "api_key", "label": "Seerr API key", "kind": "secret", "default": "" },
+        { "key": "home_rows", "label": "Home rows", "kind": "text", "default": "trending,movies,tv", "help": "Among trending, movies, tv, upcoming, upcoming-tv" },
+        { "key": "search", "label": "Search Seerr beside the library", "kind": "bool", "default": true },
+        { "key": "item_sections", "label": "Sections on movies, shows and people", "kind": "bool", "default": true }
+    ]
+}

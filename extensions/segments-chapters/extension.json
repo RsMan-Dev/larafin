@@ -1,0 +1,15 @@
+{
+    "id": "segments-chapters",
+    "name": "Segments: chapters and databases",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Intros, recaps, credits and previews from the file's chapter names, then TheIntroDB (TMDB) and SkipDB (IMDb).",
+    "permissions": ["http", "segments"],
+    "hooks": ["segments"],
+    "settings": [
+        { "key": "chapters", "label": "Read the chapter names", "kind": "bool", "default": true },
+        { "key": "theintrodb", "label": "Ask TheIntroDB", "kind": "bool", "default": true },
+        { "key": "theintrodb_key", "label": "TheIntroDB API key (optional)", "kind": "secret", "default": "" },
+        { "key": "skipdb", "label": "Ask SkipDB", "kind": "bool", "default": true }
+    ]
+}

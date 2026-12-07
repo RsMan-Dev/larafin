@@ -1,0 +1,122 @@
+//! Forwards the client's reads to Seerr with the admin key, and files requests as the Seerr account of
+//! the signed-in user, never as the admin.
+
+use larafin_sdk::{Extension, Request, Response, host};
+use serde::{Deserialize, Serialize};
+
+/// The only Seerr paths the key is lent for.
+const READABLE: [&str; 5] = ["/discover/", "/search/", "/movie/", "/tv/", "/person/"];
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Settings {
+    url: String,
+    api_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Wanted {
+    media_type: String,
+    media_id: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Filed<'a> {
+    media_type: &'a str,
+    media_id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seasons: Option<&'a str>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Me {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Users {
+    results: Vec<SeerrUser>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SeerrUser {
+    id: u64,
+    jellyfin_username: Option<String>,
+    username: Option<String>,
+    display_name: Option<String>,
+}
+
+fn readable(path: &str) -> bool {
+    !path.contains("..") && READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/'))
+}
+
+fn seerr(settings: &Settings, mut request: Request) -> Result<Response, String> {
+    if settings.url.is_empty() || settings.api_key.is_empty() {
+        return Ok(Response::text(503, "Seerr is not set up"));
+    }
+    request.path = format!("{}/api/v1{}", settings.url.trim_end_matches('/'), request.path);
+    host::fetch(&request.with_header("x-api-key", &settings.api_key).with_header("accept", "application/json"))
+}
+
+/// The Seerr account whose name is the caller's.
+fn account(settings: &Settings) -> Result<Option<u64>, String> {
+    let me: Me = host::api(&Request::get("/Users/Me"))?.parse()?;
+    let users: Users = seerr(settings, Request::get("/user?take=1000"))?.parse()?;
+    let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
+    Ok(users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name)).map(|u| u.id))
+}
+
+fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
+    let wanted: Wanted = request.json()?;
+    if wanted.media_type != "movie" && wanted.media_type != "tv" {
+        return Ok(Response::text(422, "mediaType is movie or tv"));
+    }
+    let Some(user) = account(settings)? else { return Ok(Response::text(403, "no Seerr account has your name")) };
+    let filed = Filed { media_type: &wanted.media_type, media_id: wanted.media_id, seasons: (wanted.media_type == "tv").then_some("all") };
+    seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))
+}
+
+fn forwarded(answer: Response) -> Response {
+    let kind = answer.header("content-type").unwrap_or("application/json").to_owned();
+    let mut out = Response::new(answer.status, &kind, answer.body);
+    if out.status == 200 {
+        out.headers.push(("cache-control".into(), "private, max-age=300".into()));
+    }
+    out
+}
+
+struct Seerr;
+
+impl Extension for Seerr {
+    fn handle(request: Request) -> Response {
+        let settings: Settings = match larafin_sdk::settings() {
+            Ok(s) => s,
+            Err(e) => return Response::text(500, &e),
+        };
+        let answer = match (request.method.as_str(), request.path.as_str()) {
+            ("POST", "/request") => file(&settings, &request),
+            ("GET", path) if readable(path) => seerr(&settings, Request::get(&format!("{path}?{}", request.query))),
+            _ => Ok(Response::text(404, "not found")),
+        };
+        answer.map(forwarded).unwrap_or_else(|e| Response::text(502, &e))
+    }
+}
+
+larafin_sdk::export!(Seerr);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_reads_are_lent_the_key() {
+        for path in ["/search", "/discover/trending", "/movie/550/recommendations", "/person/287/combined_credits"] {
+            assert!(super::readable(path), "{path}");
+        }
+        for path in ["/user", "/settings/main", "/request", "/searchx", "/movie/../user"] {
+            assert!(!super::readable(path), "{path}");
+        }
+    }
+}

@@ -1,0 +1,7 @@
+{
+    "id": "badges",
+    "name": "Quality badges",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "4K, HDR, Dolby Vision and Atmos badges in the top-left corner of the cards, clear of the watched mark."
+}

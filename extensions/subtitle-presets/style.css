@@ -1,0 +1,19 @@
+.subtitle-presets {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    margin: 1rem 0;
+}
+.subtitle-presets-toast {
+    position: absolute;
+    top: 1.5rem;
+    left: 50%;
+    z-index: 30;
+    padding: 0.4rem 0.9rem;
+    border-radius: 0.4rem;
+    background: rgb(0 0 0 / 0.75);
+    color: #fff;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
