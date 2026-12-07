@@ -2,7 +2,9 @@
 //! copied between key frames when the client takes it as stored, else encoded as Jellyfin's `EncodingHelper` asks.
 
 use std::ffi::{OsStr, OsString};
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{Arc, LazyLock};
 
 use laravel::cache;
 use laravel::prelude::*;
@@ -510,8 +512,32 @@ pub async fn playlist(
     Ok(out + "#EXT-X-ENDLIST\n")
 }
 
-/// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, kept under `hls-cache/` by all that shapes it.
+/// Transcoded segments made ahead of the one asked: each is its own ffmpeg run, so they encode side by side.
+const AHEAD: i64 = 2;
+
+/// The keys of the segments being made: one asking for a segment under way waits for it instead of running ffmpeg again.
+static MAKING: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+
+/// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type; a transcoded one starts the next ones.
 pub async fn segment(
+    transcoding: &Transcoding,
+    item: &Item,
+    n: i64,
+    output: &Output,
+) -> laravel::Result<(Vec<u8>, &'static str)> {
+    let made = make(transcoding, item, n, output).await?;
+    // Not in Jellyfin, whose one ffmpeg run keeps ahead of the player: a run per segment would play slower than a 4K encode.
+    if n >= 0 && !plan(item, output, &hardware::options().await?).copy_video {
+        for next in n + 1..=n + AHEAD {
+            let (transcoding, item, output) = (transcoding.clone(), item.clone(), output.clone());
+            laravel::task::spawn(async move { drop(make(&transcoding, &item, next, &output).await) });
+        }
+    }
+    Ok(made)
+}
+
+/// Segment `n`, from the cache or made once, kept under `hls-cache/` by all that shapes it.
+async fn make(
     transcoding: &Transcoding,
     item: &Item,
     n: i64,
@@ -537,7 +563,10 @@ pub async fn segment(
         let shape = Sha256::digest(format!("{plan:?}{}", stamp(&file)));
         format!("hls-cache/{}/{}/{n}.{ext}", item.id.simple(), hex::encode(&shape[..8]))
     };
+    let making = MAKING.lock().unwrap().entry(key(&plan, n)).or_default().clone();
+    let _making = making.lock().await;
     if cache.exists(&key(&plan, n)).await? {
+        MAKING.lock().unwrap().remove(&key(&plan, n));
         return Ok((cache.get_with_limit(&key(&plan, n), CACHED_SEGMENT_LIMIT).await?.to_vec(), mime));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
@@ -568,6 +597,7 @@ pub async fn segment(
         cache.put(&key(&plan, -1), header.clone()).await?;
     }
     purge(&cache).await?;
+    MAKING.lock().unwrap().remove(&key(&plan, n));
     Ok((if n < 0 { header.unwrap_or_default() } else { body }, mime))
 }
 

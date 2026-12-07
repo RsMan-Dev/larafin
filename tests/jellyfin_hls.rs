@@ -93,7 +93,18 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
     ))
     .await
     .assert_ok();
-    assert_eq!(calls(&["once.mkv", "mpegts"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "mpegts", "-ss 0.000000"]).len(), 1);
+    // The next two segments are made ahead; asking for one then runs no ffmpeg.
+    let ahead = || calls(&["once.mkv", "mpegts", "-ss 3.000000"]).len() + calls(&["once.mkv", "mpegts", "-ss 6.000000"]).len();
+    for _ in 0..50 {
+        if ahead() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(ahead(), 2);
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?AllowVideoStreamCopy=false&ApiKey={token}")).await.assert_ok();
+    assert_eq!(calls(&["once.mkv", "mpegts", "-ss 3.000000"]).len(), 1);
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={token}"))
         .await
         .assert_ok();
@@ -102,7 +113,7 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
         .await
         .assert_ok();
     assert_eq!(calls(&["once.mkv", "srt"]).len(), 1);
-    assert_eq!(calls(&["once.mkv", "mpegts"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "mpegts", "-ss 0.000000"]).len(), 1);
     Ok(())
 }
 
@@ -168,7 +179,7 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
     app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}&ApiKey={token}"))
         .await
         .assert_ok();
-    let call = calls(&["caps.mkv", "mpegts"]).concat();
+    let call = calls(&["caps.mkv", "mpegts", "-ss 0.000000"]).concat();
     assert!(
         call.contains("scale=w='min(iw,1280)':h='min(ih,ih)'")
             && call.contains("-c:v libx264")
@@ -181,7 +192,7 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
     ))
     .await
     .assert_ok();
-    let calls = calls(&["caps.mkv", "mpegts"]);
+    let calls = calls(&["caps.mkv", "mpegts", "-ss 0.000000"]);
     assert_eq!(calls.len(), 2);
     assert!(
         calls[1].contains("-c:a ac3 -ac 2 -b:a 256000") && !calls[1].contains("-maxrate"),

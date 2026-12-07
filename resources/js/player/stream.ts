@@ -28,10 +28,13 @@ export function createStream(opts: StreamOptions) {
         const vtrack = opts.tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
         const capped =
             (maxBitrate() > 0 && (vtrack?.BitRate ?? 0) > maxBitrate()) || (maxWidth() > 0 && (vtrack?.Width ?? 0) > maxWidth());
-        if (!burn && !capped && (audio() === null || audio() === fileAudio)) return opts.direct;
+        const transcoded = opts.direct.includes('.m3u8');
+        if (!transcoded && !burn && !capped && (audio() === null || audio() === fileAudio)) return opts.direct;
         const query = new URLSearchParams();
         if (capped && maxBitrate()) query.set('VideoBitRate', String(maxBitrate()));
-        if (capped && maxWidth()) query.set('MaxWidth', String(maxWidth()));
+        // No wider than the screen: a software 4K encode runs slower than playback.
+        const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, Math.round(screen.width * (window.devicePixelRatio || 1)));
+        if ((vtrack?.Width ?? 0) > width) query.set('MaxWidth', String(width));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
         if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
         // A text track is sent apart unless asked drawn: the fallback when the page cannot render it.
@@ -54,7 +57,9 @@ export function createStream(opts: StreamOptions) {
                 video.src = url;
                 return;
             }
-            const player = new Hls();
+            // Segments are encoded on request: the first byte may come later than hls.js's 10 s default.
+            const frag = Hls.DefaultConfig.fragLoadPolicy.default;
+            const player = new Hls({ fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } } });
             player.on(Hls.Events.ERROR, (_, data) => data.fatal && opts.fail(data.details));
             player.loadSource(url);
             player.attachMedia(video);
