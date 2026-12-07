@@ -1,5 +1,8 @@
 import { createSignal } from 'solid-js';
+import type Hls from 'hls.js';
 import type { Item } from '../api/types.gen';
+import { Playback_stopEncoding } from '../api/apis/Playback';
+import { bandwidth } from './bitrate';
 import { maxBitrate, maxWidth } from './prefs';
 import { kindOf } from './subtitles';
 
@@ -12,12 +15,23 @@ type StreamOptions = {
     tracks: (type: string) => Stream[];
     forceBurn: () => boolean;
     fail: (e: unknown) => void;
+    // Told before a direct play falls back to HLS, so the page keeps the position reached.
+    fallback?: () => void;
+};
+
+const newId = () => Math.random().toString(16).slice(2);
+const stopEncoding = (id?: string) => {
+    if (id) void Playback_stopEncoding({ query: { playSessionId: id } }).catch(() => undefined);
 };
 
 export function createStream(opts: StreamOptions) {
     const [audio, setAudio] = createSignal<number | null>(null);
     const [subtitle, setSubtitle] = createSignal(-1);
+    const [playSession, setPlaySession] = createSignal<string | undefined>();
+    const [forceHls, setForceHls] = createSignal(false);
     const chosenSubtitle = () => opts.tracks('Subtitle').find((s) => s.Index === subtitle());
+    // The lower of the user's cap and the measured bandwidth (Infinity when neither is known).
+    const limit = () => Math.min(maxBitrate() > 0 ? maxBitrate() : Infinity, bandwidth() ?? Infinity);
     // The direct stream plays the file's default audio and no subtitle: another audio track or a burned-in subtitle needs HLS.
     const source = () => {
         const audios = opts.tracks('Audio');
@@ -26,12 +40,11 @@ export function createStream(opts: StreamOptions) {
         const burn = chosen && (opts.forceBurn() || kindOf(chosen) === 'burn');
         // A bitrate or size cap below the file's own needs the transcode.
         const vtrack = opts.tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
-        const capped =
-            (maxBitrate() > 0 && (vtrack?.BitRate ?? 0) > maxBitrate()) || (maxWidth() > 0 && (vtrack?.Width ?? 0) > maxWidth());
+        const capped = (vtrack?.BitRate ?? 0) > limit() || (maxWidth() > 0 && (vtrack?.Width ?? 0) > maxWidth());
         const transcoded = opts.direct.includes('.m3u8');
-        if (!transcoded && !burn && !capped && (audio() === null || audio() === fileAudio)) return opts.direct;
+        if (!transcoded && !burn && !capped && !forceHls() && (audio() === null || audio() === fileAudio)) return opts.direct;
         const query = new URLSearchParams();
-        if (capped && maxBitrate()) query.set('VideoBitRate', String(maxBitrate()));
+        if (Number.isFinite(limit())) query.set('VideoBitRate', String(limit()));
         // No wider than the screen: a software 4K encode runs slower than playback.
         const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, Math.round(screen.width * (window.devicePixelRatio || 1)));
         if ((vtrack?.Width ?? 0) > width) query.set('MaxWidth', String(width));
@@ -42,31 +55,103 @@ export function createStream(opts: StreamOptions) {
         return `/web/items/${opts.itemId}/hls/main.m3u8?${query}`;
     };
 
-    let hls: { destroy(): void } | undefined;
-    const load = (url: string) => {
+    let hls: Hls | undefined;
+    let offs: (() => void)[] = [];
+    let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    let gen = 0;
+    let mediaTry = 0;
+    const on = (el: HTMLVideoElement, type: string, fn: () => void, o?: AddEventListenerOptions) => {
+        el.addEventListener(type, fn, o);
+        offs.push(() => el.removeEventListener(type, fn, o));
+    };
+    const teardown = () => {
+        gen++;
+        clearTimeout(stopTimer);
+        offs.forEach((off) => off());
+        offs = [];
         hls?.destroy();
         hls = undefined;
+        mediaTry = 0;
+    };
+    const destroy = () => {
+        stopEncoding(playSession());
+        teardown();
+    };
+    const giveUp = (reason: string) => {
+        destroy();
+        opts.fail(reason);
+    };
+    // Media errors: one plain recovery, then one with the audio codec swapped when the last try is old enough, else give up.
+    const recoverMedia = (reason: string) => {
+        if (mediaTry && Date.now() - mediaTry <= 3000) return giveUp(reason);
+        if (mediaTry) hls?.swapAudioCodec();
+        hls?.recoverMediaError();
+        mediaTry = Date.now();
+    };
+    const load = (url: string, start?: number) => {
+        const previous = playSession();
+        stopEncoding(previous);
+        teardown();
         const video = opts.video();
-        if (!url.includes('.m3u8')) {
-            video.src = url;
+        const hlsUrl = url.includes('.m3u8');
+        const id = hlsUrl ? newId() : undefined;
+        setPlaySession(id);
+        const src = id ? `${url}${url.includes('?') ? '&' : '?'}PlaySessionId=${id}` : url;
+        const reason = (err: MediaError) => err.message || `media error ${err.code}`;
+        // Direct play failed: the same item is asked as HLS, from the position reached.
+        const fallback = (e: string) => {
+            if (hlsUrl) return opts.fail(e);
+            opts.fallback?.();
+            setForceHls(true);
+            load(source(), video.currentTime);
+        };
+        on(video, 'error', () => {
+            const err = video.error;
+            if (!err || err.code === 1) return;
+            if (err.code === 2) return hls ? hls.startLoad() : fallback(reason(err));
+            if (err.code === 3) return hls ? recoverMedia(reason(err)) : fallback(reason(err));
+            return hls ? giveUp(reason(err)) : fallback(reason(err));
+        });
+        if (!hlsUrl) {
+            setPlaySession(undefined);
+            video.src = src;
+            if (start !== undefined) on(video, 'loadedmetadata', () => (video.currentTime = start), { once: true });
             return;
         }
         // As Jellyfin, hls.js wherever MSE exists: the native HLS of Android WebViews seeks and switches badly.
+        const mine = gen;
         void import('hls.js').then(({ default: Hls }) => {
+            if (mine !== gen) return;
             if (!Hls.isSupported()) {
-                video.src = url;
+                video.src = src;
                 return;
             }
             // Segments are encoded on request: the first byte may come later than hls.js's 10 s default.
             const frag = Hls.DefaultConfig.fragLoadPolicy.default;
-            const player = new Hls({ fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } } });
-            player.on(Hls.Events.ERROR, (_, data) => data.fatal && opts.fail(data.details));
-            player.loadSource(url);
+            // Small buffers at high bitrates on the browsers that keep them in memory.
+            const buffer = limit() >= 25000000 && /Chrome|Edg|Firefox/.test(navigator.userAgent) ? 6 : 30;
+            const player = new Hls({
+                fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } },
+                manifestLoadingTimeOut: 20000,
+                backBufferLength: Infinity,
+                lowLatencyMode: false,
+                startPosition: start ?? -1,
+                maxBufferLength: buffer,
+                maxMaxBufferLength: buffer,
+            });
+            player.on(Hls.Events.ERROR, (_, data) => {
+                if (!data.fatal) return;
+                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) return (data.response?.code ?? 0) >= 400 ? giveUp(data.details) : player.startLoad();
+                if (data.type === Hls.ErrorTypes.MEDIA_ERROR) return recoverMedia(data.details);
+                opts.fail(data.details);
+            });
+            player.loadSource(src);
             player.attachMedia(video);
             hls = player;
+            // The encode of the previous session may still run after the switch: stopped again.
+            stopTimer = setTimeout(() => stopEncoding(previous), 1000);
         }, opts.fail);
     };
-    const destroy = () => hls?.destroy();
 
-    return { audio, setAudio, subtitle, setSubtitle, source, load, destroy };
+    return { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession };
 }

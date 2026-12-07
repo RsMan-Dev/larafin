@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
+use crate::hls::job;
 use crate::jellyfin::api::dashboard::{PlayState, QueueItem};
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
@@ -47,6 +48,7 @@ pub struct Report {
     #[schemars(extend("default" = []))]
     now_playing_queue: Option<Vec<QueueItem>>,
     playlist_item_id: Option<String>,
+    pub play_session_id: Option<String>,
 }
 
 impl Report {
@@ -282,9 +284,26 @@ fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
     })
 }
 
+/// The output of a request as the caller's session shapes it: its device, the remote bitrate limit, and no transcoding
+/// for a user whose policy forbids it.
+async fn shaped(request: &Request, mut output: hls::Output) -> laravel::Result<hls::Output> {
+    let Ok(device) = auth::session(request).await else { return Ok(output) };
+    output.device_id = Some(device.device_id);
+    let Some(user) = User::find(device.user_id).await? else { return Ok(output) };
+    let policy = user.policy.unwrap_or_default();
+    let server = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
+    let limit = Some(policy.remote_client_bitrate_limit).filter(|l| *l > 0).or(server["RemoteClientBitrateLimit"].as_i64()).unwrap_or(0);
+    if limit > 0 && !super::password_reset::local(request.ip()) {
+        output.video_bit_rate = Some(output.video_bit_rate.unwrap_or(limit).min(limit));
+    }
+    output.force_copy = !policy.enable_video_playback_transcoding;
+    Ok(output)
+}
+
 /// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
 pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+    let output = shaped(&request, output).await?;
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
@@ -297,6 +316,7 @@ pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Outp
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
 pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+    let output = shaped(&request, output).await?;
     let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
@@ -305,15 +325,25 @@ fn client_query(request: &Request) -> String {
     request.extension::<crate::jellyfin::case::ClientQuery>().map_or_else(|| request.uri().query().unwrap_or_default().to_owned(), |q| q.0.clone())
 }
 
-/// `DELETE /videos/active_encodings`: segments are encoded per request, nothing keeps running to stop.
-pub async fn stop_encoding() -> NoContent {
+/// The session a client names in its queries: its device and its play session.
+#[laravel::query]
+#[serde(rename_all = "camelCase")]
+pub struct PlayQuery {
+    pub device_id: Option<String>,
+    pub play_session_id: Option<String>,
+}
+
+/// `DELETE /videos/active_encodings`: stops the transcoded runs of the play session, else of the device.
+pub async fn stop_encoding(Query(query): Query<PlayQuery>) -> NoContent {
+    job::stop(&job::Owner { device: query.device_id, session: query.play_session_id }).await;
     NoContent
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
-pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
     let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+    let output = shaped(&request, output).await?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
     Ok(bytes.with_header("content-type", mime).into())
 }
@@ -343,6 +373,9 @@ pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest
 /// `POST /sessions/playing/progress`: the position moved.
 pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
     let (report, request) = input.into_parts();
+    if let Some(session) = &report.play_session_id {
+        job::touch(session);
+    }
     let item = save(&user, &report, Event::Progress).await?;
     calls::dispatch(EventKind::PlaybackProgress, Some(user.id), Some(item.id), report.position_ticks);
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
@@ -351,6 +384,9 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
 
 /// `POST /sessions/playing/stopped`: the item was left, so it may count as played.
 pub async fn stopped(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
+    if let Some(session) = input.play_session_id.clone() {
+        job::stop(&job::Owner { device: None, session: Some(session) }).await;
+    }
     let item = save(&user, &input, Event::Stop).await?;
     calls::dispatch(EventKind::PlaybackStop, Some(user.id), Some(item.id), input.position_ticks);
     forget_playing(input.request()).await?;
@@ -377,8 +413,11 @@ pub(crate) async fn forget_playing(request: &Request) -> laravel::Result<()> {
     Ok(())
 }
 
-/// `POST /sessions/playing/ping`: keeps the session alive; nothing to store.
-pub async fn ping() -> NoContent {
+/// `POST /sessions/playing/ping`: keeps the transcoded runs of the play session alive.
+pub async fn ping(Query(query): Query<PlayQuery>) -> NoContent {
+    if let Some(session) = &query.play_session_id {
+        job::touch(session);
+    }
     NoContent
 }
 

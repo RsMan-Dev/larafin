@@ -3,8 +3,9 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
-/// A fake ffmpeg that logs its arguments on each call, writes a file to each subtitle output it gets, and prints an fMP4
-/// header then a fragment for `-f mp4`; a fake ffprobe that logs its calls and lists key frames at 0, 7 and 13 s.
+/// A fake ffmpeg that logs its arguments on each call, writes a file to each subtitle output it gets, writes three
+/// segments from `-start_number` for `-f hls` and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
+/// its calls and lists key frames at 0, 7 and 13 s.
 fn fake_app() -> Application {
     static SETUP: std::sync::Once = std::sync::Once::new();
     let dir = std::env::temp_dir().join("larafin-hls-test");
@@ -12,7 +13,17 @@ fn fake_app() -> Application {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
-        let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\nfor a in \"$@\"; do case \"$a\" in *.vtt|*.srt) echo sub > \"$a\";; esac; done\ncase \"$*\" in *'-f mp4'*) printf '\\000\\000\\000\\010moov\\000\\000\\000\\010moof';; *) echo segment;; esac\n");
+        let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\n")
+            + r#"for a in "$@"; do case "$a" in *.vtt|*.srt) echo sub > "$a";; esac; done
+hls() {
+    start=0; pat=; init=; prev=
+    for a in "$@"; do case "$prev" in -start_number) start=$a;; -hls_segment_filename) pat=$a;; -hls_fmp4_init_filename) init=$a;; esac; prev=$a; done
+    dir=${pat%/*}; ext=${pat##*.}
+    for i in 0 1 2; do n=$((start + i)); if [ "$ext" = mp4 ]; then printf '\000\000\000\010moof' > "$dir/$n.$ext"; else echo segment > "$dir/$n.$ext"; fi; done
+    if [ -n "$init" ]; then printf '\000\000\000\010moov' > "$dir/$init"; fi
+}
+case "$*" in *'-f hls'*) hls "$@";; *'-f mp4'*) printf '\000\000\000\010moov\000\000\000\010moof';; *) echo segment;; esac
+"#;
         let keyframes = "packet,0.000000,K__\npacket,3.000000,___\npacket,7.000000,K__\npacket,10.000000,___\npacket,13.000000,K__\nformat,0.000000,16.000000";
         let ffprobe = format!("#!/bin/sh\necho \"ffprobe $*\" >> '{calls}'\nprintf '{keyframes}\\n'\n");
         for (name, body) in [("ffmpeg", ffmpeg), ("ffprobe", ffprobe)] {
@@ -26,11 +37,13 @@ fn fake_app() -> Application {
             ("FFMPEG", tool("ffmpeg")),
             ("FFPROBE", tool("ffprobe")),
             ("MEDIA_ROOT", dir.display().to_string()),
+            ("TRANSCODE_DIR", dir.join("transcodes").display().to_string()),
         ])
         .create()
 }
 
-/// Calls logged so far whose arguments contain every one of `markers`: `mpegts` for segments, `srt` for subtitles.
+/// Calls logged so far whose arguments contain every one of `markers`: `mpegts` for copied segments, `-f hls` for runs,
+/// `srt` for subtitles.
 fn calls(markers: &[&str]) -> Vec<String> {
     let log = std::fs::read_to_string(std::env::temp_dir().join("larafin-hls-test/calls")).unwrap_or_default();
     log.lines()
@@ -39,8 +52,13 @@ fn calls(markers: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// A film at `path` with an H.264 video, an audio track and the `more` streams after them.
+/// A film at `path` of 16 seconds with an H.264 video, an audio track and the `more` streams after them.
 async fn film(path: &str, audio: serde_json::Value, more: serde_json::Value) -> laravel::Result<Item> {
+    film_of(path, 16, audio, more).await
+}
+
+/// A film at `path` of `runtime` seconds, as `film`.
+async fn film_of(path: &str, runtime: i32, audio: serde_json::Value, more: serde_json::Value) -> laravel::Result<Item> {
     let library = create!(Library {
         name: "Films",
         kind: "movies",
@@ -58,7 +76,7 @@ async fn film(path: &str, audio: serde_json::Value, more: serde_json::Value) -> 
         kind: "Movie",
         name: "Film",
         sort_name: "Film",
-        runtime_seconds: 16,
+        runtime_seconds: runtime,
         path: path
     })
     .await?;
@@ -67,7 +85,8 @@ async fn film(path: &str, audio: serde_json::Value, more: serde_json::Value) -> 
 }
 
 async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    // One device per user: a run stops the other runs of its device, and parallel tests must not stop each other.
+    let auth = format!(r#"MediaBrowser Client="Test", Device="Box", DeviceId="{}", Version="1""#, user.id.simple());
     let login = app
         .post("/Users/AuthenticateByName")
         .header("authorization", auth)
@@ -94,17 +113,9 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
     .await
     .assert_ok();
     assert_eq!(calls(&["once.mkv", "mpegts", "-ss 0.000000"]).len(), 1);
-    // The next two segments are made ahead; asking for one then runs no ffmpeg.
-    let ahead = || calls(&["once.mkv", "mpegts", "-ss 3.000000"]).len() + calls(&["once.mkv", "mpegts", "-ss 6.000000"]).len();
-    for _ in 0..50 {
-        if ahead() == 2 {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    assert_eq!(ahead(), 2);
+    // One run writes the segments ahead; asking for one of them runs no ffmpeg.
     app.get(format!("/Videos/{id}/hls1/main/1.ts?AllowVideoStreamCopy=false&ApiKey={token}")).await.assert_ok();
-    assert_eq!(calls(&["once.mkv", "mpegts", "-ss 3.000000"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "-f hls"]).len(), 1);
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={token}"))
         .await
         .assert_ok();
@@ -267,13 +278,32 @@ async fn hevc_in_fmp4_serves_its_header_as_segment_minus_one(app: Application) -
             .text()
             .ends_with("moof")
     );
-    let calls = calls(&["hevc.mkv", "-f mp4"]);
+    let calls = calls(&["hevc.mkv", "-f hls"]);
     assert_eq!(calls.len(), 1);
     assert!(
-        calls[0].contains("-c:v libx265") && calls[0].contains("-tag:v hvc1"),
+        calls[0].contains("-c:v libx265") && calls[0].contains("-tag:v hvc1") && calls[0].contains("-hls_segment_type fmp4"),
         "{}",
         calls[0]
     );
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film_of("late.mkv", 200, json!({ "index": 1, "type": "Audio" }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/30.ts?AllowVideoStreamCopy=false&ApiKey={token}")).await.assert_ok();
+    assert_eq!(calls(&["late.mkv", "-f hls", "-start_number 30", "-ss 90.000000"]).len(), 1);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn active_encodings_are_stopped_by_play_session(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    app.delete(format!("/Videos/ActiveEncodings?PlaySessionId=x&ApiKey={token}")).await.assert_status(204);
     Ok(())
 }
 

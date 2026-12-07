@@ -28,3 +28,4 @@ __pycache__/
 /storage/openapi.json
 # Built by extensions/build.sh
 /storage/extensions
+/storage/transcodes/

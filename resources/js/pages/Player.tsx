@@ -2,7 +2,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
-import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
@@ -18,6 +18,7 @@ import Popup, { label } from '../components/organisms/Player/popup';
 import { keyHandler, neighbourSpeed, ratioKeys } from '../player/keys';
 import type { KeyActions } from '../player/keys';
 import { createStream } from '../player/stream';
+import { bandwidth, measure } from '../player/bitrate';
 import Osd, { clamp } from '../components/organisms/Player/Osd';
 import type { MenuName } from '../components/organisms/Player/Osd';
 import Menu from '../components/organisms/Player/Menu';
@@ -59,6 +60,7 @@ export default function Player(props: PlayerProps) {
     };
     const [showRemaining, setShowRemaining] = createSignal(localPref('enableVideoRemainingTime') === 'true');
     const [error, setError] = createSignal<string | null>(null);
+    const [picked, setPicked] = createSignal(false);
     const [time, setTime] = createSignal(0);
     const [length, setLength] = createSignal(0);
     const [paused, setPaused] = createSignal(true);
@@ -113,13 +115,14 @@ export default function Player(props: PlayerProps) {
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
-    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy } = createStream({
+    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession } = createStream({
         video: () => video,
         itemId: props.item.Id,
         direct: props.stream,
         tracks,
         forceBurn,
         fail,
+        fallback: () => (startAt = video.currentTime || startAt),
     });
 
     const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped));
@@ -202,7 +205,8 @@ export default function Player(props: PlayerProps) {
         setSubtitle(s);
         subs.show(subStream(), (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
         setOpenMenu(null);
-        if (source() === before) return;
+        // Before the first load, the tracks only shape its URL.
+        if (source() === before || !picked()) return;
         startAt = video.currentTime || startAt;
         load(source());
     };
@@ -304,10 +308,12 @@ export default function Player(props: PlayerProps) {
                 chosen?.audioStreamIndex ?? media.DefaultAudioStreamIndex ?? null,
                 chosen?.subtitleStreamIndex ?? media.DefaultSubtitleStreamIndex ?? -1,
             );
-        }, fail);
+        }, fail).then(() => setPicked(true));
         void customPrefs().then(setPrefs);
         if (!props.live) void loadSegments(props.item.Id).then(setSegments);
-        load(props.stream);
+        // The first load waits for the bandwidth and the picked tracks: its URL carries both. HLS starts at the resume point.
+        measure();
+        createEffect(on(() => bandwidth() !== undefined && picked(), (ready) => ready && (props.live ? load(props.stream) : load(source(), startAt))));
         applyAspect(video, localPref('aspectRatio', 'auto'));
         subs.setAspect(localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
@@ -334,7 +340,7 @@ export default function Player(props: PlayerProps) {
         let unbind = () => undefined as void;
         let gone = false;
         if (window.NativeShell) void import('../platform/native').then((m) => gone || (unbind = m.bindPlayer(video, props.item)));
-        const detach = player.attachVideo(video, props.item.Id);
+        const detach = player.attachVideo(video, props.item.Id, playSession);
         connectRemote();
         wake();
 

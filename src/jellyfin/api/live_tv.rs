@@ -677,14 +677,14 @@ pub async fn playlist(Params(id): Params<String>, output: Query<crate::hls::Outp
 }
 
 /// `GET /videos/{id}/hls/live/{n}.ts`: a live segment; other HLS segments go to `playback::segment`.
-pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     if playlist == "live" {
         if let Some(channel) = find_channel(&id).await? {
             let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
             return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t").into());
         }
     }
-    playback::segment(Params((id, playlist, segment)), output, transcoding).await.map(Into::into)
+    playback::segment(Params((id, playlist, segment)), output, transcoding, request).await.map(Into::into)
 }
 
 async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {

@@ -14,7 +14,7 @@ export type ClientOptions = { baseUrl?: string };
 export type Config<T extends ClientOptions = ClientOptions> = Partial<T>;
 export interface ClientMeta {}
 
-type Request = Omit<TDataShape, 'url'> & { url: string; bodySerializer?: null; headers?: Record<string, string> };
+type Request = Omit<TDataShape, 'url'> & { url: string; bodySerializer?: null; headers?: Record<string, string>; signal?: AbortSignal };
 
 /** The success body: the one response the spec gives each operation. */
 export type RequestResult<TResponses = unknown, _TError = unknown, _ThrowOnError extends boolean = boolean> = Promise<
@@ -24,7 +24,7 @@ export type RequestResult<TResponses = unknown, _TError = unknown, _ThrowOnError
 export type Options<TData extends TDataShape = TDataShape, _ThrowOnError extends boolean = boolean, _TResponse = unknown> = Omit<
     TData,
     'url'
-> & { headers?: Record<string, string> };
+> & { headers?: Record<string, string>; signal?: AbortSignal };
 
 type Method = <TResponses, TError = unknown, ThrowOnError extends boolean = false>(
     request: Request,
@@ -40,6 +40,7 @@ async function send(verb: string, url: string, request: Request): Promise<unknow
         method: verb,
         headers,
         body: request.body === undefined ? undefined : raw ? (request.body as BodyInit) : JSON.stringify(request.body),
+        signal: request.signal,
     });
     if (!res.ok) throw new Error(`${res.status} ${url.split('?')[0]}`);
     if (res.status === 204) return undefined;

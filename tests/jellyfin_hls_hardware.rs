@@ -13,7 +13,7 @@ fn fake_app() -> Application {
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
         let ffmpeg = format!(
-            "#!/bin/sh\necho \"$*\" >> '{calls}'\ncase \"$*\" in\n*-encoders*) echo ' V....D h264_nvenc NVIDIA'; echo ' V....D hevc_nvenc NVIDIA';;\n*-filters*) echo ' ... libplacebo V->V x'; echo ' ... zscale V->V x'; echo ' ... tonemap V->V x';;\n*-hwaccels*) printf 'Hardware acceleration methods:\\ncuda\\nvulkan\\n';;\n*broken.mkv*nvenc*) echo 'no device' >&2; exit 1;;\n*) echo segment;;\nesac\n"
+            "#!/bin/sh\necho \"$*\" >> '{calls}'\ncase \"$*\" in\n*-encoders*) echo ' V....D h264_nvenc NVIDIA'; echo ' V....D hevc_nvenc NVIDIA';;\n*-filters*) echo ' ... libplacebo V->V x'; echo ' ... zscale V->V x'; echo ' ... tonemap V->V x';;\n*-hwaccels*) printf 'Hardware acceleration methods:\\ncuda\\nvulkan\\n';;\n*broken.mkv*nvenc*) echo 'no device' >&2; exit 1;;\n*\"-f hls\"*) s=0; p=; v=; for a in \"$@\"; do case \"$v\" in -start_number) s=$a;; -hls_segment_filename) p=$a;; esac; v=$a; done; for i in 0 1 2; do echo segment > \"$(printf \"$p\" $((s + i)))\"; done;;\n*) echo segment;;\nesac\n"
         );
         std::fs::write(dir.join("ffmpeg"), ffmpeg).unwrap();
         std::fs::set_permissions(dir.join("ffmpeg"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
@@ -22,6 +22,7 @@ fn fake_app() -> Application {
         .with_envs([
             ("FFMPEG", dir.join("ffmpeg").display().to_string()),
             ("MEDIA_ROOT", dir.display().to_string()),
+            ("TRANSCODE_DIR", dir.join("transcodes").display().to_string()),
         ])
         .create()
 }

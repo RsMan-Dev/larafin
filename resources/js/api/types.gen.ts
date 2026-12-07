@@ -336,6 +336,14 @@ export type Output = {
     framerate?: number | null;
     enableSubtitlesInManifest?: boolean | null;
     enableAdaptiveBitrateStreaming?: boolean | null;
+    /**
+     * The play session the URL names: its transcoded runs are kept and stopped by it.
+     */
+    playSessionId?: string | null;
+    /**
+     * The device of the request's session, the other owner a run is stopped by.
+     */
+    deviceId?: string | null;
 };
 
 export type Info = {
@@ -2171,6 +2179,38 @@ export type RatingQuery = {
     likes: boolean;
 };
 
+export type SegmentQuery = {
+    /**
+     * Comma-separated kinds; all when absent.
+     */
+    includeSegmentTypes?: string | null;
+};
+
+/**
+ * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+ */
+export type MediaSegmentPage = {
+    Items: Array<MediaSegment>;
+    TotalRecordCount: number;
+    StartIndex: number;
+    /**
+     * Only the theme lists carry their owner.
+     */
+    OwnerId?: string | null;
+};
+
+/**
+ * An intro, credits, recap... of an item, as an extension detected it; positions in 100 ns ticks.
+ * Serialized as Jellyfin's `MediaSegmentDto`.
+ */
+export type MediaSegment = {
+    Id: string;
+    ItemId: string;
+    Type: string;
+    StartTicks: number;
+    EndTicks: number;
+};
+
 /**
  * The `PlaybackInfoDto` a client sends: only the keys the helpers below read, all optional.
  */
@@ -2799,6 +2839,14 @@ export type Universal = {
 };
 
 /**
+ * The session a client names in its queries: its device and its play session.
+ */
+export type PlayQuery = {
+    deviceId?: string | null;
+    playSessionId?: string | null;
+};
+
+/**
  * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
  */
 export type PartPage = {
@@ -2835,7 +2883,7 @@ export type ViewingQuery = {
     itemName?: string | null;
 };
 
-export type PlayQuery = {
+export type PlayQuery2 = {
     playCommand?: string;
     itemIds?: string;
     startPositionTicks?: number | null;
@@ -2919,6 +2967,7 @@ export type Report = {
     LiveStreamId?: string | null;
     NowPlayingQueue?: Array<QueueItem> | null;
     PlaylistItemId?: string | null;
+    PlaySessionId?: string | null;
 };
 
 export type CollectionQuery = {
@@ -4699,6 +4748,14 @@ export type LiveTvSegmentData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/hls/{playlistId}/{segment}';
 };
@@ -8607,23 +8664,28 @@ export type UserdataRateResponses = {
 
 export type UserdataRateResponse = UserdataRateResponses[keyof UserdataRateResponses];
 
-export type BrowseEmptyPageMediaSegmentsByItemIdData = {
+export type MediaSegmentsIndexData = {
     body?: never;
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * Comma-separated kinds; all when absent.
+         */
+        includeSegmentTypes?: string | null;
+    };
     url: '/MediaSegments/{itemId}';
 };
 
-export type BrowseEmptyPageMediaSegmentsByItemIdResponses = {
+export type MediaSegmentsIndexResponses = {
     /**
      * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
      */
-    200: ItemPage;
+    200: MediaSegmentPage;
 };
 
-export type BrowseEmptyPageMediaSegmentsByItemIdResponse = BrowseEmptyPageMediaSegmentsByItemIdResponses[keyof BrowseEmptyPageMediaSegmentsByItemIdResponses];
+export type MediaSegmentsIndexResponse = MediaSegmentsIndexResponses[keyof MediaSegmentsIndexResponses];
 
 export type ItemsShowForUserData = {
     body?: never;
@@ -9598,6 +9660,14 @@ export type PlaybackPlaylistData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Audio/{itemId}/master.m3u8';
 };
@@ -9638,6 +9708,14 @@ export type PlaybackPlaylistMainM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Audio/{itemId}/main.m3u8';
 };
@@ -9698,6 +9776,14 @@ export type LiveTvPlaylistData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/master.m3u8';
 };
@@ -9738,6 +9824,14 @@ export type LiveTvPlaylistMainM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/main.m3u8';
 };
@@ -9780,6 +9874,14 @@ export type LiveTvSegmentHls1Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/hls1/{playlistId}/{segment}';
 };
@@ -9820,6 +9922,14 @@ export type LiveTvPlaylistLiveM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/live.m3u8';
 };
@@ -9861,6 +9971,14 @@ export type PlaybackLegacyPlaylistData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/hls/{playlistId}/stream.m3u8';
 };
@@ -9877,7 +9995,10 @@ export type PlaybackLegacyPlaylistResponse = PlaybackLegacyPlaylistResponses[key
 export type PlaybackStopEncodingData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        deviceId?: string | null;
+        playSessionId?: string | null;
+    };
     url: '/Videos/ActiveEncodings';
 };
 
@@ -10688,7 +10809,10 @@ export type PlaybackStoppedResponse = PlaybackStoppedResponses[keyof PlaybackSto
 export type PlaybackPingData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        deviceId?: string | null;
+        playSessionId?: string | null;
+    };
     url: '/Sessions/Playing/Ping';
 };
 

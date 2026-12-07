@@ -1,0 +1,305 @@
+//! One ffmpeg per transcoded stream, as Jellyfin's `TranscodeManager`: it writes the segments ahead of the player into
+//! the segment cache, is restarted for a segment behind it or too far ahead, paused when far ahead if throttling is
+//! on, and stopped by the player, by its playback session ending, or after a minute without a request.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use laravel::console::Signal;
+use laravel::prelude::*;
+use laravel::process::{Process, RunningProcess};
+
+/// `TranscodeManager`'s ping timeout for HLS.
+const IDLE: Duration = Duration::from_secs(60);
+/// How long a request waits for its segment while ffmpeg runs.
+const WAIT: Duration = Duration::from_secs(120);
+const SIGCONT: i32 = 18;
+const SIGSTOP: i32 = 19;
+
+/// Who plays a stream: `KillTranscodingJobs` stops by these.
+#[derive(Clone, Debug, Default)]
+pub struct Owner {
+    pub device: Option<String>,
+    pub session: Option<String>,
+}
+
+impl Owner {
+    /// Jellyfin's match: the play session when one is named, else the device.
+    fn holds(&self, job: &Owner) -> bool {
+        match &self.session {
+            Some(session) => job.session.as_ref() == Some(session),
+            None => self.device.is_some() && job.device == self.device,
+        }
+    }
+}
+
+/// Where a job writes segment `n`: `{dir}/{n}.{ext}`, -1 the fMP4 header.
+#[derive(Clone, Debug)]
+pub struct Files {
+    pub dir: PathBuf,
+    pub ext: &'static str,
+}
+
+impl Files {
+    pub fn at(&self, n: i64) -> PathBuf {
+        self.dir.join(format!("{n}.{}", self.ext))
+    }
+}
+
+/// What a request for a segment got.
+#[derive(Debug)]
+pub enum Made {
+    Segment(Vec<u8>),
+    /// ffmpeg ended without it, with its error output, or took too long.
+    Failed(String),
+    /// Its run was stopped: the player seeked or left.
+    Stopped,
+}
+
+struct Job {
+    start: i64,
+    files: Files,
+    owner: Owner,
+    process: tokio::sync::Mutex<Option<RunningProcess>>,
+    /// Once ffmpeg ended: its error output when it failed, none when it succeeded or was stopped.
+    ended: Mutex<Option<Option<String>>>,
+    written: AtomicI64,
+    asked: AtomicI64,
+    touched: Mutex<Instant>,
+    paused: AtomicBool,
+}
+
+impl Job {
+    fn ended(&self) -> Option<Option<String>> {
+        self.ended.lock().unwrap().clone()
+    }
+
+    fn touch(&self) {
+        *self.touched.lock().unwrap() = Instant::now();
+    }
+
+    /// The last segment on disk, probed on from the last one seen; ffmpeg's `temp_file` names a segment once whole.
+    fn written(&self) -> i64 {
+        let mut n = self.written.load(Relaxed);
+        while self.files.at(n + 1).exists() {
+            n += 1;
+        }
+        self.written.store(n, Relaxed);
+        n
+    }
+
+    async fn signal(&self, number: i32) {
+        if let Some(process) = &*self.process.lock().await {
+            drop(process.signal(Signal::Unix(number)));
+        }
+    }
+
+    async fn kill(&self) {
+        if let Some(process) = self.process.lock().await.take() {
+            // A paused ffmpeg must run again to handle the stop.
+            drop(process.signal(Signal::Unix(SIGCONT)));
+            drop(process.stop(2.seconds()).await);
+        }
+        self.ended.lock().unwrap().get_or_insert(None);
+        drop(std::fs::remove_dir_all(&self.files.dir));
+    }
+}
+
+static JOBS: LazyLock<Mutex<HashMap<String, Arc<Job>>>> = LazyLock::new(Default::default);
+/// One request at a time decides whether the job of a stream goes on or restarts.
+static DECIDING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+
+/// Segment `n` of the stream `key`, written under `root` by a run that `command(files, from)` starts unless the
+/// running one gets there.
+#[allow(clippy::too_many_arguments)]
+pub async fn segment(
+    root: &Path,
+    key: &str,
+    ext: &'static str,
+    owner: Owner,
+    n: i64,
+    length: f64,
+    throttle: Option<f64>,
+    command: impl FnOnce(&Files, i64) -> laravel::Result<Vec<OsString>>,
+) -> laravel::Result<Made> {
+    // Jellyfin empties its transcode folder on start: runs of a former process are gone.
+    static CLEARED: std::sync::Once = std::sync::Once::new();
+    CLEARED.call_once(|| drop(std::fs::remove_dir_all(root)));
+    let deciding = DECIDING.lock().unwrap().entry(key.to_owned()).or_default().clone();
+    let decided = deciding.lock().await;
+    // The fMP4 header comes from a run started at the first segment.
+    let from = n.max(0);
+    // DynamicHlsController: a segment behind the encoder, or more than 24 seconds past it, restarts it.
+    let gap = (24.0 / length).floor().max(1.0) as i64;
+    let running = JOBS.lock().unwrap().get(key).cloned();
+    let job = match running {
+        Some(job) if job.files.at(n).exists() => job,
+        Some(job) if job.ended().is_none() && from >= job.start && from - job.written() <= gap => job,
+        _ => {
+            // KillTranscodingJobs: one encoding per playback session, the stream's former run included.
+            let stale: Vec<(String, Arc<Job>)> = JOBS
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(k, job)| k.as_str() == key || owner.holds(&job.owner))
+                .map(|(k, job)| (k.clone(), job.clone()))
+                .collect();
+            for (k, job) in stale {
+                job.kill().await;
+                forget(&k, &job);
+            }
+            let files = Files {
+                dir: root.join(laravel::str::uuid().simple().to_string()),
+                ext,
+            };
+            std::fs::create_dir_all(&files.dir)?;
+            let process = Process::new(command(&files, from)?).forever().start()?;
+            let job = Arc::new(Job {
+                start: from,
+                files,
+                owner,
+                process: tokio::sync::Mutex::new(Some(process)),
+                ended: Mutex::default(),
+                written: AtomicI64::new(from - 1),
+                asked: AtomicI64::new(from),
+                touched: Mutex::new(Instant::now()),
+                paused: AtomicBool::new(false),
+            });
+            JOBS.lock().unwrap().insert(key.to_owned(), job.clone());
+            laravel::task::spawn(watch(key.to_owned(), job.clone(), length, throttle));
+            job
+        }
+    };
+    drop(decided);
+    job.asked.store(from, Relaxed);
+    if job.paused.swap(false, Relaxed) {
+        job.signal(SIGCONT).await;
+    }
+    let since = Instant::now();
+    loop {
+        job.touch();
+        let ended = job.ended();
+        if let Ok(bytes) = std::fs::read(job.files.at(n)) {
+            return Ok(Made::Segment(bytes));
+        }
+        match ended {
+            Some(Some(error)) => return Ok(Made::Failed(error)),
+            Some(None) => return Ok(Made::Stopped),
+            None if since.elapsed() > WAIT => {
+                return Ok(Made::Failed(format!("no segment {n} after {} s", WAIT.as_secs())));
+            }
+            None => {}
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Keeps a job and its segments until a minute passes without a request, pausing ffmpeg when throttled.
+async fn watch(key: String, job: Arc<Job>, length: f64, throttle: Option<f64>) {
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if !JOBS.lock().unwrap().get(&key).is_some_and(|j| Arc::ptr_eq(j, &job)) {
+            // Stopped by a seek or by the player.
+            return;
+        }
+        {
+            let mut process = job.process.lock().await;
+            match process.take() {
+                None => {}
+                Some(running) if !running.running() => {
+                    let error = match running.wait().await {
+                        Ok(result) if result.failed() => Some(result.error_output().into_owned()),
+                        Ok(_) => None,
+                        Err(error) => Some(error.to_string()),
+                    };
+                    job.ended.lock().unwrap().get_or_insert(error);
+                }
+                Some(running) => *process = Some(running),
+            }
+        }
+        if job.touched.lock().unwrap().elapsed() > IDLE {
+            job.kill().await;
+            break;
+        }
+        // TranscodingThrottler: paused while the encoded part runs `delay` seconds past the asked one.
+        if let Some(delay) = throttle {
+            let ahead = (job.written() - job.asked.load(Relaxed)) as f64 * length;
+            let pause = ahead >= delay;
+            if pause != job.paused.swap(pause, Relaxed) {
+                job.signal(if pause { SIGSTOP } else { SIGCONT }).await;
+            }
+        }
+    }
+    forget(&key, &job);
+}
+
+/// Drops `job` from the running ones unless a newer run of its stream took its place.
+fn forget(key: &str, job: &Arc<Job>) {
+    let mut jobs = JOBS.lock().unwrap();
+    if jobs.get(key).is_some_and(|j| Arc::ptr_eq(j, job)) {
+        jobs.remove(key);
+    }
+}
+
+/// `DELETE /Videos/ActiveEncodings`, and a playback stopped: ends the runs of `owner`.
+pub async fn stop(owner: &Owner) {
+    let held: Vec<(String, Arc<Job>)> = JOBS
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, job)| owner.holds(&job.owner))
+        .map(|(k, job)| (k.clone(), job.clone()))
+        .collect();
+    for (key, job) in held {
+        job.kill().await;
+        forget(&key, &job);
+    }
+}
+
+/// `PingTranscodingJob`: a ping or a progress report of `session` keeps its runs going.
+pub fn touch(session: &str) {
+    for job in JOBS.lock().unwrap().values() {
+        if job.owner.session.as_deref() == Some(session) {
+            job.touch();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Owner;
+
+    #[test]
+    fn a_session_holds_its_runs_else_the_device() {
+        let job = Owner {
+            device: Some("tv".into()),
+            session: Some("a".into()),
+        };
+        assert!(
+            Owner {
+                device: None,
+                session: Some("a".into())
+            }
+            .holds(&job)
+        );
+        assert!(
+            !Owner {
+                device: Some("tv".into()),
+                session: Some("b".into())
+            }
+            .holds(&job)
+        );
+        assert!(
+            Owner {
+                device: Some("tv".into()),
+                session: None
+            }
+            .holds(&job)
+        );
+        assert!(!Owner::default().holds(&job));
+    }
+}

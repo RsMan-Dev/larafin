@@ -1,5 +1,5 @@
 import { userId } from '../lib/api';
-import { Browse_emptyPageMediaSegmentsByItemId } from '../api/apis/Browse';
+import { MediaSegments_index } from '../api/apis/MediaSegments';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { localPref } from '../lib/prefs';
 
@@ -20,7 +20,7 @@ export const segmentAction = (prefs: Record<string, string>, type: string) =>
     prefs[`segmentTypeAction-${type}`] ?? (type === 'Intro' ? 'AskToSkip' : 'None');
 
 export const loadSegments = (id: string) =>
-    Browse_emptyPageMediaSegmentsByItemId({ path: { itemId: id } }).then((r) => r.Items, () => []);
+    MediaSegments_index({ path: { itemId: id } }).then((r) => r.Items, () => []);
 
 const SHADOWS: Record<string, string> = {
     none: 'none',

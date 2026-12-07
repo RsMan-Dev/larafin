@@ -1,0 +1,126 @@
+//! Text subtitles extracted from a media file and kept in the segment cache.
+
+use std::ffi::OsStr;
+use std::path::Path;
+
+use laravel::prelude::*;
+use laravel::process::Process;
+use laravel::storage::{self, Disk};
+use laravel::str::Uuid;
+
+use super::vtt;
+
+/// ffmpeg's muxer for a subtitle format of the URL; as Jellyfin, "subrip" is "srt".
+pub(super) fn muxer_of(format: &str) -> Option<&str> {
+    match format {
+        "vtt" => Some("webvtt"),
+        "srt" | "ass" => Some(format),
+        "ssa" => Some("ass"),
+        "sup" => Some("sup"),
+        "subrip" => Some("srt"),
+        _ => None,
+    }
+}
+
+/// Text subtitles as `format` (vtt, srt or ass): stream `index` of `file`, or the whole file when it is an external one.
+/// An embedded track comes with every text stream in `texts` from one read of `file`, then is served from the cache.
+pub async fn subtitles(
+    ffmpeg: &str,
+    file: &Path,
+    item: Uuid,
+    index: Option<u32>,
+    texts: &[u32],
+    format: &str,
+) -> laravel::Result<Vec<u8>> {
+    if format == "vtt" {
+        let srt = Box::pin(subtitles(ffmpeg, file, item, index, texts, "srt")).await?;
+        return Ok(vtt::from_srt(&String::from_utf8_lossy(&srt)).into_bytes());
+    }
+    let muxer = muxer_of(format).or_abort(404)?;
+    let Some(index) = index else {
+        let mut args: Vec<&std::ffi::OsStr> = vec![
+            ffmpeg.as_ref(),
+            "-nostdin".as_ref(),
+            "-v".as_ref(),
+            "error".as_ref(),
+            "-i".as_ref(),
+            file.as_os_str(),
+        ];
+        args.extend(["-f", muxer, "pipe:1"].map(std::ffi::OsStr::new));
+        let result = Process::new(args)
+            .timeout(10.minutes())
+            .run()
+            .await?
+            .ensure_successful()?;
+        return Ok(result.output_bytes().to_vec());
+    };
+    let cache = storage::disk("local")?;
+    if !cache.exists(&subtitle_key(item, index, format)).await? {
+        let mut tracks = texts.to_vec();
+        if !tracks.contains(&index) {
+            tracks.push(index);
+        }
+        extract(ffmpeg, file, muxer, format, &tracks, &cache, item).await?;
+    }
+    Ok(cache.get(&subtitle_key(item, index, format)).await?.to_vec())
+}
+
+/// One ffmpeg run writing each track to its own file in a temporary directory, then moved to the cache.
+async fn extract(
+    ffmpeg: &str,
+    file: &Path,
+    muxer: &str,
+    format: &str,
+    tracks: &[u32],
+    cache: &Disk,
+    item: Uuid,
+) -> laravel::Result<()> {
+    let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
+    std::fs::create_dir_all(&dir)?;
+    let outs: Vec<(String, String)> = tracks
+        .iter()
+        .map(|t| {
+            (
+                format!("0:{t}"),
+                dir.join(format!("{t}.{format}")).display().to_string(),
+            )
+        })
+        .collect();
+    let mut args: Vec<&std::ffi::OsStr> = vec![
+        ffmpeg.as_ref(),
+        "-nostdin".as_ref(),
+        "-v".as_ref(),
+        "error".as_ref(),
+        "-i".as_ref(),
+        file.as_os_str(),
+    ];
+    for (map, out) in &outs {
+        args.extend([
+            OsStr::new("-map"),
+            OsStr::new(map),
+            OsStr::new("-f"),
+            OsStr::new(muxer),
+            OsStr::new(out),
+        ]);
+    }
+    let result = async {
+        Process::new(args)
+            .timeout(10.minutes())
+            .run()
+            .await?
+            .ensure_successful()?;
+        for (track, (_, out)) in tracks.iter().zip(&outs) {
+            cache
+                .put(&subtitle_key(item, *track, format), std::fs::read(out)?)
+                .await?;
+        }
+        laravel::Result::Ok(())
+    }
+    .await;
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn subtitle_key(item: Uuid, track: u32, format: &str) -> String {
+    format!("hls-cache/{}/subtitles/{track}.{format}", item.simple())
+}

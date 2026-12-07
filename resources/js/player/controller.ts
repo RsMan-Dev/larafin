@@ -31,6 +31,8 @@ let original: Item[] = [];
 
 const audio = new Audio();
 let video: HTMLVideoElement | null = null;
+// The PlaySessionId of the video page's HLS stream, sent with its reports.
+let videoSession: () => string | undefined = () => undefined;
 // The media element commands go to: the video page's while it is mounted, else the audio queue's.
 const target = (): HTMLMediaElement => video ?? audio;
 const plain = (id: string) => id.replace(/-/g, '');
@@ -96,6 +98,7 @@ const report = (kind: 'Playing' | 'Playing/Progress' | 'Playing/Stopped', item =
             IsMuted: audio.muted,
             RepeatMode: REPEAT_MODE[repeat()],
             PlaybackOrder: shuffled() ? 'Shuffle' : 'Default',
+            PlaySessionId: videoSession(),
             NowPlayingQueue: queue().map((x, n) => ({ Id: x.Id, PlaylistItemId: `${x.Id}-${n}` })),
         },
     }).catch(() => undefined);
@@ -276,10 +279,11 @@ export const player = {
         setRepeat(repeat() === 'none' ? 'all' : repeat() === 'all' ? 'one' : 'none');
     },
     /** The video page hands its element over so remote commands reach it; returns the detach. */
-    attachVideo(el: HTMLVideoElement, itemId: string) {
+    attachVideo(el: HTMLVideoElement, itemId: string, session: () => string | undefined) {
         arm();
         if (index() >= 0) clear();
         video = el;
+        videoSession = session;
         emit({ itemId });
         const events = ['timeupdate', 'play', 'pause', 'ratechange', 'volumechange'];
         const waiting = () => emit({ buffering: true });
@@ -295,6 +299,7 @@ export const player = {
             el.removeEventListener('playing', playing);
             el.removeEventListener('ended', ended);
             if (video === el) video = null;
+            videoSession = () => undefined;
             emit({ itemId: undefined, paused: true, positionTicks: 0 });
         };
     },
