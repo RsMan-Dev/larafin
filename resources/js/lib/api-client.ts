@@ -48,6 +48,12 @@ export function prefetching(start: () => void): void {
     setTimeout(() => early.clear(), 5000);
 }
 
+/** The API's answers the server sent with a page, taken like a preload by the page's first identical calls. */
+export function preloaded(answers: Record<string, unknown>): void {
+    for (const [url, body] of Object.entries(answers)) early.set(url, Promise.resolve(body));
+    setTimeout(() => early.clear(), 5000);
+}
+
 async function send(verb: string, url: string, request: Request): Promise<unknown> {
     const raw = request.bodySerializer === null && request.body !== undefined;
     const headers: Record<string, string> = { Authorization: authorization(), ...request.headers };

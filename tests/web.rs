@@ -20,7 +20,13 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     page.component("Home").equals("api.user_id", user.id.simple().to_string());
     let token = page.prop("api.token").and_then(|t| t.as_str()).expect("the page gets an API token").to_owned();
     app.get(format!("/users/{}/items/resume", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().assert_json_path("Items.0.Name", "Heat");
-    app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await.assert_inertia().component("Item").equals("id", movie.id.simple().to_string());
+    let item = app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await;
+    let page = item.assert_inertia();
+    page.component("Item").equals("id", movie.id.simple().to_string());
+    // the page brings the API's answers to its first calls, under the URLs it asks them at
+    let preloaded = page.prop("preloaded").expect("the item page brings its first answers");
+    assert_eq!(preloaded[format!("/Users/{}/Items/{}", user.id.simple(), movie.id.simple()).as_str()]["Name"], "Heat");
+    assert!(preloaded[format!("/Items/{}/Similar?limit=12", movie.id.simple()).as_str()]["Items"].is_array());
     app.get(format!("/web/items/{}/play", movie.id)).acting_as(&user).await.assert_inertia().component("Player")
         .equals("position_seconds", 600);
     app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").equals("q", "hea");

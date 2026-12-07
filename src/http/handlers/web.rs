@@ -1,6 +1,10 @@
 //! The web interface: Inertia pages signed in with the session guard, reading the Jellyfin API with the session's token.
 
+use std::collections::BTreeMap;
 use std::path::Path;
+
+use axum::extract::FromRequestParts;
+use serde_json::value::RawValue;
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
@@ -14,6 +18,7 @@ use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
+use crate::jellyfin::api::{browse, items};
 use crate::jellyfin::live_tv;
 use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
@@ -123,8 +128,35 @@ pub async fn library(_: Authenticated<User>, Params(id): Params<Uuid>) -> Page {
     inertia::render("Library", props! { id => id.simple().to_string() })
 }
 
-pub async fn item(_: Authenticated<User>, Params(id): Params<Uuid>) -> Page {
-    inertia::render("Item", props! { id => id.simple().to_string() })
+/// The item page, sent with the API's answers to its first calls so it shows without waiting on them.
+pub async fn item(me: Authenticated<User>, user: Authenticated<User>, Params(id): Params<Uuid>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
+    let (id, me_id) = (id.simple().to_string(), me.0.id.simple().to_string());
+    let similar = format!("/Items/{id}/Similar?limit=12");
+    let (detail, related) = tokio::join!(
+        items::show(me, Params(id.clone()), server.clone(), request),
+        async { browse::similar(user, Params(id.clone()), query(&similar).await?, query(&similar).await?, server).await },
+    );
+    let mut preloaded = BTreeMap::new();
+    preloaded.insert(format!("/Users/{me_id}/Items/{id}"), answer(detail).await);
+    preloaded.insert(similar, answer(related).await);
+    preloaded.retain(|_, body| body.is_some());
+    Ok(inertia::render("Item", props! { id => id, preloaded => preloaded }))
+}
+
+/// A query string read as the API reads it, so a preloaded answer is the one its URL gives.
+async fn query<Q: FromRequestParts<(), Rejection = laravel::Error>>(url: &str) -> laravel::Result<Q> {
+    let mut parts = http::Request::get(url).body(()).ok().or_abort(400)?.into_parts().0;
+    Q::from_request_parts(&mut parts, &()).await
+}
+
+/// The JSON an API handler answered, or none when it failed: the page then asks for it itself.
+async fn answer(response: laravel::Result<impl IntoResponse>) -> Option<Box<RawValue>> {
+    let response = response.ok()?.into_response();
+    if !response.status().is_success() {
+        return None;
+    }
+    let body = axum::body::to_bytes(response.into_http().into_body(), usize::MAX).await.ok()?;
+    RawValue::from_string(String::from_utf8(body.to_vec()).ok()?).ok()
 }
 
 pub async fn slideshow(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Page> {
