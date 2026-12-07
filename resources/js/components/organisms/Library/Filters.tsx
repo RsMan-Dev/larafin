@@ -54,6 +54,8 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
     const sep = props.sep ?? ',';
     const current = () => split(props.p, props.param, sep);
     return (
+        <>
+            {
         props.items.length > 0 && (
             <section>
                 <h3 class="label px-3 pt-2 pb-1">{props.title}</h3>
@@ -80,6 +82,8 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
                 </ul>
             </section>
         )
+            }
+        </>
     );
 }
 

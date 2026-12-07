@@ -51,8 +51,12 @@ export default function Feed() {
     };
 
     return (
+        <>
+            {
         settings.state !== 'pending' && (
             <For each={DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs?.[`homesection${i}`] || fallback)}>{(section) => (section in SHELVES ? <Shelf {...SHELVES[section]} /> : home[section]?.())}</For>
         )
+            }
+        </>
     );
 }

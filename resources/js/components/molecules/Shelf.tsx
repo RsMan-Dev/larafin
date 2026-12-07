@@ -13,8 +13,7 @@ export default function Shelf(props: {
 }) {
     const [res] = createResource(() => props.load().then((r) => ('Items' in r ? r.Items : r), () => []));
 
-    return (
-        props.grid ? (
+    return <>{props.grid ? (
             !!res()?.length && (
                 <section class="mb-10">
                     <h2 class="mb-3 text-[1.4rem] font-semibold">{props.title}</h2>
@@ -23,6 +22,5 @@ export default function Shelf(props: {
             )
         ) : (
             <Row title={props.title} items={res() ?? []} shape={props.shape} />
-        )
-    );
+        )}</>;
 }

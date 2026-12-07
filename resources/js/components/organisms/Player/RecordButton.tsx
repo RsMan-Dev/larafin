@@ -42,6 +42,8 @@ export default function RecordButton(props: { programId: string }) {
     };
 
     return (
+        <>
+            {
         managed() && (
             <>
                 <button
@@ -61,5 +63,7 @@ export default function RecordButton(props: { programId: string }) {
                 </Show>
             </>
         )
+            }
+        </>
     );
 }

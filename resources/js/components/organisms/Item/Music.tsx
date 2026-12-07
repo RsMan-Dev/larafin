@@ -25,6 +25,8 @@ export function Tracks(props: { id: string }) {
     };
 
     return (
+        <>
+            {
         !!tracks()?.length && (
             <section class="mb-10">
                 <h2 class="mb-3 text-[1.4rem] font-semibold">Pistes</h2>
@@ -52,6 +54,8 @@ export function Tracks(props: { id: string }) {
                 </ol>
             </section>
         )
+            }
+        </>
     );
 }
 

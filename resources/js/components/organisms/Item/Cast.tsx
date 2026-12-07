@@ -10,6 +10,8 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 
 export default function Cast(props: { people: Person[]; title?: string }) {
     return (
+        <>
+            {
         props.people.length > 0 && (
             <section class="mb-10">
                 <h2 class="pt-3 pb-[0.3rem] text-[1.5rem] font-semibold">{props.title ?? 'Distribution & équipe'}</h2>
@@ -42,5 +44,7 @@ export default function Cast(props: { people: Person[]; title?: string }) {
                 </ul>
             </section>
         )
+            }
+        </>
     );
 }

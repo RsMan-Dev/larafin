@@ -143,6 +143,8 @@ export default function Screensaver() {
     });
 
     return (
+        <>
+            {
         active() && (
             <div class="fixed inset-0 z-[100] overflow-hidden bg-black">
                 {kind() === 'logo' ? (
@@ -168,5 +170,7 @@ export default function Screensaver() {
                 )}
             </div>
         )
+            }
+        </>
     );
 }

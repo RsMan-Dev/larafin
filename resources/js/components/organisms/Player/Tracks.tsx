@@ -47,6 +47,8 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
         return props.kind === 'Subtitle' ? [{ index: -1, label: 'Aucun', active: (active() ?? -1) < 0 }, ...list] : list;
     };
     return (
+        <>
+            {
         !!target() && !!target()?.supportedCommands.includes(k.command) && streams().length > 1 && (
             <button
                 type="button"
@@ -62,5 +64,7 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
                 <Icon name={k.icon} size={24} />
             </button>
         )
+            }
+        </>
     );
 }

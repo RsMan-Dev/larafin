@@ -14,7 +14,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
     const rule = () => seriesTimers().find((s) => s.Id === timer()?.SeriesTimerId);
     const genres = () => (p().Genres ?? []).join(', ');
 
-    return options() ? (
+    return <>{options() ? (
         <RecordingDialog program={p()} timer={timer()} series={rule()} onClose={() => setOptions(false)} />
     ) : (
         <Dialog title={[p().Name, p().EpisodeTitle].filter(Boolean).join(' - ')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
@@ -53,5 +53,5 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                 </button>
             </div>
         </Dialog>
-    );
+    )}</>;
 }

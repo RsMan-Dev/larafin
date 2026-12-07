@@ -35,7 +35,7 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
 
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {
     const f = () => props.field;
-    return f().type === 'area' || f().type === 'color' ? (
+    return <>{f().type === 'area' || f().type === 'color' ? (
         <label class="stack text-sm text-soft">
             {f().label}
             {f().type === 'area' ? (
@@ -49,7 +49,7 @@ function Input(props: { field: Field; value: string; onChange: (v: string) => vo
         </label>
     ) : (
         <TextField label={f().label ?? ''} type={f().type} value={props.value} help={f().help} onInput={props.onChange} />
-    );
+    )}</>;
 }
 
 /** One form for any mix of settings: each field is read from and saved to its own store, only the loaded ones. */

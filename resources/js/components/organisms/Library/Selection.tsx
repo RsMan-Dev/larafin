@@ -102,6 +102,8 @@ export default function SelectionBar() {
     );
 
     return (
+        <>
+            {
         active() && (
             <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
                 <button type="button" data-nav aria-label="Annuler" onClick={() => clear()}>
@@ -143,6 +145,8 @@ export default function SelectionBar() {
                 </Show>
             </div>
         )
+            }
+        </>
     );
 }
 

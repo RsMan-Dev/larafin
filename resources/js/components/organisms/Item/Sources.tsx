@@ -22,6 +22,8 @@ export default function Sources(props: { item: Entry }) {
     const label = (s: MediaStreamJson) => s.DisplayTitle ?? s.Codec?.toUpperCase() ?? String(s.Index);
 
     return (
+        <>
+            {
         streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0 && (
             <div class="surface overflow-hidden p-[1rem] text-sm">
                 {sources().length > 1 && (
@@ -74,5 +76,7 @@ export default function Sources(props: { item: Entry }) {
                 )}
             </div>
         )
+            }
+        </>
     );
 }
