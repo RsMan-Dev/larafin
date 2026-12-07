@@ -84,6 +84,14 @@ struct Plan {
     /// Made while TMDB was paused: rebuilt once the pause ends (seconds since 1970), 0 for a full plan.
     #[serde(default)]
     until: u64,
+    #[serde(default)]
+    views: Vec<String>,
+}
+
+impl Plan {
+    fn current(&self, stamp: &str) -> bool {
+        self.stamp == stamp && (self.until == 0 || tmdb::now() < self.until)
+    }
 }
 
 #[derive(Serialize)]
@@ -150,29 +158,56 @@ fn plan(user: &str, settings: &Settings, views: &[String]) -> Result<(Vec<Vec<Sh
     Ok((shelves::pages(all, &items, settings.per_page as usize), tmdb.down.get()))
 }
 
-fn home(user: &str, request: &Request) -> Result<Response, String> {
-    let settings: Settings = larafin_sdk::settings().unwrap_or_else(|e| {
+fn settings() -> Settings {
+    larafin_sdk::settings().unwrap_or_else(|e| {
         host::log(larafin_sdk::LogLevel::Warn, &format!("settings unreadable, defaults used: {e}"));
         Settings::default()
-    });
-    let page: usize = request.param("page").and_then(|p| p.parse().ok()).unwrap_or(0);
-    let views: Vec<String> = request.param("views").unwrap_or_default().split(',').filter(|v| is_id(v)).map(str::to_owned).collect();
-    let stamp = format!("{}|{}|{}|{}", today(), host::settings(), views.join(","), fingerprint());
-    let key = format!("plan:{user}");
-    let kept: Option<Plan> = host::get(&key).and_then(|b| serde_json::from_slice(&b).ok());
-    let pages = match kept.filter(|p| p.stamp == stamp && (p.until == 0 || tmdb::now() < p.until)) {
-        Some(plan) => plan.pages,
-        None => {
-            let (pages, until) = plan(user, &settings, &views)?;
-            store(&key, &Plan { stamp, pages: pages.clone(), until });
-            pages
-        }
-    };
-    let shelves = pages.get(page).map_or(&[][..], Vec::as_slice);
-    Ok(Response::json(&Page { shelves, more: page + 1 < pages.len() }))
+    })
 }
 
-/// Counts the titles shown, so those passed over many times give way.
+/// What the plan depends on beside the history counted by `fingerprint`.
+fn stamp(views: &[String]) -> String {
+    format!("{}|{}|{}|{}", today(), host::settings(), views.join(","), fingerprint())
+}
+
+fn build(user: &str, views: &[String]) -> Result<Plan, String> {
+    let stamp = stamp(views);
+    let (pages, until) = plan(user, &settings(), views)?;
+    Ok(Plan { stamp, pages, until, views: views.to_vec() })
+}
+
+/// Serves the plan kept for the user, never computing on the way unless there is none: a newer one, made by
+/// `/seen` after the last visit, takes over at page 0, so the pages of one visit come from one plan.
+fn home(user: &str, request: &Request) -> Result<Response, String> {
+    let page: usize = request.param("page").and_then(|p| p.parse().ok()).unwrap_or(0);
+    let views: Vec<String> = request.param("views").unwrap_or_default().split(',').filter(|v| is_id(v)).map(str::to_owned).collect();
+    let (key, next) = (format!("plan:{user}"), format!("next:{user}"));
+    let newer: Option<Plan> = if page == 0 { host::get(&next).and_then(|b| serde_json::from_slice(&b).ok()) } else { None };
+    let plan = match newer.filter(|p| p.views == views) {
+        Some(plan) => {
+            store(&key, &plan);
+            host::delete(&next);
+            plan
+        }
+        None => match host::get(&key).and_then(|b| serde_json::from_slice::<Plan>(&b).ok()).filter(|p| p.views == views) {
+            Some(plan) => plan,
+            None => {
+                let plan = build(user, &views)?;
+                store(&key, &plan);
+                plan
+            }
+        },
+    };
+    // Titles hidden or played since the plan was made leave it now; the next plan leaves them out anyway.
+    let mut gone: HashSet<String> = load(&format!("hidden:{user}"));
+    gone.extend(load::<HashSet<String>>(&format!("played:{user}")));
+    let mut shelves = plan.pages.get(page).cloned().unwrap_or_default();
+    shelves.iter_mut().for_each(|s| s.items.retain(|i| !gone.contains(i)));
+    Ok(Response::json(&Page { shelves: &shelves, more: page + 1 < plan.pages.len() }))
+}
+
+/// Counts the titles shown, so those passed over many times give way; then, off the user's way, makes the
+/// plan of the next visit when the history, the settings or the day changed.
 fn seen(user: &str, request: &Request) -> Result<Response, String> {
     let ids: Vec<String> = request.json()?;
     let key = format!("shown:{user}");
@@ -181,7 +216,29 @@ fn seen(user: &str, request: &Request) -> Result<Response, String> {
         *shown.entry(id).or_default() += 1;
     }
     store(&key, &shown);
+    let next = format!("next:{user}");
+    let kept: Option<Plan> = host::get(&next).or_else(|| host::get(&format!("plan:{user}"))).and_then(|b| serde_json::from_slice(&b).ok());
+    if let Some(kept) = kept.filter(|p| !p.current(&stamp(&p.views))) {
+        // shortcut: two pages seen within one rebuild both rebuild; harmless, the last one is kept.
+        match build(user, &kept.views) {
+            Ok(plan) => {
+                store(&next, &plan);
+                host::delete(&format!("played:{user}"));
+            }
+            Err(e) => host::log(larafin_sdk::LogLevel::Warn, &format!("next plan not made: {e}")),
+        }
+    }
     Ok(Response::text(204, ""))
+}
+
+/// The plans kept stop being current: the next `/seen` makes a new one.
+fn outdate(user: &str) {
+    let key = format!("plan:{user}");
+    if let Some(mut plan) = host::get(&key).and_then(|b| serde_json::from_slice::<Plan>(&b).ok()) {
+        plan.stamp.clear();
+        store(&key, &plan);
+    }
+    host::delete(&format!("next:{user}"));
 }
 
 #[derive(Serialize)]
@@ -198,7 +255,7 @@ fn hidden(user: &str, id: &str, toggle: bool) -> Response {
             set.insert(id.to_owned());
         }
         store(&key, &set);
-        host::delete(&format!("plan:{user}"));
+        outdate(user);
     }
     Response::json(&Hidden { hidden: set.contains(id) })
 }
@@ -219,7 +276,14 @@ impl Extension for Recommendations {
 
     fn on_event(event: Event) {
         if let (EventKind::PlaybackStop, Some(user)) = (event.kind, event.user) {
-            host::delete(&format!("plan:{user}"));
+            // shortcut: an episode played leaves only itself, not its series, until the next plan.
+            if let Some(item) = event.item {
+                let key = format!("played:{user}");
+                let mut played: HashSet<String> = load(&key);
+                played.insert(item);
+                store(&key, &played);
+            }
+            outdate(&user);
         }
     }
 }

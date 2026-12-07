@@ -169,8 +169,9 @@ pub struct Profile {
     pub idf: HashMap<String, f64>,
     pub taste: HashMap<String, f64>,
     weights: Weights,
-    /// Each item's length as a weighted trait vector, by id.
-    norms: HashMap<String, f64>,
+    /// Each item's traits as (trait number, weight), sorted by number, in the items' order.
+    vectors: Vec<Vec<(u32, f64)>>,
+    norms: Vec<f64>,
 }
 
 impl Profile {
@@ -190,8 +191,17 @@ impl Profile {
         }
         let norm = taste.values().map(|v| v * v).sum::<f64>().sqrt().max(1e-9);
         taste.values_mut().for_each(|v| *v /= norm);
-        let mut profile = Profile { idf, taste, weights: weights.clone(), norms: HashMap::new() };
-        profile.norms = items.iter().map(|i| (i.id.clone(), i.features.iter().map(|f| profile.weight(f).powi(2)).sum::<f64>().sqrt().max(1e-9))).collect();
+        let mut profile = Profile { idf, taste, weights: weights.clone(), vectors: Vec::new(), norms: Vec::new() };
+        let mut numbers: HashMap<&str, u32> = HashMap::new();
+        for item in items {
+            let mut vector: Vec<(u32, f64)> = item.features.iter().map(|f| {
+                let next = numbers.len() as u32;
+                (*numbers.entry(f).or_insert(next), profile.weight(f))
+            }).collect();
+            vector.sort_unstable_by_key(|v| v.0);
+            profile.norms.push(vector.iter().map(|v| v.1 * v.1).sum::<f64>().sqrt().max(1e-9));
+            profile.vectors.push(vector);
+        }
         profile
     }
 
@@ -206,22 +216,22 @@ impl Profile {
         dot / norm.sqrt().max(1e-9)
     }
 
-    /// Cosine between two items, for "because you watched" and diversity.
-    /// Both trait lists are sorted (see `Item::from`), so the common ones come from one merge.
-    pub fn similarity(&self, a: &Item, b: &Item) -> f64 {
+    /// Cosine between the items at `a` and `b` of the list the profile was made from, for "because you
+    /// watched" and diversity: one merge of two sorted number lists.
+    pub fn similarity(&self, a: usize, b: usize) -> f64 {
+        let (u, v) = (&self.vectors[a], &self.vectors[b]);
         let (mut x, mut y, mut dot) = (0, 0, 0.0);
-        while let (Some(f), Some(g)) = (a.features.get(x), b.features.get(y)) {
-            match f.cmp(g) {
+        while x < u.len() && y < v.len() {
+            match u[x].0.cmp(&v[y].0) {
                 std::cmp::Ordering::Less => x += 1,
                 std::cmp::Ordering::Greater => y += 1,
                 std::cmp::Ordering::Equal => {
-                    dot += self.weight(f).powi(2);
+                    dot += u[x].1 * v[y].1;
                     (x, y) = (x + 1, y + 1);
                 }
             }
         }
-        let norm = |i: &Item| self.norms.get(&i.id).copied().unwrap_or(1e-9);
-        dot / (norm(a) * norm(b))
+        dot / (self.norms[a] * self.norms[b])
     }
 
     /// The traits of one kind (`g:`, `p:`) the user likes most, strongest first.
@@ -263,6 +273,6 @@ mod tests {
         let profile = Profile::new(&items, &Weights::default());
         assert!(profile.affinity(&items[1]) > 0.5 && profile.affinity(&items[2]) < 0.0);
         assert_eq!(profile.top("g:")[0].0, "Horreur");
-        assert!(profile.similarity(&items[0], &items[1]) > 0.99 && profile.similarity(&items[0], &items[2]) == 0.0);
+        assert!(profile.similarity(0, 1) > 0.99 && profile.similarity(0, 2) == 0.0);
     }
 }

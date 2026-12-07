@@ -123,7 +123,7 @@ impl Builder<'_> {
             let pick = noisy.swap_remove(best).0;
             near.swap_remove(best);
             for (k, &(i, _)) in noisy.iter().enumerate() {
-                near[k] = f64::max(near[k], self.profile.similarity(&self.items[i], &self.items[pick]));
+                near[k] = f64::max(near[k], self.profile.similarity(i, pick));
             }
             chosen.push(pick);
         }
@@ -210,7 +210,7 @@ impl Builder<'_> {
                         .map(|i| {
                             let it = &items[i];
                             let rec = it.tmdb.as_deref().and_then(|t| rank.get(t)).map_or(0.0, |&r| 1.0 / (1.0 + r as f64 / 10.0));
-                            (i, self.profile.similarity(anchor, it) + 0.8 * rec + 0.2 * self.scores[i])
+                            (i, self.profile.similarity(a, i) + 0.8 * rec + 0.2 * self.scores[i])
                         })
                         .collect();
                     let title = titled(format!("Parce que vous avez regardé {}", anchor.name), &anchor.name);
