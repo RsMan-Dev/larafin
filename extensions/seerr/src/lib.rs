@@ -64,20 +64,42 @@ fn readable(path: &str) -> bool {
     !path.contains("..") && READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/'))
 }
 
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 fn seerr(settings: &Settings, mut request: Request) -> Result<Response, String> {
     if settings.url.is_empty() || settings.api_key.is_empty() {
         return Ok(Response::text(503, "Seerr is not set up"));
     }
+    // An unreachable Seerr is asked again a minute later, not by every row of every home.
+    // Per address, so a corrected URL is tried at once; the value is until when, in seconds since 1970.
+    let down = format!("down:{}", settings.url);
+    if host::get(&down).and_then(|b| String::from_utf8(b).ok()?.parse::<u64>().ok()).is_some_and(|until| until > now()) {
+        return Ok(Response::text(503, "Seerr is unreachable"));
+    }
     request.path = format!("{}/api/v1{}", settings.url.trim_end_matches('/'), request.path);
-    host::fetch(&request.with_header("x-api-key", &settings.api_key).with_header("accept", "application/json"))
+    let answer = host::fetch(&request.with_header("x-api-key", &settings.api_key).with_header("accept", "application/json"));
+    answer.or_else(|e| {
+        host::set(&down, (now() + 60).to_string().as_bytes());
+        host::log(larafin_sdk::LogLevel::Warn, &format!("Seerr unreachable, paused for a minute: {e}"));
+        Ok(Response::text(503, "Seerr is unreachable"))
+    })
 }
 
 /// The Seerr account whose name is the caller's.
-fn account(settings: &Settings) -> Result<Option<u64>, String> {
+/// Seerr's own refusal (unreachable, not set up) or a 403 when no account has the caller's name.
+fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
     let me: Me = host::api(&Request::get("/Users/Me"))?.parse()?;
-    let users: Users = seerr(settings, Request::get("/user?take=1000"))?.parse()?;
+    let answer = seerr(settings, Request::get("/user?take=1000"))?;
+    if answer.status != 200 {
+        return Ok(Err(answer));
+    }
+    let users: Users = answer.parse()?;
     let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
-    Ok(users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name)).map(|u| u.id))
+    let found = users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name));
+    Ok(found.map(|u| u.id).ok_or_else(|| Response::text(403, "no Seerr account has your name")))
 }
 
 fn seasons(wanted: &Wanted) -> Option<Seasons> {
@@ -86,7 +108,10 @@ fn seasons(wanted: &Wanted) -> Option<Seasons> {
 
 /// The caller's own requests, newest first.
 fn mine(settings: &Settings) -> Result<Response, String> {
-    let Some(user) = account(settings)? else { return Ok(Response::text(403, "no Seerr account has your name")) };
+    let user = match account(settings)? {
+        Ok(user) => user,
+        Err(refused) => return Ok(refused),
+    };
     seerr(settings, Request::get(&format!("/request?take=50&skip=0&filter=all&sort=added&requestedBy={user}")))
 }
 
@@ -95,7 +120,10 @@ fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
     if wanted.media_type != "movie" && wanted.media_type != "tv" {
         return Ok(Response::text(422, "mediaType is movie or tv"));
     }
-    let Some(user) = account(settings)? else { return Ok(Response::text(403, "no Seerr account has your name")) };
+    let user = match account(settings)? {
+        Ok(user) => user,
+        Err(refused) => return Ok(refused),
+    };
     let filed = Filed { media_type: &wanted.media_type, media_id: wanted.media_id, seasons: seasons(&wanted) };
     seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))
 }
@@ -119,7 +147,7 @@ impl Extension for Seerr {
         };
         let answer = match (request.method.as_str(), request.path.as_str()) {
             ("POST", "/request") => file(&settings, &request),
-        ("GET", "/my-requests") => mine(&settings),
+            ("GET", "/my-requests") => mine(&settings),
             ("GET", path) if readable(path) => seerr(&settings, Request::get(&format!("{path}?{}", request.query))),
             _ => Ok(Response::text(404, "not found")),
         };

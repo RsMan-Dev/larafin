@@ -127,7 +127,8 @@ function homeRow(host, el, key) {
             if (list.length) return links(host, box, title, list, `/web/extensions/seerr/genre/${type}`);
         });
     }
-    if (LINKS[key]) return links(host, el, ...LINKS[key]);
+    // Shown once Seerr answers, so an unreachable Seerr leaves no links to dead pages.
+    if (LINKS[key]) return lazy(el, (signal) => host.fetch('/genres/movie', { signal }).then((r) => r.ok), (box, up) => up && links(host, box, ...LINKS[key]));
 }
 
 /** `lazy` for a page: a failed load shows an alert in place of its content. */
