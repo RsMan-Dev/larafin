@@ -1,6 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
+use tower_http::compression::predicate::{Predicate, SizeAbove};
+use tower_http::compression::CompressionLayer;
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware, framed_cookies};
 use crate::models::User;
@@ -26,6 +28,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::case::rewrite)));
+            // API answers and pages leave compressed; media, images and the prebuilt assets keep their own encoding.
+            middleware.prepend(laravel::http::layer(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(compressible))));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             middleware.trust_hosts(["*"]);
             // A reverse proxy on this machine or network terminates HTTPS: keep its scheme in redirects.
@@ -51,4 +55,9 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// JSON and HTML: what the API and the pages answer.
+fn compressible(_: http::StatusCode, _: http::Version, headers: &http::HeaderMap, _: &http::Extensions) -> bool {
+    headers.get(http::header::CONTENT_TYPE).and_then(|t| t.to_str().ok()).is_some_and(|t| t.starts_with("application/json") || t.starts_with("text/html"))
 }

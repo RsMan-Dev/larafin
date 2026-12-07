@@ -24,6 +24,8 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     assert_eq!(preloaded[format!("/Users/{}/Views", user.id.simple()).as_str()]["Items"][0]["Name"], "Films");
     let token = page.prop("api.token").and_then(|t| t.as_str()).expect("the page gets an API token").to_owned();
     app.get(format!("/users/{}/items/resume", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().assert_json_path("Items.0.Name", "Heat");
+    // pages and API answers over 1 KiB leave compressed when the client accepts it
+    app.get("/web").acting_as(&user).header("accept-encoding", "br").await.assert_ok().assert_header("content-encoding", "br");
     let item = app.get(format!("/web/items/{}", movie.id)).acting_as(&user).await;
     let page = item.assert_inertia();
     page.component("Item").equals("id", movie.id.simple().to_string());
