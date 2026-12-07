@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
-use crate::jellyfin::api::localization::{self, Country, Culture, Rating};
+use crate::jellyfin::api::localization::{self, Country, Culture, ParentalRating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
 use crate::models::{Genre, Image, Item, ItemGenre, User};
@@ -119,7 +119,7 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct EditorOptions {
-    parental_rating_options: &'static Vec<Rating>,
+    parental_rating_options: &'static Vec<ParentalRating>,
     countries: &'static Vec<Country>,
     cultures: &'static Vec<Culture>,
     external_id_infos: Vec<super::metadata::ExternalIdInfo>,
@@ -173,7 +173,7 @@ pub async fn image_index(Authenticated(user): Authenticated<User>, Params(id): P
 
 /// `POST /items/{id}/images/{kind}`: the body is the picture in base64, as jellyfin-web sends it.
 /// It replaces the image of that kind, except backdrops, which pile up.
-pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, kind)): Params<(String, String)>, UseApi(body, _): UseApi<Bytes, media::Image>) -> laravel::Result<NoContent> {
+pub async fn image_store(Authenticated(user): Authenticated<User>, Params((id, kind)): Params<(String, String)>, UseApi(body, _): UseApi<Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
     if !KINDS.contains(&kind.as_str()) {
         return Err(laravel::abort(400));
     }
@@ -195,11 +195,12 @@ pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<
 }
 
 /// `POST /items/{id}/images/{kind}/{index}`: same as without the index, which jellyfin-web never sets apart from 0.
-pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: UseApi<Bytes, media::Image>) -> laravel::Result<NoContent> {
+pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: UseApi<Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
     image_store(user, Params((id, kind)), body).await
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct NewIndex {
     new_index: usize,
 }
@@ -226,6 +227,7 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ContentType {
     content_type: Option<String>,
 }
@@ -246,6 +248,7 @@ pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): 
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct RefreshOptions {
     #[serde(default)]
     replace_all_metadata: bool,

@@ -10,6 +10,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use crate::config::server::Server;
+use crate::jellyfin::configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
 use crate::jellyfin::media;
@@ -159,6 +160,7 @@ pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Vec<Strin
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct BitrateQuery {
     #[serde(default = "defaults::size::<102_400>")]
     size: usize,
@@ -174,16 +176,17 @@ pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Q
 /// Display preferences as sent to clients; stored values are read back in snake_case.
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default, rename_all(serialize = "PascalCase"))]
+#[schemars(rename_all = "PascalCase")]
 pub struct DisplayPrefs {
     id: String,
     client: String,
     sort_by: String,
-    sort_order: String,
+    sort_order: SortOrder,
     remember_indexing: bool,
     remember_sorting: bool,
     primary_image_height: i64,
     primary_image_width: i64,
-    scroll_direction: String,
+    scroll_direction: ScrollDirection,
     show_backdrop: bool,
     show_sidebar: bool,
     custom_prefs: BTreeMap<String, Option<String>>,
@@ -191,12 +194,13 @@ pub struct DisplayPrefs {
 
 impl Default for DisplayPrefs {
     fn default() -> Self {
-        Self { id: String::new(), client: String::new(), sort_by: "SortName".into(), sort_order: "Ascending".into(), remember_indexing: false, remember_sorting: false,
-            primary_image_height: 250, primary_image_width: 250, scroll_direction: "Horizontal".into(), show_backdrop: true, show_sidebar: false, custom_prefs: BTreeMap::new() }
+        Self { id: String::new(), client: String::new(), sort_by: "SortName".into(), sort_order: SortOrder::Ascending, remember_indexing: false, remember_sorting: false,
+            primary_image_height: 250, primary_image_width: 250, scroll_direction: ScrollDirection::Horizontal, show_backdrop: true, show_sidebar: false, custom_prefs: BTreeMap::new() }
     }
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ClientFilter {
     client: Option<String>,
 }
@@ -261,6 +265,7 @@ pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<NoC
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ExternalIds {
     tvdb_id: Option<String>,
     tmdb_id: Option<String>,

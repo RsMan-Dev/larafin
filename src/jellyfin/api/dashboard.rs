@@ -18,7 +18,7 @@ use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::jellyfin::configuration::{BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
+use crate::jellyfin::configuration::{BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
 use crate::jellyfin::scoped::Scoped;
 use crate::config::server::Server;
 use crate::jellyfin::{auth, resources};
@@ -237,6 +237,7 @@ impl Default for Capabilities {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Recent {
     active_within_seconds: Option<i64>,
     id: Option<String>,
@@ -418,7 +419,7 @@ impl Device {
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<DeviceView, Page<Vec<Device>>>> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<DeviceView, Page<Device>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names = section("devices", &server).await?;
     let view = DeviceView {
@@ -484,7 +485,7 @@ pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Qu
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Folder {
+pub struct FolderStorage {
     path: String,
     free_space: i64,
     used_space: i64,
@@ -497,19 +498,19 @@ pub struct Folder {
 pub struct LibraryStorage {
     id: String,
     name: String,
-    folders: Vec<Folder>,
+    folders: Vec<FolderStorage>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Storage {
-    program_data_folder: Folder,
-    web_folder: Folder,
-    image_cache_folder: Folder,
-    cache_folder: Folder,
-    log_folder: Folder,
-    internal_metadata_folder: Folder,
-    transcoding_temp_folder: Folder,
+    program_data_folder: FolderStorage,
+    web_folder: FolderStorage,
+    image_cache_folder: FolderStorage,
+    cache_folder: FolderStorage,
+    log_folder: FolderStorage,
+    internal_metadata_folder: FolderStorage,
+    transcoding_temp_folder: FolderStorage,
     libraries: Vec<LibraryStorage>,
 }
 
@@ -523,7 +524,7 @@ async fn space(path: &str) -> (i64, i64) {
 /// `GET /System/Info/Storage`
 pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Storage>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let folder = |path: String, (free, used): (i64, i64)| Folder { path, free_space: free, used_space: used, storage_type: None, device_id: None };
+    let folder = |path: String, (free, used): (i64, i64)| FolderStorage { path, free_space: free, used_space: used, storage_type: None, device_id: None };
     let local = laravel::config().section::<laravel::config::app::App>().base_path.join("storage").to_string_lossy().into_owned();
     let program = folder(local.clone(), space(&local).await);
     let mut libraries = Vec::new();
@@ -563,7 +564,7 @@ pub struct ActivityEntry {
 }
 
 /// `GET /System/ActivityLog/Entries`: Jellyfin's filters; text ones match as `%x%`; no overview is stored, so that filter finds none.
-pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Page<Vec<ActivityEntry>>>> {
+pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<ActivityQuery>) -> laravel::Result<Json<Page<ActivityEntry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut query = Activity::query();
     if let Some(has) = q.has_user_id {
@@ -617,6 +618,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ActivityQuery {
     #[serde(default)]
     start_index: u64,
@@ -657,21 +659,10 @@ pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<
     Json(vec![AuthProvider { name: "Default Password Reset Provider", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct MetadataOptions {
-    disabled_metadata_savers: Vec<String>,
-    local_metadata_reader_order: Vec<String>,
-    disabled_metadata_fetchers: Vec<String>,
-    metadata_fetcher_order: Vec<String>,
-    disabled_image_fetchers: Vec<String>,
-    image_fetcher_order: Vec<String>,
-}
-
 /// `GET /System/Configuration/MetadataOptions/Default`: no fetchers or savers to order.
 pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<MetadataOptions> {
-    Json(MetadataOptions { disabled_metadata_savers: Vec::new(), local_metadata_reader_order: Vec::new(), disabled_metadata_fetchers: Vec::new(),
-        metadata_fetcher_order: Vec::new(), disabled_image_fetchers: Vec::new(), image_fetcher_order: Vec::new() })
+    Json(MetadataOptions { disabled_metadata_savers: Some(Vec::new()), local_metadata_reader_order: Some(Vec::new()), disabled_metadata_fetchers: Some(Vec::new()),
+        metadata_fetcher_order: Some(Vec::new()), disabled_image_fetchers: Some(Vec::new()), image_fetcher_order: Some(Vec::new()), ..Default::default() })
 }
 
 /// `GET /Library/PhysicalPaths`
@@ -681,6 +672,7 @@ pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::R
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct NewKey {
     app: Option<String>,
 }
@@ -700,7 +692,7 @@ pub struct ApiKey {
 }
 
 /// `GET /Auth/Keys`: each key acts as the admin who created it.
-pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<Vec<ApiKey>>>> {
+pub async fn api_keys(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<ApiKey>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let items: Vec<ApiKey> = keys().await?.iter().map(|d| ApiKey { id: d.id, access_token: d.api_key.as_deref().map(|k| k.to_string()), app_name: d.app_name.clone(),
         date_created: d.created_at.to_string(), date_last_activity: d.last_activity_at.map(|t| t.to_string()) }).collect();

@@ -11,6 +11,7 @@ use crate::jellyfin::{media, resources};
 use crate::models::Item;
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Universal {
     #[serde(default)]
     container: String,

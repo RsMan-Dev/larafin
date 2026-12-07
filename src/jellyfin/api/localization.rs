@@ -41,7 +41,7 @@ pub struct Country {
 
 #[derive(Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Language {
+pub struct LocalizationOption {
     name: String,
     value: String,
 }
@@ -63,7 +63,7 @@ impl Score {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Rating {
+pub struct ParentalRating {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<i32>,
@@ -115,7 +115,7 @@ static CULTURES: LazyLock<Vec<Culture>> = LazyLock::new(|| {
 
 static COUNTRIES: LazyLock<Vec<Country>> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/localization/countries.json")).expect("valid countries"));
 
-static OPTIONS: LazyLock<Vec<Language>> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/localization/options.json")).expect("valid options"));
+static OPTIONS: LazyLock<Vec<LocalizationOption>> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/localization/options.json")).expect("valid options"));
 
 macro_rules! ratings {
     ($($file:literal),* $(,)?) => {
@@ -129,7 +129,7 @@ const SYSTEMS: [&str; 45] = ratings![
 ];
 
 /// Ratings by lower-cased country code, each with Jellyfin's generic ratings added and sorted by score.
-static RATINGS: LazyLock<HashMap<String, Vec<Rating>>> = LazyLock::new(|| {
+static RATINGS: LazyLock<HashMap<String, Vec<ParentalRating>>> = LazyLock::new(|| {
     SYSTEMS
         .iter()
         .map(|text| serde_json::from_str::<System>(text).expect("valid rating system"))
@@ -138,15 +138,15 @@ static RATINGS: LazyLock<HashMap<String, Vec<Rating>>> = LazyLock::new(|| {
 });
 
 /// Ratings of a country without a system: only the generic ones.
-static GENERIC: LazyLock<Vec<Rating>> = LazyLock::new(|| completed(Vec::new()));
+static GENERIC: LazyLock<Vec<ParentalRating>> = LazyLock::new(|| completed(Vec::new()));
 
 /// A rating string's score; a later entry with the same string (any case) replaces the score, not the position.
-fn completed(entries: Vec<Entry>) -> Vec<Rating> {
+fn completed(entries: Vec<Entry>) -> Vec<ParentalRating> {
     let mut at: HashMap<String, usize> = HashMap::new();
-    let mut out: Vec<Rating> = Vec::new();
+    let mut out: Vec<ParentalRating> = Vec::new();
     for entry in entries {
         for name in entry.rating_strings {
-            let rating = Rating { value: Some(entry.rating_score.score), rating_score: Some(entry.rating_score), name: name.clone() };
+            let rating = ParentalRating { value: Some(entry.rating_score.score), rating_score: Some(entry.rating_score), name: name.clone() };
             match at.get(&name.to_lowercase()) {
                 Some(&i) => (out[i].value, out[i].rating_score) = (rating.value, rating.rating_score),
                 None => {
@@ -157,8 +157,8 @@ fn completed(entries: Vec<Entry>) -> Vec<Rating> {
         }
     }
     // Jellyfin never finds a null score here, so "Unrated" is always added.
-    out.push(Rating { name: "Unrated".into(), value: None, rating_score: None });
-    let has = |out: &[Rating], f: &dyn Fn(i32) -> bool| out.iter().any(|r| r.rating_score.is_some_and(|s| f(s.score)));
+    out.push(ParentalRating { name: "Unrated".into(), value: None, rating_score: None });
+    let has = |out: &[ParentalRating], f: &dyn Fn(i32) -> bool| out.iter().any(|r| r.rating_score.is_some_and(|s| f(s.score)));
     for (name, score) in [("Approved", 0), ("10", 10), ("13", 13), ("14", 14)] {
         if !has(&out, &|s| s == score) {
             out.push(generic(name, score));
@@ -176,8 +176,8 @@ fn completed(entries: Vec<Entry>) -> Vec<Rating> {
     out
 }
 
-fn generic(name: &str, score: i32) -> Rating {
-    Rating { name: name.into(), value: Some(score), rating_score: Some(Score { score, sub_score: None }) }
+fn generic(name: &str, score: i32) -> ParentalRating {
+    ParentalRating { name: name.into(), value: Some(score), rating_score: Some(Score { score, sub_score: None }) }
 }
 
 /// Open during the first-run wizard, then to any signed-in user, as Jellyfin's `FirstTimeSetupOrDefault`.
@@ -199,7 +199,7 @@ async fn country() -> laravel::Result<String> {
 }
 
 /// The editor's ratings (of the server's country), countries and cultures.
-pub async fn lists() -> laravel::Result<(&'static Vec<Rating>, &'static Vec<Country>, &'static Vec<Culture>)> {
+pub async fn lists() -> laravel::Result<(&'static Vec<ParentalRating>, &'static Vec<Country>, &'static Vec<Culture>)> {
     Ok((RATINGS.get(&country().await?).unwrap_or(&GENERIC), &COUNTRIES, &CULTURES))
 }
 
@@ -216,13 +216,13 @@ pub async fn countries(request: Request) -> laravel::Result<Json<&'static Vec<Co
 }
 
 /// `GET /Localization/ParentalRatings`
-pub async fn parental_ratings(request: Request) -> laravel::Result<Json<&'static Vec<Rating>>> {
+pub async fn parental_ratings(request: Request) -> laravel::Result<Json<&'static Vec<ParentalRating>>> {
     open(&request).await?;
     Ok(Json(RATINGS.get(&country().await?).unwrap_or(&GENERIC)))
 }
 
 /// `GET /Localization/Options`
-pub async fn options(request: Request) -> laravel::Result<Json<&'static Vec<Language>>> {
+pub async fn options(request: Request) -> laravel::Result<Json<&'static Vec<LocalizationOption>>> {
     open(&request).await?;
     Ok(Json(&OPTIONS))
 }

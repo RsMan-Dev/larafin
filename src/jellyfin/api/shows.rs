@@ -16,6 +16,7 @@ use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, SeriesProgress, User};
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct EpisodeFilters {
     season_id: Option<Uuid>,
     season: Option<i32>,
@@ -27,6 +28,7 @@ pub struct EpisodeFilters {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct NextUpFilters {
     series_id: Option<Uuid>,
     limit: Option<u64>,
@@ -52,7 +54,7 @@ async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
-pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
     let mut seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).get().await?;
     // Like Jellyfin, a season without a number comes last.
@@ -63,7 +65,7 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
-pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
     // Like the controller: `seasonId` wins, `season` is the first season with that number, an unknown one has no episodes.
     let seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).order_by(Item::sort_name).order_by(Item::id);
@@ -109,7 +111,7 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
 }
 
 /// `GET /Shows/NextUp`: per show whose last episode was finished, the next unplayed one, most recent first.
-pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
     let cutoff: Option<Timestamp> = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
     let mut cursors = SeriesProgress::query().filter(SeriesProgress::user_id.eq(user.id) & SeriesProgress::up_next.eq(true));
@@ -163,7 +165,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
-pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
     let mut episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
     let total_record_count = episodes.len() as u64;

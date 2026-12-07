@@ -54,6 +54,7 @@ pub(crate) async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> 
 /// The image part of TMDB's configuration, as Jellyfin's TMDb plugin serves it.
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all(serialize = "PascalCase"))]
+#[schemars(rename_all = "PascalCase")]
 pub struct ImageConfig {
     base_url: String,
     secure_base_url: String,
@@ -276,7 +277,8 @@ pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
 }
 
 #[laravel::query]
-pub struct ImageQuery {
+#[serde(rename_all = "camelCase")]
+pub struct RemoteImageQuery {
     r#type: Option<String>,
     #[serde(default)]
     start_index: usize,
@@ -287,7 +289,7 @@ pub struct ImageQuery {
 }
 
 /// `GET /items/{id}/remote_images`: the pictures of the item's providers, filtered, sorted and paged.
-pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ImageQuery>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<Json<RemoteImages>> {
+pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<String>, Query(q): Query<RemoteImageQuery>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<Json<RemoteImages>> {
     let item = by_id(&id).await?;
     let preferred = language(&server).await?;
     let kind = q.r#type.as_deref();
@@ -434,6 +436,7 @@ impl RemoteImage {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Download {
     r#type: String,
     image_url: String,

@@ -10,6 +10,7 @@ use crate::jellyfin::api::recordings::Live;
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
 use crate::jellyfin::shape::Shape;
+use crate::jellyfin::base_item::BaseItem;
 use crate::models::{Item, PhotoInfo, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
@@ -109,35 +110,13 @@ pub struct ParentImages {
     parent_thumb_image_tag: Option<String>,
 }
 
-/// The item's own images: tags, backdrop tags and blur hashes.
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct ImageMaps {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    image_tags: Option<BTreeMap<String, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    backdrop_image_tags: Option<Vec<String>>,
-    image_blur_hashes: BTreeMap<String, BTreeMap<String, String>>,
-}
-
-#[serialize_extension(view = ItemView, rename_all = "PascalCase")]
+#[serialize_extension(view = ItemView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Item"))]
 impl Item {
-    #[append]
-    fn server_id(&self, view: &ItemView) -> String {
-        view.server_id.clone()
-    }
-
-    /// Always null: no item comes from a channel.
-    #[append]
-    fn channel_id(&self) {}
-
     /// A file still being recorded is a `Recording`, named after its series, as Jellyfin's `BaseItemDto` shows it.
-    #[append(rename = "Type")]
     fn json_type(&self, view: &ItemView) -> &str {
         if view.live.contains_key(&self.id) { "Recording" } else { &self.kind }
     }
 
-    #[append(rename = "Name")]
     fn json_name(&self, view: &ItemView) -> &str {
         match self.series_name() {
             Some(series) if view.live.contains_key(&self.id) => series,
@@ -149,11 +128,6 @@ impl Item {
     #[append(flatten)]
     fn recording(&self, view: &ItemView) -> Option<Live> {
         view.live.get(&self.id).cloned()
-    }
-
-    #[append]
-    fn location_type(&self) -> &'static str {
-        "FileSystem"
     }
 
     /// `#[model]` already names a function after each column, hence `json_`.
@@ -402,10 +376,11 @@ impl Item {
         resources::people(self, view.shape.image_limit("Primary") > 0)
     }
 
-    #[append(flatten)]
-    pub fn image_maps(&self, view: &ItemView) -> ImageMaps {
+    /// What every item has, as Jellyfin's `BaseItemDto`: no item comes from a channel, so `ChannelId` is always null.
+    #[append(extends)]
+    pub fn base(&self, view: &ItemView) -> BaseItem<'_> {
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
-        let mut image_blur_hashes = BTreeMap::<String, BTreeMap<String, String>>::new();
+        let mut image_blur_hashes = BTreeMap::<&str, BTreeMap<String, String>>::new();
         let limit = view.shape.image_limit("Backdrop");
         for image in self.images.as_deref().into_iter().flatten() {
             let kind = image.kind.as_str();
@@ -414,17 +389,19 @@ impl Item {
             }
             let tag = resources::image_tag(image);
             if let Some(hash) = &image.blurhash {
-                image_blur_hashes.entry(kind.to_owned()).or_default().insert(tag.clone(), hash.clone());
+                image_blur_hashes.entry(kind).or_default().insert(tag.clone(), hash.clone());
             }
             if kind == "Backdrop" {
                 backdrop_image_tags.push(tag);
             } else {
-                image_tags.entry(kind.to_owned()).or_insert(tag);
+                image_tags.entry(kind).or_insert(tag);
             }
         }
         let image_tags = view.visible("ImageTags").then_some(image_tags);
         let backdrop_image_tags = view.visible("BackdropImageTags").then_some(backdrop_image_tags);
-        ImageMaps { image_tags, backdrop_image_tags, image_blur_hashes }
+        let user_data = view.visible("UserData").then(|| self.user_data_resource(view));
+        BaseItem { location_type: Some("FileSystem"), image_tags, backdrop_image_tags, image_blur_hashes, user_data, child_count: self.child_count(view),
+            ..BaseItem::new(self.json_type(view), self.id.simple().to_string(), self.json_name(view), &view.server_id, self.media_type()) }
     }
 
     #[append(when)]
@@ -448,7 +425,6 @@ impl Item {
         resources::image(self, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))
     }
 
-    #[append]
     pub fn media_type(&self) -> &'static str {
         match self.kind.as_str() {
             "Audio" => "Audio",
@@ -459,7 +435,6 @@ impl Item {
         }
     }
 
-    #[append(when, rename = "UserData")]
     pub fn user_data_resource(&self, view: &ItemView) -> UserDataResource {
         let mut data = UserDataResource::new(self.user_row(), self, self.key_parent());
         if let Some((total, played)) = self.episode_progress(view) {
@@ -626,7 +601,6 @@ impl Item {
         (self.kind == "Movie").then_some([])
     }
 
-    #[append]
     pub fn child_count(&self, view: &ItemView) -> Option<u64> {
         if let Some(&count) = view.grouped.get(&self.id) {
             return Some(count);

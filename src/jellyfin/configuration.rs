@@ -513,6 +513,7 @@ pub struct XbmcMetadataOptions {
 #[laravel::input]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct TunerHostInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -551,6 +552,7 @@ pub struct TunerHostInfo {
 #[laravel::input]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
 pub struct ListingsProviderInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
@@ -830,7 +832,7 @@ pub struct DisplayPreferencesDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_image_width: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub custom_prefs: Option<std::collections::BTreeMap<String, String>>,
+    pub custom_prefs: Option<std::collections::BTreeMap<String, Option<String>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scroll_direction: Option<ScrollDirection>,
     #[serde(skip_serializing_if = "Option::is_none")]

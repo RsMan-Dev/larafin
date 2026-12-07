@@ -32,8 +32,10 @@ fn width(item: &Item) -> i64 {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Ids {
-    ids: String,
+    #[serde(default)]
+    pub ids: String,
 }
 
 /// `POST /videos/merge_versions?ids=`: the widest file becomes the primary, unless one already is.
@@ -71,7 +73,7 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
 
 /// `GET /videos/{id}/additional_parts`: the stacked files after the first one, as video entries.
 /// shortcut: the parts have no Id and no runtime of their own, upgrade when a client needs them.
-pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Page<Vec<Part>>>> {
+pub async fn parts(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Page<Part>>> {
     let mut item = super::extras::visible(&user, &id).await?;
     item.load(Item::media).await?;
     let paths = item.media_data().map_or(&[][..], |m| m.additional_parts.as_slice());

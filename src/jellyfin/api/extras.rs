@@ -26,11 +26,11 @@ use crate::models::{Activity, Event, Genre, Item, Library, Playback, User, UserI
 /// A year as a `Named`, with the placeholder user data Jellyfin gives it.
 pub(crate) fn year_resource(year: i32, server_id: &str) -> Named {
     let (name, id) = (year.to_string(), name_id("Year", &year.to_string()).simple().to_string());
-    Named { user_data: Some(name_user_data("Year", &name, &id, false)), ..Named::new("Year", id, &name, server_id) }
+    Named::new("Year", id.clone(), &name, server_id, Some(name_user_data("Year", &name, &id, false)))
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
-pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
+pub async fn years(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Json<Page<Named>>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
     let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
@@ -51,8 +51,8 @@ pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params
         .filter(laravel::db::col("year").eq(year) & laravel::db::col("kind").is_in(related))
         .group_by(["kind"]).select(("kind", laravel::db::col("*").count().alias("total"))).get::<(String, i64)>().await?;
     let resource = year_resource(year, &server.id);
-    let tally = HashMap::from([(resource.id.clone(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
-    let resource = Named { counts: browse::NameCounts::of(Some(&tally), &resource.id), ..resource };
+    let tally = HashMap::from([(resource.base.id.clone(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
+    let resource = Named { counts: browse::NameCounts::of(Some(&tally), &resource.base.id), ..resource };
     Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 
@@ -67,6 +67,7 @@ pub(crate) async fn visible_years(user: &User) -> laravel::Result<Vec<i32>> {
 
 /// What `GET /items/suggestions` reads: Jellyfin's `mediaType` and `type` filters, a window and whether to count.
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct SuggestionQuery {
     media_type: Option<String>,
     r#type: Option<String>,
@@ -78,7 +79,7 @@ pub struct SuggestionQuery {
 }
 
 /// `GET /items/suggestions`: items of any kind the filters allow, played or not, at random, as `SuggestionsController`.
-pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<SuggestionQuery>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query): Query<SuggestionQuery>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let filters = ItemQuery::of_kinds(query.r#type.clone().filter(|t| !t.is_empty()), query.media_type.clone());
     let matching = conditions(&user, &filters).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = matching.clone();
@@ -180,6 +181,7 @@ pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ThemeQuery {
     #[serde(default)]
     inherit_from_parent: bool,
@@ -311,6 +313,7 @@ pub async fn client_log(Authenticated(user): Authenticated<User>, UseApi(body, _
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Playing {
     position_ticks: Option<i64>,
     audio_stream_index: Option<i32>,

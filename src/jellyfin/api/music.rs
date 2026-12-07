@@ -27,6 +27,7 @@ fn two_hundred() -> u64 {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct MixQuery {
     id: Option<String>,
     #[serde(default = "two_hundred")]
@@ -34,6 +35,7 @@ pub struct MixQuery {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct LyricQuery {
     file_name: Option<String>,
 }

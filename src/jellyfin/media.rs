@@ -44,6 +44,7 @@ macro_rules! media {
 
 media! {
     Image: "image/*", "binary";
+    Base64Image: "image/*", "byte";
     Video: "video/*", "binary";
     Audio: "audio/*", "binary";
     Font: "font/*", "binary";

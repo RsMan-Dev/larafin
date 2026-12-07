@@ -81,6 +81,7 @@ pub struct RemoteSearchQuery {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ApplyOptions {
     #[serde(default = "defaults::yes")]
     replace_all_images: bool,

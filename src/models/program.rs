@@ -15,11 +15,11 @@ fn not(flag: &bool) -> bool {
 #[model(table = "programs")]
 #[serde(rename_all = "PascalCase")]
 pub struct Program {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(skip_serializing)]
     pub id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(skip_serializing)]
     pub channel_id: Uuid,
-    #[serde(rename = "Name")]
+    #[serde(skip_serializing)]
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub episode_title: Option<String>,

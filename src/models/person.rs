@@ -10,9 +10,10 @@ use crate::models::Image;
 #[model(table = "people", searchable, hooks)]
 #[serde(rename_all = "PascalCase")]
 pub struct Person {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(skip_serializing)]
     pub id: Uuid,
     #[search]
+    #[serde(skip_serializing)]
     pub name: String,
     /// Jellyfin's SQL `lower()` of the name (ASCII only), the /Persons order.
     #[serde(skip)]

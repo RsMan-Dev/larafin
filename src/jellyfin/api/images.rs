@@ -23,6 +23,7 @@ use crate::models::{Channel, Image, Item, Person, Program, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct ImageQuery {
     pub max_width: Option<u32>,
     pub max_height: Option<u32>,
@@ -85,6 +86,7 @@ pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct UserImageQuery {
     user_id: Option<String>,
 }
@@ -114,7 +116,7 @@ pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query
 }
 
 /// `POST /user_image?user_id=`: the body is the picture in base64.
-pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Image>) -> laravel::Result<NoContent> {
+pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Query<UserImageQuery>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
     let mut user = avatar_owner(me, target.user_id).await?;
     let entry = store(&body, "Primary", &format!("user-{}", user.id.simple())).await?;
     if let Some(old) = user.image.clone() {
@@ -141,7 +143,7 @@ pub async fn splash_show(server: Section<Server>, Query(query): Query<ImageQuery
 }
 
 /// `POST /branding/splashscreen`
-pub async fn splash_store(Authenticated(me): Authenticated<User>, server: Section<Server>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Image>) -> laravel::Result<NoContent> {
+pub async fn splash_store(Authenticated(me): Authenticated<User>, server: Section<Server>, UseApi(body, _): UseApi<laravel::axum::body::Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let entry = store(&body, "Splashscreen", "branding").await?;
     if let Some(old) = resources::as_image(&dashboard::section("splashscreen", &server).await?) {

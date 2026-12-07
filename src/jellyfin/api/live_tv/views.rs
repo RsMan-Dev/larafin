@@ -9,7 +9,9 @@ use serde::Serialize;
 use crate::jellyfin::api::browse::name_user_data;
 use crate::jellyfin::api::live_tv::logo_tag;
 use crate::jellyfin::item_attributes::ticks_text;
-use crate::jellyfin::resources::UserDataResource;
+use crate::jellyfin::base_item::BaseItem;
+use crate::jellyfin::media_stream::MediaStreamJson;
+use crate::jellyfin::resources::{ChapterJson, MediaAttachmentJson, UserDataResource};
 use crate::models::{Channel, Program, SeriesTimer, Timer};
 
 /// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.
@@ -75,8 +77,8 @@ struct ChannelDetail {
     taglines: Vec<String>,
     external_urls: Vec<String>,
     remote_trailers: Vec<String>,
-    chapters: Vec<String>,
-    media_streams: Vec<String>,
+    chapters: Vec<ChapterJson>,
+    media_streams: Vec<MediaStreamJson>,
     locked_fields: Vec<String>,
     provider_ids: HashMap<&'static str, &'static str>,
     can_delete: bool,
@@ -107,8 +109,8 @@ struct PlaceholderSource {
     supports_direct_play: bool,
     is_infinite_stream: bool,
     supports_probing: bool,
-    media_streams: [String; 0],
-    media_attachments: [String; 0],
+    media_streams: [MediaStreamJson; 0],
+    media_attachments: [MediaAttachmentJson; 0],
     formats: [String; 0],
     required_http_headers: HashMap<&'static str, &'static str>,
     transcoding_sub_protocol: &'static str,
@@ -124,21 +126,17 @@ struct PlaceholderSource {
     has_segments: bool,
 }
 
-#[serialize_extension(view = ChannelView, rename_all = "PascalCase")]
+#[serialize_extension(view = ChannelView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Channel"))]
 impl Channel {
-    #[append]
-    fn server_id(&self, view: &ChannelView) -> String {
-        view.server_id.clone()
-    }
-
-    #[append(rename = "Type")]
-    fn kind(&self) -> &'static str {
-        "TvChannel"
-    }
-
-    #[append]
-    fn media_type(&self) -> &'static str {
-        "Video"
+    /// A channel is remote and has only its logo, as Jellyfin's `LiveTvChannel`; the user's data only with a user.
+    #[append(extends)]
+    fn base(&self, view: &ChannelView) -> BaseItem<'_> {
+        let id = self.id.simple().to_string();
+        let user_data = view.favorites.as_ref().map(|favorites| UserDataResource {
+            key: self.id.hyphenated().to_string(), ..name_user_data("TvChannel", &self.name, &id, favorites.contains(&id))
+        });
+        let image_tags = self.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect();
+        BaseItem { location_type: Some("Remote"), image_tags: Some(image_tags), user_data, ..BaseItem::new("TvChannel", id, self.name.as_str(), &view.server_id, "Video") }
     }
 
     #[append]
@@ -157,43 +155,8 @@ impl Channel {
     }
 
     #[append(null)]
-    fn channel_id(&self) -> Option<&str> {
-        None
-    }
-
-    #[append]
-    fn location_type(&self) -> &'static str {
-        "Remote"
-    }
-
-    #[append]
-    fn backdrop_image_tags(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    #[append]
-    fn image_blur_hashes(&self) -> HashMap<&'static str, String> {
-        HashMap::new()
-    }
-
-    /// The logo's address as its tag, as `images::item` serves it.
-    #[append]
-    fn image_tags(&self) -> HashMap<&'static str, String> {
-        self.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect()
-    }
-
-    #[append(null)]
     fn current_program(&self, view: &ChannelView) -> Option<Program> {
         view.airing.get(&self.id).cloned()
-    }
-
-    #[append]
-    fn user_data(&self, view: &ChannelView) -> Option<UserDataResource> {
-        let favorites = view.favorites.as_ref()?;
-        let id = self.id.simple().to_string();
-        let mut data = name_user_data("TvChannel", &self.name, &id, favorites.contains(&id));
-        data.key = self.id.hyphenated().to_string();
-        Some(data)
     }
 
     #[append(when = "Detail", flatten)]
@@ -228,21 +191,19 @@ impl Channel {
     }
 }
 
-#[serialize_extension(view = ProgramView, rename_all = "PascalCase")]
+#[serialize_extension(view = ProgramView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Program"))]
 impl Program {
-    #[append]
-    fn server_id(&self, view: &ProgramView) -> String {
-        view.server_id.clone()
-    }
-
-    #[append(rename = "Type")]
-    fn kind(&self) -> &'static str {
-        "Program"
-    }
-
-    #[append]
-    fn media_type(&self, view: &ProgramView) -> &'static str {
-        if view.channel_names.is_some() { "Video" } else { "Unknown" }
+    /// The key Jellyfin gives a programme's placeholder user data: its title and episode title, with no separator.
+    #[append(extends)]
+    fn base(&self, view: &ProgramView) -> BaseItem<'_> {
+        let user_data = UserDataResource {
+            key: format!("Program-{}{}", self.title, self.episode_title.as_deref().unwrap_or_default()),
+            ..name_user_data("Program", &self.title, &self.id.simple().to_string(), false)
+        };
+        let media_type = if view.channel_names.is_some() { "Video" } else { "Unknown" };
+        let image_tags = self.image_url.iter().map(|url| ("Primary", logo_tag(url))).collect();
+        BaseItem { channel_id: Some(self.channel_id.simple().to_string()), image_tags: Some(image_tags), user_data: Some(user_data),
+            ..BaseItem::new("Program", self.id.simple().to_string(), self.title.as_str(), &view.server_id, media_type) }
     }
 
     #[append(when)]
@@ -268,29 +229,6 @@ impl Program {
     #[append(when)]
     fn genres(&self) -> Vec<String> {
         self.categories.0.clone()
-    }
-
-    #[append]
-    fn image_tags(&self) -> HashMap<&'static str, String> {
-        self.image_url.iter().map(|url| ("Primary", logo_tag(url))).collect()
-    }
-
-    #[append]
-    fn backdrop_image_tags(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    #[append]
-    fn image_blur_hashes(&self) -> HashMap<&'static str, String> {
-        HashMap::new()
-    }
-
-    /// The key Jellyfin gives a programme's placeholder user data: its title and episode title, with no separator.
-    #[append]
-    fn user_data(&self) -> UserDataResource {
-        let mut data = name_user_data("Program", &self.title, &self.id.simple().to_string(), false);
-        data.key = format!("Program-{}{}", self.title, self.episode_title.as_deref().unwrap_or_default());
-        data
     }
 
     #[append]

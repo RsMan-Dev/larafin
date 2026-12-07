@@ -10,11 +10,7 @@ use crate::jellyfin::resources;
 use crate::jellyfin::live_tv::recorder;
 use crate::models::{Item, Library, PlaylistUser, Recording, User, media_file};
 
-#[laravel::query]
-pub struct Ids {
-    #[serde(default)]
-    ids: String,
-}
+use super::versions::Ids;
 
 /// Jellyfin's rule: `EnableContentDeletion`, or the item's library listed in `EnableContentDeletionFromFolders`.
 pub fn allowed(user: &User, item: &Item) -> bool {

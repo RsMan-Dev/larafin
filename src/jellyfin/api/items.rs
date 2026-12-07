@@ -12,6 +12,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::browse::{PersonView, favorite_names};
 use crate::jellyfin::defaults;
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
@@ -19,39 +20,21 @@ use crate::jellyfin::scoped::Scoped;
 use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, SeriesProgress, Trailer, TunerHost, User, UserItem};
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct ViewUserData {
-    playback_position_ticks: i64,
-    play_count: i32,
-    is_favorite: bool,
-    played: bool,
-    key: String,
-    item_id: String,
-}
-
 /// A folder as Jellyfin writes it in full: a library, the user's root or playlists folder, a library's physical folder.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
+#[schemars(transform = crate::jellyfin::base_item::Kinds("View"))]
 pub struct View {
-    id: String,
-    name: String,
-    server_id: String,
+    #[serde(flatten)]
+    #[schemars(schema_with = "extends::<BaseItem<'static>>")]
+    pub(crate) base: BaseItem<'static>,
     #[serde(skip_serializing_if = "Option::is_none")]
     etag: Option<String>,
-    channel_id: Option<String>,
-    #[serde(rename = "Type")]
-    kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     collection_type: Option<String>,
     is_folder: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) parent_id: Option<Option<String>>, // Some(None): the root, whose empty parent Guid Jellyfin writes as null
-    image_tags: HashMap<&'static str, String>,
-    backdrop_image_tags: Vec<String>,
-    image_blur_hashes: HashMap<&'static str, String>,
-    location_type: &'static str,
-    media_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     date_created: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,8 +45,6 @@ pub struct View {
     display_preferences_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chapters: Option<[&'static str; 0]>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    child_count: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     can_delete: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,14 +79,13 @@ pub struct View {
     tags: Option<[&'static str; 0]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_ids: Option<HashMap<&'static str, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    user_data: Option<ViewUserData>,
 }
 
 impl View {
     /// `/Library/MediaFolders` has no user: no user data, play access nor child count.
     fn without_user(self) -> Self {
-        Self { user_data: None, play_access: None, child_count: None, date_last_media_added: None, ..self }
+        let base = BaseItem { user_data: None, child_count: None, ..self.base };
+        Self { base, play_access: None, date_last_media_added: None, ..self }
     }
 
     /// What `Fields` asks for, as Jellyfin gates a folder's properties; the others are left out.
@@ -118,7 +98,7 @@ impl View {
         view.chapters = view.chapters.filter(|_| has("Chapters"));
         view.sort_name = view.sort_name.filter(|_| has("SortName"));
         view.display_preferences_id = view.display_preferences_id.filter(|_| has("DisplayPreferencesId"));
-        view.child_count = view.child_count.filter(|_| has("ChildCount"));
+        view.base.child_count = view.base.child_count.filter(|_| has("ChildCount"));
         view.can_delete = view.can_delete.filter(|_| has("CanDelete"));
         view.can_download = view.can_download.filter(|_| has("CanDownload"));
         view.enable_media_source_display = view.enable_media_source_display.filter(|_| has("EnableMediaSourceDisplay"));
@@ -152,6 +132,7 @@ pub struct MediaDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct ItemDetail {
     #[serde(flatten)]
+    #[schemars(schema_with = "extends::<Item>")]
     item: Item,
     #[serde(flatten)]
     media: Option<MediaDetail>,
@@ -161,6 +142,7 @@ pub struct ItemDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct PersonDetail {
     #[serde(flatten)]
+    #[schemars(schema_with = "extends::<Person>")]
     person: Person,
     movie_count: u64,
     series_count: u64,
@@ -181,12 +163,13 @@ pub enum Detail {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Listing {
-    Roots(Page<Vec<View>>),
+    Roots(Page<View>),
     Items(Page),
-    Found(Page<Vec<super::search::Found>>),
+    Found(Page<super::search::Found>),
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 #[derive(Clone)]
 pub struct ItemQuery {
     pub(crate) parent_id: Option<String>,
@@ -279,33 +262,26 @@ fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str
 
 /// A folder of the user's root: a library, the playlists folder, or the root itself.
 pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
+    let user_data = resources::UserDataResource::untouched(id.clone(), parse_id(&id).unwrap_or_default());
+    let base = BaseItem { location_type: Some("FileSystem"), user_data: Some(user_data), child_count: Some(children.max(0) as u64),
+        ..BaseItem::new(kind, id.clone(), name.to_owned(), server_id, "Unknown") };
     View {
+        base,
         date_created: Some(created_at),
         date_last_media_added: Some(resources::NEVER),
         sort_name: Some(Item::sort_key(name)),
         display_preferences_id: Some(id.clone()),
         chapters: Some([]),
-        child_count: Some(children),
         can_delete: Some(false),
         can_download: Some(false),
         enable_media_source_display: Some(true),
         play_access: Some("Full"),
         local_trailer_count: Some(0),
         special_feature_count: Some(0),
-        user_data: Some(ViewUserData { playback_position_ticks: 0, play_count: 0, is_favorite: false, played: false, key: id.clone(), item_id: id.clone() }),
-        name: name.to_owned(),
-        server_id: server_id.to_owned(),
         etag: Some(crate::jellyfin::name_id::etag(&id)),
-        channel_id: None,
-        kind,
         collection_type: collection_type.map(str::to_owned),
         is_folder: true,
         parent_id: None,
-        image_tags: HashMap::new(),
-        backdrop_image_tags: Vec::new(),
-        image_blur_hashes: HashMap::new(),
-        location_type: "FileSystem",
-        media_type: "Unknown",
         lock_data: Some(false),
         locked_fields: Some([]),
         external_urls: Some([]),
@@ -317,19 +293,18 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
         taglines: Some([]),
         tags: Some([]),
         provider_ids: Some(HashMap::new()),
-        id,
     }
 }
 
 /// `GET /Library/MediaFolders`: one entry per library.
-pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<Vec<View>>>> {
+pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<View>>> {
     let items: Vec<View> = library_views(&server.id, None).await?.into_iter().map(View::without_user).collect();
     let total_record_count = items.len() as u64;
     Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// `GET /UserViews`: one entry per library the user may open.
-pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<View>>>> {
+pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<View>>> {
     let mut items = library_views(&server.id, Some(&user)).await?;
     if let Some(live) = live_tv_view(&user, &server.id).await? {
         items.insert(items.partition_point(|v| v.sort_name < live.sort_name), live);
@@ -667,7 +642,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             if id == playlists_id() || id == user.id {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)).into_response().into());
             }
-            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.id == id.simple().to_string()) {
+            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.base.id == id.simple().to_string()) {
                 return Ok(Json(Detail::Library(live)).into_response().into());
             }
             if let Some(channel) = Channel::find(id).await? {
@@ -883,7 +858,7 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 }
 
 /// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Server>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {

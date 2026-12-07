@@ -99,8 +99,8 @@ impl VisitMut for AsWritten {
 }
 
 /// `#[serialize_extension(view = ItemView, rename_all = "PascalCase")]` on `impl Model`, with `#[append]`,
-/// `#[append(when)]`, `#[append(when = "Key", rename = "Key")]`, `#[append(flatten)]` or `#[append(null)]` (a `None` written
-/// as `null`) on its accessors.
+/// `#[append(when)]`, `#[append(when = "Key", rename = "Key")]`, `#[append(flatten)]`, `#[append(extends)]` (a flattened base its
+/// schema extends, see `base_item::extends`) or `#[append(null)]` (a `None` written as `null`) on its accessors.
 ///
 /// Generates `ModelJson<'json>` (the model's columns, then one field per accessor; `when` shows it only if the view's
 /// `visible("Key")`, `Option`s are omitted when `None`), `ModelJson::new(&model, &view)`, the model's `Serialize`
@@ -116,28 +116,31 @@ pub fn serialize_extension(args: TokenStream, item: TokenStream) -> TokenStream 
 struct Options {
     view: Path,
     rename_all: Option<LitStr>,
-    /// `schema = false` on a `#[laravel::input]` model, whose derive already gives its schema.
-    schema: bool,
+    /// `schema = "Name"` on a `#[laravel::input]` model, whose derive already gives its schema: the answer is described under that name.
+    schema: Option<LitStr>,
+    /// `transform = expr`: a `schemars::transform::Transform` run on the generated schema.
+    transform: Option<syn::Expr>,
 }
 
 impl Parse for Options {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let (mut view, mut rename_all, mut schema) = (None, None, true);
+        let (mut view, mut rename_all, mut schema, mut transform) = (None, None, None, None);
         while !input.is_empty() {
             let key: Ident = input.parse()?;
             input.parse::<Token![=]>()?;
             match key.to_string().as_str() {
                 "view" => view = Some(input.parse()?),
                 "rename_all" => rename_all = Some(input.parse()?),
-                "schema" => schema = input.parse::<syn::LitBool>()?.value,
-                _ => return Err(syn::Error::new(key.span(), "expected `view`, `rename_all` or `schema`")),
+                "schema" => schema = Some(input.parse()?),
+                "transform" => transform = Some(input.parse()?),
+                _ => return Err(syn::Error::new(key.span(), "expected `view`, `rename_all`, `schema` or `transform`")),
             }
             if input.parse::<Option<Token![,]>>()?.is_none() {
                 break;
             }
         }
         let view = view.ok_or_else(|| input.error("expected `view = ViewType`"))?;
-        Ok(Options { view, rename_all, schema })
+        Ok(Options { view, rename_all, schema, transform })
     }
 }
 
@@ -178,7 +181,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
         let ImplItem::Fn(method) = item else { continue };
         let Some(at) = method.attrs.iter().position(|a| a.path().is_ident("append")) else { continue };
         let attr = method.attrs.remove(at);
-        let (mut when, mut rename, mut flatten, mut null) = (None, None, false, false);
+        let (mut when, mut rename, mut flatten, mut extends, mut null) = (None, None, false, false, false);
         if matches!(attr.meta, Meta::List(_)) {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("when") {
@@ -187,10 +190,12 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
                     rename = Some(meta.value()?.parse::<LitStr>()?.value());
                 } else if meta.path.is_ident("flatten") {
                     flatten = true;
+                } else if meta.path.is_ident("extends") {
+                    extends = true;
                 } else if meta.path.is_ident("null") {
                     null = true;
                 } else {
-                    return Err(meta.error("expected `when`, `rename`, `flatten` or `null`"));
+                    return Err(meta.error("expected `when`, `rename`, `flatten`, `extends` or `null`"));
                 }
                 Ok(())
             })?;
@@ -210,7 +215,10 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             None => (ty, call),
         };
         let mut attrs = Vec::new();
-        if flatten {
+        if extends {
+            let schema = format!("crate::jellyfin::base_item::extends::<{}>", quote!(#ty)).replace(' ', "");
+            attrs.push(quote!(#[serde(flatten)] #[schemars(schema_with = #schema)]));
+        } else if flatten {
             attrs.push(quote!(#[serde(flatten)]));
         } else if is_option(&ty) && !null {
             attrs.push(quote!(#[serde(skip_serializing_if = "Option::is_none")]));
@@ -226,7 +234,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
     let name = &path.path.segments.last().expect("a path has a segment").ident;
     let json = quote::format_ident!("{name}Json");
     let columns = format!("{name}::serialize");
-    let schema_impl = options.schema.then(|| {
+    let schema_impl = options.schema.is_none().then(|| {
         quote! {
             impl ::schemars::JsonSchema for #model {
                 fn schema_name() -> ::std::borrow::Cow<'static, str> {
@@ -239,14 +247,16 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             }
         }
     });
-    let (schema, shadow) = (name.to_string(), format!("{}::columns_schema", quote!(#model).to_string().replace(' ', "")));
+    let (schema, shadow) = (options.schema.as_ref().map_or_else(|| name.to_string(), LitStr::value), format!("{}::columns_schema", quote!(#model).to_string().replace(' ', "")));
     let rename_all = options.rename_all.map(|rule| quote!(#[serde(rename_all = #rule)]));
+    let transform = options.transform.map(|t| quote!(#[schemars(transform = #t)]));
     Ok(quote! {
         #block
 
         /// A model's columns, then its accessors marked `#[append]` that the view shows.
         #[derive(::serde::Serialize, ::schemars::JsonSchema)]
         #[schemars(rename = #schema)]
+        #transform
         #rename_all
         pub struct #json<'json> {
             #[serde(flatten, serialize_with = #columns)]

@@ -17,6 +17,7 @@ use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct CollectionQuery {
     name: Option<String>,
     #[serde(default)]
@@ -33,13 +34,14 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
     Item::first_where(Item::id.eq(id) & Item::kind.eq("BoxSet")).await?.or_abort(404)
 }
 
-/// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
+/// The id of a new collection or playlist.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Created {
-    id: String,
+    pub id: String,
 }
 
+/// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
 pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<CollectionQuery>) -> laravel::Result<Json<Created>> {
     user.authorize(AdminPolicy::manage_collections, ()).await?;
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
@@ -67,6 +69,7 @@ pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Holding {
     #[serde(default)]
     start_index: u64,
@@ -74,7 +77,7 @@ pub struct Holding {
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
-pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let id = parse_id(&id).or_abort(404)?;
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));

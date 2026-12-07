@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, col};
@@ -15,11 +15,13 @@ use crate::jellyfin::api::items::{ItemQuery, conditions, find_visible, restricte
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
+use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
 use crate::models::{Genre, Image, Item, Library, NameFavorite, Person, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Paging {
     search_term: Option<String>,
     #[serde(default)]
@@ -33,6 +35,7 @@ pub struct Paging {
 
 /// The credit filters of `/persons`.
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct PersonFilter {
     #[serde(default)]
     person_types: String,
@@ -47,27 +50,19 @@ pub struct PersonFilter {
 /// A genre, music genre, artist or studio known by name, or a year, as Jellyfin's name resource.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
+#[schemars(transform = crate::jellyfin::base_item::Kinds("Named"))]
 pub struct Named {
-    pub(crate) name: String,
-    pub(crate) id: String,
-    pub(crate) server_id: String,
-    #[serde(rename = "Type")]
-    pub(crate) kind: &'static str,
-    pub(crate) image_tags: HashMap<&'static str, String>,
-    pub(crate) backdrop_image_tags: Vec<String>,
-    pub(crate) channel_id: Option<String>,
-    pub(crate) image_blur_hashes: HashMap<&'static str, HashMap<String, String>>,
-    pub(crate) location_type: &'static str,
-    pub(crate) media_type: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) user_data: Option<UserDataResource>,
+    #[serde(flatten)]
+    #[schemars(schema_with = "extends::<BaseItem<'static>>")]
+    pub(crate) base: BaseItem<'static>,
     #[serde(flatten)]
     pub(crate) counts: NameCounts,
 }
 
 impl Named {
-    pub(crate) fn new(kind: &'static str, id: String, name: &str, server_id: &str) -> Self {
-        Named { name: name.to_owned(), id, server_id: server_id.to_owned(), kind, image_tags: HashMap::new(), backdrop_image_tags: Vec::new(), channel_id: None, image_blur_hashes: HashMap::new(), location_type: "FileSystem", media_type: "Unknown", user_data: None, counts: NameCounts::default() }
+    pub(crate) fn new(kind: &'static str, id: String, name: &str, server_id: &str, user_data: Option<UserDataResource>) -> Self {
+        let base = BaseItem { location_type: Some("FileSystem"), user_data, ..BaseItem::new(kind, id, name.to_owned(), server_id, "Unknown") };
+        Named { base, counts: NameCounts::default() }
     }
 }
 
@@ -86,52 +81,18 @@ impl PersonView {
     }
 }
 
-#[larafin_macros::serialize_extension(view = PersonView, rename_all = "PascalCase")]
+#[larafin_macros::serialize_extension(view = PersonView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Person"))]
 impl Person {
-    #[append]
-    fn server_id(&self, view: &PersonView) -> String {
-        view.server_id.clone()
-    }
-
-    #[append(rename = "Type")]
-    fn kind(&self) -> &'static str {
-        "Person"
-    }
-
-    #[append]
-    fn backdrop_image_tags(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    #[append(null)]
-    fn channel_id(&self) -> Option<String> {
-        None
-    }
-
-    #[append]
-    fn image_tags(&self) -> HashMap<&'static str, String> {
-        self.primary().map(|i| ("Primary", resources::image_tag(i))).into_iter().collect()
-    }
-
-    #[append]
-    fn image_blur_hashes(&self) -> HashMap<&'static str, HashMap<String, String>> {
-        self.primary().and_then(|i| Some((resources::image_tag(i), i.blurhash.clone()?))).map(|(tag, hash)| HashMap::from([("Primary", HashMap::from([(tag, hash)]))])).unwrap_or_default()
-    }
-
-    #[append]
-    fn location_type(&self) -> &'static str {
-        "FileSystem"
-    }
-
-    #[append]
-    fn media_type(&self) -> &'static str {
-        "Unknown"
-    }
-
-    #[append(when)]
-    fn user_data(&self, view: &PersonView) -> UserDataResource {
+    #[append(extends)]
+    fn base(&self, view: &PersonView) -> BaseItem<'_> {
         let id = self.id.simple().to_string();
-        name_user_data("Person", &self.name, &id, view.favorites.contains(&id))
+        let user_data = view.visible("UserData").then(|| name_user_data("Person", &self.name, &id, view.favorites.contains(&id)));
+        let primary = self.primary();
+        let image_tags = primary.map(|i| ("Primary", resources::image_tag(i))).into_iter().collect();
+        let image_blur_hashes = primary.and_then(|i| Some((resources::image_tag(i), i.blurhash.clone()?)))
+            .map(|(tag, hash)| BTreeMap::from([("Primary", BTreeMap::from([(tag, hash)]))])).unwrap_or_default();
+        BaseItem { location_type: Some("FileSystem"), user_data, image_tags: Some(image_tags), image_blur_hashes,
+            ..BaseItem::new("Person", id, self.name.as_str(), &view.server_id, "Unknown") }
     }
 
     #[append(flatten)]
@@ -151,7 +112,7 @@ pub(crate) fn name_key(kind: &str, name: &str) -> String {
 
 /// The placeholder user data of a studio or person, keyed as Jellyfin keys them.
 pub(crate) fn name_user_data(kind: &str, name: &str, id: &str, is_favorite: bool) -> UserDataResource {
-    UserDataResource { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite, likes: None, played: false, last_played_date: None, key: name_key(kind, name), item_id: parse_id(id).unwrap_or_default(), unplayed_item_count: None }
+    UserDataResource { is_favorite, ..UserDataResource::untouched(name_key(kind, name), parse_id(id).unwrap_or_default()) }
 }
 
 /// The `name_id`s of the persons, genres and studios the user marked as favorite.
@@ -310,8 +271,10 @@ pub(crate) async fn person_counts(user: &User, ids: &[Uuid]) -> laravel::Result<
 /// Jellyfin's full JSON of a genre, studio, year or artist known only by name: placeholders around the resource.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
+#[schemars(bound = "T: schemars::JsonSchema")]
 pub struct NameDetail<T> {
     #[serde(flatten)]
+    #[schemars(schema_with = "extends::<T>")]
     resource: T,
     etag: String,
     date_created: String,
@@ -349,12 +312,12 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
+pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Named>>> {
     let counted = counts_asked(&query, &shape);
     genres_of(auth, query, page, shape, server, counted).await
 }
 
-async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>, counted_asked: bool) -> laravel::Result<Json<Page<Vec<Named>>>> {
+async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>, counted_asked: bool) -> laravel::Result<Json<Page<Named>>> {
     let (favorite, query) = query.take_favorite();
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let mut base = Genre::query().filter(tagging(matching, &query));
@@ -376,7 +339,7 @@ async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query
     let tally = if counted_asked { Some(genre_counts(&user, &query, &ids).await?) } else { None };
     let items = genres.iter().map(|g| {
         let id = g.id.simple().to_string();
-        Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Genre", id, &g.name, &server.id) }
+        Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Genre", id, &g.name, &server.id, None) }
     }).collect();
     Ok(Json(Page { items, total_record_count, start_index, owner_id: None }))
 }
@@ -392,17 +355,17 @@ async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, 
     let tally = genre_counts(&user, &query, &[id]).await?;
     let id_text = id.simple().to_string();
     let favorite = favorite_names(&user).await?.contains(&id_text);
-    let resource = Named { kind, user_data: Some(name_user_data(kind, &name, &id_text, favorite)), counts: NameCounts::of(Some(&tally), &id_text), ..Named::new(kind, id_text, &name, &server.id) };
+    let resource = Named { counts: NameCounts::of(Some(&tally), &id_text), ..Named::new(kind, id_text.clone(), &name, &server.id, Some(name_user_data(kind, &name, &id_text, favorite))) };
     Ok(Json(name_detail(resource, &name).await?))
 }
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
-pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
+pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Named>>> {
     // Jellyfin counts a music genre's items only when asked: the kinds forced here are not a request for counts.
     let counted = shape.has("ItemCounts");
     query.include_item_types = Some("Audio,MusicAlbum".to_owned());
     let Json(mut paged) = genres_of(auth, Query(query), page, shape, server, counted).await?;
-    paged.items.iter_mut().for_each(|g| g.kind = "MusicGenre");
+    paged.items.iter_mut().for_each(|g| g.base.kind = "MusicGenre".into());
     Ok(Json(paged))
 }
 
@@ -412,16 +375,16 @@ pub async fn music_genre(auth: Authenticated<User>, name: Params<String>, query:
 }
 
 /// `GET /artists`: the music artists by name.
-pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     artist_page(&user, query, page, shape, &server.id, false).await
 }
 
 /// `GET /artists/album_artists`: the music artists that have an album.
-pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     artist_page(&user, query, page, shape, &server.id, true).await
 }
 
-async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, server_id: &str, with_album: bool) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, server_id: &str, with_album: bool) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let mut conds = conditions(user, &query).await?;
     conds.push(Item::kind.eq("MusicArtist"));
     if with_album {
@@ -465,7 +428,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
 pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<UseApi<Response, Json<Item>>> {
     let Some(mut item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
-        let resource = Named { user_data: Some(name_user_data("Artist", &name, &id.simple().to_string(), false)), counts: NameCounts::of(Some(&Tally::new()), ""), ..Named::new("MusicArtist", id.simple().to_string(), &name, &server.id) };
+        let resource = Named { counts: NameCounts::of(Some(&Tally::new()), ""), ..Named::new("MusicArtist", id.simple().to_string(), &name, &server.id, Some(name_user_data("Artist", &name, &id.simple().to_string(), false))) };
         return Ok(Json(name_detail(resource, &name).await?).into_response().into());
     };
     // Jellyfin counts the tracks the artist sings or heads, and the albums it heads.
@@ -480,7 +443,7 @@ pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Para
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<PersonView, Page<Vec<Person>>>> {
+pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<PersonView, Page<Person>>> {
     let favorites = favorite_names(&user).await?;
     let mut base = Person::query();
     let credited = |c: db::Condition| Person::id.is_in(db::table("item_person").select(["person_id"]).filter(c));
@@ -545,7 +508,7 @@ pub async fn person(Authenticated(user): Authenticated<User>, Params(name): Para
 /// `GET /items/{id}/similar`: as Jellyfin 12.4's local providers. A movie or trailer ranks items by shared genres,
 /// tags, studios, directors and actors; a series, album, artist or track takes random items of its kind that share
 /// a genre or a tag; anything else has none.
-pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = find_visible(id, &user).await?.or_abort(404)?;
     let limit = page.limit.unwrap_or(50) as usize;
@@ -767,7 +730,7 @@ pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
-pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<Named>>>> {
+pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Json<Page<Named>>> {
     let (favorite, query) = query.take_favorite();
     let matching = conditions(&user, &query).await?;
     let favorites = favorite_names(&user).await?;
@@ -779,17 +742,18 @@ pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Que
     let tally = if counts_asked(&query, &shape) { Some(studio_counts(&user, &query, &window).await?) } else { None };
     let items = window.iter().map(|n| {
         let id = resources::studio_id(n);
-        Named { counts: NameCounts::of(tally.as_ref(), &id), user_data: shape.user_data().then(|| name_user_data("Studio", n, &id, favorites.contains(&id))), ..Named::new("Studio", id, n, &server.id) }
+        Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Studio", id.clone(), n, &server.id, shape.user_data().then(|| name_user_data("Studio", n, &id, favorites.contains(&id)))) }
     }).collect();
     Ok(Json(Page { items, total_record_count: names.len() as u64, start_index, owner_id: None }))
 }
 
 /// `GET /studios/{name}`: one studio with its counts; an unknown name is a studio without items, as Jellyfin makes one.
 pub async fn studio(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>, server: Section<Server>) -> laravel::Result<Json<NameDetail<Named>>> {
-    let resource = Named::new("Studio", resources::studio_id(&name), &name, &server.id);
-    let favorite = favorite_names(&user).await?.contains(&resource.id);
+    let id = resources::studio_id(&name);
+    let favorite = favorite_names(&user).await?.contains(&id);
     let tally = studio_counts(&user, &query, std::slice::from_ref(&name)).await?;
-    let resource = Named { counts: NameCounts::of(Some(&tally), &resource.id), user_data: Some(name_user_data("Studio", &name, &resource.id, favorite)), ..resource };
+    let user_data = Some(name_user_data("Studio", &name, &id, favorite));
+    let resource = Named { counts: NameCounts::of(Some(&tally), &id), ..Named::new("Studio", id, &name, &server.id, user_data) };
     Ok(Json(name_detail(resource, &name).await?))
 }
 

@@ -288,6 +288,7 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Filter {
     is_hidden: Option<bool>,
     #[serde(default = "defaults::yes")]

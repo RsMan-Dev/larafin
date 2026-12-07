@@ -87,6 +87,7 @@ pub async fn initiate(request: Request) -> laravel::Result<Json<Status>> {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Secret {
     secret: String,
 }
@@ -98,6 +99,7 @@ pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Status
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Approval {
     code: String,
     user_id: Option<String>,

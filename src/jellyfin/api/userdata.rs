@@ -134,12 +134,13 @@ async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Use
 }
 
 #[laravel::query]
-pub struct Rating {
+#[serde(rename_all = "camelCase")]
+pub struct RatingQuery {
     likes: bool,
 }
 
 /// `POST /user_items/{id}/rating?likes=`
-pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<Rating>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<RatingQuery>) -> laravel::Result<Json<UserDataResource>> {
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: Some(rating.likes) }).await?;

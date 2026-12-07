@@ -70,6 +70,7 @@ impl Report {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct StreamChoice {
     audio_stream_index: Option<u32>,
     subtitle_stream_index: Option<u32>,

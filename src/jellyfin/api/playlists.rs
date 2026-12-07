@@ -8,15 +8,18 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::base_item::extends;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::Server;
+use crate::jellyfin::api::collections::Created;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{csv_ids, parse_id};
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct PlaylistQuery {
     name: Option<String>,
     #[serde(default)]
@@ -25,12 +28,14 @@ pub struct PlaylistQuery {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct EntryQuery {
     #[serde(default)]
     entry_ids: String,
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct PageQuery {
     #[serde(default)]
     start_index: u64,
@@ -63,12 +68,6 @@ pub struct EditInput {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Created {
-    id: String,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
 pub struct PlaylistDetail {
     open_access: bool,
     shares: Vec<PlaylistUser>,
@@ -80,6 +79,7 @@ pub struct PlaylistDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct EntryResource {
     #[serde(flatten)]
+    #[schemars(schema_with = "extends::<Item>")]
     item: Item,
     playlist_item_id: String,
 }
@@ -210,7 +210,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<EntryResource>>>> {
+pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
     let counted = base.clone();

@@ -19,7 +19,7 @@ use crate::models::{Document, Genre, Image, Library, Media, Person, Stored, User
 #[model(searchable, hooks)]
 #[serde(rename_all = "PascalCase")]
 pub struct Item {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(skip_serializing)]
     pub id: Uuid,
     #[serde(skip)]
     pub library_id: Option<Uuid>,

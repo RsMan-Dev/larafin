@@ -51,7 +51,8 @@ async fn scan(library: &Library, refresh: bool) -> laravel::Result<()> {
 }
 
 #[laravel::query]
-pub struct Folder {
+#[serde(rename_all = "camelCase")]
+pub struct VirtualFolderQuery {
     name: Option<String>,
     new_name: Option<String>,
     collection_type: Option<String>,
@@ -192,7 +193,7 @@ pub struct VirtualFolder {
 }
 
 /// `POST /Library/VirtualFolders?name=&collectionType=&paths=`: options may also carry the paths.
-pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>, Valid(body): Valid<NewLibrary>) -> laravel::Result<NoContent> {
+pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>, Valid(body): Valid<NewLibrary>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let name = q.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
     // jellyfin-web's "Home videos and photos" library is scanned as photos.
@@ -216,14 +217,14 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Folde
 }
 
 /// `DELETE /Library/VirtualFolders?name=`
-pub async fn destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>) -> laravel::Result<NoContent> {
+pub async fn destroy(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     by_name(q.name.as_deref().unwrap_or_default()).await?.remove().await?;
     Ok(NoContent)
 }
 
 /// `POST /Library/VirtualFolders/Name?name=&newName=`
-pub async fn rename(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>) -> laravel::Result<NoContent> {
+pub async fn rename(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut library = by_name(q.name.as_deref().unwrap_or_default()).await?;
     let new = q.new_name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
@@ -268,7 +269,7 @@ pub struct AddPath {
 }
 
 /// `POST /Library/VirtualFolders/Paths` with `{Name, Path}` or `{Name, PathInfo: {Path}}`.
-pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>, Valid(body): Valid<AddPath>) -> laravel::Result<NoContent> {
+pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>, Valid(body): Valid<AddPath>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut library = by_name(&body.name).await?;
     let path = relative(&body.path.or(body.path_info.and_then(|p| p.path)).or_abort(400)?)?;
@@ -282,7 +283,7 @@ pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<Fo
 }
 
 /// `DELETE /Library/VirtualFolders/Paths?name=&path=`
-pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query<Folder>) -> laravel::Result<NoContent> {
+pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut library = by_name(q.name.as_deref().unwrap_or_default()).await?;
     let path = relative(q.path.as_deref().or_abort(400)?)?;
@@ -321,6 +322,7 @@ pub async fn options(Authenticated(me): Authenticated<User>, Valid(body): Valid<
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Browse {
     path: Option<String>,
     #[serde(default)]

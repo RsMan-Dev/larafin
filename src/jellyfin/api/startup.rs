@@ -60,7 +60,7 @@ async fn open(request: &Request) -> laravel::Result<bool> {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Language {
+pub struct StartupConfiguration {
     server_name: String,
     #[serde(rename = "UICulture")]
     ui_culture: Option<String>,
@@ -69,10 +69,10 @@ pub struct Language {
 }
 
 /// `GET /Startup/Configuration`
-pub async fn configuration(server: Section<Server>, request: Request) -> laravel::Result<Json<Language>> {
+pub async fn configuration(server: Section<Server>, request: Request) -> laravel::Result<Json<StartupConfiguration>> {
     open(&request).await?;
     let system: ServerConfiguration = serde_json::from_value(dashboard::section("system", &server).await?)?;
-    Ok(Json(Language { server_name: system.server_name.unwrap_or_default(), ui_culture: system.ui_culture, metadata_country_code: system.metadata_country_code, preferred_metadata_language: system.preferred_metadata_language }))
+    Ok(Json(StartupConfiguration { server_name: system.server_name.unwrap_or_default(), ui_culture: system.ui_culture, metadata_country_code: system.metadata_country_code, preferred_metadata_language: system.preferred_metadata_language }))
 }
 
 #[laravel::input]

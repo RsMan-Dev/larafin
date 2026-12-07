@@ -117,7 +117,7 @@ pub enum Found {
 
 /// `/Items?SearchTerm` as 12.4 answers it: three times `Limit` candidates (100 without one), by score then sort name,
 /// counted and paged after.
-pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Page<Vec<Found>>)> {
+pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Page<Found>)> {
     let mut found = candidates(user, query, term, query.limit.map_or(100, |l| l * 3)).await?;
     found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), collation_key(&c.sort)));
     let total_record_count = found.len() as u64;
@@ -145,11 +145,11 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
         Some(Hit::Person(p)) => Some(Found::Person(p)),
         Some(Hit::Genre(id, name)) => {
             let key = id.simple().to_string();
-            Some(Found::Genre(Named { user_data: data("Genre", &name, &key), ..Named::new("Genre", key, &name, server_id) }))
+            Some(Found::Genre(Named::new("Genre", key.clone(), &name, server_id, data("Genre", &name, &key))))
         }
         Some(Hit::Studio(name)) => {
             let id = resources::studio_id(&name);
-            Some(Found::Studio(Named { user_data: data("Studio", &name, &id), ..Named::new("Studio", id, &name, server_id) }))
+            Some(Found::Studio(Named::new("Studio", id.clone(), &name, server_id, data("Studio", &name, &id))))
         }
     }).collect();
     let persons = PersonView { server_id: server_id.to_owned(), favorites, user_data, tally: None };

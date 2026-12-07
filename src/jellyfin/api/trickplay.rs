@@ -31,6 +31,7 @@ pub fn info(id: Uuid, trickplay: Option<&Trickplay>) -> Option<HashMap<String, H
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Source {
     media_source_id: Option<String>,
 }

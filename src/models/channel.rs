@@ -9,7 +9,7 @@ use crate::models::Program;
 #[model(table = "channels")]
 #[serde(rename_all = "PascalCase")]
 pub struct Channel {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(skip_serializing)]
     pub id: Uuid,
     #[serde(skip_serializing)]
     pub tuner_host_id: Uuid,
@@ -19,6 +19,7 @@ pub struct Channel {
     pub tvg_id: Option<String>,
     #[serde(skip_serializing)]
     pub guide_id: Option<String>,
+    #[serde(skip_serializing)]
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number: Option<String>,

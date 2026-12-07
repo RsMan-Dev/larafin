@@ -3,13 +3,14 @@
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::jellyfin::configuration::{ImageOption, ImageType};
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
 const OMDB: &str = "The Open Movie Database";
 const EMBEDDED: &str = "Embedded Image Extractor";
 const GRABBER: &str = "Screen Grabber";
-const VIDEO_IMAGES: [(&str, u32, u32); 7] = [("Backdrop", 1, 1280), ("Art", 0, 0), ("Disc", 0, 0), ("Primary", 1, 0), ("Banner", 0, 0), ("Thumb", 1, 0), ("Logo", 1, 0)];
+const VIDEO_IMAGES: [(ImageType, u32, u32); 7] = [(ImageType::Backdrop, 1, 1280), (ImageType::Art, 0, 0), (ImageType::Disc, 0, 0), (ImageType::Primary, 1, 0), (ImageType::Banner, 0, 0), (ImageType::Thumb, 1, 0), (ImageType::Logo, 1, 0)];
 
 /// An item type's providers: metadata fetchers, image fetchers, the image kinds they bring, the default image limits.
 struct Kind {
@@ -17,18 +18,18 @@ struct Kind {
     metadata: &'static [&'static str],
     images: &'static [&'static str],
     supported: &'static [&'static str],
-    defaults: &'static [(&'static str, u32, u32)],
+    defaults: &'static [(ImageType, u32, u32)],
 }
 
 const MOVIE: Kind = Kind { name: "Movie", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb", OMDB, EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo", "Thumb"], defaults: &VIDEO_IMAGES };
-const SERIES: Kind = Kind { name: "Series", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Logo", "Thumb"], defaults: &[("Backdrop", 1, 1280), ("Art", 0, 0), ("Primary", 1, 0), ("Banner", 1, 0), ("Thumb", 1, 0), ("Logo", 1, 0)] };
-const SEASON: Kind = Kind { name: "Season", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary"], defaults: &[("Backdrop", 0, 1280), ("Primary", 1, 0), ("Banner", 0, 0), ("Thumb", 0, 0)] };
-const EPISODE: Kind = Kind { name: "Episode", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb", OMDB, EMBEDDED, GRABBER], supported: &["Primary"], defaults: &[("Backdrop", 0, 1280), ("Primary", 1, 0)] };
-const ARTIST: Kind = Kind { name: "MusicArtist", metadata: &["TheAudioDB", "MusicBrainz"], images: &["TheAudioDB"], supported: &["Primary", "Logo", "Banner", "Backdrop"], defaults: &[("Backdrop", 1, 1280), ("Banner", 0, 0), ("Art", 0, 0), ("Logo", 1, 0)] };
-const ALBUM: Kind = Kind { name: "MusicAlbum", metadata: &["MusicBrainz", "TheAudioDB"], images: &["TheAudioDB"], supported: &["Primary", "Disc"], defaults: &[("Backdrop", 0, 1280), ("Disc", 0, 0)] };
+const SERIES: Kind = Kind { name: "Series", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Logo", "Thumb"], defaults: &[(ImageType::Backdrop, 1, 1280), (ImageType::Art, 0, 0), (ImageType::Primary, 1, 0), (ImageType::Banner, 1, 0), (ImageType::Thumb, 1, 0), (ImageType::Logo, 1, 0)] };
+const SEASON: Kind = Kind { name: "Season", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary"], defaults: &[(ImageType::Backdrop, 0, 1280), (ImageType::Primary, 1, 0), (ImageType::Banner, 0, 0), (ImageType::Thumb, 0, 0)] };
+const EPISODE: Kind = Kind { name: "Episode", metadata: &["TheMovieDb", OMDB], images: &["TheMovieDb", OMDB, EMBEDDED, GRABBER], supported: &["Primary"], defaults: &[(ImageType::Backdrop, 0, 1280), (ImageType::Primary, 1, 0)] };
+const ARTIST: Kind = Kind { name: "MusicArtist", metadata: &["TheAudioDB", "MusicBrainz"], images: &["TheAudioDB"], supported: &["Primary", "Logo", "Banner", "Backdrop"], defaults: &[(ImageType::Backdrop, 1, 1280), (ImageType::Banner, 0, 0), (ImageType::Art, 0, 0), (ImageType::Logo, 1, 0)] };
+const ALBUM: Kind = Kind { name: "MusicAlbum", metadata: &["MusicBrainz", "TheAudioDB"], images: &["TheAudioDB"], supported: &["Primary", "Disc"], defaults: &[(ImageType::Backdrop, 0, 1280), (ImageType::Disc, 0, 0)] };
 const AUDIO: Kind = Kind { name: "Audio", metadata: &[], images: &["Image Extractor"], supported: &["Primary"], defaults: &[] };
 const MUSIC_VIDEO: Kind = Kind { name: "MusicVideo", metadata: &[], images: &[EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo"], defaults: &VIDEO_IMAGES };
-const BOX_SET: Kind = Kind { name: "BoxSet", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Thumb"], defaults: &[("Backdrop", 1, 1280), ("Primary", 1, 0), ("Thumb", 1, 0), ("Logo", 1, 0), ("Art", 0, 0), ("Disc", 0, 0), ("Banner", 0, 0)] };
+const BOX_SET: Kind = Kind { name: "BoxSet", metadata: &["TheMovieDb"], images: &["TheMovieDb"], supported: &["Primary", "Backdrop", "Thumb"], defaults: &[(ImageType::Backdrop, 1, 1280), (ImageType::Primary, 1, 0), (ImageType::Thumb, 1, 0), (ImageType::Logo, 1, 0), (ImageType::Art, 0, 0), (ImageType::Disc, 0, 0), (ImageType::Banner, 0, 0)] };
 const VIDEO: Kind = Kind { name: "Video", metadata: &[], images: &[EMBEDDED, GRABBER], supported: &["Primary", "Backdrop", "Logo"], defaults: &[] };
 const PHOTO: Kind = bare("Photo");
 const BOOK: Kind = bare("Book");
@@ -79,6 +80,7 @@ pub fn enabled(options: Option<&serde_json::Value>, kind: &str, provider: &str) 
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct OptionsQuery {
     library_content_type: Option<String>,
     #[serde(default)]
@@ -94,16 +96,7 @@ pub struct Choice {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct ImageOption {
-    #[serde(rename = "Type")]
-    kind: &'static str,
-    limit: u32,
-    min_width: u32,
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct TypeOptions {
+pub struct LibraryTypeOptions {
     #[serde(rename = "Type")]
     kind: &'static str,
     metadata_fetchers: Vec<Choice>,
@@ -121,7 +114,7 @@ pub struct AvailableOptions {
     subtitle_fetchers: Vec<Choice>,
     lyric_fetchers: Vec<Choice>,
     media_segment_providers: Vec<Choice>,
-    type_options: Vec<TypeOptions>,
+    type_options: Vec<LibraryTypeOptions>,
 }
 
 /// The similarity providers Jellyfin lists per type: the remote one first, then the local genre and tag match.
@@ -142,13 +135,13 @@ pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q):
     let (kinds, local) = kinds(q.library_content_type.as_deref());
     let type_options = kinds
         .iter()
-        .map(|k| TypeOptions {
+        .map(|k| LibraryTypeOptions {
             kind: k.name,
             metadata_fetchers: k.metadata.iter().map(|&name| Choice { name, default_enabled: fetcher_on(name, k.name, new) }).collect(),
             image_fetchers: k.images.iter().map(|&name| Choice { name, default_enabled: image_fetcher_on(name, k.name, new) }).collect(),
             similar_item_providers: similar_providers(k.name),
             supported_image_types: k.supported,
-            default_image_options: k.defaults.iter().map(|&(kind, limit, min_width)| ImageOption { kind, limit, min_width }).collect(),
+            default_image_options: k.defaults.iter().map(|&(kind, limit, min_width)| ImageOption { type_: Some(kind), limit: Some(limit as i32), min_width: Some(min_width as i32) }).collect(),
         })
         .collect();
     Ok(Json(AvailableOptions {

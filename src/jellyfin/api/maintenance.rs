@@ -73,6 +73,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct Name {
     name: String,
 }

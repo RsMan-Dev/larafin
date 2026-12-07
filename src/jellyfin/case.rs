@@ -1,6 +1,6 @@
-//! Jellyfin clients send paths and query keys in any casing (`/Users/AuthenticateByName`,
-//! `/videos/{id}/hls1/main/0.ts`, `?userId=`); ASP.NET ignores case. Our routes are snake_case,
-//! so this global layer rewrites known path segments and query keys, leaving values untouched.
+//! Jellyfin clients send paths and query keys in any casing (`/users/authenticatebyname`,
+//! `/videos/{id}/hls1/main/0.ts`, `?UserId=`); ASP.NET ignores case. Our routes and keys are
+//! Jellyfin's, so this global layer rewrites known path segments and query keys to that casing.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -11,7 +11,7 @@ use http::uri::{PathAndQuery, Uri};
 
 static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../resources/jellyfin/routes.txt")));
 
-/// The query as the client sent it, before its keys became snake_case: HLS playlists hand it back.
+/// The query as the client sent it, before its keys were rewritten: HLS playlists hand it back.
 #[derive(Clone)]
 pub struct ClientQuery(pub String);
 
@@ -80,7 +80,7 @@ impl Tree {
             if let Some(key) = line.strip_prefix('?') {
                 // Auth keys stay as sent: `ApiKey` and the legacy `api_key` must stay told apart.
                 if canon(key) != "apikey" {
-                    tree.keys.insert(canon(key), snake(key));
+                    tree.keys.insert(canon(key), key.to_owned());
                 }
                 continue;
             }
@@ -108,7 +108,7 @@ impl Tree {
         }
         self.nodes.push(Node::default());
         let child = self.nodes.len() - 1;
-        self.nodes[at].fixed.insert(canon(segment), (snake(segment), child));
+        self.nodes[at].fixed.insert(canon(segment), (segment.to_owned(), child));
         child
     }
 
@@ -121,8 +121,8 @@ impl Tree {
             let node = at.map(|i| &self.nodes[i]);
             // Fixed segments win over parameters, like the router; no backtracking...
             match node.and_then(|n| n.fixed.get(&canon(segment))) {
-                Some((snake, child)) => {
-                    out.push_str(snake);
+                Some((form, child)) => {
+                    out.push_str(form);
                     at = Some(*child);
                 }
                 None => {
@@ -139,16 +139,23 @@ impl Tree {
         }
         if !query.is_empty() {
             // The SDK repeats a key per list item (`includeItemTypes=Movie&includeItemTypes=Series`): one comma list.
-            let mut pairs: Vec<(&str, Option<String>)> = Vec::new();
+            let web = out == "/web" || out.starts_with("/web/");
+            let mut pairs: Vec<(String, Option<String>)> = Vec::new();
             for pair in query.split('&') {
                 let (key, value) = pair.split_once('=').map_or((pair, None), |(k, v)| (k, Some(v)));
-                let key = self.keys.get(&canon(key)).map_or(key, String::as_str);
+                // Our own API keys missing from Jellyfin's list are camelCase too; web pages and auth keys keep theirs.
+                let ours = key.contains('_') && !web && canon(key) != "apikey" && !self.keys.contains_key(&canon(key));
+                let key = match self.keys.get(&canon(key)) {
+                    Some(known) => known.clone(),
+                    None if ours => camel(key),
+                    None => key.to_owned(),
+                };
                 match (pairs.iter_mut().find(|(k, _)| *k == key), value) {
                     (Some((_, Some(list))), Some(value)) => *list = format!("{list},{value}"),
                     _ => pairs.push((key, value.map(str::to_owned))),
                 }
             }
-            let pairs: Vec<String> = pairs.into_iter().map(|(k, v)| v.map_or(k.to_owned(), |v| format!("{k}={v}"))).collect();
+            let pairs: Vec<String> = pairs.into_iter().map(|(k, v)| v.map_or(k.clone(), |v| format!("{k}={v}"))).collect();
             out.push('?');
             out.push_str(&pairs.join("&"));
         }
@@ -159,6 +166,12 @@ impl Tree {
 
 fn canon(s: &str) -> String {
     s.bytes().filter(|b| *b != b'_').map(|b| b.to_ascii_lowercase() as char).collect()
+}
+
+fn camel(s: &str) -> String {
+    let mut words = s.split('_');
+    let first = words.next().unwrap_or_default().to_owned();
+    words.fold(first, |acc, w| acc + &w[..w.len().min(1)].to_ascii_uppercase() + w.get(1..).unwrap_or_default())
 }
 
 pub(crate) fn snake(s: &str) -> String {
@@ -197,16 +210,16 @@ mod tests {
 
     #[test]
     fn rewrites_paths_and_keys_but_not_values() {
-        assert_eq!(rw("/UserItems/Resume", "userId=AbC&enableImages=True"), "/user_items/resume?user_id=AbC&enable_images=True");
-        assert_eq!(rw("/useritems/resume", ""), "/user_items/resume");
-        assert_eq!(rw("/Persons/Tom%20Hanks", ""), "/persons/Tom%20Hanks");
-        assert_eq!(rw("/videos/AB12/hls1/main/0.ts", ""), "/videos/AB12/hls1/main/0.ts");
-        assert_eq!(rw("/Users/AuthenticateByName", ""), "/users/authenticate_by_name");
-        assert_eq!(rw("/Users/5A3B/Items/Latest", "ParentId=X"), "/users/5A3B/items/latest?parent_id=X");
-        assert_eq!(rw("/web/items/X", "api_key=K"), "/web/items/X?api_key=K");
-        assert_eq!(rw("/Items", "includeItemTypes=Movie&IncludeItemTypes=Series&limit=5"), "/items?include_item_types=Movie,Series&limit=5");
+        assert_eq!(rw("/useritems/resume", "UserId=AbC&enableImages=True"), "/UserItems/Resume?userId=AbC&enableImages=True");
+        assert_eq!(rw("/user_items/resume", ""), "/UserItems/Resume");
+        assert_eq!(rw("/persons/Tom%20Hanks", ""), "/Persons/Tom%20Hanks");
+        assert_eq!(rw("/videos/AB12/HLS1/main/0.ts", ""), "/Videos/AB12/hls1/main/0.ts");
+        assert_eq!(rw("/users/authenticatebyname", ""), "/Users/AuthenticateByName");
+        assert_eq!(rw("/users/5A3B/items/latest", "parent_id=X"), "/Users/5A3B/Items/Latest?parentId=X");
+        assert_eq!(rw("/web/items/X", "api_key=K&position_seconds=1"), "/web/items/X?api_key=K&position_seconds=1");
+        assert_eq!(rw("/Items", "api_key=K&own_key=1"), "/Items?api_key=K&ownKey=1");
+        assert_eq!(rw("/Items", "includeItemTypes=Movie&IncludeItemTypes=Series&limit=5"), "/Items?includeItemTypes=Movie,Series&limit=5");
         assert_eq!(rw("/", ""), "/");
-        assert_eq!(rw("/items/AB/images/Primary", "maxWidth=10"), "/items/AB/images/Primary?max_width=10");
-        assert!(TREE.rewrite("/user_items/resume", "user_id=1").is_none());
+        assert!(TREE.rewrite("/UserItems/Resume", "userId=1").is_none());
     }
 }

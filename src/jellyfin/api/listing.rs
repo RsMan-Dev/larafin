@@ -12,8 +12,9 @@ use crate::models::{Item, Library, User, UserItem};
 /// Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct Page<T = Vec<Item>> {
-    pub items: T,
+#[schemars(rename = "{T}Page")]
+pub struct Page<T = Item> {
+    pub items: Vec<T>,
     pub total_record_count: u64,
     pub start_index: u64,
     /// Only the theme lists carry their owner.

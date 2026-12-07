@@ -235,6 +235,7 @@ pub struct PasswordChange {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct UserChoice {
     user_id: Option<String>,
 }

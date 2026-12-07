@@ -129,7 +129,7 @@ impl SeriesTimerForm {
     }
 }
 
-#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase", schema = false)]
+#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase", schema = "SeriesTimerDefaults")]
 impl SeriesTimerInput {
     #[append]
     fn server_id(&self, view: &SeriesTimerForm) -> String {
@@ -209,7 +209,7 @@ fn day_pattern(days: &[String]) -> Option<&'static str> {
 /// A folder or a series of recordings, in Jellyfin's minimal form.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct BaseItem {
+pub struct MinimalItem {
     id: String,
     name: String,
     #[serde(rename = "Type")]
@@ -219,6 +219,7 @@ pub struct BaseItem {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct TimerQuery {
     channel_id: Option<String>,
     series_timer_id: Option<String>,
@@ -230,6 +231,7 @@ pub struct TimerQuery {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct RecordingQuery {
     #[serde(default)]
     is_in_progress: bool,
@@ -245,6 +247,7 @@ pub struct RecordingQuery {
 }
 
 #[laravel::query]
+#[serde(rename_all = "camelCase")]
 pub struct DefaultsQuery {
     program_id: Option<String>,
 }
@@ -454,7 +457,7 @@ impl SeriesTimer {
 }
 
 /// `GET /live_tv/timers`: the timers by start, filtered by channel, series, and whether they are active or scheduled.
-pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Scoped<(ProgramView, TimerView), Page<Vec<Timer>>>> {
+pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>, server: Section<Server>) -> laravel::Result<Scoped<(ProgramView, TimerView), Page<Timer>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // Jellyfin deletes a cancelled timer, but keeps one its series would book again.
     let mut base = Timer::query().filter(Timer::status.ne("Completed") & (Timer::status.ne("Cancelled") | Timer::series_timer_id.is_not_null()));
@@ -517,7 +520,7 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, Valid(info): Va
 
 /// `GET /live_tv/timers/defaults?programId=`: Jellyfin's series defaults (every day, new episodes only, the padding of the options),
 /// and with a programme, its name, times and channel, and the rule for it.
-pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerForm, SeriesTimerInput>> {
+pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>, server: Section<Server>) -> laravel::Result<UseApi<Scoped<SeriesTimerForm, SeriesTimerInput>, Json<SeriesTimerInputJson<'static>>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut form = SeriesTimerInput::defaults(&Options::load().await?);
     let program = match q.program_id.filter(|id| !id.is_empty()) {
@@ -536,7 +539,7 @@ pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Qu
         Some(p) => Channel::find(p.channel_id).await?.map(|c| c.name),
         None => None,
     };
-    Ok(Scoped(SeriesTimerForm { server_id: server.id.clone(), program, channel_name }, form))
+    Ok(Scoped(SeriesTimerForm { server_id: server.id.clone(), program, channel_name }, form).into())
 }
 
 /// `GET /live_tv/timers/{id}`
@@ -579,7 +582,7 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
 }
 
 /// `GET /live_tv/series_timers`
-pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerView, Page<Vec<SeriesTimer>>>> {
+pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, server: Section<Server>) -> laravel::Result<Scoped<SeriesTimerView, Page<SeriesTimer>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let base = SeriesTimer::query();
     let counted = base.clone();
@@ -737,7 +740,7 @@ async fn shown(recording: &Recording) -> laravel::Result<Live> {
 }
 
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
-pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Vec<Item>>>> {
+pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut base = recorded(&user).await?;
     for (asked, kind) in [(q.is_movie, "Movie"), (q.is_series, "Episode")] {
@@ -784,7 +787,7 @@ pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id
 }
 
 /// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
-pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<Vec<items::View>>>> {
+pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<items::View>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut out = Vec::new();
     for library in Options::load().await?.ensure_libraries().await?.iter().filter(|l| items::library_allowed(&user, Some(l.id))) {
@@ -795,7 +798,7 @@ pub async fn folders(Authenticated(user): Authenticated<User>, server: Section<S
 }
 
 /// `GET /live_tv/recordings/groups` and `/series`: obsolete in Jellyfin, always empty.
-pub async fn groups(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<Vec<BaseItem>>>> {
+pub async fn groups(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<MinimalItem>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None }))
 }
