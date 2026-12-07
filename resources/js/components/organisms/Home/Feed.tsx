@@ -1,4 +1,4 @@
-import { createResource, For, lazy, type JSX } from 'solid-js';
+import { createResource, For, lazy, type ComponentProps, type JSX } from 'solid-js';
 import { Items_latestUsersByUserId, Items_resumeUsersByUserIdItems, Items_userViewsUsersByUserIdViews } from '../../../api/apis/Items';
 import { Shows_nextUp } from '../../../api/apis/Shows';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
@@ -10,8 +10,16 @@ const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
 
 const DEFAULT_SECTIONS = ['smallLibraryTiles', 'resume', 'resumeaudio', 'resumebook', 'livetv', 'nextup', 'latestmedia'];
 
-const resume = (media: string) => () =>
-    Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { limit: 12, recursive: true, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, mediaTypes: media } });
+const LIST = { fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false };
+const resume = (mediaTypes: string) => () => Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { ...LIST, limit: 12, recursive: true, mediaTypes } });
+
+/** The plain home shelves, keyed by their home section setting. */
+const SHELVES: Record<string, ComponentProps<typeof Shelf>> = {
+    resume: { title: 'Reprendre', shape: 'backdrop', load: resume('Video') },
+    resumeaudio: { title: "Reprendre l'écoute", shape: 'square', load: resume('Audio') },
+    resumebook: { title: 'Reprendre la lecture', shape: 'portrait', load: resume('Book') },
+    nextup: { title: 'À suivre', shape: 'backdrop', load: () => Shows_nextUp({ query: { ...LIST, limit: 24 } }) },
+};
 
 /** The home sections, in the order and presence chosen in the user's home preferences. */
 export default function Feed() {
@@ -22,17 +30,7 @@ export default function Feed() {
 
     const home: Record<string, () => JSX.Element> = {
         smallLibraryTiles: () => <Row title="Mes médias" shape="backdrop" items={mine()} />,
-        resume: () => <Shelf title="Reprendre" shape="backdrop" load={resume('Video')} />,
-        resumeaudio: () => <Shelf title="Reprendre l'écoute" shape="square" load={resume('Audio')} />,
-        resumebook: () => <Shelf title="Reprendre la lecture" shape="portrait" load={resume('Book')} />,
         livetv: () => views()?.some((v) => v.CollectionType === 'livetv') && <LiveTvSection />,
-        nextup: () => (
-            <Shelf
-                title="À suivre"
-                shape="backdrop"
-                load={() => Shows_nextUp({ query: { limit: 24, fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false } })}
-            />
-        ),
         latestmedia: () => (
             <For each={mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id))}>
                 {(view) => (
@@ -54,7 +52,7 @@ export default function Feed() {
 
     return (
         settings.state !== 'pending' && (
-            <For each={DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs?.[`homesection${i}`] || fallback)}>{(section) => home[section]?.()}</For>
+            <For each={DEFAULT_SECTIONS.map((fallback, i) => settings()?.[1].CustomPrefs?.[`homesection${i}`] || fallback)}>{(section) => (section in SHELVES ? <Shelf {...SHELVES[section]} /> : home[section]?.())}</For>
         )
     );
 }
