@@ -1,5 +1,6 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { userId } from '../lib/api';
+import { prefetching } from '../lib/api-client';
 import { Browse_similar } from '../api/apis/Browse';
 import { detailBackdrop, isItem, listItems, type Entry } from '../lib/items';
 import { Items_showForUser } from '../api/apis/Items';
@@ -136,4 +137,4 @@ export default function Item(props: { id: string }) {
     );
 }
 
-Item.preload = (id: string) => void itemCalls(id);
+Item.preload = (id: string) => prefetching(() => void itemCalls(id));

@@ -1,7 +1,7 @@
 import { userId } from '../lib/api';
 import { Browse_emptyPageMediaSegmentsByItemId } from '../api/apis/Browse';
 import { loadDisplay } from '../components/organisms/Preferences/common';
-import { localPref } from '../lib/api';
+import { localPref } from '../lib/prefs';
 
 /** Writes a browser-local setting, under the same key as `localPref` reads. */
 export const setLocalPref = (key: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key}`, value);

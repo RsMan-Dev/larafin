@@ -1,5 +1,4 @@
 import type { Component } from 'solid-js';
-import { prefetching } from './api-client';
 
 /** A page may declare the GETs it starts first, from its URL's parameters, so a link can start them early. */
 // Inertia passes each page its own props at runtime.
@@ -80,7 +79,7 @@ function warm(href: string): void {
     const hit = links.find(([re]) => re.test(path));
     if (!hit) return;
     const params = hit[0].exec(path)!.slice(1);
-    void loadPage(hit[1]).then((page) => page.preload && prefetching(() => page.preload!(...params)), () => undefined);
+    void loadPage(hit[1]).then((page) => page.preload?.(...params), () => undefined);
 }
 
 // Hover (mouse), focus (TV remote) or press (touch) on a link loads its page and starts its GETs

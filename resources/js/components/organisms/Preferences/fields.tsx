@@ -1,7 +1,7 @@
 import { For, Show, createResource } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { localKey } from '../../../lib/api';
+import { localKey } from '../../../lib/prefs';
 import { Form, Loaded, loadDisplay, loadUser, saveDisplay, saveUser } from './common';
 import type { DisplayPrefs, UserDto } from './common';
 import CheckField from '../../molecules/CheckField';

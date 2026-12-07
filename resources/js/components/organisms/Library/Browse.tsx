@@ -4,7 +4,7 @@ import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import { formatRuntime, isItem, yearLine, type Entry } from '../../../lib/items';
 import type { View } from '../../../api/types.gen';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
-import { localPref } from '../../../lib/api';
+import { localPref } from '../../../lib/prefs';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';

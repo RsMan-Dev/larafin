@@ -1,4 +1,4 @@
-import { localPref } from '../../../lib/api';
+import { localPref } from '../../../lib/prefs';
 import { userId } from '../../../lib/api';
 
 export type ViewSettings = {

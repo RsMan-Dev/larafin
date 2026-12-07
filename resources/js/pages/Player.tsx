@@ -11,7 +11,7 @@ import { player } from '../player/controller';
 import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../player/prefs';
 import { pickTrick } from '../components/organisms/Player/Trickplay';
 import type { TrickSource } from '../components/organisms/Player/Trickplay';
-import { localPref } from '../lib/api';
+import { localPref } from '../lib/prefs';
 import type { Segment } from '../player/prefs';
 import { connectRemote } from '../player/remote';
 import Popup, { label } from '../components/organisms/Player/popup';

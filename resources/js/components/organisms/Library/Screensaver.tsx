@@ -3,7 +3,8 @@ import { makeTimer } from '@solid-primitives/timer';
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import Logo from '../../atoms/Logo';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
-import { localPref, userId } from '../../../lib/api';
+import { userId } from '../../../lib/api';
+import { localPref } from '../../../lib/prefs';
 
 type Mode = 'none' | 'backdrop' | 'logo';
 type Slide = { url: string; name: string };

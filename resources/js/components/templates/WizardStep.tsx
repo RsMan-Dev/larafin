@@ -12,9 +12,10 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 export function rememberApi(api: { token: string; user_id: string } | null) {
     if (api) sessionStorage.setItem(SESSION, JSON.stringify(api));
     else sessionStorage.removeItem(SESSION);
+    setApi(api);
 }
 
-/** Pages reset the token when they open; steps after the user step take it back. */
+/** Steps after the user step sign in with the account it made. */
 export function restoreApi() {
     const saved = sessionStorage.getItem(SESSION);
     if (saved) setApi(JSON.parse(saved));

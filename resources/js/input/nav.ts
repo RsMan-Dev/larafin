@@ -1,4 +1,4 @@
-import { localPref } from '../lib/api';
+import { localPref } from '../lib/prefs';
 import { isTv } from '../hooks/appearance';
 
 const DIRS: Record<string, [number, number]> = {
