@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use laravel::db::{self, Values, values};
 use laravel::http::client;
@@ -75,6 +75,8 @@ pub struct State {
     name: String,
     permissions: Vec<String>,
     caller: Caller,
+    /// When a budgeted call is cut off: its requests give up a second before.
+    deadline: Option<Instant>,
 }
 
 impl WasiView for State {
@@ -102,6 +104,7 @@ impl Server {
             name: extension.manifest.name.clone(),
             permissions: extension.manifest.permissions.clone(),
             caller,
+            deadline: budget.map(|b| Instant::now() + b),
         };
         let mut store = Store::new(&ENGINE, state);
         store.limiter(|state| &mut state.limits);
@@ -120,6 +123,11 @@ impl Server {
 impl State {
     fn allow(&self, permission: &str) -> Result<(), String> {
         if self.permissions.iter().any(|p| p == permission) { Ok(()) } else { Err(format!("denied: the manifest lacks the `{permission}` permission")) }
+    }
+
+    fn timeout(&self) -> Duration {
+        let left = self.deadline.map_or(Duration::MAX, |d| d.saturating_duration_since(Instant::now()).saturating_sub(Duration::from_secs(1)));
+        left.clamp(Duration::from_millis(100), Duration::from_secs(30))
     }
 
     async fn api_token(&mut self) -> Result<String, String> {
@@ -176,7 +184,7 @@ impl larafin::extension::host::Host for State {
     async fn fetch(&mut self, request: Request) -> Result<Response, String> {
         self.allow("http")?;
         let url = if request.query.is_empty() { request.path.clone() } else { format!("{}?{}", request.path, request.query) };
-        send(url, request).await
+        send(url, request, self.timeout()).await
     }
 
     async fn api(&mut self, request: Request) -> Result<Response, String> {
@@ -190,7 +198,7 @@ impl larafin::extension::host::Host for State {
         let mut request = request;
         request.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
         request.headers.push(("Authorization".into(), format!("MediaBrowser Token=\"{token}\"")));
-        send(url, request).await
+        send(url, request, self.timeout()).await
     }
 
     async fn frames(&mut self, item: String, start_seconds: f64, end_seconds: f64, rate: f64) -> Result<Vec<Frame>, String> {
@@ -241,10 +249,10 @@ struct Message<'a> {
     data: String,
 }
 
-async fn send(url: String, request: Request) -> Result<Response, String> {
+async fn send(url: String, request: Request, timeout: Duration) -> Result<Response, String> {
     let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
     let content_type = request.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case("content-type")).map_or("application/octet-stream".to_owned(), |(_, v)| v.clone());
-    let mut pending = client::request(method, url).timeout(30.seconds());
+    let mut pending = client::request(method, url).timeout(timeout);
     for (name, value) in request.headers.iter().filter(|(n, _)| !n.eq_ignore_ascii_case("content-type")) {
         pending = pending.header(name, value);
     }
