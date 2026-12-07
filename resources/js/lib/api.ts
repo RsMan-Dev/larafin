@@ -1,5 +1,3 @@
-import { Browse_similar } from '../api/apis/Browse';
-import { Items_showForUser } from '../api/apis/Items';
 import type { SharedProps } from '../types';
 
 export const FIELDS =
@@ -24,12 +22,6 @@ export const authorization = (): string =>
 export function userId(): string {
     return auth?.user_id ?? '';
 }
-
-/** The calls an item's page starts first, shared with the prefetch so both build the same URLs. */
-export const itemCalls = (itemId: string) => ({
-    item: Items_showForUser({ path: { userId: userId(), itemId } }),
-    similar: Browse_similar({ path: { itemId }, query: { limit: 12 } }),
-});
 
 export const localKey = (key: string) => `larafin-${userId()}-${key}`;
 

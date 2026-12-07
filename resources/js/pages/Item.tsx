@@ -1,5 +1,6 @@
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { itemCalls, userId } from '../lib/api';
+import { userId } from '../lib/api';
+import { Browse_similar } from '../api/apis/Browse';
 import { detailBackdrop, isItem, listItems, type Entry } from '../lib/items';
 import { Items_showForUser } from '../api/apis/Items';
 import { Shows_episodes } from '../api/apis/Shows';
@@ -17,6 +18,12 @@ import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
 import type { CardShape } from '../types';
+
+/** The calls this page starts first, shared with its preload so both build the same URLs. */
+const itemCalls = (itemId: string) => ({
+    item: Items_showForUser({ path: { userId: userId(), itemId } }),
+    similar: Browse_similar({ path: { itemId }, query: { limit: 12 } }),
+});
 
 const shapeOf = (type: string): CardShape =>
     type === 'Episode' ? 'backdrop' : type.startsWith('Music') ? 'square' : 'portrait';

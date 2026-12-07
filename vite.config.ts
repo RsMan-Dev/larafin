@@ -30,7 +30,12 @@ export default defineConfig({
     // Lightning CSS lowers syntax and adds -webkit- prefixes down to this target.
     // The generated API functions (resources/js/api) import their client by this name.
     resolve: { alias: { 'api-client': fileURLToPath(new URL('resources/js/lib/api-client.ts', import.meta.url)) } },
-    build: { target: 'chrome120', cssTarget: 'chrome61' },
+    build: {
+        target: 'chrome120',
+        cssTarget: 'chrome61',
+        // The entry lists every lazy chunk it may preload: bare hashes keep it under 14 kB in brotli.
+        rollupOptions: { output: { chunkFileNames: 'assets/[hash].js' } },
+    },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
