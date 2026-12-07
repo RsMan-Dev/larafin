@@ -17,7 +17,7 @@ import type { CardLook, ViewSettings } from './viewSettings';
 import '../../../platform/playLink';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full';
+const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full [&>*]:[content-visibility:auto] [&>*]:[contain-intrinsic-size:auto_20rem]';
 // Whole class names: UnoCSS only generates the classes it finds literally in the source.
 const COLUMNS: Record<CardLook['shape'], string> = {
     portrait: 'md:grid-cols-[repeat(auto-fill,minmax(var(--card-portrait),1fr))]',
