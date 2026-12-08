@@ -1,4 +1,4 @@
-import { createMemo, createResource, onCleanup, onMount, Show, type Accessor, type JSX } from 'solid-js';
+import { createMemo, createResource, Show, type Accessor, type JSX } from 'solid-js';
 import { useSearchParams } from '../lib/inertia';
 import { userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
@@ -7,7 +7,6 @@ import Browse from '../components/organisms/Library/Browse';
 import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upcoming } from '../components/organisms/Library/Sections';
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
-import { installNav } from '../input/nav';
 import { t } from '../lib/i18n';
 import type { Detail, DisplayPrefs, View } from '../api/types.gen';
 
@@ -15,7 +14,6 @@ import type { Detail, DisplayPrefs, View } from '../api/types.gen';
 const isView = (d: Detail): d is View => ['CollectionFolder', 'UserView', 'Folder', 'ManualPlaylistsFolder', 'UserRootFolder'].includes(d.Type);
 
 export default function Library(props: { id: string; sent?: { view?: Detail; display?: DisplayPrefs } }) {
-    onMount(() => onCleanup(installNav()));
     const params = useSearchParams();
 
     const [view] = createResource(() =>

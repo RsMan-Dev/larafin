@@ -3,6 +3,7 @@ import Icon from '../atoms/Icon';
 import { message } from '../../lib/errors';
 import Alert from '../atoms/Alert';
 import { base64 } from '../../lib/files';
+import { t } from '../../lib/i18n';
 
 /** Shows an image the server holds, uploads a replacement (base64 text, as the server reads it) or deletes it; the page passes the calls that store and destroy it. */
 export default function ImagePicker(props: {
@@ -39,10 +40,13 @@ export default function ImagePicker(props: {
             ) : (
                 <Icon name="image" size={48} class={`grid ${shape} w-24 place-items-center bg-raised text-muted`} />
             )}
-            <input type="file" accept="image/*" class="focusable text-sm text-soft" data-nav onChange={(e) => setFile(e.currentTarget.files?.[0])} />
+            <label class="btn self-start" tabindex="0" data-nav>
+                {file()?.name ?? t('common.chooseImage')}
+                <input type="file" accept="image/*" class="hidden" onChange={(e) => setFile(e.currentTarget.files?.[0])} />
+            </label>
             <div class="flex space-x-2">
                 <button type="button" class="primary" data-nav disabled={!file()} onClick={upload}>
-                    Envoyer
+                    {t('common.send')}
                 </button>
                 {has() && (
                     <button
@@ -55,7 +59,7 @@ export default function ImagePicker(props: {
                             )
                         }
                     >
-                        Supprimer
+                        {t('common.delete')}
                     </button>
                 )}
             </div>

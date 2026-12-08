@@ -1,4 +1,4 @@
-import { onCleanup, onMount, type Component } from 'solid-js';
+import { type Component } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import AppShell from '../components/templates/AppShell';
 import Channels from '../components/organisms/LiveTv/Channels';
@@ -6,7 +6,6 @@ import Guide from '../components/organisms/LiveTv/Guide';
 import Programs from '../components/organisms/LiveTv/Programs';
 import Recordings from '../components/organisms/LiveTv/Recordings';
 import { Schedule, SeriesRules } from '../components/organisms/LiveTv/Timers';
-import { installNav } from '../input/nav';
 import { t } from '../lib/i18n';
 
 const TABS: [string, string, string, Component][] = [
@@ -19,7 +18,6 @@ const TABS: [string, string, string, Component][] = [
 ];
 
 export default function LiveTv(props: { tab: string }) {
-    onMount(() => onCleanup(installNav()));
     return (
         <AppShell
             title={t('library.livetv.title')}

@@ -1,7 +1,6 @@
 import { Link } from '../../lib/inertia';
-import { For, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
-import { installNav } from '../../input/nav';
 import { t } from '../../lib/i18n';
 import AppShell from './AppShell';
 import Icon from '../atoms/Icon';
@@ -29,7 +28,6 @@ const LINKS = () =>
 /** Admin frame: fixed sidebar on desktop, drawer on mobile, page content beside it. */
 export default function AdminLayout(props: { section: string; title: string; children: JSX.Element }) {
     const [open, setOpen] = createSignal(false);
-    onMount(() => onCleanup(installNav()));
 
     return (
         <AppShell title={props.title}>

@@ -1,5 +1,5 @@
 import { router } from '../lib/inertia';
-import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
+import { createMemo, createResource, createSignal, Show, type JSX } from 'solid-js';
 import { userId } from '../lib/api';
 import { Browse_similar } from '../api/apis/Browse';
 import { detailBackdrop, isItem, type Entry } from '../lib/items';
@@ -16,7 +16,6 @@ import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
 import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
-import { installNav } from '../input/nav';
 import Slot from '../extensions/Slot';
 import { t } from '../lib/i18n';
 
@@ -132,7 +131,6 @@ function Detail(props: { id: string; sent?: Sent }) {
 }
 
 export default function Item(props: { id: string; sent?: Sent }) {
-    onMount(() => onCleanup(installNav()));
 
     return (
         <AppShell back transparent>

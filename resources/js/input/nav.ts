@@ -119,8 +119,8 @@ function onKey(e: KeyboardEvent) {
         target.focus();
         return;
     }
-    // Enter ticks a checkbox or a switch the way a click does; buttons and links already answer it.
-    if (e.key === 'Enter' && target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')) {
+    // Enter ticks a checkbox or a switch, or opens a file picker's label, the way a click does; buttons and links already answer it.
+    if (e.key === 'Enter' && ((target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')) || target instanceof HTMLLabelElement)) {
         e.preventDefault();
         target.click();
         return;
@@ -135,21 +135,25 @@ function onKey(e: KeyboardEvent) {
     requestAnimationFrame(() => (moving = false));
     const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(visible);
     const cur = items.find((el) => el === document.activeElement);
-    const next = cur ? nearest(cur, items, dir) : (items.find((el) => el.closest('main')) ?? items[0]);
+    // From the page, the header is reached only when nothing of the page lies that way.
+    const inPage = cur?.closest('main') ? items.filter((el) => el.closest('main')) : undefined;
+    const next = cur ? ((inPage && nearest(cur, inPage, dir)) ?? nearest(cur, items, dir)) : (items.find((el) => el.closest('main')) ?? items[0]);
     if (next) follow(next, e.repeat);
 }
 document.addEventListener('keydown', onKey);
 
 /**
- * Called by a page on mount: arrows already work everywhere once this module is loaded; this only gives a remote,
+ * Called on every page change: arrows already work everywhere once this module is loaded; this only gives a remote,
  * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 0.5 s for it, then take the first control that is not a text field.
  */
 // Any control inside a row or grid of cards, in page order (no :is() on Chrome 61).
 const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `main ${row} ${t}`)).join(', ');
 
-export function installNav(): () => void {
-    let timer = 0;
-    let picked: Element | null = null;
+let timer = 0;
+export function installNav() {
+    clearTimeout(timer);
+    // The focus left over from the previous page is not the user's choice on this one.
+    let picked = document.activeElement;
     // A row's first card before anything else, as on Netflix; then the page's own controls.
     const first = () =>
         [...document.querySelectorAll<HTMLElement>(IN_ROW), ...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
@@ -170,5 +174,4 @@ export function installNav(): () => void {
         if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
     };
     if (isTv()) autofocus(30);
-    return () => clearTimeout(timer);
 }

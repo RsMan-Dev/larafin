@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createResource, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import { Link, router } from '../lib/inertia';
 import { FIELDS, IMAGE_QUERY, userId } from '../lib/api';
@@ -8,7 +8,6 @@ import { Items_indexUsersByUserId } from '../api/apis/Items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import Row from '../components/molecules/Row';
-import { installNav } from '../input/nav';
 import type { Entry } from '../lib/items';
 import Slot from '../extensions/Slot';
 import type { CardShape } from '../types';
@@ -83,7 +82,6 @@ function Suggestions() {
 }
 
 export default function Search(props: { q: string | null }) {
-    onMount(() => onCleanup(installNav()));
     const [input, setInput] = createSignal(props.q ?? '');
     const [term, setTerm] = createSignal((props.q ?? '').trim());
     const [kind, setKind] = createSignal('');

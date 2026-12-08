@@ -5,6 +5,7 @@ import { Users_password } from '../../../api/apis/Users';
 import Icon from '../../atoms/Icon';
 import Alert from '../../atoms/Alert';
 import { t } from '../../../lib/i18n';
+import { base64 } from '../../../lib/files';
 import { Form, Loaded, forgetUser, loadUser } from './common';
 import type { UserDto } from './common';
 
@@ -16,43 +17,31 @@ export default function Profile() {
 
 function ProfileForms(props: { user: UserDto }) {
     return (
-        <>
+        <div class="space-y-12">
             <Avatar tag={props.user.PrimaryImageTag ?? undefined} />
             <Password />
-        </>
+        </div>
     );
 }
 
+// As in jellyfin-web, the picture is stored as soon as it is picked or deleted: no save button.
 function Avatar(props: { tag?: string }) {
     const [tag, setTag] = createSignal(props.tag);
-    const [file, setFile] = createSignal<File>();
     const [error, setError] = createSignal('');
-    const upload = async () => {
-        const picked = file();
-        if (!picked) return;
-        const base64 = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(String(reader.result).split(',')[1]);
-            reader.onerror = () => reject(reader.error);
-            reader.readAsDataURL(picked);
-        });
-        await Images_userStore({ query: { userId: userId() }, body: base64, headers: { 'Content-Type': picked.type } });
-        forgetUser();
-        setTag(String(Date.now()));
-        setFile(undefined);
-    };
-    const remove = async () => {
+    const run = async (call: () => Promise<unknown>, next?: string) => {
         setError('');
         try {
-            await Images_userDestroy({ query: { userId: userId() } });
+            await call();
             forgetUser();
-            setTag(undefined);
+            setTag(next);
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));
         }
     };
+    const upload = async (picked: File) =>
+        Images_userStore({ query: { userId: userId() }, body: await base64(picked), headers: { 'Content-Type': picked.type } });
     return (
-        <Form onSave={upload}>
+        <section class="flex flex-col space-y-6">
             <h2 class="text-xl font-semibold">{t('prefs.profile.avatar')}</h2>
             <div class="flex items-center space-x-6">
                 <Show
@@ -62,22 +51,30 @@ function Avatar(props: { tag?: string }) {
                     <img src={`/Users/${userId()}/Images/Primary?tag=${tag()}`} alt="" loading="lazy" class="h-24 w-24 rounded-full object-cover" />
                 </Show>
                 <div class="flex flex-col space-y-3">
-                    <input
-                        type="file"
-                        accept="image/*"
-                        class="focusable text-sm text-soft"
-                        data-nav
-                        onChange={(e) => setFile(e.currentTarget.files?.[0])}
-                    />
-                    <button type="button" class="self-start" data-nav onClick={remove}>
-                        {t('common.delete')}
-                    </button>
+                    <label class="btn self-start" tabindex="0" data-nav>
+                        {t('common.chooseImage')}
+                        <input
+                            type="file"
+                            accept="image/*"
+                            class="hidden"
+                            onChange={(e) => {
+                                const picked = e.currentTarget.files?.[0];
+                                e.currentTarget.value = '';
+                                if (picked) void run(() => upload(picked), String(Date.now()));
+                            }}
+                        />
+                    </label>
+                    <Show when={tag()}>
+                        <button type="button" class="self-start" data-nav onClick={() => void run(() => Images_userDestroy({ query: { userId: userId() } }))}>
+                            {t('common.delete')}
+                        </button>
+                    </Show>
                 </div>
             </div>
             <Show when={error()}>
                 <Alert text={error()} />
             </Show>
-        </Form>
+        </section>
     );
 }
 
