@@ -21,6 +21,10 @@ impl AdminPolicy {
         Self::manage(user) || resources::policy(user).enable_user_preference_access
     }
 
+    pub fn manage_lyrics(user: &User) -> bool {
+        Self::manage(user) || resources::policy(user).enable_lyric_management
+    }
+
     pub fn manage_subtitles(user: &User) -> bool {
         Self::manage(user) || resources::policy(user).enable_subtitle_management
     }

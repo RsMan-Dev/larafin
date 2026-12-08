@@ -174,7 +174,7 @@ pub async fn no_provider() -> laravel::Result<NoContent> {
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
-    user.authorize(AdminPolicy::manage, ()).await?;
+    user.authorize(AdminPolicy::manage_lyrics, ()).await?;
     Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
 }
 
