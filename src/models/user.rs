@@ -1,6 +1,6 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
-use laravel::model::{Faker, IntoCreate, create, factory, model, update};
+use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Map, Value};
@@ -78,21 +78,6 @@ impl UserFactory {
 }
 
 impl User {
-    /// Hashes imported from Jellyfin are checked once, then replaced by a Laravel hash.
-    pub async fn upgrade_imported_password(&mut self, password: &str) -> laravel::Result<bool> {
-        if !self.password.as_str().starts_with("$PBKDF2") || !crate::jellyfin::password::verify(self.password.as_str(), password) {
-            return Ok(false);
-        }
-        update!(self { password: password }).await?;
-        Ok(true)
-    }
-
-    /// Keeps a Jellyfin hash of a password just set or checked, so the account can go back to Jellyfin.
-    pub async fn keep_jellyfin_password(&mut self, password: &str) -> laravel::Result<()> {
-        update!(self { jellyfin_password: Some(crate::jellyfin::password::hash(password)) }).await?;
-        Ok(())
-    }
-
     /// Renames the keys of one stored document; when the new name is already there, it wins and the old key goes.
     pub fn rename_keys(document: &mut Map<String, Value>) {
         for (old, new) in RENAMES {

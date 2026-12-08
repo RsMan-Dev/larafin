@@ -110,7 +110,7 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
 
 /// Checks `password` as Jellyfin does: a wrong one counts towards the lockout, a right one clears the count.
 pub(crate) async fn verify(user: &mut User, password: &str) -> laravel::Result<bool> {
-    user.upgrade_imported_password(password).await?;
+    crate::jellyfin::password::upgrade_imported(user, password).await?;
     if !hash::check(password, &user.password).await {
         failed_attempt(user).await?;
         return Ok(false);
@@ -121,7 +121,7 @@ pub(crate) async fn verify(user: &mut User, password: &str) -> laravel::Result<b
         update!(user { policy: Some(policy) }).await?;
     }
     if user.jellyfin_password.is_none() {
-        user.keep_jellyfin_password(password).await?;
+        crate::jellyfin::password::keep(user, password).await?;
     }
     Ok(true)
 }
@@ -314,13 +314,13 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
     me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(&me, choice.user_id.as_deref()).await?;
     if user.id == me.id || !AdminPolicy::manage(&me) {
-        user.upgrade_imported_password(&change.current_pw).await?;
+        crate::jellyfin::password::upgrade_imported(&mut user, &change.current_pw).await?;
         if !hash::check(&change.current_pw, &user.password).await {
             return Err(laravel::abort(403));
         }
     }
     update!(user { password: &change.new_pw }).await?;
-    user.keep_jellyfin_password(&change.new_pw).await?;
+    crate::jellyfin::password::keep(&mut user, &change.new_pw).await?;
     Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(NoContent)
 }
@@ -373,7 +373,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
         return Err(laravel::abort(400));
     }
     let mut user = create!(User { name: name, password: &new.password }).await?;
-    user.keep_jellyfin_password(&new.password).await?;
+    crate::jellyfin::password::keep(&mut user, &new.password).await?;
     crate::extensions::calls::dispatch(crate::extensions::EventKind::UserCreated, Some(user.id), None, ());
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     let view = UserView { server_id: server.id.clone() };

@@ -3,6 +3,25 @@
 
 use std::num::NonZeroU32;
 
+use laravel::model::update;
+
+use crate::models::User;
+
+/// A hash imported from Jellyfin is checked once, then replaced by a Laravel hash.
+pub async fn upgrade_imported(user: &mut User, password: &str) -> laravel::Result<bool> {
+    if !user.password.as_str().starts_with("$PBKDF2") || !verify(user.password.as_str(), password) {
+        return Ok(false);
+    }
+    update!(user { password: password }).await?;
+    Ok(true)
+}
+
+/// Keeps a Jellyfin hash of a password just set or checked, so the account can go back to Jellyfin.
+pub async fn keep(user: &mut User, password: &str) -> laravel::Result<()> {
+    update!(user { jellyfin_password: Some(hash(password)) }).await?;
+    Ok(())
+}
+
 /// Jellyfin's `CryptographyProvider.CreatePasswordHash`: PBKDF2-SHA512, 210000 iterations, a 16-byte salt, upper-case hex.
 pub fn hash(password: &str) -> String {
     const ITERATIONS: u32 = 210_000;

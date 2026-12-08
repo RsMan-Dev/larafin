@@ -132,13 +132,14 @@ pub async fn store_user(server: Section<Server>, Valid(input): Valid<FirstUser>)
         update!(user { name: name }).await?;
         if !input.password.is_empty() {
             update!(user { password: &input.password }).await?;
-            user.keep_jellyfin_password(&input.password).await?;
+            crate::jellyfin::password::keep(&mut user, &input.password).await?;
         }
         return Ok(NoContent);
     }
     // Jellyfin's first user may delete media and control other users' sessions.
     let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
-    create!(User { name: name, password: &input.password, is_admin: true, policy: policy }).await?.keep_jellyfin_password(&input.password).await?;
+    let mut user = create!(User { name: name, password: &input.password, is_admin: true, policy: policy }).await?;
+    crate::jellyfin::password::keep(&mut user, &input.password).await?;
     mark_running(&server, true).await?;
     Ok(NoContent)
 }
