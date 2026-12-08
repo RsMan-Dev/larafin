@@ -75,6 +75,8 @@ export default function Player(props: PlayerProps) {
     const [visible, setVisible] = createSignal(true);
     let skipBtn: HTMLButtonElement | undefined;
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
+    // Back from these returns to the settings menu that opened them.
+    const SUBMENUS: MenuName[] = ['aspect', 'quality', 'repeat'];
     const [nextCancelled, setNextCancelled] = createSignal(false);
     const [showStats, setShowStats] = createSignal(false);
     const [showOffset, setShowOffset] = createSignal(false);
@@ -242,7 +244,7 @@ export default function Player(props: PlayerProps) {
     // Live TV has no position to move: skips and chapter jumps do nothing there.
     const unlessLive = (f: () => void) => () => props.live || f();
     const actions: KeyActions = {
-        Escape: () => (pending() !== null ? setPending(null) : openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
+        Escape: () => (pending() !== null ? setPending(null) : openMenu() ? setOpenMenu(SUBMENUS.includes(openMenu()!) ? 'settings' : null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
         ' ': togglePlay,
         k: togglePlay,
@@ -495,7 +497,7 @@ export default function Player(props: PlayerProps) {
                 onPip={() => void togglePip()}
             />
             <style>{cueCss(prefs())}</style>
-            <Show when={asked()}>
+            <Show when={!openMenu() && asked()}>
                 {(seg) => (
                     <button
                         ref={(el) => {
