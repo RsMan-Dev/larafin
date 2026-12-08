@@ -72,19 +72,25 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
     let libraries = Library::query().order_by(Library::name).get().await?;
     let folders = libraries.iter().map(|l| -> laravel::Result<VirtualFolder> {
         let locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
-        // Value: the library options are the client's free-form document, kept as sent.
-        let mut options = defaults();
-        if let (Some(all), Some(Value::Object(sent))) = (options.as_object_mut(), l.options.clone()) { all.extend(sent); }
-        // Jellyfin writes JSON with WhenWritingNull: absent options are omitted, not null.
-        if let Some(all) = options.as_object_mut() { all.retain(|_, v| !v.is_null()); }
-        let path_infos: Vec<ShownPath> = locations.iter().map(|p| ShownPath { path: p.clone() }).collect();
-        options["PathInfos"] = serde_json::to_value(path_infos)?;
-        // shortcut: only the entries the client sent get the TypeOptions() default lists, not one per content type, upgrade when types are modelled
-        let type_options: Option<Vec<TypeOption>> = serde_json::from_value(options["TypeOptions"].take())?;
-        options["TypeOptions"] = serde_json::to_value(type_options.unwrap_or_default())?;
-        Ok(VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: serde_json::from_value(options)?, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" })
+        let options = reported(l, &locations)?;
+        Ok(VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" })
     }).collect::<laravel::Result<Vec<_>>>()?;
     Ok(Json(folders))
+}
+
+/// A library's options as Jellyfin reports them: its defaults, then what the client sent, its paths and type lists.
+pub(crate) fn reported(l: &Library, locations: &[String]) -> laravel::Result<LibraryOptions> {
+    // Value: the library options are the client's free-form document, kept as sent.
+    let mut options = defaults();
+    if let (Some(all), Some(Value::Object(sent))) = (options.as_object_mut(), l.options.clone()) { all.extend(sent); }
+    // Jellyfin writes JSON with WhenWritingNull: absent options are omitted, not null.
+    if let Some(all) = options.as_object_mut() { all.retain(|_, v| !v.is_null()); }
+    let path_infos: Vec<ShownPath> = locations.iter().map(|p| ShownPath { path: p.clone() }).collect();
+    options["PathInfos"] = serde_json::to_value(path_infos)?;
+    // shortcut: only the entries the client sent get the TypeOptions() default lists, not one per content type, upgrade when types are modelled
+    let type_options: Option<Vec<TypeOption>> = serde_json::from_value(options["TypeOptions"].take())?;
+    options["TypeOptions"] = serde_json::to_value(type_options.unwrap_or_default())?;
+    Ok(serde_json::from_value(options)?)
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

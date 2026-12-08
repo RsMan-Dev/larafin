@@ -58,3 +58,13 @@ boxsets ; homevideos→photos ; mixed ou absent→movies). options = `options.xm
 ## Réglages du serveur
 Chaque `*.xml` de `JELLYFIN_SETTINGS_DIR` (défaut `<JELLYFIN_CONFIG_DIR>/config`) devient la section de même nom
 (`system`, `encoding`, `network`…), typée par ses valeurs par défaut, écrite dans `jellyfin/configuration/<nom>.json`.
+
+## Retour vers Jellyfin (`jellyfin:export`)
+
+`JELLYFIN_DATABASE_URL` pointe sur la base d'un Jellyfin neuf, démarré une fois puis arrêté, avec les mêmes chemins de données et de médias que l'ancien : les ids des collections et des listes en dépendent.
+
+1. Jellyfin arrêté, `jellyfin:export` écrit les comptes (mot de passe Jellyfin d'origine, droits, préférences, plages horaires), les clés d'API et les préférences d'affichage. Les comptes que larafin n'a pas sont supprimés. Une clé temporaire `larafin-export` est créée pour l'étape suivante.
+2. Jellyfin démarré, `jellyfin:export --server=<url>` renvoie par l'API les réglages du tableau de bord, crée les bibliothèques avec leurs options, attend la fin du scan, puis recrée les collections et les listes de lecture (propriétaire, partages, visibilité), clôt l'assistant de démarrage et supprime la clé temporaire.
+3. Jellyfin de nouveau arrêté, `jellyfin:export` écrit l'état de lecture : positions, vus, favoris, notes, pistes audio et sous-titres choisies, que l'API de Jellyfin ne transporte pas toutes.
+
+Les appareils et sessions ne sont pas recréés : chaque client se reconnecte une fois. Vérifié sur Jellyfin 12.4 : 53 points sur 54 identiques à l'original, l'écart restant étant la liste des appareils.

@@ -8,7 +8,7 @@ use laravel::model::create;
 use laravel::str::Uuid;
 use serde_json::{Map, Number, Value};
 
-use super::{instant, now, read};
+use super::{created, instant, now, read};
 use crate::models::{Device, User};
 use crate::xml::{Node, tree};
 
@@ -78,6 +78,7 @@ struct KeyRow {
     Name: String,
     AccessToken: String,
     DateLastActivity: String,
+    DateCreated: String,
 }
 
 /// Jellyfin's API keys, held by the first administrator as `POST /Auth/Keys` does.
@@ -86,7 +87,7 @@ pub(super) async fn api_keys() -> laravel::Result<u64> {
     let keys: Vec<KeyRow> = read("ApiKeys").await?;
     for k in &keys {
         let short: String = k.AccessToken.chars().take(8).collect();
-        create!(Device { user_id: owner.id, access_token: crate::jellyfin::auth::hash(&k.AccessToken), device_id: format!("api-key-{short}"), device_name: &k.Name, app_name: &k.Name, app_version: "", api_key: k.AccessToken.clone(), last_activity_at: instant(&k.DateLastActivity) }).await?;
+        create!(Device { user_id: owner.id, access_token: crate::jellyfin::auth::hash(&k.AccessToken), device_id: format!("api-key-{short}"), device_name: &k.Name, app_name: &k.Name, app_version: "", api_key: k.AccessToken.clone(), last_activity_at: instant(&k.DateLastActivity), created_at: created(Some(&k.DateCreated)) }).await?;
     }
     Ok(keys.len() as u64)
 }
@@ -141,8 +142,8 @@ struct HomeRow {
     Type: i64,
 }
 
-const HOME_SECTIONS: [&str; 10] = ["none", "smalllibrarytiles", "librarybuttons", "activerecordings", "resume", "resumeaudio", "latestmedia", "nextup", "livetv", "resumebook"];
-const INDEXING: [&str; 3] = ["PremiereDate", "ProductionYear", "CommunityRating"];
+pub(crate) const HOME_SECTIONS: [&str; 10] = ["none", "smalllibrarytiles", "librarybuttons", "activerecordings", "resume", "resumeaudio", "latestmedia", "nextup", "livetv", "resumebook"];
+pub(crate) const INDEXING: [&str; 3] = ["PremiereDate", "ProductionYear", "CommunityRating"];
 
 #[derive(Default)]
 struct Prefs {

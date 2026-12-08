@@ -94,6 +94,192 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+fn jellyfin_accounts_app() -> Application {
+    app_on("jellyfin-accounts")
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct UserAccount {
+    Id: String,
+    Username: String,
+    Password: Option<String>,
+    LastLoginDate: Option<String>,
+    LastActivityDate: Option<String>,
+    EnableUserPreferenceAccess: i64,
+    InvalidLoginAttemptCount: i64,
+    LoginAttemptsBeforeLockout: Option<i64>,
+    MaxActiveSessions: i64,
+    RemoteClientBitrateLimit: Option<i64>,
+    MaxParentalRatingScore: Option<i64>,
+    MaxParentalRatingSubScore: Option<i64>,
+    SyncPlayAccess: i64,
+    AudioLanguagePreference: Option<String>,
+    SubtitleLanguagePreference: Option<String>,
+    CastReceiverId: Option<String>,
+    SubtitleMode: i64,
+    PlayDefaultAudioTrack: i64,
+    DisplayCollectionsView: i64,
+    DisplayMissingEpisodes: i64,
+    EnableLocalPassword: i64,
+    HidePlayedInLatest: i64,
+    RememberAudioSelections: i64,
+    RememberSubtitleSelections: i64,
+    EnableNextEpisodeAutoPlay: i64,
+    AuthenticationProviderId: String,
+    PasswordResetProviderId: String,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct Permission {
+    UserId: Option<String>,
+    Kind: i64,
+    Value: i64,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct Preference {
+    UserId: Option<String>,
+    Kind: i64,
+    Value: String,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct Schedule {
+    UserId: String,
+    DayOfWeek: i64,
+    StartHour: f64,
+    EndHour: f64,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct ApiKey {
+    DateCreated: String,
+    DateLastActivity: String,
+    Name: String,
+    AccessToken: String,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct DisplayRow {
+    UserId: String,
+    ItemId: String,
+    Client: String,
+    ShowSidebar: i64,
+    ShowBackdrop: i64,
+    ScrollDirection: i64,
+    IndexBy: Option<i64>,
+    SkipForwardLength: i64,
+    SkipBackwardLength: i64,
+    ChromecastVersion: i64,
+    EnableNextVideoInfoOverlay: i64,
+    DashboardTheme: Option<String>,
+    TvHome: Option<String>,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct HomeRow {
+    DisplayPreferencesId: i64,
+    Order: i64,
+    Type: i64,
+}
+
+#[allow(non_snake_case)]
+#[derive(Debug, PartialEq, db::FromRow)]
+struct CustomRow {
+    Client: String,
+    ItemId: String,
+    Key: String,
+    UserId: String,
+    Value: Option<String>,
+}
+
+async fn rows<T: db::FromRow>(table: &str) -> laravel::Result<Vec<T>> {
+    db::table(table).connection("jellyfin").get().await
+}
+
+/// Each row of `before` is in `after`, rows compared as Jellyfin stores them.
+fn kept<T: PartialEq + std::fmt::Debug>(before: &[T], after: &[T]) {
+    for row in before {
+        assert!(after.contains(row), "{row:?} is not back in {after:?}");
+    }
+}
+
+/// The dates of an account, compared on their first 19 characters.
+fn short_user(mut u: UserAccount) -> UserAccount {
+    u.LastLoginDate = u.LastLoginDate.map(|d| d.chars().take(19).collect());
+    u.LastActivityDate = u.LastActivityDate.map(|d| d.chars().take(19).collect());
+    u
+}
+
+fn short_key(mut k: ApiKey) -> ApiKey {
+    k.DateCreated = k.DateCreated.chars().take(19).collect();
+    k.DateLastActivity = k.DateLastActivity.chars().take(19).collect();
+    k
+}
+
+/// Each home section by the item of its display preferences, since their ids change when written again.
+async fn homes() -> laravel::Result<Vec<(String, i64, i64)>> {
+    let items: std::collections::HashMap<i64, String> = db::table("DisplayPreferences").connection("jellyfin").select(["Id", "ItemId"]).get::<(i64, String)>().await?.into_iter().collect();
+    let homes: Vec<HomeRow> = rows("HomeSection").await?;
+    Ok(homes.into_iter().map(|h| (items[&h.DisplayPreferencesId].clone(), h.Order, h.Type)).collect())
+}
+
+#[laravel::test(app = jellyfin_accounts_app)]
+async fn exports_the_accounts_back_to_jellyfin(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin-accounts-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+
+    // The import keeps the access schedule in alice's policy.
+    let policy: app::models::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
+    let schedule = &policy.access_schedules[0];
+    assert_eq!((policy.access_schedules.len(), schedule.day_of_week.as_str(), schedule.start_hour, schedule.end_hour), (1, "Weekday", 18.0, 22.5));
+
+    let users: Vec<UserAccount> = rows("Users").await?;
+    let users: Vec<UserAccount> = users.into_iter().map(short_user).collect();
+    let permissions: Vec<Permission> = rows::<Permission>("Permissions").await?.into_iter().filter(|p| p.UserId.is_some()).collect();
+    let preferences: Vec<Preference> = rows("Preferences").await?;
+    let schedules: Vec<Schedule> = rows("AccessSchedules").await?;
+    let keys: Vec<ApiKey> = rows("ApiKeys").await?;
+    let keys: Vec<ApiKey> = keys.into_iter().map(short_key).collect();
+    let displays: Vec<DisplayRow> = rows("DisplayPreferences").await?;
+    let home_sections = homes().await?;
+    let customs: Vec<CustomRow> = rows("CustomItemDisplayPreferences").await?;
+    for table in ["Users", "Permissions", "Preferences", "AccessSchedules", "ApiKeys", "DisplayPreferences", "HomeSection", "CustomItemDisplayPreferences"] {
+        db::table(table).connection("jellyfin").delete().await?;
+    }
+    // An account Jellyfin made on its own, that larafin does not have, must be gone after the export.
+    db::connection("jellyfin")?.query(r#"INSERT INTO "Users" ("Id", "Username") VALUES ('0d000000-0000-0000-0000-0000000000ff', 'intrus'); INSERT INTO "Permissions" ("UserId", "Kind", "Value") VALUES ('0d000000-0000-0000-0000-0000000000ff', 0, 1);"#).unprepared().await?;
+
+    let counts = app::jellyfin::export::run().await?;
+    assert_eq!((counts.users, counts.api_keys, counts.display_preferences), (1, 1, 1));
+    assert!(!db::table("Users").connection("jellyfin").filter(col("Username").eq("intrus")).exists().await?, "the account larafin does not have is removed");
+    assert!(!db::table("Permissions").connection("jellyfin").filter(col("UserId").eq("0d000000-0000-0000-0000-0000000000ff")).exists().await?);
+
+    let after_users: Vec<UserAccount> = rows("Users").await?;
+    kept(&users, &after_users.into_iter().map(short_user).collect::<Vec<_>>());
+    kept(&permissions, &rows::<Permission>("Permissions").await?);
+    kept(&preferences, &rows::<Preference>("Preferences").await?);
+    kept(&schedules, &rows::<Schedule>("AccessSchedules").await?);
+    let after_keys: Vec<ApiKey> = rows("ApiKeys").await?;
+    kept(&keys, &after_keys.into_iter().map(short_key).collect::<Vec<_>>());
+    kept(&displays, &rows::<DisplayRow>("DisplayPreferences").await?);
+    kept(&home_sections, &homes().await?);
+    kept(&customs, &rows::<CustomRow>("CustomItemDisplayPreferences").await?);
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-accounts-{}.sqlite", std::process::id())));
+    Ok(())
+}
+
 #[laravel::test(app = jellyfin12_app)]
 async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> laravel::Result<()> {
     // Jellyfin 12 adds OriginalLanguage and IsOriginal to the 10.11 tables of the fixture.

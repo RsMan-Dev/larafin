@@ -16,12 +16,14 @@ use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::auth::hash;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::{self, studio_id};
-use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, Trailer, UserConfiguration, UserPolicy};
+use crate::models::{AccessSchedule, Chapter, Image, Media, MediaStream, SeriesProgress, Trailer, UserConfiguration, UserPolicy};
 
 mod lists;
-mod settings;
+pub(crate) mod settings;
 
 const BATCH: usize = 500;
+/// Jellyfin's `DynamicDayOfWeek` by value.
+pub(crate) const DAYS: [&str; 10] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Everyday", "Weekday", "Weekend"];
 const TICKS: f64 = 10_000_000.0;
 const TABLES: [&str; 14] = ["name_favorites", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
@@ -764,6 +766,29 @@ async fn people(ids: &HashSet<Uuid>, persons: &HashMap<String, Uuid>, x: &Extra)
     Ok((people, links))
 }
 
+#[allow(non_snake_case)]
+#[derive(db::FromRow)]
+struct ScheduleRow {
+    Id: i64,
+    UserId: Uuid,
+    DayOfWeek: i64,
+    StartHour: f64,
+    EndHour: f64,
+}
+
+/// Jellyfin's access schedules by user; 10.11 has the table, older versions may not.
+async fn access_schedules() -> laravel::Result<HashMap<Uuid, Vec<AccessSchedule>>> {
+    let mut out: HashMap<Uuid, Vec<AccessSchedule>> = HashMap::new();
+    let table = db::table("sqlite_master").connection("jellyfin").filter(col("type").eq("table") & col("name").eq("AccessSchedules")).exists().await?;
+    if table {
+        for s in read::<ScheduleRow>("AccessSchedules").await? {
+            let day = DAYS.get(usize::try_from(s.DayOfWeek).unwrap_or(7)).copied().unwrap_or("Everyday");
+            out.entry(s.UserId).or_default().push(AccessSchedule { id: s.Id, user_id: s.UserId.hyphenated().to_string(), day_of_week: day.to_owned(), start_hour: s.StartHour, end_hour: s.EndHour });
+        }
+    }
+    Ok(out)
+}
+
 /// Users, their devices, and the set of imported user ids.
 async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)> {
     let perms: HashMap<(Uuid, i64), i64> =
@@ -772,12 +797,13 @@ async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)
         db::table("Preferences").connection("jellyfin").filter(db::col("UserId").is_not_null()).get::<PreferenceRow>().await?.into_iter().filter_map(|p| Some(((p.UserId?, p.Kind), p.Value))).collect();
     let users: Vec<UserRow> = read("Users").await?;
     let user_ids: HashSet<Uuid> = users.iter().map(|u| u.Id).collect();
+    let mut schedules = access_schedules().await?;
     let now = now();
     let users = users
         .into_iter()
         .map(|u| {
             let flag = |kind| perms.get(&(u.Id, kind)) == Some(&1);
-            let policy = policy(&u, |kind, default| perms.get(&(u.Id, kind)).map_or(default, |v| *v == 1), |kind| preference(prefs.get(&(u.Id, kind))));
+            let policy = policy(&u, |kind, default| perms.get(&(u.Id, kind)).map_or(default, |v| *v == 1), |kind| preference(prefs.get(&(u.Id, kind))), schedules.remove(&u.Id).unwrap_or_default());
             let configuration = configuration(&u, |kind| preference(prefs.get(&(u.Id, kind))));
             values! {
                 id: u.Id,
@@ -853,9 +879,10 @@ async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Resu
 }
 
 /// Jellyfin's `UserPolicy` of `u`, from its `Permissions` (by `PermissionKind`) and `Preferences` (by `PreferenceKind`) rows.
-fn policy(u: &UserRow, flag: impl Fn(i64, bool) -> bool, list: impl Fn(i64) -> Vec<String>) -> UserPolicy {
+fn policy(u: &UserRow, flag: impl Fn(i64, bool) -> bool, list: impl Fn(i64) -> Vec<String>, schedules: Vec<AccessSchedule>) -> UserPolicy {
     let d = UserPolicy::default();
     UserPolicy {
+        access_schedules: schedules,
         is_administrator: flag(0, false),
         is_hidden: flag(1, d.is_hidden),
         is_disabled: flag(2, false),

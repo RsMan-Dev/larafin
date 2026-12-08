@@ -18,6 +18,7 @@ CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" T
   "AuthenticationProviderId" TEXT NOT NULL DEFAULT 'Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider',
   "PasswordResetProviderId" TEXT NOT NULL DEFAULT 'Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider');
 CREATE TABLE "Permissions" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" INTEGER NOT NULL);
+CREATE TABLE "AccessSchedules" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "DayOfWeek" INTEGER NOT NULL, "StartHour" REAL NOT NULL, "EndHour" REAL NOT NULL);
 CREATE TABLE "Preferences" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" TEXT NOT NULL);
 CREATE TABLE "Devices" ("UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
 CREATE TABLE "ApiKeys" ("Id" INTEGER PRIMARY KEY, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL, "Name" TEXT NOT NULL, "AccessToken" TEXT NOT NULL);
@@ -36,7 +37,7 @@ INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Ove
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "Data") VALUES
 ('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}'),
-('0a000000-0000-0000-0000-000000000010', 'MediaBrowser.Controller.Playlists.Playlist', 'Soirée', 'Soirée', '/config/data/playlists/Soirée', '{"OwnerUserId":"0d000000-0000-0000-0000-000000000001","OpenAccess":true,"Shares":[],"LinkedChildren":[{"Path":"/media/movies/Loose.mkv","Type":"Manual"},{"Path":"/media/movies/Alien.mkv","Type":"Manual"}]}'),
+('0a000000-0000-0000-0000-000000000010', 'MediaBrowser.Controller.Playlists.Playlist', 'Soirée', 'Soirée', '/config/data/playlists/Soirée', '{"OwnerUserId":"0D000000-0000-0000-0000-000000000001","OpenAccess":true,"Shares":[],"LinkedChildren":[{"Path":"/media/movies/Loose.mkv","Type":"Manual"},{"Path":"/media/movies/Alien.mkv","Type":"Manual"}]}'),
 ('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL),
 ('0e000000-0000-0000-0000-000000000002', 'MediaBrowser.Controller.Entities.Person', 'Lance Henriksen', 'Lance Henriksen', NULL, NULL);
 
@@ -73,35 +74,38 @@ INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALU
 ('0a000000-0000-0000-0000-000000000005', '0c000000-0000-0000-0000-000000000002', 'Herself', 1);
 
 INSERT INTO "Users" ("Id", "Username", "Password", "LastLoginDate", "LastActivityDate") VALUES
-('0d000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
+('0D000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
 
 UPDATE "Users" SET "MaxParentalRatingScore" = 13 WHERE "Username" = 'alice';
 
 INSERT INTO "Permissions" ("UserId", "Kind", "Value") VALUES
-('0d000000-0000-0000-0000-000000000001', 0, 1),
-('0d000000-0000-0000-0000-000000000001', 10, 1),
-('0d000000-0000-0000-0000-000000000001', 16, 0),
+('0D000000-0000-0000-0000-000000000001', 0, 1),
+('0D000000-0000-0000-0000-000000000001', 10, 1),
+('0D000000-0000-0000-0000-000000000001', 16, 0),
 (NULL, 16, 1);
 
 INSERT INTO "Preferences" ("UserId", "Kind", "Value") VALUES
-('0d000000-0000-0000-0000-000000000001', 5, '9d7ad6af-e9af-a2da-b1a2-f6e00ad28fa6'),
-('0d000000-0000-0000-0000-000000000001', 0, '');
+('0D000000-0000-0000-0000-000000000001', 5, '9d7ad6af-e9af-a2da-b1a2-f6e00ad28fa6'),
+('0D000000-0000-0000-0000-000000000001', 0, '');
 
 INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "DeviceName", "DeviceId", "DateCreated", "DateLastActivity") VALUES
-('0d000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', '2026-01-01 08:00:00', '2026-01-02 10:00:00');
+('0D000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', '2026-01-01 08:00:00', '2026-01-02 10:00:00');
 
 INSERT INTO "UserData" ("ItemId", "UserId", "CustomDataKey", "AudioStreamIndex", "IsFavorite", "LastPlayedDate", "PlayCount", "PlaybackPositionTicks", "Played", "SubtitleStreamIndex") VALUES
-('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12345000000, 0, NULL),
-('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '0a000000-0000-0000-0000-000000000002', 0, 0, '2026-01-03 10:00:00', 1, 600000000, 0, NULL);
+('0a000000-0000-0000-0000-000000000002', '0D000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12345000000, 0, NULL),
+('0a000000-0000-0000-0000-000000000002', '0D000000-0000-0000-0000-000000000001', '0a000000-0000-0000-0000-000000000002', 0, 0, '2026-01-03 10:00:00', 1, 600000000, 0, NULL);
 
 INSERT INTO "ApiKeys" ("DateCreated", "DateLastActivity", "Name", "AccessToken") VALUES
 ('2026-01-01 08:00:00', '2026-01-02 08:00:00', 'Domotique', 'cle-de-test-0123456789');
 
 INSERT INTO "DisplayPreferences" ("Id", "UserId", "Client", "ShowSidebar", "ShowBackdrop", "ScrollDirection", "IndexBy", "SkipForwardLength", "SkipBackwardLength", "ChromecastVersion", "EnableNextVideoInfoOverlay", "DashboardTheme", "TvHome", "ItemId") VALUES
-(1, '0d000000-0000-0000-0000-000000000001', 'emby', 0, 1, 1, NULL, 30000, 10000, 0, 1, '', '', '3ce5b65d-e116-d731-65d1-efc4a30ec35c');
+(1, '0D000000-0000-0000-0000-000000000001', 'emby', 0, 1, 1, NULL, 30000, 10000, 0, 1, '', '', '3CE5B65D-E116-D731-65D1-EFC4A30EC35C');
 
 INSERT INTO "HomeSection" ("DisplayPreferencesId", "Order", "Type") VALUES
 (1, 0, 4), (1, 1, 6);
 
 INSERT INTO "CustomItemDisplayPreferences" ("Client", "ItemId", "Key", "UserId", "Value") VALUES
-('emby', '3ce5b65d-e116-d731-65d1-efc4a30ec35c', 'enableBackdrops', '0d000000-0000-0000-0000-000000000001', 'True');
+('emby', '3CE5B65D-E116-D731-65D1-EFC4A30EC35C', 'enableBackdrops', '0D000000-0000-0000-0000-000000000001', 'True');
+
+INSERT INTO "AccessSchedules" ("UserId", "DayOfWeek", "StartHour", "EndHour") VALUES
+('0D000000-0000-0000-0000-000000000001', 8, 18.0, 22.5);

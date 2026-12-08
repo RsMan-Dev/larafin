@@ -11,6 +11,10 @@ use laravel::time::Timestamp;
 use super::resources::{data_key, key_parent};
 use crate::models::{Item, UserItem};
 
+mod accounts;
+mod prefs;
+mod server;
+
 const TICKS: i64 = 10_000_000;
 
 #[derive(Debug, Default)]
@@ -18,6 +22,9 @@ pub struct Counts {
     pub updated: u64,
     pub inserted: u64,
     pub skipped: u64,
+    pub users: u64,
+    pub api_keys: u64,
+    pub display_preferences: u64,
 }
 
 /// Jellyfin's ids by our `Uuid`, kept as the text it stored (upper-case hyphenated in 10.11).
@@ -31,9 +38,9 @@ fn date(at: Timestamp) -> String {
 }
 
 pub async fn run() -> laravel::Result<Counts> {
+    let mut counts = Counts { users: accounts::users().await?, api_keys: accounts::api_keys().await?, display_preferences: prefs::display_preferences().await?, ..Counts::default() };
     let jellyfin = |table: &str| db::table(table).connection("jellyfin");
     let (users, items) = (ids("Users").await?, ids("BaseItems").await?);
-    let mut counts = Counts::default();
     for row in UserItem::query().get().await? {
         let (Some(user), Some(item)) = (users.get(&row.user_id), items.get(&row.item_id)) else {
             counts.skipped += 1;
@@ -66,9 +73,21 @@ pub async fn run() -> laravel::Result<Counts> {
     Ok(counts)
 }
 
+/// Going back to Jellyfin: run it with Jellyfin stopped, then with `--server` once it runs, then stopped again for the reading state.
 #[command("jellyfin:export")]
-async fn export(console: &mut Console) -> laravel::Result<u8> {
+async fn export(
+    /// Jellyfin's URL: takes back the settings, libraries, collections and playlists through its API, and scans.
+    #[arg(long)]
+    server: Option<String>,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    if let Some(server) = server {
+        server::run(&server).await?;
+        console.line("Done: stop Jellyfin and run jellyfin:export again for the reading state.");
+        return Ok(0);
+    }
     let counts = run().await?;
+    server::grant().await?;
     console.line(format!("{counts:?}"));
     Ok(0)
 }
