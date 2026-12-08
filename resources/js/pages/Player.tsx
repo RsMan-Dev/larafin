@@ -12,6 +12,7 @@ import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalP
 import { pickTrick } from '../components/organisms/Player/Trickplay';
 import type { TrickSource } from '../components/organisms/Player/Trickplay';
 import { localPref } from '../lib/prefs';
+import { t } from '../lib/i18n';
 import type { Segment } from '../player/prefs';
 import { connectRemote } from '../player/remote';
 import Popup, { label } from '../components/organisms/Player/popup';
@@ -107,7 +108,7 @@ export default function Player(props: PlayerProps) {
             : item.Name;
     };
     const chapters = () =>
-        chaptersOf(playable()).map((c, i) => ({ name: c.Name || `Chapitre ${i + 1}`, ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
+        chaptersOf(playable()).map((c, i) => ({ name: c.Name || t('player.chapters.number', { number: i + 1 }), ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
     const airingId = () => {
         const i = info();
         return i?.Type === 'TvChannel' ? i.CurrentProgram?.Id : undefined;
@@ -416,32 +417,32 @@ export default function Player(props: PlayerProps) {
                         />
                         {openMenu() === 'chapters' && (
                             <Menu
-                                title="Chapitres"
+                                title={t('player.controls.chapters')}
                                 items={chapters().map((c, i) => ({
                                     label: c.name,
-                                    active: i === chapters().filter((x) => x.ticks <= ticks()).length - 1,
+                                    active: i === chapters().filter((x) => x.ticks <= ticks()).length - 1, // i18n-ignore
                                     onPick: () => (seek(c.ticks / TICKS_PER_SECOND), setOpenMenu(null)),
                                 }))}
                             />
                         )}
                         {openMenu() === 'settings' && (
-                            <Menu title="Réglages" items={[
-                                { label: `Format d'image : ${ASPECTS.find((a) => a.id === localPref('aspectRatio', 'auto'))?.label ?? 'Auto'}`, onPick: () => setOpenMenu('aspect') },
-                                { label: `Vitesse de lecture : ${speed()}x`, onPick: () => setOpenMenu('speed') },
-                                { label: `Qualité : ${qualities().find((q) => q.active)?.label ?? 'Auto'}`, onPick: () => setOpenMenu('quality') },
-                                ...(total() ? [{ label: `Mode de répétition : ${REPEATS.find((r) => r.id === player.repeat())!.label}`, onPick: () => setOpenMenu('repeat') }] : []),
-                                { label: 'Données de lecture', active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
-                                ...(subtitle() === -1 ? [] : [{ label: 'Décalage des sous-titres', active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
+                            <Menu title={t('player.settings.title')} items={[
+                                { label: t('player.settings.aspectCurrent', { value: t(ASPECTS.find((a) => a.id === localPref('aspectRatio', 'auto'))?.key ?? 'player.settings.auto') }), onPick: () => setOpenMenu('aspect') },
+                                { label: t('player.settings.speedCurrent', { value: `${speed()}x` }), onPick: () => setOpenMenu('speed') },
+                                { label: t('player.settings.qualityCurrent', { value: qualities().find((q) => q.active)?.label ?? t('player.settings.auto') }), onPick: () => setOpenMenu('quality') },
+                                ...(total() ? [{ label: t('player.settings.repeatCurrent', { value: t(REPEATS.find((r) => r.id === player.repeat())!.key) }), onPick: () => setOpenMenu('repeat') }] : []),
+                                { label: t('player.settings.stats'), active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
+                                ...(subtitle() === -1 ? [] : [{ label: t('player.sync.title'), active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
                             ]} />
                         )}
                         {openMenu() === 'quality' && (
-                            <Menu title="Qualité" items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
+                            <Menu title={t('player.settings.quality')} items={qualities().map((q) => ({ label: q.label, active: q.active, onPick: () => pickBitrate(q.bitrate) }))} />
                         )}
                         {openMenu() === 'repeat' && (
-                            <Menu title="Mode de répétition" items={REPEATS.map((r) => ({ label: r.label, active: r.id === player.repeat(), onPick: () => (player.setRepeat(r.id), setOpenMenu(null)) }))} />
+                            <Menu title={t('player.settings.repeatMode')} items={REPEATS.map((r) => ({ label: t(r.key),active: r.id === player.repeat(), onPick: () => (player.setRepeat(r.id), setOpenMenu(null)) }))} />
                         )}
                         {openMenu() === 'aspect' && (
-                            <Menu title="Format d'image" items={ASPECTS.map((a) => ({ label: a.label, active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
+                            <Menu title={t('player.settings.aspect')} items={ASPECTS.map((a) => ({ label: t(a.key),active: a.id === localPref('aspectRatio', 'auto'), onPick: () => (applyAspect(video, a.id), subs.setAspect(a.id), setLocalPref('aspectRatio', a.id), setOpenMenu(null)) }))} />
                         )}
                     </>
                 }
@@ -461,20 +462,20 @@ export default function Player(props: PlayerProps) {
             <Show when={asked()}>
                 {(seg) => (
                     <button type="button" data-nav class="bare focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
-                        {seg().Type === 'Intro' ? "Passer l'intro" : seg().Type === 'Outro' ? 'Passer le générique' : 'Passer'}
+                        {seg().Type === 'Intro' ? t('player.controls.skipIntro') : seg().Type === 'Outro' ? t('player.controls.skipOutro') : t('player.controls.skip')}
                     </button>
                 )}
             </Show>
             {Boolean(next()) && !nextCancelled() && total() > 0 && remaining() <= NEXT_BEFORE_SECONDS && (
                 <div class="popover absolute right-4 bottom-36 flex items-center space-x-3">
-                    <span>Épisode suivant dans {Math.min(10, Math.ceil(remaining()))} s</span>
+                    <span>{t('player.controls.nextEpisodeIn', { seconds: Math.min(10, Math.ceil(remaining())) })}</span>
                     <button
                         type="button"
                         data-nav
                         class="primary"
                         onClick={playNext}
                     >
-                        Lire
+                        {t('common.play')}
                     </button>
                     <button
                         type="button"
@@ -482,7 +483,7 @@ export default function Player(props: PlayerProps) {
                         class="bare focusable h-12 rounded px-4"
                         onClick={() => setNextCancelled(true)}
                     >
-                        Annuler
+                        {t('common.cancel')}
                     </button>
                 </div>
             )}
@@ -492,8 +493,8 @@ export default function Player(props: PlayerProps) {
                 {(msg) => (
                     <div class="absolute inset-0 grid place-items-center bg-black/70">
                         <div role="alert" class="surface anim-pop w-[28rem] max-w-[90vw] space-y-4 p-6 text-center">
-                            <h2 class="text-xl font-medium">Erreur de lecture</h2>
-                            <p>Ce média ne peut pas être lu.</p>
+                            <h2 class="text-xl font-medium">{t('player.error.title')}</h2>
+                            <p>{t('player.error.body')}</p>
                             <p class="text-xs text-muted">{msg()}</p>
                             <div class="flex justify-center space-x-3">
                                 <button
@@ -506,7 +507,7 @@ export default function Player(props: PlayerProps) {
                                         load(source());
                                     }}
                                 >
-                                    Réessayer
+                                    {t('player.error.retry')}
                                 </button>
                                 <button
                                     type="button"
@@ -514,7 +515,7 @@ export default function Player(props: PlayerProps) {
                                     class="bare focusable h-12 rounded px-4"
                                     onClick={() => history.back()}
                                 >
-                                    Retour
+                                    {t('common.back')}
                                 </button>
                             </div>
                         </div>

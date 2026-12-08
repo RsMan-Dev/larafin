@@ -1,11 +1,12 @@
 import { Show, createSignal } from 'solid-js';
 import { PasswordReset_redeem, PasswordReset_start } from '../../../api/apis/PasswordReset';
 import type { ResetDone, ResetStart } from '../../../api/types.gen';
+import { t } from '../../../lib/i18n';
 import Alert from '../../atoms/Alert';
 
 const REFUSALS: Record<string, string> = {
-    InNetworkRequired: "La réinitialisation n'est possible que depuis le réseau local.",
-    ContactAdmin: "Compte introuvable : contactez l'administrateur du serveur.",
+    InNetworkRequired: 'prefs.forgot.refusals.inNetwork',
+    ContactAdmin: 'prefs.forgot.refusals.contactAdmin',
 };
 
 /** Forgotten password: ask for a PIN by user name, then redeem it (the PIN becomes the password). */
@@ -26,7 +27,7 @@ export default function ForgotPasswordPin() {
     };
     return (
         <main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center space-y-4 p-6">
-            <h1 class="text-xl font-semibold">Mot de passe oublié</h1>
+            <h1 class="text-xl font-semibold">{t('prefs.forgot.title')}</h1>
             <Show when={error()}>
                 <Alert text={error()} />
             </Show>
@@ -39,11 +40,11 @@ export default function ForgotPasswordPin() {
                             onSubmit={run(async () => {
                                 const result = await PasswordReset_start({ body: { EnteredUsername: name() } });
                                 if (result.Action === 'PinCode') setStarted(result);
-                                else setError(REFUSALS[result.Action] ?? result.Action);
+                                else setError(REFUSALS[result.Action] ? t(REFUSALS[result.Action]) : result.Action);
                             })}
                         >
-                            <input data-nav placeholder="Nom d'utilisateur" value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
-                            <button type="submit" class="primary" data-nav>Envoyer le code PIN</button>
+                            <input data-nav placeholder={t('prefs.forgot.username')} value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
+                            <button type="submit" class="primary" data-nav>{t('prefs.forgot.sendPin')}</button>
                         </form>
                     }
                 >
@@ -53,21 +54,21 @@ export default function ForgotPasswordPin() {
                             onSubmit={run(async () => {
                                 const result = await PasswordReset_redeem({ body: { Pin: pin() } });
                                 if (result.Success) setDone(result);
-                                else setError('Code PIN invalide ou expiré.');
+                                else setError(t('prefs.forgot.invalidPin'));
                             })}
                         >
                             <p class="text-sm text-soft">
-                                Un code PIN a été écrit dans le fichier {s().PinFile} sur le serveur (valable jusqu'au {s().PinExpirationDate}). Saisissez-le ici.
+                                {t('prefs.forgot.pinSent', { file: s().PinFile ?? '', date: s().PinExpirationDate ?? '' })}
                             </p>
-                            <input data-nav placeholder="Code PIN" value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
-                            <button type="submit" class="primary" data-nav>Valider</button>
+                            <input data-nav placeholder={t('prefs.forgot.pin')} value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
+                            <button type="submit" class="primary" data-nav>{t('prefs.forgot.validate')}</button>
                         </form>
                     )}
                 </Show>
             ) : (
                 <>
-                    <p class="text-soft">Votre mot de passe est maintenant le code PIN saisi. Changez-le dans votre profil après connexion.</p>
-                    <a href="/web/login" class="btn primary" data-nav>Retour à la connexion</a>
+                    <p class="text-soft">{t('prefs.forgot.done')}</p>
+                    <a href="/web/login" class="btn primary" data-nav>{t('prefs.forgot.backToLogin')}</a>
                 </>
             )}
         </main>

@@ -4,11 +4,12 @@ import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
+import { t } from '../../../lib/i18n';
 
 const MODES: [string, string][] = [
-    ['scan', 'Rechercher les fichiers nouveaux ou modifiés'],
-    ['missing', 'Rechercher les métadonnées manquantes'],
-    ['all', 'Remplacer toutes les métadonnées'],
+    ['scan', 'item.menu.refresh.scan'],
+    ['missing', 'item.menu.refresh.missing'],
+    ['all', 'item.menu.refresh.all'],
 ];
 
 /** Whether the metadata of the item can be refreshed; mirrors jellyfin-web canRefreshMetadata. */
@@ -43,20 +44,20 @@ export function refreshItems(items: Entry[]): Promise<boolean> {
         };
         return (
             <Dialog
-                title="Actualiser les métadonnées"
+                title={t('item.menu.refreshMetadata')}
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
-                        <button type="button" class="primary" data-nav onClick={() => void start()}>Actualiser</button>
+                        <button type="button" data-nav onClick={() => done(false)}>{t('common.cancel')}</button>
+                        <button type="button" class="primary" data-nav onClick={() => void start()}>{t('common.refresh')}</button>
                     </>
                 }
             >
-                <select class="w-full" data-nav aria-label="Mode" value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
-                    <For each={MODES}>{([value, label]) => <option value={value}>{label}</option>}</For>
+                <select class="w-full" data-nav aria-label={t('item.menu.refresh.mode')} value={mode()} onChange={(e) => setMode(e.currentTarget.value)}>
+                    <For each={MODES}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
                 </select>
-                <CheckField label="Remplacer les images existantes" disabled={mode() === 'scan'} checked={images()} onChange={setImages} />
-                <CheckField label="Remplacer les images trickplay existantes" disabled={mode() === 'scan'} checked={trickplay()} onChange={setTrickplay} />
+                <CheckField label={t('item.menu.refresh.replaceImages')} disabled={mode() === 'scan'} checked={images()} onChange={setImages} />
+                <CheckField label={t('item.menu.refresh.replaceTrickplay')}disabled={mode() === 'scan'} checked={trickplay()} onChange={setTrickplay} />
             </Dialog>
         );
     });

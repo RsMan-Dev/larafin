@@ -27,10 +27,12 @@ const RULES = [
 
 const problems = [];
 const used = new Set();
+const extUsed = new Map(); // extension id → keys its client.js asks for
 for (const file of targets.flatMap(walk)) {
     const text = readFileSync(file, 'utf8');
     text.split('\n').forEach((line, i) => {
-        for (const m of line.matchAll(/\bt\(\s*['"]([\w.-]+)['"]/g)) used.add(m[1]);
+        const ext = file.slice(ROOT.length).match(/^extensions\/([^/]+)\//)?.[1];
+        for (const m of line.matchAll(/\bt\(\s*['"]([\w.-]+)['"]/g)) (ext ? extUsed.get(ext) ?? extUsed.set(ext, new Set()).get(ext) : used).add(m[1]);
         if (/i18n-ignore/.test(line)) return;
         for (const [re, keep] of RULES)
             for (const m of line.matchAll(re)) if (WORD.test(m[1]) && keep(m[1], line)) problems.push(`${file.slice(ROOT.length)}:${i + 1}: ${m[1].trim()}`);
@@ -40,10 +42,32 @@ for (const file of targets.flatMap(walk)) {
 // lang/<namespace>.<language>.yml: keys are `<namespace>.<path>`, compared per language.
 const files = readdirSync(join(ROOT, 'lang')).filter((f) => f.endsWith('.yml'));
 const langs = [...new Set(files.map((f) => f.split('.')[1]))];
-const flat = (o, p = '') => Object.entries(o ?? {}).flatMap(([k, v]) => (typeof v === 'object' && !['one', 'other'].some((n) => n in v) ? flat(v, `${p}${k}.`) : [`${p}${k}`]));
+const flat = (o, p = '') => Object.entries(o ?? {}).flatMap(([k, v]) => (typeof v === 'object' && !Object.keys(v).every((n) => ['zero', 'one', 'two', 'few', 'many', 'other'].includes(n)) ? flat(v, `${p}${k}.`) : [`${p}${k}`]));
 const keys = Object.fromEntries(langs.map((l) => [l, new Set(files.filter((f) => f.split('.')[1] === l).flatMap((f) => flat(load(readFileSync(join(ROOT, 'lang', f), 'utf8')), `${f.split('.')[0]}.`)))]));
+// Keys kept in constants and translated later (`t(label)`): any literal `<namespace>.<path>`; a template's fixed prefix must exist.
+const spaces = [...new Set(files.map((f) => f.split('.')[0]))].join('|');
+for (const file of targets.flatMap(walk).filter((f) => !f.includes('/extensions/') || f.includes('/resources/js/'))) {
+    // Comments and slot names (`name="item.sections"`) look like keys and are not.
+    const text = readFileSync(file, 'utf8').replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/\bname="[^"]*"/g, '');
+    for (const m of text.matchAll(new RegExp(`['"\`]((?:${spaces})\\.[A-Za-z][\\w.]*?)(\\$\\{|['"\`])`, 'g'))) {
+        if (m[2] === '${') {
+            const prefix = m[1];
+            for (const f of langs) if (![...keys[f]].some((k) => k.startsWith(prefix))) problems.push(`${file.slice(ROOT.length)}: no key under ${prefix}`);
+        } else used.add(m[1]);
+    }
+}
 for (const key of used) for (const f of langs) if (!keys[f].has(key)) problems.push(`lang/*.${f}.yml: missing ${key}`);
 for (const f of langs) for (const key of keys[f]) for (const g of langs) if (!keys[g].has(key)) problems.push(`lang/*.${g}.yml: missing ${key} (present in ${f})`);
+
+// An extension's keys live in its own lang.<language>.yml.
+for (const [ext, keysUsed] of extUsed) {
+    const dir = join(ROOT, 'extensions', ext);
+    const own = readdirSync(dir).filter((f) => /^lang\.\w+\.yml$/.test(f));
+    const sets = Object.fromEntries(own.map((f) => [f.split('.')[1], new Set(flat(load(readFileSync(join(dir, f), 'utf8'))))]));
+    if (!own.length) problems.push(`extensions/${ext}: t() used without lang.<language>.yml`);
+    for (const key of keysUsed) for (const l in sets) if (!sets[l].has(key)) problems.push(`extensions/${ext}/lang.${l}.yml: missing ${key}`);
+    for (const l in sets) for (const key of sets[l]) for (const g in sets) if (!sets[g].has(key)) problems.push(`extensions/${ext}/lang.${g}.yml: missing ${key} (present in ${l})`);
+}
 
 for (const p of [...new Set(problems)]) console.log(p);
 console.log(`${new Set(problems).size} problem(s)`);

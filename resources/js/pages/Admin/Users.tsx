@@ -1,5 +1,6 @@
 import { Link } from '../../lib/inertia';
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Users_destroy, Users_index } from '../../api/apis/Users';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
@@ -9,7 +10,7 @@ import type { User } from '../../api/types.gen';
 import Icon from '../../components/atoms/Icon';
 
 function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: () => void }) {
-    const flags = () => [props.user.Policy.IsAdministrator && 'Administrateur', props.user.Policy.IsDisabled && 'Désactivé'];
+    const flags = () => [props.user.Policy.IsAdministrator && t('admin.users.administrator'), props.user.Policy.IsDisabled && t('admin.users.disabled')];
     return (
         <article class="surface relative flex flex-col overflow-hidden">
             <div class="grid h-36 place-items-center bg-white/5">
@@ -20,14 +21,14 @@ function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: 
                     <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="focusable block truncate rounded font-medium">
                         {props.user.Name}
                     </Link>
-                    <p class="text-sm text-muted">{props.user.LastActivityDate ? `Dernière activité ${props.user.LastActivityDate.slice(0, 10)}` : 'Jamais connecté'}</p>
+                    <p class="text-sm text-muted">{props.user.LastActivityDate ? t('admin.users.lastActivity', { date: props.user.LastActivityDate.slice(0, 10) }) : t('admin.users.neverLoggedIn')}</p>
                     {flags().some(Boolean) && <p class="text-sm text-accent">{flags().filter(Boolean).join(' · ')}</p>}
                 </div>
                 <button
                     type="button"
                     data-nav
                     class="icon"
-                    aria-label={`Options de ${props.user.Name}`}
+                    aria-label={t('admin.users.options', { name: String(props.user.Name) })}
                     aria-expanded={props.open}
                     onClick={props.onMenu}
                 >
@@ -37,13 +38,13 @@ function Card(props: { user: User; open: boolean; onMenu: () => void; onDelete: 
             {props.open && (
                 <div class="popover absolute right-3 bottom-16 z-10 flex flex-col overflow-hidden">
                     <Link href={`/web/admin/users/${props.user.Id}`} data-nav class="menu-item">
-                        Modifier
+                        {t('common.edit')}
                     </Link>
                     <Link href={`/web/admin/users/${props.user.Id}?tab=access`} data-nav class="menu-item">
-                        Accès
+                        {t('admin.users.access')}
                     </Link>
                     <button type="button" data-nav class="menu-item text-red-400" onClick={props.onDelete}>
-                        Supprimer
+                        {t('common.delete')}
                     </button>
                 </div>
             )}
@@ -68,9 +69,9 @@ export default function Users() {
     };
 
     return (
-        <AdminLayout section="users" title="Utilisateurs">
+        <AdminLayout section="users" title={t('admin.users.title')}>
             <Alert text={error() ?? (users.error ? message(users.error) : null)} />
-            <Link href="/web/admin/users/new" data-nav aria-label="Nouvel utilisateur" class="btn icon mb-6">
+            <Link href="/web/admin/users/new" data-nav aria-label={t('admin.users.newUser')} class="btn icon mb-6">
                 <Icon name="add" />
             </Link>
             <div class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4">
@@ -91,9 +92,9 @@ export default function Users() {
             <Show when={doomed()}>
                 {(user) => (
                     <Confirm
-                        title="Confirmation"
-                        text={`Supprimer l'utilisateur ${user().Name} ?`}
-                        action="Supprimer"
+                        title={t('admin.users.confirmTitle')}
+                        text={t('admin.users.deleteText', { name: String(user().Name) })}
+                        action={t('common.delete')}
                         onConfirm={() => remove(user())}
                         onClose={() => setDoomed(null)}
                     />

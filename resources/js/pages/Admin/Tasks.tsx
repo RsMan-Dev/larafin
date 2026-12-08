@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createResource, createSignal, onCleanup } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Tasks_index, Tasks_run, Tasks_stop, Tasks_triggers } from '../../api/apis/Tasks';
 import type { ScheduledTask } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
@@ -27,7 +28,7 @@ export default function Tasks() {
                 setError('');
                 refetch();
             },
-            (e) => setError(`Erreur : ${e}`),
+            (e) => setError(t('admin.tasks.error', { error: String(e) })),
         );
     const groups = () => {
         const map = new Map<string, ScheduledTask[]>();
@@ -36,8 +37,8 @@ export default function Tasks() {
     };
 
     return (
-        <AdminLayout section="tasks" title="Tâches planifiées">
-            <Alert text={error() || (tasks.error && `Erreur : ${tasks.error}`)} />
+        <AdminLayout section="tasks" title={t('admin.tasks.title')}>
+            <Alert text={error() || (tasks.error && t('admin.tasks.error', { error: String(tasks.error) }))} />
             <div class="grid gap-8">
                 <For each={groups()}>
                     {([category, items]) => (
@@ -51,12 +52,12 @@ export default function Tasks() {
                                                 <span class="block truncate">{task.Name}</span>
                                                 <span class="block truncate text-sm text-muted">{task.Description}</span>
                                             </button>
-                                            {task.State === 'Running' && <span class="text-sm text-accent">En cours</span>}
+                                            {task.State === 'Running' && <span class="text-sm text-accent">{t('admin.tasks.running')}</span>}
                                             <button
                                                 type="button"
                                                 class="icon"
                                                 data-nav
-                                                aria-label={task.State === 'Running' ? `Arrêter ${task.Name}` : `Lancer ${task.Name}`}
+                                                aria-label={task.State === 'Running' ? t('admin.tasks.stopAria', { name: String(task.Name) }) : t('admin.tasks.startAria', { name: String(task.Name) })}
                                                 onClick={() =>
                                                     act(task.State === 'Running' ? Tasks_stop({ path: { taskId: task.Id } }) : Tasks_run({ path: { taskId: task.Id } }))
                                                 }
@@ -73,18 +74,18 @@ export default function Tasks() {
             </div>
             <Show when={list().find((t) => t.Id === openId())}>
                 {(task) => (
-                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" data-nav onClick={() => setOpenId()}>Fermer</button>}>
+                    <Dialog title={task().Name} onClose={() => setOpenId()} footer={<button type="button" data-nav onClick={() => setOpenId()}>{t('common.close')}</button>}>
                         {task().Triggers.length > 0 ? (
                             <ul class="grid gap-2">
                                 <For each={task().Triggers}>
-                                    {(t, i) => (
+                                    {(trigger, i) => (
                                         <li class="flex items-center justify-between space-x-2 text-sm">
-                                            <span>{triggerLabel(t)}</span>
+                                            <span>{triggerLabel(trigger)}</span>
                                             <button
                                                 type="button"
                                                 class="icon"
                                                 data-nav
-                                                aria-label="Supprimer le déclencheur"
+                                                aria-label={t('admin.tasks.removeTrigger')}
                                                 onClick={() =>
                                                     act(Tasks_triggers({ path: { taskId: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
                                                 }
@@ -96,7 +97,7 @@ export default function Tasks() {
                                 </For>
                             </ul>
                         ) : (
-                            <p class="text-muted">Aucun déclencheur.</p>
+                            <p class="text-muted">{t('admin.tasks.noTrigger')}</p>
                         )}
                         <TriggerForm add={(t) => act(Tasks_triggers({ path: { taskId: task().Id }, body: [...task().Triggers, t] }))} />
                     </Dialog>

@@ -9,6 +9,7 @@ import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import SelectField from '../../molecules/SelectField';
 import type { EditorProps } from './Dialog';
+import { t } from '../../../lib/i18n';
 
 export default function Subtitles(props: EditorProps) {
     const id = props.item.Id;
@@ -33,7 +34,7 @@ export default function Subtitles(props: EditorProps) {
                 await refetch();
             }
         } catch (e) {
-            setError(`Échec (${message(e)}).`);
+            setError(t('item.editor.subtitles.failed', { message: message(e) }));
         } finally {
             setBusy(false);
         }
@@ -53,29 +54,29 @@ export default function Subtitles(props: EditorProps) {
         );
 
     return (
-        <Dialog title={`Sous-titres : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={t('item.editor.subtitles.title', { name: props.item.Name })} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <Alert text={error()} />
-            {item.loading && <p class="text-soft">Chargement…</p>}
+            {item.loading && <p class="text-soft">{t('common.loading')}</p>}
             <ul>
                 <For each={streams()}>
                     {(s) => (
                         <li class="surface flex items-center justify-between px-3 py-2">
                             <span class="min-w-0">
-                                <span class="block truncate">{s.DisplayTitle ?? s.Language ?? `Piste ${s.Index}`}</span>
-                                <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? 'Externe') : 'Intégré au fichier'}</span>
+                                <span class="block truncate">{s.DisplayTitle ?? s.Language ?? t('item.editor.subtitles.track', { index: s.Index ?? '' })}</span>
+                                <span class="block truncate text-xs text-muted">{s.IsExternal ? (s.Path ?? t('item.editor.subtitles.external')) : t('item.editor.subtitles.embedded')}</span>
                             </span>
                             {s.IsExternal && (
                                 <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void run(() => Subtitles_destroy({ path: { itemId: id, index: s.Index ?? 0 } }))}>
-                                    Supprimer
+                                    {t('common.delete')}
                                 </button>
                             )}
                         </li>
                     )}
                 </For>
             </ul>
-            {!item.loading && streams().length === 0 && <p class="text-soft">Aucun sous-titre.</p>}
+            {!item.loading && streams().length === 0 && <p class="text-soft">{t('item.editor.subtitles.none')}</p>}
             <div class="flex items-end space-x-2">
-                <SelectField label="Langue" value={language()} options={(cultures() ?? []).map((c): [string, string] => [c.ThreeLetterISOLanguageName, c.DisplayName])} onChange={setLanguage} />
+                <SelectField label={t('item.editor.subtitles.language')}value={language()} options={(cultures() ?? []).map((c): [string, string] => [c.ThreeLetterISOLanguageName, c.DisplayName])} onChange={setLanguage} />
                 <button
                     type="button"
                     class="primary"
@@ -83,10 +84,10 @@ export default function Subtitles(props: EditorProps) {
                     disabled={busy()}
                     onClick={() => void run(async () => setFound((await Subtitles_searchRemote({ path: { itemId: id, language: language() } })).length), false)}
                 >
-                    Rechercher
+                    {t('common.search')}
                 </button>
                 <label class="btn" tabindex="0" data-nav>
-                    Envoyer un fichier
+                    {t('item.editor.subtitles.upload')}
                     <input
                         type="file"
                         accept=".srt,.vtt,.ass,.ssa,.sub"
@@ -99,7 +100,7 @@ export default function Subtitles(props: EditorProps) {
                     />
                 </label>
             </div>
-            {found() === 0 && <p class="text-soft">Aucun sous-titre trouvé.</p>}
+            {found() === 0 && <p class="text-soft">{t('item.editor.subtitles.notFound')}</p>}
         </Dialog>
     );
 }

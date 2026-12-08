@@ -4,6 +4,7 @@ import { Recordings_cancelSeriesTimer, Recordings_cancelTimer, Recordings_series
 import type { Channel, LiveTvProgramsData, Program, SeriesTimer, Timer } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { listItems } from '../../../lib/items';
+import { date, time } from '../../../lib/i18n';
 
 export type { Channel, Program, SeriesTimer, Timer };
 
@@ -36,10 +37,8 @@ export const cancelSeriesTimer = (id: string) => Recordings_cancelSeriesTimer({ 
 
 export const defaults = (programId?: string) => Recordings_timerDefaults({ query: { programId } });
 
-const dayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-export const day = (iso: string) => dayFormat.format(new Date(iso));
-export const hour = (iso: string) => timeFormat.format(new Date(iso));
+export const day = (iso: string) => date(iso, { weekday: 'short', day: 'numeric', month: 'short' });
+export const hour = (iso: string) => time(iso);
 /** « lun. 3 déc., 20:00 - 21:00 » */
 export const span = (start: string, end: string) => `${day(start)}, ${hour(start)} - ${hour(end)}`;
 export const airing = (p: { StartDate: string; EndDate: string }) => {

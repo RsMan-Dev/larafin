@@ -15,6 +15,6 @@ export function nextChapterStart(list: Chapter[], ticks: number): number | null 
 
 export function previousChapterStart(list: Chapter[], ticks: number): number | null {
     const limit = Math.max(0, ticks - PREVIOUS_MARGIN_TICKS);
-    const before = list.filter((c) => c.StartPositionTicks <= limit);
+    const before = list.filter((c) => c.StartPositionTicks <= limit); // i18n-ignore
     return before.length ? before[before.length - 1].StartPositionTicks : null;
 }

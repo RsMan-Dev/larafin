@@ -10,6 +10,7 @@ import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import TextField from '../../molecules/TextField';
 import type { EditorProps } from './Dialog';
+import { t } from '../../../lib/i18n';
 
 export default function Merge(props: EditorProps) {
     const id = props.item.Id;
@@ -28,7 +29,7 @@ export default function Merge(props: EditorProps) {
             props.onChange();
             props.onClose();
         } catch (e) {
-            setError(`Échec (${message(e)}).`);
+            setError(t('item.editor.merge.failed', { message: message(e) }));
             setBusy(false);
         }
     };
@@ -42,13 +43,13 @@ export default function Merge(props: EditorProps) {
             const listed: Entry[] = found.Items;
             setResults(listed.filter(isItem).filter((i) => i.Id !== id));
         } catch (e) {
-            setError(`Recherche impossible (${message(e)}).`);
+            setError(t('item.editor.merge.searchFailed', { message: message(e) }));
         }
     };
 
     return (
         <Dialog
-            title={`Versions : ${props.item.Name}`}
+            title={t('item.editor.merge.title', { name: props.item.Name })}
             onClose={props.onClose}
             footer={
                 <>
@@ -59,10 +60,10 @@ export default function Merge(props: EditorProps) {
                         disabled={busy() || chosen().length === 0}
                         onClick={() => void run(() => Versions_merge({ query: { ids: [id, ...chosen()].join(',') } }))}
                     >
-                        Fusionner les versions
+                        {t('item.editor.merge.merge')}
                     </button>
                     <button type="button" data-nav onClick={props.onClose}>
-                        Fermer
+                        {t('common.close')}
                     </button>
                 </>
             }
@@ -70,7 +71,7 @@ export default function Merge(props: EditorProps) {
             <Alert text={error()} />
             {versions > 1 && (
                 <>
-                    <p class="text-soft">Cet élément regroupe {versions} versions.</p>
+                    <p class="text-soft">{t('item.editor.merge.count', { count: versions })}</p>
                     <button
                         type="button"
                         class="danger"
@@ -78,20 +79,20 @@ export default function Merge(props: EditorProps) {
                         disabled={busy()}
                         onClick={() => void run(() => Versions_split({ path: { itemId: id } }))}
                     >
-                        Séparer les versions
+                        {t('item.editor.merge.split')}
                     </button>
                 </>
             )}
-            <p class="text-soft">Cherchez les autres fichiers à regrouper avec cet élément.</p>
+            <p class="text-soft">{t('item.editor.merge.hint')}</p>
             <div class="flex items-end space-x-2">
                 <div class="flex-1" onKeyDown={(e) => e.key === 'Enter' && void search()}>
-                    <TextField label="Recherche" value={term()} onInput={setTerm} />
+                    <TextField label={t('item.editor.merge.term')} value={term()} onInput={setTerm} />
                 </div>
                 <button type="button" data-nav onClick={() => void search()}>
-                    Rechercher
+                    {t('common.search')}
                 </button>
             </div>
-            {results()?.length === 0 && <p class="text-soft">Aucun résultat.</p>}
+            {results()?.length === 0 && <p class="text-soft">{t('item.editor.merge.none')}</p>}
             <ul>
                 <For each={results() ?? []}>
                     {(i) => (

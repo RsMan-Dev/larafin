@@ -5,6 +5,7 @@ import type { CardShape } from '../../types';
 import type { Entry } from '../../lib/items';
 import Card from './Card';
 import Icon from '../atoms/Icon';
+import { t } from '../../lib/i18n';
 
 /** A horizontal shelf; renders nothing when empty. Chevrons appear on desktop only. */
 export default function Row(props: {
@@ -43,10 +44,10 @@ export default function Row(props: {
                         </Show>
                     </h2>
                     <div class="hidden space-x-2 md:flex">
-                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Précédent" disabled={atStart()} onClick={() => step(-1)}>
+                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
                             <Icon name="chevron_left" />
                         </button>
-                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label="Suivant" disabled={atEnd()} onClick={() => step(1)}>
+                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
                             <Icon name="chevron_right" />
                         </button>
                     </div>

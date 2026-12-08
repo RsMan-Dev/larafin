@@ -1,0 +1,214 @@
+options:
+  anyLanguage: Any language
+  auto: Auto
+  default: Default
+languages:
+  english: English
+  japanese: Japanese
+  spanish: Spanish
+  german: German
+display:
+  themes:
+    dark: Dark
+    light: Light
+  sameAsLanguage: Same as language
+  layouts:
+    desktop: Desktop
+    tv: TV
+    mobile: Mobile
+    experimental: Experimental
+  screensavers:
+    backdrop: Backdrop
+    logo: Logo
+  headings:
+    localization: Localization
+    display: Display
+    nextUp: Up Next
+  deviceOnly: Specific to this device.
+  language: Display language
+  dateTimeLocale: Date and time format
+  layout: Display mode
+  theme: Theme
+  dashboardTheme: Dashboard theme
+  customCss: Custom CSS
+  customCssHelp: Applied on all your devices.
+  localCustomCss: Custom CSS for this device
+  screensaver: Screensaver
+  backdropInterval: Interval
+  backdropIntervalHelp: seconds between two backdrops, 1 minimum
+  screensaverTime: "Screensaver delay (seconds)"
+  screensaverTimeHelp: seconds, 5 minimum
+  fastAnimations: Fast animations
+  blurhash: Show blurred previews while images load
+  detailsBanner: Show the banner on details pages
+  libraryPageSize: Items per page in libraries
+  libraryPageSizeHelp: 0 disables paging.
+  enableBackdrops: Show backdrop images
+  enableThemeSongs: Play theme songs
+  enableThemeVideos: Play theme videos
+  missingEpisodes: Show missing episodes
+  maxDaysForNextUp: "Maximum days in « Up Next »"
+  rewatchingInNextUp: Suggest rewatching completed series
+  episodeImagesInNextUp: "Use the episode image in « Up Next » and « Continue watching »"
+playback:
+  channels:
+    stereo: Stereo
+  actions:
+    none: None
+    askToSkip: Ask to skip
+    skip: Skip automatically
+  headings:
+    audio: Audio settings
+    bitrate: Video bitrate
+    playback: Playback
+    segments: Media segments
+    advanced: Advanced
+  preferredAudio: Preferred audio language
+  defaultAudioTrack: Use the default audio track regardless of language
+  rememberAudio: Remember audio selection
+  rememberAudioHelp: Reuses the audio track of the previous episode of the series.
+  rememberSubtitles: Remember subtitle selection
+  maxAudioChannels: Maximum audio channels
+  normalizeAudio: Normalize audio volume
+  maxBitrateHome: Maximum bitrate at home
+  maxBitrateInternet: Maximum bitrate on the internet
+  maxChromecastBitrate: Maximum Chromecast bitrate
+  maxResolution: Maximum resolution
+  musicQuality: Music quality
+  autoPlayNext: Automatically play the next episode
+  cinemaMode: Cinema mode
+  cinemaModeHelp: Plays trailers and intros before the movie.
+  nextVideoOverlay: Show the « next up » overlay
+  externalPlayers: Allow external players
+  skipBack: Skip back length
+  skipForward: Skip forward length
+  segments:
+    intro: Introduction
+    outro: Outro
+    recap: Recap
+    preview: Preview
+    commercial: Commercial
+  enableDts: Enable DTS (DCA)
+  enableTrueHd: Enable TrueHD
+  allowHi10p: Allow H.264 Hi10P
+  preferFmp4: Prefer fMP4 container for HLS
+  limitSegmentLength: Limit segment length
+  alwaysRemuxFlac: Always remux FLAC
+  alwaysRemuxMp3: Always remux MP3
+  transcodeVideoCodec: Preferred video codec for transcoding
+  transcodeAudioCodec: Preferred audio codec for transcoding
+subtitles:
+  modes:
+    smart: Smart
+    onlyForced: Only forced
+    always: Always
+  burn:
+    onlyImage: Image formats only
+    complex: All complex formats
+    all: All
+  sizes:
+    small: Small
+    normal: Normal
+    large: Large
+    extraLarge: Extra large
+    huge: Huge
+  weights:
+    normal: Normal
+    bold: Bold
+  fonts:
+    monospace: Monospace
+    serif: Serif
+    sansSerif: Sans-serif
+    cursive: Cursive
+    fantasy: Fantasy
+  shadows:
+    none: None
+    raised: Raised
+    depressed: Depressed
+    uniform: Outline
+  headings:
+    subtitles: Subtitles
+    style: Style
+  preferredLanguage: Preferred subtitle language
+  mode: Subtitle mode
+  modeHelp: Subtitles are loaded according to the default and forced flags in the embedded metadata. Preferred languages are used when several options are available.
+  burnIn: Burn in subtitles
+  burnInHelp: Avoids transcoding the audio when a subtitle must be burned in.
+  alwaysBurnIn: Always burn in when transcoding
+  pgsRendering: Render PGS subtitles in the browser
+  size: Size
+  weight: Weight
+  font: Font
+  textColor: Text color
+  backgroundColor: Background color
+  shadow: Shadow
+  verticalPosition: "Vertical position (% from bottom)"
+  preview: Style preview
+  sample: "This is an example subtitle."
+controls:
+  heading: Controls
+  gamepad: Enable gamepad
+  smoothScroll: Smooth scrolling
+  smoothScrollHelp: May slow down low-end devices.
+home:
+  sections:
+    myMedia: My Media
+    resume: Continue Watching
+    resumeAudio: Resume listening
+    resumeBook: Resume reading
+    liveTv: Live TV
+    nextUp: Up Next
+    latestMedia: Recently added media
+  landing:
+    movies: Movies
+    tvshows: TV Shows
+    music: Albums
+    suggestions: Suggestions
+    favorites: Favorites
+    collections: Collections
+    genres: Genres
+    playlists: Playlists
+  hidePlayed: "Hide content already watched in « Recently added »"
+  homeSection: "Home section {n}"
+  headings:
+    sections: Sections
+    landing: Default view of each library
+  libraries: "My media: order and hidden folders"
+  hideLibrary: "Hide {name}"
+  up: Move up
+  down: Move down
+menu:
+  profile: Profile
+  display: Display
+  home: Home screen
+  playback: Playback
+  subtitles: Subtitles
+  controls: Controls
+  quickConnect: Quick Connect
+  appSettings: App settings
+  dashboard: Dashboard
+  signOut: Sign out
+profile:
+  avatar: Avatar
+  password: Password
+  currentPassword: Current password
+  newPassword: New password
+quickConnect:
+  heading: Quick Connect
+  help: "To use Quick Connect, press the 'Quick Connect' button on the device you want to connect and enter the code shown below."
+  code: Quick Connect code
+  authorize: Authorize
+  authorized: Device authorized.
+forgot:
+  title: Forgot password
+  username: Username
+  sendPin: Send PIN code
+  invalidPin: "Invalid or expired PIN code."
+  pinSent: "A PIN code was written to the file {file} on the server (valid until {date}). Enter it here."
+  pin: PIN code
+  validate: Validate
+  done: "Your password is now the PIN code you entered. Change it in your profile after signing in."
+  backToLogin: Back to sign in
+  refusals:
+    inNetwork: "Password reset is only possible from the local network."
+    contactAdmin: "Account not found: contact the server administrator."

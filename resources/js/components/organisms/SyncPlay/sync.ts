@@ -3,6 +3,7 @@ import { Syncplay_buffering, Syncplay_index, Syncplay_join, Syncplay_pause, Sync
 import type { GroupInfo } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { settings } from './settings';
+import { t } from '../../../lib/i18n';
 
 type Entry = { ItemId: string; PlaylistItemId: string };
 type Queue = { Reason: string; Playlist: Entry[]; PlayingItemIndex: number; StartPositionTicks: number };
@@ -12,10 +13,10 @@ const TICKS = 10_000;
 /** Reasons for which the playing item restarts from the queue's position. */
 const RELOAD = ['NewPlaylist', 'SetCurrentItem', 'NextItem', 'PreviousItem'];
 const DENIED: Record<string, string> = {
-    GroupDoesNotExist: "Ce groupe n'existe plus.",
-    CreateGroupDenied: "Vous n'avez pas le droit de créer un groupe.",
-    JoinGroupDenied: "Vous n'avez pas le droit de rejoindre ce groupe.",
-    LibraryAccessDenied: "Vous n'avez pas accès aux médias de ce groupe.",
+    GroupDoesNotExist: 'app.syncplay.groupGone',
+    CreateGroupDenied: 'app.syncplay.createDenied',
+    JoinGroupDenied: 'app.syncplay.joinDenied',
+    LibraryAccessDenied: 'app.syncplay.libraryDenied',
 };
 
 const [group, setGroup] = createSignal<GroupInfo | null>(null);
@@ -83,14 +84,14 @@ function update(type: string, data: any) {
         anchor.playing = false;
     } else if (type === 'UserJoined' || type === 'UserLeft') {
         const joined = type === 'UserJoined';
-        toast(`${data} a ${joined ? 'rejoint' : 'quitté'} le groupe.`);
+        toast(t(joined ? 'app.syncplay.userJoined' : 'app.syncplay.userLeft', { user: data }));
         setGroup((g) => g && { ...g, Participants: joined ? [...g.Participants, data] : g.Participants.filter((p) => p !== data) });
     } else if (type === 'StateUpdate') setGroup((g) => g && { ...g, State: data.State });
     else if (type === 'PlayQueue') {
         const reload = RELOAD.includes(data.Reason) || current() !== player.state.itemId;
         queue = data;
         if (reload) void load(data);
-    } else if (DENIED[type]) toast(DENIED[type]);
+    } else if (DENIED[type]) toast(t(DENIED[type]));
 }
 
 // The user's own gestures, seen as changes of the player's state, go to the group.

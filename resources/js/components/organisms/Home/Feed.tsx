@@ -7,6 +7,7 @@ import { loadDisplay, loadUser, type UserDto } from '../Preferences/common';
 import type { DisplayPrefs } from '../../../api/types.gen';
 import { Shelf } from './Shelf';
 import { applyFilter } from '../../../extensions/slots';
+import { t } from '../../../lib/i18n';
 
 const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
 
@@ -17,10 +18,10 @@ const resume = (mediaTypes: string) => () => Items_resumeUsersByUserIdItems({ pa
 
 /** The plain home shelves, keyed by their home section setting. */
 const SHELVES: Record<string, ComponentProps<typeof Shelf>> = {
-    resume: { title: 'Reprendre', shape: 'backdrop', load: resume('Video') },
-    resumeaudio: { title: "Reprendre l'écoute", shape: 'square', load: resume('Audio') },
-    resumebook: { title: 'Reprendre la lecture', shape: 'portrait', load: resume('Book') },
-    nextup: { title: 'À suivre', shape: 'backdrop', load: () => Shows_nextUp({ query: { ...LIST, limit: 24 } }) },
+    resume: { title: 'app.home.resume', shape: 'backdrop', load: resume('Video') }, // i18n-ignore
+    resumeaudio: { title: 'app.home.resumeAudio', shape: 'square', load: resume('Audio') }, // i18n-ignore
+    resumebook: { title: 'app.home.resumeBook', shape: 'portrait', load: resume('Book') }, // i18n-ignore
+    nextup: { title: 'app.home.nextUp', shape: 'backdrop', load: () => Shows_nextUp({ query: { ...LIST, limit: 24 } }) }, // i18n-ignore
 };
 
 /** A home shelf: `section` is its home section setting, `key` tells the libraries' latest apart. */
@@ -39,7 +40,7 @@ export default function Feed(props: { sent?: FeedSent }) {
 
     const latest = () => mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id));
     const home: Record<string, () => JSX.Element> = {
-        smallLibraryTiles: () => <Row title="Mes médias" shape="backdrop" items={mine()} />,
+        smallLibraryTiles: () => <Row title={t('app.home.myMedia')} shape="backdrop" items={mine()} />,
         livetv: () => views()?.some((v) => v.CollectionType === 'livetv') && <LiveTvSection />,
     };
     // An entry keeps its first object, so a shelf already drawn stays when the list changes.
@@ -56,7 +57,7 @@ export default function Feed(props: { sent?: FeedSent }) {
                           section,
                           view: () => (
                               <Shelf
-                                  title={`${view.Name}, ajouts récents`}
+                                  title={t('app.home.latest', { name: String(view.Name) })}
                                   href={`/web/libraries/${view.Id}`}
                                   shape={view.CollectionType === 'music' ? 'square' : 'portrait'}
                                   load={() =>
@@ -68,7 +69,7 @@ export default function Feed(props: { sent?: FeedSent }) {
                               />
                           ),
                       }));
-                  if (section in SHELVES) return [{ key: section, section, view: () => <Shelf {...SHELVES[section]} /> }];
+                  if (section in SHELVES) return [{ key: section, section, view: () => <Shelf {...SHELVES[section]} title={t(SHELVES[section].title)} /> }];
                   return home[section] ? [{ key: section, section, view: home[section] }] : [];
               }).map(once),
     );

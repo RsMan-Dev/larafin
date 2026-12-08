@@ -3,6 +3,7 @@ import { LiveTv_storeListingProvider } from '../../../../api/apis/LiveTv';
 import TextField from '../../../molecules/TextField';
 import Alert from '../../../atoms/Alert';
 import { message } from '../../../../lib/errors';
+import { t } from '../../../../lib/i18n';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
 
@@ -21,16 +22,16 @@ export default function ProviderDialog(props: { onClose: () => void; onSaved: ()
     };
 
     return (
-        <Dialog title="Ajouter un fournisseur de guide (XMLTV)" onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={t('adminui.provider.title')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <Alert text={error()} />
-            <TextField label="Adresse ou chemin du fichier XMLTV" value={path()} onInput={setPath} />
+            <TextField label={t('adminui.provider.address')} value={path()} onInput={setPath} />
             <button type="button" class="self-start" data-nav onClick={async () => {
-                const picked = await pickFolder({ title: 'Fichier XMLTV', includeFiles: true });
+                const picked = await pickFolder({ title: t('adminui.provider.pickTitle'), includeFiles: true });
                 if (picked) setPath(picked);
             }}>
-                Parcourir le serveur
+                {t('adminui.folder.browseServer')}
             </button>
-            <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
+            <button type="button" class="primary self-start" data-nav onClick={save}>{t('common.save')}</button>
         </Dialog>
     );
 }

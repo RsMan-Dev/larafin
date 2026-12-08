@@ -1,12 +1,13 @@
 import { For, createSignal, onCleanup } from 'solid-js';
 import type { Channel, Item } from '../../../api/types.gen';
 import { isItem } from '../../../lib/items';
+import { t } from '../../../lib/i18n';
 
 type Row = [string, string];
 type Section = { title: string; rows: Row[] };
 
-const rate = (bps?: number | null) => (bps ? (bps >= 1e6 ? `${(bps / 1e6).toFixed(1)} Mbps` : `${Math.round(bps / 1e3)} kbps`) : undefined);
-const size = (bytes?: number | null) => (bytes ? (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} Go` : `${Math.round(bytes / 1e6)} Mo`) : undefined);
+const rate = (bps?: number | null) => (bps ? (bps >= 1e6 ? t('player.units.mbps', { value: (bps / 1e6).toFixed(1) }) : t('player.units.kbps', { value: Math.round(bps / 1e3) })) : undefined);
+const size = (bytes?: number | null) => (bytes ? (bytes >= 1e9 ? t('player.units.gb', { value: (bytes / 1e9).toFixed(2) }) : t('player.units.mb', { value: Math.round(bytes / 1e6) })) : undefined);
 // Keeps only the fields the item defines, as jellyfin-web does.
 const shown = (rows: [string, unknown][]) =>
     rows.filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)] as Row);
@@ -43,44 +44,44 @@ export default function Stats(props: { video: HTMLVideoElement; item: Item | Cha
         const fps = v?.RealFrameRate ?? v?.AverageFrameRate;
         const cap = query.get('VideoBitRate');
         const reasons = [
-            (cap || query.get('MaxWidth')) && 'Débit ou taille limités',
-            (wantedAudio || query.get('SubtitleStreamIndex')) && 'Piste audio ou sous-titre incrustés',
+            (cap || query.get('MaxWidth')) && t('player.stats.reasonBitrate'),
+            (wantedAudio || query.get('SubtitleStreamIndex')) && t('player.stats.reasonBurn'),
         ].filter(Boolean);
 
         const play: Row[] = shown([
-            ['Méthode', transcoding ? 'Transcodage' : 'Lecture directe'],
-            ['Lecteur', 'Navigateur'],
-            ['Résolution lue', `${video.videoWidth} x ${video.videoHeight}`],
-            ['Images perdues', quality?.droppedVideoFrames],
-            ['Tampon', `${ahead().toFixed(1)} s`],
-            ['Vitesse', `${video.playbackRate}×`],
+            [t('player.stats.method'), transcoding ? t('player.stats.transcoding') : t('player.stats.direct')],
+            [t('player.stats.player'), t('player.stats.browser')],
+            [t('player.stats.resolutionPlayed'), `${video.videoWidth} x ${video.videoHeight}`],
+            [t('player.stats.droppedFrames'), quality?.droppedVideoFrames],
+            [t('player.stats.buffer'), t('player.units.seconds', { value: ahead().toFixed(1) })],
+            [t('player.stats.speed'), `${video.playbackRate}×`],
         ]);
         const origin: Row[] = shown([
-            ['Conteneur', item && isItem(item) ? item.Container : undefined],
-            ['Taille', size(source?.Size)],
-            ['Débit total', rate(source?.Bitrate)],
-            ['Codec vidéo', v?.Codec],
-            ['Profil vidéo', v?.Profile],
-            ['Résolution', v?.Width ? `${v.Width} x ${v.Height}` : undefined],
-            ['Débit vidéo', rate(v?.BitRate)],
-            ['Plage dynamique', v?.VideoRangeType],
-            ['Images/s', fps ? Math.round(fps * 100) / 100 : undefined],
-            ['Codec audio', a?.Codec],
-            ['Canaux', a?.Channels],
-            ['Fréquence', a?.SampleRate ? `${a.SampleRate / 1000} kHz` : undefined],
-            ['Débit audio', rate(a?.BitRate)],
+            [t('player.stats.container'), item && isItem(item) ? item.Container : undefined],
+            [t('player.stats.size'), size(source?.Size)],
+            [t('player.stats.totalBitrate'), rate(source?.Bitrate)],
+            [t('player.stats.videoCodec'), v?.Codec],
+            [t('player.stats.videoProfile'), v?.Profile],
+            [t('player.stats.resolution'), v?.Width ? `${v.Width} x ${v.Height}` : undefined],
+            [t('player.stats.videoBitrate'), rate(v?.BitRate)],
+            [t('player.stats.videoRange'), v?.VideoRangeType],
+            [t('player.stats.fps'), fps ? Math.round(fps * 100) / 100 : undefined],
+            [t('player.stats.audioCodec'), a?.Codec],
+            [t('player.stats.channels'), a?.Channels],
+            [t('player.stats.sampleRate'), a?.SampleRate ? t('player.units.khz', { value: a.SampleRate / 1000 }) : undefined],
+            [t('player.stats.audioBitrate'), rate(a?.BitRate)],
         ]);
         const sections: Section[] = [
-            { title: 'Lecture', rows: play },
-            { title: "Média d'origine", rows: origin },
+            { title: t('player.stats.playback'), rows: play },
+            { title: t('player.stats.origin'), rows: origin },
         ];
         if (transcoding)
             sections.push({
-                title: 'Transcodage',
+                title: t('player.stats.transcoding'),
                 rows: shown([
-                    ['Plafond de débit', rate(Number(cap))],
-                    ['Largeur max', query.get('MaxWidth') && `${query.get('MaxWidth')} px`],
-                    ['Raison', reasons.join(', ')],
+                    [t('player.stats.bitrateCap'), rate(Number(cap))],
+                    [t('player.stats.maxWidth'), query.get('MaxWidth') && t('player.units.px', { value: String(query.get('MaxWidth')) })],
+                    [t('player.stats.reason'), reasons.join(', ')],
                 ]),
             });
         return sections;
@@ -105,8 +106,8 @@ export default function Stats(props: { video: HTMLVideoElement; item: Item | Cha
                     </section>
                 )}
             </For>
-            <button type="button" data-nav aria-label="Fermer" class="bare focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>
-                Fermer
+            <button type="button" data-nav aria-label={t('common.close')} class="bare focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>
+                {t('common.close')}
             </button>
         </div>
     );

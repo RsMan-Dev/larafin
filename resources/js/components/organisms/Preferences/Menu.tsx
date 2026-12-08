@@ -1,15 +1,16 @@
 import { Link, router } from '../../../lib/inertia';
 import { createSignal, For } from 'solid-js';
+import { t } from '../../../lib/i18n';
 import Icon from '../../atoms/Icon';
 
 const SECTIONS: [string, string, string][] = [
-    ['profile', 'Profil', 'person'],
-    ['display', 'Affichage', 'desktop_windows'],
-    ['home', "Écran d'accueil", 'home'],
-    ['playback', 'Lecture', 'play_circle'],
-    ['subtitles', 'Sous-titres', 'subtitles'],
-    ['controls', 'Contrôles', 'gamepad'],
-    ['quickconnect', 'Connexion rapide', 'phonelink_lock'],
+    ['profile', 'prefs.menu.profile', 'person'],
+    ['display', 'prefs.menu.display', 'desktop_windows'],
+    ['home', 'prefs.menu.home', 'home'],
+    ['playback', 'prefs.menu.playback', 'play_circle'],
+    ['subtitles', 'prefs.menu.subtitles', 'subtitles'],
+    ['controls', 'prefs.menu.controls', 'gamepad'],
+    ['quickconnect', 'prefs.menu.quickConnect', 'phonelink_lock'],
 ];
 
 /** The settings index: one link per section, then the admin dashboard and sign-out. */
@@ -26,7 +27,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         <li>
                             <Link href={`/web/preferences/${section}`} class="menu-item" data-nav>
                                 <Icon name={icon} class="mr-4 text-muted" />
-                                {label}
+                                {t(label)}
                             </Link>
                         </li>
                     )}
@@ -36,7 +37,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                     <li>
                         <button type="button" class="menu-item" data-nav onClick={() => shell()?.openClientSettings?.()}>
                             <Icon name="phone_android" class="mr-4 text-muted" />
-                            Paramètres de l'application
+                            {t('prefs.menu.appSettings')}
                         </button>
                     </li>
                 )}
@@ -44,7 +45,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                     <li>
                         <Link href="/web/admin" class="menu-item" data-nav>
                             <Icon name="dashboard" class="mr-4 text-muted" />
-                            Tableau de bord
+                            {t('prefs.menu.dashboard')}
                         </Link>
                     </li>
                 )}
@@ -59,7 +60,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         }}
                     >
                         <Icon name="logout" class="mr-4 text-muted" />
-                        Se déconnecter
+                        {t('prefs.menu.signOut')}
                     </button>
                 </li>
             </ul>

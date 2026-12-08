@@ -4,9 +4,10 @@ import { FIELDS, IMAGE_QUERY } from '../../../lib/api';
 import Row from '../../molecules/Row';
 import type { CardShape } from '../../../types';
 import { listItems, type Entry } from '../../../lib/items';
+import { t } from '../../../lib/i18n';
 
 /** The recordings shelves, keyed by the filter each one sets. */
-const KINDS = { isInProgress: 'Enregistrements en cours', isSeries: 'Épisodes', isMovie: 'Films', isSports: 'Sport', isKids: 'Enfants' };
+const KINDS = { isInProgress: 'library.livetv.recordingNow', isSeries: 'library.livetv.episodes', isMovie: 'library.livetv.movies', isSports: 'library.livetv.sports', isKids: 'library.livetv.kids' };
 
 // Not molecules/Shelf: its grid would weigh on the Live TV page.
 function Shelf(props: { title: string; shape: CardShape; load: () => Promise<{ Items: Entry[] }> }) {
@@ -21,13 +22,13 @@ export default function Recordings() {
             <For each={Object.entries(KINDS)}>
                 {([flag, title]) => (
                     <Shelf
-                        title={title}
+                        title={t(title)}
                         shape={flag === 'isMovie' ? 'portrait' : 'backdrop'}
                         load={() => Recordings_recordings({ query: { fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false, [flag]: true } })}
                     />
                 )}
             </For>
-            <Shelf title="Dossiers d'enregistrement" shape="backdrop" load={Recordings_folders} />
+            <Shelf title={t('library.livetv.recordingFolders')} shape="backdrop" load={Recordings_folders} />
         </>
     );
 }

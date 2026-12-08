@@ -5,6 +5,7 @@ import { formatRuntime, isItem, yearLine, type Entry } from '../../../lib/items'
 import type { View } from '../../../api/types.gen';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { localPref } from '../../../lib/prefs';
+import { t } from '../../../lib/i18n';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';
@@ -82,33 +83,33 @@ export default function Browse(props: {
         <>
             <div class="mb-3 flex flex-wrap items-center -ml-1 *:ml-1 text-sm">
                 <span class="mb-1 mr-2 text-soft">
-                    {from()}-{to()} de {data().TotalRecordCount}
+                    {t('library.browse.range', { from: from(), to: to(), total: data().TotalRecordCount })}
                 </span>
-                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label="Précédent" disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
+                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label={t('common.previous')} disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
                     <Icon name="chevron_left" />
                 </button>
-                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label="Suivant" disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
+                <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label={t('common.next')} disabled={to() >= data().TotalRecordCount} onClick={() => go({ page: String(page() + 1) })}>
                     <Icon name="chevron_right" />
                 </button>
                 <Show when={data().Items[0]}>
                     {(first) => (
-                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), fields: undefined, startIndex: undefined, limit: 300 })} class="btn primary mb-1 ml-2" data-nav aria-label="Lire tout">
+                        <Link href={`/web/items/${first().Id}/play`} data-queue={data().Items.map((i) => i.Id).join(',')} data-queue-query={JSON.stringify({ ...query(), fields: undefined, startIndex: undefined, limit: 300 })} class="btn primary mb-1 ml-2" data-nav aria-label={t('library.browse.playAll')}>
                             <Icon name="play_arrow" size={20} />
-                            <span class="max-md:hidden">Lire tout</span>
+                            <span class="max-md:hidden">{t('library.browse.playAll')}</span>
                         </Link>
                     )}
                 </Show>
-                <button type="button" class="icon h-9 w-9" data-nav aria-label="Aléatoire" onClick={() => go({ sort: 'Random', page: null })}>
+                <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.shuffle')} onClick={() => go({ sort: 'Random', page: null })}>
                     <Icon name="shuffle" />
                 </button>
                 <div class="ml-auto flex items-center space-x-1">
                     <div class="relative">
-                        <button type="button" class="icon h-9 w-9" data-nav aria-label="Trier" aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
+                        <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.sort')} aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
                         </button>
                         {menu() === 'sort' && (
                             <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
-                                <For each={props.sorts ?? SORTS}>
+                                <For each={(props.sorts ?? SORTS).map(([key, label]): [string, string] => [key, t(label)])}>
                                     {([key, label]) => (
                                         <button type="button" class="menu-item" data-nav aria-pressed={(p().get('sort') ?? 'SortName') === key} onClick={() => go({ sort: key, page: null })}>
                                             {label}
@@ -116,13 +117,13 @@ export default function Browse(props: {
                                     )}
                                 </For>
                                 <button type="button" class="menu-item" data-nav onClick={() => go({ order: order() === 'Ascending' ? 'Descending' : 'Ascending', page: null })}>
-                                    {order() === 'Ascending' ? 'Croissant' : 'Décroissant'}
+                                    {t(order() === 'Ascending' ? 'library.sort.ascending' : 'library.sort.descending')}
                                 </button>
                             </div>
                         )}
                     </div>
                     <div class="relative">
-                        <button type="button" class="icon h-9 w-9" data-nav aria-label="Filtres" aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
+                        <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.filters')} aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
                             <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>
                         {menu() === 'filter' && (
@@ -159,7 +160,7 @@ export default function Browse(props: {
                         </div>
                     )}
                 </div>
-                <nav class="hidden flex-col items-center text-xs md:flex" aria-label="Alphabet">
+                <nav class="hidden flex-col items-center text-xs md:flex" aria-label={t('library.browse.alphabet')}>
                     <For each={LETTERS}>
                         {(l) => (
                             <button type="button" class="nav-link px-1 leading-4" data-nav aria-current={letter() === l} onClick={() => go({ letter: letter() === l ? null : l, page: null })}>

@@ -38,7 +38,7 @@ export function playHref(id: string, fromStart = false): string {
 
 /** Remembers the version, audio and subtitle tracks picked on the item page before the player opens. */
 export function rememberPicks(id: string) {
-    const pick = (name: string) => document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
+    const pick = (name: string) => document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value; // i18n-ignore
     const sub = pick('SubtitleStreamIndex');
     const audio = pick('AudioStreamIndex');
     sessionStorage.setItem(

@@ -2,6 +2,7 @@ import { For, createResource, createSignal } from 'solid-js';
 import { Libraries_index } from '../../api/apis/Libraries';
 import LibraryDialog from '../../components/organisms/Admin/LibraryDialog';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
+import { t } from '../../lib/i18n';
 
 /** Media libraries: the add dialog of the administration, then the list made so far. */
 export default function Library() {
@@ -10,7 +11,7 @@ export default function Library() {
     const [adding, setAdding] = createSignal(false);
     const [error, setError] = createSignal('');
     return (
-        <Step step="library" title="Bibliothèques" error={error() || (folders.error && message(folders.error))} next={() => goNext('library')}>
+        <Step step="library" title={t('app.wizard.libraries')} error={error() || (folders.error && message(folders.error))} next={() => goNext('library')}>
             <ul class="grid gap-2">
                 <For each={folders() ?? []}>
                     {(f) => (
@@ -22,7 +23,7 @@ export default function Library() {
                 </For>
             </ul>
             <button type="button" class="justify-self-start" data-nav onClick={() => setAdding(true)}>
-                Ajouter une bibliothèque
+                {t('app.wizard.addLibrary')}
             </button>
             {adding() && (
                 <LibraryDialog

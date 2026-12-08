@@ -3,6 +3,7 @@ import { Recordings_storeTimer } from '../../../api/apis/Recordings';
 import { cancelTimer, defaults, refresh, timerOf } from '../LiveTv/data';
 import { loadUser } from '../Preferences/common';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 
 /** Records or cancels the timer of a programme on the playing channel; shown to the users allowed to manage Live TV. */
 export default function RecordButton(props: { programId: string }) {
@@ -37,7 +38,7 @@ export default function RecordButton(props: { programId: string }) {
             }
         } catch (err) {
             const forbidden = err instanceof Error && err.message.startsWith('403');
-            setError(forbidden ? 'Droits insuffisants' : `Erreur : ${err}`);
+            setError(forbidden ? t('player.record.forbidden') : t('player.record.error', { message: String(err) }));
         }
     };
 
@@ -50,7 +51,7 @@ export default function RecordButton(props: { programId: string }) {
                     type="button"
                     data-nav
                     class="bare focusable flex h-12 shrink-0 items-center rounded-full px-3 hover:bg-white/10 max-sm:h-10"
-                    aria-label={booked() ? "Annuler l'enregistrement" : 'Enregistrer'}
+                    aria-label={booked() ? t('player.record.cancel') : t('player.record.record')}
                     onClick={() => void toggle()}
                 >
                     <Icon name="fiber_manual_record" class="text-red-400" />

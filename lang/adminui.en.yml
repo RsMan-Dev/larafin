@@ -1,0 +1,154 @@
+layout:
+  nav: Administration
+  sections: Sections
+  links:
+    dashboard: Dashboard
+    general: General settings
+    users: Users
+    libraries: Libraries
+    playback: Playback
+    devices: Devices
+    activity: Activity
+    networking: Networking
+    keys: "API keys"
+    tasks: Scheduled tasks
+    extensions: Extensions
+    livetv: Live TV
+    livetvDvr: Recordings
+    logs: Logs
+    backups: Backups
+    metadata: Metadata manager
+sessions:
+  title: Active devices
+  empty: No active devices
+  paused: " (paused)"
+  playPause: Play / pause
+  stop: Stop playback
+  message: Send a message
+  messageFor: "Message for {device}"
+  send: Send
+storage:
+  title: Storage
+  programData: Program data
+  web: Web folder
+  imageCache: Image cache
+  cache: Cache
+  logs: Logs
+  metadata: Metadata
+  transcoding: Transcoding
+  usage: "{used} used, {free} free"
+  unknown: Unknown space
+  gb: "{size} GB"
+library:
+  titles:
+    add: Add a library
+    rename: Rename
+    delete: Delete library
+    paths: Manage folders
+    options: Library options
+  kinds:
+    movies: Movies
+    tvshows: Shows
+    music: Music
+    boxsets: Collections
+  deleteConfirm: "Delete the library « {name} »?"
+  contentType: Content type
+  folderPath: Folder path
+  removePath: "Remove {path}"
+  newPath: New path
+libraryOptions:
+  default: Default
+  providers: Providers
+  metadataReaders: Local metadata readers
+  metadataSavers: Metadata savers
+  metadataFetchers: Metadata sources
+  imageFetchers: Image sources
+  saveProviders: Save providers
+  enabled: Enable library
+  enablePhotos: Show photos
+  realtimeMonitor: Enable real-time monitoring
+  preferredLanguage: Preferred metadata language
+  countryCode: Country/Region
+  refreshDays: "Refresh metadata automatically every N days (0 = never)"
+  saveLocal: Save images and metadata in the media folders
+  internetProviders: Use online providers
+  seasonZero: Season 0 display name
+  groupSeries: Automatically group series spread across several folders
+  embeddedEpisodes: Prefer episode information embedded in file names
+  addToCollection: "Automatically add to a collection (at least two movies from the same set)"
+  embeddedTitles: Prefer titles embedded in file names
+  chapterImages: Extract chapter images
+  chapterImagesScan: Extract chapter images during library scan
+  trickplay: Extract trickplay images
+  trickplayScan: Extract trickplay images during library scan
+  trickplaySave: Save trickplay in the media folders
+  subtitlesSave: Save subtitles in the media folders
+  lyricsSave: Save lyrics in the media folders
+  skipEmbeddedSubs: Skip subtitles if the video has embedded ones
+  skipAudioMatch: Skip subtitles if the audio track is in the download language
+  perfectMatch: Require a perfect subtitle match
+  embeddedSubs: Embedded subtitles allowed
+  allowAll: All
+  allowText: Text only
+  allowImage: Images only
+  preferArtists: Prefer the ARTISTS tag when it exists
+config:
+  save: Save
+  error: "Error: {message}"
+nfo:
+  userId: Save playback data to NFO files for
+  releaseDate: Release date format in NFO files
+  imagePaths: Save image paths in NFO files
+  pathSubstitution: Enable path substitution
+  extraThumbs: Copy extrafanart to extrathumbs
+trigger:
+  title: Add a trigger
+  triggerType: Trigger type
+  dayOfWeek: Day
+  time: Time
+  interval: Interval
+  maxRuntime: Maximum runtime in hours (0 = unlimited)
+  types:
+    daily: Daily
+    weekly: Weekly
+    interval: Interval
+    startup: On server startup
+  days:
+    Sunday: Sunday
+    Monday: Monday
+    Tuesday: Tuesday
+    Wednesday: Wednesday
+    Thursday: Thursday
+    Friday: Friday
+    Saturday: Saturday
+  label:
+    every: "Every {duration}"
+    daily: "Daily at {time}"
+    weekly: "Every {day} at {time}"
+    limited: ", limited to {duration}"
+  hours: "{n} h"
+  minutes: "{n} min"
+folder:
+  title: Choose a folder
+  path: Path
+  go: Go
+  browse: Browse
+  browseServer: Browse the server
+mapping:
+  title: Channel mapping
+  none: None
+provider:
+  title: "Add a guide provider (XMLTV)"
+  address: Address or path of the XMLTV file
+  pickTitle: XMLTV file
+tuner:
+  titles:
+    add: Add a tuner
+    edit: Edit tuner
+  type: Tuner type
+  m3u: M3U tuner (IPTV)
+  deviceAddress: Device address
+  m3uAddress: Address or path of the M3U list
+  m3uFile: M3U list file
+  displayName: Display name (optional)
+  tunerCount: "Number of simultaneous tuners (0: unlimited)"

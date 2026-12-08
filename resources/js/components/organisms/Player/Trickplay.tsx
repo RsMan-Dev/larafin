@@ -9,7 +9,7 @@ export function pickTrick(item: TrickSource | null, sourceId: string): TrickInfo
     if (!widths) return null;
     const target = screen.width * (window.devicePixelRatio || 1) * 0.2;
     const list = Object.values(widths).sort((a, b) => a.Width - b.Width);
-    return list.filter((t) => t.Width <= target).pop() ?? list[0] ?? null;
+    return list.filter((t) => t.Width <= target).pop() ?? list[0] ?? null; // i18n-ignore
 }
 
 /** The thumbnail of the tile holding `seconds`, shown through a background image shifted to that tile. */

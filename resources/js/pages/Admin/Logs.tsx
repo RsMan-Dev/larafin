@@ -1,11 +1,13 @@
 import { For, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Maintenance_index, Maintenance_show } from '../../api/apis/Maintenance';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
 import { relative } from '../../components/organisms/Admin/shared';
 
-const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} Mo` : `${Math.ceil(bytes / 1024)} Ko`);
+const size = (bytes: number) =>
+    bytes >= 1048576 ? t('admin.logs.megabytes', { size: (bytes / 1048576).toFixed(1) }) : t('admin.logs.kilobytes', { size: Math.ceil(bytes / 1024) });
 
 export default function Logs() {
     const [logs] = createResource(() => Maintenance_index());
@@ -13,7 +15,7 @@ export default function Logs() {
     const [text] = createResource(name, (file) => Maintenance_show({ query: { name: file } }));
 
     return (
-        <AdminLayout section="logs" title="Journaux">
+        <AdminLayout section="logs" title={t('admin.logs.title')}>
             <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_2fr]">
                 <div class="min-w-0">
                     <Alert text={logs.error && message(logs.error)} />
@@ -44,7 +46,7 @@ export default function Logs() {
                         class="focusable max-h-[70vh] overflow-auto surface p-4 font-mono text-xs whitespace-pre text-soft"
                         tabIndex={0}
                     >
-                        {text() ?? (name() ? 'Chargement…' : 'Choisis un journal dans la liste.')}
+                        {text() ?? (name() ? t('common.loading') : t('admin.logs.pick'))}
                     </pre>
                 </div>
             </div>

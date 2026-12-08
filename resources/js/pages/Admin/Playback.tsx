@@ -1,69 +1,70 @@
 import { createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_encoding, Dashboard_show, Dashboard_update, Dashboard_updateEncoding } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
 import SubTabs from '../../components/molecules/SubTabs';
 
 type Tab = 'transcoding' | 'resume' | 'streaming' | 'trickplay';
-const TABS: [Tab, string][] = [
-    ['transcoding', 'Transcodage'],
-    ['resume', 'Reprise'],
-    ['streaming', 'Streaming'],
-    ['trickplay', 'Trickplay'],
+const TABS = (): [Tab, string][] => [
+    ['transcoding', t('admin.playback.tabs.transcoding')],
+    ['resume', t('admin.playback.tabs.resume')],
+    ['streaming', t('admin.playback.tabs.streaming')],
+    ['trickplay', t('admin.playback.tabs.trickplay')],
 ];
-const TRANSCODING: Field[] = [
+const TRANSCODING = (): Field[] => [
     {
         key: 'HardwareAccelerationType',
-        label: 'Accélération matérielle',
+        label: t('admin.playback.hardwareAcceleration'),
         kind: 'select',
-        options: [['none', 'Aucune'], ['vaapi', 'VAAPI'], ['qsv', 'Quick Sync (QSV)'], ['nvenc', 'NVENC'], ['amf', 'AMF'], ['videotoolbox', 'VideoToolbox'], ['rkmpp', 'Rockchip RKMPP']],
+        options: [['none', t('admin.playback.noAcceleration')], ['vaapi', 'VAAPI'], ['qsv', 'Quick Sync (QSV)'], ['nvenc', 'NVENC'], ['amf', 'AMF'], ['videotoolbox', 'VideoToolbox'], ['rkmpp', 'Rockchip RKMPP']],
     },
-    { key: 'EnableHardwareEncoding', label: 'Activer l’encodage matériel', kind: 'bool' },
-    { key: 'EncodingThreadCount', label: 'Nombre de threads d’encodage (-1 = automatique)', kind: 'number' },
-    { key: 'EncoderPreset', label: 'Préréglage de l’encodeur', kind: 'text' },
-    { key: 'H264Crf', label: 'CRF H.264', kind: 'number' },
-    { key: 'H265Crf', label: 'CRF H.265', kind: 'number' },
-    { key: 'AllowHevcEncoding', label: 'Autoriser l’encodage HEVC', kind: 'bool' },
-    { key: 'AllowAv1Encoding', label: 'Autoriser l’encodage AV1', kind: 'bool' },
-    { key: 'EnableTonemapping', label: 'Activer le tone mapping', kind: 'bool' },
-    { key: 'EnableSubtitleExtraction', label: 'Activer l’extraction des sous-titres', kind: 'bool' },
-    { key: 'EnableThrottling', label: 'Activer la limitation du transcodage', kind: 'bool' },
-    { key: 'ThrottleDelaySeconds', label: 'Délai de limitation en secondes', kind: 'number' },
-    { key: 'EnableSegmentDeletion', label: 'Supprimer les segments anciens', kind: 'bool' },
-    { key: 'SegmentKeepSeconds', label: 'Durée de conservation des segments en secondes', kind: 'number' },
-    { key: 'TranscodingTempPath', label: 'Dossier temporaire du transcodage', kind: 'text' },
+    { key: 'EnableHardwareEncoding', label: t('admin.playback.enableHardwareEncoding'), kind: 'bool' },
+    { key: 'EncodingThreadCount', label: t('admin.playback.threadCount'), kind: 'number' },
+    { key: 'EncoderPreset', label: t('admin.playback.encoderPreset'), kind: 'text' },
+    { key: 'H264Crf', label: t('admin.playback.h264Crf'), kind: 'number' },
+    { key: 'H265Crf', label: t('admin.playback.h265Crf'), kind: 'number' },
+    { key: 'AllowHevcEncoding', label: t('admin.playback.allowHevc'), kind: 'bool' },
+    { key: 'AllowAv1Encoding', label: t('admin.playback.allowAv1'), kind: 'bool' },
+    { key: 'EnableTonemapping', label: t('admin.playback.tonemapping'), kind: 'bool' },
+    { key: 'EnableSubtitleExtraction', label: t('admin.playback.subtitleExtraction'), kind: 'bool' },
+    { key: 'EnableThrottling', label: t('admin.playback.throttling'), kind: 'bool' },
+    { key: 'ThrottleDelaySeconds', label: t('admin.playback.throttleDelay'), kind: 'number' },
+    { key: 'EnableSegmentDeletion', label: t('admin.playback.segmentDeletion'), kind: 'bool' },
+    { key: 'SegmentKeepSeconds', label: t('admin.playback.segmentKeep'), kind: 'number' },
+    { key: 'TranscodingTempPath', label: t('admin.playback.tempPath'), kind: 'text' },
 ];
-const RESUME: Field[] = [
-    { key: 'MinResumePct', label: 'Pourcentage minimal pour enregistrer la reprise', kind: 'number' },
-    { key: 'MaxResumePct', label: 'Pourcentage maximal pour enregistrer la reprise', kind: 'number' },
-    { key: 'MinResumeDurationSeconds', label: 'Durée minimale pour enregistrer la reprise en secondes', kind: 'number' },
+const RESUME = (): Field[] => [
+    { key: 'MinResumePct', label: t('admin.playback.minResumePct'), kind: 'number' },
+    { key: 'MaxResumePct', label: t('admin.playback.maxResumePct'), kind: 'number' },
+    { key: 'MinResumeDurationSeconds', label: t('admin.playback.minResumeDuration'), kind: 'number' },
 ];
-const STREAMING: Field[] = [
-    { key: 'RemoteClientBitrateLimit', label: 'Débit maximal pour les clients distants en bit/s (0 = aucune limite)', kind: 'number' },
+const STREAMING = (): Field[] => [
+    { key: 'RemoteClientBitrateLimit', label: t('admin.playback.remoteBitrate'), kind: 'number' },
 ];
-const TRICKPLAY: Field[] = [
-    { key: 'EnableHwAcceleration', label: 'Accélération matérielle pour la génération', kind: 'bool' },
-    { key: 'EnableHwEncoding', label: 'Encodage matériel pour la génération', kind: 'bool' },
-    { key: 'EnableKeyFrameOnlyExtraction', label: 'Extraire uniquement les images clés', kind: 'bool' },
+const TRICKPLAY = (): Field[] => [
+    { key: 'EnableHwAcceleration', label: t('admin.playback.trickHwAcceleration'), kind: 'bool' },
+    { key: 'EnableHwEncoding', label: t('admin.playback.trickHwEncoding'), kind: 'bool' },
+    { key: 'EnableKeyFrameOnlyExtraction', label: t('admin.playback.keyFramesOnly'), kind: 'bool' },
     {
         key: 'ScanBehavior',
-        label: 'Comportement pendant l’analyse',
+        label: t('admin.playback.scanBehavior'),
         kind: 'select',
-        options: [['NonBlocking', 'Non bloquant'], ['Blocking', 'Bloquant']],
+        options: [['NonBlocking', t('admin.playback.nonBlocking')], ['Blocking', t('admin.playback.blocking')]],
     },
     {
         key: 'ProcessPriority',
-        label: 'Priorité du processus',
+        label: t('admin.playback.processPriority'),
         kind: 'select',
-        options: [['Idle', 'Inactive'], ['BelowNormal', 'Inférieure à la normale'], ['Normal', 'Normale'], ['AboveNormal', 'Supérieure à la normale'], ['High', 'Haute']],
+        options: [['Idle', t('admin.playback.priorityIdle')], ['BelowNormal', t('admin.playback.priorityBelowNormal')], ['Normal', t('admin.playback.priorityNormal')], ['AboveNormal', t('admin.playback.priorityAboveNormal')], ['High', t('admin.playback.priorityHigh')]],
     },
-    { key: 'Interval', label: 'Intervalle entre deux images en millisecondes', kind: 'number' },
-    { key: 'WidthResolutions', label: 'Largeurs des images (séparées par des virgules)', kind: 'nums' },
-    { key: 'TileWidth', label: 'Images par ligne de la mosaïque', kind: 'number' },
-    { key: 'TileHeight', label: 'Lignes de la mosaïque', kind: 'number' },
-    { key: 'Qscale', label: 'Qualité FFmpeg', kind: 'number' },
-    { key: 'JpegQuality', label: 'Qualité JPEG', kind: 'number' },
-    { key: 'ProcessThreads', label: 'Threads de génération', kind: 'number' },
+    { key: 'Interval', label: t('admin.playback.interval'), kind: 'number' },
+    { key: 'WidthResolutions', label: t('admin.playback.widths'), kind: 'nums' },
+    { key: 'TileWidth', label: t('admin.playback.tileWidth'), kind: 'number' },
+    { key: 'TileHeight', label: t('admin.playback.tileHeight'), kind: 'number' },
+    { key: 'Qscale', label: t('admin.playback.qscale'), kind: 'number' },
+    { key: 'JpegQuality', label: t('admin.playback.jpegQuality'), kind: 'number' },
+    { key: 'ProcessThreads', label: t('admin.playback.processThreads'), kind: 'number' },
 ];
 
 /** Playback: transcoding, resume, streaming and trickplay settings, each saved on its own. */
@@ -72,13 +73,13 @@ export default function Playback() {
     const [system, { mutate: setSystem }] = createResource(() => Dashboard_show());
     const [encoding, { mutate: setEncoding }] = createResource(() => Dashboard_encoding());
     return (
-        <AdminLayout section="playback" title="Lecture">
+        <AdminLayout section="playback" title={t('admin.playback.title')}>
             <div class="grid gap-6">
-                <SubTabs tabs={TABS} current={tab()} pick={setTab} />
-                {tab() === 'transcoding' && <ConfigForm value={loaded(encoding)} error={encoding.error} fields={TRANSCODING} save={(d) => Dashboard_updateEncoding({ body: d })} onSaved={setEncoding} />}
-                {tab() === 'resume' && <ConfigForm value={loaded(system)} error={system.error} fields={RESUME} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
-                {tab() === 'streaming' && <ConfigForm value={loaded(system)} error={system.error} fields={STREAMING} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
-                {tab() === 'trickplay' && <ConfigForm sub="TrickplayOptions" value={loaded(system)} error={system.error} fields={TRICKPLAY} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
+                <SubTabs tabs={TABS()} current={tab()} pick={setTab} />
+                {tab() === 'transcoding' && <ConfigForm value={loaded(encoding)} error={encoding.error} fields={TRANSCODING()} save={(d) => Dashboard_updateEncoding({ body: d })} onSaved={setEncoding} />}
+                {tab() === 'resume' && <ConfigForm value={loaded(system)} error={system.error} fields={RESUME()} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
+                {tab() === 'streaming' && <ConfigForm value={loaded(system)} error={system.error} fields={STREAMING()} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
+                {tab() === 'trickplay' && <ConfigForm sub="TrickplayOptions" value={loaded(system)} error={system.error} fields={TRICKPLAY()} save={(d) => Dashboard_update({ body: d })} onSaved={setSystem} />}
             </div>
         </AdminLayout>
     );

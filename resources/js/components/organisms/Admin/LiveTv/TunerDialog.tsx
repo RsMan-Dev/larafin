@@ -4,12 +4,13 @@ import type { TunerHostInfo } from '../../../../api/types.gen';
 import TextField from '../../../molecules/TextField';
 import Alert from '../../../atoms/Alert';
 import { message } from '../../../../lib/errors';
+import { t } from '../../../../lib/i18n';
 import Dialog from '../../../molecules/Dialog';
 import { pickFolder } from '../FolderBrowser';
 
-const KINDS: [string, string][] = [
+const kinds = (): [string, string][] => [
     ['hdhomerun', 'HD Homerun'],
-    ['m3u', 'Tuner M3U (IPTV)'],
+    ['m3u', t('adminui.tuner.m3u')],
 ];
 
 /** Adds a tuner, or edits the one given; the server replaces a tuner that has the same id. */
@@ -31,30 +32,30 @@ export default function TunerDialog(props: { tuner: TunerHostInfo | null; onClos
     };
 
     return (
-        <Dialog title={props.tuner ? 'Modifier le tuner' : 'Ajouter un tuner'} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={props.tuner ? t('adminui.tuner.titles.edit') : t('adminui.tuner.titles.add')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <Alert text={error()} />
             <label class="stack text-sm text-muted">
-                Type de tuner
+                {t('adminui.tuner.type')}
                 <select class="w-full" data-nav value={kind()} disabled={!!props.tuner} onChange={(e) => setKind(e.currentTarget.value)}>
-                    {KINDS.map(([value, label]) => (
+                    {kinds().map(([value, label]) => (
                         <option value={value} selected={kind() === value}>
                             {label}
                         </option>
                     ))}
                 </select>
             </label>
-            <TextField label={kind() === 'hdhomerun' ? 'Adresse de l’appareil' : 'Adresse ou chemin de la liste M3U'} value={url()} onInput={setUrl} />
+            <TextField label={kind() === 'hdhomerun' ? t('adminui.tuner.deviceAddress') : t('adminui.tuner.m3uAddress')} value={url()} onInput={setUrl} />
             {kind() === 'm3u' && (
                 <button type="button" class="self-start" data-nav onClick={async () => {
-                    const path = await pickFolder({ title: 'Fichier de la liste M3U', includeFiles: true });
+                    const path = await pickFolder({ title: t('adminui.tuner.m3uFile'), includeFiles: true });
                     if (path) setUrl(path);
                 }}>
-                    Parcourir le serveur
+                    {t('adminui.folder.browseServer')}
                 </button>
             )}
-            <TextField label="Nom affiché (facultatif)" value={name()} onInput={setName} />
-            {kind() === 'm3u' && <TextField label="Nombre de tuners simultanés (0 : illimité)" type="number" min={0} value={count()} onInput={(v) => setCount(Number(v) || 0)} />}
-            <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
+            <TextField label={t('adminui.tuner.displayName')} value={name()} onInput={setName} />
+            {kind() === 'm3u' && <TextField label={t('adminui.tuner.tunerCount')} type="number" min={0} value={count()} onInput={(v) => setCount(Number(v) || 0)} />}
+            <button type="button" class="primary self-start" data-nav onClick={save}>{t('common.save')}</button>
         </Dialog>
     );
 }

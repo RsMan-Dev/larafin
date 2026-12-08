@@ -7,6 +7,7 @@ import { openLayer } from './host';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
+import { t } from '../../../lib/i18n';
 
 const NEW = '';
 
@@ -32,28 +33,28 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
                 : playlist
                   ? Playlists_store({ body: { Name: name(), Ids: ids, IsPublic: pub() } })
                   : Collections_store({ query: { name: name(), ids: ids.join(',') } });
-            return request.then(() => done(true), () => setError('L’ajout a échoué.'));
+            return request.then(() => done(true), () => setError(t('item.menu.addFailed')));
         };
         return (
             <Dialog
-                title={playlist ? 'Ajouter à une playlist' : 'Ajouter à une collection'}
+                title={playlist ? t('item.menu.addToPlaylist') : t('item.menu.addToCollection')}
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" data-nav onClick={() => done(false)}>{t('common.cancel')}</button>
                         <button type="button" class="primary" data-nav disabled={!chosen() && !name().trim()} onClick={() => void run()}>
-                            {chosen() ? 'Ajouter' : 'Créer'}
+                            {chosen() ? t('common.add') : t('item.menu.create')}
                         </button>
                     </>
                 }
             >
-                <select class="w-full" data-nav aria-label="Destination" value={chosen()} onChange={(e) => setChosen(e.currentTarget.value)}>
-                    <option value={NEW}>{playlist ? 'Nouvelle playlist' : 'Nouvelle collection'}</option>
+                <select class="w-full" data-nav aria-label={t('item.menu.destination')} value={chosen()} onChange={(e) => setChosen(e.currentTarget.value)}>
+                    <option value={NEW}>{playlist ? t('item.menu.newPlaylist') : t('item.menu.newCollection')}</option>
                     <For each={lists()}>{(l) => <option value={l.Id}>{l.Name}</option>}</For>
                 </select>
                 <Show when={!chosen()}>
-                    <input class="w-full" data-nav aria-label="Nom" placeholder="Nom" value={name()} onInput={(e) => setName(e.currentTarget.value)} />
-                    {playlist && <CheckField label="Playlist publique" checked={pub()} onChange={setPub} />}
+                    <input class="w-full" data-nav aria-label={t('common.name')} placeholder={t('common.name')} value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                    {playlist && <CheckField label={t('item.menu.playlistPublic')}checked={pub()} onChange={setPub} />}
                 </Show>
                 <Alert text={error()} />
             </Dialog>

@@ -4,6 +4,7 @@ import type { Entry } from '../../../lib/items';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import { openLayer } from './host';
+import { t } from '../../../lib/i18n';
 
 /** Confirms, then deletes the item from disk and library; resolves true once deleted. */
 export function deleteItem(item: Entry): Promise<boolean> {
@@ -11,28 +12,26 @@ export function deleteItem(item: Entry): Promise<boolean> {
         const [error, setError] = createSignal('');
         return (
             <Dialog
-                title={item.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer'}
+                title={item.Type === 'Playlist' ? t('item.menu.deletePlaylist') : t('common.delete')}
                 onClose={() => done(false)}
                 footer={
                     <>
-                        <button type="button" data-nav onClick={() => done(false)}>Annuler</button>
+                        <button type="button" data-nav onClick={() => done(false)}>{t('common.cancel')}</button>
                         <button
                             type="button"
                             class="danger"
                             data-nav
                             onClick={() =>
-                                void Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError('La suppression a échoué.'))
+                                void Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError(t('item.menu.deleteFailed')))
                             }
                         >
-                            Supprimer
+                            {t('common.delete')}
                         </button>
                     </>
                 }
             >
                 <p class="text-soft">
-                    {item.Type === 'Series'
-                        ? 'Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?'
-                        : 'Cela supprimera le fichier du disque et de votre bibliothèque. Continuer ?'}
+                    {item.Type === 'Series' ? t('item.menu.deleteSeries') : t('item.menu.deleteFile')}
                 </p>
                 <Alert text={error()} />
             </Dialog>
@@ -47,11 +46,11 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
         const one = items.length === 1 ? items[0] : undefined;
         return (
             <Dialog
-                title={one ? (one.Type === 'Playlist' ? 'Supprimer la playlist' : 'Supprimer') : 'Supprimer les éléments'}
+                title={one ? (one.Type === 'Playlist' ? t('item.menu.deletePlaylist') : t('common.delete')) : t('item.menu.deleteItems')}
                 onClose={() => done([])}
                 footer={
                     <>
-                        <button type="button" data-nav onClick={() => done([])}>Annuler</button>
+                        <button type="button" data-nav onClick={() => done([])}>{t('common.cancel')}</button>
                         <button
                             type="button"
                             class="danger"
@@ -59,22 +58,22 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
                             onClick={() =>
                                 void Promise.all(items.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
                                     const deleted = ids.filter((id) => id !== '');
-                                    if (deleted.length < items.length) setError('La suppression a échoué.');
+                                    if (deleted.length < items.length) setError(t('item.menu.deleteFailed'));
                                     done(deleted);
                                 })
                             }
                         >
-                            Supprimer
+                            {t('common.delete')}
                         </button>
                     </>
                 }
             >
                 <p class="text-soft">
                     {!one
-                        ? `Cela supprimera ${items.length} éléments du disque et de votre bibliothèque. Continuer ?`
+                        ? t('item.menu.deleteCount', { count: items.length })
                         : one.Type === 'Series'
-                          ? 'Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?'
-                          : 'Cela supprimera le fichier du disque et de votre bibliothèque. Continuer ?'}
+                          ? t('item.menu.deleteSeries')
+                          : t('item.menu.deleteFile')}
                 </p>
                 <Alert text={error()} />
             </Dialog>

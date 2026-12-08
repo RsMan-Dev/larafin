@@ -1,4 +1,5 @@
 import { createMemo, createResource } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_branding, Dashboard_show, Dashboard_update, Dashboard_updateBranding, Dashboard_updateWebTheme, Dashboard_webThemeSection } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, loaded } from '../../components/organisms/Admin/ConfigForm';
@@ -7,34 +8,34 @@ import ImagePicker from '../../components/molecules/ImagePicker';
 import { locales } from '../../components/organisms/Admin/locales';
 
 const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
-    { key: 'ServerName', label: 'Nom du serveur', kind: 'text' },
-    { key: 'UICulture', label: 'Langue de l’interface', kind: 'select', options: locale.ui() },
-    { key: 'QuickConnectAvailable', label: 'Autoriser la connexion rapide', kind: 'bool' },
+    { key: 'ServerName', label: t('admin.general.serverName'), kind: 'text' },
+    { key: 'UICulture', label: t('admin.general.uiLanguage'), kind: 'select', options: locale.ui() },
+    { key: 'QuickConnectAvailable', label: t('admin.general.quickConnect'), kind: 'bool' },
     {
         key: 'PreferredMetadataLanguage',
-        label: 'Langue de métadonnées préférée',
+        label: t('admin.general.metadataLanguage'),
         kind: 'select',
         options: locale.language(),
     },
-    { key: 'MetadataCountryCode', label: 'Pays/Région des métadonnées', kind: 'select', options: locale.country() },
-    { key: 'CachePath', label: 'Dossier du cache', kind: 'text' },
-    { key: 'MetadataPath', label: 'Dossier des métadonnées', kind: 'text' },
-    { key: 'LibraryScanFanoutConcurrency', label: 'Analyses de bibliothèque en parallèle', kind: 'number' },
-    { key: 'LibraryMetadataRefreshConcurrency', label: 'Actualisations de métadonnées en parallèle', kind: 'number' },
-    { key: 'ParallelImageEncodingLimit', label: 'Encodages d’image en parallèle', kind: 'number' },
+    { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), kind: 'select', options: locale.country() },
+    { key: 'CachePath', label: t('admin.general.cachePath'), kind: 'text' },
+    { key: 'MetadataPath', label: t('admin.general.metadataPath'), kind: 'text' },
+    { key: 'LibraryScanFanoutConcurrency', label: t('admin.general.scanConcurrency'), kind: 'number' },
+    { key: 'LibraryMetadataRefreshConcurrency', label: t('admin.general.refreshConcurrency'), kind: 'number' },
+    { key: 'ParallelImageEncodingLimit', label: t('admin.general.imageConcurrency'), kind: 'number' },
 ];
-const BRANDING: Field[] = [
-    { key: 'LoginDisclaimer', label: 'Avertissement sur la page de connexion', kind: 'area' },
-    { key: 'CustomCss', label: 'CSS personnalisé', kind: 'area' },
+const BRANDING = (): Field[] => [
+    { key: 'LoginDisclaimer', label: t('admin.general.loginDisclaimer'), kind: 'area' },
+    { key: 'CustomCss', label: t('admin.general.customCss'), kind: 'area' },
 ];
 
-const THEME: Field[] = [
+const THEME = (): Field[] => [
     {
         key: 'Theme',
-        label: 'Thème de l’interface web',
+        label: t('admin.general.theme'),
         kind: 'select',
         options: [
-            ['jellyfin', 'Classique'],
+            ['jellyfin', t('admin.general.classic')],
             ['elegantfin', 'ElegantFin'],
         ],
     },
@@ -48,10 +49,10 @@ export default function General() {
     const locale = locales(() => true);
     const fields = createMemo(() => SERVER(locale));
     return (
-        <AdminLayout section="general" title="Paramètres généraux">
+        <AdminLayout section="general" title={t('admin.general.title')}>
             <div class="grid gap-10">
                 <section class="grid gap-4">
-                    <h2 class="section-title">Serveur</h2>
+                    <h2 class="section-title">{t('admin.general.server')}</h2>
                     <ConfigForm
                         value={loaded(system)}
                         error={system.error ?? locale.error()}
@@ -61,11 +62,11 @@ export default function General() {
                     />
                 </section>
                 <section class="grid gap-4">
-                    <h2 class="section-title">Apparence</h2>
+                    <h2 class="section-title">{t('admin.general.appearance')}</h2>
                     <ConfigForm
                         value={loaded(theme)}
                         error={theme.error}
-                        fields={THEME}
+                        fields={THEME()}
                         save={(d) => Dashboard_updateWebTheme({ body: d })}
                         onSaved={(n) => {
                             setTheme(n);
@@ -75,13 +76,13 @@ export default function General() {
                     />
                 </section>
                 <section class="grid gap-4">
-                    <h2 class="section-title">Image de marque</h2>
-                    <h3 class="text-sm text-muted">Écran de démarrage</h3>
+                    <h2 class="section-title">{t('admin.general.branding')}</h2>
+                    <h3 class="text-sm text-muted">{t('admin.general.splash')}</h3>
                     <ImagePicker store={(data) => Images_splashStore({ body: data })} destroy={Images_splashDestroy} show="/Branding/Splashscreen" />
                     <ConfigForm
                         value={loaded(branding)}
                         error={branding.error}
-                        fields={BRANDING}
+                        fields={BRANDING()}
                         save={(d) => Dashboard_updateBranding({ body: d })}
                         onSaved={setBranding}
                     />

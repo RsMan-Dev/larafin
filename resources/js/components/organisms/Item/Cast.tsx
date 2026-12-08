@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js';
 import { Link } from '../../../lib/inertia';
 import type { Item } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 
 type Person = NonNullable<Item['People']>[number];
 
@@ -14,7 +15,7 @@ export default function Cast(props: { people: Person[]; title?: string }) {
             {
         props.people.length > 0 && (
             <section class="mb-10">
-                <h2 class="pt-3 pb-[0.3rem] text-[1.5rem] font-semibold">{props.title ?? 'Distribution & équipe'}</h2>
+                <h2 class="pt-3 pb-[0.3rem] text-[1.5rem] font-semibold">{props.title ?? t('item.details.cast.title')}</h2>
                 <ul class="scroller flex space-x-3 overflow-x-auto py-1.5">
                     <For each={props.people}>
                         {(p) => (

@@ -3,6 +3,7 @@ import { Link } from '../../lib/inertia';
 import { Show, createSignal, onMount } from 'solid-js';
 import { toggleFavorite, togglePlayed } from '../../lib/items';
 import { playable } from './Card';
+import { t } from '../../lib/i18n';
 import type { Item, UserDataResource } from '../../api/types.gen';
 import '../../platform/playLink';
 
@@ -35,19 +36,19 @@ export default function CardMenu(props: {
         >
             {playable(props.item) && (
                 <Link href={`/web/items/${props.item.Id}/play`} data-ticks={props.item.UserData?.PlaybackPositionTicks} data-media={props.item.MediaType} class="menu-item" role="menuitem" data-nav>
-                    Lire
+                    {t('common.play')}
                 </Link>
             )}
             <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => void togglePlayed(props.item).then(props.onChange)}>
-                {props.userData?.Played ? 'Marquer comme non vu' : 'Marquer comme vu'}
+                {props.userData?.Played ? t('library.card.markUnplayed') : t('library.card.markPlayed')}
             </button>
             <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => void toggleFavorite(props.item).then(props.onChange)}>
-                {props.userData?.IsFavorite ? 'Retirer des favoris' : 'Ajouter aux favoris'}
+                {props.userData?.IsFavorite ? t('library.card.unfavorite') : t('library.card.addFavorite')}
             </button>
             <Show when={props.item.SeriesId}>
                 {(id) => (
                     <Link href={`/web/items/${id()}`} class="menu-item" role="menuitem" data-nav>
-                        Voir la série
+                        {t('library.card.showSeries')}
                     </Link>
                 )}
             </Show>

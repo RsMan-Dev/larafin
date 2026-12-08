@@ -10,6 +10,7 @@ import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, has, toggle } from '../organisms/Library/selectionStore';
+import { t } from '../../lib/i18n';
 
 // Safari sends no contextmenu on a long press: the hold is timed here, as in Card.
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
@@ -28,7 +29,7 @@ const action = (icon: string, label: string, on: boolean | undefined, click: () 
         type="button"
         class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
         data-nav
-        aria-label={label}
+        aria-label={t(label)}
         onClick={click}
     >
         <Icon name={icon} />
@@ -68,7 +69,7 @@ export default function ListRow(props: {
     let row!: HTMLDivElement;
     createLongPress(() => row, openMenu, 550, (e) => e.pointerType === 'touch' && SAFARI);
     const play = (cls: string) => (
-        <button type="button" class={`bare pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={`Lire ${props.item.Name ?? ""}`} onClick={() => props.onPlay?.()}>
+        <button type="button" class={`bare pointer-events-auto ${cls} grid place-items-center text-white`} data-nav aria-label={t('library.card.playNamed', { name: props.item.Name ?? '' })} onClick={() => props.onPlay?.()}>
             <Icon name="play_arrow" />
         </button>
     );
@@ -128,9 +129,9 @@ export default function ListRow(props: {
             </div>
             {!isTv() && (
                 <div class="pointer-events-auto relative flex shrink-0">
-                    {(props.played ?? true) && canMarkPlayed(props.item) && action('check', 'Vu', data()?.Played, () => void togglePlayed({ ...props.item, UserData: data() }).then(setData))}
-                    {(props.favorite ?? true) && canRate(props.item) && action('favorite', 'Favori', data()?.IsFavorite, () => void toggleFavorite({ ...props.item, UserData: data() }).then(setData))}
-                    {(props.more ?? true) && action('more_vert', 'Plus', false, openMenu)}
+                    {(props.played ?? true) && canMarkPlayed(props.item) && action('check', 'library.card.played', data()?.Played, () => void togglePlayed({ ...props.item, UserData: data() }).then(setData))}
+                    {(props.favorite ?? true) && canRate(props.item) && action('favorite', 'library.card.favorite', data()?.IsFavorite, () => void toggleFavorite({ ...props.item, UserData: data() }).then(setData))}
+                    {(props.more ?? true) && action('more_vert', 'library.card.more', false, openMenu)}
                 </div>
             )}
         </div>

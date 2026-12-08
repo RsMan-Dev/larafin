@@ -17,6 +17,7 @@ import Alert from '../components/atoms/Alert';
 import Shelf from '../components/molecules/Shelf';
 import { installNav } from '../input/nav';
 import Slot from '../extensions/Slot';
+import { t } from '../lib/i18n';
 
 /** The calls this page starts first. */
 const itemCalls = (itemId: string) => ({
@@ -50,7 +51,7 @@ function Kind(props: { item: Entry }) {
         Season: () => <Show when={media(props.item)}>{(m) => <Episodes item={m()} />}</Show>,
         Episode: () => (
             <Shelf
-                title="Autres épisodes de la saison"
+                title={t('item.page.moreEpisodes')}
                 load={() => Shows_episodes({ path: { seriesId: media(props.item)?.SeriesId ?? '' }, query: { seasonId: media(props.item)?.SeasonId ?? '' } })}
                 shape="backdrop"
             />
@@ -84,7 +85,7 @@ function Detail(props: { id: string; sent?: Sent }) {
     const backdrop = (it: Entry) => (broken() ? null : detailBackdrop(it));
 
     return (
-        <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : 'Chargement…'}</p>}>
+        <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : t('common.loading')}</p>}>
             {(it) => (
                 <>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
@@ -118,10 +119,10 @@ function Detail(props: { id: string; sent?: Sent }) {
                         )}
                     </Show>
                     <Cast people={(media(it())?.People ?? []).filter((p) => p.Type !== 'GuestStar')} />
-                    <Cast title="Invités" people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
+                    <Cast title={t('item.page.guests')} people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
                     {['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type) && <MoreFromArtist item={it()} />}
-                    <Shelf title="Plus comme ceci" load={() => calls.similar} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
+                    <Shelf title={t('item.page.similar')} load={() => calls.similar} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
                     <Slot name="item.sections" ctx={it()} />
                 </>
             )}

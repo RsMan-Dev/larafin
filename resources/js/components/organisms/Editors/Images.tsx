@@ -9,16 +9,16 @@ import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import SelectField from '../../molecules/SelectField';
 import type { EditorProps } from './Dialog';
-
+import { t } from '../../../lib/i18n';
 
 const KINDS: [string, string][] = [
-    ['Primary', 'Principale'],
-    ['Backdrop', 'Arrière-plan'],
-    ['Logo', 'Logo'],
-    ['Thumb', 'Vignette'],
-    ['Banner', 'Bannière'],
-    ['Art', 'Art'],
-    ['Disc', 'Disque'],
+    ['Primary', 'item.editor.images.kinds.primary'],
+    ['Backdrop', 'item.editor.images.kinds.backdrop'],
+    ['Logo', 'item.editor.images.kinds.logo'],
+    ['Thumb', 'item.editor.images.kinds.thumb'],
+    ['Banner', 'item.editor.images.kinds.banner'],
+    ['Art', 'item.editor.images.kinds.art'],
+    ['Disc', 'item.editor.images.kinds.disc'],
 ];
 const PAGE = 30;
 
@@ -35,22 +35,22 @@ export default function Images(props: EditorProps) {
             props.onChange();
             await refetch();
         } catch (e) {
-            setError(`Échec (${message(e)}).`);
+            setError(t('item.editor.images.failed', { message: message(e) }));
         }
     };
     const move = (i: ImageInfo, to: number) =>
         run(() => Edit_imageMove({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex }, query: { newIndex: to } }));
 
     return (
-        <Dialog title={`Images : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <Alert text={error() ?? (images.error ? 'Chargement impossible.' : null)} />
-            {images.loading && <p class="text-soft">Chargement…</p>}
+        <Dialog title={t('item.editor.images.title', { name: props.item.Name })} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
+            <Alert text={error() ?? (images.error ? t('item.editor.loadFailed') : null)} />
+            {images.loading && <p class="text-soft">{t('common.loading')}</p>}
             <For each={KINDS}>
                 {([kind, name]) => {
                     const list = () => (images() ?? []).filter((i) => i.ImageType === kind);
                     return (
                         <section>
-                            <h3 class="font-semibold">{name}</h3>
+                            <h3 class="font-semibold">{t(name)}</h3>
                             <div class="mt-2 grid grid-cols-[repeat(auto-fill,10rem)] gap-3">
                                 <For each={list()}>
                                     {(i, at) => (
@@ -63,16 +63,16 @@ export default function Images(props: EditorProps) {
                                             />
                                             <p class="text-xs text-soft">
                                                 {i.Width && i.Height ? `${i.Width}×${i.Height} · ` : ''}
-                                                {Math.round(i.Size / 1024)} Ko
+                                                {t('item.editor.images.kb', { size: Math.round(i.Size / 1024) })}
                                             </p>
                                             <div class="flex space-x-1">
                                                 {kind === 'Backdrop' && at() > 0 && (
-                                                    <button type="button" data-nav aria-label="Avancer" onClick={() => void move(i, at() - 1)}>
+                                                    <button type="button" data-nav aria-label={t('item.editor.images.earlier')}onClick={() => void move(i, at() - 1)}>
                                                         ←
                                                     </button>
                                                 )}
                                                 {kind === 'Backdrop' && at() < list().length - 1 && (
-                                                    <button type="button" data-nav aria-label="Reculer" onClick={() => void move(i, at() + 1)}>
+                                                    <button type="button" data-nav aria-label={t('item.editor.images.later')}onClick={() => void move(i, at() + 1)}>
                                                         →
                                                     </button>
                                                 )}
@@ -82,7 +82,7 @@ export default function Images(props: EditorProps) {
                                                     data-nav
                                                     onClick={() => void run(() => Edit_imageDestroyByImageIndex({ path: { itemId: id, imageType: i.ImageType, imageIndex: i.ImageIndex } }))}
                                                 >
-                                                    Supprimer
+                                                    {t('common.delete')}
                                                 </button>
                                             </div>
                                         </div>
@@ -91,7 +91,7 @@ export default function Images(props: EditorProps) {
                             </div>
                             <div class="mt-2 flex space-x-2">
                                 <label class="btn" tabindex="0" data-nav>
-                                    Envoyer un fichier
+                                    {t('item.editor.images.upload')}
                                     <input
                                         type="file"
                                         accept="image/*"
@@ -107,7 +107,7 @@ export default function Images(props: EditorProps) {
                                     />
                                 </label>
                                 <button type="button" data-nav onClick={() => setRemoteKind(kind)}>
-                                    Depuis Internet
+                                    {t('item.editor.images.remote')}
                                 </button>
                             </div>
                         </section>
@@ -146,19 +146,19 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             }),
     );
     return (
-        <Dialog title="Choisir une image" wide onClose={props.onClose}>
+        <Dialog title={t('item.editor.images.pick')} wide onClose={props.onClose}>
             <div class="flex items-end space-x-3">
                 <SelectField
-                    label="Source"
+                    label={t('item.editor.images.source')}
                     value={provider()}
-                    options={[['', 'Toutes'], ...(result()?.Providers ?? []).map((p): [string, string] => [p, p])]}
+                    options={[['', t('item.editor.images.all')], ...(result()?.Providers ?? []).map((p): [string, string] => [p, p])]}
                     onChange={(v) => (setPage(0), setProvider(v))}
                 />
-                <CheckField label="Toutes les langues" checked={allLanguages()} onChange={(v) => (setPage(0), setAllLanguages(v))} />
+                <CheckField label={t('item.editor.images.allLanguages')} checked={allLanguages()} onChange={(v) => (setPage(0), setAllLanguages(v))} />
             </div>
-            <Alert text={result.error ? 'Recherche impossible.' : null} />
-            {result.loading && <p class="text-soft">Chargement…</p>}
-            {result() && !result.loading && result()?.Images.length === 0 && <p class="py-6 text-soft">Aucune image trouvée.</p>}
+            <Alert text={result.error ? t('item.editor.images.searchFailed') : null} />
+            {result.loading && <p class="text-soft">{t('common.loading')}</p>}
+            {result() && !result.loading && result()?.Images.length === 0 && <p class="py-6 text-soft">{t('item.editor.images.none')}</p>}
             <div class="mt-3 grid min-h-0 flex-1 grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-4">
                 <For each={result()?.Images ?? []}>
                     {(img) => (
@@ -179,7 +179,7 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
             <div class="mt-3 flex justify-between">
                 <div class="space-x-2">
                     <button type="button" data-nav disabled={page() === 0} onClick={() => setPage(page() - 1)}>
-                        Précédent
+                        {t('common.previous')}
                     </button>
                     <button
                         type="button"
@@ -187,11 +187,11 @@ function RemoteBrowser(props: { id: string; kind: string; onPick: (url: string, 
                         disabled={(page() + 1) * PAGE >= (result()?.TotalRecordCount ?? 0)}
                         onClick={() => setPage(page() + 1)}
                     >
-                        Suivant
+                        {t('common.next')}
                     </button>
                 </div>
                 <button type="button" data-nav onClick={props.onClose}>
-                    Annuler
+                    {t('common.cancel')}
                 </button>
             </div>
         </Dialog>

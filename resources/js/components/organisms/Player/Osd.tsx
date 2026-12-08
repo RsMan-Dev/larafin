@@ -4,6 +4,7 @@ import Icon from '../../atoms/Icon';
 import { Thumb } from './Trickplay';
 import type { TrickInfo } from './Trickplay';
 import { clock } from '../../../lib/time';
+import { t } from '../../../lib/i18n';
 
 export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect' | 'repeat';
 
@@ -46,7 +47,7 @@ export default function Osd(props: {
     const [drag, setDrag] = createSignal<number | null>(null);
     const many = () => props.chapters.length > 1;
     // The chapter holding a ratio of the bar: the last one starting at or before it.
-    const chapterAt = (r: number) => props.chapters.filter((c) => c.ratio <= r).pop()?.name;
+    const chapterAt = (r: number) => props.chapters.filter((c) => c.ratio <= r).pop()?.name; // i18n-ignore
 
     // Position of the bar as a ratio of the total, following the drag while it lasts.
     const ratio = () => drag() ?? (props.total ? props.time / props.total : 0);
@@ -66,7 +67,7 @@ export default function Osd(props: {
             class={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity ${props.visible ? '' : 'invisible opacity-0'}`}
         >
             <div class="pointer-events-auto flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10">
-                <button type="button" data-nav aria-label="Retour" class="icon big" onClick={props.onBack}>
+                <button type="button" data-nav aria-label={t('common.back')} class="icon big" onClick={props.onBack}>
                     <Icon name="arrow_back" />
                 </button>
                 <p class="min-w-0 flex-1 truncate text-lg font-medium">{props.title}</p>
@@ -81,7 +82,7 @@ export default function Osd(props: {
                         role="slider"
                         tabindex="0"
                         data-nav
-                        aria-label="Position"
+                        aria-label={t('player.controls.position')}
                         aria-valuemin={0}
                         aria-valuemax={props.total}
                         aria-valuenow={shown()}
@@ -146,7 +147,7 @@ export default function Osd(props: {
                         <button
                             type="button"
                             data-nav
-                            aria-label="Chapitre précédent"
+                            aria-label={t('player.controls.chapterPrevious')}
                             class="icon big"
                             onClick={() => props.onChapter(-1)}
                         >
@@ -156,7 +157,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Reculer de 10 secondes"
+                        aria-label={t('player.controls.rewind')}
                         class="icon big"
                         onClick={() => props.onSkip(-10)}
                     >
@@ -165,7 +166,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label={props.paused ? 'Lecture' : 'Pause'}
+                        aria-label={props.paused ? t('player.controls.play') : t('player.controls.pause')}
                         class="icon big"
                         onClick={props.onTogglePlay}
                     >
@@ -174,7 +175,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Avancer de 30 secondes"
+                        aria-label={t('player.controls.forward')}
                         class="icon big"
                         onClick={() => props.onSkip(30)}
                     >
@@ -184,7 +185,7 @@ export default function Osd(props: {
                         <button
                             type="button"
                             data-nav
-                            aria-label="Chapitre suivant"
+                            aria-label={t('player.controls.chapterNext')}
                             class="icon big"
                             onClick={() => props.onChapter(1)}
                         >
@@ -195,7 +196,7 @@ export default function Osd(props: {
                         <button
                             type="button"
                             data-nav
-                            aria-label="Épisode suivant"
+                            aria-label={t('player.controls.nextEpisode')}
                             class="icon big"
                             onClick={props.onNext}
                         >
@@ -205,7 +206,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label={props.muted ? 'Activer le son' : 'Couper le son'}
+                        aria-label={props.muted ? t('player.controls.unmute') : t('player.controls.mute')}
                         class="icon big max-sm:hidden"
                         onClick={props.onMute}
                     >
@@ -217,7 +218,7 @@ export default function Osd(props: {
                         max="1"
                         step="0.05"
                         data-nav
-                        aria-label="Volume"
+                        aria-label={t('player.controls.volume')}
                         class="focusable hidden w-24 accent-accent sm:block"
                         value={props.muted ? 0 : props.volume}
                         onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
@@ -227,7 +228,7 @@ export default function Osd(props: {
                         <button
                             type="button"
                             data-nav
-                            aria-label="Chapitres"
+                            aria-label={t('player.controls.chapters')}
                             aria-haspopup="menu"
                             class="icon big"
                             onClick={() => props.onMenu('chapters')}
@@ -238,7 +239,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Sous-titres"
+                        aria-label={t('player.controls.subtitles')}
                         aria-haspopup="menu"
                         class="icon big"
                         onClick={() => props.onMenu('subtitle')}
@@ -248,7 +249,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Pistes audio"
+                        aria-label={t('player.controls.audioTracks')}
                         aria-haspopup="menu"
                         class="icon big"
                         onClick={() => props.onMenu('audio')}
@@ -258,7 +259,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Vitesse de lecture"
+                        aria-label={t('player.controls.speed')}
                         aria-haspopup="menu"
                         class="icon big text-sm"
                         onClick={() => props.onMenu('speed')}
@@ -269,7 +270,7 @@ export default function Osd(props: {
                         <button
                             type="button"
                             data-nav
-                            aria-label="Image dans l'image"
+                            aria-label={t('player.controls.pip')}
                             class="icon big max-sm:hidden"
                             onClick={props.onPip}
                         >
@@ -279,7 +280,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label="Réglages de lecture"
+                        aria-label={t('player.controls.settings')}
                         aria-haspopup="menu"
                         class="icon big"
                         onClick={() => props.onMenu('settings')}
@@ -289,7 +290,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
-                        aria-label={props.fullscreen ? 'Quitter le plein écran' : 'Plein écran'}
+                        aria-label={props.fullscreen ? t('player.controls.exitFullscreen') : t('player.controls.fullscreen')}
                         class="icon big"
                         onClick={props.onFullscreen}
                     >

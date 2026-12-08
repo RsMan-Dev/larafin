@@ -5,6 +5,7 @@ import { Recordings_cancelTimer, Recordings_storeSeriesTimer, Recordings_storeTi
 import { loadUser } from '../Preferences/common';
 import { isItem, type Entry } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 import { instantMix, playIds, shuffle } from './playback';
 
 /** Trailer, shuffle, instant mix and recording buttons, shown by the same rules as the reference page. */
@@ -46,17 +47,17 @@ export default function Actions(props: { item: Entry; fail: (e: unknown) => void
     return (
         <>
             <Show when={(item()?.LocalTrailerCount ?? 0) > 0 || item()?.RemoteTrailers?.length}>
-                <button type="button" class="icon action" data-nav aria-label="Bande-annonce" onClick={run(trailers)}>
+                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.trailer')} onClick={run(trailers)}>
                     <Icon name="movie" />
                 </button>
             </Show>
             {!program() && folder() && (
-                <button type="button" class="icon action" data-nav aria-label="Mélanger" onClick={run(() => shuffle(it()))}>
+                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.shuffle')} onClick={run(() => shuffle(it()))}>
                     <Icon name="shuffle" />
                 </button>
             )}
             {['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type) && (
-                <button type="button" class="icon action" data-nav aria-label="Mix instantané" onClick={run(() => instantMix(it()))}>
+                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.instantMix')} onClick={run(() => instantMix(it()))}>
                     <Icon name="explore" />
                 </button>
             )}
@@ -65,14 +66,14 @@ export default function Actions(props: { item: Entry; fail: (e: unknown) => void
                     type="button"
                     class="icon action"
                     data-nav
-                    aria-label={timerId() ? 'Annuler l’enregistrement' : 'Enregistrer'}
+                    aria-label={timerId() ? t('item.details.actions.cancelRecord') : t('item.details.actions.record')}
                     aria-pressed={!!timerId()}
                     onClick={run(record)}
                 >
                     <Icon name={timerId() ? 'cancel' : 'fiber_manual_record'} class={timerId() ? '' : 'text-red-500'} />
                 </button>
                 <Show when={item()?.IsSeries}>
-                    <button type="button" class="icon action" data-nav aria-label="Enregistrer la série" onClick={run(recordSeries)}>
+                    <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.recordSeries')} onClick={run(recordSeries)}>
                         <Icon name="repeat" />
                     </button>
                 </Show>

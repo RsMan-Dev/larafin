@@ -11,8 +11,14 @@ import SelectField from '../../molecules/SelectField';
 import TagInput from '../../molecules/TagInput';
 import TextField from '../../molecules/TextField';
 import type { EditorProps } from './Dialog';
+import { t } from '../../../lib/i18n';
 
-const STATUSES = ['', 'Continuing', 'Ended', 'Unreleased'];
+const STATUSES: [string, string][] = [
+    ['', ''],
+    ['Continuing', 'item.editor.metadata.continuing'],
+    ['Ended', 'item.editor.metadata.ended'],
+    ['Unreleased', 'item.editor.metadata.unreleased'],
+];
 
 const day = (iso?: string | null) => (iso ? iso.slice(0, 10) : '');
 const num = (v: string) => (v.trim() === '' ? undefined : Number(v));
@@ -70,7 +76,7 @@ export default function Metadata(props: EditorProps) {
             props.onChange();
             props.onClose();
         } catch (e) {
-            setError(`Enregistrement impossible (${(e as Error).message}).`);
+            setError(t('item.editor.metadata.saveFailed', { message: (e as Error).message }));
         } finally {
             setSaving(false);
         }
@@ -80,47 +86,47 @@ export default function Metadata(props: EditorProps) {
 
     return (
         <Dialog
-            title={`Modifier les métadonnées : ${props.item.Name}`}
+            title={t('item.editor.metadata.title', { name: props.item.Name })}
             onClose={props.onClose}
             footer={
                 <>
                     <button type="button" class="primary" data-nav disabled={!ready() || saving()} onClick={() => void save()}>
-                        Enregistrer
+                        {t('common.save')}
                     </button>
                     <button type="button" data-nav onClick={props.onClose}>
-                        Fermer
+                        {t('common.close')}
                     </button>
                 </>
             }
         >
-            <Alert text={error() ?? (data.error ? 'Chargement impossible.' : null)} />
-            {data.loading && <p class="text-soft">Chargement…</p>}
+            <Alert text={error() ?? (data.error ? t('item.editor.loadFailed') : null)} />
+            {data.loading && <p class="text-soft">{t('common.loading')}</p>}
             <Show when={ready() && data()}>
                 {(d) => (
                     <>
-                        <TextField label="Nom" value={form.Name} onInput={(v) => setForm('Name', v)} />
-                        <TextField label="Titre original" value={form.OriginalTitle} onInput={(v) => setForm('OriginalTitle', v)} />
-                        <TextField label="Titre de tri" value={form.ForcedSortName} onInput={(v) => setForm('ForcedSortName', v)} />
+                        <TextField label={t('common.name')} value={form.Name} onInput={(v) => setForm('Name', v)} />
+                        <TextField label={t('item.editor.metadata.originalTitle')} value={form.OriginalTitle} onInput={(v) => setForm('OriginalTitle', v)} />
+                        <TextField label={t('item.editor.metadata.sortTitle')} value={form.ForcedSortName} onInput={(v) => setForm('ForcedSortName', v)} />
                         <div class="grid grid-cols-2 gap-3">
-                            <TextField label="Date de sortie" type="date" value={day(form.PremiereDate)} onInput={(v) => setForm('PremiereDate', v)} />
-                            <TextField label="Année" type="number" value={form.ProductionYear} onInput={(v) => setForm('ProductionYear', num(v))} />
+                            <TextField label={t('item.editor.metadata.releaseDate')} type="date" value={day(form.PremiereDate)} onInput={(v) => setForm('PremiereDate', v)} />
+                            <TextField label={t('item.editor.metadata.year')} type="number" value={form.ProductionYear} onInput={(v) => setForm('ProductionYear', num(v))} />
                             {isSeries && (
                                 <>
-                                    <TextField label="Date de fin" type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
+                                    <TextField label={t('item.editor.metadata.endDate')} type="date" value={day(form.EndDate)} onInput={(v) => setForm('EndDate', v)} />
                                     <SelectField
-                                        label="Statut"
+                                        label={t('item.editor.metadata.status')}
                                         value={form.Status}
-                                        options={STATUSES.map((s): [string, string] => [s, s])}
+                                        options={STATUSES.map(([s, key]): [string, string] => [s, key ? t(key) : ''])}
                                         onChange={(v) => setForm('Status', v)}
                                     />
                                 </>
                             )}
                             {numbered && (
                                 <>
-                                    <TextField label="Numéro" type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
+                                    <TextField label={t('item.editor.metadata.number')} type="number" value={form.IndexNumber} onInput={(v) => setForm('IndexNumber', num(v))} />
                                     {kind !== 'Season' && (
                                         <TextField
-                                            label="Numéro de saison / disque"
+                                            label={t('item.editor.metadata.parentNumber')}
                                             type="number"
                                             value={form.ParentIndexNumber}
                                             onInput={(v) => setForm('ParentIndexNumber', num(v))}
@@ -128,18 +134,18 @@ export default function Metadata(props: EditorProps) {
                                     )}
                                 </>
                             )}
-                            <TextField label="Note du public" type="number" value={form.CommunityRating} onInput={(v) => setForm('CommunityRating', num(v))} />
-                            <TextField label="Note de la critique" type="number" value={form.CriticRating} onInput={(v) => setForm('CriticRating', num(v))} />
+                            <TextField label={t('item.editor.metadata.communityRating')} type="number" value={form.CommunityRating} onInput={(v) => setForm('CommunityRating', num(v))} />
+                            <TextField label={t('item.editor.metadata.criticRating')} type="number" value={form.CriticRating} onInput={(v) => setForm('CriticRating', num(v))} />
                         </div>
                         <SelectField
-                            label="Classification d'âge"
+                            label={t('item.editor.metadata.officialRating')}
                             value={form.OfficialRating}
                             options={sorted(d().options.ParentalRatingOptions.map((r) => ({ value: r.Name, name: r.Name })))}
                             onChange={(v) => setForm('OfficialRating', v)}
                         />
-                        <TagInput label="Slogans" values={form.Taglines ?? []} onChange={(v) => setForm('Taglines', v)} />
+                        <TagInput label={t('item.editor.metadata.taglines')} values={form.Taglines ?? []} onChange={(v) => setForm('Taglines', v)} />
                         <label class="block">
-                            <span class="label">Résumé</span>
+                            <span class="label">{t('item.editor.metadata.overview')}</span>
                             <textarea
                                 class="mt-1 h-32 w-full"
                                 data-nav
@@ -147,17 +153,17 @@ export default function Metadata(props: EditorProps) {
                                 onInput={(e) => setForm('Overview', e.currentTarget.value)}
                             />
                         </label>
-                        <TagInput label="Genres" values={form.Genres ?? []} onChange={(v) => setForm('Genres', v)} />
-                        <TagInput label="Tags" values={form.Tags ?? []} onChange={(v) => setForm('Tags', v)} />
+                        <TagInput label={t('item.editor.metadata.genres')} values={form.Genres ?? []} onChange={(v) => setForm('Genres', v)} />
+                        <TagInput label={t('item.editor.metadata.tags')} values={form.Tags ?? []} onChange={(v) => setForm('Tags', v)} />
                         <TagInput
-                            label="Studios"
+                            label={t('item.editor.metadata.studios')}
                             values={(form.Studios ?? []).map((s) => s.Name ?? '')}
                             onChange={(v) => setForm('Studios', v.map((Name) => ({ Name, Id: '' })))}
                         />
                         <For each={d().options.ExternalIdInfos.filter((x) => !x.Type || x.Type === kind)}>
                             {(info) => (
                                 <TextField
-                                    label={`Identifiant ${info.Name}`}
+                                    label={t('item.editor.metadata.providerId', { name: info.Name })}
                                     value={form.ProviderIds?.[info.Key]}
                                     onInput={(v) => setForm('ProviderIds', info.Key, v)}
                                 />

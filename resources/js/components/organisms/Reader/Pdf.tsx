@@ -6,6 +6,7 @@ import Icon from '../../atoms/Icon';
 import type { ReaderProps } from './base';
 import { keyHandler } from '../../../player/keys';
 import type { KeyActions } from '../../../player/keys';
+import { t } from '../../../lib/i18n';
 
 // Paging keys: arrows, PageUp/PageDown and the j/l pair of the video player.
 const STEPS: Record<string, number> = { ArrowRight: 1, l: 1, PageDown: 1, ArrowLeft: -1, j: -1, PageUp: -1 };
@@ -126,7 +127,7 @@ export default function Pdf(props: ReaderProps) {
                 <button
                     type="button"
                     data-nav
-                    aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
+                    aria-label={fullscreen() ? t('library.reader.exitFullscreen') : t('library.reader.fullscreen')}
                     class="icon big"
                     onClick={() => {
                         if (document.fullscreenElement) void document.exitFullscreen();
@@ -136,13 +137,13 @@ export default function Pdf(props: ReaderProps) {
                     <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                 </button>
             </Bar>
-            {!total() && <p class="text-lg">{failed() ? 'Impossible d’ouvrir ce document.' : 'Chargement…'}</p>}
+            {!total() && <p class="text-lg">{failed() ? t('library.reader.openFailed') : t('common.loading')}</p>}
             <div ref={host} class="flex h-full w-full items-center justify-center" />
             <Show when={total()}>
                 <button
                     type="button"
                     data-nav
-                    aria-label="Précédent"
+                    aria-label={t('common.previous')}
                     class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed left-2 top-1/2 -translate-y-1/2"
                     disabled={index() === 0}
                     onClick={() => go(index() - 1)}
@@ -152,7 +153,7 @@ export default function Pdf(props: ReaderProps) {
                 <button
                     type="button"
                     data-nav
-                    aria-label="Suivant"
+                    aria-label={t('common.next')}
                     class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white fixed right-2 top-1/2 -translate-y-1/2"
                     disabled={index() === total() - 1}
                     onClick={() => go(index() + 1)}

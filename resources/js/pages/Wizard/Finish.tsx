@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import { Startup_complete } from '../../api/apis/Startup';
 import Step, { message, rememberApi, restoreApi } from '../../components/templates/WizardStep';
+import { t } from '../../lib/i18n';
 
 /** The end: closes the wizard, then leaves for the sign-in page. */
 export default function Finish() {
@@ -15,8 +16,8 @@ export default function Finish() {
             (e) => setError(message(e)),
         );
     return (
-        <Step step="finish" title="Terminé" error={error()} next={next} nextLabel="Terminer">
-            <p class="text-soft">Votre serveur est configuré. Connectez-vous avec le compte que vous venez de créer.</p>
+        <Step step="finish" title={t('app.wizard.finishTitle')} error={error()} next={next} nextLabel={t('app.wizard.finish')}>
+            <p class="text-soft">{t('app.wizard.finishText')}</p>
         </Step>
     );
 }

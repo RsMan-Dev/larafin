@@ -8,6 +8,7 @@ import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upc
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { installNav } from '../input/nav';
+import { t } from '../lib/i18n';
 import type { Detail, DisplayPrefs, View } from '../api/types.gen';
 
 // The folder kinds a library page can show; the other details are items, people, names.
@@ -49,7 +50,7 @@ export default function Library(props: { id: string; sent?: { view?: Detail; dis
         <AppShell
             title={view()?.Name}
             back
-            tabs={view() ? tabs().map(([key, label]) => ({ label, href: `/web/libraries/${props.id}?tab=${key}`, current: key === tab() })) : undefined}
+            tabs={view() ? tabs().map(([key, label]) => ({ label: t(label), href: `/web/libraries/${props.id}?tab=${key}`, current: key === tab() })) : undefined}
         >
             <Show when={error()}>
                 <p class="mb-4 rounded-lg bg-red-500/20 px-4 py-2 text-sm text-red-200">{error()}</p>

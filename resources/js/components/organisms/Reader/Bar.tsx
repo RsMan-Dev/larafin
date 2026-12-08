@@ -3,6 +3,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 
 export default function Bar(props: { title: string; onClose: () => void; children?: JSX.Element }) {
     const [visible, setVisible] = createSignal(true);
@@ -26,7 +27,7 @@ export default function Bar(props: { title: string; onClose: () => void; childre
             <button
                 type="button"
                 data-nav
-                aria-label="Fermer"
+                aria-label={t('common.close')}
                 class="icon big"
                 onClick={props.onClose}
             >

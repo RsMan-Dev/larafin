@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_activity } from '../../api/apis/Dashboard';
 import { Maintenance_restart, Maintenance_shutdown } from '../../api/apis/Maintenance';
 import { System_info, System_refreshLibraries } from '../../api/apis/System';
@@ -14,12 +15,12 @@ import Storage from '../../components/organisms/Admin/Storage';
 import Icon from '../../components/atoms/Icon';
 
 const PATHS: [keyof Info, string][] = [
-    ['WebPath', 'Dossier web'],
-    ['ProgramDataPath', 'Données du programme'],
-    ['CachePath', 'Cache'],
-    ['InternalMetadataPath', 'Métadonnées'],
-    ['LogPath', 'Journaux'],
-    ['TranscodingTempPath', 'Transcodage'],
+    ['WebPath', 'admin.dashboard.webPath'],
+    ['ProgramDataPath', 'admin.dashboard.programDataPath'],
+    ['CachePath', 'admin.dashboard.cachePath'],
+    ['InternalMetadataPath', 'admin.dashboard.internalMetadataPath'],
+    ['LogPath', 'admin.dashboard.logPath'],
+    ['TranscodingTempPath', 'admin.dashboard.transcodingPath'],
 ];
 type Pending = { call: () => Promise<unknown>; title: string; text: string; action: string; done: string };
 
@@ -41,24 +42,24 @@ export default function Dashboard() {
     };
 
     return (
-        <AdminLayout section="dashboard" title="Tableau de bord">
+        <AdminLayout section="dashboard" title={t('admin.dashboard.title')}>
             <div class="grid gap-6 lg:grid-cols-2">
                 <section class="surface p-4">
-                    <h2 class="section-title">Serveur</h2>
+                    <h2 class="section-title">{t('admin.dashboard.server')}</h2>
                     <Alert text={info.error && message(info.error)} />
                     <Show when={info()}>
                         {(i) => (
                             <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-                                <dt class="text-muted">Nom du serveur</dt>
+                                <dt class="text-muted">{t('admin.dashboard.serverName')}</dt>
                                 <dd>{i().ServerName}</dd>
-                                <dt class="text-muted">Version</dt>
+                                <dt class="text-muted">{t('admin.dashboard.version')}</dt>
                                 <dd>{i().Version}</dd>
-                                <dt class="text-muted">Adresse</dt>
+                                <dt class="text-muted">{t('admin.dashboard.address')}</dt>
                                 <dd>{i().LocalAddress}</dd>
                                 <For each={PATHS}>
                                     {([key, label]) => (
                                         <Show when={i()[key]}>
-                                            <dt class="text-muted">{label}</dt>
+                                            <dt class="text-muted">{t(label)}</dt>
                                             <dd class="break-all">{String(i()[key])}</dd>
                                         </Show>
                                     )}
@@ -67,9 +68,9 @@ export default function Dashboard() {
                         )}
                     </Show>
                     <div class="mt-4 wrap">
-                        <button type="button" class="primary mb-2" data-nav onClick={() => void run(System_refreshLibraries(), 'Analyse des bibliothèques lancée')}>
+                        <button type="button" class="primary mb-2" data-nav onClick={() => void run(System_refreshLibraries(), t('admin.dashboard.scanDone'))}>
                             <Icon name="refresh" size={18} class="mr-2" />
-                            Analyser toutes les bibliothèques
+                            {t('admin.dashboard.scanLibraries')}
                         </button>
                         <button
                             type="button"
@@ -78,15 +79,15 @@ export default function Dashboard() {
                             onClick={() =>
                                 setPending({
                                     call: Maintenance_restart,
-                                    title: 'Redémarrer le serveur ?',
-                                    text: 'Les lecteurs et les appareils connectés seront interrompus.',
-                                    action: 'Redémarrer',
-                                    done: 'Redémarrage demandé',
+                                    title: t('admin.dashboard.restartTitle'),
+                                    text: t('admin.dashboard.restartText'),
+                                    action: t('admin.dashboard.restart'),
+                                    done: t('admin.dashboard.restartDone'),
                                 })
                             }
                         >
                             <Icon name="restart_alt" size={18} class="mr-2" />
-                            Redémarrer
+                            {t('admin.dashboard.restart')}
                         </button>
                         <button
                             type="button"
@@ -95,15 +96,15 @@ export default function Dashboard() {
                             onClick={() =>
                                 setPending({
                                     call: Maintenance_shutdown,
-                                    title: 'Arrêter le serveur ?',
-                                    text: 'Le serveur devra être relancé à la main.',
-                                    action: 'Arrêter',
-                                    done: 'Arrêt demandé',
+                                    title: t('admin.dashboard.shutdownTitle'),
+                                    text: t('admin.dashboard.shutdownText'),
+                                    action: t('admin.dashboard.shutdown'),
+                                    done: t('admin.dashboard.shutdownDone'),
                                 })
                             }
                         >
                             <Icon name="power_settings_new" size={18} class="mr-2" />
-                            Arrêter
+                            {t('admin.dashboard.shutdown')}
                         </button>
                     </div>
                     <Show when={notice()}>
@@ -114,20 +115,20 @@ export default function Dashboard() {
 
                 {(info()?.HasPendingRestart || info()?.HasUpdateAvailable) && (
                     <section class="surface p-4 lg:col-span-2">
-                        <h2 class="section-title">Alertes</h2>
+                        <h2 class="section-title">{t('admin.dashboard.alerts')}</h2>
                         <ul class="grid gap-2 text-sm">
                             {info()?.HasPendingRestart && (
-                                <li class="flex items-center space-x-2"><Icon name="warning" class="text-accent" /><span>Un redémarrage du serveur est nécessaire.</span></li>
+                                <li class="flex items-center space-x-2"><Icon name="warning" class="text-accent" /><span>{t('admin.dashboard.restartNeeded')}</span></li>
                             )}
                             {info()?.HasUpdateAvailable && (
-                                <li class="flex items-center space-x-2"><Icon name="system_update" class="text-accent" /><span>Une mise à jour du serveur est disponible.</span></li>
+                                <li class="flex items-center space-x-2"><Icon name="system_update" class="text-accent" /><span>{t('admin.dashboard.updateAvailable')}</span></li>
                             )}
                         </ul>
                     </section>
                 )}
 
                 <section class="surface p-4">
-                    <h2 class="section-title">Activité récente</h2>
+                    <h2 class="section-title">{t('admin.dashboard.recentActivity')}</h2>
                     <Alert text={activity.error && message(activity.error)} />
                     <ul class="grid gap-4">
                         <For each={activity()?.Items}>
@@ -151,10 +152,10 @@ export default function Dashboard() {
                 <Storage />
 
                 <section class="surface p-4 lg:col-span-2">
-                    <h2 class="section-title">Tâches en cours</h2>
+                    <h2 class="section-title">{t('admin.dashboard.runningTasks')}</h2>
                     <Alert text={tasks.error && message(tasks.error)} />
                     <ul class="grid gap-2 text-sm">
-                        <For each={tasks()?.filter((t) => t.State === 'Running')} fallback={<li class="text-muted">Aucune tâche en cours</li>}>
+                        <For each={tasks()?.filter((t) => t.State === 'Running')} fallback={<li class="text-muted">{t('admin.dashboard.noRunningTask')}</li>}>
                             {(t) => <li>{t.Name}</li>}
                         </For>
                     </ul>

@@ -28,7 +28,7 @@ export type Options<TData extends TDataShape = TDataShape, _ThrowOnError extends
 
 type Method = <TResponses, TError = unknown, ThrowOnError extends boolean = false>(
     request: Request,
-) => RequestResult<TResponses, TError, ThrowOnError>;
+) => RequestResult<TResponses, TError, ThrowOnError>; // i18n-ignore
 
 export type Client = Record<'get' | 'post' | 'put' | 'patch' | 'delete', Method>;
 

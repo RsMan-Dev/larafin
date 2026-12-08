@@ -1,4 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { authorization } from '../../lib/api';
 import AdminLayout from '../../components/templates/AdminLayout';
 import ConfigForm, { type Field, type Obj } from '../../components/organisms/Admin/ConfigForm';
@@ -40,10 +41,10 @@ const fields = (settings: Setting[]): Field[] =>
 export default function Extensions() {
     const [list, { refetch }] = createResource(() => call('/extensions') as Promise<Listed[]>);
     return (
-        <AdminLayout section="extensions" title="Extensions">
+        <AdminLayout section="extensions" title={t('admin.extensions.title')}>
             <Alert text={list.error ? String(list.error) : ''} />
             <Show when={!list.error && list()?.length === 0}>
-                <p class="text-muted">Aucune extension installée.</p>
+                <p class="text-muted">{t('admin.extensions.none')}</p>
             </Show>
             <For each={list.error ? [] : list()}>
                 {(e) => (
@@ -58,7 +59,7 @@ export default function Extensions() {
                         <Alert text={e.error ?? ''} />
                         <label class="mb-4 flex items-center">
                             <input type="checkbox" checked={e.enabled} disabled={!!e.error} onChange={(ev) => void call(`/extensions/${e.id}`, { enabled: ev.currentTarget.checked }).then(refetch)} />
-                            <span class="ml-2">Activée</span>
+                            <span class="ml-2">{t('admin.extensions.enabled')}</span>
                         </label>
                         <Show when={e.enabled && e.settings.length}>
                             <ConfigForm value={e.values} fields={fields(e.settings)} save={(values) => call(`/extensions/${e.id}`, { values })} onSaved={() => void refetch()} />

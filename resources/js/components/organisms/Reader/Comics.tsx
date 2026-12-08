@@ -6,6 +6,7 @@ import Icon from '../../atoms/Icon';
 import Pager from './Pager';
 import { userId } from '../../../lib/api';
 import type { ReaderProps } from './base';
+import { t } from '../../../lib/i18n';
 
 // Same extensions and image types as jellyfin-web's comicsPlayer.
 const IMAGE_FORMATS = ['jpg', 'jpeg', 'jpe', 'jif', 'jfif', 'jfi', 'png', 'avif', 'gif', 'bmp', 'dib', 'tiff', 'tif', 'webp'];
@@ -67,10 +68,10 @@ export default function Comics(props: ReaderProps) {
                 {status() === 'ready' && (
                     <>
                         <span class="shrink-0 tabular-nums">{index() + 1} / {urls().length}</span>
-                        <button type="button" data-nav class="icon big" aria-label="Lecture de droite à gauche" aria-pressed={rtl()} onClick={() => setRtl(!rtl())}>
+                        <button type="button" data-nav class="icon big" aria-label={t('library.reader.rtl')} aria-pressed={rtl()} onClick={() => setRtl(!rtl())}>
                             <Icon name="swap_horiz" />
                         </button>
-                        <button type="button" data-nav class="icon big" aria-label="Double page" aria-pressed={perView() === 2} onClick={() => setPerView(perView() === 1 ? 2 : 1)}>
+                        <button type="button" data-nav class="icon big" aria-label={t('library.reader.doublePage')} aria-pressed={perView() === 2} onClick={() => setPerView(perView() === 1 ? 2 : 1)}>
                             <Icon name={perView() === 2 ? 'devices_fold' : 'import_contacts'} />
                         </button>
                     </>
@@ -83,10 +84,10 @@ export default function Comics(props: ReaderProps) {
                     onIndex={setIndex}
                     perView={perView()}
                     rtl={rtl()}
-                    render={(url, i) => <img src={url} alt={`Page ${i + 1}`} class="max-h-full max-w-full object-contain" />}
+                    render={(url, i) => <img src={url} alt={t('library.reader.pageAlt', { n: i + 1 })} class="max-h-full max-w-full object-contain" />}
                 />
             ) : (
-                <p class="grid h-full place-items-center text-lg">{status() === 'error' ? 'Archive illisible' : "Chargement de l'archive…"}</p>
+                <p class="grid h-full place-items-center text-lg">{status() === 'error' ? t('library.reader.unreadable') : t('library.reader.loadingArchive')}</p>
             )}
         </div>
     );

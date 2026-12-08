@@ -1,0 +1,126 @@
+controls:
+  position: Position
+  volume: Volume
+  play: Lecture
+  pause: Pause
+  shuffle: Aléatoire
+  repeat: Répéter
+  stop: Arrêter
+  more: Plus
+  lyrics: Paroles
+  lyricsPage: Page des paroles
+  queue: File d'attente
+  nowPlaying: Lecture en cours
+  rewind: Reculer de 10 secondes
+  forward: Avancer de 30 secondes
+  mute: Couper le son
+  unmute: Activer le son
+  fullscreen: Plein écran
+  exitFullscreen: Quitter le plein écran
+  pip: Image dans l'image
+  speed: Vitesse de lecture
+  settings: Réglages de lecture
+  chapters: Chapitres
+  chapterPrevious: Chapitre précédent
+  chapterNext: Chapitre suivant
+  subtitles: Sous-titres
+  audioTracks: Pistes audio
+  nextEpisode: Épisode suivant
+  nextEpisodeIn: "Épisode suivant dans {seconds} s"
+  skip: Passer
+  skipIntro: Passer l'intro
+  skipOutro: Passer le générique
+queue:
+  empty: La file d'attente est vide
+  nothing: Rien n'est en cours de lecture
+  repeat: Répétition
+  mute: Muet
+  unmute: Réactiver le son
+  saveAsPlaylist: Enregistrer comme liste
+menu:
+  speed: Vitesse
+tracks:
+  audio: Audio
+  subtitles: Sous-titres
+  track: "Piste {index}"
+settings:
+  title: Réglages
+  auto: Auto
+  stats: Données de lecture
+  quality: Qualité
+  qualityCurrent: "Qualité : {value}"
+  aspect: Format d'image
+  aspectCurrent: "Format d'image : {value}"
+  speedCurrent: "Vitesse de lecture : {value}"
+  repeatMode: Mode de répétition
+  repeatCurrent: "Mode de répétition : {value}"
+  aspects:
+    auto: Auto
+    cover: Remplir (rogner)
+    fill: Étirer
+  repeats:
+    all: Répéter tous les médias en boucle
+    one: Répéter ce média en boucle
+sync:
+  title: Décalage des sous-titres
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} Go"
+  mb: "{value} Mo"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Diffuser sur l'appareil
+  none: Aucun appareil disponible
+  duplicate: Dupliquer l'affichage
+  auto: Diffusion automatique
+  remote: Télécommande
+  endAsk: Terminer la session sur cet appareil ?
+  disconnect: Déconnecter
+record:
+  record: Enregistrer
+  cancel: Annuler l'enregistrement
+  forbidden: Droits insuffisants
+  error: "Erreur : {message}"
+stats:
+  playback: Lecture
+  origin: Média d'origine
+  transcoding: Transcodage
+  method: Méthode
+  direct: Lecture directe
+  player: Lecteur
+  browser: Navigateur
+  resolutionPlayed: Résolution lue
+  droppedFrames: Images perdues
+  buffer: Tampon
+  speed: Vitesse
+  container: Conteneur
+  size: Taille
+  totalBitrate: Débit total
+  videoCodec: Codec vidéo
+  videoProfile: Profil vidéo
+  resolution: Résolution
+  videoBitrate: Débit vidéo
+  videoRange: Plage dynamique
+  fps: Images/s
+  audioCodec: Codec audio
+  channels: Canaux
+  sampleRate: Fréquence
+  audioBitrate: Débit audio
+  bitrateCap: Plafond de débit
+  maxWidth: Largeur max
+  reason: Raison
+  reasonBitrate: Débit ou taille limités
+  reasonBurn: Piste audio ou sous-titre incrustés
+lyrics:
+  none: Aucune parole
+slideshow:
+  download: Télécharger
+chapters:
+  number: "Chapitre {number}"
+error:
+  title: Erreur de lecture
+  body: Ce média ne peut pas être lu.
+  retry: Réessayer

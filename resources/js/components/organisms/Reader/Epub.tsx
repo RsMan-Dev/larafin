@@ -9,6 +9,7 @@ import type { NavItem } from './Toc';
 import type { ReaderProps } from './base';
 import { loadDisplay } from '../Preferences/common';
 import { userId } from '../../../lib/api';
+import { t } from '../../../lib/i18n';
 
 const THEMES: Record<string, { color: string; background: string }> = {
     dark: { color: '#d8dadc', background: '#000' },
@@ -119,30 +120,30 @@ export default function Epub(props: ReaderProps) {
         <div class="fixed inset-0 bg-black">
             <div ref={el} class={`h-full w-full ${ready() ? '' : 'opacity-0'}`} />
             <Bar title={props.name} onClose={props.onClose}>
-                <button type="button" data-nav aria-label="Table des matières" class="icon big" onClick={() => setTocOpen(true)}>
+                <button type="button" data-nav aria-label={t('library.reader.toc')} class="icon big" onClick={() => setTocOpen(true)}>
                     <Icon name="toc" />
                 </button>
-                <button type="button" data-nav aria-label="Thème" class="icon big" onClick={() => {
+                <button type="button" data-nav aria-label={t('library.reader.theme')} class="icon big" onClick={() => {
                     const next = THEME_ORDER[(THEME_ORDER.indexOf(theme()) + 1) % THEME_ORDER.length];
                     setStoredTheme(next);
                     rendition?.themes.select(next);
                 }}>
                     <Icon name="palette" />
                 </button>
-                <button type="button" data-nav aria-label="Texte plus petit" class="icon big" onClick={() => sizeStep(-1)}>
+                <button type="button" data-nav aria-label={t('library.reader.smaller')} class="icon big" onClick={() => sizeStep(-1)}>
                     <Icon name="text_decrease" />
                 </button>
-                <button type="button" data-nav aria-label="Texte plus grand" class="icon big" onClick={() => sizeStep(1)}>
+                <button type="button" data-nav aria-label={t('library.reader.larger')} class="icon big" onClick={() => sizeStep(1)}>
                     <Icon name="text_increase" />
                 </button>
-                <button type="button" data-nav aria-label="Plein écran" class="icon big" onClick={() => void document.documentElement.requestFullscreen?.()}>
+                <button type="button" data-nav aria-label={t('library.reader.fullscreen')} class="icon big" onClick={() => void document.documentElement.requestFullscreen?.()}>
                     <Icon name="fullscreen" />
                 </button>
             </Bar>
-            <button type="button" data-nav aria-label="Page précédente" class="icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 left-2" onClick={() => turn(false)}>
+            <button type="button" data-nav aria-label={t('library.reader.prevPage')} class="icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 left-2" onClick={() => turn(false)}>
                 <Icon name="chevron_left" />
             </button>
-            <button type="button" data-nav aria-label="Page suivante" class="icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 right-2" onClick={() => turn(true)}>
+            <button type="button" data-nav aria-label={t('library.reader.nextPage')} class="icon big fixed top-1/2 z-10 -translate-y-1/2 bg-black/40 right-2" onClick={() => turn(true)}>
                 <Icon name="chevron_right" />
             </button>
             {tocOpen() && (

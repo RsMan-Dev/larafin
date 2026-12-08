@@ -1,6 +1,7 @@
 import { For, Show } from 'solid-js';
 import { Link } from '../../../lib/inertia';
 import { isItem, type Entry } from '../../../lib/items';
+import { t, date } from '../../../lib/i18n';
 import Sources from './Sources';
 
 type Named = { Name: string; Id?: string | null };
@@ -13,11 +14,11 @@ export default function Info(props: { item: Entry }) {
     const crew = (type: string): Named[] => (item()?.People ?? []).filter((p) => p.Type === type);
     const rows = (): [string, Named[]][] => {
         const all: [string, Named[]][] = [
-            [(item()?.GenreItems?.length ?? 0) > 1 ? 'Genres' : 'Genre', item()?.GenreItems ?? []],
-            ['Artistes', item()?.AlbumArtists ?? []],
-            ['Réalisateur', crew('Director')],
-            ['Scénaristes', crew('Writer')],
-            ['Studios', item()?.Studios ?? []],
+            [t('item.details.info.genre', { count: item()?.GenreItems?.length ?? 0 }), item()?.GenreItems ?? []],
+            [t('item.details.info.albumArtists'), item()?.AlbumArtists ?? []],
+            [t('item.details.info.director'), crew('Director')],
+            [t('item.details.info.writers'), crew('Writer')],
+            [t('item.details.info.studios'), item()?.Studios ?? []],
         ];
         return all.filter(([, list]) => list.length > 0);
     };
@@ -31,8 +32,8 @@ export default function Info(props: { item: Entry }) {
         return i?.Width && i?.Height ? `${i.Width} × ${i.Height}` : '—';
     };
     const birth = () => {
-        const date = item()?.PremiereDate;
-        return date ? new Date(date).toLocaleDateString('fr-FR') : null;
+        const born = item()?.PremiereDate;
+        return born ? date(born) : null;
     };
     const place = () => item()?.ProductionLocations?.join(', ');
 
@@ -40,11 +41,11 @@ export default function Info(props: { item: Entry }) {
         <section class="mb-10 mt-4 grid gap-6">
             {props.item.Type === 'Person' && (
                 <div class="text-soft">
-                    <Show when={birth()}>{(b) => <p>Né(e) le {b()}</p>}</Show>
+                    <Show when={birth()}>{(b) => <p>{t('item.details.info.bornOn', { date: b() })}</p>}</Show>
                     <Show when={place()}>
                         {(p) => (
                             <p>
-                                Lieu de naissance : <span class="font-semibold">{p()}</span>
+                                {t('item.details.info.birthPlace')} <span class="font-semibold">{p()}</span>
                             </p>
                         )}
                     </Show>
@@ -100,18 +101,18 @@ export default function Info(props: { item: Entry }) {
             <Show when={sources().length}>
                 <details class="surface overflow-hidden px-4 py-3 text-sm">
                     <summary class="focusable cursor-pointer rounded font-semibold" data-nav>
-                        Infos média
+                        {t('item.details.info.mediaInfo')}
                     </summary>
                     <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
-                        <dt class="text-muted">Conteneur</dt>
+                        <dt class="text-muted">{t('item.details.info.container')}</dt>
                         <dd>{item()?.Container ?? '—'}</dd>
-                        <dt class="text-muted">Chemin</dt>
-                        <dd class="break-all">{source()?.Path ?? 'Absent'}</dd>
-                        <dt class="text-muted">Débit</dt>
+                        <dt class="text-muted">{t('item.details.info.path')}</dt>
+                        <dd class="break-all">{source()?.Path ?? t('item.details.info.absent')}</dd>
+                        <dt class="text-muted">{t('item.details.info.bitrate')}</dt>
                         <dd>{mbps()}</dd>
-                        <dt class="text-muted">Résolution</dt>
+                        <dt class="text-muted">{t('item.details.info.resolution')}</dt>
                         <dd>{size()}</dd>
-                        <dt class="text-muted">Codecs</dt>
+                        <dt class="text-muted">{t('item.details.info.codecs')}</dt>
                         <dd>
                             {(item()?.MediaStreams ?? [])
                                 .map((s) => s.Codec)

@@ -4,6 +4,7 @@ import { Images_userDestroy, Images_userStore } from '../../../api/apis/Images';
 import { Users_password } from '../../../api/apis/Users';
 import Icon from '../../atoms/Icon';
 import Alert from '../../atoms/Alert';
+import { t } from '../../../lib/i18n';
 import { Form, Loaded, forgetUser, loadUser } from './common';
 import type { UserDto } from './common';
 
@@ -52,7 +53,7 @@ function Avatar(props: { tag?: string }) {
     };
     return (
         <Form onSave={upload}>
-            <h2 class="text-xl font-semibold">Avatar</h2>
+            <h2 class="text-xl font-semibold">{t('prefs.profile.avatar')}</h2>
             <div class="flex items-center space-x-6">
                 <Show
                     when={tag()}
@@ -69,7 +70,7 @@ function Avatar(props: { tag?: string }) {
                         onChange={(e) => setFile(e.currentTarget.files?.[0])}
                     />
                     <button type="button" class="self-start" data-nav onClick={remove}>
-                        Supprimer
+                        {t('common.delete')}
                     </button>
                 </div>
             </div>
@@ -94,13 +95,13 @@ function Password() {
                 setNext('');
             }}
         >
-            <h2 class="text-xl font-semibold">Mot de passe</h2>
+            <h2 class="text-xl font-semibold">{t('prefs.profile.password')}</h2>
             <label class="stack text-sm text-soft">
-                Mot de passe actuel
+                {t('prefs.profile.currentPassword')}
                 <input type="password" autocomplete="current-password" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
             </label>
             <label class="stack text-sm text-soft">
-                Nouveau mot de passe
+                {t('prefs.profile.newPassword')}
                 <input type="password" autocomplete="new-password" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
         </Form>

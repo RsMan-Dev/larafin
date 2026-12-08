@@ -6,6 +6,7 @@ import { Versions_parts } from '../../../api/apis/Versions';
 import { LiveTv_programs } from '../../../api/apis/LiveTv';
 import type { Item } from '../../../api/types.gen';
 import Row from '../../molecules/Row';
+import { t, date } from '../../../lib/i18n';
 
 /** Bonus content, then the other parts of a split video. */
 export function Specials(props: { item: Item }) {
@@ -18,10 +19,10 @@ export function Specials(props: { item: Item }) {
 
     return (
         <>
-            <Row title="Bonus" items={features() ?? []} shape="backdrop" />
+            <Row title={t('item.details.extras.bonus')} items={features() ?? []} shape="backdrop" />
             <Show when={parts()?.length}>
                 <section class="mb-10">
-                    <h2 class="mb-3 text-[1.4rem] font-semibold">Parties supplémentaires</h2>
+                    <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.extras.parts')}</h2>
                     <ul>
                         <For each={parts()}>{(p) => <li class="text-soft">{p.Name ?? p.Path}</li>}</For>
                     </ul>
@@ -36,12 +37,12 @@ export function Schedule(props: { item: Item }) {
     const [programs] = createResource(() =>
         LiveTv_programs({ query: { librarySeriesId: props.item.Id, hasAired: false, sortBy: 'StartDate', limit: 50 } }).then((r) => r.Items, () => []),
     );
-    const when = (d?: string | null) => (d ? new Date(d).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
+    const when = (d?: string | null) => (d ? date(d, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '');
 
     return (
         <Show when={programs()?.length}>
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">Planning</h2>
+                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.extras.schedule')}</h2>
                 <ol class="divide-y divide-line">
                     <For each={programs()}>
                         {(p) => (

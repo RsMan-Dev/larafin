@@ -2,6 +2,7 @@
 import { authToken, userId } from './api';
 import { Userdata_favoriteForUser, Userdata_playedForUser, Userdata_unfavoriteForUser, Userdata_unplayedForUser } from '../api/apis/Userdata';
 import type { Channel, EntryResource, Item, Named, Person, Program, UserDataResource, View } from '../api/types.gen';
+import { t, time } from './i18n';
 
 /** Anything the API writes as an item: each extends `BaseItem` and is told apart by its `Type`. */
 export type Entry = Item | EntryResource | View | Named | Person | Channel | Program;
@@ -75,20 +76,19 @@ export function ticksToMinutes(ticks?: number | null): number {
 export function formatRuntime(ticks?: number | null): string {
     const minutes = ticksToMinutes(ticks);
     const hours = Math.floor(minutes / 60);
-    return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+    return hours > 0 ? t('app.items.hoursMinutes', { hours, minutes: minutes % 60 }) : t('app.items.minutes', { minutes });
 }
 
 /** « Se terminera à 12:53 » for the time left after the playback position, or null without a runtime. */
 export function endsAt(ticks?: number | null, positionTicks?: number | null): string | null {
     if (ticks == null) return null;
     const end = new Date(Date.now() + (ticks - (positionTicks ?? 0)) / 10_000);
-    const time = end.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    return `Se terminera à ${time}`;
+    return t('app.items.endsAt', { time: time(end) });
 }
 
 export function yearLine(item: Entry): string | null {
     if (item.Type === 'Series') {
-        const end = item.Status === 'Continuing' ? 'En production' : item.EndDate?.slice(0, 4);
+        const end = item.Status === 'Continuing' ? t('app.items.inProduction') : item.EndDate?.slice(0, 4);
         return [item.ProductionYear, end].filter(Boolean).join(' - ') || null;
     }
     if (item.Type === 'Episode' && item.ParentIndexNumber != null && item.IndexNumber != null) {

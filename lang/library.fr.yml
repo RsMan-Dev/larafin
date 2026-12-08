@@ -1,0 +1,183 @@
+browse:
+  range: "{from}-{to} de {total}"
+  playAll: Lire tout
+  shuffle: Aléatoire
+  sort: Trier
+  filters: Filtres
+  alphabet: Alphabet
+sort:
+  name: Nom
+  communityRating: Note de la communauté
+  criticRating: Note des critiques
+  dateAdded: "Date d'ajout"
+  datePlayed: Date de lecture
+  officialRating: Classification parentale
+  playCount: Nombre de lectures
+  premiereDate: Date de sortie
+  runtime: Durée
+  album: Album
+  albumArtist: "Artiste de l'album"
+  artist: Artiste
+  series: Série
+  ascending: Croissant
+  descending: Décroissant
+filters:
+  status: Statut
+  features: Fonctionnalités
+  videoType: Type de vidéo
+  seriesStatus: Statut de la série
+  genres: Genres
+  ratings: Classification
+  tags: Étiquettes
+  years: Années
+  unplayed: Non vus
+  played: Vus
+  resumable: Reprendre
+  favorites: Favoris
+  subtitles: Sous-titres
+  trailer: Bande-annonce
+  bonus: Bonus
+  themeSong: Chanson thème
+  themeVideo: Vidéo thème
+  continuing: En cours
+  ended: Terminée
+sections:
+  resume: Reprendre
+  latest: Derniers ajouts
+  recentlyPlayed: Lus récemment
+  mostPlayed: Les plus écoutés
+  favoriteAlbums: Albums favoris
+  favoriteArtists: Artistes favoris
+  favoriteSongs: Morceaux favoris
+  unknownDate: Date inconnue
+  today: "Aujourd'hui"
+  tomorrow: Demain
+tabs:
+  movies: Films
+  suggestions: Suggestions
+  favorites: Favoris
+  collections: Collections
+  genres: Genres
+  series: Séries
+  upcoming: À venir
+  networks: Réseaux
+  episodes: Épisodes
+  albums: Albums
+  albumArtists: "Artistes d'album"
+  artists: Artistes
+  playlists: Playlists
+  songs: Morceaux
+  homeVideos: Vidéos et photos
+  folders: Dossiers
+selection:
+  addToCollection: Ajouter à la collection
+  addToPlaylist: Ajouter à la playlist
+  newName: Nouveau nom
+  create: Créer
+  count: "{count} sélectionné(s)"
+  selectAll: Tout sélectionner
+  mergeVersions: Regrouper les versions
+  mergeMin: Sélectionnez au moins deux éléments.
+  refreshMetadata: Actualiser les métadonnées
+card:
+  played: Vu
+  unplayed: Non vu
+  favorite: Favori
+  more: Plus
+  playNamed: "Lire {name}"
+  markPlayed: Marquer comme vu
+  markUnplayed: Marquer comme non vu
+  addFavorite: Ajouter aux favoris
+  unfavorite: Retirer des favoris
+  showSeries: Voir la série
+  options: Options
+  rename: Renommer
+  manageLibrary: Gérer la bibliothèque
+  managePaths: Gérer les dossiers
+  scan: Analyser
+  kinds:
+    movies: Films
+    tvshows: Séries
+    music: Musique
+    boxsets: Collections
+    other: Autre
+view:
+  settings: Réglages de vue
+  grid: Vue grille
+  list: Vue liste
+  imageType: "Type d'image"
+  image:
+    primary: "Principale (Affiche)"
+    banner: Bannière
+    disc: Disque
+    logo: Logo
+    thumb: Vignette
+  showTitle: Afficher le titre
+  showYear: "Afficher l'année"
+  cardLayout: Mise en page en cartes
+livetv:
+  title: TV en direct
+  programs: Programmes
+  guide: Guide
+  channels: Chaînes
+  recordings: Enregistrements
+  schedule: Planning
+  series: Séries
+  airing: En ce moment
+  upcoming: Programmes à venir
+  episodes: Épisodes
+  movies: Films
+  sports: Sport
+  kids: Enfants
+  news: Actualités
+  recordingNow: Enregistrements en cours
+  recordingFolders: "Dossiers d'enregistrement"
+  watch: Regarder
+  record: Enregistrer
+  recordSeries: Enregistrer la série
+  recordingOptions: "Options d'enregistrement"
+  cancelRecording: "Annuler l'enregistrement"
+  cancelSeries: Annuler la série
+  editSeries: Modifier la série
+  editRecording: "Modifier l'enregistrement"
+  moreChannels: Plus de chaînes
+  noRecording: Aucun enregistrement programmé
+  noSeries: Aucune série programmée
+  allChannels: Toutes les chaînes
+  newEpisodes: Nouveaux épisodes
+  allEpisodes: Tous les épisodes
+  newEpisodesOnly: Seulement les nouveaux épisodes
+  skipInLibrary: Ignorer les épisodes déjà dans la bibliothèque
+  anyTime: À toute heure
+  keep: Conserver
+  preMargin: "Marge avant (minutes)"
+  postMargin: "Marge après (minutes)"
+  maxRecordings: "Nombre maximal d'enregistrements (0 : illimité)"
+  error: "Erreur : {error}"
+  days:
+    monday: Lundi
+    tuesday: Mardi
+    wednesday: Mercredi
+    thursday: Jeudi
+    friday: Vendredi
+    saturday: Samedi
+    sunday: Dimanche
+  keepUntil:
+    untilDeleted: "Jusqu'à suppression manuelle"
+    untilSpaceNeeded: "Jusqu'à manque de place"
+    untilWatched: "Jusqu'à visionnage"
+reader:
+  toc: Table des matières
+  theme: Thème
+  smaller: Texte plus petit
+  larger: Texte plus grand
+  fullscreen: Plein écran
+  exitFullscreen: Quitter le plein écran
+  prevPage: Page précédente
+  nextPage: Page suivante
+  rtl: Lecture de droite à gauche
+  doublePage: Double page
+  pageAlt: "Page {n}"
+  unreadable: Archive illisible
+  loadingArchive: "Chargement de l'archive…"
+  openFailed: "Impossible d’ouvrir ce document."

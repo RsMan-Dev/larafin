@@ -8,6 +8,7 @@ import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import TextField from '../../molecules/TextField';
 import type { EditorProps } from './Dialog';
+import { t } from '../../../lib/i18n';
 
 export default function Identify(props: EditorProps) {
     const kind = props.item.Type;
@@ -36,7 +37,7 @@ export default function Identify(props: EditorProps) {
                 }),
             );
         } catch (e) {
-            setError(`Recherche impossible (${message(e)}).`);
+            setError(t('item.editor.identify.searchFailed', { message: message(e) }));
         } finally {
             setBusy(false);
         }
@@ -49,21 +50,21 @@ export default function Identify(props: EditorProps) {
             props.onChange();
             props.onClose();
         } catch (e) {
-            setError(`Application impossible (${message(e)}).`);
+            setError(t('item.editor.identify.applyFailed', { message: message(e) }));
             setBusy(false);
         }
     };
 
     return (
-        <Dialog title={`Identifier : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
-            <p class="text-soft">Saisissez au moins une information pour rechercher l'élément en ligne.</p>
+        <Dialog title={t('item.editor.identify.title', { name: props.item.Name })} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
+            <p class="text-soft">{t('item.editor.identify.hint')}</p>
             <div class="grid grid-cols-2 gap-3">
-                <TextField label="Nom" value={name()} onInput={setName} />
-                <TextField label="Année" type="number" value={year()} onInput={setYear} />
+                <TextField label={t('common.name')} value={name()} onInput={setName} />
+                <TextField label={t('item.editor.identify.year')} type="number" value={year()} onInput={setYear} />
                 <For each={(infos() ?? []).filter((x) => !x.Type || x.Type === kind)}>
                     {(info) => (
                         <TextField
-                            label={`Identifiant ${info.Name}`}
+                            label={t('item.editor.identify.providerId', { name: info.Name })}
                             value={ids()[info.Key]}
                             onInput={(v) => setIds({ ...ids(), [info.Key]: v })}
                         />
@@ -72,12 +73,12 @@ export default function Identify(props: EditorProps) {
             </div>
             <div class="flex items-center space-x-4">
                 <button type="button" class="primary" data-nav disabled={busy()} onClick={() => void search()}>
-                    Rechercher
+                    {t('common.search')}
                 </button>
-                <CheckField label="Remplacer les images existantes" checked={replaceImages()} onChange={setReplaceImages} />
+                <CheckField label={t('item.editor.identify.replaceImages')} checked={replaceImages()} onChange={setReplaceImages} />
             </div>
             <Alert text={error()} />
-            {matches()?.length === 0 && <p class="text-soft">Aucun résultat.</p>}
+            {matches()?.length === 0 && <p class="text-soft">{t('item.editor.identify.none')}</p>}
             <ul>
                 <For each={matches() ?? []}>
                     {(m) => (

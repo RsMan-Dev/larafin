@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Items_index, Items_userViews } from '../../api/apis/Items';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
@@ -9,10 +10,10 @@ import Icon from '../../components/atoms/Icon';
 import type { Entry } from '../../lib/items';
 
 const ACTIONS: [EditorKind, string][] = [
-    ['metadata', 'Modifier les métadonnées'],
-    ['images', 'Modifier les images'],
-    ['identify', 'Identifier'],
-    ['subtitles', 'Sous-titres'],
+    ['metadata', 'admin.metadataManager.editMetadata'],
+    ['images', 'admin.metadataManager.editImages'],
+    ['identify', 'admin.metadataManager.identify'],
+    ['subtitles', 'admin.metadataManager.subtitles'],
 ];
 const children = (parentId?: string) =>
     Items_index({ query: { parentId, sortBy: 'SortName', fields: 'ChildCount', enableImages: false } }).then((r) => r.Items);
@@ -25,7 +26,7 @@ function Node(props: { item: Entry; depth: number; pick: (item: Entry) => void; 
         <li>
             <div class="flex items-center" style={{ 'padding-left': `${props.depth * 16}px` }}>
                 <Show when={!!props.item.ChildCount || ['Series', 'Season', 'BoxSet', 'Folder', 'CollectionFolder', 'MusicAlbum', 'MusicArtist', 'Playlist'].includes(props.item.Type)} fallback={<span class="w-9 shrink-0" />}>
-                    <button type="button" class="icon" data-nav aria-expanded={open()} aria-label={open() ? 'Replier' : 'Déplier'} onClick={() => setOpen(!open())}>
+                    <button type="button" class="icon" data-nav aria-expanded={open()} aria-label={open() ? t('admin.metadataManager.collapse') : t('admin.metadataManager.expand')} onClick={() => setOpen(!open())}>
                         <Icon name={open() ? 'expand_more' : 'chevron_right'} size={20} />
                     </button>
                 </Show>
@@ -52,11 +53,11 @@ export default function MetadataManager() {
     const [notice, setNotice] = createSignal('');
     const edit = (kind: EditorKind) => {
         const item = picked();
-        if (item) void openEditor(kind, item).then((changed) => changed && setNotice(`« ${item.Name} » modifié`));
+        if (item) void openEditor(kind, item).then((changed) => changed && setNotice(t('admin.metadataManager.changed', { name: String(item.Name) })));
     };
 
     return (
-        <AdminLayout section="metadata" title="Gestionnaire de métadonnées">
+        <AdminLayout section="metadata" title={t('admin.metadataManager.title')}>
             <div class="grid gap-6 md:grid-cols-2">
                 <div class="grid content-start gap-2">
                     <Alert text={roots.error && message(roots.error)} />
@@ -65,7 +66,7 @@ export default function MetadataManager() {
                     </ul>
                 </div>
                 <section class="grid content-start gap-3 surface p-4">
-                    <Show when={picked()} fallback={<p class="text-muted">Choisissez un élément dans l’arbre.</p>}>
+                    <Show when={picked()} fallback={<p class="text-muted">{t('admin.metadataManager.pickItem')}</p>}>
                         {(item) => (
                             <>
                                 <h2 class="text-lg font-semibold">{item().Name}</h2>
@@ -74,7 +75,7 @@ export default function MetadataManager() {
                                     <For each={ACTIONS}>
                                         {([kind, label]) => (
                                             <button type="button" class="mb-2" data-nav onClick={() => edit(kind)}>
-                                                {label}
+                                                {t(label)}
                                             </button>
                                         )}
                                     </For>

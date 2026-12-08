@@ -7,6 +7,7 @@ import Icon from '../../atoms/Icon';
 import Settings from './Settings';
 import { connect, group, groups, join, notice, post } from './sync';
 import { Syncplay_create, Syncplay_leave } from '../../../api/apis/Syncplay';
+import { t } from '../../../lib/i18n';
 
 /** The header's SyncPlay button and its menu; absent when the user's policy gives no access. */
 export default function SyncPlayButton(props: { class: string }) {
@@ -25,7 +26,7 @@ export default function SyncPlayButton(props: { class: string }) {
 
     return (
         <Show when={enabled()}>
-            <button type="button" class={props.class} data-nav aria-label="SyncPlay" onClick={() => setOpen(!open())}>
+            <button type="button" class={props.class} data-nav aria-label={t('app.syncplay.title')} onClick={() => setOpen(!open())}>
                 <Icon name="groups" class={group() ? 'text-accent' : ''} />
             </button>
             {open() && (
@@ -36,8 +37,8 @@ export default function SyncPlayButton(props: { class: string }) {
                             when={group()}
                             fallback={
                                 <>
-                                    <p class="px-3 py-1 text-xs text-muted">SyncPlay</p>
-                                    <For each={list()} fallback={<p class="px-3 py-2 text-sm text-muted">Aucun groupe disponible</p>}>
+                                    <p class="px-3 py-1 text-xs text-muted">{t('app.syncplay.title')}</p>
+                                    <For each={list()} fallback={<p class="px-3 py-2 text-sm text-muted">{t('app.syncplay.noGroup')}</p>}>
                                         {(g) => (
                                             <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => join(g.GroupId))}>
                                                 <Icon name="group" class="mr-3 text-muted" />
@@ -49,7 +50,7 @@ export default function SyncPlayButton(props: { class: string }) {
                                     {access() === 'CreateAndJoinGroups' && (
                                         <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post(Syncplay_create({ body: {} })))}>
                                             <Icon name="add" class="mr-3 text-muted" />
-                                            Créer un nouveau groupe
+                                            {t('app.syncplay.create')}
                                         </button>
                                     )}
                                 </>
@@ -61,11 +62,11 @@ export default function SyncPlayButton(props: { class: string }) {
                                     <p class="truncate px-3 pb-1 text-xs text-muted">{g().Participants.join(', ')}</p>
                                     <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => (setOpen(false), setSettings(true))}>
                                         <Icon name="settings" class="mr-3 text-muted" />
-                                        Paramètres
+                                        {t('common.settings')}
                                     </button>
                                     <button type="button" class="menu-item" role="menuitem" data-nav onClick={() => act(() => post(Syncplay_leave()))}>
                                         <Icon name="exit_to_app" class="mr-3 text-muted" />
-                                        Quitter le groupe
+                                        {t('app.syncplay.leave')}
                                     </button>
                                 </>
                             )}

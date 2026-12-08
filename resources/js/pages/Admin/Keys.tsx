@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_apiKeyDestroy, Dashboard_apiKeyStore, Dashboard_apiKeys } from '../../api/apis/Dashboard';
 import type { ApiKey } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
@@ -27,7 +28,7 @@ export default function Keys() {
             await Dashboard_apiKeyStore({ query: { app: appName().trim() } });
             setAdding(false);
             setAppName('');
-            flash(setToast, 'Enregistré');
+            flash(setToast, t('common.saved'));
             refetch();
         } catch (err) {
             setError(message(err));
@@ -45,13 +46,13 @@ export default function Keys() {
     };
 
     return (
-        <AdminLayout section="keys" title="Clés d'API">
+        <AdminLayout section="keys" title={t('admin.keys.title')}>
             <Alert text={error() ?? (keys.error ? message(keys.error) : null)} />
             <div class="mb-6 flex items-center space-x-4">
                 <button
                     type="button"
                     data-nav
-                    aria-label="Nouvelle clé d'API"
+                    aria-label={t('admin.keys.newKey')}
                     aria-expanded={adding()}
                     class="icon"
                     onClick={() => setAdding(!adding())}
@@ -60,9 +61,9 @@ export default function Keys() {
                 </button>
                 {adding() && (
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
-                        <TextField label="Nom de l'application" value={appName()} onInput={(v) => setAppName(v)} />
+                        <TextField label={t('admin.keys.appName')} value={appName()} onInput={(v) => setAppName(v)} />
                         <button type="submit" data-nav class="primary">
-                            Créer
+                            {t('admin.keys.create')}
                         </button>
                     </form>
                 )}
@@ -71,9 +72,9 @@ export default function Keys() {
                 <table class="w-full text-left text-sm">
                     <thead class="text-muted">
                         <tr>
-                            <th class="px-4 py-3 font-medium">Clé API</th>
-                            <th class="px-4 py-3 font-medium">Application</th>
-                            <th class="px-4 py-3 font-medium">Date de publication</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.keys.key')}</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.keys.app')}</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.keys.published')}</th>
                             <th class="px-4 py-3" />
                         </tr>
                     </thead>
@@ -88,7 +89,7 @@ export default function Keys() {
                                         <button
                                             type="button"
                                             data-nav
-                                            aria-label={`Révoquer ${key.AppName}`}
+                                            aria-label={t('admin.keys.revokeAria', { app: String(key.AppName) })}
                                             class="icon text-red-400"
                                             onClick={() => setDoomed(key)}
                                         >
@@ -100,14 +101,14 @@ export default function Keys() {
                         </For>
                     </tbody>
                 </table>
-                {keys()?.length === 0 && <p class="px-4 py-6 text-muted">Aucune clé d'API</p>}
+                {keys()?.length === 0 && <p class="px-4 py-6 text-muted">{t('admin.keys.none')}</p>}
             </div>
             <Show when={doomed()}>
                 {(key) => (
                     <Confirm
-                        title="Confirmation"
-                        text={`Révoquer la clé de ${key().AppName} ?`}
-                        action="Révoquer"
+                        title={t('admin.keys.confirmTitle')}
+                        text={t('admin.keys.revokeText', { app: String(key().AppName) })}
+                        action={t('admin.keys.revoke')}
                         onConfirm={() => revoke(key())}
                         onClose={() => setDoomed(null)}
                     />

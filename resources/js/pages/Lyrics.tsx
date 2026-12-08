@@ -4,6 +4,7 @@ import AppShell from '../components/templates/AppShell';
 import LyricsView from '../components/organisms/Player/LyricsView';
 import { nowPlaying } from '../player/nowplaying';
 import { installNav } from '../input/nav';
+import { t } from '../lib/i18n';
 
 export default function Lyrics() {
     onMount(() => onCleanup(installNav()));
@@ -16,7 +17,7 @@ export default function Lyrics() {
     });
 
     return (
-        <AppShell title="Paroles" back>
+        <AppShell title={t('player.controls.lyrics')} back>
             <Show when={item()}>
                 {(it) => (
                     <>

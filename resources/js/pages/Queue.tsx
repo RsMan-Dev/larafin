@@ -6,6 +6,7 @@ import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
 import { addToPlaylist } from '../components/organisms/ItemMenu/AddTo';
 import { clock } from '../lib/time';
+import { t } from '../lib/i18n';
 import { player } from '../player/controller';
 import { keyHandler } from '../player/keys';
 import { nowPlaying } from '../player/nowplaying';
@@ -54,10 +55,10 @@ export default function Queue() {
     });
 
     return (
-        <AppShell title="Lecture en cours" back>
+        <AppShell title={t('player.controls.nowPlaying')} back>
             <Show
                 when={item() || target()}
-                fallback={<p class="empty">Rien n'est en cours de lecture</p>}
+                fallback={<p class="empty">{t('player.queue.nothing')}</p>}
             >
                 <div class="mx-auto max-w-2xl space-y-6 p-6">
                     <Show when={item()}>
@@ -91,7 +92,7 @@ export default function Queue() {
                         <input
                             type="range"
                             class="flex-1"
-                            aria-label="Position"
+                            aria-label={t('player.controls.position')}
                             min="0"
                             max={np().runtimeTicks}
                             value={np().positionTicks}
@@ -109,19 +110,19 @@ export default function Queue() {
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center space-x-2">
-                        <Btn icon="shuffle" label="Aléatoire" active={np().shuffled} onClick={() => player.toggleShuffle()} />
-                        <Btn icon="skip_previous" label="Précédent" onClick={() => player.previous()} />
-                        <Btn icon="replay_10" label="Reculer de 10 secondes" onClick={() => seek(np().positionTicks - BACK)} />
-                        <Btn icon={np().paused ? 'play_arrow' : 'pause'} label={np().paused ? 'Lecture' : 'Pause'} onClick={() => player.togglePause()} />
-                        <Btn icon="forward_30" label="Avancer de 30 secondes" onClick={() => seek(np().positionTicks + FORWARD)} />
-                        <Btn icon="skip_next" label="Suivant" onClick={() => player.next()} />
-                        <Btn icon="stop" label="Arrêter" onClick={() => player.stop()} />
-                        <Btn icon={np().repeat === 'one' ? 'repeat_one' : 'repeat'} label="Répétition" active={np().repeat !== 'none'} onClick={() => player.cycleRepeat()} />
+                        <Btn icon="shuffle" label={t('player.controls.shuffle')} active={np().shuffled} onClick={() => player.toggleShuffle()} />
+                        <Btn icon="skip_previous" label={t('common.previous')} onClick={() => player.previous()} />
+                        <Btn icon="replay_10" label={t('player.controls.rewind')} onClick={() => seek(np().positionTicks - BACK)} />
+                        <Btn icon={np().paused ? 'play_arrow' : 'pause'} label={np().paused ? t('player.controls.play') : t('player.controls.pause')} onClick={() => player.togglePause()} />
+                        <Btn icon="forward_30" label={t('player.controls.forward')} onClick={() => seek(np().positionTicks + FORWARD)} />
+                        <Btn icon="skip_next" label={t('common.next')} onClick={() => player.next()} />
+                        <Btn icon="stop" label={t('player.controls.stop')} onClick={() => player.stop()} />
+                        <Btn icon={np().repeat === 'one' ? 'repeat_one' : 'repeat'} label={t('player.queue.repeat')} active={np().repeat !== 'none'} onClick={() => player.cycleRepeat()} />
                     </div>
 
                     <div class="flex flex-wrap items-center justify-center space-x-2">
                         {(!target() || cmds().includes('Mute')) && (
-                            <Btn icon={np().muted ? 'volume_off' : 'volume_up'} label={np().muted ? 'Réactiver le son' : 'Muet'} onClick={() => player.setMuted(!np().muted)} />
+                            <Btn icon={np().muted ? 'volume_off' : 'volume_up'} label={np().muted ? t('player.queue.unmute') : t('player.queue.mute')} onClick={() => player.setMuted(!np().muted)} />
                         )}
                         {(!target() || cmds().includes('SetVolume')) && (
                             <input
@@ -129,7 +130,7 @@ export default function Queue() {
                                 min="0"
                                 max="100"
                                 class="w-32"
-                                aria-label="Volume"
+                                aria-label={t('player.controls.volume')}
                                 value={np().volume ?? 0}
                                 onChange={(e) => player.setVolume(Number(e.currentTarget.value) / 100)}
                             />
@@ -137,15 +138,15 @@ export default function Queue() {
                         <Tracks kind="Audio" />
                         <Tracks kind="Subtitle" />
                         {!!target() && cmds().includes('ToggleFullscreen') && item()?.MediaType === 'Video' && (
-                            <Btn icon="fullscreen" label="Plein écran" onClick={() => void sendCommand('ToggleFullscreen')} />
+                            <Btn icon="fullscreen" label={t('player.controls.fullscreen')} onClick={() => void sendCommand('ToggleFullscreen')} />
                         )}
                         {item()?.MediaType === 'Audio' && (
-                            <Link href="/web/lyrics" class="btn icon big max-sm:hidden" aria-label="Paroles" title="Paroles" data-nav>
+                            <Link href="/web/lyrics" class="btn icon big max-sm:hidden" aria-label={t('player.controls.lyrics')} title={t('player.controls.lyrics')} data-nav>
                                 <Icon name="lyrics" size={24} />
                             </Link>
                         )}
                         {np().queue.length > 0 && (
-                            <Btn icon="playlist_add" label="Enregistrer comme liste" onClick={() => void addToPlaylist(np().queue)} />
+                            <Btn icon="playlist_add" label={t('player.queue.saveAsPlaylist')} onClick={() => void addToPlaylist(np().queue)} />
                         )}
                     </div>
 

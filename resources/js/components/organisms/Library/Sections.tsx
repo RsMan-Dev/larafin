@@ -8,6 +8,7 @@ import { isItem, type Entry } from '../../../lib/items';
 import Grid from '../../atoms/Grid';
 import Row from '../../molecules/Row';
 import { fail, list } from './state';
+import { date, t } from '../../../lib/i18n';
 
 type Props = { view: View };
 type Query = NonNullable<ItemsIndexUsersByUserIdData['query']>;
@@ -24,8 +25,8 @@ export function Suggestions(props: Props) {
 
     return (
         <>
-            <Row title="Reprendre" items={resume() ?? []} shape="backdrop" />
-            <Row title="Derniers ajouts" items={latest() ?? []} shape={rowShape(props.view)} />
+            <Row title={t('library.sections.resume')} items={resume() ?? []} shape="backdrop" />
+            <Row title={t('library.sections.latest')} items={latest() ?? []} shape={rowShape(props.view)} />
         </>
     );
 }
@@ -75,14 +76,14 @@ export function Artists(props: Props & { album?: boolean }) {
 
 /** « Aujourd'hui », « Demain », then « Lundi 8 déc. ». */
 function dayLabel(key: string) {
-    if (!key) return 'Date inconnue';
+    if (!key) return t('library.sections.unknownDate');
     const day = new Date(`${key}T00:00:00`);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const diff = Math.round((day.getTime() - today.getTime()) / 864e5);
-    if (diff === 0) return "Aujourd'hui";
-    if (diff === 1) return 'Demain';
-    const text = day.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' });
+    if (diff === 0) return t('library.sections.today');
+    if (diff === 1) return t('library.sections.tomorrow');
+    const text = date(day, { weekday: 'long', day: 'numeric', month: 'short' });
     return text[0].toUpperCase() + text.slice(1);
 }
 
@@ -139,11 +140,11 @@ export function MusicSuggestions(props: Props) {
     return (
         <>
             <Suggestions view={props.view} />
-            <MusicRow view={props.view} title="Lus récemment" query={{ ...played, sortBy: 'DatePlayed', sortOrder: 'Descending' }} />
-            <MusicRow view={props.view} title="Les plus écoutés" query={{ ...played, sortBy: 'PlayCount', sortOrder: 'Descending' }} />
-            <MusicRow view={props.view} title="Albums favoris" query={{ ...favorite, includeItemTypes: 'MusicAlbum' }} />
-            <MusicRow view={props.view} title="Artistes favoris" artists query={favorite} />
-            <MusicRow view={props.view} title="Morceaux favoris" query={{ ...favorite, includeItemTypes: 'Audio' }} />
+            <MusicRow view={props.view} title={t('library.sections.recentlyPlayed')} query={{ ...played, sortBy: 'DatePlayed', sortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title={t('library.sections.mostPlayed')} query={{ ...played, sortBy: 'PlayCount', sortOrder: 'Descending' }} />
+            <MusicRow view={props.view} title={t('library.sections.favoriteAlbums')} query={{ ...favorite, includeItemTypes: 'MusicAlbum' }} />
+            <MusicRow view={props.view} title={t('library.sections.favoriteArtists')} artists query={favorite} />
+            <MusicRow view={props.view} title={t('library.sections.favoriteSongs')} query={{ ...favorite, includeItemTypes: 'Audio' }} />
         </>
     );
 }

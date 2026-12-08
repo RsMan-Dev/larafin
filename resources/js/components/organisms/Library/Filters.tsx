@@ -1,13 +1,16 @@
 import { createResource, For } from 'solid-js';
 import { Browse_filters } from '../../../api/apis/Browse';
 import { FLAGS, fail, go } from './state';
+import { t } from '../../../lib/i18n';
+
+const named = (items: [string, string][]): [string, string][] => items.map(([key, label]) => [key, t(label)]);
 
 const FEATURES: [string, string][] = [
-    ['HasSubtitles', 'Sous-titres'],
-    ['HasTrailer', 'Bande-annonce'],
-    ['HasSpecialFeature', 'Bonus'],
-    ['HasThemeSong', 'Chanson thème'],
-    ['HasThemeVideo', 'Vidéo thème'],
+    ['HasSubtitles', 'library.filters.subtitles'],
+    ['HasTrailer', 'library.filters.trailer'],
+    ['HasSpecialFeature', 'library.filters.bonus'],
+    ['HasThemeSong', 'library.filters.themeSong'],
+    ['HasThemeVideo', 'library.filters.themeVideo'],
 ];
 const VIDEO_TYPES: [string, string][] = [
     ['IsSD', 'SD'],
@@ -16,8 +19,8 @@ const VIDEO_TYPES: [string, string][] = [
     ['Is3D', '3D'],
 ];
 const STATUS: [string, string][] = [
-    ['Continuing', 'En cours'],
-    ['Ended', 'Terminée'],
+    ['Continuing', 'library.filters.continuing'],
+    ['Ended', 'library.filters.ended'],
 ];
 
 
@@ -95,18 +98,18 @@ export default function Filters(props: { parent: string; types?: string; p: URLS
     const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
     return (
         <>
-            <Group title="Statut" param="filters" items={FLAGS} p={props.p} />
+            <Group title={t('library.filters.status')} param="filters" items={named(FLAGS)} p={props.p} />
             {!['Audio', 'MusicAlbum', 'MusicArtist', 'Playlist', 'BoxSet'].includes(props.types ?? '') && (
                 <>
-                    <Group title="Fonctionnalités" param="features" items={FEATURES} p={props.p} />
-                    <Group title="Type de vidéo" param="features" items={VIDEO_TYPES} p={props.p} />
+                    <Group title={t('library.filters.features')} param="features" items={named(FEATURES)} p={props.p} />
+                    <Group title={t('library.filters.videoType')} param="features" items={VIDEO_TYPES} p={props.p} />
                 </>
             )}
-            {props.types === 'Series' && <Group title="Statut de la série" param="features" items={STATUS} p={props.p} />}
-            <Group title="Genres" param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />
-            <Group title="Classification" param="ratings" sep="|" items={pairs(opts()?.OfficialRatings)} p={props.p} />
-            <Group title="Étiquettes" param="tags" sep="|" items={pairs(opts()?.Tags)} p={props.p} />
-            <Group title="Années" param="years" items={(opts()?.Years ?? []).map((y) => [String(y), String(y)])} p={props.p} />
+            {props.types === 'Series' && <Group title={t('library.filters.seriesStatus')} param="features" items={named(STATUS)} p={props.p} />}
+            <Group title={t('library.filters.genres')} param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />
+            <Group title={t('library.filters.ratings')} param="ratings" sep="|" items={pairs(opts()?.OfficialRatings)} p={props.p} />
+            <Group title={t('library.filters.tags')} param="tags" sep="|" items={pairs(opts()?.Tags)} p={props.p} />
+            <Group title={t('library.filters.years')} param="years" items={(opts()?.Years ?? []).map((y) => [String(y), String(y)])} p={props.p} />
         </>
     );
 }

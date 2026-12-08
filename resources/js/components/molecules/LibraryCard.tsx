@@ -1,11 +1,12 @@
 import { For, createSignal } from 'solid-js';
 import { System_refreshLibraries } from '../../api/apis/System';
 import Icon from '../atoms/Icon';
+import { t } from '../../lib/i18n';
 
 export type VirtualFolder = { Name: string; Locations: string[]; CollectionType: string; LibraryOptions?: Record<string, any> };
 export type Dialog = { kind: 'add' } | { kind: 'rename' | 'delete' | 'paths' | 'options'; name: string };
 
-const KINDS: Record<string, string> = { movies: 'Films', tvshows: 'Séries', music: 'Musique', boxsets: 'Collections' };
+const KINDS: Record<string, string> = { movies: 'library.card.kinds.movies', tvshows: 'library.card.kinds.tvshows', music: 'library.card.kinds.music', boxsets: 'library.card.kinds.boxsets' };
 
 /** One virtual folder: its name, type and paths, with the actions menu. */
 export default function LibraryCard(props: {
@@ -19,18 +20,18 @@ export default function LibraryCard(props: {
             <div class="flex items-start justify-between space-x-2">
                 <div class="min-w-0">
                     <h2 class="truncate font-medium">{props.folder.Name}</h2>
-                    <p class="text-sm text-muted">{KINDS[props.folder.CollectionType] ?? 'Autre'}</p>
+                    <p class="text-sm text-muted">{t(KINDS[props.folder.CollectionType] ?? 'library.card.kinds.other')}</p>
                 </div>
                 <div class="relative">
-                    <button type="button" class="icon" data-nav aria-label="Options" aria-expanded={menu()} onClick={() => setMenu(!menu())}>
+                    <button type="button" class="icon" data-nav aria-label={t('library.card.options')} aria-expanded={menu()} onClick={() => setMenu(!menu())}>
                         <Icon name="more_vert" />
                     </button>
                     {menu() && (
                         <div class="popover absolute right-0 z-10 mt-1 grid min-w-52" onClick={() => setMenu(false)}>
-                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'rename', name: props.folder.Name })}>Renommer</button>
-                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'options', name: props.folder.Name })}>Gérer la bibliothèque</button>
-                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'paths', name: props.folder.Name })}>Gérer les dossiers</button>
-                            <button type="button" class="menu-item text-red-300" data-nav onClick={() => props.open({ kind: 'delete', name: props.folder.Name })}>Supprimer</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'rename', name: props.folder.Name })}>{t('library.card.rename')}</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'options', name: props.folder.Name })}>{t('library.card.manageLibrary')}</button>
+                            <button type="button" class="menu-item" data-nav onClick={() => props.open({ kind: 'paths', name: props.folder.Name })}>{t('library.card.managePaths')}</button>
+                            <button type="button" class="menu-item text-red-300" data-nav onClick={() => props.open({ kind: 'delete', name: props.folder.Name })}>{t('common.delete')}</button>
                         </div>
                     )}
                 </div>
@@ -39,7 +40,7 @@ export default function LibraryCard(props: {
                 <For each={props.folder.Locations}>{(p) => <li class="truncate">{p}</li>}</For>
             </ul>
             <button type="button" class="justify-self-start" data-nav onClick={() => props.act(System_refreshLibraries(), false)}>
-                Analyser
+                {t('library.card.scan')}
             </button>
         </article>
     );

@@ -1,0 +1,126 @@
+controls:
+  position: Position
+  volume: Volume
+  play: Play
+  pause: Pause
+  shuffle: Shuffle
+  repeat: Repeat
+  stop: Stop
+  more: More
+  lyrics: Lyrics
+  lyricsPage: Lyrics page
+  queue: Queue
+  nowPlaying: Now playing
+  rewind: Rewind 10 seconds
+  forward: Fast forward 30 seconds
+  mute: Mute
+  unmute: Unmute
+  fullscreen: Fullscreen
+  exitFullscreen: Exit fullscreen
+  pip: Picture in picture
+  speed: Playback speed
+  settings: Playback settings
+  chapters: Chapters
+  chapterPrevious: Previous chapter
+  chapterNext: Next chapter
+  subtitles: Subtitles
+  audioTracks: Audio tracks
+  nextEpisode: Next episode
+  nextEpisodeIn: "Next episode in {seconds} s"
+  skip: Skip
+  skipIntro: Skip intro
+  skipOutro: Skip credits
+queue:
+  empty: The queue is empty
+  nothing: Nothing is playing
+  repeat: Repeat
+  mute: Mute
+  unmute: Unmute
+  saveAsPlaylist: Save as playlist
+menu:
+  speed: Speed
+tracks:
+  audio: Audio
+  subtitles: Subtitles
+  track: "Track {index}"
+settings:
+  title: Settings
+  auto: Auto
+  stats: Playback info
+  quality: Quality
+  qualityCurrent: "Quality: {value}"
+  aspect: Aspect ratio
+  aspectCurrent: "Aspect ratio: {value}"
+  speedCurrent: "Playback speed: {value}"
+  repeatMode: Repeat mode
+  repeatCurrent: "Repeat mode: {value}"
+  aspects:
+    auto: Auto
+    cover: Fill (crop)
+    fill: Stretch
+  repeats:
+    all: Repeat all media in a loop
+    one: Repeat this media in a loop
+sync:
+  title: Subtitle offset
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Cast to device
+  none: No device available
+  duplicate: Mirror the display
+  auto: Automatic casting
+  remote: Remote control
+  endAsk: End the session on this device?
+  disconnect: Disconnect
+record:
+  record: Record
+  cancel: Cancel recording
+  forbidden: Insufficient rights
+  error: "Error: {message}"
+stats:
+  playback: Playback
+  origin: Source media
+  transcoding: Transcoding
+  method: Method
+  direct: Direct play
+  player: Player
+  browser: Browser
+  resolutionPlayed: Resolution played
+  droppedFrames: Dropped frames
+  buffer: Buffer
+  speed: Speed
+  container: Container
+  size: Size
+  totalBitrate: Total bitrate
+  videoCodec: Video codec
+  videoProfile: Video profile
+  resolution: Resolution
+  videoBitrate: Video bitrate
+  videoRange: Video range
+  fps: FPS
+  audioCodec: Audio codec
+  channels: Channels
+  sampleRate: Sample rate
+  audioBitrate: Audio bitrate
+  bitrateCap: Bitrate cap
+  maxWidth: Max width
+  reason: Reason
+  reasonBitrate: Bitrate or size limited
+  reasonBurn: Audio or subtitle track burned in
+lyrics:
+  none: No lyrics
+slideshow:
+  download: Download
+chapters:
+  number: "Chapter {number}"
+error:
+  title: Playback error
+  body: This media cannot be played.
+  retry: Retry

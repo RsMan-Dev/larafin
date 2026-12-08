@@ -1,0 +1,301 @@
+activity:
+  title: Activity
+  all: All
+  users: Users
+  system: System
+  range: "{from}-{to} of {total}"
+  previousPage: Previous page
+  nextPage: Next page
+  time: Time
+  level: Level
+  user: User
+  overview: Overview
+backups:
+  title: Backups
+  createTitle: Create a backup
+  create: Create
+  restore: Restore
+  restoreTitle: Restore the backup?
+  restoreText: The server restarts and replaces its data with the backup's.
+  none: No backup
+  version: "version {version}"
+  created: Backup created
+  restoring: "Restore requested: the server restarts"
+  parts:
+    database: Database
+    metadata: Metadata
+    subtitles: Subtitles
+    trickplay: Trickplay images
+dashboard:
+  title: Dashboard
+  server: Server
+  serverName: Server name
+  version: Version
+  address: Address
+  webPath: Web directory
+  programDataPath: Program data
+  cachePath: Cache
+  internalMetadataPath: Metadata
+  logPath: Logs
+  transcodingPath: Transcoding
+  scanLibraries: Scan all libraries
+  scanDone: Library scan started
+  restart: Restart
+  restartTitle: Restart the server?
+  restartText: Connected players and devices will be interrupted.
+  restartDone: Restart requested
+  shutdown: Shut down
+  shutdownTitle: Shut down the server?
+  shutdownText: The server will have to be started again by hand.
+  shutdownDone: Shutdown requested
+  alerts: Alerts
+  restartNeeded: A server restart is required.
+  updateAvailable: A server update is available.
+  recentActivity: Recent activity
+  runningTasks: Running tasks
+  noRunningTask: No task running
+devices:
+  title: Devices
+  removeAll: Remove all
+  allDevices: all devices
+  deleteTitle: "Delete {name}?"
+  deleteText: Devices will be signed out. Your current device is kept.
+  nameLabel: Device name
+  rename: Rename
+  lastActivity: "Last activity {when}"
+extensions:
+  title: Extensions
+  none: No extension installed.
+  enabled: Enabled
+general:
+  title: General settings
+  server: Server
+  appearance: Appearance
+  branding: Branding
+  splash: Splash screen
+  serverName: Server name
+  uiLanguage: Interface language
+  quickConnect: Allow Quick Connect
+  metadataLanguage: Preferred metadata language
+  metadataCountry: Metadata country/region
+  cachePath: Cache directory
+  metadataPath: Metadata directory
+  scanConcurrency: Parallel library scans
+  refreshConcurrency: Parallel metadata refreshes
+  imageConcurrency: Parallel image encodings
+  loginDisclaimer: Login page disclaimer
+  customCss: Custom CSS
+  theme: Web interface theme
+  classic: Classic
+keys:
+  title: API keys
+  newKey: New API key
+  appName: Application name
+  key: API key
+  app: Application
+  published: Date created
+  revokeAria: "Revoke {app}"
+  confirmTitle: Confirmation
+  revokeText: "Revoke the {app} key?"
+  revoke: Revoke
+  create: Create
+  none: No API key
+libraries:
+  title: Libraries
+  folders: Media folders
+  display: Display
+  metadata: Metadata
+  nfo: NFO
+  error: "Error: {error}"
+  add: Add library
+  refreshAll: Refresh all media folders
+  folderView: Show a folder view to display media folders in their entirety
+  specials: Display specials within seasons they aired in
+  groupMovies: Group movies into collections
+  groupShows: Group shows into collections
+  externalSuggestions: Enable external content in suggestions
+  chapterDuration: Interval between two dummy chapters in seconds (0 = disabled)
+  chapterResolution: Dummy chapter resolution
+  country: Country/region
+  metadataLanguage: Preferred metadata language
+liveTv:
+  title: Live TV
+  tuners: Tuners
+  addTuner: Add tuner
+  noTuner: No tuner.
+  reset: Reset
+  tunerReset: Tuner reset
+  guides: Guide providers
+  addProvider: Add provider
+  noProvider: No guide provider.
+  mapChannels: Map channels
+  confirmTitle: Confirmation
+  deleteText: Delete this item?
+liveTvRecordings:
+  title: Recordings
+  recordingFolder: Recording folder
+  movieFolder: Movie folder (optional)
+  seriesFolder: Series folder (optional)
+  pickTitle: Server folder
+  browse: Browse
+  prePadding: Pre-padding (seconds)
+  postPadding: Post-padding (seconds)
+  subfolders: Create subfolders per program
+  nfo: Save NFO metadata
+  images: Save images
+logs:
+  title: Logs
+  pick: Choose a log in the list.
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: Metadata manager
+  pickItem: Choose an item in the tree.
+  changed: "“{name}” modified"
+  editMetadata: Edit metadata
+  editImages: Edit images
+  identify: Identify
+  subtitles: Subtitles
+  expand: Expand
+  collapse: Collapse
+networking:
+  title: Networking
+  baseUrl: Base URL
+  localHttpPort: Internal HTTP port number
+  localHttpsPort: Internal HTTPS port number
+  publicHttpPort: Public HTTP port number
+  publicHttpsPort: Public HTTPS port number
+  enableHttps: Enable HTTPS
+  requireHttps: Require HTTPS
+  enableIpv4: Enable IPv4
+  enableIpv6: Enable IPv6
+  enableUpnp: Enable automatic port mapping
+  autoDiscovery: Enable automatic discovery on the local network
+  remoteAccess: Allow remote connections
+  localSubnets: LAN subnets
+  localAddresses: LAN addresses
+  knownProxies: Known proxies
+  publishedByRequest: Publish the server address based on the request
+  publishedBySubnet: Published addresses by subnet
+  ignoreVirtual: Ignore virtual interfaces
+  virtualNames: Virtual interface names
+  ipFilter: Filtered IP addresses (comma-separated)
+  ipFilterBlock: Block the listed addresses (instead of allowing them)
+playback:
+  title: Playback
+  tabs:
+    transcoding: Transcoding
+    resume: Resume
+    streaming: Streaming
+    trickplay: Trickplay
+  hardwareAcceleration: Hardware acceleration
+  noAcceleration: None
+  enableHardwareEncoding: Enable hardware encoding
+  threadCount: Number of encoding threads (-1 = auto)
+  encoderPreset: Encoder preset
+  h264Crf: CRF H.264
+  h265Crf: CRF H.265
+  allowHevc: Allow HEVC encoding
+  allowAv1: Allow AV1 encoding
+  tonemapping: Enable tone mapping
+  subtitleExtraction: Enable subtitle extraction
+  throttling: Enable transcoding throttling
+  throttleDelay: Throttle delay in seconds
+  segmentDeletion: Delete old segments
+  segmentKeep: Segment retention in seconds
+  tempPath: Transcoding temporary path
+  minResumePct: Minimum percentage to record resume
+  maxResumePct: Maximum percentage to record resume
+  minResumeDuration: Minimum duration to record resume, in seconds
+  remoteBitrate: Maximum bitrate for remote clients, in bit/s (0 = no limit)
+  trickHwAcceleration: Hardware acceleration for generation
+  trickHwEncoding: Hardware encoding for generation
+  keyFramesOnly: Extract key frames only
+  scanBehavior: Behavior during library scan
+  nonBlocking: Non-blocking
+  blocking: Blocking
+  processPriority: Process priority
+  priorityIdle: Idle
+  priorityBelowNormal: Below normal
+  priorityNormal: Normal
+  priorityAboveNormal: Above normal
+  priorityHigh: High
+  interval: Interval between two images, in milliseconds
+  widths: Image widths (comma-separated)
+  tileWidth: Images per row of the mosaic
+  tileHeight: Rows of the mosaic
+  qscale: FFmpeg quality
+  jpegQuality: JPEG quality
+  processThreads: Generation threads
+user:
+  title: User
+  newTitle: New user
+  tabs:
+    profile: Profile
+    access: Access
+    parental: Parental controls
+    password: Password
+  password: Password
+  confirmPassword: Confirmation
+  newPassword: New password
+  passwordMismatch: The two passwords do not match.
+  clearPassword: Clear password
+  create: Create
+  allowAdmin: Allow this user to manage the server
+  disable: Disable this user
+  bitrateLimit: Maximum bitrate for remote clients (bit/s, 0 = unlimited)
+  loginAttempts: Login attempts before lockout (-1 = never)
+  maxSessions: Maximum active sessions (0 = unlimited)
+  enableAllFolders: Enable all media folders
+  enableAllDevices: Enable all devices
+  maxRating: Maximum parental rating
+  noLimit: No limit
+  blockUnrated: Block unrated items
+  allowedTags: Allowed tags
+  blockedTags: Blocked tags
+  schedules: Access schedules
+  schedule: "{day}, {start} h to {end} h"
+  day: Day
+  start: Start (h)
+  end: End (h)
+  addSchedule: Add schedule
+  removeSchedule: Remove schedule
+  days:
+    everyday: Every day
+    weekdays: Weekdays
+    weekend: Weekend
+    sunday: Sunday
+    monday: Monday
+    tuesday: Tuesday
+    wednesday: Wednesday
+    thursday: Thursday
+    friday: Friday
+    saturday: Saturday
+  flags:
+    remoteAccess: Allow remote connections to this server
+    media: Allow media playback
+    audioTranscoding: Allow audio playback that requires transcoding
+    videoTranscoding: Allow video playback that requires transcoding
+    remux: Allow playback with remuxing
+    contentDeletion: Allow content deletion
+    remoteControl: Allow remote control of other users
+    sharedDevice: Allow remote control of shared devices
+users:
+  title: Users
+  administrator: Administrator
+  disabled: Disabled
+  lastActivity: "Last activity {date}"
+  neverLoggedIn: Never logged in
+  newUser: New user
+  options: "Options for {name}"
+  access: Access
+  confirmTitle: Confirmation
+  deleteText: "Delete user {name}?"
+tasks:
+  title: Scheduled tasks
+  error: "Error: {error}"
+  running: Running
+  stopAria: "Stop {name}"
+  startAria: "Start {name}"
+  removeTrigger: Remove trigger
+  noTrigger: No triggers.

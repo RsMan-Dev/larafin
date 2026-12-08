@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_liveTv } from '../../api/apis/Dashboard';
 import { LiveTv_destroyListingProvider, LiveTv_destroyTunerHost, LiveTv_resetTuner } from '../../api/apis/LiveTv';
 import type { TunerHostInfo } from '../../api/types.gen';
@@ -44,27 +45,27 @@ export default function LiveTv() {
     };
 
     return (
-        <AdminLayout section="livetv" title="Live TV">
+        <AdminLayout section="livetv" title={t('admin.liveTv.title')}>
             <div class="grid gap-6">
                 <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-lg font-semibold">Tuners</h2>
+                        <h2 class="text-lg font-semibold">{t('admin.liveTv.tuners')}</h2>
                         <button type="button" data-nav onClick={() => setTuner(null)}>
-                            Ajouter un tuner
+                            {t('admin.liveTv.addTuner')}
                         </button>
                     </div>
-                    <For each={config()?.TunerHosts} fallback={<p class="text-muted">Aucun tuner.</p>}>
-                        {(t) => (
+                    <For each={config()?.TunerHosts} fallback={<p class="text-muted">{t('admin.liveTv.noTuner')}</p>}>
+                        {(host) => (
                             <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
-                                    <p class="truncate font-medium">{t.FriendlyName || t.Url}</p>
-                                    <p class="truncate text-sm text-muted">{KIND[t.Type ?? ''] ?? t.Type} · {t.Url}</p>
+                                    <p class="truncate font-medium">{host.FriendlyName || host.Url}</p>
+                                    <p class="truncate text-sm text-muted">{KIND[host.Type ?? ''] ?? host.Type} · {host.Url}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" data-nav onClick={() => setTuner(t)}>Modifier</button>
-                                    <button type="button" data-nav onClick={() => call(() => LiveTv_resetTuner({ path: { tunerId: t.Id ?? '' } }), 'Tuner réinitialisé')}>Réinitialiser</button>
-                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyTunerHost({ query: { id: t.Id ?? '' } }) })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => setTuner(host)}>{t('common.edit')}</button>
+                                    <button type="button" data-nav onClick={() => call(() => LiveTv_resetTuner({ path: { tunerId: host.Id ?? '' } }), t('admin.liveTv.tunerReset'))}>{t('admin.liveTv.reset')}</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyTunerHost({ query: { id: host.Id ?? '' } }) })}>{t('common.delete')}</button>
                                 </div>
                             </div>
                         )}
@@ -72,12 +73,12 @@ export default function LiveTv() {
                 </section>
                 <section class="grid gap-3">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-lg font-semibold">Fournisseurs de guide</h2>
+                        <h2 class="text-lg font-semibold">{t('admin.liveTv.guides')}</h2>
                         <button type="button" data-nav onClick={() => setAdding(true)}>
-                            Ajouter un fournisseur
+                            {t('admin.liveTv.addProvider')}
                         </button>
                     </div>
-                    <For each={config()?.ListingProviders} fallback={<p class="text-muted">Aucun fournisseur de guide.</p>}>
+                    <For each={config()?.ListingProviders} fallback={<p class="text-muted">{t('admin.liveTv.noProvider')}</p>}>
                         {(p) => (
                             <div class="flex flex-wrap items-center justify-between space-x-2 surface p-3">
                                 <div class="min-w-0">
@@ -85,8 +86,8 @@ export default function LiveTv() {
                                     <p class="truncate text-sm text-muted">{p.Path}</p>
                                 </div>
                                 <div class="flex space-x-2">
-                                    <button type="button" data-nav onClick={() => setMapping(p.Id ?? null)}>Mapper les chaînes</button>
-                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyListingProvider({ query: { id: p.Id ?? '' } }) })}>Supprimer</button>
+                                    <button type="button" data-nav onClick={() => setMapping(p.Id ?? null)}>{t('admin.liveTv.mapChannels')}</button>
+                                    <button type="button" data-nav onClick={() => setDoomed({ request: () => LiveTv_destroyListingProvider({ query: { id: p.Id ?? '' } }) })}>{t('common.delete')}</button>
                                 </div>
                             </div>
                         )}
@@ -97,7 +98,7 @@ export default function LiveTv() {
             {adding() && <ProviderDialog onClose={() => setAdding(false)} onSaved={saved} />}
             <Show when={mapping()}>{(id) => <MappingDialog providerId={id()} onClose={() => setMapping(null)} />}</Show>
             <Show when={doomed()}>
-                <Confirm title="Confirmation" text="Supprimer cet élément ?" action="Supprimer" onConfirm={remove} onClose={() => setDoomed(null)} />
+                <Confirm title={t('admin.liveTv.confirmTitle')} text={t('admin.liveTv.deleteText')} action={t('common.delete')} onConfirm={remove} onClose={() => setDoomed(null)} />
             </Show>
             <Toast text={toast()} />
         </AdminLayout>

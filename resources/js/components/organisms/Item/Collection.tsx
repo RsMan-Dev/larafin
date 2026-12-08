@@ -10,6 +10,7 @@ import { openItemMenu } from '../ItemMenu/open';
 import { reorderable } from '../../../player/reorder';
 import { playIds } from './playback';
 import Shelf from '../../molecules/Shelf';
+import { t } from '../../../lib/i18n';
 
 const PAGE = { limit: 100, sortBy: 'SortName', fields: FIELDS, ...IMAGE_QUERY };
 
@@ -24,18 +25,18 @@ export function Related(props: { id: string; by: 'PersonIds' | 'GenreIds' | 'Stu
 
     return (
         <For each={GROUPS.filter(([, type]) => type !== 'BoxSet')}>
-            {([title, type]) => <Shelf title={title} grid shape={type === 'MusicAlbum' ? 'square' : undefined} load={browse(query(type))} />}
+            {([title, type]) => <Shelf title={t(title)} grid shape={type === 'MusicAlbum' ? 'square' : undefined} load={browse(query(type))} />}
         </For>
     );
 }
 
 const GROUPS: [string, string][] = [
-    ['Films', 'Movie'],
-    ['Séries', 'Series'],
-    ['Épisodes', 'Episode'],
-    ['Albums', 'MusicAlbum'],
-    ['Livres', 'Book'],
-    ['Collections', 'BoxSet'],
+    ['item.details.collection.groups.movies', 'Movie'],
+    ['item.details.collection.groups.series', 'Series'],
+    ['item.details.collection.groups.episodes', 'Episode'],
+    ['item.details.collection.groups.albums', 'MusicAlbum'],
+    ['item.details.collection.groups.books', 'Book'],
+    ['item.details.collection.groups.collections', 'BoxSet'],
 ];
 
 /** The children of a box set, one grid per type as the reference groups them. */
@@ -44,8 +45,8 @@ export function Children(props: { id: string }) {
 
     return (
         <>
-            <For each={GROUPS}>{([title, type]) => <Shelf title={title} grid shape={type === 'MusicAlbum' ? 'square' : undefined} load={browse(query(type))} />}</For>
-            <Shelf title="Vidéos" grid load={browse({ ...PAGE, parentId: props.id, mediaTypes: 'Video', excludeItemTypes: 'Movie,Episode' })} />
+            <For each={GROUPS}>{([title, type]) => <Shelf title={t(title)} grid shape={type === 'MusicAlbum' ? 'square' : undefined} load={browse(query(type))} />}</For>
+            <Shelf title={t('item.details.collection.videos')} grid load={browse({ ...PAGE, parentId: props.id, mediaTypes: 'Video', excludeItemTypes: 'Movie,Episode' })} />
         </>
     );
 }
@@ -53,7 +54,7 @@ export function Children(props: { id: string }) {
 /** The albums of a music artist. */
 export function Albums(props: { id: string }) {
     const query = { ...PAGE, artistIds: props.id, recursive: true, includeItemTypes: 'MusicAlbum' };
-    return <Shelf title="Albums" grid shape="square" load={browse(query)} />;
+    return <Shelf title={t('item.details.collection.groups.albums')} grid shape="square" load={browse(query)} />;
 }
 
 /** The entries of a playlist, reordered by dragging their handle (or Alt+Arrow); a click plays the list from that entry. */
@@ -75,24 +76,24 @@ export function Playlist(props: { id: string }) {
     return (
         <Show when={items()?.length}>
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">Contenu</h2>
+                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.collection.content')}</h2>
                 <ol class="divide-y divide-line" ref={(el) => onCleanup(reorderable(el, { handle: '[data-handle]', item: 'li', onDrop: move }))}>
                     <For each={items()}>
-                        {(t, i) => (
+                        {(entry, i) => (
                             <li class="flex items-center">
-                                <button type="button" data-handle class="bare focusable grid h-10 w-10 shrink-0 cursor-grab place-items-center text-muted" aria-label={`Déplacer ${t.Name}`}>
+                                <button type="button" data-handle class="bare focusable grid h-10 w-10 shrink-0 cursor-grab place-items-center text-muted" aria-label={t('item.details.collection.move', { name: entry.Name ?? '' })}>
                                     <Icon name="drag_handle" />
                                 </button>
                                 <button type="button" class="bare focusable flex min-w-0 flex-1 justify-between space-x-4 px-3 py-2 text-left" data-nav onClick={() => playIds((items() ?? []).slice(i()).map((x) => x.Id))}>
-                                    <span class="truncate">{`${i() + 1}. ${t.Name}`}</span>
-                                    <span class="shrink-0 text-muted">{formatRuntime(t.RunTimeTicks)}</span>
+                                    <span class="truncate">{`${i() + 1}. ${entry.Name}`}</span>
+                                    <span class="shrink-0 text-muted">{formatRuntime(entry.RunTimeTicks)}</span>
                                 </button>
                                 <button
                                     type="button"
                                     data-nav
                                     class="icon"
-                                    aria-label={`Plus pour ${t.Name}`}
-                                    onClick={() => void openItemMenu(t, { playlistId: props.id }).then((o) => o !== 'none' && refetch())}
+                                    aria-label={t('item.details.collection.more', { name: entry.Name ?? '' })}
+                                    onClick={() => void openItemMenu(entry, { playlistId: props.id }).then((o) => o !== 'none' && refetch())}
                                 >
                                     <Icon name="more_vert" />
                                 </button>

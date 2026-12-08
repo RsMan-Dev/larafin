@@ -1,4 +1,5 @@
 import { createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_liveTv, Dashboard_updateLiveTv } from '../../api/apis/Dashboard';
 import type { LiveTvOptions } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
@@ -11,9 +12,9 @@ import { pickFolder } from '../../components/organisms/Admin/FolderBrowser';
 
 type Config = Record<string, unknown>;
 const PATHS: [keyof LiveTvOptions, string][] = [
-    ['RecordingPath', 'Dossier des enregistrements'],
-    ['MovieRecordingPath', 'Dossier des films (facultatif)'],
-    ['SeriesRecordingPath', 'Dossier des séries (facultatif)'],
+    ['RecordingPath', 'admin.liveTvRecordings.recordingFolder'],
+    ['MovieRecordingPath', 'admin.liveTvRecordings.movieFolder'],
+    ['SeriesRecordingPath', 'admin.liveTvRecordings.seriesFolder'],
 ];
 
 /** DVR settings: folders, margins and what is saved beside a recording. The whole document is posted back so tuners and guides survive. */
@@ -29,39 +30,39 @@ export default function LiveTvRecordings() {
     const save = async () => {
         try {
             await Dashboard_updateLiveTv({ body: { ...config(), ...edits() } });
-            flash(setToast, 'Enregistré');
+            flash(setToast, t('common.saved'));
         } catch (e) {
             setError(message(e));
         }
     };
 
     return (
-        <AdminLayout section="livetv-dvr" title="Enregistrements">
+        <AdminLayout section="livetv-dvr" title={t('admin.liveTvRecordings.title')}>
             <div class="grid max-w-xl gap-4">
                 <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 {PATHS.map(([key, label]) => (
                     <div class="flex items-end space-x-2">
                         <div class="grow">
-                            <TextField label={label} value={text(key)} onInput={(v) => set(key, v)} />
+                            <TextField label={t(label)} value={text(key)} onInput={(v) => set(key, v)} />
                         </div>
                         <button
                             type="button"
                             data-nav
                             onClick={async () => {
-                                const path = await pickFolder({ title: 'Dossier sur le serveur', initialPath: text(key) });
+                                const path = await pickFolder({ title: t('admin.liveTvRecordings.pickTitle'), initialPath: text(key) });
                                 if (path) set(key, path);
                             }}
                         >
-                            Parcourir
+                            {t('admin.liveTvRecordings.browse')}
                         </button>
                     </div>
                 ))}
-                <TextField label="Marge avant (secondes)" type="number" min={0} value={text('PrePaddingSeconds')} onInput={(v) => set('PrePaddingSeconds', Number(v) || 0)} />
-                <TextField label="Marge après (secondes)" type="number" min={0} value={text('PostPaddingSeconds')} onInput={(v) => set('PostPaddingSeconds', Number(v) || 0)} />
-                <CheckField label="Créer des sous-dossiers par émission" checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
-                <CheckField label="Enregistrer les métadonnées NFO" checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
-                <CheckField label="Enregistrer les images" checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
-                <button type="button" class="primary self-start" data-nav onClick={save}>Enregistrer</button>
+                <TextField label={t('admin.liveTvRecordings.prePadding')} type="number" min={0} value={text('PrePaddingSeconds')} onInput={(v) => set('PrePaddingSeconds', Number(v) || 0)} />
+                <TextField label={t('admin.liveTvRecordings.postPadding')} type="number" min={0} value={text('PostPaddingSeconds')} onInput={(v) => set('PostPaddingSeconds', Number(v) || 0)} />
+                <CheckField label={t('admin.liveTvRecordings.subfolders')} checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
+                <CheckField label={t('admin.liveTvRecordings.nfo')} checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
+                <CheckField label={t('admin.liveTvRecordings.images')} checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
+                <button type="button" class="primary self-start" data-nav onClick={save}>{t('common.save')}</button>
             </div>
             <Toast text={toast()} />
         </AdminLayout>

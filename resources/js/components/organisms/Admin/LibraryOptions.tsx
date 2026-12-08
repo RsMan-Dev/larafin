@@ -7,44 +7,45 @@ import CheckField from '../../molecules/CheckField';
 import ConfigForm, { type Field, type Obj } from './ConfigForm';
 import { locales } from './locales';
 import { message } from '../../../lib/errors';
+import { t } from '../../../lib/i18n';
 import Alert from '../../atoms/Alert';
 
 const KINDS = new Set(['tvshows']);
 const FIELDS = (kind: string, lang: [string, string][], country: [string, string][]): Field[] => [
-    { key: 'Enabled', label: 'Activer la bibliothèque', kind: 'bool' },
-    { key: 'EnablePhotos', label: 'Afficher les photos', kind: 'bool' },
-    { key: 'EnableRealtimeMonitor', label: 'Activer la surveillance en temps réel', kind: 'bool' },
-    { key: 'PreferredMetadataLanguage', label: 'Langue de métadonnées préférée', kind: 'select', options: [['', 'Par défaut'], ...lang] },
-    { key: 'MetadataCountryCode', label: 'Pays/Région', kind: 'select', options: [['', 'Par défaut'], ...country] },
-    { key: 'AutomaticRefreshIntervalDays', label: 'Actualiser les métadonnées automatiquement tous les N jours (0 = jamais)', kind: 'number' },
-    { key: 'SaveLocalMetadata', label: 'Enregistrer les images et les métadonnées dans les dossiers de médias', kind: 'bool' },
-    { key: 'EnableInternetProviders', label: 'Utiliser les fournisseurs en ligne', kind: 'bool' },
+    { key: 'Enabled', label: t('adminui.libraryOptions.enabled'), kind: 'bool' },
+    { key: 'EnablePhotos', label: t('adminui.libraryOptions.enablePhotos'), kind: 'bool' },
+    { key: 'EnableRealtimeMonitor', label: t('adminui.libraryOptions.realtimeMonitor'), kind: 'bool' },
+    { key: 'PreferredMetadataLanguage', label: t('adminui.libraryOptions.preferredLanguage'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...lang] },
+    { key: 'MetadataCountryCode', label: t('adminui.libraryOptions.countryCode'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...country] },
+    { key: 'AutomaticRefreshIntervalDays', label: t('adminui.libraryOptions.refreshDays'), kind: 'number' },
+    { key: 'SaveLocalMetadata', label: t('adminui.libraryOptions.saveLocal'), kind: 'bool' },
+    { key: 'EnableInternetProviders', label: t('adminui.libraryOptions.internetProviders'), kind: 'bool' },
     ...(KINDS.has(kind)
         ? ([
-              { key: 'SeasonZeroDisplayName', label: 'Nom d’affichage de la saison 0', kind: 'text' },
-              { key: 'EnableAutomaticSeriesGrouping', label: 'Grouper automatiquement les séries réparties dans plusieurs dossiers', kind: 'bool' },
-              { key: 'EnableEmbeddedEpisodeInfos', label: 'Préférer les informations d’épisode intégrées aux noms de fichiers', kind: 'bool' },
+              { key: 'SeasonZeroDisplayName', label: t('adminui.libraryOptions.seasonZero'), kind: 'text' },
+              { key: 'EnableAutomaticSeriesGrouping', label: t('adminui.libraryOptions.groupSeries'), kind: 'bool' },
+              { key: 'EnableEmbeddedEpisodeInfos', label: t('adminui.libraryOptions.embeddedEpisodes'), kind: 'bool' },
           ] as Field[])
         : []),
-    { key: 'AutomaticallyAddToCollection', label: 'Ajouter automatiquement à une collection (au moins deux films du même ensemble)', kind: 'bool' },
-    { key: 'EnableEmbeddedTitles', label: 'Préférer les titres intégrés aux noms de fichiers', kind: 'bool' },
-    { key: 'EnableChapterImageExtraction', label: 'Extraire les images de chapitres', kind: 'bool' },
-    { key: 'ExtractChapterImagesDuringLibraryScan', label: 'Extraire les images de chapitres pendant l’analyse', kind: 'bool' },
-    { key: 'EnableTrickplayImageExtraction', label: 'Extraire les images trickplay', kind: 'bool' },
-    { key: 'ExtractTrickplayImagesDuringLibraryScan', label: 'Extraire les images trickplay pendant l’analyse', kind: 'bool' },
-    { key: 'SaveTrickplayWithMedia', label: 'Enregistrer le trickplay dans les dossiers de médias', kind: 'bool' },
-    { key: 'SaveSubtitlesWithMedia', label: 'Enregistrer les sous-titres dans les dossiers de médias', kind: 'bool' },
-    { key: 'SaveLyricsWithMedia', label: 'Enregistrer les paroles dans les dossiers de médias', kind: 'bool' },
-    { key: 'SkipSubtitlesIfEmbeddedSubtitlesPresent', label: 'Ignorer les sous-titres si la vidéo en contient d’intégrés', kind: 'bool' },
-    { key: 'SkipSubtitlesIfAudioTrackMatches', label: 'Ignorer les sous-titres si la piste audio est dans la langue de téléchargement', kind: 'bool' },
-    { key: 'RequirePerfectSubtitleMatch', label: 'Exiger une correspondance parfaite des sous-titres', kind: 'bool' },
+    { key: 'AutomaticallyAddToCollection', label: t('adminui.libraryOptions.addToCollection'), kind: 'bool' },
+    { key: 'EnableEmbeddedTitles', label: t('adminui.libraryOptions.embeddedTitles'), kind: 'bool' },
+    { key: 'EnableChapterImageExtraction', label: t('adminui.libraryOptions.chapterImages'), kind: 'bool' },
+    { key: 'ExtractChapterImagesDuringLibraryScan', label: t('adminui.libraryOptions.chapterImagesScan'), kind: 'bool' },
+    { key: 'EnableTrickplayImageExtraction', label: t('adminui.libraryOptions.trickplay'), kind: 'bool' },
+    { key: 'ExtractTrickplayImagesDuringLibraryScan', label: t('adminui.libraryOptions.trickplayScan'), kind: 'bool' },
+    { key: 'SaveTrickplayWithMedia', label: t('adminui.libraryOptions.trickplaySave'), kind: 'bool' },
+    { key: 'SaveSubtitlesWithMedia', label: t('adminui.libraryOptions.subtitlesSave'), kind: 'bool' },
+    { key: 'SaveLyricsWithMedia', label: t('adminui.libraryOptions.lyricsSave'), kind: 'bool' },
+    { key: 'SkipSubtitlesIfEmbeddedSubtitlesPresent', label: t('adminui.libraryOptions.skipEmbeddedSubs'), kind: 'bool' },
+    { key: 'SkipSubtitlesIfAudioTrackMatches', label: t('adminui.libraryOptions.skipAudioMatch'), kind: 'bool' },
+    { key: 'RequirePerfectSubtitleMatch', label: t('adminui.libraryOptions.perfectMatch'), kind: 'bool' },
     {
         key: 'AllowEmbeddedSubtitles',
-        label: 'Sous-titres intégrés autorisés',
+        label: t('adminui.libraryOptions.embeddedSubs'),
         kind: 'select',
-        options: [['AllowAll', 'Tous'], ['AllowText', 'Texte seulement'], ['AllowImage', 'Images seulement'], ['AllowNone', 'Aucun']],
+        options: [['AllowAll', t('adminui.libraryOptions.allowAll')], ['AllowText', t('adminui.libraryOptions.allowText')], ['AllowImage', t('adminui.libraryOptions.allowImage')], ['AllowNone', t('common.none')]],
     },
-    { key: 'PreferNonstandardArtistsTag', label: 'Préférer la balise ARTISTS quand elle existe', kind: 'bool' },
+    { key: 'PreferNonstandardArtistsTag', label: t('adminui.libraryOptions.preferArtists'), kind: 'bool' },
 ];
 
 /** Checkboxes over a list of provider names; enabled ones are kept in the order the server offers them. */
@@ -108,40 +109,40 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
             <Show when={available()}>
                 {(a) => (
                     <section class="grid gap-4">
-                        <h3 class="font-medium">Fournisseurs</h3>
+                        <h3 class="font-medium">{t('adminui.libraryOptions.providers')}</h3>
                         <Providers
-                            title="Lecteurs de métadonnées locales"
+                            title={t('adminui.libraryOptions.metadataReaders')}
                             all={a().MetadataReaders.map((c) => c.Name)}
                             on={a().MetadataReaders.map((c) => c.Name).filter((n) => !(merged().DisabledLocalMetadataReaders ?? []).includes(n))}
                             change={(on) => stage({ DisabledLocalMetadataReaders: a().MetadataReaders.map((c) => c.Name).filter((n) => !on.includes(n)) })}
                         />
                         <Providers
-                            title="Enregistreurs de métadonnées"
+                            title={t('adminui.libraryOptions.metadataSavers')}
                             all={a().MetadataSavers.map((c) => c.Name)}
                             on={merged().MetadataSavers ?? a().MetadataSavers.filter((c) => c.DefaultEnabled).map((c) => c.Name)}
                             change={(on) => stage({ MetadataSavers: on })}
                         />
                         <For each={a().TypeOptions}>
-                            {(t) => (
+                            {(o) => (
                                 <div class="grid gap-3">
-                                    <h4 class="text-sm font-medium">{t.Type}</h4>
+                                    <h4 class="text-sm font-medium">{o.Type}</h4>
                                     <Providers
-                                        title="Sources de métadonnées"
-                                        all={t.MetadataFetchers.map((c) => c.Name)}
-                                        on={enabled(t.Type, 'MetadataFetchers', t.MetadataFetchers)}
-                                        change={(on) => stage({ TypeOptions: setType(t.Type, { MetadataFetchers: on, MetadataFetcherOrder: t.MetadataFetchers.map((c) => c.Name) }).TypeOptions })}
+                                        title={t('adminui.libraryOptions.metadataFetchers')}
+                                        all={o.MetadataFetchers.map((c) => c.Name)}
+                                        on={enabled(o.Type, 'MetadataFetchers', o.MetadataFetchers)}
+                                        change={(on) => stage({ TypeOptions: setType(o.Type, { MetadataFetchers: on, MetadataFetcherOrder: o.MetadataFetchers.map((c) => c.Name) }).TypeOptions })}
                                     />
                                     <Providers
-                                        title="Sources d’images"
-                                        all={t.ImageFetchers.map((c) => c.Name)}
-                                        on={enabled(t.Type, 'ImageFetchers', t.ImageFetchers)}
-                                        change={(on) => stage({ TypeOptions: setType(t.Type, { ImageFetchers: on, ImageFetcherOrder: t.ImageFetchers.map((c) => c.Name) }).TypeOptions })}
+                                        title={t('adminui.libraryOptions.imageFetchers')}
+                                        all={o.ImageFetchers.map((c) => c.Name)}
+                                        on={enabled(o.Type, 'ImageFetchers', o.ImageFetchers)}
+                                        change={(on) => stage({ TypeOptions: setType(o.Type, { ImageFetchers: on, ImageFetcherOrder: o.ImageFetchers.map((c) => c.Name) }).TypeOptions })}
                                     />
                                 </div>
                             )}
                         </For>
                         <button type="button" class="primary justify-self-start" data-nav onClick={() => post(merged()).then(() => setDraft({}), () => {})}>
-                            Enregistrer les fournisseurs
+                            {t('adminui.libraryOptions.saveProviders')}
                         </button>
                     </section>
                 )}

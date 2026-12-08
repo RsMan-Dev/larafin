@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_deviceDestroy, Dashboard_deviceIndex, Dashboard_deviceOptionsUpdate } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
@@ -26,16 +27,16 @@ export default function Devices() {
         );
 
     return (
-        <AdminLayout section="devices" title="Appareils">
+        <AdminLayout section="devices" title={t('admin.devices.title')}>
             <div class="mb-4 flex justify-end">
                 <button
                     type="button"
                     class="danger"
                     data-nav
                     disabled={others().length === 0}
-                    onClick={() => setRemoving({ ids: others().map((d) => d.Id), name: 'tous les appareils' })}
+                    onClick={() => setRemoving({ ids: others().map((d) => d.Id), name: t('admin.devices.allDevices') })}
                 >
-                    Tout supprimer
+                    {t('admin.devices.removeAll')}
                 </button>
             </div>
             <Alert text={devices.error && message(devices.error)} />
@@ -50,7 +51,7 @@ export default function Devices() {
                             </p>
                             <p class="text-sm">{d.LastUserName}</p>
                             <Show when={d.DateLastActivity}>
-                                {(t) => <time class="text-sm text-muted">Dernière activité {relative(t())}</time>}
+                                {(last) => <time class="text-sm text-muted">{t('admin.devices.lastActivity', { when: relative(last()) })}</time>}
                             </Show>
                             {renaming()?.id === d.Id ? (
                                 <form
@@ -61,7 +62,7 @@ export default function Devices() {
                                     }}
                                 >
                                     <label class="sr-only mb-2" for={`device-${d.Id}`}>
-                                        Nom de l'appareil
+                                        {t('admin.devices.nameLabel')}
                                     </label>
                                     <input
                                         id={`device-${d.Id}`}
@@ -70,10 +71,10 @@ export default function Devices() {
                                         onInput={(e) => setRenaming({ id: d.Id, value: e.currentTarget.value })}
                                     />
                                     <button type="submit" class="primary mb-2" data-nav>
-                                        Enregistrer
+                                        {t('common.save')}
                                     </button>
                                     <button type="button" data-nav onClick={() => setRenaming(null)}>
-                                        Annuler
+                                        {t('common.cancel')}
                                     </button>
                                 </form>
                             ) : (
@@ -83,7 +84,7 @@ export default function Devices() {
                                         data-nav
                                         onClick={() => setRenaming({ id: d.Id, value: d.CustomName || d.Name })}
                                     >
-                                        Renommer
+                                        {t('admin.devices.rename')}
                                     </button>
                                     {d.Id !== CURRENT && (
                                         <button
@@ -91,7 +92,7 @@ export default function Devices() {
                                             data-nav
                                             onClick={() => setRemoving({ ids: [d.Id], name: d.CustomName || d.Name })}
                                         >
-                                            Supprimer
+                                            {t('common.delete')}
                                         </button>
                                     )}
                                 </div>
@@ -104,9 +105,9 @@ export default function Devices() {
             <Show when={removing()}>
                 {(r) => (
                     <Confirm
-                        title={`Supprimer ${r().name} ?`}
-                        text="Les appareils seront déconnectés. Ton appareil actuel est conservé."
-                        action="Supprimer"
+                        title={t('admin.devices.deleteTitle', { name: String(r().name) })}
+                        text={t('admin.devices.deleteText')}
+                        action={t('common.delete')}
                         onClose={() => setRemoving(null)}
                         onConfirm={() => {
                             void Promise.all(r().ids.map((id) => Dashboard_deviceDestroy({ query: { id } })))

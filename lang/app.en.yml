@@ -1,0 +1,107 @@
+shell:
+  home: Home
+  favorites: Favorites
+  media: Media
+  admin: Administration
+  user: User
+  logout: Sign out
+  menu: Menu
+  search: Search
+  preferences: Preferences
+  dashboard: Dashboard
+  users: Users
+  libraries: Libraries
+  playback: Playback
+  tasks: Scheduled tasks
+  activity: Activity
+home:
+  myMedia: My media
+  resume: Continue watching
+  resumeAudio: Continue listening
+  resumeBook: Continue reading
+  nextUp: Next up
+  latest: "{name}, recently added"
+  noFavorites: No favorites
+search:
+  title: Search
+  placeholder: "Titles, people, albums…"
+  suggestions: Suggestions
+  noResults: No results
+login:
+  title: Sign in
+  users: Users
+  user: User
+  password: Password
+  remember: Remember me
+  submit: Sign in
+  quick: Quick Connect
+  forgot: Forgot password?
+  quickCode: Quick Connect code
+  quickHelp: "Enter this code on a device already signed in (Settings > Quick Connect)."
+  quickApproved: "Code approved, signing in…"
+wizard:
+  finish: Finish
+  finishTitle: Done
+  finishText: "Your server is set up. Sign in with the account you just created."
+  libraries: Libraries
+  addLibrary: Add a library
+  remoteAccess: Remote access
+  allowRemote: Allow remote connections to this server
+  portMapping: Enable automatic port mapping
+  metadata: Metadata language
+  metadataHelp: Choose the language and country of the information downloaded for your media.
+  metadataLanguage: Preferred language
+  metadataCountry: Country/Region
+  welcome: Welcome to larafin
+  welcomeText: A few steps to set up your server. Start by choosing your language.
+  displayLanguage: Display language
+  profile: Your profile
+  username: Username
+  password: Password
+  passwordAgain: Password confirmation
+  passwordMismatch: The passwords do not match.
+types:
+  movies: Movies
+  series: Series
+  episodes: Episodes
+  collections: Collections
+  artists: Artists
+  albums: Albums
+  people: People
+  tracks: Tracks
+  videos: Videos
+notifications:
+  newMovie: New movie
+  newEpisode: New episode
+  newTrack: New track
+  newVideo: New video
+  newItem: New item
+  restarting: The server is restarting
+  stopping: The server is shutting down
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay settings
+  drift: Playback drift correction
+  noGroup: No group available
+  create: Create a new group
+  leave: Leave group
+  groupGone: This group no longer exists.
+  createDenied: You are not allowed to create a group.
+  joinDenied: You are not allowed to join this group.
+  libraryDenied: You do not have access to this group's media.
+  userJoined: "{user} joined the group."
+  userLeft: "{user} left the group."
+  useSpeed: Use SpeedToSync
+  useSkip: Use SkipToSync
+  speedMin: Minimum delay for SpeedToSync (ms)
+  speedMax: Maximum delay for SpeedToSync (ms)
+  speedDuration: SpeedToSync duration (ms)
+  skipMin: Minimum delay for SkipToSync (ms)
+  extraOffset: Extra time offset (ms)
+items:
+  endsAt: "Ends at {time}"
+  inProduction: In production
+  hoursMinutes: "{hours}h {minutes}m"
+  minutes: "{minutes}m"
+errors:
+  forbidden: "Action refused (403): last administrator or insufficient permissions."

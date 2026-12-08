@@ -5,6 +5,7 @@ import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import type { EditorProps } from './Dialog';
+import { t } from '../../../lib/i18n';
 
 export default function Lyrics(props: EditorProps) {
     const id = props.item.Id;
@@ -24,23 +25,23 @@ export default function Lyrics(props: EditorProps) {
                 await refetch();
             }
         } catch (e) {
-            setError(`Échec (${message(e)}).`);
+            setError(t('item.editor.lyrics.failed', { message: message(e) }));
         } finally {
             setBusy(false);
         }
     };
 
     return (
-        <Dialog title={`Paroles : ${props.item.Name}`} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={t('item.editor.lyrics.title', { name: props.item.Name })} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <Alert text={error()} />
-            {current.loading && <p class="text-soft">Chargement…</p>}
+            {current.loading && <p class="text-soft">{t('common.loading')}</p>}
             {!current.loading && (
-                <Show when={current()} fallback={<p class="text-soft">Aucune parole.</p>}>
+                <Show when={current()} fallback={<p class="text-soft">{t('item.editor.lyrics.none')}</p>}>
                     {(l) => (
                         <>
                             <pre class="max-h-60 overflow-y-auto rounded bg-raised p-3 text-sm whitespace-pre-wrap">{(l().Lyrics ?? []).map((x) => x.Text ?? '').join('\n')}</pre>
                             <button type="button" class="danger" data-nav disabled={busy()} onClick={() => void run(() => Music_destroy({ path: { itemId: id } }))}>
-                                Supprimer
+                                {t('common.delete')}
                             </button>
                         </>
                     )}
@@ -54,10 +55,10 @@ export default function Lyrics(props: EditorProps) {
                     disabled={busy()}
                     onClick={() => void run(async () => setFound((await Browse_emptyListAudioByItemIdRemoteSearchLyrics({ path: { itemId: id } })).length), false)}
                 >
-                    Rechercher
+                    {t('common.search')}
                 </button>
                 <label class="btn" tabindex="0" data-nav>
-                    Envoyer un fichier
+                    {t('item.editor.lyrics.upload')}
                     <input
                         type="file"
                         accept=".lrc,.txt"
@@ -73,7 +74,7 @@ export default function Lyrics(props: EditorProps) {
                     />
                 </label>
             </div>
-            {found() === 0 && <p class="text-soft">Aucune parole trouvée.</p>}
+            {found() === 0 && <p class="text-soft">{t('item.editor.lyrics.notFound')}</p>}
         </Dialog>
     );
 }

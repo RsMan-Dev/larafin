@@ -3,6 +3,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import type { JSX } from 'solid-js';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 
 type Zoom = { page: number; ox: number; oy: number; x: number; y: number };
 const NO_ZOOM: Zoom = { page: -1, ox: 50, oy: 50, x: 0, y: 0 };
@@ -126,11 +127,11 @@ export default function Pager<T>(props: {
             </div>
             {props.controls !== false && (
                 <div class="pointer-events-none absolute inset-x-0 top-1/2 flex justify-between px-2">
-                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Suivant' : 'Précédent'}
+                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.next' : 'common.previous')}
                         disabled={props.rtl ? props.index >= last() : props.index <= 0} onClick={() => step(-1)}>
                         <Icon name="chevron_left" />
                     </button>
-                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={props.rtl ? 'Précédent' : 'Suivant'}
+                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.previous' : 'common.next')}
                         disabled={props.rtl ? props.index <= 0 : props.index >= last()} onClick={() => step(1)}>
                         <Icon name="chevron_right" />
                     </button>

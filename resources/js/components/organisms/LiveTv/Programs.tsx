@@ -3,6 +3,7 @@ import Row from '../../molecules/Row';
 import ProgramCard from '../../molecules/ProgramCard';
 import { programs, refresh } from './data';
 import type { Program } from './data';
+import { t } from '../../../lib/i18n';
 
 /** A shelf of programmes for one set of guide filters. */
 export function ProgramShelf(props: { title: string; query: Record<string, string | number | boolean> }) {
@@ -16,13 +17,13 @@ export default function Programs() {
     const ahead = { MinEndDate: now };
     void refresh();
     const sections: [string, Record<string, boolean | string>][] = [
-        ['En ce moment', { IsAiring: true }],
-        ['Programmes à venir', { MinStartDate: now }],
-        ['Épisodes', { ...ahead, IsSeries: true }],
-        ['Films', { ...ahead, IsMovie: true }],
-        ['Sport', { ...ahead, IsSports: true }],
-        ['Enfants', { ...ahead, IsKids: true }],
-        ['Actualités', { ...ahead, IsNews: true }],
+        ['library.livetv.airing', { IsAiring: true }],
+        ['library.livetv.upcoming', { MinStartDate: now }],
+        ['library.livetv.episodes', { ...ahead, IsSeries: true }],
+        ['library.livetv.movies', { ...ahead, IsMovie: true }],
+        ['library.livetv.sports', { ...ahead, IsSports: true }],
+        ['library.livetv.kids', { ...ahead, IsKids: true }],
+        ['library.livetv.news', { ...ahead, IsNews: true }],
     ];
-    return <For each={sections}>{([title, query]) => <ProgramShelf title={title} query={query} />}</For>;
+    return <For each={sections}>{([title, query]) => <ProgramShelf title={t(title)} query={query} />}</For>;
 }

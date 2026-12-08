@@ -8,6 +8,7 @@ import type { DisplayPreferencesDto, DisplayPrefs, User, UserConfiguration } fro
 
 export type { DisplayPrefs };
 import Alert from '../../atoms/Alert';
+import { t } from '../../../lib/i18n';
 
 export type UserConfig = UserConfiguration;
 
@@ -36,13 +37,13 @@ export const saveDisplay = (prefs: DisplayPreferencesDto) =>
         body: prefs,
     }).finally(() => (display = undefined));
 
-export const LANGUAGES: [string, string][] = [
-    ['', "N'importe quelle langue"],
-    ['fra', 'Français'],
-    ['eng', 'Anglais'],
-    ['jpn', 'Japonais'],
-    ['spa', 'Espagnol'],
-    ['deu', 'Allemand'],
+export const languages = (): [string, string][] => [
+    ['', t('prefs.options.anyLanguage')],
+    ['fra', 'Français'], // i18n-ignore
+    ['eng', t('prefs.languages.english')],
+    ['jpn', t('prefs.languages.japanese')],
+    ['spa', t('prefs.languages.spanish')],
+    ['deu', t('prefs.languages.german')],
 ];
 
 const errorText =(err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -85,10 +86,10 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
             </Show>
             {props.children}
             <button type="submit" class="primary" data-nav disabled={busy()}>
-                Enregistrer
+                {t('common.save')}
             </button>
             {saved() && (
-                <output class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-raised px-5 py-3 text-sm">Enregistré</output>
+                <output class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-raised px-5 py-3 text-sm">{t('common.saved')}</output>
             )}
         </form>
     );

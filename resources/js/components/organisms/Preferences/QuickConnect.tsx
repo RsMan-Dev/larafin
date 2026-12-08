@@ -1,5 +1,6 @@
 import { createSignal, Show } from 'solid-js';
 import { userId } from '../../../lib/api';
+import { t } from '../../../lib/i18n';
 import { QuickConnect_authorize } from '../../../api/apis/QuickConnect';
 import Alert from '../../atoms/Alert';
 
@@ -22,13 +23,10 @@ export default function QuickConnect() {
     };
     return (
         <form class="flex flex-col space-y-6" onSubmit={submit}>
-            <h2 class="text-xl font-semibold">Connexion rapide</h2>
-            <p class="text-soft">
-                Pour utiliser la connexion rapide, appuyez sur le bouton 'Connexion rapide' de l'appareil à connecter et entrez le
-                code affiché ci-dessous.
-            </p>
+            <h2 class="text-xl font-semibold">{t('prefs.quickConnect.heading')}</h2>
+            <p class="text-soft">{t('prefs.quickConnect.help')}</p>
             <label class="stack text-sm text-soft">
-                Code de connexion rapide
+                {t('prefs.quickConnect.code')}
                 <input
                     data-nav
                     value={code()}
@@ -37,12 +35,12 @@ export default function QuickConnect() {
                 />
             </label>
             <button type="submit" class="primary" data-nav>
-                Autoriser
+                {t('prefs.quickConnect.authorize')}
             </button>
             <Show when={error()}>
                 <Alert text={error()} />
             </Show>
-            {done() && <p role="status" class="text-soft">Appareil autorisé.</p>}
+            {done() && <p role="status" class="text-soft">{t('prefs.quickConnect.authorized')}</p>}
         </form>
     );
 }

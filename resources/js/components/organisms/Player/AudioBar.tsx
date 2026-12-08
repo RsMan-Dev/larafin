@@ -4,6 +4,7 @@ import { imageUrl } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
 import { clock } from '../../../lib/time';
+import { t } from '../../../lib/i18n';
 import LyricsView from './LyricsView';
 import QueueList from './QueueList';
 import { player } from '../../../player/controller';
@@ -25,12 +26,12 @@ export default function AudioBar() {
             {(song) => (
                 <>
                 <div class="h-24" />
-                <section class="fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl" aria-label="Lecture en cours">
+                <section class="fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl" aria-label={t('player.controls.nowPlaying')}>
                     {panel() === 'queue' && <QueueList />}
                     {panel() === 'lyrics' && <LyricsView compact itemId={song().Id} />}
                     <input
                         type="range"
-                        aria-label="Position"
+                        aria-label={t('player.controls.position')}
                         class="block h-2 w-full"
                         min="0"
                         max={np().runtimeTicks / 1e7 || 1}
@@ -46,39 +47,39 @@ export default function AudioBar() {
                                 {(song().Artists as string[] | undefined)?.join(', ')} · {clock(np().positionTicks / 1e7)} / {clock(np().runtimeTicks / 1e7)}
                             </p>
                         </div>
-                        <button type="button" data-nav class="icon" aria-label="Aléatoire" onClick={player.toggleShuffle}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.shuffle')} onClick={player.toggleShuffle}>
                             <Icon name="shuffle" class={np().shuffled ? 'text-accent' : ''} />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label="Précédent" onClick={player.previous}>
+                        <button type="button" data-nav class="icon" aria-label={t('common.previous')} onClick={player.previous}>
                             <Icon name="skip_previous" />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label={np().paused ? 'Lire' : 'Pause'} onClick={player.togglePause}>
+                        <button type="button" data-nav class="icon" aria-label={np().paused ? t('common.play') : t('player.controls.pause')} onClick={player.togglePause}>
                             <Icon name={np().paused ? 'play_arrow' : 'pause'} />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label="Suivant" onClick={player.next}>
+                        <button type="button" data-nav class="icon" aria-label={t('common.next')} onClick={player.next}>
                             <Icon name="skip_next" />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label="Répéter" onClick={player.cycleRepeat}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.repeat')} onClick={player.cycleRepeat}>
                             <Icon name={np().repeat === 'one' ? 'repeat_one' : 'repeat'} class={np().repeat === 'none' ? '' : 'text-accent'} />
                         </button>
                         {song().HasLyrics && (
-                            <button type="button" data-nav class="icon" aria-label="Paroles" onClick={() => toggle('lyrics')}>
+                            <button type="button" data-nav class="icon" aria-label={t('player.controls.lyrics')} onClick={() => toggle('lyrics')}>
                                 <Icon name="lyrics" />
                             </button>
                         )}
-                        <Link href="/web/lyrics" class="btn icon" aria-label="Page des paroles" data-nav>
+                        <Link href="/web/lyrics" class="btn icon" aria-label={t('player.controls.lyricsPage')} data-nav>
                             <Icon name="open_in_new" />
                         </Link>
-                        <button type="button" data-nav class="icon" aria-label="File d'attente" onClick={() => toggle('queue')}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.queue')} onClick={() => toggle('queue')}>
                             <Icon name="queue_music" />
                         </button>
-                        <Link href="/web/queue" class="btn icon" aria-label="Lecture en cours" data-nav>
+                        <Link href="/web/queue" class="btn icon" aria-label={t('player.controls.nowPlaying')} data-nav>
                             <Icon name="playlist_play" />
                         </Link>
-                        <button type="button" data-nav class="icon" aria-label="Plus" onClick={() => void openItemMenu(song(), { inList: true, siblings: np().queue })}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.more')} onClick={() => void openItemMenu(song(), { inList: true, siblings: np().queue })}>
                             <Icon name="more_vert" />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label="Arrêter" onClick={player.stop}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.stop')} onClick={player.stop}>
                             <Icon name="stop" />
                         </button>
                     </div>

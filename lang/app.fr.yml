@@ -1,0 +1,107 @@
+shell:
+  home: Accueil
+  favorites: Favoris
+  media: Médias
+  admin: Administration
+  user: Utilisateur
+  logout: Se déconnecter
+  menu: Menu
+  search: Recherche
+  preferences: Préférences
+  dashboard: Tableau de bord
+  users: Utilisateurs
+  libraries: Bibliothèques
+  playback: Lecture
+  tasks: Tâches planifiées
+  activity: Activité
+home:
+  myMedia: Mes médias
+  resume: Reprendre
+  resumeAudio: Reprendre l'écoute
+  resumeBook: Reprendre la lecture
+  nextUp: À suivre
+  latest: "{name}, ajouts récents"
+  noFavorites: Aucun favori
+search:
+  title: Recherche
+  placeholder: "Titres, personnes, albums…"
+  suggestions: Suggestions
+  noResults: Aucun résultat
+login:
+  title: Connexion
+  users: Utilisateurs
+  user: Utilisateur
+  password: Mot de passe
+  remember: Se souvenir de moi
+  submit: Se connecter
+  quick: Connexion rapide
+  forgot: Mot de passe oublié ?
+  quickCode: Code de connexion rapide
+  quickHelp: "Saisissez ce code dans un appareil déjà connecté (Paramètres > Connexion rapide)."
+  quickApproved: "Code approuvé, connexion…"
+wizard:
+  finish: Terminer
+  finishTitle: Terminé
+  finishText: "Votre serveur est configuré. Connectez-vous avec le compte que vous venez de créer."
+  libraries: Bibliothèques
+  addLibrary: Ajouter une bibliothèque
+  remoteAccess: Accès distant
+  allowRemote: Autoriser les connexions à distance à ce serveur
+  portMapping: Activer le mappage automatique des ports
+  metadata: Langue des métadonnées
+  metadataHelp: Choisissez la langue et le pays des informations téléchargées sur vos médias.
+  metadataLanguage: Langue préférée
+  metadataCountry: Pays/Région
+  welcome: Bienvenue sur larafin
+  welcomeText: Quelques étapes pour configurer votre serveur. Commencez par choisir votre langue.
+  displayLanguage: Langue d'affichage
+  profile: Votre profil
+  username: Nom d'utilisateur
+  password: Mot de passe
+  passwordAgain: Confirmation du mot de passe
+  passwordMismatch: Les mots de passe ne correspondent pas.
+types:
+  movies: Films
+  series: Séries
+  episodes: Épisodes
+  collections: Collections
+  artists: Artistes
+  albums: Albums
+  people: Personnes
+  tracks: Morceaux
+  videos: Vidéos
+notifications:
+  newMovie: Nouveau film
+  newEpisode: Nouvel épisode
+  newTrack: Nouvelle piste
+  newVideo: Nouvelle vidéo
+  newItem: Nouvel élément
+  restarting: Le serveur redémarre
+  stopping: Le serveur s'arrête
+syncplay:
+  title: SyncPlay
+  settings: Paramètres SyncPlay
+  drift: Correction de la dérive de lecture
+  noGroup: Aucun groupe disponible
+  create: Créer un nouveau groupe
+  leave: Quitter le groupe
+  groupGone: Ce groupe n'existe plus.
+  createDenied: Vous n'avez pas le droit de créer un groupe.
+  joinDenied: Vous n'avez pas le droit de rejoindre ce groupe.
+  libraryDenied: Vous n'avez pas accès aux médias de ce groupe.
+  userJoined: "{user} a rejoint le groupe."
+  userLeft: "{user} a quitté le groupe."
+  useSpeed: Utiliser SpeedToSync
+  useSkip: Utiliser SkipToSync
+  speedMin: Délai minimum pour SpeedToSync (ms)
+  speedMax: Délai maximum pour SpeedToSync (ms)
+  speedDuration: Durée de SpeedToSync (ms)
+  skipMin: Délai minimum pour SkipToSync (ms)
+  extraOffset: Décalage de temps supplémentaire (ms)
+items:
+  endsAt: "Se terminera à {time}"
+  inProduction: En production
+  hoursMinutes: "{hours}h {minutes}m"
+  minutes: "{minutes}m"
+errors:
+  forbidden: "Action refusée (403) : dernier administrateur ou droits insuffisants."

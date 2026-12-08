@@ -1,4 +1,5 @@
 import { For, Show, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Backup_create, Backup_index, Backup_restore } from '../../api/apis/Backup';
 import type { Manifest, Options } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
@@ -11,10 +12,10 @@ import Dialog from '../../components/molecules/Dialog';
 import { loaded } from '../../components/organisms/Admin/ConfigForm';
 
 const PARTS: [keyof Options, string][] = [
-    ['Database', 'Base de données'],
-    ['Metadata', 'Métadonnées'],
-    ['Subtitles', 'Sous-titres'],
-    ['Trickplay', 'Images trickplay'],
+    ['Database', 'admin.backups.parts.database'],
+    ['Metadata', 'admin.backups.parts.metadata'],
+    ['Subtitles', 'admin.backups.parts.subtitles'],
+    ['Trickplay', 'admin.backups.parts.trickplay'],
 ];
 const fileName = (path: string) => path.split('/').pop() ?? path;
 // The server stamps archives with Unix seconds; Jellyfin sends an ISO date.
@@ -40,7 +41,7 @@ export default function Backups() {
     };
 
     return (
-        <AdminLayout section="backups" title="Sauvegardes">
+        <AdminLayout section="backups" title={t('admin.backups.title')}>
             <div class="grid max-w-3xl gap-4">
                 <Alert text={error() || (backups.error && message(backups.error))} />
                 <Show when={notice()}>
@@ -52,20 +53,20 @@ export default function Backups() {
                     data-nav
                     onClick={() => setCreating({ Database: true, Metadata: false, Subtitles: false, Trickplay: false })}
                 >
-                    Créer une sauvegarde
+                    {t('admin.backups.createTitle')}
                 </button>
                 <ul class="surface grid divide-y divide-line">
-                    <For each={loaded(backups)} fallback={<li class="px-4 py-3 text-muted">Aucune sauvegarde</li>}>
+                    <For each={loaded(backups)} fallback={<li class="px-4 py-3 text-muted">{t('admin.backups.none')}</li>}>
                         {(b) => (
                             <li class="flex items-center space-x-4 px-4 py-3">
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate">{fileName(b.Path ?? '')}</p>
                                     <p class="truncate text-sm text-muted">
-                                        {when(b.DateCreated ?? '')} · version {b.ServerVersion} · {PARTS.filter(([k]) => b.Options?.[k]).map(([, label]) => label).join(', ')}
+                                        {when(b.DateCreated ?? '')} · {t('admin.backups.version', { version: b.ServerVersion ?? '' })} · {PARTS.filter(([k]) => b.Options?.[k]).map(([, label]) => t(label)).join(', ')}
                                     </p>
                                 </div>
                                 <button type="button" data-nav onClick={() => setRestoring(b)}>
-                                    Restaurer
+                                    {t('admin.backups.restore')}
                                 </button>
                             </li>
                         )}
@@ -74,9 +75,9 @@ export default function Backups() {
             </div>
             <Show when={creating()}>
                 {(o) => (
-                    <Dialog title="Créer une sauvegarde" onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>Fermer</button>}>
+                    <Dialog title={t('admin.backups.createTitle')} onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>{t('common.close')}</button>}>
                         <For each={PARTS}>
-                            {([key, label]) => <CheckField label={label} checked={o()[key] ?? false} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
+                            {([key, label]) => <CheckField label={t(label)} checked={o()[key] ?? false} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
                         </For>
                         <button
                             type="button"
@@ -85,10 +86,10 @@ export default function Backups() {
                             onClick={() => {
                                 const body = o();
                                 setCreating();
-                                void act(Backup_create({ body }), 'Sauvegarde créée');
+                                void act(Backup_create({ body }), t('admin.backups.created'));
                             }}
                         >
-                            Créer
+                            {t('admin.backups.create')}
                         </button>
                     </Dialog>
                 )}
@@ -96,14 +97,14 @@ export default function Backups() {
             <Show when={restoring()}>
                 {(b) => (
                     <Confirm
-                        title="Restaurer la sauvegarde ?"
-                        text="Le serveur redémarre et remplace ses données par celles de la sauvegarde."
-                        action="Restaurer"
+                        title={t('admin.backups.restoreTitle')}
+                        text={t('admin.backups.restoreText')}
+                        action={t('admin.backups.restore')}
                         onClose={() => setRestoring()}
                         onConfirm={() => {
                             const name = fileName(b().Path ?? '');
                             setRestoring();
-                            void act(Backup_restore({ body: { ArchiveFileName: name } }), 'Restauration demandée : le serveur redémarre');
+                            void act(Backup_restore({ body: { ArchiveFileName: name } }), t('admin.backups.restoring'));
                         }}
                     />
                 )}

@@ -1,4 +1,5 @@
 import { For, createResource, createSignal } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { Dashboard_activity } from '../../api/apis/Dashboard';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
@@ -8,9 +9,9 @@ import Icon from '../../components/atoms/Icon';
 
 const PAGE = 50;
 const FILTERS = [
-    ['Tout', undefined],
-    ['Utilisateurs', true],
-    ['Système', false],
+    ['admin.activity.all', undefined],
+    ['admin.activity.users', true],
+    ['admin.activity.system', false],
 ] as const;
 
 export default function Activity() {
@@ -23,7 +24,7 @@ export default function Activity() {
     const total = () => log()?.TotalRecordCount ?? 0;
 
     return (
-        <AdminLayout section="activity" title="Activité">
+        <AdminLayout section="activity" title={t('admin.activity.title')}>
             <div class="flex flex-wrap items-center justify-between">
                 <div class="mr-4 mb-4 flex space-x-2">
                     <For each={FILTERS}>
@@ -38,20 +39,20 @@ export default function Activity() {
                                     setStart(0);
                                 }}
                             >
-                                {label}
+                                {t(label)}
                             </button>
                         )}
                     </For>
                 </div>
                 <div class="mb-4 flex items-center space-x-4 text-sm text-muted">
                     <span>
-                        {total() ? start() + 1 : 0}-{Math.min(start() + PAGE, total())} sur {total()}
+                        {t('admin.activity.range', { from: total() ? start() + 1 : 0, to: Math.min(start() + PAGE, total()), total: total() })}
                     </span>
                     <button
                         type="button"
                         class="icon"
                         data-nav
-                        aria-label="Page précédente"
+                        aria-label={t('admin.activity.previousPage')}
                         disabled={start() === 0}
                         onClick={() => setStart(Math.max(0, start() - PAGE))}
                     >
@@ -61,7 +62,7 @@ export default function Activity() {
                         type="button"
                         class="icon"
                         data-nav
-                        aria-label="Page suivante"
+                        aria-label={t('admin.activity.nextPage')}
                         disabled={start() + PAGE >= total()}
                         onClick={() => setStart(start() + PAGE)}
                     >
@@ -74,11 +75,11 @@ export default function Activity() {
                 <table class="w-full text-left text-sm">
                     <thead class="text-muted">
                         <tr class="border-b border-line">
-                            <th class="px-4 py-3 font-medium">Heure</th>
-                            <th class="px-4 py-3 font-medium">Niveau</th>
-                            <th class="px-4 py-3 font-medium">Utilisateur</th>
-                            <th class="px-4 py-3 font-medium">Nom</th>
-                            <th class="px-4 py-3 font-medium">Synopsis</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.activity.time')}</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.activity.level')}</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.activity.user')}</th>
+                            <th class="px-4 py-3 font-medium">{t('common.name')}</th>
+                            <th class="px-4 py-3 font-medium">{t('admin.activity.overview')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -94,7 +95,7 @@ export default function Activity() {
                                     </td>
                                     <td class="px-4 py-3">
                                         <Icon name={e.UserId ? 'person' : 'dns'} size={20} class="text-muted" />
-                                        <span class="sr-only">{e.UserId ? 'Utilisateur' : 'Système'}</span>
+                                        <span class="sr-only">{e.UserId ? t('admin.activity.user') : t('admin.activity.system')}</span>
                                     </td>
                                     <td class="px-4 py-3">{e.Name}</td>
                                     <td class="px-4 py-3 text-muted">{e.ShortOverview}</td>

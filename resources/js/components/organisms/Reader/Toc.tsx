@@ -1,5 +1,6 @@
 import { For } from 'solid-js';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 
 export type NavItem = { href: string; label: string; subitems?: NavItem[] };
 
@@ -31,11 +32,11 @@ export default function Toc(props: { items: NavItem[]; onPick: (href: string) =>
     return (
         <aside class="fixed inset-y-0 left-0 z-20 flex w-80 max-w-full flex-col overflow-y-auto bg-raised text-[#e6e9ef] shadow-lg">
             <header class="flex items-center justify-between px-3 py-3">
-                <h2 class="text-lg font-medium">Table des matières</h2>
+                <h2 class="text-lg font-medium">{t('library.reader.toc')}</h2>
                 <button
                     type="button"
                     data-nav
-                    aria-label="Fermer"
+                    aria-label={t('common.close')}
                     class="icon"
                     onClick={props.onClose}
                 >

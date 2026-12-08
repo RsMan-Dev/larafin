@@ -9,6 +9,7 @@ import { QuickConnect_authenticate, QuickConnect_connect, QuickConnect_enabled, 
 import { Users_authenticateByName } from '../api/apis/Users';
 import { keepToken, lastPage, tokenMode } from '../lib/framed';
 import type { Status } from '../api/types.gen';
+import { t } from '../lib/i18n';
 
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -71,7 +72,7 @@ export default function Login() {
             <Logo />
             <Alert text={error()} />
             {!!users()?.length && (
-                <ul aria-label="Utilisateurs" class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
+                <ul aria-label={t('app.login.users')} class="flex flex-wrap justify-center -ml-6 -mb-6 *:ml-6 *:mb-6">
                     <For each={users()}>
                         {(u) => (
                             <li>
@@ -106,9 +107,9 @@ export default function Login() {
                     form.post('/web/login');
                 }}
             >
-                <h1 class="text-xl font-semibold">Connexion</h1>
+                <h1 class="text-xl font-semibold">{t('app.login.title')}</h1>
                 <label class="stack">
-                    <span class="label">Utilisateur</span>
+                    <span class="label">{t('app.login.user')}</span>
                     <input
                         type="text"
                         value={form.data.name}
@@ -119,7 +120,7 @@ export default function Login() {
                     </Show>
                 </label>
                 <label class="stack">
-                    <span class="label">Mot de passe</span>
+                    <span class="label">{t('app.login.password')}</span>
                     <input
                         type="password"
                         ref={password}
@@ -130,30 +131,30 @@ export default function Login() {
                         <span class="text-sm text-red-400">{form.errors.password}</span>
                     </Show>
                 </label>
-                <CheckField label="Se souvenir de moi" checked={form.data.remember} onChange={(v) => form.setData('remember', v)} />
+                <CheckField label={t('app.login.remember')} checked={form.data.remember} onChange={(v) => form.setData('remember', v)} />
                 <button type="submit" disabled={form.processing} class="primary w-full">
-                    Se connecter
+                    {t('app.login.submit')}
                 </button>
                 <Show when={enabled()}>
                     <button type="button" data-nav class="w-full" onClick={startQuick}>
-                        Connexion rapide
+                        {t('app.login.quick')}
                     </button>
                 </Show>
                 <a href="/web/forgotpasswordpin" data-nav class="btn w-full">
-                    Mot de passe oublié ?
+                    {t('app.login.forgot')}
                 </a>
             </form>
             <Show when={quick()}>
                 {(s) => (
                     <section class="surface flex w-full max-w-sm flex-col items-center space-y-3 p-6 text-center">
-                        <p class="label">Code de connexion rapide</p>
+                        <p class="label">{t('app.login.quickCode')}</p>
                         <p class="text-5xl font-bold tracking-widest text-accent">{s().Code}</p>
                         {!approved() ? (
                             <p class="text-sm text-soft">
-                                Saisissez ce code dans un appareil déjà connecté (Paramètres &gt; Connexion rapide).
+                                {t('app.login.quickHelp')}
                             </p>
                         ) : (
-                            <p class="text-soft">Code approuvé, connexion…</p>
+                            <p class="text-soft">{t('app.login.quickApproved')}</p>
                         )}
                     </section>
                 )}

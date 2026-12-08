@@ -2,6 +2,7 @@ import { createResource, For } from 'solid-js';
 import { userId } from '../../../lib/api';
 import { isItem, listItems, type Entry } from '../../../lib/items';
 import { clock } from '../../../lib/time';
+import { t } from '../../../lib/i18n';
 import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import ListRow from '../../molecules/ListRow';
 import { start } from '../Library/selectionStore';
@@ -29,23 +30,23 @@ export function Tracks(props: { id: string }) {
             {
         !!tracks()?.length && (
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">Pistes</h2>
+                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.music.tracks')}</h2>
                 <ol class="divide-y divide-line">
                     <For each={tracks()}>
-                        {(t, i) => (
+                        {(track, i) => (
                             <>
-                                {new Set((tracks() ?? []).map(disc)).size > 1 && (i() === 0 || disc(tracks()![i() - 1]) !== disc(t)) && (
-                                    <li class="px-3 pb-1 pt-4 font-semibold text-soft">Disque {disc(t)}</li>
+                                {new Set((tracks() ?? []).map(disc)).size > 1 && (i() === 0 || disc(tracks()![i() - 1]) !== disc(track)) && (
+                                    <li class="px-3 pb-1 pt-4 font-semibold text-soft">{t('item.details.music.disc', { disc: disc(track) })}</li>
                                 )}
                                 <li>
                                     <ListRow
-                                        item={t}
+                                        item={track}
                                         image="none"
-                                        index={isItem(t) ? t.IndexNumber : undefined}
+                                        index={isItem(track) ? track.IndexNumber : undefined}
                                         onPlay={from(i())}
-                                        lines={[t.Name, credit(t)]}
-                                        side={isItem(t) && t.RunTimeTicks ? [clock(t.RunTimeTicks / 1e7)] : []}
-                                        menu={{ inList: true, siblings: tracks(), onSelect: () => start(t) }}
+                                        lines={[track.Name, credit(track)]}
+                                        side={isItem(track) && track.RunTimeTicks ? [clock(track.RunTimeTicks / 1e7)] : []}
+                                        menu={{ inList: true, siblings: tracks(), onSelect: () => start(track) }}
                                     />
                                 </li>
                             </>
@@ -71,7 +72,7 @@ export function MoreFromArtist(props: { item: Entry }) {
     return (
         (artist() || owners().length > 0) && (
             <Shelf
-                title={artist() ? 'Apparaît sur' : `Plus de ${owners()[0]?.Name}`}
+                title={artist() ? t('item.details.music.appearsOn') : t('item.details.music.moreFrom', { name: owners()[0]?.Name ?? '' })}
                 load={() => Items_indexUsersByUserId({ path: { userId: userId() }, query: query() })}
                 shape="square"
             />

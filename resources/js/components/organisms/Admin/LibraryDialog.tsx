@@ -2,18 +2,24 @@ import { For, createMemo, createSignal, type JSX } from 'solid-js';
 import { Libraries_addPath, Libraries_destroy, Libraries_removePath, Libraries_rename, Libraries_store } from '../../../api/apis/Libraries';
 import Icon from '../../atoms/Icon';
 import type { Dialog, VirtualFolder } from '../../molecules/LibraryCard';
+import { t } from '../../../lib/i18n';
 import { pickFolder } from './FolderBrowser';
 import LibraryOptions from './LibraryOptions';
 import BaseDialog from '../../molecules/Dialog';
 
-const TITLES: Record<Dialog['kind'], string> = {
-    add: 'Ajouter une bibliothèque',
-    rename: 'Renommer',
-    delete: 'Supprimer la bibliothèque',
-    paths: 'Gérer les dossiers',
-    options: 'Options de la bibliothèque',
-};
-const KINDS: [string, string][] = [['movies', 'Films'], ['tvshows', 'Séries'], ['music', 'Musique'], ['boxsets', 'Collections']];
+const titles = (): Record<Dialog['kind'], string> => ({
+    add: t('adminui.library.titles.add'),
+    rename: t('adminui.library.titles.rename'),
+    delete: t('adminui.library.titles.delete'),
+    paths: t('adminui.library.titles.paths'),
+    options: t('adminui.library.titles.options'),
+});
+const kinds = (): [string, string][] => [
+    ['movies', t('adminui.library.kinds.movies')],
+    ['tvshows', t('adminui.library.kinds.tvshows')],
+    ['music', t('adminui.library.kinds.music')],
+    ['boxsets', t('adminui.library.kinds.boxsets')],
+];
 
 type Done = (call: Promise<unknown>, reload?: boolean) => void;
 
@@ -27,12 +33,12 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
         rename: () => <Rename name={name()} done={props.done} close={props.close} />,
         delete: () => (
             <div class="grid gap-4">
-                <p>Supprimer la bibliothèque « {name()} » ?</p>
+                <p>{t('adminui.library.deleteConfirm', { name: name() })}</p>
                 <button type="button" class="btn danger justify-self-start" data-nav onClick={() => {
                     props.done(Libraries_destroy({ query: { name: name() } }));
                     props.close();
                 }}>
-                    Supprimer
+                    {t('common.delete')}
                 </button>
             </div>
         ),
@@ -40,7 +46,7 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
         paths: () => <Paths name={name()} locations={folder()?.Locations ?? []} done={props.done} />,
     };
     return (
-        <BaseDialog title={TITLES[props.dialog.kind]} onClose={props.close} footer={<button type="button" data-nav onClick={props.close}>Fermer</button>}>
+        <BaseDialog title={titles()[props.dialog.kind]} onClose={props.close} footer={<button type="button" data-nav onClick={props.close}>{t('common.close')}</button>}>
             {panes[kind()]()}
         </BaseDialog>
     );
@@ -57,23 +63,23 @@ function Add(props: { done: Done; close: () => void }) {
             props.close();
         }}>
             <label class="grid gap-1 text-sm text-muted">
-                Nom
+                {t('common.name')}
                 <input class="w-full min-w-0" required value={name()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
-                Type de contenu
+                {t('adminui.library.contentType')}
                 <select class="w-full min-w-0" onChange={(e) => setKind(e.currentTarget.value)}>
-                    <For each={KINDS}>{([val, text]) => <option value={val} selected={val === kind()}>{text}</option>}</For>
+                    <For each={kinds()}>{([val, text]) => <option value={val} selected={val === kind()}>{text}</option>}</For>
                 </select>
             </label>
             <label class="grid gap-1 text-sm text-muted">
-                Chemin du dossier
+                {t('adminui.library.folderPath')}
                 <span class="flex space-x-2">
                     <input class="w-full min-w-0 flex-1" required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
-                    <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
+                    <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>{t('adminui.folder.browse')}</button>
                 </span>
             </label>
-            <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>
+            <button type="submit" class="primary justify-self-start" data-nav>{t('common.add')}</button>
         </form>
     );
 }
@@ -87,10 +93,10 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
             props.close();
         }}>
             <label class="grid gap-1 text-sm text-muted">
-                Nom
+                {t('common.name')}
                 <input class="w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
-            <button type="submit" class="primary justify-self-start" data-nav>Renommer</button>
+            <button type="submit" class="primary justify-self-start" data-nav>{t('adminui.library.titles.rename')}</button>
         </form>
     );
 }
@@ -104,7 +110,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                     {(p) => (
                         <li class="flex items-center justify-between space-x-2">
                             <span class="truncate">{p}</span>
-                            <button type="button" class="btn icon" data-nav aria-label={`Retirer ${p}`} onClick={() => props.done(Libraries_removePath({ query: { name: props.name, path: p } }))}>
+                            <button type="button" class="btn icon" data-nav aria-label={t('adminui.library.removePath', { path: p })} onClick={() => props.done(Libraries_removePath({ query: { name: props.name, path: p } }))}>
                                 <Icon name="delete" />
                             </button>
                         </li>
@@ -116,9 +122,9 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                 props.done(Libraries_addPath({ body: { Name: props.name, Path: path() } }));
                 setPath('');
             }}>
-                <input class="w-full min-w-0 flex-1" required aria-label="Nouveau chemin" value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
-                <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>Parcourir</button>
-                <button type="submit" class="primary justify-self-start" data-nav>Ajouter</button>
+                <input class="w-full min-w-0 flex-1" required aria-label={t('adminui.library.newPath')} value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>{t('adminui.folder.browse')}</button>
+                <button type="submit" class="primary justify-self-start" data-nav>{t('common.add')}</button>
             </form>
         </div>
     );

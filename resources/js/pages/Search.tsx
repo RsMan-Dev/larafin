@@ -12,6 +12,7 @@ import { installNav } from '../input/nav';
 import type { Entry } from '../lib/items';
 import Slot from '../extensions/Slot';
 import type { CardShape } from '../types';
+import { t } from '../lib/i18n';
 
 const find = (types: string) => (term: string) =>
     Items_indexUsersByUserId({
@@ -27,15 +28,15 @@ const find = (types: string) => (term: string) =>
     }).then((r) => r.Items, () => []);
 
 const ROWS: [string, CardShape, (term: string) => Promise<Entry[]>][] = [
-    ['Films', 'portrait', find('Movie')],
-    ['Séries', 'portrait', find('Series')],
-    ['Épisodes', 'backdrop', find('Episode')],
-    ['Personnes', 'portrait', (term) => Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => [])],
-    ['Collections', 'portrait', find('BoxSet')],
-    ['Artistes', 'square', find('MusicArtist')],
-    ['Albums', 'square', find('MusicAlbum')],
-    ['Morceaux', 'square', find('Audio')],
-    ['Vidéos', 'backdrop', find('Video')],
+    ['app.types.movies', 'portrait', find('Movie')],
+    ['app.types.series', 'portrait', find('Series')],
+    ['app.types.episodes', 'backdrop', find('Episode')],
+    ['app.types.people', 'portrait', (term) => Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => [])],
+    ['app.types.collections', 'portrait', find('BoxSet')],
+    ['app.types.artists', 'square', find('MusicArtist')],
+    ['app.types.albums', 'square', find('MusicAlbum')],
+    ['app.types.tracks', 'square', find('Audio')],
+    ['app.types.videos', 'backdrop', find('Video')],
 ];
 
 /** One request per row for the debounced term; the resource drops stale answers. */
@@ -48,9 +49,9 @@ function Results(props: { term: () => string; kind: () => string }) {
     return (
         <>
             <For each={rows}>
-                {(r) => <Row title={r.title} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
+                {(r) => <Row title={t(r.title)} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
             </For>
-            {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">Aucun résultat</p>}
+            {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">{t('app.search.noResults')}</p>}
         </>
     );
 }
@@ -65,7 +66,7 @@ function Suggestions() {
 
     return (
         <section>
-            <h2 class="mb-4 text-[1.4rem] font-semibold">Suggestions</h2>
+            <h2 class="mb-4 text-[1.4rem] font-semibold">{t('app.search.suggestions')}</h2>
             <ul class="flex flex-col space-y-3 text-lg">
                 <For each={items() ?? []}>
                     {(item) => (
@@ -98,9 +99,9 @@ export default function Search(props: { q: string | null }) {
     };
 
     return (
-        <AppShell title="Recherche" back>
+        <AppShell title={t('app.search.title')} back>
             <div class="relative mb-8">
-                <label for="search-input" class="sr-only">Rechercher</label>
+                <label for="search-input" class="sr-only">{t('common.search')}</label>
                 <Icon name="search" size={26} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" />
                 <input
                     id="search-input"
@@ -108,7 +109,7 @@ export default function Search(props: { q: string | null }) {
                     autofocus
                     autocomplete="off"
                     class="focusable w-full rounded-full bg-raised py-3.5 pr-4 pl-14 text-lg outline-none placeholder:text-muted"
-                    placeholder="Titres, personnes, albums…"
+                    placeholder={t('app.search.placeholder')}
                     value={input()}
                     onInput={(e) => onInput(e.currentTarget.value)}
                 />
@@ -118,7 +119,7 @@ export default function Search(props: { q: string | null }) {
                     <For each={['', ...ROWS.map((r) => r[0])]}>
                         {(label) => (
                             <button type="button" data-nav aria-pressed={kind() === label} class={`bare focusable mr-2 mb-2 rounded-full px-4 py-1.5 text-sm ${kind() === label ? 'bg-soft text-black' : 'bg-raised text-soft'}`} onClick={() => setKind(label)}>
-                                {label || 'Tout'}
+                                {label ? t(label) : t('common.all')}
                             </button>
                         )}
                     </For>

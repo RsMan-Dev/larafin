@@ -3,6 +3,7 @@ import { Startup_configuration, Startup_updateConfiguration } from '../../api/ap
 import { locales } from '../../components/organisms/Admin/locales';
 import SelectField from '../../components/molecules/SelectField';
 import Step, { goNext, message, restoreApi } from '../../components/templates/WizardStep';
+import { t } from '../../lib/i18n';
 
 /** Language and country of the downloaded metadata. */
 export default function Settings() {
@@ -20,10 +21,10 @@ export default function Settings() {
             },
         }).then(() => goNext('settings'), (e) => setError(message(e)));
     return (
-        <Step step="settings" title="Langue des métadonnées" error={error()} next={next}>
-            <p class="text-soft">Choisissez la langue et le pays des informations téléchargées sur vos médias.</p>
-            <SelectField label="Langue préférée" value={language() ?? saved()?.PreferredMetadataLanguage ?? ''} options={[['', ''], ...lang.language()]} onChange={setLanguage} />
-            <SelectField label="Pays/Région" value={country() ?? saved()?.MetadataCountryCode ?? ''} options={[['', ''], ...lang.country()]} onChange={setCountry} />
+        <Step step="settings" title={t('app.wizard.metadata')} error={error()} next={next}>
+            <p class="text-soft">{t('app.wizard.metadataHelp')}</p>
+            <SelectField label={t('app.wizard.metadataLanguage')} value={language() ?? saved()?.PreferredMetadataLanguage ?? ''} options={[['', ''], ...lang.language()]} onChange={setLanguage} />
+            <SelectField label={t('app.wizard.metadataCountry')} value={country() ?? saved()?.MetadataCountryCode ?? ''} options={[['', ''], ...lang.country()]} onChange={setCountry} />
         </Step>
     );
 }

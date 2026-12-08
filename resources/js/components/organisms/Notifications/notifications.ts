@@ -2,8 +2,9 @@ import { Items_indexUsersByUserId } from '../../../api/apis/Items';
 import { FIELDS, userId } from '../../../lib/api';
 import { imageUrl } from '../../../lib/items';
 import { connectRemote, onSocket } from '../../../player/remote';
+import { t } from '../../../lib/i18n';
 
-const NEW: Record<string, string> = { Movie: 'Nouveau film', Episode: 'Nouvel épisode', Audio: 'Nouvelle piste', Video: 'Nouvelle vidéo' };
+const NEW: Record<string, string> = { Movie: 'app.notifications.newMovie', Episode: 'app.notifications.newEpisode', Audio: 'app.notifications.newTrack', Video: 'app.notifications.newVideo' };
 let started = false;
 
 /** A video is playing on this page (the audio queue has no element in the DOM). */
@@ -68,11 +69,11 @@ export function initNotifications() {
             .then((r) =>
                 r.Items.forEach((item) => {
                     const body = item.Type === 'Episode' && item.SeriesName ? `${item.SeriesName} - ${item.Name}` : item.Name;
-                    void show(NEW[item.Type] ?? 'Nouvel élément', body, `newItem${item.Id}`, imageUrl(item, 'Primary', 80), 15000);
+                    void show(t(NEW[item.Type] ?? 'app.notifications.newItem'), body, `newItem${item.Id}`, imageUrl(item, 'Primary', 80), 15000);
                 }),
             )
             .catch(() => undefined);
     });
-    onSocket('ServerRestarting', () => notice('Le serveur redémarre'));
-    onSocket('ServerShuttingDown', () => notice("Le serveur s'arrête"));
+    onSocket('ServerRestarting', () => notice(t('app.notifications.restarting')));
+    onSocket('ServerShuttingDown', () => notice(t('app.notifications.stopping')));
 }

@@ -1,0 +1,211 @@
+details:
+  hero:
+    resumeAt: "Resume at {time}"
+    fromStart: Play from beginning
+    download: Download
+    played: Played
+    favorite: Favorite
+    moreOptions: More options
+    critics: Critics
+    collapse: Collapse
+    expand: Expand
+  info:
+    genre:
+      one: Genre
+      other: Genres
+    albumArtists: Artists
+    director: Director
+    writers: Writers
+    studios: Studios
+    bornOn: "Born {date}"
+    birthPlace: "Place of birth:"
+    mediaInfo: Media info
+    container: Container
+    path: Path
+    absent: Missing
+    bitrate: Bitrate
+    resolution: Resolution
+    codecs: Codecs
+  actions:
+    trailer: Trailer
+    shuffle: Shuffle
+    instantMix: Instant mix
+    cancelRecord: Cancel recording
+    record: Record
+    recordSeries: Record series
+  sources:
+    version: Version
+    video: Video stream
+    audio: Audio stream
+    subtitles: Subtitles
+    off: Off
+  music:
+    tracks: Tracks
+    disc: "Disc {disc}"
+    appearsOn: Appears on
+    moreFrom: "More from {name}"
+  extras:
+    bonus: Bonus
+    parts: Additional parts
+    schedule: Schedule
+  cast:
+    title: "Cast & crew"
+  series:
+    nextUp: Up next
+    seasons: Seasons
+  collection:
+    groups:
+      movies: Movies
+      series: Series
+      episodes: Episodes
+      albums: Albums
+      books: Books
+      collections: Collections
+    videos: Videos
+    content: Contents
+    move: "Move {name}"
+    more: "More for {name}"
+menu:
+  slideshow: Slideshow
+  playFromHere: Play from here
+  stop: Stop playback
+  clearQueue: Clear queue
+  enqueue: Add to queue
+  playNext: Play next
+  shuffle: Shuffle
+  instantMix: Instant mix
+  select: Select
+  addToCollection: Add to collection
+  addToPlaylist: Add to playlist
+  addFailed: Could not add the items.
+  downloadAll: Download all
+  download: Download
+  copyStreamUrl: Copy stream URL
+  deletePlaylist: Delete playlist
+  deleteFailed: Deletion failed.
+  deleteItems: Delete items
+  deleteFile: This will delete the file from disk and your library. Continue?
+  deleteSeries: This will delete the series, all its episodes and their files from disk and your library. Continue?
+  deleteCount:
+    one: "This will delete {count} item from disk and your library. Continue?"
+    other: "This will delete {count} items from disk and your library. Continue?"
+  editPlaylist: Edit playlist
+  editMetadata: Edit metadata
+  editImages: Edit images
+  editSubtitles: Edit subtitles
+  editLyrics: Edit lyrics
+  identify: Identify
+  mediaInfo: More media info
+  record: "Record / manage recording"
+  refreshMetadata: Refresh metadata
+  removeFromPlaylist: Remove from playlist
+  moveTop: Move to top
+  moveBottom: Move to bottom
+  removeFromCollection: Remove from collection
+  viewAlbum: View album
+  viewArtist: View artist
+  viewLyrics: View lyrics
+  playlistPublic: Public playlist
+  destination: Destination
+  create: Create
+  newPlaylist: New playlist
+  newCollection: New collection
+  refresh:
+    scan: Scan for new or changed files
+    missing: Search for missing metadata
+    all: Replace all metadata
+    mode: Mode
+    replaceImages: Replace existing images
+    replaceTrickplay: Replace existing trickplay images
+  media:
+    source: Source
+    none: No information.
+    copy: Copy
+editor:
+  loadFailed: Could not load.
+  metadata:
+    title: "Edit metadata: {name}"
+    saveFailed: "Could not save ({message})."
+    originalTitle: Original title
+    sortTitle: Sort title
+    releaseDate: Release date
+    year: Year
+    endDate: End date
+    status: Status
+    continuing: Continuing
+    ended: Ended
+    unreleased: Unreleased
+    number: Number
+    parentNumber: Season / disc number
+    communityRating: Community rating
+    criticRating: Critic rating
+    officialRating: Parental rating
+    taglines: Taglines
+    overview: Overview
+    genres: Genres
+    tags: Tags
+    studios: Studios
+    providerId: "{name} ID"
+  identify:
+    title: "Identify: {name}"
+    hint: "Enter at least one detail to search online."
+    year: Year
+    providerId: "{name} ID"
+    replaceImages: Replace existing images
+    none: No results.
+    searchFailed: "Search failed ({message})."
+    applyFailed: "Could not apply ({message})."
+  images:
+    title: "Images: {name}"
+    failed: "Failed ({message})."
+    kinds:
+      primary: Primary
+      backdrop: Backdrop
+      logo: Logo
+      thumb: Thumb
+      banner: Banner
+      art: Art
+      disc: Disc
+    earlier: Move earlier
+    later: Move later
+    kb: "{size} KB"
+    upload: Upload a file
+    remote: From the internet
+    pick: Choose an image
+    source: Source
+    all: All
+    allLanguages: All languages
+    searchFailed: Search failed.
+    none: No image found.
+  subtitles:
+    title: "Subtitles: {name}"
+    failed: "Failed ({message})."
+    track: "Track {index}"
+    external: External
+    embedded: Embedded in file
+    none: No subtitles.
+    language: Language
+    upload: Upload a file
+    notFound: No subtitles found.
+  lyrics:
+    title: "Lyrics: {name}"
+    failed: "Failed ({message})."
+    none: No lyrics.
+    upload: Upload a file
+    notFound: No lyrics found.
+  merge:
+    title: "Versions: {name}"
+    failed: "Failed ({message})."
+    searchFailed: "Search failed ({message})."
+    merge: Merge versions
+    count:
+      one: "This item groups {count} version."
+      other: "This item groups {count} versions."
+    split: Split versions
+    hint: Search for the other files to group with this item.
+    term: Search
+    none: No results.
+page:
+  moreEpisodes: More episodes of this season
+  guests: Guests
+  similar: More like this

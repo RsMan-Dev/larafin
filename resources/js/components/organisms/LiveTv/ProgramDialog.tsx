@@ -4,6 +4,7 @@ import Icon from '../../atoms/Icon';
 import RecordingDialog from './RecordingDialog';
 import { airing, cancelSeriesTimer, cancelTimer, channels, seriesTimers, span, timerOf, watch } from './data';
 import type { Program } from './data';
+import { t } from '../../../lib/i18n';
 
 /** A programme's details with its actions: watch the channel, record, cancel the timer or the series. */
 export default function ProgramDialog(props: { program: Program; onClose: () => void }) {
@@ -17,7 +18,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
     return <>{options() ? (
         <RecordingDialog program={p()} timer={timer()} series={rule()} onClose={() => setOptions(false)} />
     ) : (
-        <Dialog title={[p().Name, p().EpisodeTitle].filter(Boolean).join(' - ')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={[p().Name, p().EpisodeTitle].filter(Boolean).join(' - ')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <p class="text-sm text-muted">
                 {names()?.get(p().ChannelId ?? '')} - {span(p().StartDate, p().EndDate)}
             </p>
@@ -34,22 +35,22 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                         if (channelId) void watch(channelId);
                     }}>
                         <Icon name="play_arrow" size={18} />
-                        Regarder
+                        {t('library.livetv.watch')}
                     </button>
                 )}
                 <Show when={timer()}>
                     <button type="button" class="danger" data-nav onClick={() => cancelTimer(timer()!.Id).then(props.onClose)}>
-                        Annuler l'enregistrement
+                        {t('library.livetv.cancelRecording')}
                     </button>
                     <Show when={rule()}>
                         <button type="button" class="danger" data-nav onClick={() => cancelSeriesTimer(rule()!.Id).then(props.onClose)}>
-                            Annuler la série
+                            {t('library.livetv.cancelSeries')}
                         </button>
                     </Show>
                 </Show>
                 <button type="button" data-nav onClick={() => setOptions(true)}>
                     <Icon name="fiber_manual_record" size={18} class="text-red-400" />
-                    {timer() ? 'Options d\'enregistrement' : 'Enregistrer'}
+                    {timer() ? t('library.livetv.recordingOptions') : t('library.livetv.record')}
                 </button>
             </div>
         </Dialog>

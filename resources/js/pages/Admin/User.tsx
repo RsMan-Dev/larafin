@@ -1,5 +1,6 @@
 import { router, useSearchParams } from '../../lib/inertia';
 import { For, Show, createResource, createSignal, type JSX } from 'solid-js';
+import { t } from '../../lib/i18n';
 import { createStore, unwrap } from 'solid-js/store';
 import { Users_password, Users_policy, Users_show, Users_store, Users_update } from '../../api/apis/Users';
 import { Localization_parentalRatings } from '../../api/apis/Localization';
@@ -17,24 +18,35 @@ import ImagePicker from '../../components/molecules/ImagePicker';
 import type { AccessSchedule, User as AdminUser, UserPolicy } from '../../api/types.gen';
 
 const TABS = [
-    ['profile', 'Profil'],
-    ['access', 'Accès'],
-    ['parental', 'Contrôle parental'],
-    ['password', 'Mot de passe'],
+    ['profile', 'admin.user.tabs.profile'],
+    ['access', 'admin.user.tabs.access'],
+    ['parental', 'admin.user.tabs.parental'],
+    ['password', 'admin.user.tabs.password'],
 ] as const;
 
-const DAYS = ['Everyday', 'Weekdays', 'Weekend', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS: [string, string][] = [
+    ['Everyday', 'admin.user.days.everyday'],
+    ['Weekdays', 'admin.user.days.weekdays'],
+    ['Weekend', 'admin.user.days.weekend'],
+    ['Sunday', 'admin.user.days.sunday'],
+    ['Monday', 'admin.user.days.monday'],
+    ['Tuesday', 'admin.user.days.tuesday'],
+    ['Wednesday', 'admin.user.days.wednesday'],
+    ['Thursday', 'admin.user.days.thursday'],
+    ['Friday', 'admin.user.days.friday'],
+    ['Saturday', 'admin.user.days.saturday'],
+];
 
 type BoolKey = { [K in keyof UserPolicy]-?: NonNullable<UserPolicy[K]> extends boolean ? K : never }[keyof UserPolicy];
 const FLAGS: [BoolKey, string][] = [
-    ['EnableRemoteAccess', 'Autoriser les connexions distantes à ce serveur'],
-    ['EnableMediaPlayback', 'Autoriser la lecture de média'],
-    ['EnableAudioPlaybackTranscoding', 'Permettre la lecture audio nécessitant un transcodage'],
-    ['EnableVideoPlaybackTranscoding', 'Permettre la lecture vidéo nécessitant un transcodage'],
-    ['EnablePlaybackRemuxing', 'Permettre la lecture avec remuxage'],
-    ['EnableContentDeletion', 'Autoriser la suppression de contenu'],
-    ['EnableRemoteControlOfOtherUsers', 'Autoriser le contrôle des autres utilisateurs'],
-    ['EnableSharedDeviceControl', 'Autoriser le contrôle des appareils partagés'],
+    ['EnableRemoteAccess', 'admin.user.flags.remoteAccess'],
+    ['EnableMediaPlayback', 'admin.user.flags.media'],
+    ['EnableAudioPlaybackTranscoding', 'admin.user.flags.audioTranscoding'],
+    ['EnableVideoPlaybackTranscoding', 'admin.user.flags.videoTranscoding'],
+    ['EnablePlaybackRemuxing', 'admin.user.flags.remux'],
+    ['EnableContentDeletion', 'admin.user.flags.contentDeletion'],
+    ['EnableRemoteControlOfOtherUsers', 'admin.user.flags.remoteControl'],
+    ['EnableSharedDeviceControl', 'admin.user.flags.sharedDevice'],
 ];
 
 type SetPolicy = <K extends keyof UserPolicy>(key: K, value: UserPolicy[K]) => void;
@@ -61,15 +73,15 @@ function NewUser() {
     return (
         <form onSubmit={create} class="flex max-w-md flex-col space-y-4">
             <Alert text={error()} />
-            <TextField label="Nom" value={name()} onInput={setName} />
-            <TextField label="Mot de passe" type="password" value={password()} onInput={setPassword} />
+            <TextField label={t('common.name')} value={name()} onInput={setName} />
+            <TextField label={t('admin.user.password')} type="password" value={password()} onInput={setPassword} />
             <button
                 type="submit"
                 disabled={busy()}
                 data-nav
                 class="primary mt-2 self-start"
             >
-                Créer
+                {t('admin.user.create')}
             </button>
         </form>
     );
@@ -83,15 +95,15 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
             <ImagePicker store={(data) => Images_userStore({ query: { userId: props.user.Id }, body: data })} destroy={() => Images_userDestroy({ query: { userId: props.user.Id } })} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
-            <TextField label="Nom" value={name()} onInput={setName} />
-            <CheckField label="Autoriser la gestion du serveur à cet utilisateur" checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
-            <CheckField label="Désactiver cet utilisateur" checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
+            <TextField label={t('common.name')} value={name()} onInput={setName} />
+            <CheckField label={t('admin.user.allowAdmin')} checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
+            <CheckField label={t('admin.user.disable')} checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
             <For each={FLAGS}>
-                {([key, label]) => <CheckField label={label} checked={props.policy[key] ?? false} onChange={(v) => props.set(key, v)} />}
+                {([key, label]) => <CheckField label={t(label)} checked={props.policy[key] ?? false} onChange={(v) => props.set(key, v)} />}
             </For>
-            {num('RemoteClientBitrateLimit', 'Débit maximal des clients distants (bit/s, 0 = illimité)')}
-            {num('LoginAttemptsBeforeLockout', 'Tentatives de connexion avant verrouillage (-1 = jamais)')}
-            {num('MaxActiveSessions', 'Sessions actives maximum (0 = illimité)')}
+            {num('RemoteClientBitrateLimit', t('admin.user.bitrateLimit'))}
+            {num('LoginAttemptsBeforeLockout', t('admin.user.loginAttempts'))}
+            {num('MaxActiveSessions', t('admin.user.maxSessions'))}
             <button type="button" class="primary self-start" data-nav
                 onClick={() =>
                     props.save([
@@ -99,7 +111,7 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
                         Users_policy({ path: { userId: props.user.Id }, body: { ...unwrap(props.policy) } }),
                     ])
                 }
-            >Enregistrer</button>
+            >{t('common.save')}</button>
         </div>
     );
 }
@@ -114,7 +126,7 @@ function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void })
     };
     return (
         <div class="flex max-w-2xl flex-col space-y-3">
-            <CheckField label="Activer tous les dossiers multimédias" checked={props.policy.EnableAllFolders ?? false} onChange={(v) => props.set('EnableAllFolders', v)} />
+            <CheckField label={t('admin.user.enableAllFolders')} checked={props.policy.EnableAllFolders ?? false} onChange={(v) => props.set('EnableAllFolders', v)} />
             <For each={data()?.[0].Items}>
                 {(folder) => (
                     <CheckField
@@ -125,7 +137,7 @@ function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void })
                     />
                 )}
             </For>
-            <CheckField label="Activer tous les appareils" checked={props.policy.EnableAllDevices ?? false} onChange={(v) => props.set('EnableAllDevices', v)} />
+            <CheckField label={t('admin.user.enableAllDevices')} checked={props.policy.EnableAllDevices ?? false} onChange={(v) => props.set('EnableAllDevices', v)} />
             <For each={data()?.[1].Items}>
                 {(device) => (
                     <CheckField
@@ -136,7 +148,7 @@ function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void })
                     />
                 )}
             </For>
-            <button type="button" class="primary self-start" data-nav onClick={props.save}>Enregistrer</button>
+            <button type="button" class="primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
         </div>
     );
 }
@@ -149,31 +161,31 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
     return (
         <div class="flex max-w-2xl flex-col space-y-4">
             <label class="stack text-sm text-muted">
-                Classification maximale
+                {t('admin.user.maxRating')}
                 <select
                     data-nav
                     class="w-full"
                     value={props.policy.MaxParentalRating ?? ''}
                     onChange={(e) => props.set('MaxParentalRating', e.currentTarget.value === '' ? null : Number(e.currentTarget.value))}
                 >
-                    <option value="">Aucune limite</option>
+                    <option value="">{t('admin.user.noLimit')}</option>
                     <For each={ratings()}>
                         {(r) => <option value={r.Value ?? ''}>{r.Name}</option>}
                     </For>
                 </select>
             </label>
-            <TagInput label="Types non classés bloqués" values={props.policy.BlockUnratedItems ?? []} onChange={(v) => props.set('BlockUnratedItems', v)} />
-            <TagInput label="Tags autorisés" values={props.policy.AllowedTags ?? []} onChange={(v) => props.set('AllowedTags', v)} />
-            <TagInput label="Tags bloqués" values={props.policy.BlockedTags ?? []} onChange={(v) => props.set('BlockedTags', v)} />
-            <h3 class="mt-2 text-lg">Plages horaires</h3>
+            <TagInput label={t('admin.user.blockUnrated')} values={props.policy.BlockUnratedItems ?? []} onChange={(v) => props.set('BlockUnratedItems', v)} />
+            <TagInput label={t('admin.user.allowedTags')} values={props.policy.AllowedTags ?? []} onChange={(v) => props.set('AllowedTags', v)} />
+            <TagInput label={t('admin.user.blockedTags')} values={props.policy.BlockedTags ?? []} onChange={(v) => props.set('BlockedTags', v)} />
+            <h3 class="mt-2 text-lg">{t('admin.user.schedules')}</h3>
             <For each={props.policy.AccessSchedules ?? []}>
                 {(s, i) => (
                     <div class="flex items-center space-x-3 text-sm">
-                        <span class="flex-1">{`${s.DayOfWeek} de ${s.StartHour} h à ${s.EndHour} h`}</span>
+                        <span class="flex-1">{t('admin.user.schedule', { day: String(s.DayOfWeek), start: String(s.StartHour), end: String(s.EndHour) })}</span>
                         <button
                             type="button"
                             data-nav
-                            aria-label="Retirer la plage"
+                            aria-label={t('admin.user.removeSchedule')}
                             class="icon"
                             onClick={() => props.set('AccessSchedules', (props.policy.AccessSchedules ?? []).filter((_, j) => j !== i()))}
                         >
@@ -184,13 +196,13 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
             </For>
             <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                 <label class="stack text-sm text-muted">
-                    Jour
+                    {t('admin.user.day')}
                     <select data-nav value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
-                        <For each={DAYS}>{(d) => <option value={d}>{d}</option>}</For>
+                        <For each={DAYS}>{([d, key]) => <option value={d}>{t(key)}</option>}</For>
                     </select>
                 </label>
-                <TextField label="Début (h)" type="number" min={0} max={24} value={start()} onInput={(v) => setStart(Number(v))} />
-                <TextField label="Fin (h)" type="number" min={0} max={24} value={end()} onInput={(v) => setEnd(Number(v))} />
+                <TextField label={t('admin.user.start')} type="number" min={0} max={24} value={start()} onInput={(v) => setStart(Number(v))} />
+                <TextField label={t('admin.user.end')} type="number" min={0} max={24} value={end()} onInput={(v) => setEnd(Number(v))} />
                 <button
                     type="button"
                     data-nav
@@ -199,10 +211,10 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
                         props.set('AccessSchedules', [...(props.policy.AccessSchedules ?? []), next]);
                     }}
                 >
-                    Ajouter la plage
+                    {t('admin.user.addSchedule')}
                 </button>
             </div>
-            <button type="button" class="primary self-start" data-nav onClick={props.save}>Enregistrer</button>
+            <button type="button" class="primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
         </div>
     );
 }
@@ -215,16 +227,16 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
     return (
         <div class="flex max-w-md flex-col space-y-3">
             <Alert text={error()} />
-            <TextField label="Nouveau mot de passe" type="password" value={pw()} onInput={setPw} />
-            <TextField label="Confirmation" type="password" value={confirm()} onInput={setConfirm} />
+            <TextField label={t('admin.user.newPassword')} type="password" value={pw()} onInput={setPw} />
+            <TextField label={t('admin.user.confirmPassword')} type="password" value={confirm()} onInput={setConfirm} />
             <div class="flex space-x-2">
                 <button type="button" class="primary self-start" data-nav onClick={() => {
-                    if (pw() !== confirm()) return setError('Les deux mots de passe ne correspondent pas.');
+                    if (pw() !== confirm()) return setError(t('admin.user.passwordMismatch'));
                     setError(null);
                     send(pw());
-                }}>Enregistrer</button>
+                }}>{t('common.save')}</button>
                 <button type="button" data-nav class="mt-4" onClick={() => send('')}>
-                    Vider le mot de passe
+                    {t('admin.user.clearPassword')}
                 </button>
             </div>
         </div>
@@ -241,7 +253,7 @@ function Form(props: { user: AdminUser }) {
     const save = (requests: Promise<unknown>[]) => {
         setError(null);
         Promise.all(requests).then(
-            () => flash(setToast, 'Enregistré'),
+            () => flash(setToast, t('common.saved')),
             (e) => setError(message(e)),
         );
     };
@@ -266,7 +278,7 @@ function Form(props: { user: AdminUser }) {
                             class="nav-link shrink-0"
                             onClick={() => setTab(key)}
                         >
-                            {label}
+                            {t(label)}
                         </button>
                     )}
                 </For>
@@ -289,7 +301,7 @@ function Edit(props: { id: string }) {
 
 export default function User(props: { id: string }) {
     return (
-        <AdminLayout section="users" title={props.id === 'new' ? 'Nouvel utilisateur' : 'Utilisateur'}>
+        <AdminLayout section="users" title={props.id === 'new' ? t('admin.user.newTitle') : t('admin.user.title')}>
             {props.id === 'new' ? <NewUser /> : <Edit id={props.id} />}
         </AdminLayout>
     );

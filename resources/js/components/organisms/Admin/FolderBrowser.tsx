@@ -4,6 +4,7 @@ import { Libraries_contents, Libraries_defaultBrowser, Libraries_parent } from '
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
+import { t } from '../../../lib/i18n';
 import Alert from '../../atoms/Alert';
 
 type Options = { title?: string; includeFiles?: boolean; initialPath?: string };
@@ -26,10 +27,10 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
         const failure = () => start.error ?? entries.error;
 
     return (
-        <Dialog title={props.title ?? 'Choisir un dossier'} onClose={() => props.done(null)}>
+        <Dialog title={props.title ?? t('adminui.folder.title')} onClose={() => props.done(null)}>
                 <form class="flex space-x-2" onSubmit={(e) => { e.preventDefault(); setPath(typed()); }}>
-                    <input class="min-w-0 flex-1" data-nav aria-label="Chemin" value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
-                    <button type="submit" data-nav>Aller</button>
+                    <input class="min-w-0 flex-1" data-nav aria-label={t('adminui.folder.path')} value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
+                    <button type="submit" data-nav>{t('adminui.folder.go')}</button>
                 </form>
                 <Alert text={failure() && message(failure())} />
                 <ul class="surface grid min-h-40 overflow-y-auto">
@@ -51,9 +52,9 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
                     </For>
                 </ul>
                 <div class="flex justify-end space-x-2">
-                    <button type="button" data-nav onClick={() => props.done(null)}>Annuler</button>
+                    <button type="button" data-nav onClick={() => props.done(null)}>{t('common.cancel')}</button>
                     <Show when={path()}>
-                        <button type="button" class="primary" data-nav onClick={() => props.done(path())}>OK</button>
+                        <button type="button" class="primary" data-nav onClick={() => props.done(path())}>{t('common.ok')}</button>
                     </Show>
                 </div>
         </Dialog>

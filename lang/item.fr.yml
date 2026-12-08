@@ -1,0 +1,211 @@
+details:
+  hero:
+    resumeAt: "Reprendre à {time}"
+    fromStart: Depuis le début
+    download: Télécharger
+    played: Vu
+    favorite: Favori
+    moreOptions: Plus d'options
+    critics: Critique
+    collapse: Réduire
+    expand: Développer
+  info:
+    genre:
+      one: Genre
+      other: Genres
+    albumArtists: Artistes
+    director: Réalisateur
+    writers: Scénaristes
+    studios: Studios
+    bornOn: "Né(e) le {date}"
+    birthPlace: "Lieu de naissance :"
+    mediaInfo: Infos média
+    container: Conteneur
+    path: Chemin
+    absent: Absent
+    bitrate: Débit
+    resolution: Résolution
+    codecs: Codecs
+  actions:
+    trailer: Bande-annonce
+    shuffle: Mélanger
+    instantMix: Mix instantané
+    cancelRecord: Annuler l’enregistrement
+    record: Enregistrer
+    recordSeries: Enregistrer la série
+  sources:
+    version: Version
+    video: Flux vidéo
+    audio: Flux audio
+    subtitles: Sous-titres
+    off: Désactivés
+  music:
+    tracks: Pistes
+    disc: "Disque {disc}"
+    appearsOn: Apparaît sur
+    moreFrom: "Plus de {name}"
+  extras:
+    bonus: Bonus
+    parts: Parties supplémentaires
+    schedule: Planning
+  cast:
+    title: "Distribution & équipe"
+  series:
+    nextUp: À suivre
+    seasons: Saisons
+  collection:
+    groups:
+      movies: Films
+      series: Séries
+      episodes: Épisodes
+      albums: Albums
+      books: Livres
+      collections: Collections
+    videos: Vidéos
+    content: Contenu
+    move: "Déplacer {name}"
+    more: "Plus pour {name}"
+menu:
+  slideshow: Diaporama
+  playFromHere: Lire à partir d’ici
+  stop: Arrêter la lecture
+  clearQueue: Vider la file d’attente
+  enqueue: Ajouter à la file d’attente
+  playNext: Lire ensuite
+  shuffle: Mélanger
+  instantMix: Mix instantané
+  select: Sélectionner
+  addToCollection: Ajouter à une collection
+  addToPlaylist: Ajouter à une playlist
+  addFailed: L’ajout a échoué.
+  downloadAll: Tout télécharger
+  download: Télécharger
+  copyStreamUrl: Copier l’URL du flux
+  deletePlaylist: Supprimer la playlist
+  deleteFailed: La suppression a échoué.
+  deleteItems: Supprimer les éléments
+  deleteFile: Cela supprimera le fichier du disque et de votre bibliothèque. Continuer ?
+  deleteSeries: Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?
+  deleteCount:
+    one: "Cela supprimera {count} élément du disque et de votre bibliothèque. Continuer ?"
+    other: "Cela supprimera {count} éléments du disque et de votre bibliothèque. Continuer ?"
+  editPlaylist: Modifier la playlist
+  editMetadata: Modifier les métadonnées
+  editImages: Modifier les images
+  editSubtitles: Modifier les sous-titres
+  editLyrics: Modifier les paroles
+  identify: Identifier
+  mediaInfo: Plus d’infos média
+  record: "Enregistrer / gérer l’enregistrement"
+  refreshMetadata: Actualiser les métadonnées
+  removeFromPlaylist: Retirer de la playlist
+  moveTop: Monter en tête
+  moveBottom: Descendre en queue
+  removeFromCollection: Retirer de la collection
+  viewAlbum: Voir l’album
+  viewArtist: Voir l’artiste
+  viewLyrics: Voir les paroles
+  playlistPublic: Playlist publique
+  destination: Destination
+  create: Créer
+  newPlaylist: Nouvelle playlist
+  newCollection: Nouvelle collection
+  refresh:
+    scan: Rechercher les fichiers nouveaux ou modifiés
+    missing: Rechercher les métadonnées manquantes
+    all: Remplacer toutes les métadonnées
+    mode: Mode
+    replaceImages: Remplacer les images existantes
+    replaceTrickplay: Remplacer les images trickplay existantes
+  media:
+    source: Source
+    none: Aucune information.
+    copy: Copier
+editor:
+  loadFailed: Chargement impossible.
+  metadata:
+    title: "Modifier les métadonnées : {name}"
+    saveFailed: "Enregistrement impossible ({message})."
+    originalTitle: Titre original
+    sortTitle: Titre de tri
+    releaseDate: Date de sortie
+    year: Année
+    endDate: Date de fin
+    status: Statut
+    continuing: Continuing
+    ended: Ended
+    unreleased: Unreleased
+    number: Numéro
+    parentNumber: Numéro de saison / disque
+    communityRating: Note du public
+    criticRating: Note de la critique
+    officialRating: Classification d'âge
+    taglines: Slogans
+    overview: Résumé
+    genres: Genres
+    tags: Tags
+    studios: Studios
+    providerId: "Identifiant {name}"
+  identify:
+    title: "Identifier : {name}"
+    hint: "Saisissez au moins une information pour rechercher l'élément en ligne."
+    year: Année
+    providerId: "Identifiant {name}"
+    replaceImages: Remplacer les images existantes
+    none: Aucun résultat.
+    searchFailed: "Recherche impossible ({message})."
+    applyFailed: "Application impossible ({message})."
+  images:
+    title: "Images : {name}"
+    failed: "Échec ({message})."
+    kinds:
+      primary: Principale
+      backdrop: Arrière-plan
+      logo: Logo
+      thumb: Vignette
+      banner: Bannière
+      art: Art
+      disc: Disque
+    earlier: Avancer
+    later: Reculer
+    kb: "{size} Ko"
+    upload: Envoyer un fichier
+    remote: Depuis Internet
+    pick: Choisir une image
+    source: Source
+    all: Toutes
+    allLanguages: Toutes les langues
+    searchFailed: Recherche impossible.
+    none: Aucune image trouvée.
+  subtitles:
+    title: "Sous-titres : {name}"
+    failed: "Échec ({message})."
+    track: "Piste {index}"
+    external: Externe
+    embedded: Intégré au fichier
+    none: Aucun sous-titre.
+    language: Langue
+    upload: Envoyer un fichier
+    notFound: Aucun sous-titre trouvé.
+  lyrics:
+    title: "Paroles : {name}"
+    failed: "Échec ({message})."
+    none: Aucune parole.
+    upload: Envoyer un fichier
+    notFound: Aucune parole trouvée.
+  merge:
+    title: "Versions : {name}"
+    failed: "Échec ({message})."
+    searchFailed: "Recherche impossible ({message})."
+    merge: Fusionner les versions
+    count:
+      one: "Cet élément regroupe {count} version."
+      other: "Cet élément regroupe {count} versions."
+    split: Séparer les versions
+    hint: Cherchez les autres fichiers à regrouper avec cet élément.
+    term: Recherche
+    none: Aucun résultat.
+page:
+  moreEpisodes: Autres épisodes de la saison
+  guests: Invités
+  similar: Plus comme ceci

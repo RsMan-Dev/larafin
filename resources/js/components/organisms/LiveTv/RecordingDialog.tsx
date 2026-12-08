@@ -7,20 +7,21 @@ import SelectField from '../../molecules/SelectField';
 import { cancelSeriesTimer, cancelTimer, defaults, refresh } from './data';
 import type { SeriesTimerInput } from '../../../api/types.gen';
 import type { Program, SeriesTimer, Timer } from './data';
+import { t } from '../../../lib/i18n';
 
 const DAYS: [string, string][] = [
-    ['Monday', 'Lundi'],
-    ['Tuesday', 'Mardi'],
-    ['Wednesday', 'Mercredi'],
-    ['Thursday', 'Jeudi'],
-    ['Friday', 'Vendredi'],
-    ['Saturday', 'Samedi'],
-    ['Sunday', 'Dimanche'],
+    ['Monday', 'library.livetv.days.monday'],
+    ['Tuesday', 'library.livetv.days.tuesday'],
+    ['Wednesday', 'library.livetv.days.wednesday'],
+    ['Thursday', 'library.livetv.days.thursday'],
+    ['Friday', 'library.livetv.days.friday'],
+    ['Saturday', 'library.livetv.days.saturday'],
+    ['Sunday', 'library.livetv.days.sunday'],
 ];
 const KEEP: [string, string][] = [
-    ['UntilDeleted', 'Jusqu\'à suppression manuelle'],
-    ['UntilSpaceNeeded', 'Jusqu\'à manque de place'],
-    ['UntilWatched', 'Jusqu\'à visionnage'],
+    ['UntilDeleted', 'library.livetv.keepUntil.untilDeleted'],
+    ['UntilSpaceNeeded', 'library.livetv.keepUntil.untilSpaceNeeded'],
+    ['UntilWatched', 'library.livetv.keepUntil.untilWatched'],
 ];
 
 /** The recording options of a programme (new), of a timer or of a series timer (existing); padding is shown in minutes. */
@@ -67,38 +68,38 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
             await refresh();
             props.onClose();
         } catch (err) {
-            setError(`Erreur : ${err}`);
+            setError(t('library.livetv.error', { error: String(err) }));
         } finally {
             setBusy(false);
         }
     };
 
     return (
-        <Dialog title={props.series ? 'Modifier la série' : props.timer ? 'Modifier l\'enregistrement' : 'Enregistrer'} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>Fermer</button>}>
+        <Dialog title={props.series ? t('library.livetv.editSeries') : props.timer ? t('library.livetv.editRecording') : t('library.livetv.record')} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
             <form class="grid gap-3" onSubmit={save}>
                 <p class="text-sm text-muted">{existing()?.Name ?? props.program?.Name}</p>
-                {props.program?.IsSeries && !existing() && <CheckField label="Enregistrer la série" checked={asSeries()} onChange={loadRule} />}
+                {props.program?.IsSeries && !existing() && <CheckField label={t('library.livetv.recordSeries')} checked={asSeries()} onChange={loadRule} />}
                 <label class="grid gap-1 text-sm">
-                    Marge avant (minutes)
+                    {t('library.livetv.preMargin')}
                     <input type="number" min="0" data-nav value={pre()} onInput={(e) => setPre(Number(e.currentTarget.value))} />
                 </label>
                 <label class="grid gap-1 text-sm">
-                    Marge après (minutes)
+                    {t('library.livetv.postMargin')}
                     <input type="number" min="0" data-nav value={post()} onInput={(e) => setPost(Number(e.currentTarget.value))} />
                 </label>
                 <Show when={isSeries() ? rule() : undefined}>
                     {(r) => (
                         <>
-                            <CheckField label="Seulement les nouveaux épisodes" checked={r().RecordNewOnly ?? false} onChange={(v) => patch({ RecordNewOnly: v })} />
-                            <CheckField label="Ignorer les épisodes déjà dans la bibliothèque" checked={r().SkipEpisodesInLibrary ?? false} onChange={(v) => patch({ SkipEpisodesInLibrary: v })} />
-                            <CheckField label="Toutes les chaînes" checked={r().RecordAnyChannel ?? false} onChange={(v) => patch({ RecordAnyChannel: v })} />
-                            <CheckField label="À toute heure" checked={r().RecordAnyTime ?? false} onChange={(v) => patch({ RecordAnyTime: v })} />
+                            <CheckField label={t('library.livetv.newEpisodesOnly')} checked={r().RecordNewOnly ?? false} onChange={(v) => patch({ RecordNewOnly: v })} />
+                            <CheckField label={t('library.livetv.skipInLibrary')} checked={r().SkipEpisodesInLibrary ?? false} onChange={(v) => patch({ SkipEpisodesInLibrary: v })} />
+                            <CheckField label={t('library.livetv.allChannels')} checked={r().RecordAnyChannel ?? false} onChange={(v) => patch({ RecordAnyChannel: v })} />
+                            <CheckField label={t('library.livetv.anyTime')} checked={r().RecordAnyTime ?? false} onChange={(v) => patch({ RecordAnyTime: v })} />
                             <div class="grid grid-cols-4 gap-x-4 gap-y-2">
-                                <For each={DAYS}>{([d, label]) => <CheckField label={label} checked={(r().Days ?? []).includes(d)} onChange={(v) => patch({ Days: DAYS.map(([x]) => x).filter((x) => (x === d ? v : rule()?.Days?.includes(x))) })} />}</For>
+                                <For each={DAYS}>{([d, label]) => <CheckField label={t(label)} checked={(r().Days ?? []).includes(d)} onChange={(v) => patch({ Days: DAYS.map(([x]) => x).filter((x) => (x === d ? v : rule()?.Days?.includes(x))) })} />}</For>
                             </div>
-                            <SelectField label="Conserver" value={r().KeepUntil ?? ''} options={KEEP} onChange={(v) => patch({ KeepUntil: v })} />
+                            <SelectField label={t('library.livetv.keep')} value={r().KeepUntil ?? ''} options={KEEP.map(([v, l]): [string, string] => [v, t(l)])} onChange={(v) => patch({ KeepUntil: v })} />
                             <label class="grid gap-1 text-sm">
-                                Nombre maximal d'enregistrements (0 : illimité)
+                                {t('library.livetv.maxRecordings')}
                                 <input type="number" min="0" data-nav value={r().KeepUpTo ?? 0} onInput={(e) => patch({ KeepUpTo: Number(e.currentTarget.value) })} />
                             </label>
                         </>
@@ -111,13 +112,13 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
                             type="button"
                             class="danger"
                             data-nav
-                            onClick={() => (props.timer ? cancelTimer(props.timer.Id) : cancelSeriesTimer(props.series!.Id)).then(props.onClose, (err) => setError(`Erreur : ${err}`))}
+                            onClick={() => (props.timer ? cancelTimer(props.timer.Id) : cancelSeriesTimer(props.series!.Id)).then(props.onClose, (err) => setError(t('library.livetv.error', { error: String(err) })))}
                         >
-                            {props.series ? 'Annuler la série' : 'Annuler l\'enregistrement'}
+                            {props.series ? t('library.livetv.cancelSeries') : t('library.livetv.cancelRecording')}
                         </button>
                     </Show>
                     <button type="submit" class="primary" data-nav disabled={busy()}>
-                        Enregistrer
+                        {t('library.livetv.record')}
                     </button>
                 </div>
             </form>

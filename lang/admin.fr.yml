@@ -1,0 +1,301 @@
+activity:
+  title: Activité
+  all: Tout
+  users: Utilisateurs
+  system: Système
+  range: "{from}-{to} sur {total}"
+  previousPage: Page précédente
+  nextPage: Page suivante
+  time: Heure
+  level: Niveau
+  user: Utilisateur
+  overview: Synopsis
+backups:
+  title: Sauvegardes
+  createTitle: Créer une sauvegarde
+  create: Créer
+  restore: Restaurer
+  restoreTitle: Restaurer la sauvegarde ?
+  restoreText: Le serveur redémarre et remplace ses données par celles de la sauvegarde.
+  none: Aucune sauvegarde
+  version: "version {version}"
+  created: Sauvegarde créée
+  restoring: "Restauration demandée : le serveur redémarre"
+  parts:
+    database: Base de données
+    metadata: Métadonnées
+    subtitles: Sous-titres
+    trickplay: Images trickplay
+dashboard:
+  title: Tableau de bord
+  server: Serveur
+  serverName: Nom du serveur
+  version: Version
+  address: Adresse
+  webPath: Dossier web
+  programDataPath: Données du programme
+  cachePath: Cache
+  internalMetadataPath: Métadonnées
+  logPath: Journaux
+  transcodingPath: Transcodage
+  scanLibraries: Analyser toutes les bibliothèques
+  scanDone: Analyse des bibliothèques lancée
+  restart: Redémarrer
+  restartTitle: Redémarrer le serveur ?
+  restartText: Les lecteurs et les appareils connectés seront interrompus.
+  restartDone: Redémarrage demandé
+  shutdown: Arrêter
+  shutdownTitle: Arrêter le serveur ?
+  shutdownText: Le serveur devra être relancé à la main.
+  shutdownDone: Arrêt demandé
+  alerts: Alertes
+  restartNeeded: Un redémarrage du serveur est nécessaire.
+  updateAvailable: Une mise à jour du serveur est disponible.
+  recentActivity: Activité récente
+  runningTasks: Tâches en cours
+  noRunningTask: Aucune tâche en cours
+devices:
+  title: Appareils
+  removeAll: Tout supprimer
+  allDevices: tous les appareils
+  deleteTitle: "Supprimer {name} ?"
+  deleteText: Les appareils seront déconnectés. Ton appareil actuel est conservé.
+  nameLabel: Nom de l'appareil
+  rename: Renommer
+  lastActivity: "Dernière activité {when}"
+extensions:
+  title: Extensions
+  none: Aucune extension installée.
+  enabled: Activée
+general:
+  title: Paramètres généraux
+  server: Serveur
+  appearance: Apparence
+  branding: Image de marque
+  splash: Écran de démarrage
+  serverName: Nom du serveur
+  uiLanguage: Langue de l’interface
+  quickConnect: Autoriser la connexion rapide
+  metadataLanguage: Langue de métadonnées préférée
+  metadataCountry: Pays/Région des métadonnées
+  cachePath: Dossier du cache
+  metadataPath: Dossier des métadonnées
+  scanConcurrency: Analyses de bibliothèque en parallèle
+  refreshConcurrency: Actualisations de métadonnées en parallèle
+  imageConcurrency: Encodages d’image en parallèle
+  loginDisclaimer: Avertissement sur la page de connexion
+  customCss: CSS personnalisé
+  theme: Thème de l’interface web
+  classic: Classique
+keys:
+  title: Clés d'API
+  newKey: Nouvelle clé d'API
+  appName: Nom de l'application
+  key: Clé API
+  app: Application
+  published: Date de publication
+  revokeAria: "Révoquer {app}"
+  confirmTitle: Confirmation
+  revokeText: "Révoquer la clé de {app} ?"
+  revoke: Révoquer
+  create: Créer
+  none: Aucune clé d'API
+libraries:
+  title: Bibliothèques
+  folders: Médiathèques
+  display: Affichage
+  metadata: Métadonnées
+  nfo: NFO
+  error: "Erreur : {error}"
+  add: Ajouter une bibliothèque
+  refreshAll: Actualiser toutes les médiathèques
+  folderView: Afficher une vue par dossiers pour montrer les dossiers multimédias en intégralité
+  specials: Afficher les épisodes spéciaux avec leur saison de diffusion
+  groupMovies: Grouper les films en collections
+  groupShows: Grouper les séries dans les collections
+  externalSuggestions: Activer le contenu externe dans les suggestions
+  chapterDuration: Intervalle entre deux chapitres factices en secondes (0 = désactivé)
+  chapterResolution: Résolution des chapitres factices
+  country: Pays/Région
+  metadataLanguage: Langue de métadonnées préférée
+liveTv:
+  title: Live TV
+  tuners: Tuners
+  addTuner: Ajouter un tuner
+  noTuner: Aucun tuner.
+  reset: Réinitialiser
+  tunerReset: Tuner réinitialisé
+  guides: Fournisseurs de guide
+  addProvider: Ajouter un fournisseur
+  noProvider: Aucun fournisseur de guide.
+  mapChannels: Mapper les chaînes
+  confirmTitle: Confirmation
+  deleteText: Supprimer cet élément ?
+liveTvRecordings:
+  title: Enregistrements
+  recordingFolder: Dossier des enregistrements
+  movieFolder: Dossier des films (facultatif)
+  seriesFolder: Dossier des séries (facultatif)
+  pickTitle: Dossier sur le serveur
+  browse: Parcourir
+  prePadding: Marge avant (secondes)
+  postPadding: Marge après (secondes)
+  subfolders: Créer des sous-dossiers par émission
+  nfo: Enregistrer les métadonnées NFO
+  images: Enregistrer les images
+logs:
+  title: Journaux
+  pick: Choisis un journal dans la liste.
+  megabytes: "{size} Mo"
+  kilobytes: "{size} Ko"
+metadataManager:
+  title: Gestionnaire de métadonnées
+  pickItem: Choisissez un élément dans l’arbre.
+  changed: "« {name} » modifié"
+  editMetadata: Modifier les métadonnées
+  editImages: Modifier les images
+  identify: Identifier
+  subtitles: Sous-titres
+  expand: Déplier
+  collapse: Replier
+networking:
+  title: Réseau
+  baseUrl: Adresse de base du serveur
+  localHttpPort: Port HTTP local
+  localHttpsPort: Port HTTPS local
+  publicHttpPort: Port HTTP public
+  publicHttpsPort: Port HTTPS public
+  enableHttps: Activer HTTPS
+  requireHttps: Exiger HTTPS
+  enableIpv4: Activer IPv4
+  enableIpv6: Activer IPv6
+  enableUpnp: Activer la redirection de port UPnP
+  autoDiscovery: Activer la détection automatique sur le réseau local
+  remoteAccess: Autoriser les connexions à distance
+  localSubnets: Sous-réseaux du réseau local
+  localAddresses: Adresses du réseau local
+  knownProxies: Proxys connus
+  publishedByRequest: Publier l’adresse du serveur selon la requête
+  publishedBySubnet: Adresses publiées par sous-réseau
+  ignoreVirtual: Ignorer les interfaces virtuelles
+  virtualNames: Noms des interfaces virtuelles
+  ipFilter: Adresses IP filtrées (séparées par des virgules)
+  ipFilterBlock: Bloquer les adresses listées (au lieu de les autoriser)
+playback:
+  title: Lecture
+  tabs:
+    transcoding: Transcodage
+    resume: Reprise
+    streaming: Streaming
+    trickplay: Trickplay
+  hardwareAcceleration: Accélération matérielle
+  noAcceleration: Aucune
+  enableHardwareEncoding: Activer l’encodage matériel
+  threadCount: Nombre de threads d’encodage (-1 = automatique)
+  encoderPreset: Préréglage de l’encodeur
+  h264Crf: CRF H.264
+  h265Crf: CRF H.265
+  allowHevc: Autoriser l’encodage HEVC
+  allowAv1: Autoriser l’encodage AV1
+  tonemapping: Activer le tone mapping
+  subtitleExtraction: Activer l’extraction des sous-titres
+  throttling: Activer la limitation du transcodage
+  throttleDelay: Délai de limitation en secondes
+  segmentDeletion: Supprimer les segments anciens
+  segmentKeep: Durée de conservation des segments en secondes
+  tempPath: Dossier temporaire du transcodage
+  minResumePct: Pourcentage minimal pour enregistrer la reprise
+  maxResumePct: Pourcentage maximal pour enregistrer la reprise
+  minResumeDuration: Durée minimale pour enregistrer la reprise en secondes
+  remoteBitrate: Débit maximal pour les clients distants en bit/s (0 = aucune limite)
+  trickHwAcceleration: Accélération matérielle pour la génération
+  trickHwEncoding: Encodage matériel pour la génération
+  keyFramesOnly: Extraire uniquement les images clés
+  scanBehavior: Comportement pendant l’analyse
+  nonBlocking: Non bloquant
+  blocking: Bloquant
+  processPriority: Priorité du processus
+  priorityIdle: Inactive
+  priorityBelowNormal: Inférieure à la normale
+  priorityNormal: Normale
+  priorityAboveNormal: Supérieure à la normale
+  priorityHigh: Haute
+  interval: Intervalle entre deux images en millisecondes
+  widths: Largeurs des images (séparées par des virgules)
+  tileWidth: Images par ligne de la mosaïque
+  tileHeight: Lignes de la mosaïque
+  qscale: Qualité FFmpeg
+  jpegQuality: Qualité JPEG
+  processThreads: Threads de génération
+user:
+  title: Utilisateur
+  newTitle: Nouvel utilisateur
+  tabs:
+    profile: Profil
+    access: Accès
+    parental: Contrôle parental
+    password: Mot de passe
+  password: Mot de passe
+  confirmPassword: Confirmation
+  newPassword: Nouveau mot de passe
+  passwordMismatch: Les deux mots de passe ne correspondent pas.
+  clearPassword: Vider le mot de passe
+  create: Créer
+  allowAdmin: Autoriser la gestion du serveur à cet utilisateur
+  disable: Désactiver cet utilisateur
+  bitrateLimit: Débit maximal des clients distants (bit/s, 0 = illimité)
+  loginAttempts: Tentatives de connexion avant verrouillage (-1 = jamais)
+  maxSessions: Sessions actives maximum (0 = illimité)
+  enableAllFolders: Activer tous les dossiers multimédias
+  enableAllDevices: Activer tous les appareils
+  maxRating: Classification maximale
+  noLimit: Aucune limite
+  blockUnrated: Types non classés bloqués
+  allowedTags: Tags autorisés
+  blockedTags: Tags bloqués
+  schedules: Plages horaires
+  schedule: "{day} de {start} h à {end} h"
+  day: Jour
+  start: Début (h)
+  end: Fin (h)
+  addSchedule: Ajouter la plage
+  removeSchedule: Retirer la plage
+  days:
+    everyday: Everyday
+    weekdays: Weekdays
+    weekend: Weekend
+    sunday: Sunday
+    monday: Monday
+    tuesday: Tuesday
+    wednesday: Wednesday
+    thursday: Thursday
+    friday: Friday
+    saturday: Saturday
+  flags:
+    remoteAccess: Autoriser les connexions distantes à ce serveur
+    media: Autoriser la lecture de média
+    audioTranscoding: Permettre la lecture audio nécessitant un transcodage
+    videoTranscoding: Permettre la lecture vidéo nécessitant un transcodage
+    remux: Permettre la lecture avec remuxage
+    contentDeletion: Autoriser la suppression de contenu
+    remoteControl: Autoriser le contrôle des autres utilisateurs
+    sharedDevice: Autoriser le contrôle des appareils partagés
+users:
+  title: Utilisateurs
+  administrator: Administrateur
+  disabled: Désactivé
+  lastActivity: "Dernière activité {date}"
+  neverLoggedIn: Jamais connecté
+  newUser: Nouvel utilisateur
+  options: "Options de {name}"
+  access: Accès
+  confirmTitle: Confirmation
+  deleteText: "Supprimer l'utilisateur {name} ?"
+tasks:
+  title: Tâches planifiées
+  error: "Erreur : {error}"
+  running: En cours
+  stopAria: "Arrêter {name}"
+  startAria: "Lancer {name}"
+  removeTrigger: Supprimer le déclencheur
+  noTrigger: Aucun déclencheur.

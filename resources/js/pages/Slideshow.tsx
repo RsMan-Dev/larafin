@@ -3,6 +3,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { createEffect, createResource, createSignal, on, onMount, Show } from 'solid-js';
 import { authToken } from '../lib/api';
+import { t } from '../lib/i18n';
 import Icon from '../components/atoms/Icon';
 import Pager from '../components/organisms/Reader/Pager';
 import { canDownload, loadSlides, photoUrl } from '../components/organisms/Reader/slides';
@@ -68,11 +69,11 @@ export default function Slideshow(props: { id: string }) {
                 controls={!idle()}
             />
             <div class={`absolute inset-x-0 top-0 flex items-center justify-end space-x-2 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${hidden()}`}>
-                <button type="button" data-nav aria-label={playing() ? 'Pause' : 'Lecture'} class="icon h-12 w-12" onClick={togglePlay}>
+                <button type="button" data-nav aria-label={playing() ? t('player.controls.pause') : t('player.controls.play')} class="icon h-12 w-12" onClick={togglePlay}>
                     <Icon name={playing() ? 'pause' : 'play_arrow'} />
                 </button>
                 <Show when={download()}>
-                    <a href={`/Items/${props.id}/Download?ApiKey=${encodeURIComponent(authToken())}`} download="" aria-label="Télécharger" data-nav class="btn icon h-12 w-12">
+                    <a href={`/Items/${props.id}/Download?ApiKey=${encodeURIComponent(authToken())}`} download="" aria-label={t('player.slideshow.download')} data-nav class="btn icon h-12 w-12">
                         <Icon name="download" />
                     </a>
                 </Show>
@@ -80,14 +81,14 @@ export default function Slideshow(props: { id: string }) {
                     <button
                         type="button"
                         data-nav
-                        aria-label={fullscreen() ? 'Quitter le plein écran' : 'Plein écran'}
+                        aria-label={fullscreen() ? t('player.controls.exitFullscreen') : t('player.controls.fullscreen')}
                         class="icon h-12 w-12"
                         onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}
                     >
                         <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
                 )}
-                <button type="button" data-nav aria-label="Fermer" class="icon h-12 w-12" onClick={() => history.back()}>
+                <button type="button" data-nav aria-label={t('common.close')} class="icon h-12 w-12" onClick={() => history.back()}>
                     <Icon name="close" />
                 </button>
             </div>

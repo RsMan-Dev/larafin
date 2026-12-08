@@ -1,0 +1,214 @@
+options:
+  anyLanguage: N'importe quelle langue
+  auto: Auto
+  default: Par défaut
+languages:
+  english: Anglais
+  japanese: Japonais
+  spanish: Espagnol
+  german: Allemand
+display:
+  themes:
+    dark: Sombre
+    light: Clair
+  sameAsLanguage: Comme la langue
+  layouts:
+    desktop: Ordinateur
+    tv: Télévision
+    mobile: Mobile
+    experimental: Expérimental
+  screensavers:
+    backdrop: "Fonds d'écran"
+    logo: Logo
+  headings:
+    localization: Localisation
+    display: Affichage
+    nextUp: À suivre
+  deviceOnly: Propre à cet appareil.
+  language: "Langue d'affichage"
+  dateTimeLocale: "Format de date et d’heure"
+  layout: "Mode d'affichage"
+  theme: Thème
+  dashboardTheme: "Thème du tableau de bord"
+  customCss: CSS personnalisé
+  customCssHelp: Appliqué sur tous vos appareils.
+  localCustomCss: CSS personnalisé de cet appareil
+  screensaver: Écran de veille
+  backdropInterval: Intervalle
+  backdropIntervalHelp: secondes entre deux fonds, 1 minimum
+  screensaverTime: "Délai avant l'écran de veille (secondes)"
+  screensaverTimeHelp: secondes, 5 minimum
+  fastAnimations: Animations rapides
+  blurhash: Afficher les aperçus floutés pendant le chargement des images
+  detailsBanner: Afficher la bannière dans les détails
+  libraryPageSize: Éléments par page dans les bibliothèques
+  libraryPageSizeHelp: 0 désactive la pagination.
+  enableBackdrops: Afficher les images de fond
+  enableThemeSongs: Jouer les chansons thème
+  enableThemeVideos: Jouer les vidéos thème
+  missingEpisodes: Afficher les épisodes manquants
+  maxDaysForNextUp: "Jours maximum dans « À suivre »"
+  rewatchingInNextUp: Proposer de revoir les séries terminées
+  episodeImagesInNextUp: "Utiliser l'image de l'épisode dans « À suivre » et « Continuer »"
+playback:
+  channels:
+    stereo: Stéréo
+  actions:
+    none: Rien
+    askToSkip: Proposer de passer
+    skip: Passer automatiquement
+  headings:
+    audio: Réglages audio
+    bitrate: Débit vidéo
+    playback: Lecture
+    segments: Segments de médias
+    advanced: Avancé
+  preferredAudio: Langue audio préférée
+  defaultAudioTrack: Utiliser le flux audio par défaut quelle que soit la langue
+  rememberAudio: Retenir le choix audio
+  rememberAudioHelp: Reprend le flux audio de la vidéo précédente de la série.
+  rememberSubtitles: Retenir le choix de sous-titres
+  maxAudioChannels: Canaux audio maximum
+  normalizeAudio: Normaliser le volume audio
+  maxBitrateHome: Débit maximal à la maison
+  maxBitrateInternet: Débit maximal sur Internet
+  maxChromecastBitrate: Débit maximal Chromecast
+  maxResolution: Résolution maximale
+  musicQuality: Qualité de la musique
+  autoPlayNext: "Lire automatiquement l'épisode suivant"
+  cinemaMode: Mode cinéma
+  cinemaModeHelp: Lance les bandes-annonces et introductions avant le film.
+  nextVideoOverlay: Afficher la superposition « suivant »
+  externalPlayers: Autoriser les lecteurs externes
+  skipBack: Durée du retour en arrière
+  skipForward: "Durée de l'avance"
+  segments:
+    intro: Introduction
+    outro: Générique
+    recap: Résumé
+    preview: Aperçu
+    commercial: Publicité
+  enableDts: Activer DTS (DCA)
+  enableTrueHd: Activer TrueHD
+  allowHi10p: Autoriser H.264 Hi10P
+  preferFmp4: Préférer le conteneur fMP4 pour HLS
+  limitSegmentLength: Limiter la longueur des segments
+  alwaysRemuxFlac: Toujours remuxer le FLAC
+  alwaysRemuxMp3: Toujours remuxer le MP3
+  transcodeVideoCodec: Codec vidéo préféré pour le transcodage
+  transcodeAudioCodec: Codec audio préféré pour le transcodage
+subtitles:
+  modes:
+    smart: Intelligent
+    onlyForced: Forcés uniquement
+    always: Toujours
+  burn:
+    onlyImage: "Seulement les formats d'image"
+    complex: Tous les formats complexes
+    all: Tous
+  sizes:
+    small: Petite
+    normal: Normale
+    large: Grande
+    extraLarge: Très grande
+    huge: Énorme
+  weights:
+    normal: Normal
+    bold: Gras
+  fonts:
+    monospace: Chasse fixe
+    serif: Avec empattements
+    sansSerif: Sans empattements
+    cursive: Cursive
+    fantasy: Fantaisie
+  shadows:
+    none: Aucune
+    raised: Relief
+    depressed: Creux
+    uniform: Contour
+  headings:
+    subtitles: Sous-titres
+    style: Style
+  preferredLanguage: Langue de sous-titrage préférée
+  mode: Mode des sous-titres
+  modeHelp: Les sous-titres seront chargés selon les marqueurs par défaut et forcé dans les métadonnées intégrées. Les langues préférées seront utilisées quand plusieurs options sont disponibles.
+  burnIn: Incruster les sous-titres
+  burnInHelp: "Évite le transcodage de l'audio quand un sous-titre doit être incrusté."
+  alwaysBurnIn: Toujours incruster lors du transcodage
+  pgsRendering: Rendre les sous-titres PGS dans le navigateur
+  size: Taille
+  weight: Graisse
+  font: Police
+  textColor: Couleur du texte
+  backgroundColor: Couleur du fond
+  shadow: Ombre
+  verticalPosition: "Position verticale (% depuis le bas)"
+  preview: Aperçu du style
+  sample: "Voici un sous-titre d'exemple."
+controls:
+  heading: Contrôles
+  gamepad: Activer la manette de jeu
+  smoothScroll: Défilement fluide
+  smoothScrollHelp: Peut ralentir les appareils modestes.
+home:
+  sections:
+    myMedia: Mes médias
+    resume: Continuer de regarder
+    resumeAudio: "Reprendre l'écoute"
+    resumeBook: Reprendre la lecture
+    liveTv: TV en direct
+    nextUp: À suivre
+    latestMedia: Médias récemment ajoutés
+  landing:
+    movies: Films
+    tvshows: Séries
+    music: Albums
+    suggestions: Suggestions
+    favorites: Favoris
+    collections: Collections
+    genres: Genres
+    playlists: Listes de lecture
+  hidePlayed: "Masquer le contenu déjà vu dans « Ajouts récents »"
+  homeSection: "Section {n} de l'accueil"
+  headings:
+    sections: Sections
+    landing: Vue par défaut de chaque bibliothèque
+  libraries: "Mes médias : ordre et dossiers masqués"
+  hideLibrary: "Masquer {name}"
+  up: Monter
+  down: Descendre
+menu:
+  profile: Profil
+  display: Affichage
+  home: "Écran d'accueil"
+  playback: Lecture
+  subtitles: Sous-titres
+  controls: Contrôles
+  quickConnect: Connexion rapide
+  appSettings: "Paramètres de l'application"
+  dashboard: Tableau de bord
+  signOut: Se déconnecter
+profile:
+  avatar: Avatar
+  password: Mot de passe
+  currentPassword: Mot de passe actuel
+  newPassword: Nouveau mot de passe
+quickConnect:
+  heading: Connexion rapide
+  help: "Pour utiliser la connexion rapide, appuyez sur le bouton 'Connexion rapide' de l'appareil à connecter et entrez le code affiché ci-dessous."
+  code: Code de connexion rapide
+  authorize: Autoriser
+  authorized: Appareil autorisé.
+forgot:
+  title: Mot de passe oublié
+  username: "Nom d'utilisateur"
+  sendPin: "Envoyer le code PIN"
+  invalidPin: "Code PIN invalide ou expiré."
+  pinSent: "Un code PIN a été écrit dans le fichier {file} sur le serveur (valable jusqu'au {date}). Saisissez-le ici."
+  pin: Code PIN
+  validate: Valider
+  done: "Votre mot de passe est maintenant le code PIN saisi. Changez-le dans votre profil après connexion."
+  backToLogin: Retour à la connexion
+  refusals:
+    inNetwork: "La réinitialisation n'est possible que depuis le réseau local."
+    contactAdmin: "Compte introuvable : contactez l'administrateur du serveur."

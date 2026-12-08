@@ -3,6 +3,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import Alert from '../../atoms/Alert';
 import CheckField from '../../molecules/CheckField';
+import { t } from '../../../lib/i18n';
 
 export type Obj = Record<string, any>;
 export type Field = {
@@ -54,7 +55,7 @@ function Fields(props: Props & { value: Obj }) {
             setSaved(true);
             clearSaved();
         } catch (err) {
-            setError(`Erreur : ${err}`);
+            setError(t('adminui.config.error', { message: String(err) }));
         } finally {
             setBusy(false);
         }
@@ -99,11 +100,11 @@ function Fields(props: Props & { value: Obj }) {
             </For>
             <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
                 <button type="submit" disabled={busy()} class="primary mb-4" data-nav>
-                    Sauvegarder
+                    {t('adminui.config.save')}
                 </button>
                 <Alert text={error()} />
             </div>
-            {saved() && <p role="status" class="fixed right-6 bottom-6 rounded bg-raised px-4 py-2 shadow-lg">Enregistré</p>}
+            {saved() && <p role="status" class="fixed right-6 bottom-6 rounded bg-raised px-4 py-2 shadow-lg">{t('common.saved')}</p>}
         </form>
     );
 }

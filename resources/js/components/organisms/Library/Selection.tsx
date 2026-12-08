@@ -15,6 +15,7 @@ import { deleteItems } from '../ItemMenu/Delete';
 import { canRefreshMetadata, refreshItems } from '../ItemMenu/Refresh';
 import { active, clear, markGone, patch, refresh, selectAll, selected } from './selectionStore';
 import { fail } from './state';
+import { t } from '../../../lib/i18n';
 
 
 /** Dialog listing the user's collections or playlists, with a field to create a new one. */
@@ -31,7 +32,7 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
     const ids = props.ids.join(',');
     // Playlist creation takes its ids in the body, collection creation in the query.
     return (
-        <Dialog title={playlist ? 'Ajouter à la playlist' : 'Ajouter à la collection'} onClose={props.onDone}>
+        <Dialog title={playlist ? t('library.selection.addToPlaylist') : t('library.selection.addToCollection')} onClose={props.onDone}>
             <div class="mb-3 max-h-56 overflow-y-auto">
                 <For each={existing() ?? []}>
                     {(item) => (
@@ -47,10 +48,10 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
                 </For>
             </div>
             <label class="mb-2 block">
-                <span class="sr-only">Nouveau nom</span>
+                <span class="sr-only">{t('library.selection.newName')}</span>
                 <input
                     class="w-full"
-                    placeholder="Nouveau nom"
+                    placeholder={t('library.selection.newName')}
                     value={name()}
                     onInput={(e) => setName(e.currentTarget.value)}
                 />
@@ -62,7 +63,7 @@ function Target(props: { kind: 'BoxSet' | 'Playlist'; ids: string[]; onDone: () 
                 disabled={!name().trim()}
                 onClick={() => void run(playlist ? Playlists_store({ body: { Name: name().trim(), Ids: props.ids } }) : Collections_store({ query: { name: name().trim(), ids } }))}
             >
-                Créer
+                {t('library.selection.create')}
             </button>
         </Dialog>
     );
@@ -106,31 +107,31 @@ export default function SelectionBar() {
             {
         active() && (
             <div class="anim-fade fixed inset-x-0 top-0 z-50 flex h-[5rem] items-center space-x-1 bg-header px-4">
-                <button type="button" data-nav aria-label="Annuler" onClick={() => clear()}>
+                <button type="button" data-nav aria-label={t('common.cancel')} onClick={() => clear()}>
                     <Icon name="close" />
                 </button>
-                <span class="mr-4 shrink-0">{selected().length} sélectionné(s)</span>
+                <span class="mr-4 shrink-0">{t('library.selection.count', { count: selected().length })}</span>
                 <div class="relative ml-auto">
-                    <button type="button" data-nav aria-label="Plus" onClick={() => setMore(!more())}>
+                    <button type="button" data-nav aria-label={t('library.card.more')} onClick={() => setMore(!more())}>
                         <Icon name="more_vert" size={20} />
                     </button>
                     {more() && (
                         <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
-                            {item('select_all', 'Tout sélectionner', selectAll)}
-                            {rights()?.collections && item('video_library', 'Ajouter à la collection', () => setTarget('BoxSet'))}
-                            {item('playlist_add', 'Ajouter à la playlist', () => setTarget('Playlist'))}
-                            {rights()?.deletion && item('delete', 'Supprimer', remove)}
+                            {item('select_all', t('library.selection.selectAll'), selectAll)}
+                            {rights()?.collections && item('video_library', t('library.selection.addToCollection'), () => setTarget('BoxSet'))}
+                            {item('playlist_add', t('library.selection.addToPlaylist'), () => setTarget('Playlist'))}
+                            {rights()?.deletion && item('delete', t('common.delete'), remove)}
                             {rights()?.admin &&
-                                item('merge_type', 'Regrouper les versions', () => {
-                                    if (selected().length < 2) return fail('Sélectionnez au moins deux éléments.');
+                                item('merge_type', t('library.selection.mergeVersions'), () => {
+                                    if (selected().length < 2) return fail(t('library.selection.mergeMin'));
                                     void Versions_merge({ query: { ids: ids().join(',') } }).then(() => (clear(), refresh()), fail);
                                 })}
-                            {item('check', 'Vu', () => mark(Userdata_playedForUser, { Played: true }))}
-                            {item('remove_done', 'Non vu', () => mark(Userdata_unplayedForUser, { Played: false }))}
-                            {item('favorite', 'Favori', () => mark(Userdata_favoriteForUser, { IsFavorite: true }))}
-                            {item('heart_broken', 'Retirer des favoris', () => mark(Userdata_unfavoriteForUser, { IsFavorite: false }))}
+                            {item('check', t('library.card.played'), () => mark(Userdata_playedForUser, { Played: true }))}
+                            {item('remove_done', t('library.card.unplayed'), () => mark(Userdata_unplayedForUser, { Played: false }))}
+                            {item('favorite', t('library.card.favorite'), () => mark(Userdata_favoriteForUser, { IsFavorite: true }))}
+                            {item('heart_broken', t('library.card.unfavorite'), () => mark(Userdata_unfavoriteForUser, { IsFavorite: false }))}
                             {!!selected()[0] && canRefreshMetadata(selected()[0], !!rights()?.admin) &&
-                                item('refresh', 'Actualiser les métadonnées', () => {
+                                item('refresh', t('library.selection.refreshMetadata'), () => {
                                     void refreshItems(selected()).then((queued) => {
                                         if (!queued) return;
                                         clear();

@@ -2,9 +2,10 @@ import Menu from './Menu';
 import type { MenuName } from './Osd';
 import { SPEEDS } from '../../../player/keys';
 import type { Stream } from '../../../player/stream';
+import { t } from '../../../lib/i18n';
 
 
-export const label = (s: { DisplayTitle?: string; Index?: number | null }) => s.DisplayTitle ?? `Piste ${s.Index}`;
+export const label = (s: { DisplayTitle?: string; Index?: number | null }) => s.DisplayTitle ?? t('player.tracks.track', { index: String(s.Index) });
 
 type PopupProps = {
     menu: MenuName | null;
@@ -27,14 +28,14 @@ export default function Popup(props: PopupProps) {
             case 'speed':
                 return (
                     <Menu
-                        title="Vitesse"
+                        title={t('player.menu.speed')}
                         items={SPEEDS.map((s) => ({ label: `${s}x`, active: s === props.speed, onPick: () => props.onRate(s) }))}
                     />
                 );
             case 'audio':
                 return (
                     <Menu
-                        title="Pistes audio"
+                        title={t('player.controls.audioTracks')}
                         items={tracks('Audio').map((s) => ({
                             label: label(s),
                             active: s.Index === props.audio,
@@ -45,9 +46,9 @@ export default function Popup(props: PopupProps) {
             case 'subtitle':
                 return (
                     <Menu
-                        title="Sous-titres"
+                        title={t('player.controls.subtitles')}
                         items={[
-                            { label: 'Aucun', active: props.subtitle === -1, onPick: () => props.onSubtitle(-1) },
+                            { label: t('common.none'), active: props.subtitle === -1, onPick: () => props.onSubtitle(-1) },
                             ...tracks('Subtitle').map((s) => ({
                                 label: label(s),
                                 active: s.Index === props.subtitle,

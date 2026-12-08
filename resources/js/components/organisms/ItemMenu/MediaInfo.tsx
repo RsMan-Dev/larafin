@@ -5,6 +5,7 @@ import type { MediaStreamJson } from '../../../api/types.gen';
 import type { Entry } from '../../../lib/items';
 import { openLayer } from './host';
 import Dialog from '../../molecules/Dialog';
+import { t } from '../../../lib/i18n';
 
 const SHOWN = ['Codec', 'Profile', 'Level', 'Language', 'Title', 'Width', 'Height', 'AspectRatio', 'BitRate', 'BitDepth', 'VideoRange', 'VideoRangeType', 'ColorSpace', 'ColorTransfer', 'ColorPrimaries', 'DvProfile', 'RealFrameRate', 'Channels', 'ChannelLayout', 'SampleRate', 'PixelFormat', 'IsInterlaced', 'IsDefault', 'IsForced', 'IsExternal', 'RefFrames', 'NalLengthSize'];
 
@@ -18,12 +19,12 @@ export function showMediaInfo(item: Entry): Promise<void> {
             Items_show({ path: { itemId: item.Id } }).then((r) => ('MediaSources' in r ? r.MediaSources : undefined) ?? []),
         );
         return (
-            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" data-nav onClick={() => done()}>Fermer</button>}>
+            <Dialog title={item.Name} onClose={() => done()} footer={<button type="button" data-nav onClick={() => done()}>{t('common.close')}</button>}>
                 <div class="grid max-h-[65vh] gap-4 overflow-y-auto text-sm">
                     <For each={sources()}>
                         {(s) => (
                             <div class="grid gap-2">
-                                <Table title={s.Name ?? 'Source'} rows={[...rows(s, ['Path', 'Container', 'Size', 'Bitrate'])]} />
+                                <Table title={s.Name ?? t('item.menu.media.source')} rows={[...rows(s, ['Path', 'Container', 'Size', 'Bitrate'])]} />
                                 <For each={s.MediaStreams}>
                                     {(st: MediaStreamJson) => <Table title={`${st.Type} #${st.Index}`} rows={[...rows(st, SHOWN)]} />}
                                 </For>
@@ -33,12 +34,12 @@ export function showMediaInfo(item: Entry): Promise<void> {
                                     data-nav
                                     onClick={() => void copyText(JSON.stringify(s, null, 2)).catch(() => undefined)}
                                 >
-                                    Copier
+                                    {t('item.menu.media.copy')}
                                 </button>
                             </div>
                         )}
                     </For>
-                    {sources()?.length === 0 && <p class="text-muted">Aucune information.</p>}
+                    {sources()?.length === 0 && <p class="text-muted">{t('item.menu.media.none')}</p>}
                 </div>
             </Dialog>
         );

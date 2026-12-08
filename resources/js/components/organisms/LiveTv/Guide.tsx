@@ -4,6 +4,7 @@ import Icon from '../../atoms/Icon';
 const ProgramDialog = lazy(() => import('./ProgramDialog'));
 import { airing, channels, day, hour, refresh, timerOf, watch } from './data';
 import { listItems } from '../../../lib/items';
+import { t } from '../../../lib/i18n';
 import type { Program } from './data';
 
 /** Pixels per minute: an hour is 192 px wide. */
@@ -115,7 +116,7 @@ export default function Guide() {
             </div>
             {(all()?.length ?? 0) > shown() && (
                 <button type="button" class="mt-3" data-nav onClick={() => setShown((n) => n + PAGE)}>
-                    Plus de chaînes
+                    {t('library.livetv.moreChannels')}
                 </button>
             )}
             <Show when={open()}>{(p) => <ProgramDialog program={p()} onClose={() => setOpen(undefined)} />}</Show>

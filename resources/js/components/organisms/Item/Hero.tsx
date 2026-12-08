@@ -4,6 +4,7 @@ import { downloadUrl, endsAt, formatRuntime, imageUrl, isItem, toggleFavorite, t
 import type { UserDataResource } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { clock } from '../../../lib/time';
+import { t, date } from '../../../lib/i18n';
 import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
 import type { Outcome } from '../ItemMenu';
@@ -103,7 +104,7 @@ export default function Hero(props: {
                 <p class="mt-3 flex flex-wrap items-center justify-center -ml-[0.5rem] *:ml-[0.5rem] text-soft">
                     <span>
                         {it().Type === 'Episode' && item()?.PremiereDate
-                            ? new Date(item()?.PremiereDate ?? '').toLocaleDateString('fr-FR')
+                            ? date(item()?.PremiereDate ?? '')
                             : yearLine(it())}
                     </span>
                     <Show when={item()?.RunTimeTicks}>
@@ -125,7 +126,7 @@ export default function Hero(props: {
                         )}
                     </Show>
                     <Show when={item()?.CriticRating}>
-                        {(r) => <span aria-label="Critique">🍅 {Math.round(r())} %</span>}
+                        {(r) => <span aria-label={t('item.details.hero.critics')}>🍅 {Math.round(r())} %</span>}
                     </Show>
                     <Show when={it().MediaType === 'Video' ? endsAt(item()?.RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null}>{(e) => <span>{e()}</span>}</Show>
                 </p>
@@ -140,7 +141,7 @@ export default function Hero(props: {
                         onClick={(e) => play(e, false)}
                     >
                         <Icon name="play_arrow" class="mr-2" />
-                        {resume() > 0 ? `Reprendre à ${clock(resume())}` : 'Lire'}
+                        {resume() > 0 ? t('item.details.hero.resumeAt', { time: clock(resume()) }) : t('common.play')}
                     </Link>
                     {resume() > 0 && (
                         /* data-ticks 0 keeps the TV app's play link starting from the beginning too */
@@ -153,13 +154,13 @@ export default function Hero(props: {
                             onClick={(e) => play(e, true)}
                         >
                             <Icon name="replay" class="mr-2" />
-                            Depuis le début
+                            {t('item.details.hero.fromStart')}
                         </Link>
                     )}
                     <Actions item={it()} fail={props.fail} />
                     {/* Jellyfin promotes a book's download from the menu to the page */}
                     {book() && canDownload(it()) && (
-                        <a class="btn icon action" data-nav aria-label="Télécharger" href={downloadUrl(it().Id)} download="">
+                        <a class="btn icon action" data-nav aria-label={t('item.details.hero.download')} href={downloadUrl(it().Id)} download="">
                             <Icon name="file_download" />
                         </a>
                     )}
@@ -167,7 +168,7 @@ export default function Hero(props: {
                         type="button"
                         class="icon action"
                         data-nav
-                        aria-label="Vu"
+                        aria-label={t('item.details.hero.played')}
                         aria-pressed={!!it().UserData?.Played}
                         onClick={act(togglePlayed)}
                     >
@@ -177,7 +178,7 @@ export default function Hero(props: {
                         type="button"
                         class="icon action"
                         data-nav
-                        aria-label="Favori"
+                        aria-label={t('item.details.hero.favorite')}
                         aria-pressed={!!it().UserData?.IsFavorite}
                         onClick={act(toggleFavorite)}
                     >
@@ -187,7 +188,7 @@ export default function Hero(props: {
                         type="button"
                         class="icon action"
                         data-nav
-                        aria-label="Plus d'options"
+                        aria-label={t('item.details.hero.moreOptions')}
                         onClick={() => void openItemMenu(it()).then(props.changed, props.fail)}
                     >
                         <Icon name="more_vert" />
@@ -203,7 +204,7 @@ export default function Hero(props: {
                             type="button"
                             class="icon action"
                             data-nav
-                            aria-label={open() ? 'Réduire' : 'Développer'}
+                            aria-label={open() ? t('item.details.hero.collapse') : t('item.details.hero.expand')}
                             aria-expanded={open()}
                             onClick={() => setOpen(!open())}
                         >

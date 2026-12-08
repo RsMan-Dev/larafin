@@ -1,0 +1,183 @@
+browse:
+  range: "{from}-{to} of {total}"
+  playAll: Play all
+  shuffle: Shuffle
+  sort: Sort
+  filters: Filters
+  alphabet: Alphabet
+sort:
+  name: Name
+  communityRating: Community rating
+  criticRating: Critic rating
+  dateAdded: Date added
+  datePlayed: Date played
+  officialRating: Parental rating
+  playCount: Play count
+  premiereDate: Release date
+  runtime: Runtime
+  album: Album
+  albumArtist: Album artist
+  artist: Artist
+  series: Series
+  ascending: Ascending
+  descending: Descending
+filters:
+  status: Status
+  features: Features
+  videoType: Video type
+  seriesStatus: Series status
+  genres: Genres
+  ratings: Rating
+  tags: Tags
+  years: Years
+  unplayed: Unplayed
+  played: Played
+  resumable: Resumable
+  favorites: Favorites
+  subtitles: Subtitles
+  trailer: Trailer
+  bonus: Bonus
+  themeSong: Theme song
+  themeVideo: Theme video
+  continuing: Continuing
+  ended: Ended
+sections:
+  resume: Resume
+  latest: Latest additions
+  recentlyPlayed: Recently played
+  mostPlayed: Most played
+  favoriteAlbums: Favorite albums
+  favoriteArtists: Favorite artists
+  favoriteSongs: Favorite songs
+  unknownDate: Unknown date
+  today: Today
+  tomorrow: Tomorrow
+tabs:
+  movies: Movies
+  suggestions: Suggestions
+  favorites: Favorites
+  collections: Collections
+  genres: Genres
+  series: Series
+  upcoming: Upcoming
+  networks: Networks
+  episodes: Episodes
+  albums: Albums
+  albumArtists: Album artists
+  artists: Artists
+  playlists: Playlists
+  songs: Songs
+  homeVideos: Home videos & photos
+  folders: Folders
+selection:
+  addToCollection: Add to collection
+  addToPlaylist: Add to playlist
+  newName: New name
+  create: Create
+  count: "{count} selected"
+  selectAll: Select all
+  mergeVersions: Merge versions
+  mergeMin: Select at least two items.
+  refreshMetadata: Refresh metadata
+card:
+  played: Played
+  unplayed: Unplayed
+  favorite: Favorite
+  more: More
+  playNamed: "Play {name}"
+  markPlayed: Mark as played
+  markUnplayed: Mark as unplayed
+  addFavorite: Add to favorites
+  unfavorite: Remove from favorites
+  showSeries: Go to series
+  options: Options
+  rename: Rename
+  manageLibrary: Manage library
+  managePaths: Manage folders
+  scan: Scan
+  kinds:
+    movies: Movies
+    tvshows: TV shows
+    music: Music
+    boxsets: Collections
+    other: Other
+view:
+  settings: View settings
+  grid: Grid view
+  list: List view
+  imageType: Image type
+  image:
+    primary: "Primary (Poster)"
+    banner: Banner
+    disc: Disc
+    logo: Logo
+    thumb: Thumb
+  showTitle: Show title
+  showYear: Show year
+  cardLayout: Card layout
+livetv:
+  title: Live TV
+  programs: Programs
+  guide: Guide
+  channels: Channels
+  recordings: Recordings
+  schedule: Schedule
+  series: Series
+  airing: Airing now
+  upcoming: Upcoming programs
+  episodes: Episodes
+  movies: Movies
+  sports: Sports
+  kids: Kids
+  news: News
+  recordingNow: Recording now
+  recordingFolders: Recording folders
+  watch: Watch
+  record: Record
+  recordSeries: Record series
+  recordingOptions: Recording options
+  cancelRecording: Cancel recording
+  cancelSeries: Cancel series
+  editSeries: Edit series
+  editRecording: Edit recording
+  moreChannels: More channels
+  noRecording: No recording scheduled
+  noSeries: No series scheduled
+  allChannels: All channels
+  newEpisodes: New episodes
+  allEpisodes: All episodes
+  newEpisodesOnly: New episodes only
+  skipInLibrary: Skip episodes already in the library
+  anyTime: Any time
+  keep: Keep
+  preMargin: Pre-padding (minutes)
+  postMargin: Post-padding (minutes)
+  maxRecordings: "Maximum recordings (0: unlimited)"
+  error: "Error: {error}"
+  days:
+    monday: Monday
+    tuesday: Tuesday
+    wednesday: Wednesday
+    thursday: Thursday
+    friday: Friday
+    saturday: Saturday
+    sunday: Sunday
+  keepUntil:
+    untilDeleted: Until manually deleted
+    untilSpaceNeeded: Until space is needed
+    untilWatched: Until watched
+reader:
+  toc: Contents
+  theme: Theme
+  smaller: Smaller text
+  larger: Larger text
+  fullscreen: Fullscreen
+  exitFullscreen: Exit fullscreen
+  prevPage: Previous page
+  nextPage: Next page
+  rtl: Right-to-left reading
+  doublePage: Two pages
+  pageAlt: "Page {n}"
+  unreadable: Unreadable archive
+  loadingArchive: Loading archive…
+  openFailed: Unable to open this document.

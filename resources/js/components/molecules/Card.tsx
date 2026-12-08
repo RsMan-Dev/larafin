@@ -14,6 +14,7 @@ import { active, gone as isGone, has, mountSelectionBar, patched, register, star
 import type { CardLook } from '../organisms/Library/viewSettings';
 import '../../platform/playLink';
 import Slot from '../../extensions/Slot';
+import { t } from '../../lib/i18n';
 
 export const playable = (item: Entry) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
@@ -170,7 +171,7 @@ export default function Card(props: {
                                 data-media={props.item.MediaType}
                                 class="btn icon h-[2.1rem] w-[2.1rem] border border-play-edge bg-play text-accent-on"
                                 data-nav
-                                aria-label="Lire"
+                                aria-label={t('common.play')}
                             >
                                 <Icon name="play_arrow" />
                             </Link>
@@ -178,9 +179,9 @@ export default function Card(props: {
                         <div class="ml-auto flex">
                             <For
                                 each={[
-                                    ['check', 'Vu', () => info().Played, togglePlayed],
-                                    ['favorite', 'Favori', () => info().IsFavorite, toggleFavorite],
-                                    ['more_vert', 'Plus', () => false, undefined],
+                                    ['check', 'library.card.played', () => info().Played, togglePlayed],
+                                    ['favorite', 'library.card.favorite', () => info().IsFavorite, toggleFavorite],
+                                    ['more_vert', 'library.card.more', () => false, undefined],
                                 ] as const}
                             >
                                 {([icon, label, on, toggle]) => (
@@ -188,7 +189,7 @@ export default function Card(props: {
                                         type="button"
                                         class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
                                         data-nav
-                                        aria-label={label}
+                                        aria-label={t(label)}
                                         onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
                                     >
                                         <Icon name={icon} />

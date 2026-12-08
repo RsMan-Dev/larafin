@@ -1,11 +1,12 @@
 import { OFFSET_MAX, OFFSET_STEP, offsetAt } from '../../../player/offset';
+import { t, number } from '../../../lib/i18n';
 
 /** Bar above the OSD that delays or advances the subtitles, in seconds. */
 export default function SubtitleSync(props: { value: number; onChange: (sec: number) => void; onClose: () => void }) {
     return (
         <div
             role="dialog"
-            aria-label="Décalage des sous-titres"
+            aria-label={t('player.sync.title')}
             class="popover absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3"
         >
             <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
@@ -24,9 +25,9 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
             <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
                 +
             </button>
-            <span class="w-20 text-right">{`${props.value > 0 ? '+' : ''}${props.value.toFixed(1).replace('.', ',')} s`}</span>
+            <span class="w-20 text-right">{t('player.units.seconds', { value: number(props.value, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) })}</span>
             <button type="button" data-nav class="bare focusable h-12 rounded px-4" onClick={props.onClose}>
-                Fermer
+                {t('common.close')}
             </button>
         </div>
     );

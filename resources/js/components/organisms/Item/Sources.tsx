@@ -2,6 +2,7 @@ import { createSignal, For } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { MediaStreamJson } from '../../../api/types.gen';
 import { isItem, type Entry } from '../../../lib/items';
+import { t } from '../../../lib/i18n';
 
 function Row(props: { label: string; children: JSX.Element }) {
     return (
@@ -27,7 +28,7 @@ export default function Sources(props: { item: Entry }) {
         streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0 && (
             <div class="surface overflow-hidden p-[1rem] text-sm">
                 {sources().length > 1 && (
-                    <Row label="Version">
+                    <Row label={t('item.details.sources.version')}>
                         <select
                             name="MediaSourceId"
                             data-item={props.item.Id}
@@ -39,14 +40,14 @@ export default function Sources(props: { item: Entry }) {
                     </Row>
                 )}
                 {streams('Video').length > 0 && (
-                    <Row label="Flux vidéo">
+                    <Row label={t('item.details.sources.video')}>
                         <select class="min-w-0 flex-1" disabled>
                             <For each={streams('Video')}>{(s) => <option>{label(s)}</option>}</For>
                         </select>
                     </Row>
                 )}
                 {streams('Audio').length > 0 && (
-                    <Row label="Flux audio">
+                    <Row label={t('item.details.sources.audio')}>
                         <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1" disabled={streams('Audio').length < 2}>
                             <For each={streams('Audio')}>
                                 {(s) => (
@@ -59,10 +60,10 @@ export default function Sources(props: { item: Entry }) {
                     </Row>
                 )}
                 {streams('Subtitle').length > 0 && (
-                    <Row label="Sous-titres">
+                    <Row label={t('item.details.sources.subtitles')}>
                         <select name="SubtitleStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1">
                             <option value="" selected={(source()?.DefaultSubtitleStreamIndex ?? -1) === -1}>
-                                Désactivés
+                                {t('item.details.sources.off')}
                             </option>
                             <For each={streams('Subtitle')}>
                                 {(s) => (

@@ -5,17 +5,18 @@ import CheckField from '../../molecules/CheckField';
 import SelectField from '../../molecules/SelectField';
 import type { ViewSettings, ViewTab } from './viewSettings';
 import { imageTypeVisible } from './viewSettings';
+import { t } from '../../../lib/i18n';
 
 const VIEW_MODES: [ViewSettings['ViewMode'], string][] = [
-    ['grid', 'Vue grille'],
-    ['list', 'Vue liste'],
+    ['grid', 'library.view.grid'],
+    ['list', 'library.view.list'],
 ];
 const IMAGE_TYPES: [ViewSettings['ImageType'], string][] = [
-    ['Primary', 'Principale (Affiche)'],
-    ['Banner', 'Bannière'],
-    ['Disc', 'Disque'],
-    ['Logo', 'Logo'],
-    ['Thumb', 'Vignette'],
+    ['Primary', 'library.view.image.primary'],
+    ['Banner', 'library.view.image.banner'],
+    ['Disc', 'library.view.image.disc'],
+    ['Logo', 'library.view.image.logo'],
+    ['Thumb', 'library.view.image.thumb'],
 ];
 
 /** Toolbar button opening the view settings of a library tab; each change is saved by the caller. */
@@ -37,7 +38,7 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
 
     return (
         <div ref={root} class="relative">
-            <button type="button" class="icon h-9 w-9" data-nav aria-label="Réglages de vue" aria-expanded={open()} onClick={() => setOpen(!open())}>
+            <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.view.settings')} aria-expanded={open()} onClick={() => setOpen(!open())}>
                 <Icon name="tune" />
             </button>
             {open() && (
@@ -45,7 +46,7 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
                     <For each={VIEW_MODES}>
                         {([mode, label]) => (
                             <button type="button" class="menu-item" data-nav aria-pressed={props.settings.ViewMode === mode} onClick={() => set('ViewMode', mode)}>
-                                <span class="flex-1">{label}</span>
+                                <span class="flex-1">{t(label)}</span>
                                 {props.settings.ViewMode === mode && <Icon name="check" />}
                             </button>
                         )}
@@ -53,13 +54,13 @@ export default function ViewSettingsButton(props: { tab: ViewTab; settings: View
                     {props.settings.ViewMode === 'grid' && (
                         <div class="mt-2 space-y-2 border-t border-white/10 px-3 pt-2 text-sm">
                             {imageTypeVisible(props.tab) && (
-                                <SelectField label="Type d'image" value={props.settings.ImageType} options={IMAGE_TYPES} onChange={(v) => set('ImageType', v as ViewSettings['ImageType'])} />
+                                <SelectField label={t('library.view.imageType')} value={props.settings.ImageType} options={IMAGE_TYPES.map(([v, l]): [string, string] => [v, t(l)])} onChange={(v) => set('ImageType', v as ViewSettings['ImageType'])} />
                             )}
-                            <CheckField label="Afficher le titre" checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
+                            <CheckField label={t('library.view.showTitle')} checked={props.settings.ShowTitle} onChange={(v) => set('ShowTitle', v)} />
                             {imageTypeVisible(props.tab) && (
-                                <CheckField label="Afficher l'année" checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
+                                <CheckField label={t('library.view.showYear')} checked={props.settings.ShowYear} onChange={(v) => set('ShowYear', v)} />
                             )}
-                            <CheckField label="Mise en page en cartes" checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
+                            <CheckField label={t('library.view.cardLayout')} checked={props.settings.CardLayout} onChange={(v) => set('CardLayout', v)} />
                         </div>
                     )}
                 </div>

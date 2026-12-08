@@ -13,7 +13,7 @@ export function setApi(next: SharedProps['api']) {
 }
 
 // Read on every request from the shown page's shared props: after a logout, calls go out without a token.
-const auth = () => usePage<SharedProps>().props?.api ?? fallback;
+const auth = () => usePage<SharedProps>().props?.api ?? fallback; // i18n-ignore
 
 export function authToken(): string {
     return auth()?.token ?? '';

@@ -6,6 +6,7 @@ import type { Session } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import { message } from '../../../lib/errors';
+import { t } from '../../../lib/i18n';
 import Alert from '../../atoms/Alert';
 
 /** Active devices, refreshed every 10 s while the tab is visible. */
@@ -38,10 +39,10 @@ export default function Sessions() {
 
     return (
         <section class="surface p-4 lg:col-span-2">
-            <h2 class="section-title">Appareils actifs</h2>
+            <h2 class="section-title">{t('adminui.sessions.title')}</h2>
             <Alert text={error() || (sessions.error && message(sessions.error))} />
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                <For each={sessions()} fallback={<li class="text-muted">Aucun appareil actif</li>}>
+                <For each={sessions()} fallback={<li class="text-muted">{t('adminui.sessions.empty')}</li>}>
                     {(s) => (
                         <li class="stack surface p-4">
                             <p class="font-medium">{s.UserName}</p>
@@ -54,7 +55,7 @@ export default function Sessions() {
                                     <>
                                         <p class="truncate text-sm">
                                             {item().Name}
-                                            {s.PlayState?.IsPaused && ' (en pause)'}
+                                            {s.PlayState?.IsPaused && t('adminui.sessions.paused')}
                                         </p>
                                         <div class="h-1 rounded bg-white/10">
                                             <div class="h-1 rounded bg-accent" style={{ width: `${s.NowPlayingItem?.RunTimeTicks ? Math.min(100, ((s.PlayState?.PositionTicks ?? 0) / s.NowPlayingItem.RunTimeTicks) * 100) : 0}%` }} />
@@ -65,14 +66,14 @@ export default function Sessions() {
                             {s.SupportsRemoteControl && (
                                 <div class="flex space-x-1">
                                     <Show when={s.NowPlayingItem}>
-                                        <button type="button" class="icon" data-nav aria-label="Lecture / pause" onClick={() => void playing(s, 'PlayPause')}>
+                                        <button type="button" class="icon" data-nav aria-label={t('adminui.sessions.playPause')} onClick={() => void playing(s, 'PlayPause')}>
                                             <Icon name={s.PlayState?.IsPaused ? 'play_arrow' : 'pause'} />
                                         </button>
-                                        <button type="button" class="icon" data-nav aria-label="Arrêter la lecture" onClick={() => void playing(s, 'Stop')}>
+                                        <button type="button" class="icon" data-nav aria-label={t('adminui.sessions.stop')} onClick={() => void playing(s, 'Stop')}>
                                             <Icon name="stop" />
                                         </button>
                                     </Show>
-                                    <button type="button" class="icon" data-nav aria-label="Envoyer un message" onClick={() => setTarget(s)}>
+                                    <button type="button" class="icon" data-nav aria-label={t('adminui.sessions.message')} onClick={() => setTarget(s)}>
                                         <Icon name="message" />
                                     </button>
                                 </div>
@@ -83,7 +84,7 @@ export default function Sessions() {
             </ul>
             <Show when={target()}>
                 {(s) => (
-                    <Dialog title="Envoyer un message" onClose={() => setTarget()} footer={<button type="button" data-nav onClick={() => setTarget()}>Fermer</button>}>
+                    <Dialog title={t('adminui.sessions.message')} onClose={() => setTarget()} footer={<button type="button" data-nav onClick={() => setTarget()}>{t('common.close')}</button>}>
                         <form
                             class="grid gap-4"
                             onSubmit={(e) => {
@@ -94,10 +95,10 @@ export default function Sessions() {
                             }}
                         >
                             <label class="grid gap-1 text-sm text-muted">
-                                Message pour {s().DeviceName}
+                                {t('adminui.sessions.messageFor', { device: s().DeviceName ?? '' })}
                                 <input required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
                             </label>
-                            <button type="submit" class="primary justify-self-start" data-nav>Envoyer</button>
+                            <button type="submit" class="primary justify-self-start" data-nav>{t('adminui.sessions.send')}</button>
                         </form>
                     </Dialog>
                 )}

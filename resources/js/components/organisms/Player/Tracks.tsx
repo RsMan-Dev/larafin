@@ -2,6 +2,7 @@ import { For } from 'solid-js';
 import type { Item } from '../../../api/types.gen';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
+import { t } from '../../../lib/i18n';
 import { openLayer } from '../ItemMenu/host';
 import { remoteSession, sendCommand, target } from '../../../player/target';
 
@@ -9,8 +10,8 @@ type Stream = NonNullable<Item['MediaStreams']>[number];
 type Choice = { index: number; label: string; active: boolean };
 
 const KIND = {
-    Audio: { command: 'SetAudioStreamIndex', icon: 'audiotrack', label: 'Audio' },
-    Subtitle: { command: 'SetSubtitleStreamIndex', icon: 'subtitles', label: 'Sous-titres' },
+    Audio: { command: 'SetAudioStreamIndex', icon: 'audiotrack', key: 'player.tracks.audio' },
+    Subtitle: { command: 'SetSubtitleStreamIndex', icon: 'subtitles', key: 'player.tracks.subtitles' },
 } as const;
 
 function Sheet(props: { label: string; choices: Choice[]; onPick: (index?: number) => void }) {
@@ -44,7 +45,7 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
     const active = () => (props.kind === 'Audio' ? remoteSession()?.PlayState?.AudioStreamIndex : remoteSession()?.PlayState?.SubtitleStreamIndex);
     const choices = (): Choice[] => {
         const list = streams().map((s) => ({ index: s.Index ?? -1, label: s.DisplayTitle ?? s.Language ?? String(s.Index), active: s.Index === active() }));
-        return props.kind === 'Subtitle' ? [{ index: -1, label: 'Aucun', active: (active() ?? -1) < 0 }, ...list] : list;
+        return props.kind === 'Subtitle' ? [{ index: -1, label: t('common.none'), active: (active() ?? -1) < 0 }, ...list] : list;
     };
     return (
         <>
@@ -53,11 +54,11 @@ export default function Tracks(props: { kind: 'Audio' | 'Subtitle' }) {
             <button
                 type="button"
                 data-nav
-                aria-label={k.label}
-                title={k.label}
+                aria-label={t(k.key)}
+                title={t(k.key)}
                 class="icon big"
                 onClick={async () => {
-                    const index = await openLayer<number | undefined>((done) => <Sheet label={k.label} choices={choices()} onPick={done} />);
+                    const index = await openLayer<number | undefined>((done) => <Sheet label={t(k.key)} choices={choices()} onPick={done} />);
                     if (index !== undefined) await sendCommand(k.command, { Index: index });
                 }}
             >

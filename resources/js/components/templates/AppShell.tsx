@@ -11,6 +11,7 @@ import type { SharedProps } from '../../types';
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
 import Slot from '../../extensions/Slot';
+import { t } from '../../lib/i18n';
 const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
 const AudioBar = lazy(() => import('../organisms/Player/AudioBar'));
 const CastMenu = lazy(() => import('../organisms/Player/CastMenu'));
@@ -28,12 +29,12 @@ const VIEW_ICONS: Record<string, string> = {
 };
 
 const ADMIN: [string, string, string][] = [
-    ['/web/admin', 'Tableau de bord', 'dashboard'],
-    ['/web/admin/users', 'Utilisateurs', 'group'],
-    ['/web/admin/libraries', 'Bibliothèques', 'video_library'],
-    ['/web/admin/playback', 'Lecture', 'play_circle'],
-    ['/web/admin/tasks', 'Tâches planifiées', 'schedule'],
-    ['/web/admin/activity', 'Activité', 'history'],
+    ['/web/admin', 'app.shell.dashboard', 'dashboard'],
+    ['/web/admin/users', 'app.shell.users', 'group'],
+    ['/web/admin/libraries', 'app.shell.libraries', 'video_library'],
+    ['/web/admin/playback', 'app.shell.playback', 'play_circle'],
+    ['/web/admin/tasks', 'app.shell.tasks', 'schedule'],
+    ['/web/admin/activity', 'app.shell.activity', 'history'],
 ];
 
 /** The media views, fetched once per session. */
@@ -120,21 +121,21 @@ export default function AppShell(props: {
                     <div class="flex items-center space-x-1">
                         {props.back && (
                             <>
-                                <button type="button" class="icon mx-1" data-nav aria-label="Retour" onClick={() => history.back()}>
+                                <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => history.back()}>
                                     <Icon name="arrow_back" />
                                 </button>
-                                <Link href="/web" class="btn icon mx-1" data-nav aria-label="Accueil">
+                                <Link href="/web" class="btn icon mx-1" data-nav aria-label={t('app.shell.home')}>
                                     <Icon name="home" />
                                 </Link>
                             </>
                         )}
-                        <button type="button" class="icon mx-1" data-nav aria-label="Menu" onClick={() => setOpen(true)}>
+                        <button type="button" class="icon mx-1" data-nav aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
                         <Show
                             when={props.title}
                             fallback={
-                                <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label="Accueil">
+                                <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label={t('app.shell.home')}>
                                     <Logo />
                                 </Link>
                             }
@@ -146,14 +147,14 @@ export default function AppShell(props: {
                     <div class="ml-auto flex items-center space-x-1">
                         <SyncPlayButton class="btn icon mx-1" />
                         <CastMenu />
-                        <Link href="/web/search" class="btn icon mx-1" data-nav aria-label="Recherche">
+                        <Link href="/web/search" class="btn icon mx-1" data-nav aria-label={t('app.shell.search')}>
                             <Icon name="search" />
                         </Link>
                         <Link
                             href="/web/preferences"
                             class="focusable mr-4 ml-1 grid h-[2rem] w-[2rem] place-items-center rounded-full border border-line"
                             data-nav
-                            aria-label="Préférences"
+                            aria-label={t('app.shell.preferences')}
                         >
                             <Icon name="person" size={20} />
                         </Link>
@@ -182,10 +183,10 @@ export default function AppShell(props: {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
                 }}
             >
-                <Entry href="/web" icon="home" label="Accueil" />
-                <Entry href="/web?tab=favorites" icon="favorite" label="Favoris" />
+                <Entry href="/web" icon="home" label={t('app.shell.home')} />
+                <Entry href="/web?tab=favorites" icon="favorite" label={t('app.shell.favorites')} />
                 <section>
-                    <h2 class="label px-4 pt-4 pb-1">Médias</h2>
+                    <h2 class="label px-4 pt-4 pb-1">{t('app.shell.media')}</h2>
                     <For each={mediaViews()}>
                         {(view) => (
                             <Entry
@@ -199,13 +200,13 @@ export default function AppShell(props: {
                 <Slot name="nav.links" />
                 {page.props.is_admin && (
                     <section>
-                        <h2 class="label px-4 pt-4 pb-1">Administration</h2>
-                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={label} />}</For>
+                        <h2 class="label px-4 pt-4 pb-1">{t('app.shell.admin')}</h2>
+                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={t(label)} />}</For>
                     </section>
                 )}
                 <section>
-                    <h2 class="label px-4 pt-4 pb-1">Utilisateur</h2>
-                    <Entry href="/web/preferences" icon="settings" label="Paramètres" />
+                    <h2 class="label px-4 pt-4 pb-1">{t('app.shell.user')}</h2>
+                    <Entry href="/web/preferences" icon="settings" label={t('common.settings')} />
                     <button
                         type="button"
                         class="menu-item"
@@ -216,7 +217,7 @@ export default function AppShell(props: {
                         }}
                     >
                         <Icon name="logout" class="mr-4 text-muted" />
-                        Se déconnecter
+                        {t('app.shell.logout')}
                     </button>
                 </section>
             </aside>

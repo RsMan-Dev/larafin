@@ -1,4 +1,6 @@
-export type Paged<T> = { Items: T[]; TotalRecordCount: number; StartIndex: number };
+import { locale } from '../../../lib/i18n';
+
+export type Paged<T> ={ Items: T[]; TotalRecordCount: number; StartIndex: number };
 
 export type ActivityEntry = {
     Id: number;
@@ -17,11 +19,9 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
     ['minute', 60],
     ['second', 1],
 ];
-const rtf = new Intl.RelativeTimeFormat('fr', { numeric: 'auto' });
-
 /** « il y a 2 minutes », « hier » from a UTC date sent by the server. */
 export function relative(iso: string): string {
     const s = Math.round((Date.parse(iso) - Date.now()) / 1000);
     const [unit, size] = UNITS.find(([, n]) => Math.abs(s) >= n) ?? UNITS[3];
-    return rtf.format(Math.round(s / size), unit);
+    return new Intl.RelativeTimeFormat(locale(), { numeric: 'auto' }).format(Math.round(s / size), unit);
 }

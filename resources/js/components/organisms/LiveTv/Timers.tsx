@@ -3,6 +3,7 @@ import Icon from '../../atoms/Icon';
 const RecordingDialog = lazy(() => import('./RecordingDialog'));
 import { day, hour, refresh, seriesTimers, timers } from './data';
 import type { SeriesTimer, Timer } from './data';
+import { t } from '../../../lib/i18n';
 
 /** The "Planning" tab: the booked recordings by day; a click edits or cancels one. */
 export function Schedule() {
@@ -15,7 +16,7 @@ export function Schedule() {
     };
     return (
         <>
-            {timers().length === 0 && <p class="mt-16 text-center text-lg text-muted">Aucun enregistrement programmé</p>}
+            {timers().length === 0 && <p class="mt-16 text-center text-lg text-muted">{t('library.livetv.noRecording')}</p>}
             <For each={days()}>
                 {([label, items]) => (
                     <section class="mb-6">
@@ -49,7 +50,7 @@ export function SeriesRules() {
     onMount(() => void refresh());
     return (
         <>
-            {seriesTimers().length === 0 && <p class="mt-16 text-center text-lg text-muted">Aucune série programmée</p>}
+            {seriesTimers().length === 0 && <p class="mt-16 text-center text-lg text-muted">{t('library.livetv.noSeries')}</p>}
             <div class="grid gap-2" style={{ 'grid-template-columns': 'repeat(auto-fill, minmax(22rem, 1fr))' }}>
                 <For each={seriesTimers()}>
                     {(s) => (
@@ -58,7 +59,7 @@ export function SeriesRules() {
                             <span class="min-w-0">
                                 <span class="block truncate font-semibold">{s.Name}</span>
                                 <span class="block truncate text-xs text-muted">
-                                    {s.RecordAnyChannel ? 'Toutes les chaînes' : s.ChannelName} - {s.RecordNewOnly ? 'Nouveaux épisodes' : 'Tous les épisodes'}
+                                    {s.RecordAnyChannel ? t('library.livetv.allChannels') : s.ChannelName} - {s.RecordNewOnly ? t('library.livetv.newEpisodes') : t('library.livetv.allEpisodes')}
                                 </span>
                             </span>
                         </button>

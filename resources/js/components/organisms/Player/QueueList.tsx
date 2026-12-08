@@ -3,6 +3,7 @@ import type { Item } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
 import { clock } from '../../../lib/time';
+import { t } from '../../../lib/i18n';
 import { nowPlaying, queueOps } from '../../../player/nowplaying';
 import { reorderable } from '../../../player/reorder';
 
@@ -29,7 +30,7 @@ export default function QueueList(props: { onChange?: () => void }) {
 
     return (
         <>
-            <ol ref={list} class="max-h-80 overflow-y-auto p-2" aria-label="File d'attente">
+            <ol ref={list} class="max-h-80 overflow-y-auto p-2" aria-label={t('player.controls.queue')}>
                 <For each={np().queue}>
                     {(song, i) => {
                         const cur = () => np().index === i();
@@ -50,12 +51,12 @@ export default function QueueList(props: { onChange?: () => void }) {
                                     type="button"
                                     data-nav
                                     class="icon"
-                                    aria-label="Plus"
+                                    aria-label={t('player.controls.more')}
                                     onClick={() => void openItemMenu(song, { inList: true, siblings: np().queue }).then(() => props.onChange?.())}
                                 >
                                     <Icon name="more_vert" size={20} />
                                 </button>
-                                <button type="button" data-nav class="icon" aria-label="Retirer" onClick={() => act(() => queueOps.remove(i()))}>
+                                <button type="button" data-nav class="icon" aria-label={t('common.remove')} onClick={() => act(() => queueOps.remove(i()))}>
                                     <Icon name="close" size={20} />
                                 </button>
                             </li>
@@ -63,7 +64,7 @@ export default function QueueList(props: { onChange?: () => void }) {
                     }}
                 </For>
             </ol>
-            {np().queue.length === 0 && <p class="p-3 text-sm text-muted">La file d'attente est vide</p>}
+            {np().queue.length === 0 && <p class="p-3 text-sm text-muted">{t('player.queue.empty')}</p>}
         </>
     );
 }

@@ -4,6 +4,7 @@ import type { LyricLine } from '../../../api/types.gen';
 import { player } from '../../../player/controller';
 import { nowPlaying } from '../../../player/nowplaying';
 import { sendState } from '../../../player/target';
+import { t } from '../../../lib/i18n';
 
 // Auto-scroll: 'instant' once on the first line shown, then 'smooth', 'off' after a manual scroll.
 type Scroll = 'instant' | 'smooth' | 'off';
@@ -76,7 +77,7 @@ export default function LyricsView(props: { itemId: string; compact?: boolean })
                         )}
                     </For>
                 ) : (
-                    <p class="text-muted">Aucune parole</p>
+                    <p class="text-muted">{t('player.lyrics.none')}</p>
                 )}
             </div>
         </Show>
