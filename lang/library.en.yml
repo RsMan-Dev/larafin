@@ -5,6 +5,9 @@ browse:
   sort: Sort
   filters: Filters
   alphabet: Alphabet
+  genresCount:
+    one: "{count} genre"
+    other: "{count} genres"
 sort:
   name: Name
   communityRating: Community rating

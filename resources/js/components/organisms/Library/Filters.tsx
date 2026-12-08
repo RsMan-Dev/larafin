@@ -90,12 +90,22 @@ function Group(props: { title: string; param: string; sep?: string; items: [stri
     );
 }
 
-/** The filter popover: status, features, video type, genres, ratings, tags, years. */
-export default function Filters(props: { parent: string; types?: string; p: URLSearchParams }) {
-    const [opts] = createResource(() =>
-        Browse_filters({ query: { parentId: props.parent, includeItemTypes: props.types } }).catch((e) => (fail(e), undefined)),
-    );
-    const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
+const options = (parent: string, types?: string) =>
+    createResource(() => Browse_filters({ query: { parentId: parent, includeItemTypes: types } }).catch((e) => (fail(e), undefined)))[0];
+const pairs = (l?: string[]): [string, string][] => (l ?? []).map((v) => [v, v]);
+
+/** How many genres are ticked, for the toolbar's genre button. */
+export const genreCount = (p: URLSearchParams) => split(p, 'genres', '|').length;
+
+/** The genres alone, several at once: the toolbar's own list on movies and shows. */
+export function Genres(props: { parent: string; types?: string; p: URLSearchParams }) {
+    const opts = options(props.parent, props.types);
+    return <Group title={t('library.filters.genres')} param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />;
+}
+
+/** The filter popover: status, features, video type, genres (unless the toolbar has them), ratings, tags, years. */
+export default function Filters(props: { parent: string; types?: string; p: URLSearchParams; noGenres?: boolean }) {
+    const opts = options(props.parent, props.types);
     return (
         <>
             <Group title={t('library.filters.status')} param="filters" items={named(FLAGS)} p={props.p} />
@@ -106,7 +116,7 @@ export default function Filters(props: { parent: string; types?: string; p: URLS
                 </>
             )}
             {props.types === 'Series' && <Group title={t('library.filters.seriesStatus')} param="features" items={named(STATUS)} p={props.p} />}
-            <Group title={t('library.filters.genres')} param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />
+            {!props.noGenres && <Group title={t('library.filters.genres')} param="genres" sep="|" items={pairs(opts()?.Genres)} p={props.p} />}
             <Group title={t('library.filters.ratings')} param="ratings" sep="|" items={pairs(opts()?.OfficialRatings)} p={props.p} />
             <Group title={t('library.filters.tags')} param="tags" sep="|" items={pairs(opts()?.Tags)} p={props.p} />
             <Group title={t('library.filters.years')} param="years" items={(opts()?.Years ?? []).map((y) => [String(y), String(y)])} p={props.p} />

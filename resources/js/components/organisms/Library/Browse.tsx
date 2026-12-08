@@ -9,7 +9,7 @@ import { t } from '../../../lib/i18n';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
 import ListRow from '../../molecules/ListRow';
-import Filters, { filterQuery, filtersActive } from './Filters';
+import Filters, { Genres, filterQuery, filtersActive, genreCount } from './Filters';
 import { mountSelectionBar, onRefresh, start } from './selectionStore';
 import { PAGE_SIZE, SORTS, fetchItems, go } from './state';
 const ViewSettingsButton = lazy(() => import('./ViewSettings'));
@@ -41,7 +41,9 @@ export default function Browse(props: {
     const p = () => props.params();
     const page = () => Number(p().get('page') ?? 1);
     const letter = () => p().get('letter') ?? undefined;
-    const [menu, setMenu] = createSignal<'sort' | 'filter' | null>(null);
+    const [menu, setMenu] = createSignal<'sort' | 'filter' | 'genres' | null>(null);
+    // All movies and all shows put their genres in view, as a list where several can be ticked.
+    const withGenres = () => props.types === 'Movie' || props.types === 'Series';
     mountSelectionBar();
     const tab = viewTab({ types: props.types, favorite: props.favorite });
     const saved = localPref(viewKey(tab, props.view.Id), 'null') !== 'null';
@@ -103,6 +105,19 @@ export default function Browse(props: {
                     <Icon name="shuffle" />
                 </button>
                 <div class="ml-auto flex items-center space-x-1">
+                    {withGenres() && (
+                        <div class="relative">
+                            <button type="button" class="btn h-9" data-nav aria-expanded={menu() === 'genres'} onClick={() => setMenu(menu() === 'genres' ? null : 'genres')}>
+                                <Icon name="theater_comedy" size={20} class={genreCount(p()) ? 'text-accent' : ''} />
+                                <span>{genreCount(p()) ? t('library.browse.genresCount', { count: genreCount(p()) }) : t('library.filters.genres')}</span>
+                            </button>
+                            {menu() === 'genres' && (
+                                <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
+                                    <Genres parent={props.view.Id} types={props.types} p={p()} />
+                                </div>
+                            )}
+                        </div>
+                    )}
                     <div class="relative">
                         <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.sort')} aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
@@ -128,7 +143,7 @@ export default function Browse(props: {
                         </button>
                         {menu() === 'filter' && (
                             <div class="popover absolute right-0 top-full z-30 mt-1 max-h-96 w-64 overflow-y-auto">
-                                <Filters parent={props.view.Id} types={props.types} p={p()} />
+                                <Filters parent={props.view.Id} types={props.types} p={p()} noGenres={withGenres()} />
                             </div>
                         )}
                     </div>
