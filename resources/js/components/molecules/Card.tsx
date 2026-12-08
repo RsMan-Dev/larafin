@@ -135,7 +135,8 @@ export default function Card(props: {
                             ref={(el) => isTv() && createEffect(() => queueDecode(el, src(), () => setLoaded(true)))}
                             src={isTv() ? undefined : src()}
                             alt=""
-                            loading="lazy"
+                            // On TV the queue is the lazy loading: a deferred image would hold its slot forever.
+                            loading={isTv() ? 'eager' : 'lazy'}
                             class="poster h-full w-full object-cover"
                             style={{ opacity: loaded() ? 1 : 0 }}
                             onLoad={() => !isTv() && setLoaded(true)}
