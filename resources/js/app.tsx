@@ -15,8 +15,6 @@ import { installNav } from './input/nav';
 
 // Only what this device needs is grafted: TV remote keys, a gamepad once one connects, the Android app's bridge.
 if (isTv()) void import('./input/tvKeys');
-// TEMPORARY: frame-time HUD for TV measurements.
-if (isTv()) void import('./input/fpsProbe');
 addEventListener('gamepadconnected', () => void import('./input/gamepad').then((m) => m.startGamepad()));
 // The app injects its shell after the page script, and the socket (notifications, remote control) can wait for the first page.
 addEventListener('load', () => {

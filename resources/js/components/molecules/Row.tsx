@@ -32,7 +32,8 @@ export default function Row(props: {
 
     return (
         <Show when={props.items.length > 0}>
-            <section ref={props.ref} class="mt-2 mb-4">
+            {/* Rows far from the screen skip style, layout and paint; nav.ts leaves their controls out unmeasured. */}
+            <section ref={props.ref} class="mt-2 mb-4 [content-visibility:auto] [contain-intrinsic-size:auto_24rem]">
                 <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
                     <h2 class="text-[1.5rem] font-semibold">
                         <Show when={!isTv() && props.href} fallback={props.title}>

@@ -25,32 +25,57 @@ function trailer(host, id) {
 /** Commands the embedded player through its postMessage API. */
 const command = (frame, func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
-// Seconds of playback before the video shows: the TV embed ignores controls=0 and keeps its title and buttons up until about 5 s.
+// Seconds of playback before the video shows, muted until then: the TV embed ignores controls=0 and keeps its title and buttons up until about 5 s.
 const REVEAL = 6;
 
-/** The iframe covering `box` without bands, hidden until YouTube's own chrome is gone. */
-function mount(box, key) {
-    const frame = document.createElement('iframe');
-    frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=${conf.sound ? 0 : 1}&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0&loop=1&playlist=${key}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-    frame.setAttribute('allow', 'autoplay; encrypted-media');
-    frame.setAttribute('tabindex', '-1');
-    frame.className = 'trailer-frame';
-    let started = 0;
-    const listen = (e) => {
-        if (e.source !== frame.contentWindow) return;
-        const info = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data)?.info;
-        if (!info) return;
-        if (info.playerState !== undefined) started = info.playerState === 1 ? started || (command(frame, 'unloadModule', ['captions']), Date.now()) : 0;
-        frame.classList.toggle('on', started > 0 && (info.currentTime ?? 0) >= REVEAL);
-    };
-    addEventListener('message', listen);
-    frame.addEventListener('load', () => {
-        frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*');
-        // Autoplay with sound refused: play muted rather than not at all.
-        setTimeout(() => started || (command(frame, 'mute'), command(frame, 'playVideo')), 2500);
-    });
-    box.append(frame);
-    return () => (removeEventListener('message', listen), frame.remove());
+// One player for the whole session: booting or removing YouTube's embed runs on the page's own thread and froze the remote for a third of a second
+// at every card left. It parks paused and hidden, and the next trailer only loads another video into it.
+let player = null;
+
+/** The player shown over `box` (document coordinates), playing `key` muted until its own chrome is gone. */
+function show(box, key) {
+    if (!player) {
+        const frame = document.createElement('iframe');
+        frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+        frame.setAttribute('allow', 'autoplay; encrypted-media');
+        frame.setAttribute('tabindex', '-1');
+        frame.className = 'trailer-frame';
+        player = { frame, key, started: 0 };
+        addEventListener('message', (e) => {
+            if (e.source !== frame.contentWindow) return;
+            const info = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data)?.info;
+            if (!info) return;
+            // Parked before it was ready, it starts anyway: a hidden video would go on decoding.
+            if (!player.key) return void (info.playerState === 1 && command(frame, 'pauseVideo'));
+            if (info.videoData?.video_id && info.videoData.video_id !== player.key) return;
+            if (info.playerState === 0) command(frame, 'seekTo', [0, true]);
+            if (info.playerState !== undefined) player.started = info.playerState === 1 ? player.started || (command(frame, 'unloadModule', ['captions']), Date.now()) : 0;
+            // Most messages carry no time: they leave the picture as it is instead of hiding it again.
+            const on = player.started > 0 && (info.currentTime === undefined ? frame.classList.contains('on') : info.currentTime >= REVEAL);
+            // Sound and picture together: the sound comes on with the video.
+            if (on && !frame.classList.contains('on') && conf.sound) command(frame, 'unMute');
+            frame.classList.toggle('on', on);
+        });
+        frame.addEventListener('load', () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*'));
+        document.body.append(frame);
+    } else {
+        Object.assign(player, { key, started: 0 });
+        command(player.frame, 'loadVideoById', [key]);
+    }
+    const { frame } = player;
+    Object.assign(frame.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    frame.classList.add('shown');
+    setTimeout(() => player.key === key && !player.started && command(frame, 'playVideo'), 2500);
+}
+
+/** Back to its parking: paused, silent, hidden. */
+function park() {
+    if (!player) return;
+    command(player.frame, 'pauseVideo');
+    command(player.frame, 'mute');
+    player.key = '';
+    player.started = 0;
+    player.frame.classList.remove('on', 'shown');
 }
 
 /**
@@ -61,26 +86,34 @@ function panel(root) {
     const card = root.querySelector('.card-frame');
     const r = card.getBoundingClientRect();
     const all = root.getBoundingClientRect();
-    const width = Math.round(Math.max(r.width * 1.4, Math.min((r.height * 16) / 9, r.width * 2.2)));
     const pop = Object.assign(document.createElement('div'), { className: 'trailer-pop', id: 'trailer-pop' });
     const media = Object.assign(document.createElement('div'), { className: 'trailer-media' });
-    media.style.height = `${Math.round((width * 9) / 16)}px`;
-    pop.style.width = `${width}px`;
+    // The card's own picture, already decoded, shows at once; the backdrop comes over it.
+    const poster = card.querySelector('img');
+    if (poster) media.append(Object.assign(poster.cloneNode(), { className: 'trailer-backdrop', style: '' }));
     pop.append(media);
     if (card.nextElementSibling) pop.append(card.nextElementSibling.cloneNode(true));
     document.body.append(pop);
-    const height = pop.offsetHeight;
+    const size = (w) => {
+        pop.style.width = `${w}px`;
+        media.style.height = `${Math.round((w * 9) / 16)}px`;
+        return pop.offsetHeight;
+    };
+    let width = Math.round(Math.max(r.width * 1.4, Math.min((r.height * 16) / 9, r.width * 2.2)));
+    // Tall enough to hide the whole card, caption included: a portrait card needs a wider panel.
+    const caption = size(width) - Math.round((width * 9) / 16);
+    width = Math.round(Math.min(innerWidth - 16, Math.max(width, ((all.height + 16 - caption) * 16) / 9)));
+    const height = size(width);
     const left = Math.min(Math.max(8, all.left + (all.width - width) / 2), innerWidth - width - 8);
     const top = Math.min(Math.max(8, all.top + (all.height - height) / 2), innerHeight - height - 8);
     Object.assign(pop.style, { left: `${left + scrollX}px`, top: `${top + scrollY}px` });
-    // From the card's place and width to the panel's: transform and opacity only, composited.
-    pop.style.transform = `translate(${all.left - left}px, ${all.top - top}px) scale(${all.width / width})`;
-    pop.style.opacity = '0';
+    // It starts as the card itself, same place and size, then grows: transform only, composited.
+    pop.style.transform = `translate(${all.left - left}px, ${all.top - top}px) scale(${all.width / width}, ${all.height / height})`;
     void pop.offsetWidth;
     pop.classList.add('open');
-    pop.style.transform = pop.style.opacity = '';
+    pop.style.transform = '';
     root.dataset.cursorBox = pop.id;
-    return { pop, media };
+    return { pop, media, box: { left: left + scrollX, top: top + scrollY, width, height: Math.round((width * 9) / 16) } };
 }
 
 export default function (host) {
@@ -96,33 +129,35 @@ export default function (host) {
         let timer = 0;
         let live = false;
         let key = '';
-        let frame = null;
+        let playing = false;
         let pop = null;
         const unplay = () => {
             key = '';
-            if (frame) frame();
+            if (playing) park();
             if (pop) pop.remove();
             delete root.dataset.cursorBox;
-            frame = pop = null;
+            playing = false;
+            pop = null;
             if (active === unplay) active = null;
         };
         const play = () => {
             timer = 0;
             trailer(host, id).then((found) => {
-                if (!found || !live || frame || key) return;
+                if (!found || !live || playing || key) return;
                 if (active) active();
                 active = unplay;
                 key = found;
                 const made = panel(root);
                 pop = made.pop;
                 if (backdrop) made.media.append(Object.assign(document.createElement('img'), { className: 'trailer-backdrop', alt: '', src: `/Items/${id}/Images/Backdrop?maxWidth=720` }));
-                frame = mount(made.media, key);
+                show(made.box, key);
+                playing = true;
             });
         };
         const enter = () => {
             live = true;
             clearTimeout(timer);
-            if (!frame) timer = setTimeout(play, conf.delay);
+            if (!playing) timer = setTimeout(play, conf.delay);
         };
         const leave = (e) => {
             if (root.contains(e.relatedTarget)) return;

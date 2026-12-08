@@ -23,8 +23,13 @@ html[data-layout='tv'] input.switch:focus-visible {
 }
 /* The cursor alone marks a focused card: no ring, no white border, no zoom. */
 html[data-layout='tv'] .group:focus-within .card-frame {
-    box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.3);
     border-color: rgb(var(--c-edge));
+}
+/* A blurred shadow and a gradient under every card are painted again in each band a scroll uncovers: too much for a TV's two cores. */
+html[data-layout='tv'] .card-frame {
+    box-shadow: none;
+    background-image: none;
+    background-color: rgb(var(--c-panel));
 }
 html[data-layout='tv'] .group:focus-within .poster {
     transform: none;

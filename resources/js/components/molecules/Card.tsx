@@ -174,7 +174,8 @@ export default function Card(props: {
                     </div>
                 )}
                 {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
-                {acts && !active() && (
+                {/* A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
+                {acts && !active() && !isTv() && (
                     <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
                         {playable(props.item) && (
                             <Link

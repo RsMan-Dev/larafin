@@ -1,29 +1,42 @@
 // On TV, Chromium's lazy loading starts every image within a screen or two at once, and their parallel decoding stalls the remote.
-// Here at most SLOTS images load and decode at a time, the nearest to the screen first; the rest wait for a scroll to bring them close.
-const SLOTS = 2;
+// Here at most SLOTS images load and decode at a time, the nearest to the screen first; the rest wait until a scroll brings them close.
+const SLOTS = 1;
+// While the remote moves, nothing new decodes: the TV's two cores go to the motion, the pictures follow when it stops.
+const QUIET_MS = 400;
+let lastKey = -QUIET_MS;
+addEventListener('keydown', () => (lastKey = performance.now()), true);
 const waiting: { el: HTMLImageElement; src: string; done: () => void }[] = [];
 let running = 0;
 
-const near = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return r.bottom > -innerHeight / 2 && r.top < innerHeight * 1.5 && r.right > -innerWidth / 2 && r.left < innerWidth * 1.5;
-};
+// Where each waiting image stands, as an observer reports it: reading it here would force a layout of the whole page on every pass.
+const spots = new Map<Element, DOMRectReadOnly | null>();
+const watch = new IntersectionObserver(
+    (entries) => {
+        for (const e of entries) spots.set(e.target, e.isIntersecting ? e.boundingClientRect : null);
+        later();
+    },
+    { rootMargin: '50%' },
+);
+// shortcut: the rect is the one seen when the image came near, not where it stands now; refresh it on scroll if the order matters.
 const distance = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return Math.abs(r.top + r.height / 2 - innerHeight / 2) + Math.abs(r.left + r.width / 2 - innerWidth / 2) / 2;
+    const r = spots.get(el);
+    return r ? Math.abs(r.top + r.height / 2 - innerHeight / 2) + Math.abs(r.left + r.width / 2 - innerWidth / 2) / 2 : Infinity;
 };
 
 function pump() {
-    for (let i = waiting.length - 1; i >= 0; i--) if (!waiting[i].el.isConnected) waiting.splice(i, 1);
+    const wait = lastKey + QUIET_MS - performance.now();
+    if (wait > 0) return void setTimeout(later, wait);
+    for (let i = waiting.length - 1; i >= 0; i--) if (!waiting[i].el.isConnected) forget(waiting.splice(i, 1)[0].el);
     while (running < SLOTS) {
         let best = -1;
         let score = Infinity;
         waiting.forEach((w, i) => {
-            const d = near(w.el) ? distance(w.el) : Infinity;
+            const d = distance(w.el);
             if (d < score) [best, score] = [i, d];
         });
         if (best < 0) return;
         const [w] = waiting.splice(best, 1);
+        forget(w.el);
         running++;
         w.el.src = fit(w.el, w.src);
         // A broken image rejects decode(): its own onError still fires and shows the fallback.
@@ -43,12 +56,14 @@ function fit(el: HTMLImageElement, src: string) {
     return px > 0 ? src.replace(/fillWidth=\d+/, `fillWidth=${px}`).replace(/quality=\d+/, 'quality=80') : src;
 }
 
+const forget = (el: Element) => (watch.unobserve(el), spots.delete(el));
+
 let scheduled = 0;
 const later = () => (scheduled ||= window.setTimeout(() => ((scheduled = 0), pump()), 100));
-document.addEventListener('scroll', later, { capture: true, passive: true });
 
 /** Gives `el` its `src` once its turn comes, then calls `done` when it is decoded and can show without a stall. */
 export function queueDecode(el: HTMLImageElement, src: string, done: () => void) {
     waiting.push({ el, src, done });
+    watch.observe(el);
     later();
 }

@@ -45,7 +45,13 @@ const refocus = (layer: HTMLElement) =>
         if ((!active || active === document.body || layer.contains(active)) && opener?.isConnected) opener.focus();
     });
 
-const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+// checkVisibility also leaves out a row skipped by content-visibility, without forcing its layout as reading its rects would.
+const visible = (el: HTMLElement) =>
+    el.checkVisibility ? el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) : el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+
+// Content the browser skips (content-visibility: auto, far from the screen) is marked as it goes: its controls are left out unmeasured.
+document.addEventListener('contentvisibilityautostatechange', (e) => (e.target as Element).toggleAttribute('data-skipped', (e as Event & { skipped: boolean }).skipped), true);
+const near = (el: HTMLElement) => !el.closest('[data-skipped]') && visible(el);
 
 const ROW = '.scroller, [data-row]';
 
@@ -169,7 +175,7 @@ function onKey(e: KeyboardEvent) {
     lastMove = e.timeStamp;
     moving = true;
     requestAnimationFrame(() => (moving = false));
-    const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(visible);
+    const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(near);
     const cur = items.find((el) => el === document.activeElement);
     // Only what lies on screen in that direction counts, never the document order.
     // Left or right with nothing on this line takes the nearest control that way above or below (a season list starting left of the buttons).
