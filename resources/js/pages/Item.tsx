@@ -1,3 +1,4 @@
+import { router } from '../lib/inertia';
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { userId } from '../lib/api';
 import { Browse_similar } from '../api/apis/Browse';
@@ -107,7 +108,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                             backdrop={!!backdrop(it())}
                             update={(data) => mutate((i) => i && { ...i, UserData: data })}
                             fail={(e) => setError(e instanceof Error ? e.message : String(e))}
-                            changed={(outcome) => (outcome === 'removed' ? history.back() : outcome === 'changed' ? void refetch() : undefined)}
+                            changed={(outcome) => (outcome === 'removed' ? router.back() : outcome === 'changed' ? void refetch() : undefined)}
                         />
                     </div>
                     <Info item={it()} />

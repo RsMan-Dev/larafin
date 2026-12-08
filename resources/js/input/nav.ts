@@ -1,3 +1,4 @@
+import { router } from '../lib/inertia';
 import { localPref } from '../lib/prefs';
 import { isTv } from '../hooks/appearance';
 
@@ -15,11 +16,29 @@ const TARGETS =
 const isField = (el: EventTarget | null): boolean =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(el.type));
 
-/** The open dialog or popover holds the focus; otherwise the whole page. */
-const scope = (): ParentNode => {
-    const open = [...document.querySelectorAll<HTMLElement>('dialog[open], .popover')].filter((el) => el.getClientRects().length);
-    return open[open.length - 1] ?? document;
-};
+// What opens over the page: a dialog, a menu, the side drawer.
+const LAYERS = 'dialog[open], .popover, [data-drawer]:not([aria-hidden])';
+const topLayer = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>(LAYERS)].filter((el) => el.getClientRects().length).pop();
+
+/** The open dialog, menu or drawer holds the focus; otherwise the whole page. */
+const scope = (): ParentNode => topLayer() ?? document;
+
+// The control that opened a layer gets the focus back when it closes, so the remote never loses its place.
+let opener: HTMLElement | null = null;
+document.addEventListener('focusin', (e) => {
+    if (!(e.target as Element).closest(LAYERS)) opener = e.target as HTMLElement;
+});
+
+/** Back closes the top layer instead of leaving the page: dialogs through `cancel`, menus through their toggle or Escape. */
+function closeLayer(layer: HTMLElement, e: KeyboardEvent) {
+    if (layer instanceof HTMLDialogElement) {
+        if (!e.isTrusted) layer.dispatchEvent(new Event('cancel', { cancelable: true }));
+    } else document.querySelector<HTMLElement>('[aria-expanded="true"]')?.click();
+    setTimeout(() => {
+        const active = document.activeElement;
+        if ((!active || active === document.body || layer.contains(active)) && opener?.isConnected) opener.focus();
+    });
+}
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
@@ -63,9 +82,13 @@ const follow = (el: HTMLElement, repeat: boolean) => {
     el.focus({ preventScroll: true });
     // A held key moves at once: queued smooth scrolls would lag behind the focus.
     const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
-    el.scrollIntoView(
-        isTv() ? { block: 'center', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' } : { block: 'nearest', inline: 'nearest' },
-    );
+    const behavior = smooth ? 'smooth' : 'auto';
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
+    if (!isTv() || el.closest(LAYERS)) return;
+    // The page itself is scrolled by hand: webOS's scrollIntoView left the top row half under the header. The header goes back to the top.
+    const r = el.getBoundingClientRect();
+    const top = el.closest('header') ? 0 : window.scrollY + r.top + r.height / 2 - window.innerHeight / 2;
+    window.scrollTo({ top: Math.max(0, top), behavior });
 };
 
 const unlock = (el: HTMLElement) => {
@@ -78,8 +101,10 @@ function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || location.pathname.endsWith('/play')) return;
     const target = e.target as HTMLElement | null;
     if (e.key === 'Backspace' || e.key === 'Escape') {
-        // An open <dialog> takes Escape for itself (cancel).
-        if (!isField(target) && !target?.isContentEditable && !document.querySelector('dialog[open]')) history.back();
+        if (isField(target) || target?.isContentEditable) return;
+        const layer = topLayer();
+        if (layer) closeLayer(layer, e);
+        else router.back();
         return;
     }
     if (e.key === 'Enter' && target?.dataset.navLocked !== undefined) {
@@ -117,23 +142,31 @@ document.addEventListener('keydown', onKey);
  * Called by a page on mount: arrows already work everywhere once this module is loaded; this only gives a remote,
  * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 0.5 s for it, then take the first control that is not a text field.
  */
+// Any control inside a row of cards, in page order (no :is() on Chrome 61).
+const IN_ROW = TARGETS.split(', ').map((t) => `main .scroller ${t}`).join(', ');
+
 export function installNav(): () => void {
     let timer = 0;
+    let picked: Element | null = null;
+    // A row's first card before anything else, as on Netflix; then the page's own controls.
+    const first = () =>
+        [...document.querySelectorAll<HTMLElement>(IN_ROW), ...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
+            (el) => visible(el) && !isField(el),
+        );
     const autofocus = (tries: number) => {
-        if (document.activeElement && document.activeElement !== document.body) return;
-        // In the webOS app the page sits in an iframe: until something inside takes the focus, no key reaches it.
-        const first = () =>
-            [...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
-                (el) => visible(el) && !isField(el),
-            ) ?? null;
-        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries > 15 ? null : first());
-        if (el) {
-            // The webOS app's frame holds the keys until the page asks for them.
+        const active = document.activeElement;
+        // Until the user moves, a control loaded higher up takes the focus over: rows arrive in any order.
+        if (active && active !== document.body && active !== picked) return;
+        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries > 25 ? undefined : first());
+        if (el && el !== active) {
+            // In the webOS app the page sits in an iframe: until the page asks for the focus, no key reaches it.
             window.focus();
-            el.focus();
+            el.focus({ preventScroll: true });
+            window.scrollTo(0, 0);
+            picked = el;
         }
-        else if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
+        if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
     };
-    if (isTv()) autofocus(20);
+    if (isTv()) autofocus(30);
     return () => clearTimeout(timer);
 }

@@ -135,7 +135,7 @@ export default function Player(props: PlayerProps) {
     const stop = () =>
         send(true)
             .catch(() => undefined)
-            .finally(() => history.back());
+            .finally(() => router.back());
 
     const playNext = () => {
         if (next()) void router.visit(`/web/items/${next()}/play`);
@@ -156,7 +156,7 @@ export default function Player(props: PlayerProps) {
         void send(true)
             .catch(() => undefined)
             .finally(() => {
-                if (!next()) history.back();
+                if (!next()) router.back();
                 else if (!nextCancelled()) playNext();
             });
     };
@@ -513,7 +513,7 @@ export default function Player(props: PlayerProps) {
                                     type="button"
                                     data-nav
                                     class="bare focusable h-12 rounded px-4"
-                                    onClick={() => history.back()}
+                                    onClick={() => router.back()}
                                 >
                                     {t('common.back')}
                                 </button>

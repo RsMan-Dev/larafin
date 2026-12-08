@@ -1,3 +1,4 @@
+import { router } from '../lib/inertia';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
@@ -40,7 +41,7 @@ export default function Slideshow(props: { id: string }) {
     };
     const onKey = (e: KeyboardEvent) => {
         wake();
-        if (e.key === 'Escape') history.back();
+        if (e.key === 'Escape') router.back();
         else if (e.key === ' ') {
             e.preventDefault();
             togglePlay();
@@ -88,7 +89,7 @@ export default function Slideshow(props: { id: string }) {
                         <Icon name={fullscreen() ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
                 )}
-                <button type="button" data-nav aria-label={t('common.close')} class="icon h-12 w-12" onClick={() => history.back()}>
+                <button type="button" data-nav aria-label={t('common.close')} class="icon h-12 w-12" onClick={() => router.back()}>
                     <Icon name="close" />
                 </button>
             </div>

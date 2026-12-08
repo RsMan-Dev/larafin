@@ -6,6 +6,8 @@ use crate::http::handlers::{admin, web};
 
 pub fn routes(route: &mut Router) {
     route.get("/", async || Redirect::to("/web"));
+    // The Jellyfin webOS and Tizen apps open the web client at /web/index.html.
+    route.get("/web/index.html", async || Redirect::to("/web"));
     route.get("/web/wizard/{step}", web::wizard);
     route.middleware(web::to_wizard).group(|route| {
     route.get("/web/login", web::show_login);

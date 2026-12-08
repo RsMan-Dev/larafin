@@ -18,7 +18,8 @@ const ALIAS: Record<number, string> = {
 addEventListener('keydown', (e: KeyboardEvent) => {
     if (e.defaultPrevented || location.pathname.endsWith('/play')) return;
     const key = ALIAS[e.keyCode];
-    if (e.keyCode === 461) history.back(); // webOS Back
+    // webOS Back is Escape: it closes an open menu or dialog first, then leaves the page.
+    if (e.keyCode === 461) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     else if (e.key === 'Find') void router.visit('/web/search');
     else if (e.key === 'BrowserHome') void router.visit('/web');
     else if (key === 'Enter') (document.activeElement as HTMLElement | null)?.click();

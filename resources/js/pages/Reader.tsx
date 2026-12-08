@@ -1,3 +1,4 @@
+import { router } from '../lib/inertia';
 import { lazy, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { Component } from 'solid-js';
@@ -45,7 +46,7 @@ export default function Reader(props: Props) {
                     last = p;
                     reporter.report(p);
                 }}
-                onClose={() => void stop().finally(() => history.back())}
+                onClose={() => void stop().finally(() => router.back())}
             />
         </div>
     );

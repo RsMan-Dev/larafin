@@ -117,6 +117,12 @@ export const router = {
     get: (href: string, data: Record<string, string>, opts?: VisitOptions) =>
         visit(`${href}?${new URLSearchParams(data)}`, opts),
     post: (href: string, data: object = {}, opts?: VisitOptions) => visit(href, { ...opts, method: 'post', data }),
+    /** history.back(), or home when nothing lies behind: the webOS app can open the client straight on any page. */
+    back: () => {
+        const here = location.href;
+        history.back();
+        setTimeout(() => location.href === here && location.pathname !== '/web' && void visit('/web'), 400);
+    },
 };
 
 export function Link(props: JSX.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }): JSX.Element {

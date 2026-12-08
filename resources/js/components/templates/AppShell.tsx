@@ -100,9 +100,16 @@ export default function AppShell(props: {
 }) {
     const page = usePage<SharedProps>();
     const [open, setOpen] = createSignal(false);
+    let drawer!: HTMLElement;
+    // The remote lands in the drawer on its first entry; webOS refuses the focus until the slide-in ends, hence the retry on transitionend.
+    const focusDrawer = () => {
+        if (open() && !drawer.contains(document.activeElement)) drawer.querySelector<HTMLElement>('a, button')?.focus();
+    };
     const [mediaViews, setViews] = createSignal<View[]>([]);
     createEffect(on(open, (o) => {
-        if (o) void loadViews().then(setViews);
+        if (!o) return;
+        void loadViews().then(setViews);
+        requestAnimationFrame(focusDrawer);
     }));
 
     onMount(() => {
@@ -121,7 +128,7 @@ export default function AppShell(props: {
                     <div class="flex items-center space-x-1">
                         {props.back && (
                             <>
-                                <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => history.back()}>
+                                <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
                                     <Icon name="arrow_back" />
                                 </button>
                                 <Link href="/web" class="btn icon mx-1" data-nav aria-label={t('app.shell.home')}>
@@ -177,7 +184,10 @@ export default function AppShell(props: {
             />
             {/* Kept mounted so the slide-out plays; visibility (not inert: Chrome 61) keeps its links out of focus once closed. */}
             <aside
-                class={`fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 py-2 transition-[transform,visibility] duration-[240ms] ease-out ${open() ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+                ref={drawer}
+                onTransitionEnd={focusDrawer}
+                data-drawer
+                class={`fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 p-3 transition-[transform,visibility] duration-[240ms] ease-out ${open() ? 'translate-x-0' : 'invisible -translate-x-full'}`}
                 aria-hidden={open() ? undefined : 'true'}
                 onClick={(e) => {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
