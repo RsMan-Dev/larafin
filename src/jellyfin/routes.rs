@@ -34,6 +34,7 @@ pub fn routes(route: &mut Router) {
     route.get("/QuickConnect/Enabled", api(quick_connect::enabled));
     route.post("/QuickConnect/Initiate", api(quick_connect::initiate));
     route.get("/QuickConnect/Connect", api(quick_connect::connect));
+    route.get("/QuickConnect/Socket", quick_connect::socket);
     route.post("/Users/ForgotPassword", api(password_reset::start));
     route.post("/Users/ForgotPassword/Pin", api(password_reset::redeem));
     route.get("/Items/{itemId}/Images/{imageType}/{imageIndex?}", api(images::item));

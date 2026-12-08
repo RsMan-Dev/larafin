@@ -38,8 +38,32 @@ export default function Login() {
 
     // A cross-site HTTP frame keeps no session cookie: it signs in through the API and keeps the token.
     const signedIn = (r: { AccessToken?: string | null }) => (keepToken(r.AccessToken ?? null), router.visit(lastPage(), { replace: true }));
-    const stop = () => clearInterval(timer);
+    let socket: WebSocket | undefined;
+    const stop = () => {
+        clearInterval(timer);
+        socket?.close();
+        socket = undefined;
+    };
     onCleanup(stop);
+
+    const approve = (secret: string) => {
+        stop();
+        setApproved(true);
+        if (tokenMode) void QuickConnect_authenticate({ body: { Secret: secret } }).then(signedIn, (e) => setError(message(e)));
+        else router.post('/web/login/quick', { secret });
+    };
+
+    // Fallback when the socket cannot open: ask every 5 s, as jellyfin-web does.
+    const poll = (secret: string) => {
+        timer = window.setInterval(async () => {
+            try {
+                if ((await QuickConnect_connect({ query: { secret } })).Authenticated) approve(secret);
+            } catch (e) {
+                stop();
+                setError(message(e));
+            }
+        }, 5000);
+    };
 
     async function startQuick() {
         stop();
@@ -48,20 +72,11 @@ export default function Login() {
         try {
             const status = await QuickConnect_initiate();
             setQuick(status);
-            timer = window.setInterval(async () => {
-                try {
-                    const s = await QuickConnect_connect({ query: { secret: status.Secret } });
-                    if (s.Authenticated) {
-                        stop();
-                        setApproved(true);
-                        if (tokenMode) void QuickConnect_authenticate({ body: { Secret: status.Secret } }).then(signedIn, (e) => setError(message(e)));
-                        else router.post('/web/login/quick', { secret: status.Secret });
-                    }
-                } catch (e) {
-                    stop();
-                    setError(message(e));
-                }
-            }, 5000);
+            const secret = status.Secret;
+            // The server pushes the approval the moment it happens.
+            const ws = (socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/QuickConnect/Socket?secret=${encodeURIComponent(secret)}`));
+            ws.onmessage = (e) => (JSON.parse(e.data) as Status).Authenticated && approve(secret);
+            ws.onclose = () => socket === ws && !approved() && poll(secret);
         } catch (e) {
             setError(message(e));
         }

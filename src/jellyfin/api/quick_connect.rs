@@ -1,5 +1,10 @@
 //! Quick Connect: a new client shows a code, a signed-in user approves it, the client signs in with its secret.
 
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+
+use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use laravel::cache;
 use laravel::config::Section;
 use laravel::prelude::*;
@@ -111,6 +116,47 @@ pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Status
     Ok(Json(result(&query.secret, &entry)))
 }
 
+/// Sockets waiting on a secret: approving its code wakes them at once.
+static WAITING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Notify>>>> = LazyLock::new(Default::default);
+
+/// `GET /quick_connect/socket?secret=`: `connect` pushed rather than polled: one `Status` frame once approved, then the socket closes.
+pub async fn socket(upgrade: WebSocketUpgrade, Query(query): Query<Secret>) -> laravel::Result<Response> {
+    active().await?;
+    cache::get::<Pending>(&format!("quick-connect:{}", query.secret)).await?.or_abort(404)?;
+    // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the cache.
+    let (hand, socket) = tokio::sync::oneshot::channel();
+    laravel::task::spawn(async move {
+        if let Ok(socket) = socket.await {
+            wait(socket, query.secret).await;
+        }
+    });
+    Ok(Response::from_http(upgrade.on_upgrade(move |socket| async move { drop(hand.send(socket)) })))
+}
+
+async fn wait(mut socket: WebSocket, secret: String) {
+    let bell = WAITING.lock().unwrap().entry(secret.clone()).or_default().clone();
+    loop {
+        // Armed before the cache is read, so an approval in between still rings.
+        let rung = bell.notified();
+        tokio::pin!(rung);
+        rung.as_mut().enable();
+        let Ok(Some(entry)) = cache::get::<Pending>(&format!("quick-connect:{secret}")).await else { break };
+        if entry.user.is_some() {
+            let text = serde_json::to_string(&result(&secret, &entry)).unwrap_or_default();
+            drop(socket.send(Frame::Text(text.into())).await);
+            break;
+        }
+        tokio::select! {
+            _ = rung => {}
+            // Another server process may approve it: look again now and then.
+            _ = tokio::time::sleep(Duration::from_secs(10)) => {}
+            frame = socket.recv() => if !matches!(frame, Some(Ok(_))) { break },
+        }
+    }
+    WAITING.lock().unwrap().remove(&secret);
+    drop(socket.send(Frame::Close(None)).await);
+}
+
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +177,9 @@ pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Que
     entry.user = Some(user);
     // The code keeps its first expiry, as in Jellyfin: approving it does not extend it.
     cache::put(&format!("quick-connect:{secret}"), &entry, (600 - (now() - entry.added)).max(1).seconds()).await?;
+    if let Some(bell) = WAITING.lock().unwrap().get(&secret) {
+        bell.notify_waiters();
+    }
     Ok(Json(true))
 }
 
