@@ -15,6 +15,7 @@ fn watched_app() -> Application {
 
 #[laravel::test(app = watched_app)]
 async fn an_idle_extension_is_not_reloaded_but_an_edited_one_is(_app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
     extensions::start().await?;
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let loaded = extensions::get("hello").expect("loaded");

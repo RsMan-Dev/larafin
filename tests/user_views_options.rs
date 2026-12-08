@@ -10,8 +10,6 @@ fn fake_app() -> Application {
     SETUP.call_once(|| {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("jellyfin/configuration")).unwrap();
-        // `saved` reads the process environment, which `with_envs` does not set.
-        unsafe { std::env::set_var("LOCAL_DISK_ROOT", &dir) };
     });
     app::testing::configure().with_envs([("LOCAL_DISK_ROOT", dir.to_str().unwrap())]).create()
 }

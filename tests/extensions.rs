@@ -33,6 +33,7 @@ async fn token(app: &Application, name: &str) -> String {
 async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
     extensions::load_all().await?;
     let hello = extensions::get("hello").expect("loaded");
     assert_eq!(hello.error, None);

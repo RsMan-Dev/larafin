@@ -86,8 +86,15 @@ fn remote_allowed(ip: IpAddr, net: &serde_json::Value) -> bool {
 
 /// A dashboard section as saved, read at boot for what Jellyfin applies only after a restart.
 pub(crate) fn saved(key: &str) -> serde_json::Value {
-    let root = std::env::var("LOCAL_DISK_ROOT").unwrap_or_else(|_| "storage/app/private".into());
-    let file = std::path::Path::new(&root).join(format!("jellyfin/configuration/{key}.json"));
+    // Inside the application, its own `local` disk; at boot, before it exists, the environment.
+    let root = match laravel::context::Context::current().map(|_| laravel::config()) {
+        Some(config) => match config.filesystems.disks.get("local") {
+            Some(laravel::config::filesystems::DiskConfig::Local(local)) => local.root.clone(),
+            _ => return Default::default(),
+        },
+        None => std::env::var("LOCAL_DISK_ROOT").unwrap_or_else(|_| "storage/app/private".into()).into(),
+    };
+    let file = root.join(format!("jellyfin/configuration/{key}.json"));
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 

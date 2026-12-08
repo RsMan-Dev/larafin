@@ -110,7 +110,7 @@ async fn a_playlist_item_is_inserted_at_its_position(app: Application) -> larave
 #[laravel::test]
 async fn the_activity_log_filters_by_text_and_sorts(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    laravel::model::update!(admin { is_admin: true }).await?;
+    laravel::model::update!(admin { is_admin: true, name: "Annie Dare" }).await?;
     create!(Activity { name: "Heat was played", kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
     create!(Activity { name: "Thief was played", kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
     create!(Activity { name: "Login failed", kind: "AuthenticationFailed", user_id: None, item_id: None }).await?;

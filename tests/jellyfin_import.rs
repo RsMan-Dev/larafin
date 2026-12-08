@@ -13,6 +13,14 @@ fn jellyfin12_app() -> Application {
     app_on("jellyfin12-import")
 }
 
+fn locks_app() -> Application {
+    app_on("jellyfin12-locks")
+}
+
+fn metadata_app() -> Application {
+    app_on("jellyfin12-metadata")
+}
+
 fn app_on(name: &str) -> Application {
     let path = std::env::temp_dir().join(format!("{name}-{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -302,7 +310,7 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     Ok(())
 }
 
-#[laravel::test(app = jellyfin12_app)]
+#[laravel::test(app = locks_app)]
 async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
     // Jellyfin 12 adds IsLocked and BaseItemMetadataFields to the fixture; Alien is locked on Name and Overview (fields 5 and 6).
     db::connection("jellyfin")?.query(concat!(
@@ -329,7 +337,7 @@ async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-#[laravel::test(app = jellyfin12_app)]
+#[laravel::test(app = metadata_app)]
 async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
     let config = std::env::temp_dir().join(format!("jellyfin12-metadata-config-{}", std::process::id()));
@@ -363,5 +371,6 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     let data: String = db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(pilot_id)).value("Data").await?.expect("the episode keeps its Data");
     let data: serde_json::Value = serde_json::from_str(&data)?;
     assert_eq!((data["AirsBeforeSeasonNumber"].as_i64(), data["AirsAfterSeasonNumber"].as_i64()), (Some(2), Some(1)));
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-metadata-{}.sqlite", std::process::id())));
     Ok(())
 }

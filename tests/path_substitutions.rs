@@ -8,8 +8,6 @@ fn fake_app() -> Application {
     let dir = std::env::temp_dir().join("larafin-path-substitutions-test");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("jellyfin/configuration")).unwrap();
-    // `saved` reads the process environment, which `with_envs` does not set.
-    unsafe { std::env::set_var("LOCAL_DISK_ROOT", &dir) };
     app::testing::configure().with_envs([("LOCAL_DISK_ROOT", dir.to_str().unwrap()), ("MEDIA_ROOT", dir.to_str().unwrap())]).create()
 }
 

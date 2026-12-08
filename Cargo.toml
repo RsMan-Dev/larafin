@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
 publish = false
+autotests = false
+
+[[test]]
+name = "suite"
+path = "tests/main.rs"
 
 # Keep `app` as the library name when renaming the package.
 [lib]
