@@ -38,7 +38,7 @@ COPY wit wit
 COPY extensions extensions
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/extensions/target \
-    sh extensions/build.sh --locked && rm -r storage/extensions/hello
+    sh extensions/build.sh --locked
 
 # Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
 FROM jellyfin/jellyfin:10.11.11
