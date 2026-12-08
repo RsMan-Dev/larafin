@@ -25,7 +25,7 @@ function pump() {
         if (best < 0) return;
         const [w] = waiting.splice(best, 1);
         running++;
-        w.el.src = w.src;
+        w.el.src = fit(w.el, w.src);
         // A broken image rejects decode(): its own onError still fires and shows the fallback.
         // A decode that never settles must not hold its slot: after 4 s the image shows as it is.
         void Promise.race([w.el.decode(), new Promise((ok) => setTimeout(ok, 4000))])
@@ -35,6 +35,12 @@ function pump() {
                 pump();
             });
     }
+}
+
+/** The TV holds every decoded picture in its 2 GB: ask for the pixels the frame shows, not the larger default, at a lighter quality. */
+function fit(el: HTMLImageElement, src: string) {
+    const px = Math.ceil((el.clientWidth * devicePixelRatio) / 50) * 50;
+    return px > 0 ? src.replace(/fillWidth=\d+/, `fillWidth=${px}`).replace(/quality=\d+/, 'quality=80') : src;
 }
 
 let scheduled = 0;
