@@ -21,6 +21,7 @@ COPY macros macros
 COPY database database
 COPY resources/jellyfin resources/jellyfin
 COPY tests tests
+COPY wit wit
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
