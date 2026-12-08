@@ -96,12 +96,8 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
     let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
         return refused(&credentials.username, &request).await;
     };
-    user.upgrade_imported_password(&pw).await?;
-    if !hash::check(&pw, &user.password).await || user.is_disabled {
+    if !verify(&mut user, &pw).await? {
         return refused(&user.name, &request).await;
-    }
-    if user.jellyfin_password.is_none() {
-        user.keep_jellyfin_password(&pw).await?;
     }
     if hash::needs_rehash(&user.password) {
         update!(user { password: &pw, last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
@@ -109,6 +105,50 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
         update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     }
     sign_in(&user, &request, &server).await
+}
+
+/// Checks `password` as Jellyfin does: a wrong one counts towards the lockout, a right one clears the count.
+pub(crate) async fn verify(user: &mut User, password: &str) -> laravel::Result<bool> {
+    user.upgrade_imported_password(password).await?;
+    if !hash::check(password, &user.password).await {
+        failed_attempt(user).await?;
+        return Ok(false);
+    }
+    let mut policy = user.policy.clone().unwrap_or_default();
+    if policy.invalid_login_attempt_count != 0 && !user.is_disabled {
+        policy.invalid_login_attempt_count = 0;
+        update!(user { policy: Some(policy) }).await?;
+    }
+    if user.jellyfin_password.is_none() {
+        user.keep_jellyfin_password(password).await?;
+    }
+    Ok(true)
+}
+
+/// Jellyfin's `IncrementInvalidLoginAttemptCount`: a wrong password counts, and the limit disables the account.
+async fn failed_attempt(user: &mut User) -> laravel::Result<()> {
+    if user.is_disabled {
+        return Ok(());
+    }
+    let mut policy = user.policy.clone().unwrap_or_default();
+    policy.invalid_login_attempt_count += 1;
+    let locked = lockout_limit(policy.login_attempts_before_lockout).is_some_and(|limit| policy.invalid_login_attempt_count >= limit);
+    update!(user { policy: Some(policy), is_disabled: locked }).await?;
+    if locked {
+        let name = strings::server("UserLockedOutWithName", &[&user.name]).await?;
+        Activity::log("UserLockedOut", name, None, Some(user.id), None).await?;
+        tracing::warn!(user = %user.name, "account disabled after too many failed sign-ins");
+    }
+    Ok(())
+}
+
+/// Jellyfin's stored lockout: -1 is none, 0 the default of three attempts.
+pub(crate) fn lockout_limit(stored: i64) -> Option<i64> {
+    match stored {
+        ..0 => None,
+        0 => Some(3),
+        n => Some(n),
+    }
 }
 
 /// Logs a refused sign-in with the address it came from, then refuses it; Jellyfin ties it to no user.
@@ -125,6 +165,21 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     // Jellyfin 12 refuses a sign-in whose client fields are missing, as a legacy-only header leaves them.
     if [field("Client"), field("DeviceId"), field("Device"), field("Version")].iter().any(String::is_empty) {
         return Err(laravel::abort(400));
+    }
+    if crate::jellyfin::access::refusal(user, request.ip()).await?.is_some() {
+        return refused(&user.name, request).await;
+    }
+    let policy = user.policy.clone().unwrap_or_default();
+    // Jellyfin's `CanAccessDevice`: "User is not allowed access from this device."
+    if !policy.enable_all_devices && !policy.enabled_devices.iter().any(|d| *d == field("DeviceId")) {
+        return Err(laravel::abort(403));
+    }
+    if policy.max_active_sessions >= 1 {
+        let booted = laravel::time::Timestamp::from_second(*super::dashboard::BOOTED)?;
+        let others = Device::query().filter(Device::user_id.eq(user.id) & Device::api_key.is_null() & Device::device_id.ne(field("DeviceId")) & Device::last_activity_at.ge(booted)).count().await?;
+        if others >= policy.max_active_sessions as u64 {
+            return Err(laravel::abort(403));
+        }
     }
     let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version"), &request.ip().to_string()).await?;
     let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
@@ -366,13 +421,20 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut user = target(&me, Some(&id)).await?;
     // Read twice: the policy keeps every field as sent, the flags fall back to the user's current values.
-    let (policy, request) = input.into_parts();
+    let (mut policy, request) = input.into_parts();
     let flags: PolicyFlags = request.parse()?;
     let is_admin = flags.is_administrator.unwrap_or(user.is_admin);
     let is_disabled = flags.is_disabled.unwrap_or(user.is_disabled);
     if user.id == me.id && (!is_admin || is_disabled) {
         return Err(laravel::abort(403));
     }
+    // Jellyfin keeps 0 as its default of three attempts, and the failed attempts are its own count, not the client's.
+    if policy.login_attempts_before_lockout == 0 {
+        policy.login_attempts_before_lockout = 3;
+    }
+    // An account enabled again starts with no failed attempt, or the next wrong password would lock it at once.
+    let kept = user.policy.as_ref().map_or(0, |p| p.invalid_login_attempt_count);
+    policy.invalid_login_attempt_count = if user.is_disabled && !is_disabled { 0 } else { kept };
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
     Ok(NoContent)
 }

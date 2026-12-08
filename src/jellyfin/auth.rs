@@ -28,6 +28,10 @@ impl RequestGuard for DeviceTokens {
             })?;
         }
         let Some(mut user) = User::first_where(User::id.eq(user_id)).await? else { return Ok(None) };
+        // Jellyfin checks the account on every request: disabled, remote access, parental schedule.
+        if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
+            return Ok(None);
+        }
         // SessionManager.LogSessionActivity: the user's own date moves at most once a minute.
         if user.last_activity_at.is_none_or(|t| now.as_second() - t.as_second() > 60) {
             user.last_activity_at = Some(now);

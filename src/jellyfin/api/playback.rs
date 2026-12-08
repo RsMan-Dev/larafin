@@ -115,6 +115,8 @@ pub struct PlaybackInfoBody {
 pub struct PlaybackInfo {
     media_sources: Vec<resources::MediaSourceJson>,
     play_session_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error_code: Option<&'static str>,
 }
 
 pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, input: ValidRequest<PlaybackInfoBody>) -> laravel::Result<Json<PlaybackInfo>> {
@@ -127,6 +129,10 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     }
     let (body, request) = input.into_parts();
     let play_session_id = laravel::str::random(32);
+    // As Jellyfin's MediaInfoHelper: no sources, and NotAllowed, for a user without playback.
+    if !user.policy.as_ref().is_none_or(|p| p.enable_media_playback) {
+        return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
+    }
     let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
     let token = auth::token(&request, legacy).unwrap_or_default();
     let device_id = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid")).unwrap_or_default();
@@ -148,7 +154,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
             });
         }
     }
-    Ok(Json(PlaybackInfo { media_sources: sources, play_session_id }))
+    Ok(Json(PlaybackInfo { media_sources: sources, play_session_id, error_code: None }))
 }
 
 /// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
@@ -293,7 +299,7 @@ async fn shaped(request: &Request, mut output: hls::Output) -> laravel::Result<h
     let policy = user.policy.unwrap_or_default();
     let server = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
     let limit = Some(policy.remote_client_bitrate_limit).filter(|l| *l > 0).or(server["RemoteClientBitrateLimit"].as_i64()).unwrap_or(0);
-    if limit > 0 && !super::password_reset::local(request.ip()) {
+    if limit > 0 && !crate::jellyfin::access::local(request.ip()).await? {
         output.video_bit_rate = Some(output.video_bit_rate.unwrap_or(limit).min(limit));
     }
     output.force_copy = !policy.enable_video_playback_transcoding;
@@ -307,7 +313,7 @@ pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Outp
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
-        let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !super::password_reset::local(request.ip())).await?;
+        let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !crate::jellyfin::access::local(request.ip()).await?).await?;
         return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into());
     }
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())

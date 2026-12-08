@@ -64,12 +64,23 @@ fn result(secret: &str, pending: &Pending) -> Status {
 }
 
 /// `GET /quick_connect/enabled`
-pub async fn enabled() -> Json<bool> {
-    Json(true)
+pub async fn enabled() -> laravel::Result<Json<bool>> {
+    Ok(Json(available().await?))
+}
+
+/// The dashboard's `QuickConnectAvailable`; Jellyfin refuses every Quick Connect step with 401 while it is off.
+async fn available() -> laravel::Result<bool> {
+    let system = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
+    Ok(system["QuickConnectAvailable"].as_bool().unwrap_or(true))
+}
+
+async fn active() -> laravel::Result<()> {
+    if available().await? { Ok(()) } else { Err(laravel::abort(401)) }
 }
 
 /// `POST /quick_connect/initiate`
 pub async fn initiate(request: Request) -> laravel::Result<Json<Status>> {
+    active().await?;
     let header = request.header("authorization").or(request.header("x-emby-authorization")).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     let client = Client { device_id: field("DeviceId"), device_name: field("Device"), app_name: field("Client"), app_version: field("Version") };
@@ -94,6 +105,7 @@ pub struct Secret {
 
 /// `GET /quick_connect/connect?secret=`: the client polls until a user approves its code.
 pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Status>> {
+    active().await?;
     let entry: Pending = cache::get(&format!("quick-connect:{}", query.secret)).await?.or_abort(404)?;
     Ok(Json(result(&query.secret, &entry)))
 }
@@ -107,6 +119,7 @@ pub struct Approval {
 
 /// `POST /quick_connect/authorize?code=`: approves for oneself; an admin may approve for another user.
 pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Query<Approval>) -> laravel::Result<Json<bool>> {
+    active().await?;
     let user = query.user_id.as_deref().and_then(parse_id).unwrap_or(me.id);
     if user != me.id {
         me.authorize(AdminPolicy::manage, ()).await?;
@@ -134,6 +147,9 @@ pub async fn authenticate(server: Section<Server>, input: ValidRequest<SecretInp
 
 /// The enabled user who approved `secret`, once: the secret is then spent.
 pub async fn redeem(secret: &str) -> laravel::Result<Option<User>> {
+    if !available().await? {
+        return Ok(None);
+    }
     let Some(entry) = cache::get::<Pending>(&format!("quick-connect:{secret}")).await? else { return Ok(None) };
     let Some(id) = entry.user else { return Ok(None) };
     let Some(mut user) = User::find(id).await?.filter(|u| !u.is_disabled) else { return Ok(None) };

@@ -107,6 +107,12 @@ pub async fn legacy_authorization() -> laravel::Result<bool> {
 }
 
 const THEME_KEY: &str = "larafin.web_theme";
+const NETWORK_KEY: &str = "jellyfin.network";
+
+/// The `network` section, read on every remote request: kept in memory until it is saved again.
+pub async fn network_settings() -> laravel::Result<Value> {
+    cache::store("memory")?.remember(NETWORK_KEY, 1.days(), || async { section("network", laravel::config().section::<Server>()).await }).await
+}
 
 /// The web UI's theme chosen in the general settings (`webtheme` section): `jellyfin` unless set to `elegantfin`.
 pub async fn web_theme() -> laravel::Result<String> {
@@ -155,6 +161,9 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
         cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
         cache::store("memory")?.forget(LEGACY_KEY).await?;
+    }
+    if key.eq_ignore_ascii_case("network") {
+        cache::store("memory")?.forget(NETWORK_KEY).await?;
     }
     if key.eq_ignore_ascii_case("webtheme") {
         cache::store("memory")?.forget(THEME_KEY).await?;

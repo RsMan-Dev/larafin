@@ -11,7 +11,7 @@ use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 
 use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
@@ -92,19 +92,35 @@ pub async fn forgot_password() -> Page {
 }
 
 /// Imported Jellyfin hashes are upgraded first, so `validate` sees a Laravel hash.
-pub async fn login(auth: Auth<User>, form: Valid<Login>) -> laravel::Result<Redirect> {
+pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
     let password = form.password.clone().unwrap_or_else(|| "".into());
-    if let Some(mut user) = User::first_where(User::name.eq(&form.name)).await? {
-        user.upgrade_imported_password(password.as_str()).await?;
-    }
-    let Some(mut user) = auth.validate(&form.name, &password).await?.filter(|u| !u.is_disabled) else {
+    let mut found = User::first_where(User::name.eq(&form.name)).await?;
+    let verified = match found.as_mut() {
+        Some(user) => crate::jellyfin::api::users::verify(user, password.as_str()).await?,
+        None => false,
+    };
+    let Some(user) = found.filter(|_| verified) else {
         invalid!(name => "Nom ou mot de passe incorrect.");
     };
-    if user.jellyfin_password.is_none() {
-        user.keep_jellyfin_password(password.as_str()).await?;
+    if let Some(reason) = crate::jellyfin::access::refusal(&user, request.ip()).await? {
+        invalid!(name => crate::jellyfin::access::message(reason));
     }
     auth.login(&user).await?;
     Ok(Redirect::intended(home, ()))
+}
+
+/// Ends the browser session of an account that may no longer use the server, as the API refuses its token.
+#[laravel::http::middleware]
+pub async fn still_allowed(request: Request, next: laravel::http::Next) -> laravel::Result<Response> {
+    if let Some(user) = request.user::<User>().await? {
+        if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
+            api_token::revoke(&request).await?;
+            request.session()?.invalidate()?;
+            return Ok(redirect!(show_login).into_response());
+        }
+    }
+    Ok(next.run(request).await)
 }
 
 /// Signs the session in with an approved Quick Connect secret, as Jellyfin's login page does.

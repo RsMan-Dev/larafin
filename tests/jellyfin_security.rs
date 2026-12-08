@@ -1,0 +1,118 @@
+//! Jellyfin's per-user guards: disabled accounts, lockout, remote access, schedules, sessions, devices, playback.
+
+use app::models::{AccessSchedule, Item, Library, User, UserPolicy};
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+fn auth(device: &str) -> String {
+    format!(r#"MediaBrowser Client="Test", Device="Box", DeviceId="{device}", Version="1""#)
+}
+
+async fn sign_in(app: &Application, name: &str, pw: &str, device: &str) -> laravel::testing::TestResponse {
+    app.post("/Users/AuthenticateByName").header("authorization", auth(device)).json(json!({ "Username": name, "Pw": pw })).await
+}
+
+async fn with_policy(user: &mut User, policy: UserPolicy) -> laravel::Result<()> {
+    update!(user { policy: Some(policy) }).await
+}
+
+#[laravel::test]
+async fn a_disabled_account_loses_its_tokens_and_web_session(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let token = sign_in(&app, &user.name, "password", "d1").await.assert_ok().json()["AccessToken"].as_str().unwrap().to_owned();
+    let bearer = format!("MediaBrowser Token=\"{token}\"");
+    app.get("/Users/Me").header("authorization", bearer.as_str()).await.assert_ok();
+    app.get("/web").acting_as(&user).await.assert_ok();
+    update!(user { is_disabled: true }).await?;
+    app.get("/Users/Me").header("authorization", bearer.as_str()).await.assert_unauthorized();
+    app.get("/web").acting_as(&user).await.assert_redirect_to("/web/login");
+    sign_in(&app, &user.name, "password", "d1").await.assert_unauthorized();
+    app.post("/web/login").form([("name", user.name.as_str()), ("password", "password")]).await.assert_guest();
+    Ok(())
+}
+
+#[laravel::test]
+async fn wrong_passwords_lock_the_account_out(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    with_policy(&mut user, UserPolicy { login_attempts_before_lockout: 3, ..Default::default() }).await?;
+    sign_in(&app, &user.name, "wrong", "d1").await.assert_unauthorized();
+    sign_in(&app, &user.name, "wrong", "d1").await.assert_unauthorized();
+    // A success in between starts the count again.
+    sign_in(&app, &user.name, "password", "d1").await.assert_ok();
+    let fresh = User::find(user.id).await?;
+    assert_eq!(fresh.unwrap().policy.unwrap_or_default().invalid_login_attempt_count, 0);
+    for _ in 0..3 {
+        sign_in(&app, &user.name, "wrong", "d1").await.assert_unauthorized();
+    }
+    assert!(User::find(user.id).await?.unwrap().is_disabled, "three failures disable the account");
+    sign_in(&app, &user.name, "password", "d1").await.assert_unauthorized();
+
+    // -1 never locks out.
+    let mut other = User::factory().create().await?;
+    with_policy(&mut other, UserPolicy { login_attempts_before_lockout: -1, ..Default::default() }).await?;
+    for _ in 0..5 {
+        sign_in(&app, &other.name, "wrong", "d1").await.assert_unauthorized();
+    }
+    sign_in(&app, &other.name, "password", "d1").await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn remote_access_and_schedules_are_enforced(app: Application) -> laravel::Result<()> {
+    // The test disk is shared: no local network left over from another test.
+    app::jellyfin::api::dashboard::save("network", &json!({})).await?;
+    let mut user = User::factory().create().await?;
+    with_policy(&mut user, UserPolicy { enable_remote_access: false, ..Default::default() }).await?;
+    let remote = |pw: &str| app.post("/Users/AuthenticateByName").with_ip([203, 0, 113, 7]).header("authorization", auth("d1")).json(json!({ "Username": user.name, "Pw": pw }));
+    remote("password").await.assert_unauthorized();
+    let token = sign_in(&app, &user.name, "password", "d1").await.assert_ok().json()["AccessToken"].as_str().unwrap().to_owned();
+    app.get("/Users/Me").with_ip([203, 0, 113, 7]).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_unauthorized();
+
+    let never = vec![AccessSchedule { day_of_week: "Everyday".into(), start_hour: 25.0, end_hour: 26.0, ..Default::default() }];
+    let always = vec![AccessSchedule { day_of_week: "Everyday".into(), start_hour: 0.0, end_hour: 24.0, ..Default::default() }];
+    let mut kid = User::factory().create().await?;
+    with_policy(&mut kid, UserPolicy { access_schedules: always, ..Default::default() }).await?;
+    let token = sign_in(&app, &kid.name, "password", "d1").await.assert_ok().json()["AccessToken"].as_str().unwrap().to_owned();
+    with_policy(&mut kid, UserPolicy { access_schedules: never.clone(), ..Default::default() }).await?;
+    app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_unauthorized();
+    sign_in(&app, &kid.name, "password", "d1").await.assert_unauthorized();
+
+    // Administrators are not held to a schedule.
+    let mut admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    with_policy(&mut admin, UserPolicy { is_administrator: true, access_schedules: never, ..Default::default() }).await?;
+    sign_in(&app, "root", "password", "d1").await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn sessions_and_devices_are_limited(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    with_policy(&mut user, UserPolicy { max_active_sessions: 1, ..Default::default() }).await?;
+    sign_in(&app, &user.name, "password", "d1").await.assert_ok();
+    sign_in(&app, &user.name, "password", "d2").await.assert_forbidden();
+    // The same device signs in again in place of its own session.
+    sign_in(&app, &user.name, "password", "d1").await.assert_ok();
+
+    let mut other = User::factory().create().await?;
+    with_policy(&mut other, UserPolicy { enable_all_devices: false, enabled_devices: vec!["d1".into()], ..Default::default() }).await?;
+    sign_in(&app, &other.name, "password", "d2").await.assert_forbidden();
+    sign_in(&app, &other.name, "password", "d1").await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_user_without_playback_gets_no_sources(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
+    movie.save_media(app::models::Stored::default()).await?;
+    let token = sign_in(&app, &user.name, "password", "d1").await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let url = format!("/Items/{}/PlaybackInfo?UserId={}", movie.id.simple(), user.id.simple());
+    let bearer = format!("MediaBrowser Token=\"{token}\"");
+    let info = app.get(url.as_str()).header("authorization", bearer.as_str()).await.assert_ok().json();
+    assert!(info["ErrorCode"].is_null() && !info["MediaSources"].as_array().unwrap().is_empty(), "{info}");
+    with_policy(&mut user, UserPolicy { enable_media_playback: false, ..Default::default() }).await?;
+    app.get(url.as_str()).header("authorization", bearer.as_str()).await.assert_ok().assert_json_path("ErrorCode", "NotAllowed").assert_json_path("MediaSources", json!([]));
+    Ok(())
+}

@@ -33,7 +33,10 @@ pub fn configure() -> ApplicationBuilder {
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             middleware.trust_hosts(["*"]);
             // A reverse proxy on this machine or network terminates HTTPS: keep its scheme in redirects.
-            middleware.trust_proxies(["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]);
+            // The dashboard's KnownProxies join them, read at boot as Jellyfin does.
+            let local = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"].map(String::from);
+            middleware.trust_proxies(local.into_iter().chain(crate::jellyfin::access::known_proxies()));
+            middleware.append(crate::jellyfin::access::network);
             // Like Jellyfin, no X-Frame-Options: the webOS app shows the web pages inside its own frame.
             middleware.remove::<laravel::http::middleware::SecurityHeaders>();
             middleware.append(crate::jellyfin::resources::content_language);

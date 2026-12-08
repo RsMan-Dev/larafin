@@ -306,10 +306,18 @@ pub struct ClientLog {
 }
 
 /// `POST /client_log/document`: the client's log goes to ours.
-pub async fn client_log(Authenticated(user): Authenticated<User>, UseApi(body, _): UseApi<Bytes, media::Text>) -> Json<ClientLog> {
+pub async fn client_log(Authenticated(user): Authenticated<User>, UseApi(body, _): UseApi<Bytes, media::Text>) -> laravel::Result<Json<ClientLog>> {
+    let system = super::dashboard::section("system", laravel::config().section::<crate::config::server::Server>()).await?;
+    if system["AllowClientLogUpload"].as_bool() == Some(false) {
+        return Err(laravel::abort(403));
+    }
+    // Jellyfin's `MaxDocumentSize`.
+    if body.len() > 1_000_000 {
+        return Err(laravel::abort(413));
+    }
     let name = format!("upload_{}_{}.log", user.name, laravel::now().timestamp().as_second());
     tracing::info!(file = %name, log = %String::from_utf8_lossy(&body), "client log");
-    Json(ClientLog { file_name: name })
+    Ok(Json(ClientLog { file_name: name }))
 }
 
 #[laravel::query]

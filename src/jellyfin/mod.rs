@@ -1,4 +1,5 @@
 //! Adapter for the Jellyfin HTTP API, import and export. The domain does not depend on it.
+pub mod access;
 pub mod api;
 pub mod auth;
 pub mod base_item;

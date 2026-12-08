@@ -12,7 +12,7 @@ pub fn routes(route: &mut Router) {
     route.post("/web/login", web::login);
     route.post("/web/login/quick", web::quick_login);
     route.get("/web/forgotpasswordpin", web::forgot_password);
-    route.middleware(Authenticate).group(|route| {
+    route.middleware(Authenticate).middleware(web::still_allowed).group(|route| {
         route.post("/web/logout", web::logout);
         route.get("/web", web::home);
         route.get("/web/libraries/{id}", web::library);
