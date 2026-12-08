@@ -127,4 +127,8 @@ export function installCursor() {
     window.addEventListener('resize', kick);
     // A control fading out or sliding in moves without a scroll: its transition's end shows where it settled.
     document.addEventListener('transitionend', kick, true);
+    // A click that adds or removes content shifts the layout without any scroll; so does an image arriving.
+    // Not attributes: the ring's own style changes every frame and would keep the loop running.
+    new MutationObserver(kick).observe(document.body, { childList: true, subtree: true, characterData: true });
+    document.addEventListener('load', kick, true);
 }
