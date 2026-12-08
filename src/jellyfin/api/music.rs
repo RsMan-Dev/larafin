@@ -40,6 +40,15 @@ pub struct LyricQuery {
     file_name: Option<String>,
 }
 
+/// Jellyfin's `RemoteLyricInfoDto`, for the API's shape only.
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+pub struct RemoteLyrics {
+    id: String,
+    provider_name: String,
+    lyrics: Lyrics,
+}
+
 #[derive(Default, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Lyrics {
@@ -169,8 +178,15 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// Remote lyric providers: none is configured, so no lookup finds or fetches anything.
-pub async fn no_provider() -> laravel::Result<NoContent> {
+pub async fn no_provider(Authenticated(user): Authenticated<User>) -> laravel::Result<NoContent> {
+    user.authorize(AdminPolicy::manage_lyrics, ()).await?;
     Err(laravel::abort(404))
+}
+
+/// `GET /Audio/{id}/RemoteSearch/Lyrics`: Jellyfin ships no lyrics provider, so nothing to offer.
+pub async fn remote_lyrics(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Vec<RemoteLyrics>>> {
+    user.authorize(AdminPolicy::manage_lyrics, ()).await?;
+    Ok(Json(Vec::new()))
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {

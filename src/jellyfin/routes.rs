@@ -374,7 +374,7 @@ pub fn routes(route: &mut Router) {
         route.get("/Audio/{itemId}/Lyrics", api(music::lyrics));
         route.post("/Audio/{itemId}/Lyrics", api(music::store));
         route.delete("/Audio/{itemId}/Lyrics", api(music::destroy));
-        route.get("/Audio/{itemId}/RemoteSearch/Lyrics", api(browse::empty_list));
+        route.get("/Audio/{itemId}/RemoteSearch/Lyrics", api(music::remote_lyrics));
         route.post("/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}", api(music::no_provider));
         route.get("/Providers/Lyrics/{lyricId}", api(music::no_provider));
         route.post("/UserFavoriteItems/{itemId}", api(userdata::favorite));

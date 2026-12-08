@@ -61,6 +61,7 @@ async fn lyrics_are_uploaded_by_admins_read_and_deleted(app: Application) -> lar
     app.delete(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_status(204);
     app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     assert!(!Item::find(first.id).await?.unwrap().has_lyrics);
+    app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(403);
     // EnableLyricManagement grants it without being an administrator.
     let mut user = user;
     laravel::model::update!(user { policy: Some(app::models::UserPolicy { enable_lyric_management: true, ..Default::default() }) }).await?;

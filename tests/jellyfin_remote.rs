@@ -22,6 +22,10 @@ async fn sessions_take_commands_from_their_owner_only(app: Application) -> larav
     post(format!("/Sessions/{mine}/Command")).json(serde_json::json!({ "Name": "GoHome" })).await.assert_no_content();
     post(format!("/Sessions/{mine}/Message")).json(serde_json::json!({ "Text": "Salut" })).await.assert_no_content();
     post(format!("/Sessions/{theirs}/Playing/Pause")).await.assert_forbidden();
+    // Added to their session, I may drive it.
+    let (their_token, _) = session(&app, &other, "c").await;
+    app.post(format!("/Sessions/{theirs}/User/{}", me.id.simple())).header("authorization", format!("MediaBrowser Token=\"{their_token}\"")).await.assert_no_content();
+    post(format!("/Sessions/{theirs}/Playing/Pause")).await.assert_no_content();
     post("/Sessions/999999/System/GoHome".into()).await.assert_not_found();
     post("/Sessions/Viewing?itemId=x".into()).await.assert_no_content();
     Ok(())
