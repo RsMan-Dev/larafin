@@ -25,21 +25,23 @@ function trailer(host, id) {
 /** Commands the embedded player through its postMessage API. */
 const command = (frame, func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
-/** The iframe covering `box` without bands, hidden until it has played 3 s: YouTube shows its controls and title until then. */
+// Seconds of playback before the video shows: the TV embed ignores controls=0 and keeps its title and buttons up until about 5 s.
+const REVEAL = 6;
+
+/** The iframe covering `box` without bands, hidden until YouTube's own chrome is gone. */
 function mount(box, key) {
     const frame = document.createElement('iframe');
     frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=${conf.sound ? 0 : 1}&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0&loop=1&playlist=${key}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     frame.setAttribute('allow', 'autoplay; encrypted-media');
     frame.setAttribute('tabindex', '-1');
     frame.className = 'trailer-frame';
-    frame.style.width = `${Math.max(box.clientWidth, (box.clientHeight * 16) / 9)}px`;
     let started = 0;
     const listen = (e) => {
         if (e.source !== frame.contentWindow) return;
         const info = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data)?.info;
         if (!info) return;
         if (info.playerState !== undefined) started = info.playerState === 1 ? started || (command(frame, 'unloadModule', ['captions']), Date.now()) : 0;
-        frame.classList.toggle('on', started > 0 && (info.currentTime ?? 0) >= 3);
+        frame.classList.toggle('on', started > 0 && (info.currentTime ?? 0) >= REVEAL);
     };
     addEventListener('message', listen);
     frame.addEventListener('load', () => {
@@ -51,22 +53,34 @@ function mount(box, key) {
     return () => (removeEventListener('message', listen), frame.remove());
 }
 
-/** A panel over the card, the card's height and 16:9 wide, kept inside its row: it covers its neighbours, the layout never moves. */
+/**
+ * The whole card, picture and caption, grown over its neighbours from where it stands: an opaque panel in the body, so no row crops it
+ * and the layout never moves. The focus stays on the card; `data-cursor-box` hands the panel the cursor.
+ */
 function panel(root) {
     const card = root.querySelector('.card-frame');
-    const pop = document.createElement('div');
-    pop.className = 'trailer-pop';
-    pop.setAttribute('data-cursor-box', '');
-    const height = card.offsetHeight;
-    const width = Math.max(card.offsetWidth, (height * 16) / 9);
-    const at = card.getBoundingClientRect();
-    const row = (root.closest('.scroller') || document.documentElement).getBoundingClientRect();
-    let left = card.offsetLeft - (width - card.offsetWidth) / 2;
-    const over = Math.max(0, row.left - (at.left + left - card.offsetLeft)) - Math.max(0, at.left + left - card.offsetLeft + width - Math.min(row.right, innerWidth));
-    left += over;
-    Object.assign(pop.style, { top: `${card.offsetTop}px`, left: `${left}px`, width: `${width}px`, height: `${height}px` });
-    root.append(pop);
-    return pop;
+    const r = card.getBoundingClientRect();
+    const all = root.getBoundingClientRect();
+    const width = Math.round(Math.max(r.width * 1.4, Math.min((r.height * 16) / 9, r.width * 2.2)));
+    const pop = Object.assign(document.createElement('div'), { className: 'trailer-pop', id: 'trailer-pop' });
+    const media = Object.assign(document.createElement('div'), { className: 'trailer-media' });
+    media.style.height = `${Math.round((width * 9) / 16)}px`;
+    pop.style.width = `${width}px`;
+    pop.append(media);
+    if (card.nextElementSibling) pop.append(card.nextElementSibling.cloneNode(true));
+    document.body.append(pop);
+    const height = pop.offsetHeight;
+    const left = Math.min(Math.max(8, all.left + (all.width - width) / 2), innerWidth - width - 8);
+    const top = Math.min(Math.max(8, all.top + (all.height - height) / 2), innerHeight - height - 8);
+    Object.assign(pop.style, { left: `${left + scrollX}px`, top: `${top + scrollY}px` });
+    // From the card's place and width to the panel's: transform and opacity only, composited.
+    pop.style.transform = `translate(${all.left - left}px, ${all.top - top}px) scale(${all.width / width})`;
+    pop.style.opacity = '0';
+    void pop.offsetWidth;
+    pop.classList.add('open');
+    pop.style.transform = pop.style.opacity = '';
+    root.dataset.cursorBox = pop.id;
+    return { pop, media };
 }
 
 export default function (host) {
@@ -88,6 +102,7 @@ export default function (host) {
             key = '';
             if (frame) frame();
             if (pop) pop.remove();
+            delete root.dataset.cursorBox;
             frame = pop = null;
             if (active === unplay) active = null;
         };
@@ -98,9 +113,10 @@ export default function (host) {
                 if (active) active();
                 active = unplay;
                 key = found;
-                pop = panel(root);
-                if (backdrop) pop.append(Object.assign(document.createElement('img'), { className: 'trailer-backdrop', alt: '', src: `/Items/${id}/Images/Backdrop?maxWidth=720` }));
-                frame = mount(pop, key);
+                const made = panel(root);
+                pop = made.pop;
+                if (backdrop) made.media.append(Object.assign(document.createElement('img'), { className: 'trailer-backdrop', alt: '', src: `/Items/${id}/Images/Backdrop?maxWidth=720` }));
+                frame = mount(made.media, key);
             });
         };
         const enter = () => {

@@ -47,8 +47,9 @@ const target = () => {
     const el = aimed?.isConnected && performance.now() < aimEnd ? aimed : focused?.isConnected && document.activeElement === focused ? focused : null;
     // A hidden control (the player's OSD faded out) shows no ring.
     if (!el || getComputedStyle(el).visibility === 'hidden') return null;
-    // `data-cursor-box`: a panel laid over the control (an extension's preview) takes the ring.
-    const box = el.querySelector<HTMLElement>('[data-cursor-box]') ?? el.querySelector<HTMLElement>('.card-frame') ?? el;
+    // `data-cursor-box="<id>"` on the control or an ancestor: a panel grown over it (an extension's preview) takes the ring, the focus stays.
+    const named = el.closest<HTMLElement>('[data-cursor-box]')?.dataset.cursorBox;
+    const box = (named && document.getElementById(named)) || el.querySelector<HTMLElement>('.card-frame') || el;
     const r = box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
     const host = el.closest('dialog') ?? document.body;
