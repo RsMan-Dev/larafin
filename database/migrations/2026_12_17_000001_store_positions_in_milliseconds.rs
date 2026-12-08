@@ -1,7 +1,7 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// Playback positions in milliseconds: whole seconds lost the half seconds clients report.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     for table in ["user_item", "series_progress"] {
         tx.schema().alter(table, |t| {
             t.big_integer("position_ms").default(0);

@@ -1,4 +1,4 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 use crate::models::Item;
 
@@ -6,7 +6,7 @@ const SQLITE: &str = "UPDATE items SET sort_name = ? WHERE kind = ? AND name = ?
 const POSTGRES: &str = "UPDATE items SET sort_name = $1 WHERE kind = $2 AND name = $3 AND sort_name = $4 AND coalesce(parent_index_number, -1) = $5 AND coalesce(index_number, -1) = $6";
 
 /// Sort names written as the lowercase name get Jellyfin's `GetSortName`; imported and forced ones differ from it and stay.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let update = if tx.driver() == Driver::Postgres { POSTGRES } else { SQLITE };
     let rows = tx.query("SELECT DISTINCT kind, name, sort_name, parent_index_number, index_number FROM items").select().await?;
     for row in rows {

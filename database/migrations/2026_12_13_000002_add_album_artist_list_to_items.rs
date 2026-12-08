@@ -1,7 +1,7 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// An album's own artists (its `AlbumArtist`), kept apart from `artists`, the union of its tracks'; existing albums start from `artists`.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("items", |table| {
         table.json("album_artist_list").nullable();
     })

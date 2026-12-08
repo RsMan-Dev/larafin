@@ -1,10 +1,10 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 use laravel::str::Uuid;
 
 use crate::models::{Item, Stored};
 
 /// What every listed item shows of its media, kept beside it so a list never reads the `media` JSON.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("items", |table| {
         table.string("container").nullable();
         table.boolean("has_subtitles").default(false);

@@ -1,9 +1,9 @@
-use laravel::db::{AnyTransaction, Driver, FromRow};
+use laravel::db::{Transaction, Driver, FromRow};
 
 use crate::jellyfin::episode_order;
 
 /// Each episode's place in its series' listing and in aired order, so a page of episodes reads only its rows.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("items", |table| {
         table.integer("listing_position").nullable();
         table.integer("aired_position").nullable();

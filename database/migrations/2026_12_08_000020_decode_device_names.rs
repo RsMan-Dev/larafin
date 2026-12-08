@@ -1,7 +1,7 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// Device names and clients were stored as the header sent them, URL-encoded; Jellyfin keeps them decoded.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     let update = if tx.driver() == Driver::Postgres {
         "UPDATE devices SET device_name = $1, app_name = $2, app_version = $3 WHERE id = $4"
     } else {

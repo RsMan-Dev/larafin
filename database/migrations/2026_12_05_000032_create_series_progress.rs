@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
@@ -10,7 +10,7 @@ const SQLITE: &str = "INSERT INTO series_progress (user_id, series_id, episode_i
 const POSTGRES: &str = "INSERT INTO series_progress (user_id, series_id, episode_id, position_seconds, up_next, last_played_at, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)";
 
 /// One cursor per user and show, filled from the plays already stored; `SeriesProgress::rebuild` keeps it up to date.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("series_progress", |table| {
             table.id();

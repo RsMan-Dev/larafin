@@ -1,7 +1,7 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// A Jellyfin hash of each password beside Laravel's, so the accounts can go back to Jellyfin.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("users", |t| {
         t.string("jellyfin_password").nullable();
     }).await?;

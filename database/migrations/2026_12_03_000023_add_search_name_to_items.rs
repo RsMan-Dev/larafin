@@ -1,9 +1,9 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 use crate::models::Item;
 
 /// `search_name` is the name a search matches (lowercase, no diacritics); the indexes of `name` move to it.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("items", |table| {
         table.text("search_name").default("");
     })

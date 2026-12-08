@@ -1,8 +1,8 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// A search also matches the sort name (12.4's provider): without it in an index (trigram, or covering on SQLite), every
 /// search reads the whole table.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.driver() == Driver::Sqlite {
         tx.query("DROP INDEX IF EXISTS items_id_search_name_index").statement().await?;
         tx.query("CREATE INDEX items_id_search_name_index ON items (id, search_name, original_title, sort_name)").statement().await?;

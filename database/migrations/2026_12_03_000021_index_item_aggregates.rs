@@ -1,8 +1,8 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// Years, ratings and studios are listed as distinct values of the visible items: SQLite and Postgres read every wide row.
 /// Covering the visibility columns lets them read the index alone: 4 ms down to 0.1-0.5 ms on SQLite, 3 ms to 0.4 ms on Postgres.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     match tx.driver() {
         // TEXT and JSON columns take no plain index there.
         Driver::MySql | Driver::MariaDb => return tx.schema().alter("items", |table| {

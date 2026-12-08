@@ -1,8 +1,8 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// Jellyfin sorts in SQLite, which compares text byte by byte; Postgres would follow the database's locale
 /// (spaces and punctuation skipped, accents folded), so the names lists sort by get the byte-wise "C" collation.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.driver() != Driver::Postgres {
         return Ok(());
     }

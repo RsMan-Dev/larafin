@@ -1,10 +1,10 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 use laravel::str::Uuid;
 
 use crate::models::{Item, Stored};
 
 /// Moves each item's `media` JSON to its own document row, so a list of items never reads it.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().create("documents", |table| {
         table.id();
         table.json("data");

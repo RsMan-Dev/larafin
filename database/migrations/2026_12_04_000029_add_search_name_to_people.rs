@@ -1,9 +1,9 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 use crate::models::Item;
 
 /// `search_name` is the name a search matches (lowercase, no diacritics), as Jellyfin matches a person's clean name.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("people", |table| {
         table.text("search_name").default("");
     })

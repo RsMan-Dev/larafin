@@ -39,7 +39,7 @@ fn target() -> laravel::Result<Target> {
         Source::Url(url) if url.starts_with("postgres") => Ok(Target::Postgres(url.clone())),
         Source::Url(url) => Ok(Target::Sqlite(url.trim_start_matches("sqlite:").trim_start_matches("//").split('?').next().unwrap_or_default().into())),
         #[allow(unreachable_patterns)]
-        Source::Sqlite(options) => Ok(Target::Sqlite(options.get_filename().to_owned())),
+        Source::Sqlite(options) => Ok(Target::Sqlite(options.filename.clone())),
         #[allow(unreachable_patterns)]
         _ => Err(laravel::abort(500)),
     }

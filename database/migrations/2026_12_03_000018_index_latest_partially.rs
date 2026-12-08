@@ -1,8 +1,8 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// Postgres can't walk (primary_version_id, created_at) in date order under `IS NULL` and sorted the whole table for Latest;
 /// SQLite walks the composite index but picks a worse plan with the partial one, so it keeps it.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.driver() != Driver::Postgres {
         return Ok(());
     }

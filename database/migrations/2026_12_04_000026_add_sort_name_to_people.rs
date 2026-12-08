@@ -1,7 +1,7 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// `sort_name` is the name /Persons sorts and bounds by: Jellyfin 12.4's SQL `lower()`, which folds ASCII only.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("people", |table| {
         table.text("sort_name").default("").index();
     })

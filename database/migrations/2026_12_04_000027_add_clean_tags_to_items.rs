@@ -1,9 +1,9 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 use crate::models::Item;
 
 /// `clean_tags` holds the tags as Jellyfin's `CleanValue` reads them: what blocked and allowed tags are matched against.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema().alter("items", |table| {
         table.json("clean_tags").nullable();
     })

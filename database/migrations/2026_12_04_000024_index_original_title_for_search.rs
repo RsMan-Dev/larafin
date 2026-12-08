@@ -1,7 +1,7 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// A search matches `search_name` OR `original_title`: without the second column in an index, every search reads the whole table.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     match tx.driver() {
         Driver::MySql | Driver::MariaDb => {}
         Driver::Sqlite => {

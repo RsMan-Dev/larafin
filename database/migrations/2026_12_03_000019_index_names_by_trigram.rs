@@ -1,8 +1,8 @@
-use laravel::db::{AnyTransaction, Driver};
+use laravel::db::{Transaction, Driver};
 
 /// Enables pg_trgm when this role may, so search's `name ILIKE '%term%'` uses an index; a refused
 /// CREATE EXTENSION would abort the whole migration, hence the check first.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     if tx.driver() != Driver::Postgres {
         return Ok(());
     }
