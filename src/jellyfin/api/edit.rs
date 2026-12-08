@@ -53,7 +53,24 @@ pub struct ItemInput {
     provider_ids: Option<BTreeMap<String, String>>,
     lock_data: Option<bool>,
     locked_fields: Option<Vec<String>>,
+    people: Option<Vec<PersonInput>>,
 }
+
+/// A person of the editor's list: Jellyfin's `UpdatePeople` keeps only the name, role and kind.
+#[laravel::input]
+#[serde(rename_all = "PascalCase")]
+#[validate(anyone)]
+pub struct PersonInput {
+    name: Option<String>,
+    role: Option<String>,
+    r#type: Option<String>,
+}
+
+/// Jellyfin's `PersonKind` names; another value is `Unknown`, as its enum parsing leaves it.
+const PERSON_KINDS: [&str; 25] = [
+    "Unknown", "Actor", "Director", "Composer", "Writer", "GuestStar", "Producer", "Conductor", "Lyricist", "Arranger", "Engineer", "Mixer",
+    "Remixer", "Creator", "Artist", "AlbumArtist", "Author", "Illustrator", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor", "Translator",
+];
 
 fn date(text: Option<&str>) -> Option<Date> {
     text?.get(..10)?.parse().ok()
@@ -68,7 +85,7 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
     Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
 }
 
-/// `POST /items/{id}`: people are not editable here.
+/// `POST /items/{id}`: a `People` list replaces the item's people, as Jellyfin's `UpdatePeople` does.
 pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<ItemInput>) -> laravel::Result<NoContent> {
     let mut item = editable(&user, &id).await?;
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
@@ -110,6 +127,17 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         }
     }
     sync_genres(&item, &input.genres).await?;
+    if let Some(people) = input.people {
+        let people: Vec<(String, &'static str, Option<String>)> = people
+            .into_iter()
+            .filter_map(|p| {
+                let kind = PERSON_KINDS.iter().find(|k| p.r#type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(k))).copied().unwrap_or("Unknown");
+                Some((blank(p.name)?.trim().to_owned(), kind, blank(p.role)))
+            })
+            .collect();
+        item.people().sync(Vec::<crate::models::Person>::new()).await?;
+        crate::scan::attach_people(&item, &people).await?;
+    }
     if matches!(item.kind.as_str(), "Season" | "Episode") {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(item.id)).await?;
     }

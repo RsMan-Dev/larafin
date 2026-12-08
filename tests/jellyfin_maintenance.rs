@@ -13,7 +13,16 @@ async fn token(app: &Application, user: &User) -> String {
 }
 
 fn media_app() -> Application {
-    let root = std::env::temp_dir().join(format!("maintenance-media-{}", std::process::id()));
+    media_in("maintenance-media")
+}
+
+/// Each test its own folder: a shared one is removed by one test while the other writes it.
+fn tasks_app() -> Application {
+    media_in("maintenance-tasks")
+}
+
+fn media_in(name: &str) -> Application {
+    let root = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("movies/Alien (1979)")).unwrap();
     for file in ["alien.mkv", "alien.nfo", "alien-poster.jpg", "aliens.mkv"] {
@@ -81,7 +90,7 @@ async fn deleting_items_follows_the_content_deletion_policy(app: Application) ->
     Ok(())
 }
 
-#[laravel::test(app = media_app)]
+#[laravel::test(app = tasks_app)]
 async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;

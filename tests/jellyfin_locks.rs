@@ -63,3 +63,28 @@ async fn a_locked_item_is_not_refreshed(app: Application) -> laravel::Result<()>
     assert_eq!((shown["Name"].as_str(), shown["Overview"].as_str()), (Some("Alien"), Some("In space.")));
     Ok(())
 }
+
+#[laravel::test]
+async fn the_editor_replaces_the_people(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+    let people = |list: serde_json::Value| app.post(format!("/Items/{id}")).header("authorization", &auth).json(json!({ "Name": "Alien", "People": list }));
+
+    people(json!([{ "Name": "Sigourney Weaver", "Role": "Ripley", "Type": "Actor" }, { "Name": "Ridley Scott", "Type": "director" }, { "Name": " " }])).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}")).header("authorization", &auth).await.assert_ok().json();
+    let cast: Vec<(String, String)> = shown["People"].as_array().unwrap().iter().map(|p| (p["Name"].as_str().unwrap().to_owned(), p["Type"].as_str().unwrap().to_owned())).collect();
+    assert_eq!(cast, vec![("Sigourney Weaver".to_owned(), "Actor".to_owned()), ("Ridley Scott".to_owned(), "Director".to_owned())]);
+    assert_eq!(shown["People"][0]["Role"], "Ripley");
+
+    people(json!([{ "Name": "Ian Holm", "Type": "Actor" }])).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(shown["People"].as_array().unwrap().len(), 1);
+    assert_eq!(shown["People"][0]["Name"], "Ian Holm");
+
+    // No People key leaves them as they are.
+    app.post(format!("/Items/{id}")).header("authorization", &auth).json(json!({ "Name": "Alien" })).await.assert_no_content();
+    assert_eq!(app.get(format!("/Items/{id}")).header("authorization", &auth).await.assert_ok().json()["People"].as_array().unwrap().len(), 1);
+    Ok(())
+}
