@@ -17,6 +17,7 @@
         "postinstall": "npm run libs && cp node_modules/libarchive.js/dist/worker-bundle.js node_modules/libarchive.js/dist/libarchive.wasm public/libraries/"
     },
     "dependencies": {
+        "js-yaml": "^4.2.0",
         "@jellyfin/libass-wasm": "4.2.3",
         "@solid-primitives/event-listener": "^2.4.8",
         "@solid-primitives/fullscreen": "^1.3.7",
@@ -39,7 +40,6 @@
         "@hey-api/openapi-ts": "^0.99.0",
         "@types/node": "^22.13.5",
         "concurrently": "^10.0.6",
-        "js-yaml": "^4.2.0",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",
         "unocss": "^66.13.1",

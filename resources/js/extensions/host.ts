@@ -9,9 +9,10 @@ import Icon from '../components/atoms/Icon';
 import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
 import Dialog from '../components/molecules/Dialog';
+import { extensionTexts } from '../lib/i18n';
 import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
 
-export type Client = { id: string; module: string | null; style: string | null };
+export type Client = { id: string; module: string | null; style: string | null; texts: string[] };
 
 /** A failing extension cleanup is logged: thrown, it would stop the page change that runs it. */
 const onCleanup = (fn: () => void) =>
@@ -31,7 +32,7 @@ const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog };
 const loaded = new Map<string, Client>();
 
 /** What an extension's `client.js` default export receives. */
-function hostFor(id: string) {
+function hostFor(id: string, texts: string[]) {
     const headers = (init?: RequestInit) => ({ Authorization: authorization(), ...(init?.headers as Record<string, string>) });
     return {
         id,
@@ -43,13 +44,15 @@ function hostFor(id: string) {
         /** Renders `component` with `props` into `el`, in the app's runtime; returns the undo. */
         mount: <P extends Record<string, unknown>>(el: Element, component: core.Component<P>, props: P) => web.render(() => web.createComponent(component, props), el),
         filter: (name: string, filter: Filter, order?: number) => addFilter(id, name, filter, order),
-        /** Its own server routes, `/extensions/<id>/api<path>`. */
+        /** Its own server routes, `/extensions/<id>/api<path>`. */ // i18n-ignore
         fetch: (path: string, init?: RequestInit) => fetch(`/extensions/${id}/api${path}`, { ...init, headers: headers(init) }),
         /** Jellyfin's API as the signed-in user. */
         api: (path: string, init?: RequestInit) => fetch(path, { ...init, headers: headers(init) }),
         /** Its settings, those of kind `secret` left out. */
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
         visit: (href: string) => router.visit(href),
+        /** Its own texts, from its `lang.<language>.yml`, in the user's language. */
+        t: extensionTexts(texts),
     };
 }
 
@@ -78,7 +81,7 @@ export function load(clients: Client[]) {
         }
         if (client.module)
             import(/* @vite-ignore */ client.module).then(
-                (m: { default?: (host: Host) => void }) => m.default?.(hostFor(client.id)),
+                (m: { default?: (host: Host) => void }) => m.default?.(hostFor(client.id, client.texts)),
                 (error) => console.error(`extension ${client.id}`, error),
             );
     }

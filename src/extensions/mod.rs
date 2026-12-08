@@ -68,6 +68,8 @@ pub struct Extension {
     pub enabled: bool,
     pub client: bool,
     pub style: bool,
+    /// Its translations, `lang.<language>.yml`: the languages found.
+    pub langs: Vec<String>,
     pub server: Option<Server>,
     pub error: Option<String>,
 }
@@ -88,6 +90,8 @@ pub struct Client {
     id: String,
     module: Option<String>,
     style: Option<String>,
+    /// `lang.<language>.yml` URLs, one per language it ships.
+    texts: Vec<String>,
 }
 
 static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::new(Default::default);
@@ -117,7 +121,7 @@ pub fn clients() -> Vec<Client> {
     all()
         .iter()
         .filter(|e| e.enabled && (e.client || e.style))
-        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")) })
+        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: e.langs.iter().map(|l| shown(e, &format!("lang.{l}.yml"))).collect() })
         .collect()
 }
 
@@ -223,7 +227,8 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
         None => None,
     };
     let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().is_none_or(|v| v != b"0");
-    Extension { stamp: stamp(&dir), client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
+    let langs = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
+    Extension { stamp: stamp(&dir), langs, client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
 }
 
 fn stamp(dir: &Path) -> u64 {
@@ -295,4 +300,19 @@ pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
     reload(id).await?;
     crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
     Ok(())
+}
+
+/// `fr` for `lang.fr.yml`; a file name that is not a translation gives `None`.
+pub fn lang_of(file: &str) -> Option<&str> {
+    file.strip_prefix("lang.")?.strip_suffix(".yml").filter(|l| (2..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase()))
+}
+
+#[cfg(test)]
+mod lang_tests {
+    #[test]
+    fn lang_of_reads_only_translation_files() {
+        assert_eq!(super::lang_of("lang.fr.yml"), Some("fr"));
+        assert_eq!(super::lang_of("lang.../x.yml"), None);
+        assert_eq!(super::lang_of("client.js"), None);
+    }
 }

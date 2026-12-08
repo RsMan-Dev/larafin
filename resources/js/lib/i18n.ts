@@ -54,7 +54,10 @@ const plural = (lang: string, n: number) =>
  * A key holding `one`/`other`… picks by `params.count`. A missing key shows itself, marked, so it is seen.
  */
 export function t(key: string, params?: Params): string {
-    let found = find(state.dict(), key) ?? find(state.source(), key);
+    return translate(find(state.dict(), key) ?? find(state.source(), key), key, params);
+}
+
+function translate(found: string | Dict | undefined, key: string, params?: Params): string {
     if (typeof found === 'object' && params?.count !== undefined) found = found[plural(state.locale(), Number(params.count))] ?? found.other;
     if (typeof found !== 'string') {
         if (import.meta.env.DEV) console.warn(`missing translation: ${key}`);
@@ -69,3 +72,18 @@ export const date = (value: Date | string | number, options?: Intl.DateTimeForma
 export const time = (value: Date | string | number, options?: Intl.DateTimeFormatOptions) =>
     new Date(value).toLocaleTimeString(state.locale(), options ?? { hour: '2-digit', minute: '2-digit' });
 export const number = (value: number, options?: Intl.NumberFormatOptions) => value.toLocaleString(state.locale(), options);
+
+/**
+ * An extension's `t`, over its own `lang.<language>.yml` (the URLs its server announces): same rules as `t`.
+ * YAML is parsed here, so js-yaml loads only when an extension ships translations.
+ */
+export function extensionTexts(urls: string[]): (key: string, params?: Params) => string {
+    const of = (lang: string) => urls.find((u) => u.includes(`/lang.${lang}.yml`));
+    const get = (lang: string): Promise<Dict> => {
+        const url = of(lang);
+        if (!url) return Promise.resolve({});
+        return Promise.all([fetch(url).then((r) => r.text()), import('js-yaml')]).then(([text, yaml]) => (yaml.load(text) ?? {}) as Dict);
+    };
+    const [dict, source] = createRoot(() => [createResource(state.locale, get)[0], createResource(() => SOURCE, get)[0]]);
+    return (key, params) => translate(find(dict(), key) ?? find(source(), key), key, params);
+}

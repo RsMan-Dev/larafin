@@ -78,11 +78,12 @@ pub async fn settings(Authenticated(_me): Authenticated<User>, Params(id): Param
     Ok(Json(values))
 }
 
-/// `GET /extensions/{id}/{file}`: `client.js` or `style.css`, cached for good since its URL carries the version.
+/// `GET /extensions/{id}/{file}`: `client.js`, `style.css` or a `lang.<language>.yml`, cached for good since its URL carries the version.
 pub async fn file(Params((id, file)): Params<(String, String)>) -> laravel::Result<Response> {
     let content_type = match file.as_str() {
         "client.js" => "text/javascript; charset=utf-8",
         "style.css" => "text/css; charset=utf-8",
+        f if extensions::lang_of(f).is_some() => "text/yaml; charset=utf-8",
         _ => return Err(laravel::abort(404)),
     };
     let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
