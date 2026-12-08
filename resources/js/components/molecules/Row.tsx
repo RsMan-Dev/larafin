@@ -6,6 +6,7 @@ import type { Entry } from '../../lib/items';
 import Card from './Card';
 import Icon from '../atoms/Icon';
 import { t } from '../../lib/i18n';
+import { isTv } from '../../hooks/appearance';
 
 /** A horizontal shelf; renders nothing when empty. Chevrons appear on desktop only. */
 export default function Row(props: {
@@ -34,7 +35,7 @@ export default function Row(props: {
             <section ref={props.ref} class="mt-2 mb-4">
                 <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
                     <h2 class="text-[1.5rem] font-semibold">
-                        <Show when={props.href} fallback={props.title}>
+                        <Show when={!isTv() && props.href} fallback={props.title}>
                             {(href) => (
                                 <Link href={href()} class="focusable inline-flex items-center space-x-2 rounded" data-nav>
                                     <span>{props.title}</span>

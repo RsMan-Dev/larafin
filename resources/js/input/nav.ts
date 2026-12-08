@@ -152,6 +152,8 @@ function onKey(e: KeyboardEvent) {
     // Only what lies on screen in that direction counts, never the document order.
     const next = cur ? nearest(cur, items, dir) : (items.find((el) => el.closest('main')) ?? items[0]);
     if (next) follow(next, e.repeat);
+    // On TV, Left with nothing further left opens the side drawer, as the remote has no other way to it.
+    else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();
 }
 document.addEventListener('keydown', onKey);
 if (isTv()) installCursor();

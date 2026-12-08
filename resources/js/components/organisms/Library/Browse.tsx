@@ -18,6 +18,12 @@ import type { CardLook, ViewSettings } from './viewSettings';
 import '../../../platform/playLink';
 
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+// The letter a name files under, as NameStartsWith matches it; anything before A is '#'.
+const initial = (name: string) => {
+    // SortName is lowercase: the server compares it with 'a' for '#'.
+    const c = name.normalize('NFD').charAt(0).toLowerCase();
+    return c >= 'a' && c <= 'z' ? c.toUpperCase() : c < 'a' ? '#' : '';
+};
 const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full [&>*]:[content-visibility:auto] [&>*]:[contain-intrinsic-size:auto_20rem]';
 // Whole class names: UnoCSS only generates the classes it finds literally in the source.
 const COLUMNS: Record<CardLook['shape'], string> = {
@@ -75,6 +81,15 @@ export default function Browse(props: {
         nameLessThan: letter() === '#' ? 'A' : undefined,
     });
     const [res, { refetch }] = createResource(query, (q) => fetchItems(Items_indexUsersByUserId({ path: { userId: userId() }, query: q })));
+    // The alphabet offers only the letters some item starts with: one light query over the same filters, names only.
+    const [initials] = createResource(
+        // A string source: paging or picking a letter leaves it equal, so it does not fetch again.
+        () => JSON.stringify({ ...query(), startIndex: undefined, limit: undefined, nameStartsWith: undefined, nameLessThan: undefined, fields: 'SortName', enableImages: false, enableUserData: false }),
+        async (q) => {
+            const all = await fetchItems(Items_indexUsersByUserId({ path: { userId: userId() }, query: JSON.parse(q) }));
+            return new Set(all.Items.map((i) => initial(('SortName' in i && i.SortName) || i.Name || '')));
+        },
+    );
     onCleanup(onRefresh(() => void refetch()));
     const data = () => res() ?? { Items: [], TotalRecordCount: 0, StartIndex: 0 };
     const from = () => (data().Items.length ? (page() - 1) * PAGE_SIZE + 1 : 0);
@@ -176,7 +191,7 @@ export default function Browse(props: {
                     )}
                 </div>
                 <nav class="hidden flex-col items-center text-xs md:flex" aria-label={t('library.browse.alphabet')}>
-                    <For each={LETTERS}>
+                    <For each={LETTERS.filter((l) => l === letter() || initials()?.has(l))}>
                         {(l) => (
                             <button type="button" class="nav-link px-1 leading-4" data-nav aria-current={letter() === l} onClick={() => go({ letter: letter() === l ? null : l, page: null })}>
                                 {l}

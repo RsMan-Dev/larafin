@@ -145,7 +145,7 @@ export default function AppShell(props: {
                                 </Link>
                             </>
                         )}
-                        <button type="button" class="icon mx-1" data-nav aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
+                        <button type="button" class="icon mx-1" data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
                         <Show
