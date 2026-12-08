@@ -69,6 +69,11 @@ pub struct SearchInfo {
     album_artists: Vec<RemoteSearchResult>,
 }
 
+/// The search a scan or a refresh sends for an item: its name, year and ids.
+pub(crate) fn search_info(name: Option<String>, year: Option<i32>, provider_ids: BTreeMap<String, String>) -> SearchInfo {
+    SearchInfo { name, year, provider_ids, ..Default::default() }
+}
+
 #[laravel::input]
 #[serde(rename_all = "PascalCase", default)]
 #[derive(Default)]
@@ -78,6 +83,12 @@ pub struct RemoteSearchQuery {
     item_id: Option<String>,
     search_provider_name: Option<String>,
     include_disabled_providers: bool,
+}
+
+impl RemoteSearchResult {
+    pub(crate) fn provider_ids(&self) -> &BTreeMap<String, String> {
+        &self.provider_ids
+    }
 }
 
 #[laravel::query]
@@ -187,7 +198,7 @@ fn merge(found: &mut Vec<RemoteSearchResult>, list: Vec<RemoteSearchResult>) {
 }
 
 /// TheMovieDb matches: by its TMDB id, else by its IMDb or TVDB id (movies and series), else by name.
-async fn tmdb_search(kind: &str, tmdb: &Tmdb, info: &SearchInfo, language: &str) -> laravel::Result<Vec<RemoteSearchResult>> {
+pub(crate) async fn tmdb_search(kind: &str, tmdb: &Tmdb, info: &SearchInfo, language: &str) -> laravel::Result<Vec<RemoteSearchResult>> {
     let Some(path) = metadata::path(kind) else { return Ok(vec![]) };
     if let Some(id) = tmdb_id(&info.provider_ids) {
         let query = [("language", language.to_owned()), ("append_to_response", "external_ids".into())];
@@ -365,7 +376,7 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
         music_providers::refresh(item, &language, true, replace).await
     } else {
         match (metadata::path(&item.kind), tmdb_id(&ids).filter(|_| tmdb.key.is_some())) {
-            (Some(path), Some(tmdb_id)) => metadata::apply_details(&mut item, &tmdb, path, tmdb_id, language, replace).await,
+            (Some(path), Some(tmdb_id)) => metadata::apply_details(&mut item, &tmdb, path, tmdb_id, language, replace, false).await,
             _ => Ok(()),
         }
     };

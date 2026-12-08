@@ -7,7 +7,7 @@ use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::{metadata, music_providers};
-use crate::models::{Item, Media, MediaStream, media_file};
+use crate::models::{Item, Library, Media, MediaStream, media_file};
 use crate::scan;
 
 /// Probes again the files of an item and of the episodes under it; trickplay and uploaded subtitles stay.
@@ -99,6 +99,10 @@ async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bo
     let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).cloned() else {
         return Ok(());
     };
-    let language = metadata::language(server).await?;
-    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, replace_all_images).await
+    let options = match item.library_id {
+        Some(library) => Library::find(library).await?.and_then(|l| l.options),
+        None => None,
+    };
+    let language = metadata::library_language(options.as_ref(), server).await?;
+    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, replace_all_images, false).await
 }

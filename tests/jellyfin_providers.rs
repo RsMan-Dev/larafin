@@ -60,7 +60,7 @@ async fn a_full_refresh_fills_an_artist_from_musicbrainz_and_theaudiodb(app: App
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band" }).await?;
+    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?) }).await?;
     let id = artist.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
@@ -86,7 +86,7 @@ async fn an_album_is_found_by_its_release_group_and_keeps_what_it_has(app: Appli
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let ids = BTreeMap::from([("MusicBrainzReleaseGroup".to_owned(), "rg-1".to_owned())]);
-    let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", overview: Some("Mine.".to_owned()), provider_ids: Some(db::Json(ids)) }).await?;
+    let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", library_id: Some(music().await?), overview: Some("Mine.".to_owned()), provider_ids: Some(db::Json(ids)) }).await?;
     let id = album.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh?MetadataRefreshMode=FullRefresh")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
@@ -101,4 +101,11 @@ async fn an_album_is_found_by_its_release_group_and_keeps_what_it_has(app: Appli
     let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
     assert_eq!(shown["Overview"], "From the web.");
     Ok(())
+}
+
+/// A music library as the dashboard creates it: Jellyfin's server defaults keep TheAudioDB off for a type no library configured.
+async fn music() -> laravel::Result<laravel::str::Uuid> {
+    let fetchers = json!(["TheAudioDB", "MusicBrainz"]);
+    let options = json!({ "TypeOptions": [{ "Type": "MusicArtist", "MetadataFetchers": fetchers }, { "Type": "MusicAlbum", "MetadataFetchers": fetchers }] });
+    Ok(create!(app::models::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
 }

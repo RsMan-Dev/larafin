@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use app::models::{Image, Item, Person, User};
+use app::jobs::ScanLibrary;
+use app::models::{Image, Item, Library, Person, User};
 use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
@@ -152,5 +153,54 @@ async fn refresh_passes_regenerate_trickplay_to_the_job(app: Application) -> lar
     app.post(format!("/Items/{}/Refresh?MetadataRefreshMode=FullRefresh&RegenerateTrickplay=true", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
     app.post(format!("/Items/{}/Refresh", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
     assert_eq!(queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| p.job().regenerate_trickplay).collect::<Vec<_>>(), [true, false]);
+    Ok(())
+}
+
+/// A show folder with one empty episode, a fake ffprobe, and the media root the scan reads.
+fn shows_app() -> Application {
+    let file = shows_root().join("tv/Show (2020)/Season 1/Show S01E01.mkv");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "").unwrap();
+    let probe = shows_root().join("ffprobe.sh");
+    std::fs::write(&probe, "#!/bin/sh\necho '{\"format\":{\"duration\":\"60\"}}'").unwrap();
+    std::fs::set_permissions(&probe, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    app::testing::configure()
+        .with_envs([
+            ("TMDB_API_KEY", "k"),
+            ("TMDB_URL", "https://tmdb.test/3"),
+            ("MEDIA_ROOT", shows_root().to_str().unwrap()),
+            ("FFPROBE", probe.to_str().unwrap()),
+        ])
+        .create()
+}
+
+fn shows_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("identify-{}", std::process::id()))
+}
+
+#[laravel::test(app = shows_app)]
+async fn a_scanned_series_is_identified_on_tmdb(_app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("tmdb.test/3/search/tv*", json!({ "results": [{ "id": 77, "name": "The Show", "first_air_date": "2020-01-01" }] }))
+        .with("tmdb.test/3/tv/77/season/1/episode/1*", json!({ "id": 901, "name": "Pilot", "overview": "First.", "air_date": "2020-01-02", "vote_average": 7.5, "still_path": "/e.jpg" }))
+        .with("tmdb.test/3/tv/77/season/1*", json!({ "overview": "S1.", "air_date": "2020-01-02", "poster_path": "/s.jpg" }))
+        .with("tmdb.test/3/tv/77*", json!({ "id": 77, "name": "The Show", "overview": "A show.", "first_air_date": "2020-01-01", "genres": [{ "name": "Drama" }], "credits": { "cast": [], "crew": [] } }))
+        .with("image.tmdb.org/*", client::response().body(png()))
+        .prevent_stray_requests();
+    let library = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec!["tv".into()]) }).await?;
+    ScanLibrary { library_id: library.id }.dispatch().await?;
+
+    let series = Item::query().filter(Item::kind.eq("Series")).first_or_fail().await?;
+    assert_eq!(series.name, "The Show");
+    assert_eq!(series.overview.as_deref(), Some("A show."));
+    assert_eq!(series.provider_ids.as_ref().unwrap().get("Tmdb").map(String::as_str), Some("77"));
+    let season = Item::query().filter(Item::kind.eq("Season")).first_or_fail().await?;
+    assert_eq!(season.overview.as_deref(), Some("S1."));
+    let episode = Item::query().filter(Item::kind.eq("Episode")).first_or_fail().await?;
+    assert_eq!(episode.name, "Pilot");
+    assert_eq!(episode.overview.as_deref(), Some("First."));
+    assert!(episode.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == "Primary")));
+    let _ = std::fs::remove_dir_all(shows_root());
     Ok(())
 }

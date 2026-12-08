@@ -92,7 +92,7 @@ async fn applying_a_music_match_replaces_the_item_ids(app: Application) -> larav
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let ids = std::collections::BTreeMap::from([("AudioDbArtist".to_owned(), "old".to_owned())]);
-    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", provider_ids: Some(laravel::db::Json(ids)) }).await?;
+    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?), provider_ids: Some(laravel::db::Json(ids)) }).await?;
     let id = artist.id.simple().to_string();
 
     app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "ProviderIds": { "MusicBrainzArtist": "mb-1" } })).await.assert_no_content();
@@ -100,4 +100,11 @@ async fn applying_a_music_match_replaces_the_item_ids(app: Application) -> larav
     let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
     assert_eq!(shown["ProviderIds"], json!({ "MusicBrainzArtist": "mb-1" }), "{shown}");
     Ok(())
+}
+
+/// A music library as the dashboard creates it: Jellyfin's server defaults keep TheAudioDB off for a type no library configured.
+async fn music() -> laravel::Result<laravel::str::Uuid> {
+    let fetchers = json!(["TheAudioDB", "MusicBrainz"]);
+    let options = json!({ "TypeOptions": [{ "Type": "MusicArtist", "MetadataFetchers": fetchers }, { "Type": "MusicAlbum", "MetadataFetchers": fetchers }] });
+    Ok(create!(app::models::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
 }

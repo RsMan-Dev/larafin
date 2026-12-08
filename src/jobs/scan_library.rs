@@ -3,7 +3,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
 use crate::config::transcoding::Transcoding;
-use crate::jobs::ExtractPrimary;
+use crate::jobs::{ExtractPrimary, IdentifyItem};
 use crate::models::Library;
 use crate::scan;
 
@@ -19,6 +19,7 @@ impl ScanLibrary {
         let counts = scan::scan(&library, &transcoding.ffprobe).await?;
         for item_id in counts.added_ids {
             ExtractPrimary { item_id }.dispatch().await?;
+            IdentifyItem { item_id }.dispatch().await?;
         }
         Ok(())
     }
