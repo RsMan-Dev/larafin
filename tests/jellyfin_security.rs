@@ -114,5 +114,10 @@ async fn a_user_without_playback_gets_no_sources(app: Application) -> laravel::R
     assert!(info["ErrorCode"].is_null() && !info["MediaSources"].as_array().unwrap().is_empty(), "{info}");
     with_policy(&mut user, UserPolicy { enable_media_playback: false, ..Default::default() }).await?;
     app.get(url.as_str()).header("authorization", bearer.as_str()).await.assert_ok().assert_json_path("ErrorCode", "NotAllowed").assert_json_path("MediaSources", json!([]));
+    // Streams open without a token, as in Jellyfin; with one, its user's permission holds.
+    let stream = format!("/Videos/{}/stream?static=true", movie.id.simple());
+    app.get(stream.as_str()).header("authorization", bearer.as_str()).await.assert_forbidden();
+    app.get(format!("/Audio/{}/stream", movie.id.simple())).header("authorization", bearer.as_str()).await.assert_forbidden();
+    assert_ne!(app.get(stream.as_str()).await.status(), 403);
     Ok(())
 }

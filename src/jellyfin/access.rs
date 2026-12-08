@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 
 use crate::jellyfin::api::dashboard;
-use crate::models::{AccessSchedule, User};
+use crate::models::{AccessSchedule, Item, User};
 
 /// Loopback, private and link-local addresses, or one of the dashboard's `LocalNetworkSubnets`.
 pub async fn local(ip: IpAddr) -> laravel::Result<bool> {
@@ -100,6 +100,20 @@ pub fn known_proxies() -> Vec<String> {
 pub fn cors_hosts() -> Option<Vec<String>> {
     let hosts: Vec<String> = saved("system")["CorsHosts"].as_array().into_iter().flatten().filter_map(|s| s.as_str()).map(str::to_owned).collect();
     Some(hosts).filter(|h| !h.is_empty() && !h.iter().any(|h| h == "*"))
+}
+
+/// The item a stream serves. Like Jellyfin, streams open without a token (players fetch the URL as given), but a
+/// token's user is held to its libraries and its playback permission.
+pub async fn playable(request: &laravel::http::Request, id: laravel::str::Uuid) -> laravel::Result<Item> {
+    use laravel::auth::RequestGuard;
+    let mut item = match crate::jellyfin::auth::DeviceTokens.user(request).await? {
+        Some(user) if !user.policy.as_ref().is_none_or(|p| p.enable_media_playback) => return Err(laravel::abort(403)),
+        Some(user) => crate::jellyfin::api::items::find_visible(id, &user).await?,
+        None => Item::query().find(id).await?,
+    }
+    .ok_or_else(|| laravel::abort(404))?;
+    item.load(Item::media).await?;
+    Ok(item)
 }
 
 /// Why `user` may not use the server from `ip` now, as Jellyfin refuses it; `None` when it may.

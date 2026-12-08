@@ -45,13 +45,13 @@ pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, t
 }
 
 /// `GET /audio/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Audio>> {
-    file_response(&Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?).map(Into::into)
+pub async fn stream(Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
+    file_response(&crate::jellyfin::access::playable(&request, resources::parse_id(&id).or_abort(404)?).await?).map(Into::into)
 }
 
 /// `GET /audio/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>) -> laravel::Result<UseApi<Response, media::Audio>> {
-    stream(Params(id)).await
+pub async fn stream_as(Params((id, _)): Params<(String, String)>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
+    stream(Params(id), request).await
 }
 
 /// `GET /audio/{id}/hls1/{playlist}/{n}.{container}`: one segment of the track.

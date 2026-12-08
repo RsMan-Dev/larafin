@@ -355,15 +355,15 @@ pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>,
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let item = Item::query().with(Item::media).find(id).await?.or_abort(404)?;
+    let item = crate::jellyfin::access::playable(&request, id).await?;
     super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream().map(Into::into)
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
-    stream(Params(id), choice).await
+pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    stream(Params(id), choice, request).await
 }
 
 /// `POST /sessions/playing`: the item started.
