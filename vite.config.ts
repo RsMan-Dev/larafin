@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { load as yaml } from 'js-yaml';
 import laravel from 'laravel-vite-plugin';
 import solid from 'vite-plugin-solid';
 import uno from 'unocss/vite';
@@ -27,6 +28,8 @@ export default defineConfig({
         }),
         solid(),
         uno(),
+        // Translations are YAML (lang/*.yml): each file becomes a module exporting its object.
+        { name: 'yaml', transform: (code, id) => (id.endsWith('.yml') ? `export default ${JSON.stringify(yaml(code))};` : undefined) },
         // The server sends `x.js.br` or `x.js.gz` beside `x.js`: compressed once here, at the best level.
         {
             name: 'precompress',

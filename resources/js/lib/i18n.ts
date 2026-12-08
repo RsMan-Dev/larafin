@@ -1,0 +1,71 @@
+import { createResource, createRoot, createSignal } from 'solid-js';
+
+type Dict = { [key: string]: string | Dict };
+export type Params = Record<string, string | number>;
+
+// lang/<namespace>.<language>.yml, fetched only when that language is chosen: `admin.fr.yml` holds the `admin.*` keys.
+const FILES = Object.entries(import.meta.glob<Dict>('../../../lang/*.yml', { import: 'default' })).map(([path, get]) => {
+    const [namespace, lang] = path.slice(path.lastIndexOf('/') + 1, -4).split('.');
+    return { namespace, lang, get };
+});
+const SOURCE = 'fr';
+const CACHE = 'larafin-language';
+export const LOCALES = [...new Set(FILES.map((f) => f.lang))];
+
+/** The best shipped language for a tag such as `en-US`, `fr` or `` (auto: the browser's). */
+export function resolve(tag: string): string {
+    for (const want of [tag, ...navigator.languages].filter(Boolean)) {
+        const base = want.toLowerCase().split('-')[0];
+        if (LOCALES.includes(base)) return base;
+    }
+    return SOURCE;
+}
+
+const load = (lang: string): Promise<Dict> =>
+    Promise.all(FILES.filter((f) => f.lang === lang).map(async (f) => [f.namespace, await f.get()] as const)).then(Object.fromEntries);
+
+const state = createRoot(() => {
+    const [locale, setLocale] = createSignal(resolve(localStorage.getItem(CACHE) ?? ''));
+    const [dict] = createResource(locale, load);
+    const [source] = createResource(() => SOURCE, load);
+    return { locale, setLocale, dict, source };
+});
+
+export const locale = state.locale;
+
+/** Switches the language from the user's display preference (`''` = auto), remembered for the next start. */
+export function setLanguage(tag: string) {
+    localStorage.setItem(CACHE, tag);
+    state.setLocale(resolve(tag));
+}
+
+/** Waits for the chosen language, so the first paint is already translated. */
+export const ready = () => load(state.locale());
+
+const find = (dict: Dict | undefined, key: string): string | Dict | undefined =>
+    key.split('.').reduce<string | Dict | undefined>((at, part) => (typeof at === 'object' ? at[part] : undefined), dict);
+
+const plurals = new Map<string, Intl.PluralRules>();
+const plural = (lang: string, n: number) =>
+    (plurals.get(lang) ?? plurals.set(lang, new Intl.PluralRules(lang)).get(lang)!).select(n);
+
+/**
+ * The text of `key` in the current language, else in French; `{name}` takes `params.name`.
+ * A key holding `one`/`other`… picks by `params.count`. A missing key shows itself, marked, so it is seen.
+ */
+export function t(key: string, params?: Params): string {
+    let found = find(state.dict(), key) ?? find(state.source(), key);
+    if (typeof found === 'object' && params?.count !== undefined) found = found[plural(state.locale(), Number(params.count))] ?? found.other;
+    if (typeof found !== 'string') {
+        if (import.meta.env.DEV) console.warn(`missing translation: ${key}`);
+        return `⟦${key}⟧`;
+    }
+    return params ? found.replace(/\{(\w+)\}/g, (all, name: string) => String(params[name] ?? all)) : found;
+}
+
+/** Dates and numbers in the current language. */
+export const date = (value: Date | string | number, options?: Intl.DateTimeFormatOptions) =>
+    new Date(value).toLocaleDateString(state.locale(), options);
+export const time = (value: Date | string | number, options?: Intl.DateTimeFormatOptions) =>
+    new Date(value).toLocaleTimeString(state.locale(), options ?? { hour: '2-digit', minute: '2-digit' });
+export const number = (value: number, options?: Intl.NumberFormatOptions) => value.toLocaleString(state.locale(), options);

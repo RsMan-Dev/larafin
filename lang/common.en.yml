@@ -1,0 +1,24 @@
+add: Add
+all: All
+back: Back
+cancel: Cancel
+close: Close
+confirm: Confirm
+delete: Delete
+edit: Edit
+error: Something went wrong.
+loading: Loading…
+name: Name
+next: Next
+no: "No"
+none: None
+ok: OK
+play: Play
+previous: Previous
+refresh: Refresh
+remove: Remove
+save: Save
+saved: Saved
+search: Search
+settings: Settings
+yes: "Yes"

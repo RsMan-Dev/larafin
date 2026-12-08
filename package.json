@@ -39,6 +39,7 @@
         "@hey-api/openapi-ts": "^0.99.0",
         "@types/node": "^22.13.5",
         "concurrently": "^10.0.6",
+        "js-yaml": "^4.2.0",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",
         "unocss": "^66.13.1",
