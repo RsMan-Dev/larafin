@@ -1,5 +1,5 @@
 import { Link } from '../../lib/inertia';
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { userId } from '../../lib/api';
 import { Items_showForUser } from '../../api/apis/Items';
 import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../../lib/items';
@@ -15,6 +15,7 @@ import type { CardLook } from '../organisms/Library/viewSettings';
 import '../../platform/playLink';
 import Slot from '../../extensions/Slot';
 import { t } from '../../lib/i18n';
+import { queueDecode } from '../../lib/decodeQueue';
 
 export const playable = (item: Entry) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
@@ -131,16 +132,23 @@ export default function Card(props: {
                 >
                     {(src) => (
                         <img
-                            src={src()}
+                            ref={(el) => isTv() && createEffect(() => queueDecode(el, src(), () => setLoaded(true)))}
+                            src={isTv() ? undefined : src()}
                             alt=""
                             loading="lazy"
                             class="poster h-full w-full object-cover"
                             style={{ opacity: loaded() ? 1 : 0 }}
-                            onLoad={() => setLoaded(true)}
+                            onLoad={() => !isTv() && setLoaded(true)}
                             onError={() => setFailed(true)}
                         />
                     )}
                 </Show>
+                {/* The library's name over its darkened picture, readable on any image. */}
+                {library && !!image() && (
+                    <div class="absolute inset-0 flex items-center justify-center bg-black/50 p-4 text-center text-2xl font-bold text-white [text-shadow:0_1px_4px_rgba(0,0,0,.8)]">
+                        {props.item.Name}
+                    </div>
+                )}
                 {!!look && !look.title && !!image() && (
                     <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
                         {name()}
