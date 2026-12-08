@@ -56,6 +56,9 @@ pub struct User {
     pub last_activity_at: Option<Timestamp>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    /// The password hashed as Jellyfin does, kept for a move back to Jellyfin.
+    #[serde(skip)]
+    pub jellyfin_password: Option<String>,
     #[serde(skip_serializing)]
     pub created_at: Timestamp,
     #[serde(skip_serializing)]
@@ -82,6 +85,12 @@ impl User {
         }
         update!(self { password: password }).await?;
         Ok(true)
+    }
+
+    /// Keeps a Jellyfin hash of a password just set or checked, so the account can go back to Jellyfin.
+    pub async fn keep_jellyfin_password(&mut self, password: &str) -> laravel::Result<()> {
+        update!(self { jellyfin_password: Some(crate::jellyfin::password::hash(password)) }).await?;
+        Ok(())
     }
 
     /// Renames the keys of one stored document; when the new name is already there, it wins and the old key goes.

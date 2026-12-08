@@ -782,6 +782,7 @@ async fn accounts() -> laravel::Result<(Vec<Values>, Vec<Values>, HashSet<Uuid>)
             values! {
                 id: u.Id,
                 name: u.Username,
+                jellyfin_password: u.Password.clone(),
                 password: u.Password.unwrap_or_default(),
                 is_admin: flag(0),
                 is_disabled: flag(2),

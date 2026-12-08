@@ -1,7 +1,17 @@
 //! Verifies hashes imported from Jellyfin (`$PBKDF2-SHA512$iterations=N$SALT$HASH`, hex).
-//! After a successful login the password is re-hashed with Laravel's hasher.
+//! After a successful login the password is re-hashed with Laravel's hasher; `hash` keeps a Jellyfin one beside it for the way back.
 
 use std::num::NonZeroU32;
+
+/// Jellyfin's `CryptographyProvider.CreatePasswordHash`: PBKDF2-SHA512, 210000 iterations, a 16-byte salt, upper-case hex.
+pub fn hash(password: &str) -> String {
+    const ITERATIONS: u32 = 210_000;
+    let mut salt = [0u8; 16];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut salt).expect("the system has randomness");
+    let mut out = [0u8; 64];
+    ring::pbkdf2::derive(ring::pbkdf2::PBKDF2_HMAC_SHA512, NonZeroU32::new(ITERATIONS).expect("non-zero"), &salt, password.as_bytes(), &mut out);
+    format!("$PBKDF2-SHA512$iterations={ITERATIONS}${}${}", hex::encode_upper(salt), hex::encode_upper(out))
+}
 
 pub fn verify(stored: &str, password: &str) -> bool {
     let mut parts = stored.split('$').skip(1);
@@ -22,5 +32,7 @@ mod tests {
         assert!(super::verify(stored, "secret"));
         assert!(!super::verify(stored, "wrong"));
         assert!(!super::verify("not a hash", "secret"));
+        let made = super::hash("secret");
+        assert!(made.starts_with("$PBKDF2-SHA512$iterations=210000$") && super::verify(&made, "secret") && !super::verify(&made, "wrong"));
     }
 }

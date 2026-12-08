@@ -100,6 +100,9 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
     if !hash::check(&pw, &user.password).await || user.is_disabled {
         return refused(&user.name, &request).await;
     }
+    if user.jellyfin_password.is_none() {
+        user.keep_jellyfin_password(&pw).await?;
+    }
     if hash::needs_rehash(&user.password) {
         update!(user { password: &pw, last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     } else {
@@ -250,6 +253,7 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
         }
     }
     update!(user { password: &change.new_pw }).await?;
+    user.keep_jellyfin_password(&change.new_pw).await?;
     Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(NoContent)
 }
@@ -300,7 +304,8 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
     if name.is_empty() || User::first_where(User::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));
     }
-    let user = create!(User { name: name, password: &new.password }).await?;
+    let mut user = create!(User { name: name, password: &new.password }).await?;
+    user.keep_jellyfin_password(&new.password).await?;
     crate::extensions::calls::dispatch(crate::extensions::EventKind::UserCreated, Some(user.id), None, ());
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     let view = UserView { server_id: server.id.clone() };

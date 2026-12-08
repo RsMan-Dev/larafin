@@ -97,9 +97,12 @@ pub async fn login(auth: Auth<User>, form: Valid<Login>) -> laravel::Result<Redi
     if let Some(mut user) = User::first_where(User::name.eq(&form.name)).await? {
         user.upgrade_imported_password(password.as_str()).await?;
     }
-    let Some(user) = auth.validate(&form.name, &password).await?.filter(|u| !u.is_disabled) else {
+    let Some(mut user) = auth.validate(&form.name, &password).await?.filter(|u| !u.is_disabled) else {
         invalid!(name => "Nom ou mot de passe incorrect.");
     };
+    if user.jellyfin_password.is_none() {
+        user.keep_jellyfin_password(password.as_str()).await?;
+    }
     auth.login(&user).await?;
     Ok(Redirect::intended(home, ()))
 }

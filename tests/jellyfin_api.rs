@@ -1,4 +1,5 @@
 use laravel::testing::prelude::*;
+use app::models::User;
 
 #[laravel::test]
 async fn any_casing_reaches_the_snake_case_route(app: Application) {
@@ -22,6 +23,9 @@ async fn a_device_token_authenticates_later_requests(app: Application) -> larave
     app.post(format!("/Users/Password?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(change("nope")).await.assert_forbidden();
     app.post(format!("/Users/Password?userId={id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(change("password")).await.assert_no_content();
     app.post("/Users/AuthenticateByName").header("authorization", r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#).json(serde_json::json!({ "Username": user.name, "Pw": "secret2" })).await.assert_ok();
+    // A Jellyfin hash of the new password is kept for a move back to Jellyfin.
+    let kept = User::find(user.id).await?.unwrap().jellyfin_password.unwrap();
+    assert!(app::jellyfin::password::verify(&kept, "secret2") && !app::jellyfin::password::verify(&kept, "password"));
     app.post("/Sessions/Logout").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_unauthorized();
     Ok(())
