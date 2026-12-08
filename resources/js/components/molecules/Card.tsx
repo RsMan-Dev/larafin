@@ -78,7 +78,8 @@ export default function Card(props: {
     const [failed, setFailed] = createSignal(false);
     const [loaded, setLoaded] = createSignal(false);
     const backdrop = shape === 'backdrop';
-    const library = props.item.Type === 'CollectionFolder';
+    // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
+    const library = props.item.Type === 'CollectionFolder' || props.item.Type === 'UserView';
     const kind: ImageKind = look ? (look.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : look.image) : backdrop && !library ? 'Thumb' : 'Primary';
     const image = () =>
         failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind, backdrop || shape === 'banner' ? 640 : 400);
@@ -120,7 +121,7 @@ export default function Card(props: {
                     when={image()}
                     fallback={
                         <div class="flex h-full w-full items-center justify-center p-4 text-center">
-                            {props.item.Type === 'CollectionFolder' && backdrop ? (
+                            {library && backdrop ? (
                                 <span class="text-2xl font-bold text-white">{props.item.Name}</span>
                             ) : (
                                 <Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />
@@ -145,6 +146,8 @@ export default function Card(props: {
                         {name()}
                     </div>
                 )}
+                {/* Over the picture, under the badges: an extension may play a preview there. */}
+                <Slot name="card.media" ctx={props.item} class="absolute inset-0" />
                 <Slot name="card.badges" ctx={props.item} class="absolute top-2 left-2 flex gap-1" />
                 {info().Played && (
                     <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">

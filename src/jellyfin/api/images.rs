@@ -52,10 +52,28 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
         Some(item) => item.images,
         None => match Person::find(id).await? {
             Some(person) => person.images,
-            None => return channel_logo(id, &kind).await.map(Into::into),
+            None => return library_or_logo(id, &kind, query).await.map(Into::into),
         },
     };
     serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
+}
+
+/// A library's primary image is its cover; anything else of a library, and any other id, is the channel logo's lookup.
+async fn library_or_logo(id: Uuid, kind: &str, query: ImageQuery) -> laravel::Result<Response> {
+    match cover(id).await? {
+        Some(image) if kind == "Primary" => serve(&[Image { kind: kind.into(), ..image }], kind, 0, query).await,
+        _ => channel_logo(id, kind).await,
+    }
+}
+
+/// A library's cover: the backdrop, else the thumb, else the primary of its newest item that has one; extras are not items of the library.
+// shortcut: only the 20 newest imaged items are looked at, enough as nearly every one has a primary.
+pub(crate) async fn cover(library: Uuid) -> laravel::Result<Option<Image>> {
+    let items = Item::query().filter(Item::library_id.eq(library) & Item::owner_id.is_null() & Item::images.is_not_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(20).get().await?;
+    Ok(items.into_iter().find_map(|item| {
+        let images = item.images?;
+        ["Backdrop", "Thumb", "Primary"].into_iter().find_map(|kind| images.iter().find(|i| i.kind == kind).cloned())
+    }))
 }
 
 /// A chapter's image made by `ExtractChapterImages`, from the local disk; 404 while there is none.

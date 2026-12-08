@@ -204,3 +204,28 @@ async fn a_scanned_series_is_identified_on_tmdb(_app: Application) -> laravel::R
     let _ = std::fs::remove_dir_all(shows_root());
     Ok(())
 }
+
+#[laravel::test(app = tmdb_app)]
+async fn remote_trailers_put_the_user_language_first(app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien", "release_date": "1979-05-25", "videos": { "results": [
+            { "site": "YouTube", "type": "Trailer", "key": "en1", "name": "Trailer", "iso_639_1": "en" },
+            { "site": "YouTube", "type": "Trailer", "key": "fr1", "name": "Bande-annonce", "iso_639_1": "fr" },
+            { "site": "Vimeo", "type": "Trailer", "key": "x", "iso_639_1": "fr" } ] } }))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let movie = create!(Item { kind: "Movie", name: "alien.1979", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+    app.post("/Users/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", v)).json(json!({ "AudioLanguagePreference": "fre" })).await.assert_no_content();
+    app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ProviderIds": { "Tmdb": "348" } })).await.assert_no_content();
+
+    http.assert_sent(|r| r.url().contains("include_video_language="));
+    let admin_shown = app.get(format!("/Items/{id}?Fields=RemoteTrailers")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(admin_shown["RemoteTrailers"].as_array().unwrap().len(), 2, "{admin_shown}");
+    assert_eq!(admin_shown["RemoteTrailers"][0]["Url"], "https://www.youtube.com/watch?v=en1", "{admin_shown}");
+    let shown = app.get(format!("/Items/{id}?Fields=RemoteTrailers")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_ok().json();
+    assert_eq!(shown["RemoteTrailers"][0]["Url"], "https://www.youtube.com/watch?v=fr1", "{shown}");
+    Ok(())
+}

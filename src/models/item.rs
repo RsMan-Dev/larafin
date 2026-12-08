@@ -251,6 +251,9 @@ pub struct ItemPerson {
 pub struct Trailer {
     pub url: String,
     pub name: Option<String>,
+    /// The trailer's ISO 639-1 language as TMDB states it; unset for the NFO trailer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// A photo's EXIF facts as the scan reads them; all unset when the file has none.

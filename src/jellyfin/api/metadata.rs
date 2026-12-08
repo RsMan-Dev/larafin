@@ -17,7 +17,7 @@ use crate::config::services::Tmdb;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::api::{dashboard, edit, music_providers};
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Image, Item, Person, User};
+use crate::models::{Image, Item, Person, Trailer, User};
 use crate::policies::AdminPolicy;
 
 const PROVIDER: &str = "TheMovieDb";
@@ -123,7 +123,9 @@ fn kept<T>(keep: bool, own: Option<T>, found: Option<T>) -> Option<T> {
 /// With `keep` (a local NFO file), the item's own values win and its name is kept.
 // Value: a TMDB response read field by field, most of them optional.
 pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb_id: &str, language: String, replace_images: bool, keep: bool) -> laravel::Result<()> {
-    let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &[("language", language), ("append_to_response", "external_ids,credits".into())]).await?;
+    let lang2: String = language.chars().take(2).collect();
+    let query = [("language", language), ("append_to_response", "external_ids,credits,videos".into()), ("include_video_language", format!("{lang2},en,null"))];
+    let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &query).await?;
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
     let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
@@ -143,7 +145,18 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     let release_year = kept(keep, item.year, year(&date));
     let premiere = kept(keep, item.premiere_date, premiere);
     let rating = kept(keep, item.community_rating, found["vote_average"].as_f64().filter(|r| *r > 0.0));
+    let videos: &[Value] = found["videos"]["results"].as_array().map_or(&[], Vec::as_slice);
+    let youtube = |kind: &str| -> Vec<Trailer> {
+        videos.iter().filter(|v| v["site"] == "YouTube" && v["type"] == kind).filter_map(|v| Some(Trailer { url: format!("https://www.youtube.com/watch?v={}", v["key"].as_str()?), name: v["name"].as_str().map(str::to_owned), language: v["iso_639_1"].as_str().map(str::to_owned) })).collect()
+    };
+    let mut found_trailers = youtube("Trailer");
+    if found_trailers.is_empty() {
+        found_trailers = youtube("Teaser");
+    }
+    let has_trailers = item.remote_trailers.as_ref().is_some_and(|t| !t.is_empty());
+    let remote_trailers = if item.locked("RemoteTrailers") || (keep && has_trailers) || found_trailers.is_empty() { item.remote_trailers.clone() } else { Some(db::Json(found_trailers)) };
     item.update()
+        .remote_trailers(remote_trailers)
         .sort_name(sort_name)
         .name(name)
         .original_title(original_title)

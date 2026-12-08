@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use app::jellyfin::resources::image_tag;
-use app::models::{Image, Item, Person};
+use app::models::{Image, Item, Library, Person, User};
 use laravel::db;
 use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use laravel::model::create;
@@ -96,5 +96,46 @@ async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> lar
         response.assert_ok().assert_header_contains("content-type", "image/png");
     }
     assert_eq!(image::load_from_memory(&local.get(&key).await?)?.to_rgba8().get_pixel(0, 0)[3], 0);
+    Ok(())
+}
+
+async fn token(app: &Application, user: &User) -> String {
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn a_library_shows_the_backdrop_of_its_newest_item(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
+    storage::disk("jellyfin")?.put("data/old.png", png()?).await?;
+    let primary = Image { kind: "Primary".into(), disk: "jellyfin".into(), path: "data/old.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
+    let old = create!(Item { library_id: library.id, kind: "Movie", name: "Old", sort_name: "Old", images: Some(db::Json(vec![primary])) }).await?;
+    storage::disk("jellyfin")?.put("data/backdrop.jpg", b"backdrop".to_vec()).await?;
+    let backdrop = Image { kind: "Backdrop".into(), disk: "jellyfin".into(), path: "data/backdrop.jpg".into(), modified: Some(2), ..Default::default() };
+    create!(Item { library_id: library.id, kind: "Movie", name: "New", sort_name: "New", images: Some(db::Json(vec![backdrop.clone()])) }).await?;
+    // The older item is aged so that the newer one is the last added, whatever the clock resolution.
+    let days_ago = laravel::time::Timestamp::from_second(laravel::time::Timestamp::now().as_second() - 3 * 86_400).unwrap();
+    db::table("items").filter(db::col("id").is_in(vec![old.id])).update(db::values! { created_at: days_ago }).await?;
+    app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("Items.0.ImageTags.Primary", image_tag(&backdrop).as_str());
+    let response = app.get(format!("/Items/{}/Images/Primary", library.id.simple())).await;
+    response.assert_ok();
+    assert_eq!(response.text(), "backdrop");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_library_has_no_cover(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let token = token(&app, &user).await;
+    let library = create!(Library { name: "Empty", kind: "movies", paths: db::Json(vec!["/media/empty".into()]) }).await?;
+    let views = app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    assert!(views["Items"][0]["ImageTags"].as_object().unwrap().is_empty());
+    app.get(format!("/Items/{}/Images/Primary", library.id.simple())).await.assert_not_found();
     Ok(())
 }

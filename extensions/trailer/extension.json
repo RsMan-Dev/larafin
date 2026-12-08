@@ -1,0 +1,11 @@
+{
+    "id": "trailer",
+    "name": "Trailers on cards",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Plays the YouTube trailer inside a card while focus or the pointer stays on it, the card growing wide, as on Netflix.",
+    "settings": [
+        { "key": "delay", "label": "Delay before the trailer (ms)", "kind": "number", "default": 1500 },
+        { "key": "sound", "label": "Play the trailer with sound", "kind": "bool", "default": false }
+    ]
+}

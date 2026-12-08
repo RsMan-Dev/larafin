@@ -314,6 +314,12 @@ fn by_separator(rating: &str, separator: char, country: &str) -> Option<Option<S
     }
 }
 
+/// The two-letter ISO 639-1 code of a language given as ISO 639-2 (T or B), its name or its two letters.
+pub fn two_letter(code: &str) -> Option<String> {
+    let code = code.trim();
+    CULTURES.iter().find(|c| !c.two_letter.is_empty() && ([&c.name, &c.display_name, &c.two_letter].into_iter().chain(&c.three_letters)).any(|v| v.eq_ignore_ascii_case(code))).map(|c| c.two_letter.clone())
+}
+
 /// The server's rating country, as `MetadataCountryCode`.
 pub async fn rating_country() -> laravel::Result<String> {
     country().await

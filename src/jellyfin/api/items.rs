@@ -354,7 +354,15 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
         .into_iter()
         .map(|c| (c.library_id, c.children))
         .collect();
-    Ok(libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), server_id)).collect())
+    let mut views = Vec::new();
+    for library in &libraries {
+        let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id);
+        if let Some(cover) = super::images::cover(library.id).await? {
+            folder.base.image_tags = Some([("Primary", resources::image_tag(&cover))].into_iter().collect());
+        }
+        views.push(folder);
+    }
+    Ok(views)
 }
 
 /// The user's GroupedFolders by kind (`movies` or `tvshows`): the merged view's id and the libraries, when there are two or more.

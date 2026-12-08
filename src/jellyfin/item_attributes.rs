@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 
 use serde::{Serialize, Serializer};
 
+use crate::jellyfin::api::localization::two_letter;
 use crate::jellyfin::api::recordings::Live;
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
@@ -184,8 +185,14 @@ impl Item {
     }
 
     #[append(when, rename = "RemoteTrailers")]
-    fn json_remote_trailers(&self) -> &[crate::models::Trailer] {
-        self.remote_trailers.as_deref().map_or(&[], |t| t.as_slice())
+    fn json_remote_trailers(&self, view: &ItemView) -> Vec<crate::models::Trailer> {
+        let mut trailers = self.remote_trailers.as_deref().map_or(vec![], |t| t.to_vec());
+        // Stable sort: the user's language first, the rest keeps TMDB's order.
+        let language = view.config.audio_language_preference.as_deref().and_then(two_letter).or_else(|| (!view.culture.is_empty()).then(|| view.culture.chars().take(2).collect()));
+        if let Some(language) = language {
+            trailers.sort_by_key(|t| t.language.as_deref() != Some(language.as_str()));
+        }
+        trailers
     }
 
     fn leaf(&self) -> bool {
