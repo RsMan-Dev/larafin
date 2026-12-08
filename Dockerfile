@@ -6,6 +6,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY vite.config.ts uno.config.ts tsconfig.json ./
 COPY resources resources
+COPY lang lang
 COPY public public
 RUN npm run build
 
@@ -13,7 +14,14 @@ FROM rust:1-trixie AS back
 # .cargo/config.toml points the target dir outside the repository; the image keeps it in its cache mount.
 ENV CARGO_TARGET_DIR=/src/target
 WORKDIR /src
-COPY . .
+# Only what the binary is built from: a front-end change keeps this layer cached.
+COPY Cargo.toml Cargo.lock build.rs ./
+COPY .cargo .cargo
+COPY macros macros
+COPY database database
+COPY resources/jellyfin resources/jellyfin
+COPY tests tests
+COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --profile dist --locked && cp target/dist/larafin /usr/local/bin/larafin

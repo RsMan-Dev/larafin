@@ -1,6 +1,7 @@
 import { router } from '../lib/inertia';
 import { localPref } from '../lib/prefs';
 import { isTv } from '../hooks/appearance';
+import { glideTo, heading, installCursor } from './glide';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
@@ -42,9 +43,7 @@ function closeLayer(layer: HTMLElement, e: KeyboardEvent) {
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
-// A row remembers its last focused card, so coming back to it lands where the user left, as on Netflix.
 const ROW = '.scroller, [data-row]';
-const lastInRow = new WeakMap<Element, HTMLElement>();
 
 /** The nearest control in `dir`: by the gap between edges, a sideways offset counting double. */
 function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number]): HTMLElement | undefined {
@@ -60,20 +59,18 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         if (along <= (dx ? Math.min(c.width, r.width) : Math.min(c.height, r.height)) / 2) continue;
         const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
         const across = dx ? Math.max(0, r.top - c.bottom, c.top - r.bottom) : Math.max(0, r.left - c.right, c.left - r.right);
+        // Left and right stay on the current line: at the end of a row nothing moves, as on Netflix.
+        if (dx && across > 0) continue;
         const s = gap + 2 * across + (across ? along / 4 : 0);
         if (s < score) {
             score = s;
             best = el;
         }
     }
-    const row = best?.closest(ROW);
-    const back = row && row !== cur.closest(ROW) ? lastInRow.get(row) : undefined;
-    return back?.isConnected && visible(back) ? back : best;
+    return best;
 }
 
 const follow = (el: HTMLElement, repeat: boolean) => {
-    const row = el.closest(ROW);
-    if (row) lastInRow.set(row, el);
     // On TV a focused text field opens the on-screen keyboard: arrows only land on it, Enter opens it for typing.
     if (isTv() && isField(el) && !(el as HTMLInputElement).readOnly) {
         (el as HTMLInputElement).readOnly = true;
@@ -81,15 +78,32 @@ const follow = (el: HTMLElement, repeat: boolean) => {
         el.addEventListener('blur', () => unlock(el), { once: true });
     }
     el.focus({ preventScroll: true });
-    // A held key moves at once: queued smooth scrolls would lag behind the focus.
-    const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
-    const behavior = smooth ? 'smooth' : 'auto';
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior });
-    if (!isTv() || el.closest(LAYERS)) return;
-    // The page itself is scrolled by hand: webOS's scrollIntoView left the top row half under the header. The header goes back to the top.
+    if (!isTv() || el.closest(LAYERS)) {
+        // A held key moves at once: queued smooth scrolls would lag behind the focus.
+        const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+        return;
+    }
+    // On TV the page and its rows glide toward targets (glide.ts): reckoned from where they are heading, a held key never queues scrolls.
     const r = el.getBoundingClientRect();
+    const row = el.closest<HTMLElement>('.scroller');
+    let dx = 0;
+    if (row) {
+        const box = row.getBoundingClientRect();
+        const now = { x: row.scrollLeft, y: row.scrollTop };
+        const to = heading(row);
+        // The card's edges once the row reaches its current target; a card's width of margin shows what comes next.
+        const left = r.left - box.left - (to.x - now.x);
+        const right = left + r.width;
+        const pad = Math.min(r.width / 2, box.width / 8);
+        if (left < pad) dx = left - pad;
+        else if (right > box.width - pad) dx = right - box.width + pad;
+        if (dx) glideTo(row, to.x + dx, to.y);
+    }
+    const page = heading(window);
+    // The header goes back to the top; anything else is centred, as webOS's scrollIntoView left the top row half under the header.
     const top = el.closest('header') ? 0 : window.scrollY + r.top + r.height / 2 - window.innerHeight / 2;
-    window.scrollTo({ top: Math.max(0, top), behavior });
+    glideTo(window, page.x, top);
 };
 
 const unlock = (el: HTMLElement) => {
@@ -135,12 +149,12 @@ function onKey(e: KeyboardEvent) {
     requestAnimationFrame(() => (moving = false));
     const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(visible);
     const cur = items.find((el) => el === document.activeElement);
-    // From the page, the header is reached only when nothing of the page lies that way.
-    const inPage = cur?.closest('main') ? items.filter((el) => el.closest('main')) : undefined;
-    const next = cur ? ((inPage && nearest(cur, inPage, dir)) ?? nearest(cur, items, dir)) : (items.find((el) => el.closest('main')) ?? items[0]);
+    // Only what lies on screen in that direction counts, never the document order.
+    const next = cur ? nearest(cur, items, dir) : (items.find((el) => el.closest('main')) ?? items[0]);
     if (next) follow(next, e.repeat);
 }
 document.addEventListener('keydown', onKey);
+if (isTv()) installCursor();
 
 /**
  * Called on every page change: arrows already work everywhere once this module is loaded; this only gives a remote,

@@ -15,3 +15,22 @@ input[type='range']:focus {
     outline: 2px solid rgb(var(--c-fg));
     outline-offset: 2px;
 }
+
+/* TV: one floating cursor (input/glide.ts) draws the focus above any list that would crop a ring. */
+html[data-layout='tv'] :focus,
+html[data-layout='tv'] input.switch:focus-visible {
+    outline: none;
+}
+html[data-layout='tv'] .group:focus-within .card-frame {
+    box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.3);
+}
+.nav-cursor {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 2147483647;
+    pointer-events: none;
+    outline: 3px solid rgb(var(--c-fg));
+    outline-offset: 3px;
+    will-change: transform;
+}
