@@ -8,6 +8,8 @@ import Icon from '../atoms/Icon';
 import { t } from '../../lib/i18n';
 import { isTv } from '../../hooks/appearance';
 
+const BATCH = 10;
+
 /** A horizontal shelf; renders nothing when empty. Chevrons appear on desktop only. */
 export default function Row(props: {
     title: string;
@@ -21,11 +23,15 @@ export default function Row(props: {
     let frame = 0;
     const [atStart, setAtStart] = createSignal(true);
     const [atEnd, setAtEnd] = createSignal(true);
+    // About a screen of cards is built at first, the rest a batch at a time as the row nears its end: a row arriving builds what shows.
+    const [shown, setShown] = createSignal(BATCH);
 
     const update = () => {
         frame = 0;
         setAtStart(box.scrollLeft <= 0);
-        setAtEnd(box.scrollLeft + box.clientWidth >= box.scrollWidth - 1);
+        const left = box.scrollWidth - box.scrollLeft - box.clientWidth;
+        if (left < box.clientWidth / 3 && shown() < props.items.length) setShown((n) => n + BATCH);
+        setAtEnd(left <= 1 && shown() >= props.items.length);
     };
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
     onCleanup(() => cancelAnimationFrame(frame));
@@ -58,7 +64,8 @@ export default function Row(props: {
                 <div
                     ref={(el) => {
                         box = el;
-                        update();
+                        // Measured once its cards are laid out, not as it is created empty.
+                        frame = requestAnimationFrame(update);
                     }}
                     onScroll={() => {
                         if (!frame) frame = requestAnimationFrame(update);
@@ -66,7 +73,7 @@ export default function Row(props: {
                     // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
                     class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
-                    <For each={props.items}>
+                    <For each={props.items.slice(0, shown())}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}
                     </For>
                 </div>
