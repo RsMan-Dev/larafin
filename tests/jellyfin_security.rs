@@ -138,3 +138,23 @@ async fn preference_access_guards_the_users_own_settings(app: Application) -> la
     post("/Users/Configuration", json!({})).await.assert_no_content();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_user_without_transcoding_gets_direct_play_only(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
+    movie.save_media(app::models::Stored::default()).await?;
+    let token = sign_in(&app, &user.name, "password", "d1").await.json()["AccessToken"].as_str().unwrap().to_owned();
+    // A profile that plays nothing directly: the server must transcode.
+    let body = json!({ "DeviceProfile": { "DirectPlayProfiles": [], "TranscodingProfiles": [{ "Type": "Video", "Container": "ts", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac", "Context": "Streaming" }] } });
+    let url = format!("/Items/{}/PlaybackInfo?UserId={}", movie.id.simple(), user.id.simple());
+    let info = || app.post(url.as_str()).header("authorization", format!("MediaBrowser Token=\"{token}\"")).json(body.clone());
+    let source = info().await.assert_ok().json()["MediaSources"][0].clone();
+    assert!(source["SupportsTranscoding"] == true && source["TranscodingUrl"].is_string(), "{source}");
+    let off = UserPolicy { enable_audio_playback_transcoding: false, enable_video_playback_transcoding: false, enable_playback_remuxing: false, ..Default::default() };
+    with_policy(&mut user, off).await?;
+    let source = info().await.assert_ok().json()["MediaSources"][0].clone();
+    assert!(source["SupportsTranscoding"] == false && source["TranscodingUrl"].is_null(), "{source}");
+    Ok(())
+}

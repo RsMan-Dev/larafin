@@ -146,15 +146,30 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
             source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
             crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
-            sources.push(match &body.device_profile {
+            let source = match &body.device_profile {
                 Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
                 Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
                 None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
-            });
+            };
+            sources.push(permitted(source, &user, item.media_type() == "Audio"));
         }
     }
     Ok(Json(PlaybackInfo { media_sources: sources, play_session_id, error_code: None }))
+}
+
+/// Jellyfin's MediaInfoHelper: a user without audio transcoding gets no transcode of audio, and a video needs one of
+/// video transcoding, audio transcoding or remuxing; without one, nothing but direct play is offered.
+fn permitted(mut source: resources::MediaSourceJson, user: &User, audio: bool) -> resources::MediaSourceJson {
+    let p = resources::policy(user);
+    if !p.enable_audio_playback_transcoding && (audio || (!p.enable_video_playback_transcoding && !p.enable_playback_remuxing)) {
+        source.supports_transcoding = false;
+        if !source.supports_direct_stream {
+            source.transcoding_url = None;
+            source.transcoding_container = None;
+        }
+    }
+    source
 }
 
 /// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
