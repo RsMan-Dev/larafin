@@ -54,12 +54,23 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
 const follow = (el: HTMLElement, repeat: boolean) => {
     const row = el.closest(ROW);
     if (row) lastInRow.set(row, el);
+    // On TV a focused text field opens the on-screen keyboard: arrows only land on it, Enter opens it for typing.
+    if (isTv() && isField(el) && !(el as HTMLInputElement).readOnly) {
+        (el as HTMLInputElement).readOnly = true;
+        el.dataset.navLocked = '';
+        el.addEventListener('blur', () => unlock(el), { once: true });
+    }
     el.focus({ preventScroll: true });
     // A held key moves at once: queued smooth scrolls would lag behind the focus.
     const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
     el.scrollIntoView(
         isTv() ? { block: 'center', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' } : { block: 'nearest', inline: 'nearest' },
     );
+};
+
+const unlock = (el: HTMLElement) => {
+    (el as HTMLInputElement).readOnly = false;
+    delete el.dataset.navLocked;
 };
 
 let moving = false;
@@ -71,6 +82,17 @@ function onKey(e: KeyboardEvent) {
         if (!isField(target) && !target?.isContentEditable && !document.querySelector('dialog[open]')) history.back();
         return;
     }
+    if (e.key === 'Enter' && target?.dataset.navLocked !== undefined) {
+        e.preventDefault();
+        unlock(target);
+        // The same press would otherwise submit the form, empty, through its keypress.
+        const swallow = (k: Event) => k.preventDefault();
+        target.addEventListener('keypress', swallow);
+        setTimeout(() => target.removeEventListener('keypress', swallow));
+        target.blur();
+        target.focus();
+        return;
+    }
     // Enter ticks a checkbox or a switch the way a click does; buttons and links already answer it.
     if (e.key === 'Enter' && target instanceof HTMLInputElement && (target.type === 'checkbox' || target.type === 'radio')) {
         e.preventDefault();
@@ -78,7 +100,7 @@ function onKey(e: KeyboardEvent) {
         return;
     }
     const dir = DIRS[e.key];
-    if (!dir || (isField(target) && dir[0]) || target instanceof HTMLSelectElement) return;
+    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || target instanceof HTMLSelectElement) return;
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving) return;

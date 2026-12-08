@@ -100,7 +100,9 @@ export default function Login() {
                 onSubmit={async (e) => {
                     e.preventDefault();
                     if (tokenMode) {
-                        await Users_authenticateByName({ body: { Username: form.data.name, Pw: form.data.password } }).then(signedIn, (e) => setError(message(e)));
+                        await Users_authenticateByName({ body: { Username: form.data.name, Pw: form.data.password } }).then(signedIn, (e) =>
+                            setError(/^40[01]\b/.test(String((e as Error)?.message)) ? t('app.login.failed') : message(e)),
+                        );
                         return;
                     }
                     if (window.NativeShell) await import('../platform/native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
