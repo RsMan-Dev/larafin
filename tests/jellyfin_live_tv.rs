@@ -273,3 +273,16 @@ async fn items_serve_a_programme_by_id_and_the_channels_by_type(app: Application
     app.get(format!("/Items?Ids={program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", b)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn tuner_discovery_is_for_admins(app: Application) -> laravel::Result<()> {
+    let _http = client::fake();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let viewer = User::factory().create().await?;
+    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    app.get("/LiveTv/Tuners/Discover").header("authorization", format!("MediaBrowser Token=\"{v}\"")).await.assert_forbidden();
+    // Jellyfin's misspelt route answers the same; without a device on the network the list is empty.
+    let found = app.get("/LiveTv/Tuners/Discvover?newDevicesOnly=true").header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
+    assert!(found.is_array(), "{found}");
+    Ok(())
+}

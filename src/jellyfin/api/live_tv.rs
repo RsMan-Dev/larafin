@@ -326,12 +326,26 @@ pub async fn tuner_types(Authenticated(_): Authenticated<User>) -> Json<[TunerTy
     Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HD Homerun", id: "hdhomerun" }])
 }
 
-/// `GET /live_tv/tuners/discover`: no tuner is found on its own; the admin adds them by URL.
-pub async fn discover(Authenticated(_): Authenticated<User>) -> Json<Vec<TunerHostInfo>> {
-    Json(Vec::new())
+#[laravel::query]
+#[serde(rename_all = "camelCase")]
+pub struct DiscoverQuery {
+    #[serde(default)]
+    new_devices_only: bool,
 }
 
-/// `POST /live_tv/tuners/{id}/reset`: nothing is held per tuner, so there is nothing to reset.
+/// `GET /live_tv/tuners/discover`: the HDHomeRun devices of the local network; `newDevicesOnly` leaves out the ones added.
+pub async fn discover(Authenticated(me): Authenticated<User>, Query(query): Query<DiscoverQuery>) -> laravel::Result<Json<Vec<TunerHostInfo>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    let mut found = hdhomerun::discover().await;
+    if query.new_devices_only {
+        // shortcut: Jellyfin matches the added devices by DeviceId, which we do not store; the address stands for it.
+        let added: Vec<String> = TunerHost::query().get().await?.into_iter().map(|h| h.url.trim_end_matches('/').trim_start_matches("http://").to_ascii_lowercase()).collect();
+        found.retain(|d| !d.url.as_deref().is_some_and(|u| added.contains(&u.trim_start_matches("http://").to_ascii_lowercase())));
+    }
+    Ok(Json(found))
+}
+
+/// `POST /live_tv/tuners/{id}/reset`: Jellyfin's own live TV service resets nothing either (`DefaultLiveTvService.ResetTuner`).
 pub async fn reset_tuner(Authenticated(me): Authenticated<User>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     Ok(NoContent)
