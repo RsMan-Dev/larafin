@@ -17,6 +17,7 @@
 @import './atoms/icon-font.css';
 @import './atoms/label.css';
 @import './atoms/nav-link.css';
+@import './atoms/drawer-entry.css';
 @import './atoms/scroller.css';
 @import './atoms/section-title.css';
 @import './atoms/skeleton.css';

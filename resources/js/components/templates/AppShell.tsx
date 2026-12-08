@@ -11,7 +11,9 @@ import type { SharedProps } from '../../types';
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
 import Icon from '../atoms/Icon';
 import Slot from '../../extensions/Slot';
-import { t } from '../../lib/i18n';
+import { t, time } from '../../lib/i18n';
+import { isTv } from '../../hooks/appearance';
+import { createTimer } from '@solid-primitives/timer';
 const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
 const AudioBar = lazy(() => import('../organisms/Player/AudioBar'));
 const CastMenu = lazy(() => import('../organisms/Player/CastMenu'));
@@ -53,11 +55,10 @@ function Entry(props: { href: string; icon: string; label: string }) {
     return (
         <Link
             href={props.href}
-            class="nav-link relative flex items-center"
+            class="drawer-entry"
             data-nav
             aria-current={here() ? 'page' : undefined}
         >
-            {here() && <span class="absolute inset-y-1 left-0 w-1 rounded bg-accent" />}
             <Icon name={props.icon} class="mr-4 text-muted" />
             {props.label}
         </Link>
@@ -135,17 +136,19 @@ export default function AppShell(props: {
             >
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">
-                        {props.back && (
+                        {(props.back || isTv()) && (
                             <>
-                                <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
-                                    <Icon name="arrow_back" />
-                                </button>
+                                <Show when={props.back}>
+                                    <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
+                                        <Icon name="arrow_back" />
+                                    </button>
+                                </Show>
                                 <Link href="/web" class="btn icon mx-1" data-nav aria-label={t('app.shell.home')}>
                                     <Icon name="home" />
                                 </Link>
                             </>
                         )}
-                        <button type="button" class="icon mx-1" data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
+                        <button type="button" class={`icon mx-1 ${isTv() ? 'hidden' : ''}`} data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
                             <Icon name="menu" />
                         </button>
                         <Show
@@ -162,7 +165,9 @@ export default function AppShell(props: {
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
                     <div class="ml-auto flex items-center space-x-1">
                         <SyncPlayButton class="btn icon mx-1" />
-                        <CastMenu />
+                        <Show when={!isTv()}>
+                            <CastMenu />
+                        </Show>
                         <Link href="/web/search" class="btn icon mx-1" data-nav aria-label={t('app.shell.search')}>
                             <Icon name="search" />
                         </Link>
@@ -174,6 +179,9 @@ export default function AppShell(props: {
                         >
                             <Icon name="person" size={20} />
                         </Link>
+                        <Show when={isTv()}>
+                            <Clock />
+                        </Show>
                     </div>
                 </div>
                 <Show when={props.tabs}>
@@ -243,4 +251,10 @@ export default function AppShell(props: {
             <Screensaver />
         </div>
     );
+}
+
+function Clock() {
+    const [now, setNow] = createSignal(Date.now());
+    createTimer(() => setNow(Date.now()), 10_000, setInterval);
+    return <span class="mr-4 text-lg tabular-nums">{time(now())}</span>;
 }

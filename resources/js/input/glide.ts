@@ -26,7 +26,8 @@ let focused: HTMLElement | null = null;
 let at: { x: number; y: number; w: number; h: number } | null = null;
 
 const target = () => {
-    if (!focused?.isConnected || document.activeElement !== focused) return null;
+    // The drawer marks its focused entry with its own fill.
+    if (!focused?.isConnected || document.activeElement !== focused || focused.closest('[data-drawer]')) return null;
     const box = focused.querySelector<HTMLElement>('.card-frame') ?? focused;
     const r = box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
