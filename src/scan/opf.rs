@@ -147,7 +147,7 @@ pub(super) fn read_comic_info(xml: &str) -> BookMeta {
 /// the artist), the narrator (else the composer), the illustrator, and the other performers as actors.
 pub(super) fn audio_meta(probe: &Value) -> BookMeta {
     let tag = |key: &str| probe["format"]["tags"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
-    let names = |key: &str| tag(key).map(|v| split_names(&v)).unwrap_or_default();
+    let names = |key: &str| tag(key).map(|v| split_names(&v, &[";".into(), "/".into()], &[])).unwrap_or_default();
     let performers = names("artist");
     let album_artists = names("album_artist");
     let authors = if album_artists.is_empty() { performers.clone() } else { album_artists };

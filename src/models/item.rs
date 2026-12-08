@@ -87,6 +87,9 @@ pub struct Item {
     /// Jellyfin's `LockedFields`: the metadata fields no provider rewrites.
     #[serde(skip)]
     pub locked_fields: Option<db::Json<Vec<String>>>,
+    /// When the item was last refreshed or identified; null until then. `AutomaticRefreshIntervalDays` reads it.
+    #[serde(skip)]
+    pub refreshed_at: Option<Timestamp>,
     /// Jellyfin's `RemoteTrailers` of a movie or series, kept by the import; null when there are none.
     #[default]
     #[serde(skip)]

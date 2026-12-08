@@ -405,7 +405,9 @@ pub struct MediaAttachmentJson {
 pub struct ChapterJson {
     pub name: Option<String>,
     pub start_position_ticks: i64,
-    pub image_date_modified: &'static str,
+    pub image_date_modified: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_tag: Option<String>,
 }
 
 /// Jellyfin's DateTime.MinValue, sent where a date is unknown or never set.
@@ -489,7 +491,16 @@ pub fn media_streams(media: &Media, culture: &str) -> Vec<MediaStreamJson> {
 }
 
 pub fn chapters(media: &Media) -> Vec<ChapterJson> {
-    media.chapters.iter().map(|c| ChapterJson { name: c.name.clone(), start_position_ticks: (c.start_seconds * TICKS as f64) as i64, image_date_modified: NEVER }).collect()
+    media.chapters.iter().map(|c| {
+        let modified = c.image_date.and_then(|at| laravel::time::Timestamp::from_second(at).ok());
+        ChapterJson {
+            name: c.name.clone(),
+            start_position_ticks: (c.start_seconds * TICKS as f64) as i64,
+            image_date_modified: modified.map_or_else(|| NEVER.to_owned(), |at| at.strftime("%Y-%m-%dT%H:%M:%S%.7fZ").to_string()),
+            image_tag: c.image_date.map(|at| at.to_string()),
+        }
+    })
+    .collect()
 }
 
 fn attachment(s: &MediaStream, id: Uuid) -> MediaAttachmentJson {

@@ -42,10 +42,10 @@ const PARENTED: [&str; 7] = ["Season", "Episode", "MusicAlbum", "Audio", "Photo"
 const EXTRA_KINDS: [(&str, &str); 3] = [("Entities.Trailer", "Trailer"), ("Entities.Video", "Video"), ("Audio.Audio", "Audio")];
 /// Jellyfin's `BaseItemExtraType`, by value.
 const EXTRA_TYPES: [&str; 12] = ["Unknown", "Clip", "Trailer", "BehindTheScenes", "DeletedScene", "Interview", "Scene", "Sample", "ThemeSong", "ThemeVideo", "Featurette", "Short"];
-const BASE_COLUMNS: [&str; 28] = [
+const BASE_COLUMNS: [&str; 29] = [
     "Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate",
     "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags",
-    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType", "Data", "Artists", "AlbumArtists",
+    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType", "Data", "Artists", "AlbumArtists", "DateLastRefreshed",
 ];
 
 #[derive(Debug)]
@@ -207,6 +207,7 @@ struct Base {
     ParentId: Option<Uuid>,
     SeriesId: Option<Uuid>,
     DateCreated: Option<String>,
+    DateLastRefreshed: Option<String>,
     OwnerId: Option<Uuid>,
     ExtraType: Option<i64>,
     Data: Option<String>,
@@ -445,7 +446,7 @@ async fn extra() -> laravel::Result<Extra> {
         (s.ItemId, MediaStream { is_original: original, ..stream(s) })
     }));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
-    let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name })));
+    let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name, ..Default::default() })));
     let rows: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"])
         .filter(db::any([col("Type").ends_with("TV.Series"), col("Type").ends_with("Movies.Movie")])).get().await?;
     let data: Vec<(Uuid, Value)> = rows.into_iter().filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?))).collect();
@@ -676,6 +677,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         remote_trailers: x.trailers.get(&b.Id).cloned().map(db::Json),
         images: x.images.get(&b.Id).cloned().map(db::Json),
         created_at: created(b.DateCreated.as_deref()),
+        refreshed_at: b.DateLastRefreshed.as_deref().and_then(instant),
         updated_at: now(),
     };
     Some(Item { id: b.Id, kind, values, media })

@@ -23,8 +23,11 @@ impl IdentifyItem {
         if tmdb.key.is_none() {
             return Ok(());
         }
-        if let Err(e) = identify(self.item_id, &tmdb, &server).await {
-            tracing::warn!(item = %self.item_id, error = ?e, "TMDB identification failed");
+        match identify(self.item_id, &tmdb, &server).await {
+            Ok(()) => {
+                Item::query().filter(Item::id.eq(self.item_id)).update().refreshed_at(Some(laravel::now().timestamp())).await?;
+            }
+            Err(e) => tracing::warn!(item = %self.item_id, error = ?e, "TMDB identification failed"),
         }
         Ok(())
     }

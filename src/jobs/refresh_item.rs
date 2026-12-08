@@ -47,7 +47,11 @@ impl RefreshItem {
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
             let file = media_file(&path)?;
-            let Ok((mut media, runtime)) = scan::media_of_file(&transcoding.ffprobe, &path).await else { continue };
+            let options = match item.library_id {
+                Some(library) => Library::find(library).await?.and_then(|l| l.options),
+                None => None,
+            };
+            let Ok((mut media, runtime)) = scan::media_of_file(&transcoding.ffprobe, options.as_ref().unwrap_or(&serde_json::Value::Null), &path).await else { continue };
             let old = item.media_data().cloned().unwrap_or_default();
             for uploaded in old.streams.iter().filter(|s| s.uploaded) {
                 let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
@@ -70,6 +74,7 @@ impl RefreshItem {
                 super::GenerateTrickplay { item_id: item.id }.dispatch().await?;
             }
         }
+        Item::query().filter(Item::id.eq(self.item_id)).update().refreshed_at(Some(laravel::now().timestamp())).await?;
         Ok(())
     }
 }

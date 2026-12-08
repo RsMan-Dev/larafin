@@ -19,7 +19,7 @@ use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Genre, Item, PlaylistEntry, User};
+use crate::models::{Genre, Item, Library, PlaylistEntry, User};
 use crate::policies::AdminPolicy;
 
 fn two_hundred() -> u64 {
@@ -164,7 +164,9 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
     let item = editable(&user, &id).await?;
     let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
     clear(&item).await?;
-    storage::disk("local")?.put(&format!("lyrics/{}.{ext}", item.id.simple()), body.to_vec()).await?;
+    if !beside_track(&item, ext, &body).await? {
+        storage::disk("local")?.put(&format!("lyrics/{}.{ext}", item.id.simple()), body.to_vec()).await?;
+    }
     sync_stream(item).await?;
     Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
 }
@@ -173,6 +175,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     let item = editable(&user, &id).await?;
     clear(&item).await?;
+    remove_beside_track(&item).await?;
     sync_stream(item).await?;
     Ok(NoContent)
 }
@@ -192,6 +195,38 @@ pub async fn remote_lyrics(Authenticated(user): Authenticated<User>) -> laravel:
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
     user.authorize(AdminPolicy::manage_lyrics, ()).await?;
     Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
+}
+
+/// With `SaveLyricsWithMedia` in the track's library, the text goes beside the track on `media`; false when it did not.
+async fn beside_track(item: &Item, ext: &str, body: &[u8]) -> laravel::Result<bool> {
+    let Some(track) = item.path.as_deref() else { return Ok(false) };
+    if !saves_with_media(item).await? {
+        return Ok(false);
+    }
+    let Ok(disk) = storage::disk("media") else { return Ok(false) };
+    Ok(disk.put(&Path::new(track).with_extension(ext).to_string_lossy(), body.to_vec()).await.is_ok())
+}
+
+/// Removes the lyrics `beside_track` wrote, when the track's library saves them with media.
+async fn remove_beside_track(item: &Item) -> laravel::Result<()> {
+    let Some(track) = item.path.as_deref() else { return Ok(()) };
+    if !saves_with_media(item).await? {
+        return Ok(());
+    }
+    let disk = storage::disk("media")?;
+    for ext in ["lrc", "txt"] {
+        let path = Path::new(track).with_extension(ext).to_string_lossy().into_owned();
+        if disk.exists(&path).await? {
+            disk.delete(&path).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the item's library has `SaveLyricsWithMedia` on.
+async fn saves_with_media(item: &Item) -> laravel::Result<bool> {
+    let Some(library) = item.library_id else { return Ok(false) };
+    Ok(Library::find(library).await?.is_some_and(|l| l.options.as_ref().is_some_and(|o| o["SaveLyricsWithMedia"].as_bool() == Some(true))))
 }
 
 /// The uploaded lyrics (`lyrics/<id>.lrc|txt` on `local`), else the sidecar of the track on `media`.

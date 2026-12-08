@@ -13,6 +13,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
+use crate::jobs::chapter_images::{self, VIDEO_KINDS};
 use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::dashboard::section;
@@ -101,6 +102,7 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
         "OptimizeDatabaseTask" if !scan_running().await? => optimize_database().await,
         "RefreshPeople" if !scan_running().await? => refresh_people(&config.section::<Tmdb>(), progress).await,
         "KeyframeExtraction" => keyframe_extraction(&transcoding.ffprobe, progress).await,
+        "RefreshChapterImages" => refresh_chapter_images(&transcoding.ffmpeg, progress).await,
         "AudioNormalization" => audio_normalization(&transcoding.ffmpeg, progress).await,
         "TaskExtractMediaSegments" => extract_media_segments(progress).await,
         _ => Ok(()),
@@ -264,6 +266,29 @@ async fn keyframe_extraction(ffprobe: &str, progress: &mut Progress) -> laravel:
         if video.path.as_deref().is_some_and(is_video_file) && video.local_path().is_ok_and(|f| f.is_file()) {
             if let Err(e) = crate::hls::keyframes(ffprobe, video).await {
                 tracing::warn!(item = %video.id, error = ?e, "key frame extraction failed");
+            }
+        }
+        progress.report(100.0 * (index + 1) as f64 / count as f64).await?;
+    }
+    Ok(())
+}
+
+/// Extracts the chapter images of the videos in the libraries with `EnableChapterImageExtraction`; a video that fails
+/// is kept under `chapter-failures:{id}` in the cache, as Jellyfin's `chapter-failures.txt`, and the run goes on.
+async fn refresh_chapter_images(ffmpeg: &str, progress: &mut Progress) -> laravel::Result<()> {
+    let enabled: Vec<_> = Library::query().get().await?.into_iter()
+        .filter(|l| l.options.as_ref().is_some_and(|o| o["EnableChapterImageExtraction"].as_bool() == Some(true))).map(|l| l.id).collect();
+    let videos = Item::query().filter(Item::kind.is_in(VIDEO_KINDS) & Item::path.is_not_null() & Item::library_id.is_in(enabled)).get().await?;
+    let count = videos.len();
+    for (index, video) in videos.iter().enumerate() {
+        let key = format!("chapter-failures:{}", video.id);
+        match chapter_images::extract(video.id, ffmpeg).await {
+            Ok(()) => {
+                cache::forget(&key).await?;
+            }
+            Err(e) => {
+                tracing::warn!(item = %video.id, error = ?e, "chapter image extraction failed");
+                cache::put(&key, e.to_string(), 3650.days()).await?;
             }
         }
         progress.report(100.0 * (index + 1) as f64 / count as f64).await?;

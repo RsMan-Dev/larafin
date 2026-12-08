@@ -43,6 +43,9 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
         return Ok(hit.into());
     }
     let id = resources::parse_id(&id).or_abort(404)?;
+    if kind == "Chapter" {
+        return chapter(id, index.unwrap_or(0)).await.map(Into::into);
+    }
     // Clients ask for a person's portrait here too, by the person's id.
     let images = match Item::find(id).await? {
         Some(item) => item.images,
@@ -52,6 +55,16 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
         },
     };
     serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
+}
+
+/// A chapter's image made by `ExtractChapterImages`, from the local disk; 404 while there is none.
+async fn chapter(id: Uuid, index: usize) -> laravel::Result<Response> {
+    let disk = storage::disk("local")?;
+    let key = format!("chapters/{}/{index}.jpg", id.simple());
+    if !disk.exists(&key).await? {
+        return Err(laravel::abort(404));
+    }
+    serve_file(&disk, &key, false)
 }
 
 /// A channel's logo or a programme's guide icon: redirected when it is a web address, else read from the media disk.

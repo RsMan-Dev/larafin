@@ -8,6 +8,7 @@ use laravel::storage;
 use laravel::str::Uuid;
 use serde_json::Value;
 
+use super::embedded::flag;
 use super::{Counts, below, digits, media_from_probe, probe, prune};
 use crate::jellyfin::api::edit::sync_genres;
 use crate::models::{Image, Item, Library, MediaStream, media_file};
@@ -22,6 +23,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let known: HashSet<String> = items.iter().filter(|i| i.kind == "Audio").filter_map(|i| i.path.clone()).collect();
     let disk = storage::disk("media")?;
+    let options = library.options.clone().unwrap_or_default();
     // As Jellyfin's `CoreResolutionIgnoreRule`, a `theme` audio file is a theme song, never a track.
     for (root, file) in found.iter().filter(|(_, f)| is_audio(f) && super::stem_of(f) != "theme" && !known.contains(f.as_str())) {
         let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
@@ -31,7 +33,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             media.streams.push(lyric_stream(media.streams.len()));
         }
         let size = disk.size(file).await? as i64;
-        let tags = tags(&info);
+        let tags = tags(&info, &options);
         let place = place(root, file);
 
         let album_artist = album_artist_of(tags.album_artist.as_deref(), place.artist, &tags.artists);
@@ -177,24 +179,33 @@ pub(crate) fn lyric_stream(index: usize) -> MediaStream {
     MediaStream { index: Some(index as i64), kind: "Lyric".to_owned(), ..Default::default() }
 }
 
-fn tags(probe: &Value) -> Tags {
+fn tags(probe: &Value, options: &Value) -> Tags {
     let tag = |key: &str| {
         probe["format"]["tags"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned)
     };
-    let names = |key: &str| tag(key).map(|v| split_names(&v)).unwrap_or_default();
+    // Without `UseCustomTagDelimiters` a tag splits on ';' alone, the joiner ffprobe gives repeated tags.
+    let list = |key: &str, default: &[&str]| options[key].as_array().map_or_else(|| default.iter().map(|d| d.to_string()).collect(), |l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+    let delimiters: Vec<String> = if flag(options, "UseCustomTagDelimiters", false) { list("CustomTagDelimiters", &["/", "|", ";", "\\"]) } else { vec![";".to_owned()] };
+    let whitelist = list("DelimiterWhitelist", &[]);
+    let split = |v: Option<String>| v.map(|v| split_names(&v, &delimiters, &whitelist)).unwrap_or_default();
+    let (artist, album_artist) = if flag(options, "PreferNonstandardArtistsTag", false) {
+        (tag("ARTISTS").or(tag("artist")), tag("ALBUMARTISTS").or(tag("album_artist")))
+    } else {
+        (tag("artist"), tag("album_artist"))
+    };
     Tags {
         title: tag("title"),
-        artists: names("artist"),
-        album_artist: tag("album_artist"),
+        artists: split(artist),
+        album_artist: split(album_artist).into_iter().next(),
         album: tag("album"),
         track: tag("track").and_then(|t| digits(&t).map(|(n, _)| n)),
         disc: tag("disc").and_then(|d| digits(&d).map(|(n, _)| n)),
-        genres: names("genre"),
+        genres: split(tag("genre")),
         year: tag("date").and_then(|d| d.get(..4)?.parse().ok()),
         track_gain: tag("replaygain_track_gain").and_then(|g| gain(&g)),
         album_gain: tag("replaygain_album_gain").and_then(|g| gain(&g)),
         // Vorbis comments name them MUSICBRAINZ_*, ID3 frames "MusicBrainz * Id"; the first of a list.
-        artist_mbid: tag("musicbrainz_albumartistid").or(tag("MusicBrainz Album Artist Id")).or(tag("musicbrainz_artistid")).or(tag("MusicBrainz Artist Id")).and_then(|v| split_names(&v).into_iter().next()),
+        artist_mbid: tag("musicbrainz_albumartistid").or(tag("MusicBrainz Album Artist Id")).or(tag("musicbrainz_artistid")).or(tag("MusicBrainz Artist Id")).and_then(|v| split_names(&v, &[";".into(), "/".into()], &[]).into_iter().next()),
         album_mbid: tag("musicbrainz_albumid").or(tag("MusicBrainz Album Id")),
         release_group_mbid: tag("musicbrainz_releasegroupid").or(tag("MusicBrainz Release Group Id")),
     }
@@ -206,8 +217,40 @@ fn gain(tag: &str) -> Option<f64> {
     number.parse::<f32>().ok().filter(|g| g.is_finite()).map(f64::from)
 }
 
-pub(super) fn split_names(v: &str) -> Vec<String> {
-    v.split([';', '/']).map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned).collect()
+/// The names a tag lists: split on `delimiters`, but each whitelisted name (matched without case) stays whole. Trimmed,
+/// without empty or repeated names.
+pub(super) fn split_names(v: &str, delimiters: &[String], whitelist: &[String]) -> Vec<String> {
+    let mut pieces = vec![(false, v.to_owned())];
+    for kept in whitelist.iter().filter(|k| !k.is_empty()) {
+        let key = kept.to_ascii_lowercase();
+        pieces = pieces
+            .into_iter()
+            .flat_map(|(whole, text)| {
+                if whole {
+                    return vec![(true, text)];
+                }
+                let lower = text.to_ascii_lowercase();
+                let (mut out, mut from) = (Vec::new(), 0);
+                while let Some(at) = lower[from..].find(&key).map(|i| from + i) {
+                    out.push((false, text[from..at].to_owned()));
+                    out.push((true, text[at..at + key.len()].to_owned()));
+                    from = at + key.len();
+                }
+                out.push((false, text[from..].to_owned()));
+                out
+            })
+            .collect();
+    }
+    let mut names: Vec<String> = Vec::new();
+    for (whole, text) in pieces {
+        let parts = if whole { vec![text] } else { delimiters.iter().fold(vec![text], |parts, d| parts.iter().flat_map(|p| p.split(d.as_str())).map(str::to_owned).collect()) };
+        for name in parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()) {
+            if !names.iter().any(|n| n == name) {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    names
 }
 
 /// What a track's path says: its artist and album folders, its disc folder, and the track number and title in its name.
@@ -255,15 +298,15 @@ mod tests {
 
     #[test]
     fn tags_are_read_whatever_the_key_case() {
-        let t = tags(&json!({ "format": { "tags": { "TRACK": "3/12", "Artist": "A; B", "DATE": "2001-03-12", "disc": "2", "GENRE": "Pop/Rock", "album": "Discovery" } } }));
+        let t = tags(&json!({ "format": { "tags": { "TRACK": "3/12", "Artist": "A; B", "DATE": "2001-03-12", "disc": "2", "GENRE": "Pop/Rock", "album": "Discovery" } } }), &Value::Null);
         assert_eq!(t.track, Some(3));
         assert_eq!(t.disc, Some(2));
         assert_eq!(t.artists, ["A", "B"]);
-        assert_eq!(t.genres, ["Pop", "Rock"]);
+        assert_eq!(t.genres, ["Pop/Rock"]);
         assert_eq!(t.year, Some(2001));
         assert_eq!(t.album.as_deref(), Some("Discovery"));
-        assert_eq!(tags(&Value::Null), Tags::default());
-        let t = tags(&json!({ "format": { "tags": { "REPLAYGAIN_TRACK_GAIN": "-6.48 dB", "replaygain_album_gain": "+1.5", "MusicBrainz Album Artist Id": "a1/a2", "MUSICBRAINZ_RELEASEGROUPID": "rg" } } }));
+        assert_eq!(tags(&Value::Null, &Value::Null), Tags::default());
+        let t = tags(&json!({ "format": { "tags": { "REPLAYGAIN_TRACK_GAIN": "-6.48 dB", "replaygain_album_gain": "+1.5", "MusicBrainz Album Artist Id": "a1/a2", "MUSICBRAINZ_RELEASEGROUPID": "rg" } } }), &Value::Null);
         assert_eq!((t.track_gain, t.album_gain), (Some(-6.48f32 as f64), Some(1.5)));
         assert_eq!((t.artist_mbid.as_deref(), t.release_group_mbid.as_deref(), t.album_mbid), (Some("a1"), Some("rg"), None));
         assert_eq!(gain("loud"), None);
@@ -284,5 +327,27 @@ mod tests {
         assert_eq!(album_artist_of(None, Some("Dossier"), &artists), "Dossier");
         assert_eq!(album_artist_of(None, None, &artists), "Artiste Paroles");
         assert_eq!(album_artist_of(None, None, &[]), "Unknown Artist");
+    }
+
+    #[test]
+    fn tags_split_on_semicolon_only_unless_custom_delimiters() {
+        let names = |v: &str, d: &[&str], w: &[&str]| split_names(v, &d.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &w.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(names("AC/DC", &[";"], &[]), ["AC/DC"]);
+        assert_eq!(names("A; B; A", &[";"], &[]), ["A", "B"]);
+        assert_eq!(names("A/B | C", &["/", "|", ";", "\\"], &[]), ["A", "B", "C"]);
+        assert_eq!(names("AC/DC; Queen", &[";"], &["ac/dc"]), ["AC/DC", "Queen"]);
+        let custom = json!({ "UseCustomTagDelimiters": true, "CustomTagDelimiters": ["/", ";"], "DelimiterWhitelist": ["AC/DC"] });
+        let t = tags(&json!({ "format": { "tags": { "artist": "AC/DC; Queen/Muse", "genre": "Rock/Pop" } } }), &custom);
+        assert_eq!(t.artists, ["AC/DC", "Queen", "Muse"]);
+        assert_eq!(t.genres, ["Rock", "Pop"]);
+    }
+
+    #[test]
+    fn artist_tags_follow_the_nonstandard_preference() {
+        let probe = json!({ "format": { "tags": { "artist": "Plain", "ARTISTS": "Listed", "album_artist": "Plain AA", "ALBUMARTISTS": "Listed AA" } } });
+        let t = tags(&probe, &Value::Null);
+        assert_eq!((t.artists, t.album_artist.as_deref()), (vec!["Plain".to_owned()], Some("Plain AA")));
+        let t = tags(&probe, &json!({ "PreferNonstandardArtistsTag": true }));
+        assert_eq!((t.artists, t.album_artist.as_deref()), (vec!["Listed".to_owned()], Some("Listed AA")));
     }
 }

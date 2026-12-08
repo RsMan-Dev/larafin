@@ -1,3 +1,4 @@
+pub mod chapter_images;
 pub mod extract_primary;
 pub mod identify_item;
 pub mod library_changed;
@@ -7,6 +8,7 @@ pub mod run_task;
 pub mod scan_library;
 pub mod trickplay;
 
+pub use chapter_images::ExtractChapterImages;
 pub use extract_primary::ExtractPrimary;
 pub use identify_item::IdentifyItem;
 pub use library_changed::LibraryChanged;

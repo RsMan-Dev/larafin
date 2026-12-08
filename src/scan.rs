@@ -26,6 +26,7 @@ use crate::models::{Chapter, Image, Item, ItemPerson, Library, LibraryNotice, Me
 mod artwork;
 pub mod books;
 mod covers;
+mod embedded;
 mod exif;
 pub mod extras;
 pub mod music;
@@ -275,7 +276,9 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
 /// Rewrites a stack's item for the parts now on disk: the first is its file, the others its `additional_parts`.
 pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
-    let (media, runtime, size) = media_of(ffprobe, files).await?;
+    let Some(library_id) = item.library_id else { return Ok(()) };
+    let library = Library::query().filter(Library::id.eq(library_id)).first_or_fail().await?;
+    let (media, runtime, size, _) = media_of(ffprobe, &library, files).await?;
     update!(item { path: Some(files[0].to_owned()), runtime_seconds: runtime, size: Some(size) }).await?;
     item.save_media(media).await?;
     Ok(())
@@ -351,7 +354,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
     let base = part_of(stem).map_or(stem, |(base, _)| base);
-    let (media, runtime, size) = media_of(ffprobe, files).await?;
+    let (media, runtime, size, title) = media_of(ffprobe, library, files).await?;
     if library.kind == "tvshows" {
         let parts: Vec<&str> = below(root, file).split('/').collect();
         let series_path = format!("{root}/{}", parts[0]);
@@ -372,7 +375,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
         let images = artwork::season_images(listed, &series_path, (parts.len() > 2).then_some(dir), number);
         let season = season_of(library, items, series, number, images).await?;
-        let name = name.unwrap_or_else(|| base.to_owned());
+        let name = name.or(title).unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let created = modified_at(file).await;
@@ -386,6 +389,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         Some(folder) => (folder.to_owned(), title_and_year(folder).1),
         None => title_and_year(base),
     };
+    let name = title.unwrap_or(name);
     // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
     let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(db::Json);
@@ -404,30 +408,36 @@ async fn modified_at(file: &str) -> laravel::time::Timestamp {
     modified.and_then(|t| laravel::time::Timestamp::try_from(t).ok()).unwrap_or_else(|| laravel::now().timestamp())
 }
 
-/// The `media` of a stack (its first file, the others as `additional_parts`), its runtime and its total size.
-async fn media_of(ffprobe: &str, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64)> {
+/// The `media` of a stack (its first file, the others as `additional_parts`), its runtime, its total size and the title
+/// its first file carries, when the library reads those.
+async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64, Option<String>)> {
     let disk = storage::disk("media")?;
-    let (mut media, mut runtime, mut size) = (Media::default(), None::<i32>, 0i64);
+    let options = library.options.as_ref().unwrap_or(&Value::Null);
+    let (mut media, mut runtime, mut size, mut title) = (Media::default(), None::<i32>, 0i64, None);
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
         let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or(Value::Null);
         let (m, r) = if n == 0 { read_media(ffprobe, part, &info).await } else { media_from_probe(&info, &extension(part)) };
         if n == 0 {
             media = m;
+            title = embedded::title(options, &info);
         }
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
+    embedded::filter_subtitles(options, &mut media);
     if files.len() > 1 {
         media.duration_ticks = None;
     }
     media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
-    Ok((media, runtime, size))
+    Ok((media, runtime, size, title))
 }
 
 /// One file read by ffprobe: its `media`, sidecar subtitles first, and its runtime. An unreadable file is an error.
-pub(crate) async fn media_of_file(ffprobe: &str, path: &str) -> laravel::Result<(Media, Option<i32>)> {
+pub(crate) async fn media_of_file(ffprobe: &str, options: &Value, path: &str) -> laravel::Result<(Media, Option<i32>)> {
     let info = probe(ffprobe, &media_file(path)?, true).await?;
-    Ok(read_media(ffprobe, path, &info).await)
+    let (mut media, runtime) = read_media(ffprobe, path, &info).await;
+    embedded::filter_subtitles(options, &mut media);
+    Ok((media, runtime))
 }
 
 async fn read_media(ffprobe: &str, path: &str, info: &Value) -> (Media, Option<i32>) {
@@ -471,7 +481,7 @@ async fn attach_cast(item: &Item, actors: &[(String, Option<String>)]) -> larave
 
 /// Links people of any kind in their order, as (name, kind, role), creating the people not yet known: four queries for
 /// the whole list, where a lookup, a create and an attach per person made sixty for a film of twenty.
-pub(super) async fn attach_people(item: &Item, actors: &[(String, &'static str, Option<String>)]) -> laravel::Result<()> {
+pub(crate) async fn attach_people(item: &Item, actors: &[(String, &'static str, Option<String>)]) -> laravel::Result<()> {
     if actors.is_empty() {
         return Ok(());
     }
@@ -641,7 +651,7 @@ pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) 
         }
     }
     let chapters = probe["chapters"].as_array().into_iter().flatten()
-        .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]) })
+        .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]), ..Default::default() })
         .collect();
     let duration = text::<f64>(&probe["format"]["duration"]);
     let runtime = duration.map(|d| d.round() as i32);

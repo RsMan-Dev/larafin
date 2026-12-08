@@ -128,6 +128,9 @@ pub struct MediaStream {
 pub struct Chapter {
     pub start_seconds: f64,
     pub name: Option<String>,
+    /// When `ExtractChapterImages` made the chapter's image, in Unix seconds; absent when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_date: Option<i64>,
 }
 
 /// Seek thumbnails made by `GenerateTrickplay`: their width and height in pixels, and their count.
