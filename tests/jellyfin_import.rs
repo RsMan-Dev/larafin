@@ -60,7 +60,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!((configuration.audio_language_preference.as_deref(), configuration.subtitle_mode.as_str()), (Some("fra"), "Smart"));
     assert_eq!(policy.enabled_folders, vec!["9d7ad6afe9afa2dab1a2f6e00ad28fa6".to_string()]);
     assert_eq!(db::table("devices").order_by("id").value::<String>("access_token").await?, Some(hash("jeton")));
-    assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
+    assert_eq!(db::table("user_item").value::<i64>("position_ms").await?, Some(1_234_500));
     assert_eq!(db::table("user_item").value::<String>("data_key").await?.as_deref(), Some("949"));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
     // A playlist keeps its order, its owner and its open access; a loose video is an item as Jellyfin shows it.
@@ -82,7 +82,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     let names: Vec<String> = db::table("people").order_by("name").pluck("name").await?;
     assert_eq!(names, ["Lance Henriksen", "Sigourney Weaver"]);
 
-    db::table("user_item").update(db::values! { position_seconds: 600, played: true }).await?;
+    db::table("user_item").update(db::values! { position_ms: 600_000, played: true }).await?;
     let exported = app::jellyfin::export::run().await?;
     assert_eq!((exported.updated, exported.inserted), (1, 0));
     let data = db::table("UserData").connection("jellyfin");

@@ -517,7 +517,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
             "IsFavorite" => user_item(user, UserItem::is_favorite.eq(true)),
             "IsPlayed" => user_item(user, UserItem::played.eq(true)),
             "IsUnplayed" => !user_item(user, UserItem::played.eq(true)),
-            "IsResumable" => user_item(user, UserItem::position_seconds.gt(0)),
+            "IsResumable" => user_item(user, UserItem::position_ms.gt(0)),
             _ => continue,
         });
     }
@@ -894,7 +894,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let mut others = db::table("user_item")
         .join("items", col("items.id").eq(col("user_item.item_id")))
         .select(["user_item.last_played_at", "user_item.item_id"])
-        .filter(col("user_item.user_id").eq(user.id) & col("user_item.position_seconds").gt(0) & col("items.kind").ne("Episode"));
+        .filter(col("user_item.user_id").eq(user.id) & col("user_item.position_ms").gt(0) & col("items.kind").ne("Episode"));
     if !include.is_empty() {
         others = others.filter(col("items.kind").is_in(&include));
     }

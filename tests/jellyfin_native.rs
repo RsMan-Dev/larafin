@@ -98,7 +98,7 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
         create!(UserItem { user_id: user.id, item_id: first.id, played: true, last_played_at: played_at }).await?;
         if title == "Lost" {
             // Begun before the first episode was finished: still Lost's next episode, but a resumable one.
-            create!(UserItem { user_id: user.id, item_id: second.id, position_seconds: 300, last_played_at: "2019-12-31T00:00:00Z".parse::<laravel::time::Timestamp>()? }).await?;
+            create!(UserItem { user_id: user.id, item_id: second.id, position_ms: 300_000, last_played_at: "2019-12-31T00:00:00Z".parse::<laravel::time::Timestamp>()? }).await?;
         }
     }
     SeriesProgress::rebuild().await?;

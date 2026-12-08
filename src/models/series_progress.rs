@@ -14,7 +14,7 @@ pub struct SeriesProgress {
     pub series_id: Uuid,
     pub episode_id: Uuid,
     #[default]
-    pub position_seconds: i32,
+    pub position_ms: i64,
     /// The latest episode was finished: `episode_id` is the next one, for Next Up.
     #[default]
     pub up_next: bool,
@@ -36,12 +36,12 @@ pub struct Episode {
 #[derive(Clone, Copy, Default)]
 pub struct Play {
     pub played: bool,
-    pub position: i32,
+    pub position: i64,
     pub at: Option<Timestamp>,
 }
 
 /// A row to store: user, series, episode, position, up next, last played.
-pub type Cursor = (Uuid, Uuid, Uuid, i32, bool, Timestamp);
+pub type Cursor = (Uuid, Uuid, Uuid, i64, bool, Timestamp);
 
 /// The cursors of every (user, show) pair in `plays`, from the shows' `episodes`.
 pub fn cursors(mut episodes: Vec<Episode>, plays: &HashMap<(Uuid, Uuid), Play>) -> Vec<Cursor> {
@@ -100,10 +100,10 @@ impl SeriesProgress {
         let row = SeriesProgress::first_where(SeriesProgress::user_id.eq(user) & SeriesProgress::series_id.eq(series)).await?;
         match (row, cursor) {
             (Some(mut row), Some((_, _, episode, position, up_next, at))) => {
-                update!(row { episode_id: episode, position_seconds: position, up_next: up_next, last_played_at: at }).await?;
+                update!(row { episode_id: episode, position_ms: position, up_next: up_next, last_played_at: at }).await?;
             }
             (None, Some((user, series, episode, position, up_next, at))) => {
-                create!(SeriesProgress { user_id: user, series_id: series, episode_id: episode, position_seconds: position, up_next: up_next, last_played_at: at }).await?;
+                create!(SeriesProgress { user_id: user, series_id: series, episode_id: episode, position_ms: position, up_next: up_next, last_played_at: at }).await?;
             }
             (Some(row), None) => row.delete().await?,
             (None, None) => {}
@@ -121,7 +121,7 @@ impl SeriesProgress {
         let rows = cursors(episodes(None).await?, &plays(None, None).await?);
         db::table("series_progress").delete().await?;
         for (user, series, episode, position, up_next, at) in rows {
-            create!(SeriesProgress { user_id: user, series_id: series, episode_id: episode, position_seconds: position, up_next: up_next, last_played_at: at }).await?;
+            create!(SeriesProgress { user_id: user, series_id: series, episode_id: episode, position_ms: position, up_next: up_next, last_played_at: at }).await?;
         }
         Ok(())
     }
@@ -141,9 +141,9 @@ async fn episodes(series: Option<Uuid>) -> laravel::Result<Vec<Episode>> {
 
 /// The users' states on episodes, keyed by (user, primary episode).
 async fn plays(user: Option<Uuid>, series: Option<Uuid>) -> laravel::Result<HashMap<(Uuid, Uuid), Play>> {
-    let rows: Vec<(Uuid, Uuid, Option<Uuid>, bool, i32, Option<Timestamp>)> = db::table("user_item")
+    let rows: Vec<(Uuid, Uuid, Option<Uuid>, bool, i64, Option<Timestamp>)> = db::table("user_item")
         .join("items", col("items.id").eq(col("user_item.item_id")))
-        .select(["user_item.user_id", "user_item.item_id", "items.primary_version_id", "user_item.played", "user_item.position_seconds", "user_item.last_played_at"])
+        .select(["user_item.user_id", "user_item.item_id", "items.primary_version_id", "user_item.played", "user_item.position_ms", "user_item.last_played_at"])
         .filter(col("items.kind").eq("Episode"))
         .when_some(user, |q, id| q.filter(col("user_item.user_id").eq(id)))
         .when_some(series, |q, id| q.filter(col("items.series_id").eq(id)))

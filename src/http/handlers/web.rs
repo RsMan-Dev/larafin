@@ -57,7 +57,7 @@ pub struct SearchQuery {
 #[laravel::query]
 pub struct PlayQuery {
     // the item page's "Depuis le début" asks for ?start=0 over the saved position
-    start: Option<i32>,
+    start: Option<i64>,
     // the version picked on the item page: one of the item's alternate versions
     source: Option<Uuid>,
 }
@@ -200,7 +200,7 @@ pub async fn reader(Authenticated(user): Authenticated<User>, Params(id): Params
         return Err(laravel::abort(404));
     }
     let format = item.path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(|e| e.to_ascii_lowercase()).filter(|e| ["epub", "pdf", "cbz", "cbr", "cb7", "cbt"].contains(&e.as_str())).or_abort(404)?;
-    let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
+    let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_ms / 1000);
     let stream = format!("/web/items/{id}/stream");
     Ok(inertia::render("Reader", props! { item, stream, format, position_seconds }))
 }
@@ -256,7 +256,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
         return Ok(Redirect::to(format!("/web/items/{id}/read")).into_response());
     }
     item.media_data().or_abort(404)?;
-    let saved = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_seconds);
+    let saved = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_ms / 1000);
     let position_seconds = query.start.unwrap_or(saved);
     let next = match (item.kind.as_str(), item.series_id) {
         ("Episode", Some(series)) => Item::query()
@@ -296,7 +296,7 @@ pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
     let item = Item::find(id).await?.or_abort(404)?;
     let event = if form.stopped { Event::Stop } else { Event::Progress };
-    UserItem::record(user.id, &item, Playback { seconds: Some(form.position_seconds), event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
+    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

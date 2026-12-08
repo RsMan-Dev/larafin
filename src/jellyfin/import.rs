@@ -838,7 +838,7 @@ async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> laravel::Resu
                 item_id: d.ItemId,
                 played: d.Played,
                 play_count: d.PlayCount,
-                position_seconds: secs(d.PlaybackPositionTicks).round() as i32,
+                position_ms: d.PlaybackPositionTicks / 10_000,
                 is_favorite: d.IsFavorite,
                 last_played_at: d.LastPlayedDate.as_deref().and_then(instant),
                 audio_stream_index: d.AudioStreamIndex,

@@ -14,7 +14,7 @@ pub struct UserItem {
     #[default]
     pub play_count: i32,
     #[default]
-    pub position_seconds: i32,
+    pub position_ms: i64,
     #[default]
     pub is_favorite: bool,
     pub last_played_at: Option<Timestamp>,
@@ -29,7 +29,7 @@ pub struct UserItem {
 /// One playback report: the position, when known, and the chosen tracks.
 #[derive(Default)]
 pub struct Playback {
-    pub seconds: Option<i64>,
+    pub position_ms: Option<i64>,
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
     pub event: Event,
@@ -67,12 +67,12 @@ fn play_state(kind: &str, position: i64, runtime: i64, resume: &Resume) -> (i64,
         "Book" => (position, false),
         _ if runtime <= 0 => (0, true),
         _ if position <= 0 => (position, false),
-        "AudioBook" if position < resume.min_audiobook_minutes * 60 => (0, false),
-        "AudioBook" if runtime - position < resume.max_audiobook_minutes * 60 || position >= runtime => (0, true),
+        "AudioBook" if position < resume.min_audiobook_minutes * 60_000 => (0, false),
+        "AudioBook" if runtime - position < resume.max_audiobook_minutes * 60_000 || position >= runtime => (0, true),
         "AudioBook" => (position, false),
         _ if position * 100 < resume.min_pct * runtime => (0, false),
-        _ if position * 100 > resume.max_pct * runtime || position >= runtime - 1 => (0, true),
-        _ if runtime < resume.min_duration_seconds => (0, true),
+        _ if position * 100 > resume.max_pct * runtime || position >= runtime - 1000 => (0, true),
+        _ if runtime < resume.min_duration_seconds * 1000 => (0, true),
         _ => (position, false),
     }
 }
@@ -87,28 +87,28 @@ impl UserItem {
         let extra = matches!(item.extra_type.as_deref(), Some("Trailer" | "Sample" | "ThemeVideo"));
         let resumable = !extra && matches!(kind, "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer" | "AudioBook" | "Book");
         let has_played_status = !matches!(kind, "Photo" | "TvChannel" | "Program");
-        let (mut seconds, mut played, mut play_count) = (row.position_seconds as i64, row.played, row.play_count);
-        match (report.event, report.seconds) {
+        let (mut position_ms, mut played, mut play_count) = (row.position_ms, row.played, row.play_count);
+        match (report.event, report.position_ms) {
             (Event::Start, _) => {
                 play_count += 1;
                 played |= has_played_status && !resumable;
             }
             (_, Some(position)) => {
-                let (kept, completed) = play_state(kind, position, item.runtime_seconds.unwrap_or(0) as i64, &report.resume);
-                (seconds, played) = (kept, played || completed);
+                let (kept, completed) = play_state(kind, position, item.runtime_seconds.unwrap_or(0) as i64 * 1000, &report.resume);
+                (position_ms, played) = (kept, played || completed);
             }
-            (Event::Stop, None) => (play_count, played, seconds) = (play_count + 1, true, 0),
+            (Event::Stop, None) => (play_count, played, position_ms) = (play_count + 1, true, 0),
             (Event::Progress, None) => {}
         }
         if !has_played_status {
             played = false;
         }
         if !resumable {
-            seconds = 0;
+            position_ms = 0;
         }
         let audio = report.audio_stream_index.or(row.audio_stream_index);
         let subtitle = report.subtitle_stream_index.or(row.subtitle_stream_index);
-        update!(row { position_seconds: seconds as i32, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
+        update!(row { position_ms: position_ms, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
         if let ("Episode", Some(series)) = (item.kind.as_str(), item.series_id) {
             SeriesProgress::sync(user_id, series).await?;
         }

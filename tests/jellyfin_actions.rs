@@ -41,7 +41,7 @@ async fn a_start_counts_a_play_and_a_short_film_stopped_midway_is_played(app: Ap
     // Under MinResumeDurationSeconds (300), any position past MinResumePct marks the film played.
     app.post("/Sessions/Playing/Stopped").header("authorization", auth(&t)).json(report(60)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(short.id)).await?.expect("user item");
-    assert_eq!((row.play_count, row.played, row.position_seconds), (1, true, 0));
+    assert_eq!((row.play_count, row.played, row.position_ms), (1, true, 0));
     Ok(())
 }
 

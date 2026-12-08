@@ -56,7 +56,7 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     app.post("/sessions/playing").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(0)).await.assert_no_content();
     app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(300)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
-    assert_eq!((row.position_seconds, row.play_count), (300, 1));
+    assert_eq!((row.position_ms, row.play_count), (300_000, 1));
     let paused = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000, "IsPaused": true, "PlayMethod": "Transcode" });
     app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(paused).await.assert_no_content();
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -70,7 +70,7 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     let stopped = Activity::query().filter(Activity::kind.eq("VideoPlaybackStopped")).get().await?;
     assert_eq!(stopped.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} has finished playing Heat on Box", user.name)]);
     assert_eq!(row.play_count, 1);
-    assert_eq!(row.position_seconds, 0);
+    assert_eq!(row.position_ms, 0);
     Ok(())
 }
 

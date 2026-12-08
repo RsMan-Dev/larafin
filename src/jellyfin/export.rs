@@ -42,7 +42,7 @@ pub async fn run() -> laravel::Result<Counts> {
         let state = || values! {
             Played: row.played,
             PlayCount: row.play_count,
-            PlaybackPositionTicks: i64::from(row.position_seconds) * TICKS,
+            PlaybackPositionTicks: row.position_ms * (TICKS / 1000),
             IsFavorite: row.is_favorite,
             LastPlayedDate: row.last_played_at.map(date),
             AudioStreamIndex: row.audio_stream_index,

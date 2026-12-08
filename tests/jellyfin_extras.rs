@@ -41,7 +41,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     app.post(format!("/UserItems/{}/Rating?likes=true", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Likes", true);
     app.post(format!("/PlayingItems/{}/Progress?positionTicks=6000000000", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(episode.id)).await?.unwrap();
-    assert_eq!((row.position_seconds, row.likes), (600, Some(true)));
+    assert_eq!((row.position_ms, row.likes), (600_000, Some(true)));
     Ok(())
 }
 

@@ -96,13 +96,13 @@ async fn mark(user: &User, item_id: Uuid, on: bool) -> laravel::Result<UserItem>
     if on {
         // Without a datePlayed Jellyfin does not count a new play: it only ensures one and keeps the last date.
         let count = row.play_count.max(1);
-        update!(row { played: true, play_count: count, position_seconds: 0 }).await?;
+        update!(row { played: true, play_count: count, position_ms: 0 }).await?;
         if row.last_played_at.is_none() {
             update!(row { last_played_at: laravel::now() }).await?;
         }
     } else {
         // Like Jellyfin's MarkUnplayed, the play is forgotten, so it no longer places the show's cursor.
-        update!(row { played: false, play_count: 0, position_seconds: 0, last_played_at: None }).await?;
+        update!(row { played: false, play_count: 0, position_ms: 0, last_played_at: None }).await?;
     }
     Ok(row)
 }
@@ -225,7 +225,7 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
         update = update.played(played);
     }
     if let Some(ticks) = input.playback_position_ticks {
-        update = update.position_seconds((ticks / resources::TICKS).clamp(0, i64::from(i32::MAX)) as i32);
+        update = update.position_ms(resources::ms(ticks).max(0));
     }
     update.await?;
     follow(&user, &item).await?;

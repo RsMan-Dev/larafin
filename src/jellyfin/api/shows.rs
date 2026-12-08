@@ -123,7 +123,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     }
     // Like Jellyfin, `enableResumable=false` drops a show whose next episode was begun (the client lists it under Resume).
     if !filters.enable_resumable {
-        cursors = cursors.filter(SeriesProgress::position_seconds.eq(0));
+        cursors = cursors.filter(SeriesProgress::position_ms.eq(0));
     }
     if let Some(parent) = filters.parent_id {
         cursors = cursors.filter(SeriesProgress::episode_id.is_in(Item::query().filter(Item::library_id.eq(parent)).select_column(Item::id)));

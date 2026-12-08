@@ -41,12 +41,12 @@ pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
         let (position, at): (i32, Option<Timestamp>) = (row.try_get("position_seconds")?, row.try_get("last_played_at")?);
         // The latest report of any version holds the position.
         if at > play.at {
-            (play.position, play.at) = (position, at);
+            (play.position, play.at) = (i64::from(position), at);
         }
         play.played |= row.try_get::<bool>("played")?;
     }
     for (user, series, episode, position, up_next, at) in cursors(episodes, &plays) {
-        tx.query(insert).bind(user).bind(series).bind(episode).bind(position).bind(up_next).bind(at).bind(at).bind(at).statement().await?;
+        tx.query(insert).bind(user).bind(series).bind(episode).bind(position as i32).bind(up_next).bind(at).bind(at).bind(at).statement().await?;
     }
     Ok(())
 }

@@ -338,8 +338,8 @@ impl Playing {
 async fn record(user: &User, id: &str, query: &Playing, event: Event) -> laravel::Result<Item> {
     let item = Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
     super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
-    let seconds = query.position_ticks.map(|t| t / resources::TICKS);
-    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: query.audio_stream_index, subtitle_stream_index: query.subtitle_stream_index, event, resume: super::playback::resume().await? }).await?;
+    let position_ms = query.position_ticks.map(resources::ms);
+    UserItem::record(user.id, &item, Playback { position_ms, audio_stream_index: query.audio_stream_index, subtitle_stream_index: query.subtitle_stream_index, event, resume: super::playback::resume().await? }).await?;
     Ok(item)
 }
 

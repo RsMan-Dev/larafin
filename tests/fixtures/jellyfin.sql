@@ -91,7 +91,7 @@ INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "Device
 ('0d000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', '2026-01-01 08:00:00', '2026-01-02 10:00:00');
 
 INSERT INTO "UserData" ("ItemId", "UserId", "CustomDataKey", "AudioStreamIndex", "IsFavorite", "LastPlayedDate", "PlayCount", "PlaybackPositionTicks", "Played", "SubtitleStreamIndex") VALUES
-('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12340000000, 0, NULL),
+('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12345000000, 0, NULL),
 ('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '0a000000-0000-0000-0000-000000000002', 0, 0, '2026-01-03 10:00:00', 1, 600000000, 0, NULL);
 
 INSERT INTO "ApiKeys" ("DateCreated", "DateLastActivity", "Name", "AccessToken") VALUES

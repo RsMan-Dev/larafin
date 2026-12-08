@@ -18,7 +18,7 @@ async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
     let episode = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "Good News", index_number: 1, parent_index_number: 1 }).await?;
-    create!(UserItem { user_id: user.id, item_id: movie.id, position_seconds: 120 }).await?;
+    create!(UserItem { user_id: user.id, item_id: movie.id, position_ms: 120_000 }).await?;
     Ok((user, library, movie, series, episode))
 }
 

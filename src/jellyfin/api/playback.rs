@@ -453,8 +453,8 @@ async fn save(user: &User, report: &Report, event: Event) -> laravel::Result<Ite
     let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
     // A hidden item would show its details to the user through `/Sessions`.
     super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
-    let seconds = report.position_ticks.map(|ticks| ticks / resources::TICKS);
-    UserItem::record(user.id, &item, Playback { seconds, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, event, resume: resume().await? }).await?;
+    let position_ms = report.position_ticks.map(resources::ms);
+    UserItem::record(user.id, &item, Playback { position_ms, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, event, resume: resume().await? }).await?;
     Ok(item)
 }
 

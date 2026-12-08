@@ -17,7 +17,7 @@ async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
     let episode = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "Good News", index_number: 1, parent_index_number: 1 }).await?;
-    create!(UserItem { user_id: user.id, item_id: movie.id, position_seconds: 120 }).await?;
+    create!(UserItem { user_id: user.id, item_id: movie.id, position_ms: 120_000 }).await?;
     Ok((user, library, movie, series, episode))
 }
 
@@ -213,7 +213,7 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
 #[laravel::test]
 async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Result<()> {
     let (user, library, _, _, episode) = seed().await?;
-    create!(UserItem { user_id: user.id, item_id: episode.id, position_seconds: 60, played: true }).await?;
+    create!(UserItem { user_id: user.id, item_id: episode.id, position_ms: 60_000, played: true }).await?;
     let token = token(&app, &user).await;
     let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     latest.assert_ok();

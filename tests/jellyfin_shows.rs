@@ -124,7 +124,7 @@ async fn a_started_episode_is_resumed_not_next_up(app: Application) -> laravel::
         user_id: user.id,
         item_id: episode.id,
         played: false,
-        position_seconds: 600,
+        position_ms: 600_000,
         last_played_at: laravel::now(),
     })
     .await?;
@@ -293,7 +293,7 @@ async fn a_show_started_many_times_is_one_resume_card(app: Application) -> larav
     let token = token(&app, &user).await;
     let (_, episodes) = show("Severance", 8).await?;
     for (n, episode) in episodes.iter().enumerate() {
-        create!(UserItem { user_id: user.id, item_id: episode.id, position_seconds: 120, last_played_at: at(n as i64)? }).await?;
+        create!(UserItem { user_id: user.id, item_id: episode.id, position_ms: 120_000, last_played_at: at(n as i64)? }).await?;
     }
     SeriesProgress::rebuild().await?;
 
@@ -340,7 +340,7 @@ async fn rewatching_an_earlier_episode_moves_resume_back_to_it(app: Application)
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
     let (_, episodes) = show("Severance", 3).await?;
-    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_seconds: 100, last_played_at: at(-600)? }).await?;
+    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_ms: 100_000, last_played_at: at(-600)? }).await?;
     create!(UserItem { user_id: user.id, item_id: episodes[1].id, played: true, last_played_at: at(-300)? }).await?;
     SeriesProgress::rebuild().await?;
     app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()
@@ -360,7 +360,7 @@ async fn marking_a_show_or_a_season_marks_its_episodes(app: Application) -> lara
     let token = token(&app, &user).await;
     let (series, episodes) = show("Severance", 3).await?;
     let season = episodes[0].parent_id.unwrap();
-    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_seconds: 100, last_played_at: at(-60)? }).await?;
+    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_ms: 100_000, last_played_at: at(-60)? }).await?;
     SeriesProgress::rebuild().await?;
     app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
@@ -416,9 +416,9 @@ async fn resume_mixes_a_movie_and_a_show_by_date(app: Application) -> laravel::R
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 5400 }).await?;
-    create!(UserItem { user_id: user.id, item_id: movie.id, position_seconds: 120, last_played_at: at(-3600)? }).await?;
+    create!(UserItem { user_id: user.id, item_id: movie.id, position_ms: 120_000, last_played_at: at(-3600)? }).await?;
     let (_, episodes) = show("Severance", 2).await?;
-    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_seconds: 60, last_played_at: at(-60)? }).await?;
+    create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_ms: 60_000, last_played_at: at(-60)? }).await?;
     SeriesProgress::rebuild().await?;
 
     app.get("/user_items/resume").header("authorization", auth(&token)).await.assert_ok()

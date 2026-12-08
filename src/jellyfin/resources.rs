@@ -85,6 +85,11 @@ fn exact_ticks(exact: Option<i64>, seconds: i32) -> i64 {
     exact.filter(|t| (t - ticks(seconds)).abs() <= TICKS / 2).unwrap_or_else(|| ticks(seconds))
 }
 
+/// Jellyfin ticks as milliseconds.
+pub fn ms(ticks: i64) -> i64 {
+    ticks / (TICKS / 1000)
+}
+
 pub fn ticks(seconds: impl Into<i64>) -> i64 {
     seconds.into() * TICKS
 }
@@ -250,8 +255,8 @@ impl UserDataResource {
         let Some(data) = data else { return Self::untouched(data_key(item, series), item.id) };
         let runtime = item.runtime_seconds.filter(|r| *r > 0);
         Self {
-            playback_position_ticks: ticks(data.position_seconds),
-            played_percentage: runtime.filter(|_| data.position_seconds > 0).map(|r| 100.0 * f64::from(data.position_seconds) / f64::from(r)),
+            playback_position_ticks: data.position_ms * (TICKS / 1000),
+            played_percentage: runtime.filter(|_| data.position_ms > 0).map(|r| 100.0 * data.position_ms as f64 / (1000.0 * f64::from(r))),
             play_count: data.play_count,
             is_favorite: data.is_favorite,
             likes: data.likes,
