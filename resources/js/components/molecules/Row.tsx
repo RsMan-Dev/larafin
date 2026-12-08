@@ -35,7 +35,7 @@ export default function Row(props: {
                     <h2 class="text-[1.5rem] font-semibold">
                         <Show when={props.href} fallback={props.title}>
                             {(href) => (
-                                <Link href={href()} class="focusable inline-flex items-center space-x-2 rounded" data-nav>
+                                <Link href={href()} class="focusable inline-flex items-center gap-2 rounded" data-nav>
                                     {props.title}
                                     <Icon name="arrow_circle_right" size={22} class="text-muted" />
                                 </Link>
