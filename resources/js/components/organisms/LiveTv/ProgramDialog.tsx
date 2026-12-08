@@ -35,7 +35,7 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
                         if (channelId) void watch(channelId);
                     }}>
                         <Icon name="play_arrow" size={18} />
-                        {t('library.livetv.watch')}
+                        <span>{t('library.livetv.watch')}</span>
                     </button>
                 )}
                 <Show when={timer()}>

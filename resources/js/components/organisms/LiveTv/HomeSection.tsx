@@ -8,10 +8,10 @@ export default function HomeSection() {
     return (
         <>
             <div class="mt-4 flex flex-wrap space-x-2">
-                <Link href="/web/livetv/programs" class="btn" data-nav><Icon name="live_tv" size={18} />{t('library.livetv.programs')}</Link>
-                <Link href="/web/livetv/guide" class="btn" data-nav><Icon name="grid_view" size={18} />{t('library.livetv.guide')}</Link>
-                <Link href="/web/livetv/recordings" class="btn" data-nav><Icon name="video_library" size={18} />{t('library.livetv.recordings')}</Link>
-                <Link href="/web/livetv/schedule" class="btn" data-nav><Icon name="schedule" size={18} />{t('library.livetv.schedule')}</Link>
+                <Link href="/web/livetv/programs" class="btn" data-nav><Icon name="live_tv" size={18} /><span>{t('library.livetv.programs')}</span></Link>
+                <Link href="/web/livetv/guide" class="btn" data-nav><Icon name="grid_view" size={18} /><span>{t('library.livetv.guide')}</span></Link>
+                <Link href="/web/livetv/recordings" class="btn" data-nav><Icon name="video_library" size={18} /><span>{t('library.livetv.recordings')}</span></Link>
+                <Link href="/web/livetv/schedule" class="btn" data-nav><Icon name="schedule" size={18} /><span>{t('library.livetv.schedule')}</span></Link>
             </div>
             <ProgramShelf title={t('library.livetv.airing')} query={{ IsAiring: true }} />
         </>

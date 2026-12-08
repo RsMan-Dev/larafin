@@ -10,7 +10,7 @@ const DIRS: Record<string, [number, number]> = {
 
 // Every control a remote must reach, not only the ones marked `data-nav`.
 const TARGETS =
-    '[data-nav], a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    '[data-nav]:not([disabled]), a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const isField = (el: EventTarget | null): boolean =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(el.type));
@@ -123,11 +123,15 @@ export function installNav(): () => void {
         if (document.activeElement && document.activeElement !== document.body) return;
         // In the webOS app the page sits in an iframe: until something inside takes the focus, no key reaches it.
         const first = () =>
-            [...document.querySelectorAll<HTMLElement>('main [data-nav]'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
+            [...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
                 (el) => visible(el) && !isField(el),
             ) ?? null;
         const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries > 15 ? null : first());
-        if (el) el.focus();
+        if (el) {
+            // The webOS app's frame holds the keys until the page asks for them.
+            window.focus();
+            el.focus();
+        }
         else if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
     };
     if (isTv()) autofocus(20);
