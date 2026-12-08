@@ -41,6 +41,12 @@ pub async fn user(Authenticated(user): Authenticated<User>, Params(id): Params<S
     Ok(inertia::render("Admin/User", props! { section => "users", id }))
 }
 
+/// `extensions/{id}`: one extension's settings and tasks.
+pub async fn extension(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Page> {
+    user.authorize(AdminPolicy::manage, ()).await?;
+    Ok(inertia::render("Admin/Extension", props! { section => "extensions", id }))
+}
+
 async fn page(user: &User, section: String, id: Option<String>) -> laravel::Result<Page> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let component = PAGES.iter().find(|(name, _)| *name == section).map(|(_, page)| *page).or_abort(404)?;

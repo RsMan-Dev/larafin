@@ -38,6 +38,7 @@ pub fn routes(route: &mut Router) {
         route.get("/web/preferences/{section}", web::preferences);
         route.get("/web/admin", admin::dashboard);
         route.get("/web/admin/users/{id}", admin::user);
+        route.get("/web/admin/extensions/{id}", admin::extension);
         route.get("/web/admin/{section}", admin::section);
     });
     });

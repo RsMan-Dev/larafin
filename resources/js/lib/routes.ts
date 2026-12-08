@@ -39,6 +39,7 @@ const lazy: Record<string, () => Promise<Module>> = {
     'Admin/Tasks': () => import('../pages/Admin/Tasks'),
     'Admin/Extensions': () => import('../pages/Admin/Extensions'),
     'Admin/User': () => import('../pages/Admin/User'),
+    'Admin/Extension': () => import('../pages/Admin/Extension'),
     'Admin/Users': () => import('../pages/Admin/Users'),
     'Wizard/Finish': () => import('../pages/Wizard/Finish'),
     'Wizard/Library': () => import('../pages/Wizard/Library'),
@@ -70,6 +71,7 @@ const links: [RegExp, string][] = [
     [/^\/web\/admin$/, 'Admin/Dashboard'],
     [/^\/web\/admin\/users$/, 'Admin/Users'],
     [/^\/web\/admin\/users\/[^/]+$/, 'Admin/User'],
+    [/^\/web\/admin\/extensions\/[^/]+$/, 'Admin/Extension'],
 ];
 
 const warmed = new Map<string, number>();

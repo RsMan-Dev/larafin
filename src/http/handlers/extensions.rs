@@ -25,6 +25,7 @@ pub struct Listed {
     #[serde(flatten)]
     manifest: Manifest,
     enabled: bool,
+    builtin: bool,
     error: Option<String>,
     server: bool,
     client: bool,
@@ -40,6 +41,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
             values: extensions::settings(&e.manifest.id).await?,
             manifest: e.manifest.clone(),
             enabled: e.enabled,
+            builtin: e.builtin,
             error: e.error.clone(),
             server: e.server.is_some(),
             client: e.client,

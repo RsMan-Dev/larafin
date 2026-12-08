@@ -29,12 +29,24 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --profile $PROFILE --locked && cp target/$PROFILE/larafin /usr/local/bin/larafin
 
+# The extensions shipped with larafin, built to WebAssembly; the server installs them on start.
+FROM rust:1-trixie AS extensions
+ENV CARGO_TARGET_DIR=/src/extensions/target
+WORKDIR /src
+RUN rustup target add wasm32-wasip2
+COPY wit wit
+COPY extensions extensions
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/extensions/target \
+    sh extensions/build.sh --locked && rm -r storage/extensions/hello
+
 # Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
 FROM jellyfin/jellyfin:10.11.11
 WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public
 COPY resources/views resources/views
+COPY --from=extensions /src/storage/extensions resources/extensions
 # SERVER_PORT matches the served port: extensions call the API back through it.
 ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 \
     FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \

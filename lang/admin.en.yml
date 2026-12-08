@@ -67,6 +67,10 @@ extensions:
   title: Extensions
   none: No extension installed.
   enabled: Enabled
+  settings: Settings
+  builtin: Built-in
+  tasks: Tasks
+  missing: Extension not found.
 general:
   title: General settings
   server: Server

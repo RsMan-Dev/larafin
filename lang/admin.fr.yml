@@ -67,6 +67,10 @@ extensions:
   title: Extensions
   none: Aucune extension installée.
   enabled: Activée
+  settings: Paramètres
+  builtin: Intégrée
+  tasks: Tâches
+  missing: Extension introuvable.
 general:
   title: Paramètres généraux
   server: Serveur

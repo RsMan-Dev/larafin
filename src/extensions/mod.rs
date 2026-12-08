@@ -66,6 +66,8 @@ pub struct Extension {
     /// Changes with any file of the folder: the client's cache key.
     pub stamp: u64,
     pub enabled: bool,
+    /// Shipped in the image: it can be turned off, never removed.
+    pub builtin: bool,
     pub client: bool,
     pub style: bool,
     /// Its translations, `lang.<language>.yml`: the languages found.
@@ -165,19 +167,28 @@ pub async fn start() -> laravel::Result<()> {
     Ok(())
 }
 
+/// The extensions built into the image: loaded from there, never copied, so none can be deleted; a folder of the same id in `dir()` overrides one.
+fn bundled() -> PathBuf {
+    laravel::config().section::<App>().resource_path("extensions").into()
+}
+
 fn folder_of(root: &Path, path: &Path) -> Option<String> {
     path.strip_prefix(root).ok()?.components().next()?.as_os_str().to_str().map(str::to_owned)
 }
 
 pub async fn load_all() -> laravel::Result<()> {
     let mut names = Vec::new();
-    if let Ok(mut entries) = tokio::fs::read_dir(dir()).await {
-        while let Some(entry) = entries.next_entry().await? {
-            if entry.file_type().await?.is_dir() {
-                names.push(entry.file_name().to_string_lossy().into_owned());
+    for root in [bundled(), dir()] {
+        if let Ok(mut entries) = tokio::fs::read_dir(root).await {
+            while let Some(entry) = entries.next_entry().await? {
+                if entry.file_type().await?.is_dir() {
+                    names.push(entry.file_name().to_string_lossy().into_owned());
+                }
             }
         }
     }
+    names.sort();
+    names.dedup();
     for name in names {
         reload(&name).await?;
     }
@@ -186,13 +197,14 @@ pub async fn load_all() -> laravel::Result<()> {
 
 /// Loads or unloads the extension of one folder; a broken one stays listed with its error.
 pub async fn reload(folder: &str) -> laravel::Result<()> {
-    let path = dir().join(folder);
-    let manifest_file = path.join("extension.json");
-    if !manifest_file.exists() {
-        LOADED.write().unwrap().retain(|_, e| e.dir != path);
+    let local = dir().join(folder);
+    let path = if local.join("extension.json").exists() { local.clone() } else { bundled().join(folder) };
+    if !path.join("extension.json").exists() {
+        LOADED.write().unwrap().retain(|_, e| e.dir != local);
         return Ok(());
     }
-    let extension = load(folder, path).await;
+    let mut extension = load(folder, path).await;
+    extension.builtin = bundled().join(folder).join("extension.json").exists();
     if extension.error.is_some() {
         tracing::error!(extension = folder, error = extension.error.as_deref(), "extension not loaded");
     }
@@ -228,7 +240,7 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     };
     let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().is_none_or(|v| v != b"0");
     let langs = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
-    Extension { stamp: stamp(&dir), langs, client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
+    Extension { stamp: stamp(&dir), langs, builtin: false, client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
 }
 
 fn stamp(dir: &Path) -> u64 {
