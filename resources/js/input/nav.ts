@@ -49,6 +49,15 @@ const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComput
 
 const ROW = '.scroller, [data-row]';
 
+/** On screen: inside the window and, for a card, inside its row's box rather than scrolled out of it. */
+const shown = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const box = el.closest('.scroller')?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight };
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    return x > Math.max(0, box.left) && x < Math.min(window.innerWidth, box.right) && y > Math.max(0, box.top) && y < Math.min(window.innerHeight, box.bottom);
+};
+
 /** The nearest control in `dir`: by the gap between edges, a sideways offset counting double. */
 function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number], anyLine = false): HTMLElement | undefined {
     const c = cur.getBoundingClientRect();
@@ -164,7 +173,8 @@ function onKey(e: KeyboardEvent) {
     const cur = items.find((el) => el === document.activeElement);
     // Only what lies on screen in that direction counts, never the document order.
     // Left or right with nothing on this line takes the nearest control that way above or below (a season list starting left of the buttons).
-    const next = cur ? (nearest(cur, items, dir) ?? (dir[0] ? nearest(cur, items, dir, true) : undefined)) : (items.find((el) => el.closest('main')) ?? items[0]);
+    // That fallback only takes what is on screen: a card scrolled out of another row is not where the eye goes.
+    const next = cur ? (nearest(cur, items, dir) ?? (dir[0] ? nearest(cur, items.filter(shown), dir, true) : undefined)) : (items.find((el) => el.closest('main')) ?? items[0]);
     if (next) follow(next, e.repeat);
     // On TV, Left with nothing further left anywhere opens the side drawer, as the remote has no other way to it.
     else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();

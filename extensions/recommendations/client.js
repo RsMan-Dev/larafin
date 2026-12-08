@@ -1,4 +1,4 @@
-// Orders the home: the pinned sections first, then the server's plan of the day, where the libraries' own
+// Orders the home: the pinned sections first (my media, the way to everything, then what is in progress), then the server's plan of the day, where the libraries' own
 // shelves sit among the recommendations; "Voir plus" (or reaching the end) brings the next page.
 
 /** Library items by id, in the plan's order. */
