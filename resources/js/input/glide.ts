@@ -13,6 +13,9 @@ const clamp = (v: number, hi: number) => Math.max(0, Math.min(v, hi));
 /** Where `box` is heading: its target while it glides, else where it stands. */
 export const heading = (box: Box) => scrolls.get(box) ?? pos(box);
 
+/** A new page drops the previous page's scroll targets. */
+export const stopGlides = () => scrolls.clear();
+
 export function glideTo(box: Box, x: number, y: number) {
     const m = max(box);
     scrolls.set(box, { x: clamp(x, m.x), y: clamp(y, m.y) });
@@ -24,10 +27,15 @@ const ring = document.createElement('div');
 ring.className = 'nav-cursor';
 let focused: HTMLElement | null = null;
 let at: { x: number; y: number; w: number; h: number } | null = null;
+// Scroll offsets under the cursor last frame: the ring moves with scrolled content at once, only its own moves ease.
+let under: { row: Element | null; wx: number; wy: number; rx: number; ry: number } | null = null;
+const offsets = (el: HTMLElement) => {
+    const row = el.closest('.scroller');
+    return { row, wx: window.scrollX, wy: window.scrollY, rx: row?.scrollLeft ?? 0, ry: row?.scrollTop ?? 0 };
+};
 
 const target = () => {
-    // The drawer marks its focused entry with its own fill.
-    if (!focused?.isConnected || document.activeElement !== focused || focused.closest('[data-drawer]')) return null;
+    if (!focused?.isConnected || document.activeElement !== focused) return null;
     const box = focused.querySelector<HTMLElement>('.card-frame') ?? focused;
     const r = box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
@@ -62,6 +70,15 @@ function step(now: number) {
     const t = target();
     ring.style.opacity = t ? '1' : '0';
     if (t) {
+        const o = offsets(focused!);
+        if (at && under) {
+            // Into another row: only the page's own scroll carries the ring along.
+            const same = under.row === o.row;
+            const dx = o.wx - under.wx + (same ? o.rx - under.rx : 0);
+            const dy = o.wy - under.wy + (same ? o.ry - under.ry : 0);
+            at = { ...at, x: at.x - dx, y: at.y - dy };
+        }
+        under = o;
         const from = at ?? t;
         const lerp = (a: number, b: number) => (Math.abs(b - a) < 0.5 ? b : a + (b - a) * k);
         at = { x: lerp(from.x, t.x), y: lerp(from.y, t.y), w: lerp(from.w, t.w), h: lerp(from.h, t.h) };
@@ -69,7 +86,10 @@ function step(now: number) {
         ring.style.width = `${at.w}px`;
         ring.style.height = `${at.h}px`;
         busy ||= at.x !== t.x || at.y !== t.y || at.w !== t.w || at.h !== t.h;
-    } else at = null;
+    } else {
+        at = null;
+        under = null;
+    }
     running = busy;
     if (busy) kick();
 }

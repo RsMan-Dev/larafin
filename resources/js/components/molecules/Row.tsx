@@ -61,7 +61,8 @@ export default function Row(props: {
                     onScroll={() => {
                         if (!frame) frame = requestAnimationFrame(update);
                     }}
-                    class="scroller flex snap-x snap-proximity space-x-[0.75rem] overflow-x-auto py-[0.375rem] [&>*]:snap-start"
+                    // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
+                    class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
                     <For each={props.items}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}

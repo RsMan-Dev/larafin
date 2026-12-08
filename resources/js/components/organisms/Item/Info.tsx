@@ -68,26 +68,24 @@ export default function Info(props: { item: Entry }) {
                     </For>
                 </div>
             </Show>
-            <div class="grid gap-[1.5rem] md:grid-cols-2">
+            {/* items-start: a short table must not stretch to the stream pickers' height. */}
+            <div class="grid items-start gap-[1.5rem] md:grid-cols-2">
                 {rows().length > 0 && (
                     <dl class="surface overflow-hidden text-sm">
                         <For each={rows()}>
                             {([label, list]) => (
-                                <div class="flex justify-between space-x-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
+                                <div class="flex items-center justify-between space-x-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
                                     <dt class="font-semibold text-soft">{label}</dt>
-                                    <dd class="text-right text-muted">
+                                    <dd class="flex flex-wrap justify-end gap-2">
                                         <For each={list}>
-                                            {(x, i) => (
-                                                <>
-                                                    {i() > 0 ? ', ' : ''}
-                                                    <Link
-                                                        href={`/web/items/${x.Id ?? ''}`}
-                                                        class="focusable rounded"
-                                                        data-nav
-                                                    >
-                                                        {x.Name}
-                                                    </Link>
-                                                </>
+                                            {(x) => (
+                                                <Link
+                                                    href={`/web/items/${x.Id ?? ''}`}
+                                                    class="focusable rounded-[0.33rem] bg-raised px-[0.5rem] py-[0.15rem] font-semibold text-soft"
+                                                    data-nav
+                                                >
+                                                    {x.Name}
+                                                </Link>
                                             )}
                                         </For>
                                     </dd>

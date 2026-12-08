@@ -2,7 +2,7 @@
     @apply inline-block rounded-full bg-transparent px-4 py-2 text-sm font-medium whitespace-nowrap text-soft transition-colors;
 }
 .nav-link:hover,
-.nav-link:focus {
+html:not([data-layout='tv']) .nav-link:focus {
     @apply bg-veil/10 text-fg;
 }
 .nav-link[aria-current='page'],

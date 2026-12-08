@@ -118,7 +118,7 @@ export default function AppShell(props: {
         // The bar is see-through only at the top: scrolled content must not show under its buttons.
         makeEventListener(window, 'scroll', () => setAtTop(window.scrollY < 8), { passive: true });
         makeEventListener(window, 'keydown', (e) => {
-            if (e.key === 'Escape') setOpen(false);
+            if (e.key === 'Escape' || (e.key === 'ArrowRight' && isTv())) setOpen(false);
         });
     });
 

@@ -6,7 +6,7 @@
     @apply bg-transparent p-0;
 }
 .icon:hover,
-.icon:focus {
+html:not([data-layout='tv']) .icon:focus {
     @apply bg-veil/10;
 }
 .icon.big {

@@ -1,7 +1,7 @@
 import { router } from '../lib/inertia';
 import { localPref } from '../lib/prefs';
 import { isTv } from '../hooks/appearance';
-import { glideTo, heading, installCursor } from './glide';
+import { glideTo, heading, installCursor, stopGlides } from './glide';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
@@ -35,11 +35,15 @@ function closeLayer(layer: HTMLElement, e: KeyboardEvent) {
     if (layer instanceof HTMLDialogElement) {
         if (!e.isTrusted) layer.dispatchEvent(new Event('cancel', { cancelable: true }));
     } else document.querySelector<HTMLElement>('[aria-expanded="true"]')?.click();
+    refocus(layer);
+}
+
+/** Once `layer` has closed, the control that opened it takes the focus back. */
+const refocus = (layer: HTMLElement) =>
     setTimeout(() => {
         const active = document.activeElement;
         if ((!active || active === document.body || layer.contains(active)) && opener?.isConnected) opener.focus();
     });
-}
 
 const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
@@ -60,7 +64,8 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
         const across = dx ? Math.max(0, r.top - c.bottom, c.top - r.bottom) : Math.max(0, r.left - c.right, c.left - r.right);
         // Left and right stay on the current line: at the end of a row nothing moves, as on Netflix.
-        if (dx && across > 0) continue;
+        // The fixed header is a line of its own, even over a card scrolled beneath it.
+        if ((dx && across > 0) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
         const s = gap + 2 * across + (across ? along / 4 : 0);
         if (s < score) {
             score = s;
@@ -112,6 +117,9 @@ const unlock = (el: HTMLElement) => {
 };
 
 let moving = false;
+// A held arrow moves at most this often, so the eye can follow the cursor.
+const REPEAT_MS = 150;
+let lastMove = 0;
 function onKey(e: KeyboardEvent) {
     if (e.defaultPrevented || location.pathname.endsWith('/play')) return;
     const target = e.target as HTMLElement | null;
@@ -144,7 +152,8 @@ function onKey(e: KeyboardEvent) {
     if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || (target instanceof HTMLSelectElement && !isTv())) return;
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
-    if (moving) return;
+    if (moving || (e.repeat && e.timeStamp - lastMove < REPEAT_MS)) return;
+    lastMove = e.timeStamp;
     moving = true;
     requestAnimationFrame(() => (moving = false));
     const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(visible);
@@ -154,6 +163,8 @@ function onKey(e: KeyboardEvent) {
     if (next) follow(next, e.repeat);
     // On TV, Left with nothing further left opens the side drawer, as the remote has no other way to it.
     else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();
+    // And Right closes it again (AppShell listens), handing the focus back to the page.
+    else if (isTv() && dir[0] > 0 && topLayer()?.matches('[data-drawer]')) refocus(topLayer()!);
 }
 document.addEventListener('keydown', onKey);
 if (isTv()) installCursor();
@@ -168,6 +179,7 @@ const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `
 let timer = 0;
 export function installNav() {
     clearTimeout(timer);
+    stopGlides();
     // The focus left over from the previous page is not the user's choice on this one.
     let picked = document.activeElement;
     // A row's first card before anything else, as on Netflix; then the page's own controls.

@@ -4,23 +4,23 @@ button,
     @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
 }
 button:hover,
-button:focus,
+html:not([data-layout='tv']) button:focus,
 .btn:hover,
-.btn:focus {
+html:not([data-layout='tv']) .btn:focus {
     @apply bg-veil/20;
 }
 .primary {
     @apply bg-accent text-accent-on;
 }
 .primary:hover,
-.primary:focus {
+html:not([data-layout='tv']) .primary:focus {
     @apply bg-accent-strong;
 }
 .danger {
     @apply bg-red-500/15 text-red-300;
 }
 .danger:hover,
-.danger:focus {
+html:not([data-layout='tv']) .danger:focus {
     @apply bg-red-500/30;
 }
 /* Space between an icon and its text: flex gap is unknown to Chrome 61. */
@@ -42,7 +42,7 @@ button > * + *,
     text-align: inherit;
 }
 .bare:hover,
-.bare:focus {
+html:not([data-layout='tv']) .bare:focus {
     background: none;
 }
 .bare > * + * {

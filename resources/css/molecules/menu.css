@@ -3,6 +3,6 @@
     outline: none;
 }
 .menu-item:hover,
-.menu-item:focus {
+html:not([data-layout='tv']) .menu-item:focus {
     @apply bg-veil/10 text-fg;
 }

@@ -1,4 +1,4 @@
-import { createSignal, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { MediaStreamJson } from '../../../api/types.gen';
 import { isItem, type Entry } from '../../../lib/items';
@@ -41,22 +41,23 @@ export default function Sources(props: { item: Entry }) {
                 )}
                 {streams('Video').length > 0 && (
                     <Row label={t('item.details.sources.video')}>
-                        <select class="min-w-0 flex-1" disabled>
-                            <For each={streams('Video')}>{(s) => <option>{label(s)}</option>}</For>
-                        </select>
+                        <span class="min-w-0 flex-1 text-muted">{streams('Video').map(label).join(', ')}</span>
                     </Row>
                 )}
                 {streams('Audio').length > 0 && (
                     <Row label={t('item.details.sources.audio')}>
-                        <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1" disabled={streams('Audio').length < 2}>
-                            <For each={streams('Audio')}>
-                                {(s) => (
-                                    <option value={s.Index ?? undefined} selected={s.Index === source()?.DefaultAudioStreamIndex}>
-                                        {label(s)}
-                                    </option>
-                                )}
-                            </For>
-                        </select>
+                        {/* A single track is no choice: plain text, not a picker that looks usable. */}
+                        <Show when={streams('Audio').length > 1} fallback={<span class="min-w-0 flex-1 text-muted">{label(streams('Audio')[0])}</span>}>
+                            <select name="AudioStreamIndex" data-item={props.item.Id} class="min-w-0 flex-1">
+                                <For each={streams('Audio')}>
+                                    {(s) => (
+                                        <option value={s.Index ?? undefined} selected={s.Index === source()?.DefaultAudioStreamIndex}>
+                                            {label(s)}
+                                        </option>
+                                    )}
+                                </For>
+                            </select>
+                        </Show>
                     </Row>
                 )}
                 {streams('Subtitle').length > 0 && (
