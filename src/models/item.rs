@@ -247,6 +247,17 @@ impl laravel::search::Searchable for Item {}
 
 impl Hooks for Item {
     async fn creating(item: &mut Draft<Self>) -> laravel::Result<()> {
+        // Jellyfin's own id for a file or folder, so a switch to Jellyfin and back keeps every link and reading state;
+        // a second library over the same file (Jellyfin shares one item) keeps a fresh id.
+        if item.get(Item::id).is_none() {
+            if let (Some(kind), Some(Some(path))) = (item.get(Item::kind), item.get(Item::path)) {
+                if let Some(id) = crate::jellyfin::name_id::item_id(kind, path) {
+                    if !Item::query().filter(Item::id.eq(id)).exists().await? {
+                        item.set(Item::id, id);
+                    }
+                }
+            }
+        }
         if let Some(key) = item.get(Item::name).map(|name| Item::search_key(&name)) {
             item.set(Item::search_name, key);
         }

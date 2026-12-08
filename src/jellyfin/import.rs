@@ -435,9 +435,9 @@ fn location(path: &str) -> Option<(&'static str, String)> {
     }
 }
 
-/// `<media>` path without its `/media/` prefix; other paths are not kept.
+/// A path under `JELLYFIN_MEDIA_ROOT`, without that prefix; other paths are not kept.
 fn media_rel(path: &str) -> Option<&str> {
-    path.strip_prefix("/media/")
+    path.strip_prefix(&super::name_id::media_root())?.strip_prefix('/')
 }
 
 /// A stream as JSON: snake_case keys, nulls omitted, type written as its name.
@@ -503,9 +503,9 @@ async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Result<Vec<Libr
     Ok(libraries)
 }
 
-/// `<Path>` values under `/media/`, without that prefix.
+/// `<Path>` values under `JELLYFIN_MEDIA_ROOT`, without that prefix.
 fn xml_paths(xml: &str) -> Vec<String> {
-    xml.split("<Path>").skip(1).filter_map(|s| s.split_once("</Path>")?.0.strip_prefix("/media/")).map(str::to_owned).collect()
+    xml.split("<Path>").skip(1).filter_map(|s| media_rel(s.split_once("</Path>")?.0)).map(str::to_owned).collect()
 }
 
 fn library(l: &Library, tvshows: bool) -> Values {

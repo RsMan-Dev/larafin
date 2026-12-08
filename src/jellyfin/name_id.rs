@@ -30,6 +30,29 @@ pub fn folder_id(path: &str) -> Uuid {
     guid(&format!("MediaBrowser.Controller.Entities.Folder{}", path.trim_end_matches('/').to_lowercase()))
 }
 
+/// Jellyfin's id of an item read from a file or folder, `GetNewItemId(path, type)` with case-sensitive ids (its
+/// default), so a Jellyfin scanning the same files finds the same ids; `None` for a kind it names otherwise.
+pub fn item_id(kind: &str, path: &str) -> Option<Uuid> {
+    let class = match kind {
+        "Movie" => "Movies.Movie",
+        "Series" | "Season" | "Episode" => &format!("TV.{kind}"),
+        "Audio" | "MusicAlbum" | "MusicArtist" => &format!("Audio.{kind}"),
+        "Video" | "MusicVideo" | "Trailer" | "Book" | "AudioBook" | "Photo" | "PhotoAlbum" => kind,
+        _ => return None,
+    };
+    Some(guid(&format!("MediaBrowser.Controller.Entities.{class}{}", jellyfin_path(path))))
+}
+
+/// The path Jellyfin sees for a path of the `media` disk.
+pub fn jellyfin_path(path: &str) -> String {
+    format!("{}/{}", media_root(), path.trim_start_matches('/'))
+}
+
+/// `JELLYFIN_MEDIA_ROOT` without its trailing slash.
+pub fn media_root() -> String {
+    laravel::config().section::<crate::config::services::Jellyfin>().media_root.trim_end_matches('/').to_owned()
+}
+
 /// Jellyfin's `Etag`: its `GetMD5` of the item's last save, here its update time as text.
 pub fn etag(saved: &str) -> String {
     guid(saved).simple().to_string()
@@ -56,7 +79,16 @@ fn folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::name_id;
+    use super::{guid, name_id};
+
+    /// Ids read from a Jellyfin 12.4 database, for files under `/media`.
+    #[test]
+    fn matches_the_ids_jellyfin_gives_files() {
+        let movie = "MediaBrowser.Controller.Entities.Movies.Movie/media/movies/Alpha Test (2001)/Alpha Test (2001).mp4";
+        assert_eq!(guid(movie).simple().to_string(), "4d6273f78edac97feec3c827a790faee");
+        let book = "MediaBrowser.Controller.Entities.AudioBook/media/books/Le Livre Audio/livre.m4b";
+        assert_eq!(guid(book).simple().to_string(), "240f11218587e8492c07479c25e44d71");
+    }
 
     #[test]
     fn matches_the_ids_jellyfin_computes() {

@@ -18,4 +18,7 @@ pub struct Tmdb {
 pub struct Jellyfin {
     #[env("JELLYFIN_CONFIG_DIR", default = "storage/dev/jfconfig")]
     pub config_dir: String,
+    /// The folder Jellyfin sees the `media` disk under: a path there is ours without this prefix.
+    #[env("JELLYFIN_MEDIA_ROOT", default = "/media")]
+    pub media_root: String,
 }

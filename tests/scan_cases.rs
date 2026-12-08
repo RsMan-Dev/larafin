@@ -71,6 +71,8 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 
     // A movie in its own folder is named by it, year included, as Jellyfin's resolver does; an NFO title wins.
     let alien = Item::query().filter(Item::name.eq("Alien (1979)") & Item::primary_version_id.is_null()).first_or_fail().await?;
+    // Its id is the one Jellyfin gives the same file, so switching servers keeps it.
+    assert_eq!(Some(alien.id), app::jellyfin::name_id::item_id("Movie", alien.path.as_deref().unwrap()));
     let shown = app.get(format!("/Items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!((shown["SortName"].as_str(), shown["ProductionYear"].as_i64()), (Some("alien (0000001979)"), Some(1979)));

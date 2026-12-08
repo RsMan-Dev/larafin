@@ -10,8 +10,8 @@ config (`JELLYFIN_CONFIG_DIR`, défaut `storage/dev/jfconfig`). Écriture en lot
 
 ## Bibliothèques
 Une par ligne `…Entities.CollectionFolder` (Id, Name). Chemins : balises `<Path>` de
-`<config>/root/default/<Name>/options.xml`, gardés s'ils commencent par `/media/`, stockés sans ce préfixe (`["movies"]`).
-Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, sinon `movies`.
+`<config>/root/default/<Name>/options.xml`, gardés s'ils sont sous `JELLYFIN_MEDIA_ROOT` (défaut `/media`), stockés sans ce préfixe (`["movies"]`).
+Sans chemin sous cette racine : ignorée. kind = `tvshows` si un item Series y tombe, sinon `movies`.
 
 ## Items
 - library_id : bibliothèque dont un chemin préfixe le chemin de l'item (aucune pour BoxSet).
@@ -19,20 +19,20 @@ Sans chemin `/media/` : ignorée. kind = `tvshows` si un item Series y tombe, si
 - name, sort_name (repli Name), original_title, overview, tagline (`Tagline`), year (`ProductionYear`), index_number,
   parent_index_number, runtime_seconds (`RunTimeTicks` / 10 000 000, arrondi), community_rating, critic_rating, official_rating, size.
 - original_language : `OriginalLanguage` (colonne de Jellyfin 12, absente en 10.11 : null).
-- path : Path sans `/media/` (null sinon). premiere_date, end_date : partie date. created_at = DateCreated
+- path : Path sans la racine (null sinon). premiere_date, end_date : partie date. created_at = DateCreated
   (`2025-12-20 14:46:43.5205865`, fraction tronquée).
 - studios, tags : colonnes `Studios`, `Tags` séparées par `|` → tableau JSON, null si vide.
 - provider_ids : `BaseItemProviders` (ProviderId → ProviderValue), null si aucun.
 - images : `BaseItemImageInfos` → `[{type, disk, path, blurhash, width, height, modified}]` (modified en secondes Unix).
   ImageType : 0 Primary, 1 Art, 2 Backdrop, 3 Banner, 4 Logo, 5 Thumb, 6 Disc, 7 Box, 8 Screenshot, 9 Menu, 10 Chapter,
   11 BoxRear, 12 Profile. Chemins : `/config/x`→(`jellyfin`, `x`) ; `%MetadataPath%/x`→(`jellyfin`, `metadata/x`) ;
-  `%AppDataPath%/x`→(`jellyfin`, `data/x`) ; `/media/x`→(`media`, `x`) ; sinon image ignorée.
+  `%AppDataPath%/x`→(`jellyfin`, `data/x`) ; `<JELLYFIN_MEDIA_ROOT>/x`→(`media`, `x`) ; sinon image ignorée.
 - media (Movie, Episode) : `{container, streams, chapters}`. container = extension du fichier en minuscules. streams :
   `MediaStreamInfos` par StreamIndex, clés en snake_case (`is_default`, `bit_rate`…), nulls omis : Index, Type écrit en nom (0→"Audio", 1→"Video",
   2→"Subtitle", 3→"EmbeddedImage", 4→"Data", 5→"Lyric"), Codec, Language, Title, IsDefault, IsForced, IsExternal,
   IsHearingImpaired, Channels, ChannelLayout, BitRate, BitDepth, SampleRate, Width, Height, AverageFrameRate,
   RealFrameRate, Profile, Level, PixelFormat, ColorPrimaries, ColorSpace, ColorTransfer, AspectRatio, IsInterlaced,
-  Path (règle `/media/`), IsOriginal (Jellyfin 12 seulement). chapters : `Chapters` par ChapterIndex → `{start_seconds, name}` (StartPositionTicks / 10 000 000, flottant).
+  Path (même règle), IsOriginal (Jellyfin 12 seulement). chapters : `Chapters` par ChapterIndex → `{start_seconds, name}` (StartPositionTicks / 10 000 000, flottant).
   Les noms de colonnes listés ci-dessus sont ceux de Jellyfin ; on les écrit en snake_case (`AverageFrameRate`→`average_frame_rate`).
 
 ## Genres, personnes
