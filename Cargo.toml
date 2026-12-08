@@ -15,7 +15,8 @@ path = "tests/main.rs"
 name = "app"
 
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search"] }
+# Pinned to the fork branch of laravel/rust-framework#929 (merged with 0.x): back to crates.io once released.
+laravel-rust = { git = "https://github.com/RsMan-Dev/rust-framework", rev = "567e8fff5f1e1fda7893d51d38a226771a533227", features = ["database-sqlite", "database-postgres", "search"] }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
 # remove with src/openapi when laravel-rust describes its routes itself.
 aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
@@ -53,6 +54,12 @@ debug = "line-tables-only"
 debug = false
 
 [profile.release]
-# Whole-program optimisation: about 10 % faster per request, a few more minutes to build.
+# ThinLTO: cross-crate inlining on every core, minutes faster to build than a full LTO.
+lto = "thin"
+
+# Published builds (the Docker image): full LTO on one codegen unit, the smallest binary.
+[profile.dist]
+inherits = "release"
 lto = true
 codegen-units = 1
+

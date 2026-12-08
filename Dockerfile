@@ -16,7 +16,7 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked && cp target/release/larafin /usr/local/bin/larafin
+    cargo build --profile dist --locked && cp target/dist/larafin /usr/local/bin/larafin
 
 # Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
 FROM jellyfin/jellyfin:10.11.11

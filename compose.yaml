@@ -1,0 +1,38 @@
+# Builds larafin from this repository and runs it on PostgreSQL.
+# Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
+services:
+  larafin:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8096}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/larafin
+    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin serve --host 0.0.0.0 --port 8096"]
+    ports:
+      - "${PORT:-8096}:8096"
+    volumes:
+      - storage:/app/storage
+      - ${MEDIA_DIR:-./media}:/media
+    restart: unless-stopped
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: larafin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: larafin
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "larafin", "-d", "larafin"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  storage:
+  db:

@@ -6,3 +6,4 @@ public/hot
 storage
 .env
 .git
+.cargo/config.local.toml
