@@ -42,6 +42,8 @@ type PlayerProps = {
     position_seconds: number;
     next: string | null;
     live?: boolean;
+    // the version picked on the item page; progress stays on the item
+    source?: string;
 };
 
 const TICKS_PER_SECOND = 10_000_000;
@@ -110,14 +112,16 @@ export default function Player(props: PlayerProps) {
         const i = info();
         return i?.Type === 'TvChannel' ? i.CurrentProgram?.Id : undefined;
     };
-    const tracks = (type: string) => (info()?.MediaStreams ?? []).filter((s) => s.Type === type);
+    const src = () => props.source ?? props.item.Id;
+    const media = () => info()?.MediaSources?.find((m) => m.Id?.replace(/-/g, '') === src().replace(/-/g, '')) ?? info()?.MediaSources?.[0];
+    const tracks = (type: string) => ((media() as Pick<Item, 'MediaStreams'> | undefined)?.MediaStreams ?? info()?.MediaStreams ?? []).filter((s) => s.Type === type);
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
     const { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession } = createStream({
         video: () => video,
-        itemId: props.item.Id,
+        itemId: src(),
         direct: props.stream,
         tracks,
         forceBurn,
@@ -203,7 +207,7 @@ export default function Player(props: PlayerProps) {
         const before = source();
         setAudio(a);
         setSubtitle(s);
-        subs.show(subStream(), (info()?.MediaSources?.[0] as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
+        subs.show(subStream(), (media() as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
         setOpenMenu(null);
         // Before the first load, the tracks only shape its URL.
         if (source() === before || !picked()) return;
@@ -293,20 +297,20 @@ export default function Player(props: PlayerProps) {
 
     onMount(() => {
         onCleanup(watchMouseIdle());
-        subs = createSubs(video, props.item.Id, () => (setForceBurn(true), pick(audio(), subtitle())));
+        subs = createSubs(video, src(), () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         const loaded: Promise<Detail | Channel> = props.live ? LiveTv_channel({ path: { channelId: props.item.Id } }) : Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } });
         void loaded.then((item) => {
             if (!isItem(item) && item.Type !== 'TvChannel') return;
             setInfo(item);
-            const media = (item.MediaSources?.[0] ?? {}) as {
+            const chosenMedia = (item.MediaSources?.find((m) => m.Id?.replace(/-/g, '') === src().replace(/-/g, '')) ?? item.MediaSources?.[0] ?? {}) as {
                 DefaultAudioStreamIndex?: number;
                 DefaultSubtitleStreamIndex?: number;
             };
             const chosen = pickedTracks(props.item.Id);
             pick(
-                chosen?.audioStreamIndex ?? media.DefaultAudioStreamIndex ?? null,
-                chosen?.subtitleStreamIndex ?? media.DefaultSubtitleStreamIndex ?? -1,
+                chosen?.audioStreamIndex ?? chosenMedia.DefaultAudioStreamIndex ?? null,
+                chosen?.subtitleStreamIndex ?? chosenMedia.DefaultSubtitleStreamIndex ?? -1,
             );
         }, fail).then(() => setPicked(true));
         void customPrefs().then(setPrefs);
@@ -368,7 +372,7 @@ export default function Player(props: PlayerProps) {
                             kind="subtitles"
                             srclang={s.Language ?? undefined}
                             label={label(s)}
-                            src={`/videos/${props.item.Id}/${props.item.Id}/subtitles/${s.Index}/stream.vtt`}
+                            src={`/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`}
                             ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
                             onLoad={(e) => shiftCues(e.currentTarget.track, 0, subOffset())}
                         />
@@ -391,7 +395,7 @@ export default function Player(props: PlayerProps) {
                 next={Boolean(next())}
                 chapters={chapters()}
                 itemId={props.item.Id}
-                trick={pickTrick(info() as TrickSource | null, (info()?.MediaSources?.[0] as { Id?: string } | undefined)?.Id ?? props.item.Id)}
+                trick={pickTrick(info() as TrickSource | null, media()?.Id ?? src())}
                 record={airingId() ? <RecordButton programId={airingId()!} /> : undefined}
                 remaining={showRemaining()}
                 onToggleRemaining={() => {

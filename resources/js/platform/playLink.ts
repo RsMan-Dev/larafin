@@ -1,9 +1,12 @@
 import { Items_indexUsersByUserId } from '../api/apis/Items';
+import { Playback_stopped } from '../api/apis/Playback';
+import { Userdata_played } from '../api/apis/Userdata';
 import { userId } from '../lib/api';
+import { router } from '../lib/inertia';
 
 // Imported by the components that show play links: the click hands the player its tracks and queue.
 
-export type Tracks = { audioStreamIndex?: number; subtitleStreamIndex?: number };
+export type Tracks = { audioStreamIndex?: number; subtitleStreamIndex?: number; mediaSourceId?: string };
 const TRACKS = 'larafin_tracks';
 const QUEUE = 'larafin_queue';
 
@@ -35,15 +38,20 @@ export const pickedTracks = (id: string): Tracks | null => {
 
 // The app plays video in ExoPlayer, as jellyfin-web's ExoPlayerPlugin does: its WebView refuses play() a few seconds after the click.
 const onPlayLink = (e: MouseEvent) => {
-    const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href$="/play"]') : null;
-    if (!link) return;
+    const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href*="/play"]') : null;
+    if (!link?.pathname.endsWith('/play')) return;
     // photos and books open in the WebView, not in ExoPlayer
     if (link.dataset.media === 'Photo' || link.dataset.media === 'Book') return;
     const id = link.pathname.split('/').at(-2) ?? '';
-    const tracks = {
+    const tracks: Tracks = {
         audioStreamIndex: picked(id, 'AudioStreamIndex'),
         subtitleStreamIndex: picked(id, 'SubtitleStreamIndex'),
     };
+    // another version picked on the item page plays in its place, as Jellyfin's mediaSourceId
+    const version = document.querySelector<HTMLSelectElement>(`select[name=MediaSourceId][data-item="${id}"]`)?.value;
+    const other = version && version.replace(/-/g, '') !== id.replace(/-/g, '') ? version : undefined;
+    if (other) tracks.mediaSourceId = other;
+    if (version !== undefined) link.search = other ? `?source=${other}` : '';
     sessionStorage.setItem(TRACKS, JSON.stringify({ id, ...tracks }));
     const queue = link.dataset.queue?.split(',') ?? [];
     if (queue.length) sessionStorage.setItem(QUEUE, JSON.stringify(queue));
@@ -63,7 +71,7 @@ const onPlayLink = (e: MouseEvent) => {
         e.stopPropagation();
         return;
     }
-    if (!window.NativePlayer?.isEnabled()) return;
+    if (!window.NativePlayer?.isEnabled() && !window.ExternalPlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
     void whole.then((ids) => nativePlay(ids.length ? ids : [id], Number(link.dataset.ticks ?? 0), tracks));
@@ -71,12 +79,39 @@ const onPlayLink = (e: MouseEvent) => {
 
 /** Every video launch goes through here: the app's ExoPlayer takes it when the app enables it, true then. */
 export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks = {}): boolean => {
+    // the app's external player (VLC, MX Player…) wins, as in jellyfin-web where its plugin comes first
+    if (window.ExternalPlayer?.isEnabled()) {
+        external = { id: ids[0], ms: startPositionTicks / 1e4 };
+        window.ExternalPlayer.initPlayer(JSON.stringify({ ids: ids.slice(0, 1), startPositionTicks, ...tracks }));
+        return true;
+    }
     if (!window.NativePlayer?.isEnabled()) return false;
     window.NativePlayer.loadPlayer(
         JSON.stringify({ ids, startPositionTicks, ...tracks }),
         JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
     );
     return true;
+};
+
+// The app calls these back when the external player returns, as jellyfin-web's ExternalPlayerPlugin.
+let external: { id: string; ms?: number } | undefined;
+const report = (played: boolean) => {
+    const done = external;
+    external = undefined;
+    if (!done) return;
+    // no position from the player means it ran to the end, as jellyfin-web takes the duration then
+    const sent = played || !done.ms ? Userdata_played({ path: { itemId: done.id } }) : Playback_stopped({ body: { ItemId: done.id, PositionTicks: Math.round(done.ms * 1e4) } });
+    void sent.finally(() => router.visit(location.pathname + location.search));
+};
+window.ExtPlayer = {
+    notifyTimeUpdate: (ms?: number) => {
+        if (external) external.ms = ms;
+    },
+    notifyEnded: () => report(false),
+    notifyCanceled: () => {
+        if (external && !external.ms) external = undefined;
+        report(false);
+    },
 };
 
 export type PlayRequest = { ids: Promise<string[]>; ticks: number; tracks: Tracks };

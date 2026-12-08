@@ -40,6 +40,8 @@ declare global {
         NativeShell?: Shell;
         NativeInterface?: unknown;
         NativePlayer?: { isEnabled(): boolean; loadPlayer(options: string, preferences: string): void };
+        ExternalPlayer?: { isEnabled(): boolean; initPlayer(options: string): void };
+        ExtPlayer?: { notifyTimeUpdate(ms?: number): void; notifyEnded(): void; notifyCanceled(): void };
         NavigationHelper?: NavigationHelper;
         Emby?: { Page: EmbyPage };
     }

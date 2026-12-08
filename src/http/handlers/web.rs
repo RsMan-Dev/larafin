@@ -58,6 +58,8 @@ pub struct SearchQuery {
 pub struct PlayQuery {
     // the item page's "Depuis le début" asks for ?start=0 over the saved position
     start: Option<i32>,
+    // the version picked on the item page: one of the item's alternate versions
+    source: Option<Uuid>,
 }
 
 /// Until the server has an account, the sign-in pages give way to the setup wizard.
@@ -266,8 +268,14 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
             .map(|e| e.id),
         _ => None,
     };
-    let stream = if item.browser_playable() { format!("/web/items/{id}/stream") } else { format!("/web/items/{id}/hls/main.m3u8") };
-    Ok(inertia::render("Player", props! { item, stream, position_seconds, next }).into_response())
+    let version = match query.source.filter(|s| *s != id) {
+        Some(s) => Some(Item::query().with(Item::media).filter(Item::id.eq(s) & Item::primary_version_id.eq(id)).first().await?.or_abort(404)?),
+        None => None,
+    };
+    let played = version.as_ref().unwrap_or(&item);
+    let source = played.id;
+    let stream = if played.browser_playable() { format!("/web/items/{source}/stream") } else { format!("/web/items/{source}/hls/main.m3u8") };
+    Ok(inertia::render("Player", props! { item, stream, position_seconds, next, source }).into_response())
 }
 
 /// A channel's live encode, shared with the Jellyfin clients; its segments resolve under this path.
