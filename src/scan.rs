@@ -21,7 +21,7 @@ use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::socket;
 use crate::jellyfin::strings;
-use crate::models::{Chapter, Image, Item, ItemPerson, Library, Media, MediaStream, Person, SeriesProgress, Trailer, media_file};
+use crate::models::{Chapter, Image, Item, ItemPerson, Library, LibraryNotice, Media, MediaStream, Person, SeriesProgress, Trailer, media_file};
 
 mod artwork;
 pub mod books;
@@ -31,6 +31,7 @@ pub mod extras;
 pub mod music;
 pub mod naming;
 pub mod nfo;
+mod opf;
 pub mod photos;
 pub mod sidecar;
 use nfo::{Nfo, read_nfo};
@@ -69,12 +70,15 @@ struct LibraryScanned<'a> {
 }
 
 /// Sends the changes to every open session; the web client reads only the first 12 added items.
-fn announce(counts: &Counts) {
+fn announce(library: Uuid, counts: &Counts) {
     let ids = |list: &[Uuid]| list.iter().map(|id| id.simple().to_string()).collect::<Vec<_>>();
     let change = LibraryChanged {
         items_added: ids(&counts.added_ids[..counts.added_ids.len().min(12)]),
         items_updated: ids(&counts.updated_ids),
         items_removed: ids(&counts.removed_ids),
+        // Jellyfin names the folders that changed, so a client reloads that library's views.
+        folders_added_to: if counts.added_ids.is_empty() { vec![] } else { ids(&[library]) },
+        folders_removed_from: if counts.removed_ids.is_empty() { vec![] } else { ids(&[library]) },
         ..Default::default()
     };
     if change.items_added.is_empty() && change.items_updated.is_empty() && change.items_removed.is_empty() {
@@ -86,10 +90,23 @@ fn announce(counts: &Counts) {
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let counts = scan_library(library, ffprobe).await?;
-    announce(&counts);
-    let changed = LibraryScanned { library: library.id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
-    crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
+    // A queue worker scans without the sessions' sockets: the server relays the change.
+    if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty() && counts.removed_ids.is_empty()) {
+        create!(LibraryNotice { library_id: library.id, added: db::Json(counts.added_ids.clone()), updated: db::Json(counts.updated_ids.clone()), removed: db::Json(counts.removed_ids.clone()) }).await?;
+    }
     Ok(counts)
+}
+
+/// Tells the open sessions and the extensions what the scans changed, then forgets it; ticks on the server only.
+pub async fn relay() -> laravel::Result<()> {
+    for notice in LibraryNotice::query().order_by(LibraryNotice::id).get().await? {
+        let counts = Counts { added_ids: notice.added.0.clone(), updated_ids: notice.updated.0.clone(), removed_ids: notice.removed.0.clone(), ..Default::default() };
+        announce(notice.library_id, &counts);
+        let changed = LibraryScanned { library: notice.library_id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
+        crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
+        LibraryNotice::query().filter(LibraryNotice::id.eq(notice.id)).delete().await?;
+    }
+    Ok(())
 }
 
 async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
@@ -113,7 +130,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
         let mut items = Item::query().filter(Item::library_id.eq(library.id)).get().await?;
         return match library.kind.as_str() {
             "photos" => photos::scan_photos(library, ffprobe, &found, &mut items).await,
-            _ => books::scan_books(library, &found, &mut items).await,
+            _ => books::scan_books(library, ffprobe, &found, &items).await,
         };
     }
 
@@ -275,7 +292,7 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     if series_root.is_some() {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
     }
-    announce(&Counts { added_ids: vec![id], ..Default::default() });
+    announce(library.id, &Counts { added_ids: vec![id], ..Default::default() });
     Ok(id)
 }
 
@@ -442,13 +459,19 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     Ok(item)
 }
 
-/// Links the actors of a NFO in their order, creating the people not yet known: four queries for the whole cast,
-/// where a lookup, a create and an attach per actor made sixty for a film of twenty.
+/// Links the actors of a NFO in their order.
 async fn attach_cast(item: &Item, actors: &[(String, Option<String>)]) -> laravel::Result<()> {
+    let people: Vec<_> = actors.iter().map(|(name, role)| (name.clone(), "Actor", role.clone())).collect();
+    attach_people(item, &people).await
+}
+
+/// Links people of any kind in their order, as (name, kind, role), creating the people not yet known: four queries for
+/// the whole list, where a lookup, a create and an attach per person made sixty for a film of twenty.
+pub(super) async fn attach_people(item: &Item, actors: &[(String, &'static str, Option<String>)]) -> laravel::Result<()> {
     if actors.is_empty() {
         return Ok(());
     }
-    let mut names: Vec<&str> = actors.iter().map(|(name, _)| name.as_str()).collect();
+    let mut names: Vec<&str> = actors.iter().map(|(name, _, _)| name.as_str()).collect();
     names.sort_unstable();
     names.dedup();
     let known: Vec<String> = Person::query().filter(Person::name.is_in(names.clone())).pluck(Person::name).await?;
@@ -462,7 +485,7 @@ async fn attach_cast(item: &Item, actors: &[(String, Option<String>)]) -> larave
     let cast: Vec<_> = actors
         .iter()
         .enumerate()
-        .filter_map(|(i, (name, role))| Some((people.get(name)?, joined!(ItemPerson { kind: "Actor", role: role.clone(), position: i as i32 }))))
+        .filter_map(|(i, (name, kind, role))| Some((people.get(name)?, joined!(ItemPerson { kind: kind.to_string(), role: role.clone(), position: i as i32 }))))
         .collect();
     item.people().attach(cast).await
 }

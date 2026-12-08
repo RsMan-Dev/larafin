@@ -409,7 +409,7 @@ impl Item {
         // Keyed by media source, as Jellyfin does: one entry for each version that has thumbnails.
         let all: HashMap<_, _> = std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())
             .filter_map(|i| trickplay::info(i.id, i.media_data().and_then(|m| m.trickplay.as_ref()))).flatten().collect();
-        (!all.is_empty() || (self.leaf() && self.kind != "Audio")).then_some(all)
+        (!all.is_empty() || (self.leaf() && self.media_type() != "Audio")).then_some(all)
     }
 
     /// Asked for in a list, as Jellyfin writes it: only when the item has more or fewer than one version.
@@ -427,8 +427,8 @@ impl Item {
 
     pub fn media_type(&self) -> &'static str {
         match self.kind.as_str() {
-            "Audio" => "Audio",
-            "Movie" | "Episode" | "Video" | "Trailer" => "Video",
+            "Audio" | "AudioBook" => "Audio",
+            "Movie" | "Episode" | "Video" | "Trailer" | "MusicVideo" => "Video",
             "Photo" => "Photo",
             "Book" => "Book",
             _ => "Unknown",

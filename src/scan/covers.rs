@@ -34,8 +34,7 @@ fn is_picture(name: &str) -> bool {
 
 /// The picture the package document of an EPUB declares as its cover.
 fn epub_cover(zip: &mut ZipArchive<File>) -> Option<Vec<u8>> {
-    let container = document(zip, "META-INF/container.xml")?;
-    let opf_path = container.all("rootfile").first()?.attr("full-path")?.to_owned();
+    let opf_path = package_path(zip)?;
     let opf = document(zip, &opf_path)?;
     let href = cover_href(&opf)?;
     let image = match opf_path.rsplit_once('/') {
@@ -43,6 +42,12 @@ fn epub_cover(zip: &mut ZipArchive<File>) -> Option<Vec<u8>> {
         None => href.to_owned(),
     };
     member(zip, &image)
+}
+
+/// The path of the package document of an EPUB, as its container names it.
+pub(super) fn package_path(zip: &mut ZipArchive<File>) -> Option<String> {
+    let container = document(zip, "META-INF/container.xml")?;
+    Some(container.all("rootfile").first()?.attr("full-path")?.to_owned())
 }
 
 /// The `href` of the cover item of a package document, by its `cover-image` property or the `cover` meta.
@@ -57,12 +62,12 @@ fn cover_href(opf: &Node) -> Option<&str> {
 }
 
 /// The XML document of the archive member `name`, None when it is missing or not read.
-fn document(zip: &mut ZipArchive<File>, name: &str) -> Option<Node> {
+pub(super) fn document(zip: &mut ZipArchive<File>, name: &str) -> Option<Node> {
     tree(&String::from_utf8_lossy(&member(zip, name)?))
 }
 
 /// The bytes of the archive member `name`, None when there is no such member or it is over 64 MiB.
-fn member(zip: &mut ZipArchive<File>, name: &str) -> Option<Vec<u8>> {
+pub(super) fn member(zip: &mut ZipArchive<File>, name: &str) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.size().max(entry.compressed_size()) > MAX_ENTRY {
         return None;

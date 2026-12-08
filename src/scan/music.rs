@@ -12,7 +12,7 @@ use super::{Counts, below, digits, media_from_probe, probe, prune};
 use crate::jellyfin::api::edit::sync_genres;
 use crate::models::{Image, Item, Library, MediaStream, media_file};
 
-const AUDIO_EXTENSIONS: [&str; 14] = ["mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "wma", "ape", "wv", "alac", "aiff", "dsf"];
+const AUDIO_EXTENSIONS: [&str; 16] = ["mp3", "flac", "m4a", "m4b", "mka", "aac", "ogg", "oga", "opus", "wav", "wma", "ape", "wv", "alac", "aiff", "dsf"];
 const COVERS: [&str; 5] = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"];
 
 /// Adds the tracks of a music library that have no item yet, then removes the tracks whose files are gone.
@@ -206,7 +206,7 @@ fn gain(tag: &str) -> Option<f64> {
     number.parse::<f32>().ok().filter(|g| g.is_finite()).map(f64::from)
 }
 
-fn split_names(v: &str) -> Vec<String> {
+pub(super) fn split_names(v: &str) -> Vec<String> {
     v.split([';', '/']).map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned).collect()
 }
 

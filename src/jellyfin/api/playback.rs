@@ -141,7 +141,7 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
             crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
             sources.push(match &body.device_profile {
-                Some(profile) if item.kind != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
+                Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
                 Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
                 None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
@@ -192,7 +192,7 @@ fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &Stre
     }
     if (burn.is_some() || !direct) && transcode {
         let id = item.id.simple();
-        let (base, playlist) = if item.kind == "Audio" { ("audio", "main") } else { ("videos", "master") };
+        let (base, playlist) = if item.media_type() == "Audio" { ("audio", "main") } else { ("videos", "master") };
         // As Jellyfin's stream builder: without a choice, the transcode plays the user's default track.
         let audio = chosen(body.audio_stream_index, choice.audio_stream_index).or(u32::try_from(source.default_audio_stream_index).ok()).map_or(String::new(), |i| format!("&AudioStreamIndex={i}"));
         let burn = burn.map_or(String::new(), |i| format!("&SubtitleStreamIndex={i}"));
@@ -277,7 +277,7 @@ fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p.direct_play_profiles.as_deref()) else { return item.browser_playable() };
     let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
     let lists = |list: Option<&str>, value: &str| list.is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
-    let audio = item.kind == "Audio";
+    let audio = item.media_type() == "Audio";
     let kind = if audio { "Audio" } else { "Video" };
     profiles.iter().any(|p| {
         p.kind == kind && lists(p.container.as_deref(), container) && (audio || lists(p.video_codec.as_deref(), item.codec("Video"))) && lists(p.audio_codec.as_deref(), item.codec("Audio"))
@@ -423,9 +423,8 @@ pub async fn ping(Query(query): Query<PlayQuery>) -> NoContent {
 
 /// Jellyfin's start or stop line: the series or first artist before the name, then the device of the request.
 pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bool) -> laravel::Result<()> {
-    let media = match item.kind.as_str() {
-        "Audio" => "Audio",
-        "Movie" | "Episode" | "Video" | "Trailer" => "Video",
+    let media = match item.media_type() {
+        kind @ ("Audio" | "Video") => kind,
         _ => "",
     };
     // Jellyfin logs other starts as "Playback" and drops their stops.
