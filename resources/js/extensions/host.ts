@@ -8,6 +8,7 @@ import Row from '../components/molecules/Row';
 import Icon from '../components/atoms/Icon';
 import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
+import Dialog from '../components/molecules/Dialog';
 import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
 
 export type Client = { id: string; module: string | null; style: string | null };
@@ -24,7 +25,7 @@ const onCleanup = (fn: () => void) =>
 /** Solid as the app runs it: an extension built with `solid-js` external maps it here, sharing one runtime. */
 const solid = { core: { ...core, onCleanup }, web, store };
 /** The app's own components, so an extension's cards and rows look and behave as the native ones. */
-const ui = { Card, Row, Grid, Icon, Link, Shelf };
+const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog };
 (globalThis as { larafin?: unknown }).larafin = { solid };
 
 const loaded = new Map<string, Client>();

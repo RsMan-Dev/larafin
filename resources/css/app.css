@@ -9,6 +9,7 @@
 @import './atoms/alert.css';
 @import './atoms/button.css';
 @import './atoms/check.css';
+@import './atoms/switch.css';
 @import './atoms/chip.css';
 @import './atoms/empty.css';
 @import './atoms/field.css';

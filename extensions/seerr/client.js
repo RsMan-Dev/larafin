@@ -6,25 +6,6 @@ const ROWS = {
     upcoming: ['Films à venir', '/discover/movies/upcoming'],
     'upcoming-tv': ['Séries à venir', '/discover/tv/upcoming'],
 };
-const GENRES = { 'movie-genres': ['movie', 'Genres de films · Seerr'], 'tv-genres': ['tv', 'Genres de séries · Seerr'] };
-export const NETWORKS = [
-    { id: 213, name: 'Netflix' },
-    { id: 49, name: 'HBO' },
-    { id: 2739, name: 'Disney+' },
-    { id: 2552, name: 'Apple TV+' },
-    { id: 1024, name: 'Prime Video' },
-];
-export const STUDIOS = [
-    { id: 420, name: 'Marvel Studios' },
-    { id: 3, name: 'Pixar' },
-    { id: 174, name: 'Warner Bros.' },
-    { id: 33, name: 'Universal' },
-    { id: 41077, name: 'A24' },
-];
-const LINKS = {
-    networks: ['Diffuseurs · Seerr', NETWORKS, '/web/extensions/seerr/network'],
-    studios: ['Studios · Seerr', STUDIOS, '/web/extensions/seerr/studio'],
-};
 const LABELS = ['Demander', 'Demander', 'Demandé', 'Traitement en cours', 'Partiellement disponible', 'Disponible'];
 const POSTER = 'https://image.tmdb.org/t/p/w300';
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
@@ -40,11 +21,18 @@ const anchor = (host, text, href) => {
     a.onclick = (e) => (e.preventDefault(), host.visit(a.href));
     return a;
 };
+/** A labelled native checkbox drawn as a switch (atoms/switch.css). */
+const toggle = (text, checked, disabled) => {
+    const cb = Object.assign(tag('input', 'switch'), { type: 'checkbox', checked, disabled });
+    cb.dataset.nav = '';
+    const label = tag('label', 'switch-field');
+    label.append(tag('span', '', text), cb);
+    return { cb, label };
+};
 const json = (host, path, signal) => host.fetch(path, { signal, cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const flash = (text) => tag('div', 'alert', text);
 const pic = (path, alt) => Object.assign(tag('img', 'poster'), { src: POSTER + path, alt });
 const duration = (m) => [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' ');
-const named = (list, id, fallback) => list.find((x) => String(x.id) === id)?.name ?? fallback;
 
 /** The app's card entry for a Seerr movie, show or person. */
 export function entry(media) {
@@ -111,24 +99,9 @@ export function row(host, el, title, path, pick, href, people) {
     );
 }
 
-function links(host, el, title, list, base) {
-    const section = tag('section', 'seerr-links');
-    section.append(tag('h2', 'section-title', title), ...list.map(({ id, name }) => anchor(host, name, `${base}/${id}`)));
-    el.append(section);
-    return () => section.remove();
-}
-
 function homeRow(host, el, key) {
     if (ROWS[key]) return row(host, el, `${ROWS[key][0]} · Seerr`, ROWS[key][1]);
     if (key === 'requests') return row(host, el, 'Mes demandes · Seerr', (signal) => mine(host, signal), undefined, '/web/extensions/seerr/requests');
-    if (GENRES[key]) {
-        const [type, title] = GENRES[key];
-        return lazy(el, (signal) => get(host, `/genres/${type}`, signal, (b) => b), (box, list) => {
-            if (list.length) return links(host, box, title, list, `/web/extensions/seerr/genre/${type}`);
-        });
-    }
-    // Shown once Seerr answers, so an unreachable Seerr leaves no links to dead pages.
-    if (LINKS[key]) return lazy(el, (signal) => host.fetch('/genres/movie', { signal }).then((r) => r.ok), (box, up) => up && links(host, box, ...LINKS[key]));
 }
 
 /** `lazy` for a page: a failed load shows an alert in place of its content. */
@@ -143,47 +116,68 @@ function loaded(el, load, draw) {
 function detail(host, el, type, id) {
     const abort = new AbortController();
     let undo = none;
+    let shut = none;
     const show = (note) => {
         undo();
         undo = loaded(el, (signal) => json(host, `/${type}/${id}`, signal), (box, d) => draw(box, d, note));
     };
+    /** POSTs the request; `done` gets the error text, or nothing once it is sent. */
+    const send = (d, seasons, done) =>
+        host.fetch('/request', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mediaType: type, mediaId: d.id, seasons }),
+            signal: abort.signal,
+        }).then(
+            (r) => (r.ok ? done() : done(r.status === 403 ? 'Aucun compte Seerr ne porte votre nom.' : 'La demande a échoué.')),
+            () => !abort.signal.aborted && done('Seerr ne répond pas.'),
+        );
+    /** The season picker, in a dialog on the body; the checked seasons are requested. */
+    const pick = (d) => {
+        const body = tag('div');
+        const list = tag('div', 'seerr-seasons-list');
+        const seasons = (d.seasons ?? []).filter((x) => x.seasonNumber > 0).map(({ seasonNumber: n }) => {
+            const taken = (d.mediaInfo?.seasons ?? []).find((x) => x.seasonNumber === n)?.status ?? 0;
+            return { n, ...toggle(`Saison ${n}`, taken < 2, taken >= 2) };
+        });
+        const free = seasons.filter((s) => !s.cb.disabled);
+        const master = toggle('Toutes les saisons', false, false);
+        const cancel = tag('button', 'btn', 'Annuler');
+        const submit = tag('button', 'btn primary', 'Demander');
+        const sync = () => {
+            master.cb.checked = free.length > 0 && free.every((s) => s.cb.checked);
+            master.cb.disabled = !free.length;
+            submit.disabled = !seasons.some((s) => s.cb.checked);
+        };
+        const wrap = tag('div');
+        const close = () => ((shut = none), dispose(), wrap.remove());
+        master.cb.onchange = () => (free.forEach((s) => (s.cb.checked = master.cb.checked)), sync());
+        seasons.forEach((s) => (s.cb.onchange = sync));
+        cancel.onclick = close;
+        submit.onclick = () => {
+            submit.disabled = true;
+            send(d, seasons.filter((s) => s.cb.checked).map((s) => s.n), (err) => (err ? (body.append(flash(err)), sync()) : (close(), show('Demande envoyée.'))));
+        };
+        list.append(master.label, ...seasons.map((s) => s.label));
+        body.append(list);
+        sync();
+        document.body.append(wrap);
+        const dispose = host.mount(wrap, host.ui.Dialog, { title: 'Demander des saisons', onClose: close, children: body, footer: [cancel, submit] });
+        shut = close;
+    };
     const form = (d) => {
         const frm = tag('div', 'stack');
-        const seasons = tag('div', 'seerr-seasons');
-        const picks = (d.seasons ?? []).filter((x) => x.seasonNumber > 0).map(({ seasonNumber: n }) => {
-            const taken = (d.mediaInfo?.seasons ?? []).find((x) => x.seasonNumber === n)?.status ?? 0;
-            const cb = Object.assign(tag('input'), { type: 'checkbox', checked: taken < 2, disabled: taken >= 2 });
-            const label = tag('label', 'check');
-            label.append(cb, `Saison ${n}`);
-            seasons.append(label);
-            return { n, cb };
-        });
-        const btn = tag('button', 'btn primary', type === 'tv' ? 'Demander les saisons cochées' : 'Demander');
-        const sync = () => (btn.disabled = type === 'tv' && !picks.some((p) => p.cb.checked));
-        picks.forEach((p) => (p.cb.onchange = sync));
+        const btn = tag('button', 'btn primary', 'Demander');
         btn.onclick = () => {
+            if (type === 'tv') return pick(d);
             btn.disabled = true;
-            const asked = picks.filter((p) => p.cb.checked).map((p) => p.n);
-            host.fetch('/request', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ mediaType: type, mediaId: d.id, seasons: asked }),
-                signal: abort.signal,
-            }).then(
-                (r) => {
-                    if (r.ok) return show('Demande envoyée.');
-                    frm.append(flash(r.status === 403 ? 'Aucun compte Seerr ne porte votre nom.' : 'La demande a échoué.'));
-                    sync();
-                },
-                () => {
-                    if (abort.signal.aborted) return;
-                    frm.append(flash('Seerr ne répond pas.'));
-                    sync();
-                },
-            );
+            send(d, [], (err) => {
+                if (!err) return show('Demande envoyée.');
+                frm.append(flash(err));
+                btn.disabled = false;
+            });
         };
-        sync();
-        frm.append(seasons, btn);
+        frm.append(btn);
         return frm;
     };
     const draw = (box, d, note) => {
@@ -222,7 +216,7 @@ function detail(host, el, type, id) {
         ]);
     };
     show();
-    return () => (abort.abort(), undo());
+    return () => (abort.abort(), undo(), shut());
 }
 
 function person(host, el, id) {
@@ -249,44 +243,6 @@ function requests(host, el) {
     });
 }
 
-/** Grid pages of a Seerr listing, each `Plus` press adds the next one. */
-function paged(host, el, title, base) {
-    const abort = new AbortController();
-    const box = tag('div', 'stack');
-    const more = tag('button', 'btn seerr-more', 'Plus');
-    const head = tag('h1', 'section-title', title);
-    const undos = [];
-    let next = 1;
-    const add = () => {
-        const n = next;
-        more.disabled = true;
-        host.fetch(`${base}?page=${n}`, { signal: abort.signal })
-            .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-            .then(
-                (b) => {
-                    const name = (b.genre ?? b.network ?? b.studio)?.name;
-                    if (name) head.textContent = name;
-                    const part = tag('div');
-                    more.before(part);
-                    undos.push(grid(host, part, b.results ?? []));
-                    next = n + 1;
-                    more.hidden = next > (b.totalPages ?? 1);
-                    more.disabled = false;
-                },
-                () => {
-                    if (!abort.signal.aborted) more.before(flash('Seerr ne répond pas.'));
-                    more.disabled = false;
-                },
-            );
-    };
-    more.onclick = add;
-    box.append(head, more);
-    el.append(box);
-    add();
-    const done = all(undos);
-    return () => (abort.abort(), done(), box.remove());
-}
-
 function missing(el) {
     const box = tag('div', 'empty', 'Page introuvable.');
     el.append(box);
@@ -295,13 +251,10 @@ function missing(el) {
 
 /** Draws the page at `/web/extensions/seerr/<path>`; returns its undo. */
 function page(host, el, path) {
-    const [kind, a, b] = path.split('/');
+    const [kind, a] = path.split('/');
     if (kind === 'movie' || kind === 'tv') return detail(host, el, kind, a);
     if (kind === 'person') return person(host, el, a);
     if (kind === 'requests') return requests(host, el);
-    if (kind === 'genre') return paged(host, el, 'Genre', `/discover/${a === 'tv' ? 'tv' : 'movies'}/genre/${b}`);
-    if (kind === 'network') return paged(host, el, named(NETWORKS, a, 'Diffuseur'), `/discover/tv/network/${a}`);
-    if (kind === 'studio') return paged(host, el, named(STUDIOS, a, 'Studio'), `/discover/movies/studio/${a}`);
     return missing(el);
 }
 
