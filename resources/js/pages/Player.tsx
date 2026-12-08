@@ -73,6 +73,7 @@ export default function Player(props: PlayerProps) {
     const [speed, setSpeed] = createSignal(1);
     const [fullscreen, setFullscreen] = createSignal(false);
     const [visible, setVisible] = createSignal(true);
+    let skipBtn: HTMLButtonElement | undefined;
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     const [nextCancelled, setNextCancelled] = createSignal(false);
     const [showStats, setShowStats] = createSignal(false);
@@ -283,12 +284,14 @@ export default function Player(props: PlayerProps) {
         return { ...rest, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
     };
     const onKey = keyHandler(() => (isTv() ? tvActions() : actions), wake);
-    // With the OSD hidden, a remote key only shows it, on the bar; a control already on screen (skip intro) keeps OK.
+    // With the OSD hidden, or the focused control gone (skip intro once pressed), a remote key only shows the OSD, on the bar;
+    // a control still on screen (skip intro) keeps OK.
     const WAKE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
     const onHidden = (e: KeyboardEvent) => {
-        if (visible() || !WAKE_KEYS.includes(e.key)) return;
         const a = document.activeElement as HTMLElement | null;
-        if (e.key === 'Enter' && a && a !== document.body && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
+        const lost = !a || a === document.body;
+        if ((visible() && !lost) || !WAKE_KEYS.includes(e.key)) return;
+        if (e.key === 'Enter' && !lost && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
         e.preventDefault();
         e.stopImmediatePropagation();
         wake();
@@ -345,6 +348,8 @@ export default function Player(props: PlayerProps) {
         if (!props.live) void loadSegments(props.item.Id).then(setSegments);
         // The first load waits for the bandwidth and the picked tracks: its URL carries both. HLS starts at the resume point.
         measure();
+        // On TV the OSD fading out hands OK to the skip button, the one control still on screen.
+        if (isTv()) createEffect(on(visible, (v) => !v && skipBtn?.isConnected && skipBtn.focus(), { defer: true }));
         createEffect(on(() => bandwidth() !== undefined && picked(), (ready) => ready && (props.live ? load(props.stream) : load(source(), startAt))));
         applyAspect(video, localPref('aspectRatio', 'auto'));
         subs.setAspect(localPref('aspectRatio', 'auto'));
@@ -360,6 +365,8 @@ export default function Player(props: PlayerProps) {
         makeEventListener(video, 'pause', () => void send());
         makeEventListener(video, 'ended', onEnded);
         events.forEach((ev) => makeEventListener(video, ev, sync));
+        // webOS's MSE fires timeupdate once and then never while playing: the clock reads the position itself.
+        makeTimer(() => !video.paused && setTime(video.currentTime), 250, setInterval);
         makeEventListener(window, 'keydown', onKey);
         if (isTv()) makeEventListener(window, 'keydown', onHidden, { capture: true });
         // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
@@ -490,7 +497,16 @@ export default function Player(props: PlayerProps) {
             <style>{cueCss(prefs())}</style>
             <Show when={asked()}>
                 {(seg) => (
-                    <button type="button" data-nav class="bare focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium" onClick={skipHere}>
+                    <button
+                        ref={(el) => {
+                            skipBtn = el;
+                            if (isTv() && !visible()) queueMicrotask(() => el.focus());
+                        }}
+                        type="button"
+                        data-nav
+                        class="bare focusable absolute right-4 bottom-36 h-12 rounded bg-panel/95 px-4 font-medium"
+                        onClick={skipHere}
+                    >
                         {seg().Type === 'Intro' ? t('player.controls.skipIntro') : seg().Type === 'Outro' ? t('player.controls.skipOutro') : t('player.controls.skip')}
                     </button>
                 )}

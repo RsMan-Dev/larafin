@@ -5,6 +5,7 @@ import { Thumb } from './Trickplay';
 import type { TrickInfo } from './Trickplay';
 import { clock } from '../../../lib/time';
 import { t } from '../../../lib/i18n';
+import { isTv } from '../../../hooks/appearance';
 
 export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect' | 'repeat';
 
@@ -84,6 +85,8 @@ export default function Osd(props: {
                     <div
                         ref={bar}
                         role="slider"
+                        // A remote starts on the bar: OK there pauses, where the back button would leave.
+                        data-autofocus={isTv() ? '' : undefined}
                         tabindex="0"
                         data-nav
                         aria-label={t('player.controls.position')}
@@ -216,17 +219,20 @@ export default function Osd(props: {
                     >
                         <Icon name={props.muted || props.volume === 0 ? 'volume_off' : 'volume_up'} />
                     </button>
-                    <input
-                        type="range"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        data-nav
-                        aria-label={t('player.controls.volume')}
-                        class="focusable hidden w-24 accent-accent sm:block"
-                        value={props.muted ? 0 : props.volume}
-                        onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
-                    />
+                    {/* A remote has its own volume keys, and a range would keep the arrows that reach the buttons after it. */}
+                    <Show when={!isTv()}>
+                        <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.05"
+                            data-nav
+                            aria-label={t('player.controls.volume')}
+                            class="focusable hidden w-24 accent-accent sm:block"
+                            value={props.muted ? 0 : props.volume}
+                            onInput={(e) => props.onVolume(e.currentTarget.valueAsNumber)}
+                        />
+                    </Show>
                     <span class="flex-1" />
                     {many() && (
                         <button
