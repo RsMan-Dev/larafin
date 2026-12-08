@@ -25,6 +25,11 @@ pub struct Nfo {
     pub provider_ids: Vec<(String, String)>,
     pub actors: Vec<(String, Option<String>)>,
     pub trailer: Option<String>,
+    pub artists: Vec<String>,
+    pub album: Option<String>,
+    pub airs_before_season: Option<i32>,
+    pub airs_after_season: Option<i32>,
+    pub airs_before_episode: Option<i32>,
 }
 
 /// The NFO file at `path`, None when it cannot be read.
@@ -51,6 +56,8 @@ fn parse(xml: &str) -> Nfo {
             "mpaa" => nfo.official_rating = text,
             "genre" => nfo.genres.extend(text),
             "studio" => nfo.studios.extend(text),
+            "artist" => nfo.artists.extend(text),
+            "album" => nfo.album = text,
             "uniqueid" => {
                 let key = match node.attr("type") {
                     Some("tmdb") => "Tmdb",
@@ -61,6 +68,9 @@ fn parse(xml: &str) -> Nfo {
                 nfo.provider_ids.extend(text.filter(|_| !key.is_empty()).map(|id| (key.to_owned(), id)));
             }
             "trailer" => nfo.trailer = text.and_then(|t| trailer_url(&t)),
+            "airsbefore_season" => nfo.airs_before_season = value.parse().ok(),
+            "airsafter_season" => nfo.airs_after_season = value.parse().ok(),
+            "airsbefore_episode" => nfo.airs_before_episode = value.parse().ok(),
             "tmdbid" => nfo.provider_ids.extend(text.map(|id| ("Tmdb".to_owned(), id))),
             "imdbid" => nfo.provider_ids.extend(text.map(|id| ("Imdb".to_owned(), id))),
             "actor" => {
@@ -126,6 +136,12 @@ mod tests {
         assert_eq!(trailer("plugin://plugin.video.youtube/?action=play_video&amp;videoid=abc123").as_deref(), Some("https://www.youtube.com/watch?v=abc123"));
         assert_eq!(trailer("https://example.com/teaser.mp4").as_deref(), Some("https://example.com/teaser.mp4"));
         assert_eq!(trailer(""), None);
+    }
+
+    #[test]
+    fn reads_airs_tags() {
+        let nfo = parse("<episodedetails><airsbefore_season>1</airsbefore_season><airsbefore_episode>2</airsbefore_episode><airsafter_season>3</airsafter_season></episodedetails>");
+        assert_eq!((nfo.airs_before_season, nfo.airs_after_season, nfo.airs_before_episode), (Some(1), Some(3), Some(2)));
     }
 
     #[test]

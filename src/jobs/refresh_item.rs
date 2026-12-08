@@ -7,6 +7,7 @@ use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::{metadata, music_providers};
+use crate::jellyfin::local_metadata;
 use crate::models::{Item, Library, Media, MediaStream, media_file};
 use crate::scan;
 
@@ -59,6 +60,7 @@ impl RefreshItem {
             }
             forget_converted_subtitles(&item, &old, &media).await?;
             media.trickplay = old.trickplay.clone();
+            media.other_trickplays = old.other_trickplays.clone();
             media.additional_parts = old.additional_parts.clone();
             let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
             for part in &old.additional_parts {
@@ -75,6 +77,7 @@ impl RefreshItem {
             }
         }
         Item::query().filter(Item::id.eq(self.item_id)).update().refreshed_at(Some(laravel::now().timestamp())).await?;
+        local_metadata::save(self.item_id).await;
         Ok(())
     }
 }

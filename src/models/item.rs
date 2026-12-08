@@ -125,6 +125,16 @@ pub struct Item {
     #[default]
     #[serde(skip)]
     pub aired_position: Option<i32>,
+    /// An episode's NFO `airsbefore_season`, `airsafter_season` and `airsbefore_episode`: where a special airs.
+    #[default]
+    #[serde(skip)]
+    pub airs_before_season: Option<i32>,
+    #[default]
+    #[serde(skip)]
+    pub airs_after_season: Option<i32>,
+    #[default]
+    #[serde(skip)]
+    pub airs_before_episode: Option<i32>,
     #[serde(skip)]
     pub created_at: Timestamp,
     #[serde(skip)]
@@ -149,6 +159,10 @@ pub struct Item {
     #[default]
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
     pub normalization_gain: Option<f64>,
+    /// A music video's album, from its NFO or its tags; the `Album` of Jellyfin's items.
+    #[default]
+    #[serde(skip)]
+    pub album: Option<String>,
     /// The movie, episode or series an extra (trailer, featurette…) belongs to; extras stay out of listings.
     #[default]
     #[serde(skip)]

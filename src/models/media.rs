@@ -8,6 +8,8 @@ use laravel::db;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
+use crate::jobs::trickplay::{INTERVAL_MS, TILES};
+
 /// The container, streams and chapters of a file, its stacked parts and its seek thumbnails.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]
 #[serde(default)]
@@ -28,6 +30,16 @@ pub struct Media {
     pub additional_parts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trickplay: Option<Trickplay>,
+    /// The widths made after `trickplay`, which holds the first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_trickplays: Vec<Trickplay>,
+}
+
+impl Media {
+    /// Every width made, the first one first.
+    pub fn trickplays(&self) -> impl Iterator<Item = &Trickplay> {
+        self.trickplay.iter().chain(&self.other_trickplays)
+    }
 }
 
 /// One track of a file, keys in snake_case; `kind` is "Video", "Audio", "Subtitle", "EmbeddedImage" or "Data".
@@ -133,7 +145,7 @@ pub struct Chapter {
     pub image_date: Option<i64>,
 }
 
-/// Seek thumbnails made by `GenerateTrickplay`: their width and height in pixels, and their count.
+/// Seek thumbnails made by `GenerateTrickplay`: their width and height in pixels, their count, and the tile grid and interval.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Trickplay {
@@ -142,6 +154,20 @@ pub struct Trickplay {
     pub count: i64,
     pub tiles: i64,
     pub bandwidth: i64,
+    /// None in rows made before the grid was kept, which were the default grid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile_width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile_height: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval_ms: Option<i64>,
+}
+
+impl Trickplay {
+    /// Tile columns, tile rows and interval in ms, with the defaults for rows that do not keep them.
+    pub fn grid(&self) -> (i64, i64, i64) {
+        (self.tile_width.unwrap_or(TILES), self.tile_height.unwrap_or(TILES), self.interval_ms.unwrap_or(INTERVAL_MS))
+    }
 }
 
 /// A `media` column as read: kept as its JSON until a field is used, so a list of items decodes only what it shows.

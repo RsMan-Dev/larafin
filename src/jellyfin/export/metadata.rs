@@ -10,7 +10,7 @@ use laravel::time::civil::Date;
 use crate::models::Item;
 
 const COLUMNS: &[&str] = &[
-    "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "ProductionYear", "PremiereDate", "EndDate", "IndexNumber", "ParentIndexNumber", "CommunityRating", "CriticRating", "OfficialRating", "Studios", "Tags", "Genres", "DateLastRefreshed",
+    "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "ProductionYear", "PremiereDate", "EndDate", "IndexNumber", "ParentIndexNumber", "CommunityRating", "CriticRating", "OfficialRating", "Studios", "Tags", "Genres", "DateLastRefreshed", "Album", "Data",
 ];
 
 /// Replaces the metadata of our items in `items` (Jellyfin's ids by our `Uuid`), in batches of 500.
@@ -62,6 +62,14 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
             put(&mut fields, &columns, "Tags", joined(&tags));
             put(&mut fields, &columns, "Genres", joined(&genres));
             put(&mut fields, &columns, "DateLastRefreshed", item.refreshed_at.map(|t| t.strftime("%Y-%m-%d %H:%M:%S.0000000").to_string()));
+            // Only a music video's album is ours to write: an audio track's Album is Jellyfin's own.
+            if item.kind == "MusicVideo" {
+                put(&mut fields, &columns, "Album", item.album.clone());
+            }
+            let airs = [item.airs_before_season, item.airs_after_season, item.airs_before_episode];
+            if columns.contains("Data") && airs.iter().any(Option::is_some) {
+                fields = fields.set("Data", with_airs(table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).value("Data").await?, airs));
+            }
             table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).update(fields).await?;
         }
         if has_providers {
@@ -109,6 +117,15 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
 }
 
 /// Sets `name` when Jellyfin has that column.
+/// An episode's `Data` JSON with where it airs, other keys kept; Jellyfin reads these three from there alone.
+fn with_airs(data: Option<String>, airs: [Option<i32>; 3]) -> String {
+    let mut json: serde_json::Map<String, serde_json::Value> = data.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
+    for (key, value) in crate::jellyfin::import::AIRS.iter().zip(airs) {
+        json.insert((*key).to_owned(), value.into());
+    }
+    serde_json::Value::Object(json).to_string()
+}
+
 fn put(fields: &mut Values, columns: &HashSet<&str>, name: &str, value: impl IntoExpr) {
     if columns.contains(name) {
         *fields = std::mem::take(fields).set(name, value);

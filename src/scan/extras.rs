@@ -106,7 +106,7 @@ fn owner<'a>(owners: &'a [Item], root: &str, file: &str, rule: Rule) -> Option<&
         return Some(series);
     }
     let in_dir = |i: &&Item| i.path.as_deref().and_then(|p| p.rsplit_once('/')).is_some_and(|(d, _)| d == dir);
-    let mut movies = owners.iter().filter(|i| i.kind == "Movie").filter(in_dir);
+    let mut movies = owners.iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "MusicVideo" | "Video")).filter(in_dir);
     if let (Some(movie), None) = (movies.next(), movies.next()) {
         return (dir != root).then_some(movie);
     }
@@ -123,7 +123,7 @@ fn owner<'a>(owners: &'a [Item], root: &str, file: &str, rule: Rule) -> Option<&
 /// Adds the extras of a movie or show library, moves those whose owner changed, and removes those whose file or
 /// owner is gone. Run after the movies and episodes are added.
 pub async fn scan_extras(library: &Library, ffprobe: &str, found: &[(&str, String)]) -> laravel::Result<()> {
-    let owners = Item::query().filter(Item::library_id.eq(library.id) & Item::kind.is_in(["Movie", "Episode", "Season", "Series"]) & Item::primary_version_id.is_null()).get().await?;
+    let owners = Item::query().filter(Item::library_id.eq(library.id) & Item::kind.is_in(["Movie", "MusicVideo", "Video", "Episode", "Season", "Series"]) & Item::primary_version_id.is_null()).get().await?;
     let known: HashMap<String, Item> = Item::query().filter(Item::library_id.eq(library.id) & Item::owner_id.is_not_null()).get().await?.into_iter().filter_map(|i| Some((i.path.clone()?, i))).collect();
     let mut files: Vec<(&str, &str)> = found.iter().map(|(r, f)| (*r, f.as_str())).collect();
     files.sort_by_key(|(_, f)| *f);

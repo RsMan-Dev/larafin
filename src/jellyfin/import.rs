@@ -42,10 +42,10 @@ const PARENTED: [&str; 7] = ["Season", "Episode", "MusicAlbum", "Audio", "Photo"
 const EXTRA_KINDS: [(&str, &str); 3] = [("Entities.Trailer", "Trailer"), ("Entities.Video", "Video"), ("Audio.Audio", "Audio")];
 /// Jellyfin's `BaseItemExtraType`, by value.
 const EXTRA_TYPES: [&str; 12] = ["Unknown", "Clip", "Trailer", "BehindTheScenes", "DeletedScene", "Interview", "Scene", "Sample", "ThemeSong", "ThemeVideo", "Featurette", "Short"];
-const BASE_COLUMNS: [&str; 29] = [
+const BASE_COLUMNS: [&str; 30] = [
     "Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate",
     "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags",
-    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType", "Data", "Artists", "AlbumArtists", "DateLastRefreshed",
+    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType", "Data", "Artists", "AlbumArtists", "Album", "DateLastRefreshed",
 ];
 
 #[derive(Debug)]
@@ -213,6 +213,7 @@ struct Base {
     Data: Option<String>,
     Artists: Option<String>,
     AlbumArtists: Option<String>,
+    Album: Option<String>,
 }
 
 #[allow(non_snake_case)]
@@ -400,6 +401,8 @@ struct Extra {
     statuses: HashMap<Uuid, String>,
     /// Remote trailers of movies and series, from the same `Data` JSON; items without any are absent.
     trailers: HashMap<Uuid, Vec<Trailer>>,
+    /// A special's `AirsBeforeSeasonNumber`, `AirsAfterSeasonNumber` and `AirsBeforeEpisodeNumber`, also in `Data`.
+    airs: HashMap<Uuid, [Option<i32>; 3]>,
     /// `OriginalLanguage`, a Jellyfin 12 column: empty when importing from 10.11.
     languages: HashMap<Uuid, String>,
     /// `IsLocked` items, and each item's locked `MetadataField` names (Jellyfin 12 only).
@@ -448,12 +451,17 @@ async fn extra() -> laravel::Result<Extra> {
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
     let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name, ..Default::default() })));
     let rows: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"])
-        .filter(db::any([col("Type").ends_with("TV.Series"), col("Type").ends_with("Movies.Movie")])).get().await?;
+        .filter(db::any([col("Type").ends_with("TV.Series"), col("Type").ends_with("Movies.Movie"), col("Type").ends_with("TV.Episode")])).get().await?;
     let data: Vec<(Uuid, Value)> = rows.into_iter().filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?))).collect();
     let statuses = data.iter().filter_map(|(id, d)| Some((*id, d["Status"].as_str()?.to_owned()))).collect();
     let trailers = data.iter().map(|(id, d)| (*id, remote_trailers(d))).filter(|(_, t)| !t.is_empty()).collect();
-    Ok(Extra { images, providers, streams, chapters, statuses, trailers, languages, locked, locked_fields })
+    let number = |d: &Value, key: &str| d[key].as_i64().map(|n| n as i32);
+    let airs = data.iter().map(|(id, d)| (*id, AIRS.map(|key| number(d, key)))).filter(|(_, a)| a.iter().any(Option::is_some)).collect();
+    Ok(Extra { images, providers, streams, chapters, statuses, trailers, airs, languages, locked, locked_fields })
 }
+
+/// Where a special airs, as Jellyfin names it in an episode's `Data` JSON.
+pub(crate) const AIRS: [&str; 3] = ["AirsBeforeSeasonNumber", "AirsAfterSeasonNumber", "AirsBeforeEpisodeNumber"];
 
 /// The `RemoteTrailers` of an item's `Data` JSON; an entry without `Url` is dropped.
 fn remote_trailers(data: &Value) -> Vec<Trailer> {
@@ -577,7 +585,7 @@ fn xml_paths(xml: &str) -> Vec<String> {
     xml.split("<Path>").skip(1).filter_map(|s| media_rel(s.split_once("</Path>")?.0)).map(str::to_owned).collect()
 }
 
-/// The library's kind, named by its `<type>.collection` file; a mixed library has none and is scanned as movies.
+/// The library's kind, named by its `<type>.collection` file; a library with none is mixed.
 async fn collection_type(dir: &Path) -> laravel::Result<&'static str> {
     let mut entries = tokio::fs::read_dir(dir).await?;
     while let Some(e) = entries.next_entry().await? {
@@ -588,10 +596,12 @@ async fn collection_type(dir: &Path) -> laravel::Result<&'static str> {
             Some("books") => return Ok("books"),
             Some("homevideos") => return Ok("photos"),
             Some("boxsets") => return Ok("boxsets"),
+            Some("musicvideos") => return Ok("musicvideos"),
+            Some("movies") => return Ok("movies"),
             _ => {}
         }
     }
-    Ok("movies")
+    Ok("mixed")
 }
 
 fn library(l: &Library) -> Values {
@@ -666,12 +676,16 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         critic_rating: b.CriticRating,
         official_rating: b.OfficialRating,
         status: x.statuses.get(&b.Id).cloned(),
+        airs_before_season: x.airs.get(&b.Id).and_then(|a| a[0]),
+        airs_after_season: x.airs.get(&b.Id).and_then(|a| a[1]),
+        airs_before_episode: x.airs.get(&b.Id).and_then(|a| a[2]),
         size: b.Size,
         studios: list(b.Studios).map(db::Json),
         clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
         tags: tags.map(db::Json),
         artists: list(b.Artists).map(db::Json),
         album_artist_list: list(b.AlbumArtists).map(db::Json),
+        album: b.Album,
         open_access: open_access,
         provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
         remote_trailers: x.trailers.get(&b.Id).cloned().map(db::Json),

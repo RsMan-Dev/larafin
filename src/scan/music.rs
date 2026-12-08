@@ -150,15 +150,15 @@ pub(crate) fn is_audio(file: &str) -> bool {
 
 /// The tags of a track as ffprobe reads them (`format.tags`, keys in any case); names split on ";" and "/".
 #[derive(Debug, Default, PartialEq)]
-struct Tags {
+pub(super) struct Tags {
     title: Option<String>,
-    artists: Vec<String>,
+    pub(super) artists: Vec<String>,
     album_artist: Option<String>,
-    album: Option<String>,
+    pub(super) album: Option<String>,
     track: Option<i32>,
     disc: Option<i32>,
     genres: Vec<String>,
-    year: Option<i32>,
+    pub(super) year: Option<i32>,
     track_gain: Option<f64>,
     album_gain: Option<f64>,
     artist_mbid: Option<String>,
@@ -179,7 +179,7 @@ pub(crate) fn lyric_stream(index: usize) -> MediaStream {
     MediaStream { index: Some(index as i64), kind: "Lyric".to_owned(), ..Default::default() }
 }
 
-fn tags(probe: &Value, options: &Value) -> Tags {
+pub(super) fn tags(probe: &Value, options: &Value) -> Tags {
     let tag = |key: &str| {
         probe["format"]["tags"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned)
     };

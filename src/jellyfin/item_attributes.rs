@@ -408,7 +408,7 @@ impl Item {
     pub fn trickplay(&self) -> Option<HashMap<String, HashMap<String, trickplay::TrickplayInfo>>> {
         // Keyed by media source, as Jellyfin does: one entry for each version that has thumbnails.
         let all: HashMap<_, _> = std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())
-            .filter_map(|i| trickplay::info(i.id, i.media_data().and_then(|m| m.trickplay.as_ref()))).flatten().collect();
+            .filter_map(|i| trickplay::info(i.id, i.media_data())).flatten().collect();
         (!all.is_empty() || (self.leaf() && self.media_type() != "Audio")).then_some(all)
     }
 
@@ -673,7 +673,7 @@ impl Item {
 
     #[append(rename = "Album")]
     pub fn album_name(&self) -> Option<&String> {
-        self.named_album().map(|a| &a.name)
+        if self.kind == "MusicVideo" { self.album.as_ref() } else { self.named_album().map(|a| &a.name) }
     }
 
     #[append]

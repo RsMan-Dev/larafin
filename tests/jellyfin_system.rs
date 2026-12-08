@@ -107,3 +107,12 @@ async fn external_updates_rescan_only_the_libraries_holding_the_item(app: Applic
     app.post("/Library/Media/Updated").header("authorization", &auth).json(serde_json::json!({ "Updates": [{}] })).await.assert_status(400);
     Ok(())
 }
+
+#[laravel::test]
+async fn responses_tell_how_long_they_took(app: Application) -> laravel::Result<()> {
+    let response = app.get("/System/Info/Public").await;
+    response.assert_ok();
+    let header = response.headers().get("x-response-time-ms").expect("the response time is sent");
+    assert!(header.to_str().unwrap().parse::<u64>().is_ok());
+    Ok(())
+}

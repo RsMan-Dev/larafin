@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
@@ -13,7 +14,7 @@ use crate::jellyfin::api::items;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, SeriesProgress, User};
+use crate::models::{Item, Library, SeriesProgress, User};
 
 #[laravel::query]
 #[serde(rename_all = "camelCase")]
@@ -53,10 +54,34 @@ async fn series_or_404(id: &str, user: &User) -> laravel::Result<Item> {
     Ok(series)
 }
 
+/// The first of Custom, Tvdb, Imdb the series has: its key within a library.
+fn presentation_key(series: &Item) -> Option<(&'static str, String)> {
+    ["Custom", "Tvdb", "Imdb"].into_iter().find_map(|name| series.provider_ids.as_ref()?.get(name).filter(|v| !v.is_empty()).map(|v| (name, v.clone())))
+}
+
+/// The series sharing this one's key in its library, this one first, when the library's automatic grouping is on (true by default).
+/// A series the user may not see, by its rating or tags, stays out of the group.
+async fn grouped_series(series: &Item, user: &User) -> laravel::Result<Vec<Uuid>> {
+    let (Some(library_id), Some(key)) = (series.library_id, presentation_key(series)) else { return Ok(vec![series.id]) };
+    let library = Library::find(library_id).await?;
+    if !library.and_then(|l| l.options).and_then(|o| o["EnableAutomaticSeriesGrouping"].as_bool()).unwrap_or(true) {
+        return Ok(vec![series.id]);
+    }
+    let others = Item::query().filter(Item::kind.eq("Series") & Item::library_id.eq(library_id) & Item::id.ne(series.id)).get().await?;
+    let mut ids = vec![series.id];
+    for other in others.iter().filter(|s| presentation_key(s).is_some_and(|k| k == key)) {
+        if items::may_see(user, other).await? {
+            ids.push(other.id);
+        }
+    }
+    Ok(ids)
+}
+
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
 pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
-    let mut seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).get().await?;
+    let ids = grouped_series(&series, &user).await?;
+    let mut seasons = Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
     let total_record_count = seasons.len() as u64;
@@ -67,19 +92,26 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
 pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
+    let ids = grouped_series(&series, &user).await?;
     // Like the controller: `seasonId` wins, `season` is the first season with that number, an unknown one has no episodes.
-    let seasons = Item::query().filter(Item::parent_id.eq(series.id) & Item::kind.eq("Season")).order_by(Item::sort_name).order_by(Item::id);
+    let seasons = Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")).order_by(Item::sort_name).order_by(Item::id);
     let season = match (filters.season_id, filters.season) {
         (Some(id), _) => Some(seasons.filter(Item::id.eq(id)).first().await?),
         (None, Some(n)) => Some(seasons.filter(Item::index_number.eq(n)).first().await?),
         (None, None) => None,
     };
-    let base = Item::query().filter(Item::series_id.eq(series.id) & Item::kind.eq("Episode"));
+    let base = Item::query().filter(Item::series_id.is_in(&ids) & Item::kind.eq("Episode"));
+    // A numbered season with DisplaySpecialsWithinSeasons lists its aired episodes, specials among them, sorted in memory.
+    let aired = match &season {
+        Some(Some(season)) if season.index_number.is_some_and(|n| n != 0) && display_specials_within_seasons() => season.index_number,
+        _ => None,
+    };
     // `episode_order` keeps the listing: one season's episodes (unnumbered ones belong to the unnumbered season), else the series'.
-    let mut query = match season {
-        None => base.filter(!Item::listing_position.is_null()).order_by(Item::listing_position),
-        Some(None) => base.filter(Item::id.is_in(Vec::<Uuid>::new())),
-        Some(Some(season)) => {
+    let query = match (season, aired) {
+        (None, _) => base.filter(!Item::listing_position.is_null()).order_by(Item::listing_position),
+        (Some(None), _) => base.filter(Item::id.is_in(Vec::<Uuid>::new())),
+        (Some(Some(_)), Some(n)) => base.filter(Item::airs_after_season.eq(n) | (Item::airs_after_season.is_null() & (Item::airs_before_season.eq(n) | (Item::airs_before_season.is_null() & Item::parent_index_number.eq(n))))),
+        (Some(Some(season)), None) => {
             let number = match season.index_number {
                 Some(n) => Item::parent_index_number.eq(n),
                 None => Item::parent_index_number.is_null(),
@@ -89,25 +121,77 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
             if season.index_number == Some(0) { query.order_by(Item::sort_name).order_by(Item::id) } else { query.order_by(Item::aired_position) }
         }
     };
+    let mut ids: Vec<Uuid> = if aired.is_some() {
+        let mut listed = query.get().await?;
+        listed.sort_by(aired_order);
+        listed.iter().map(|e| e.id).collect()
+    } else {
+        query.pluck(Item::id).await?
+    };
     // FilterForAdjacency, the controller's last filter: the episode and its neighbours, none if it is not listed.
     if let Some(at) = filters.adjacent_to {
-        let ids: Vec<Uuid> = query.pluck(Item::id).await?;
-        let near = ids.iter().position(|&id| id == at).map_or(&[][..], |p| &ids[p.saturating_sub(1)..(p + 2).min(ids.len())]);
-        query = query.filter(Item::id.is_in(near));
+        ids = ids.iter().position(|&id| id == at).map_or(Vec::new(), |p| ids[p.saturating_sub(1)..(p + 2).min(ids.len())].to_vec());
     }
     // `startItemId`: the list from that episode on (inclusive), before the paging; an unlisted one changes nothing.
-    if let Some(from) = filters.start_item_id {
-        let ids: Vec<Uuid> = query.pluck(Item::id).await?;
-        if let Some(p) = ids.iter().position(|&id| id == from) {
-            query = query.filter(Item::id.is_in(&ids[p..]));
-        }
+    if let Some(p) = filters.start_item_id.and_then(|from| ids.iter().position(|&id| id == from)) {
+        ids = ids[p..].to_vec();
     }
     let start = filters.start_index;
-    let total = if shape.total() { Some(query.count().await?) } else { None };
-    let mut episodes = query.offset(start).when(filters.limit.is_some(), |q| q.limit(filters.limit.unwrap_or(0))).get().await?;
-    let total_record_count = total.unwrap_or(start + episodes.len() as u64);
+    let total = ids.len() as u64;
+    let page: Vec<Uuid> = ids.into_iter().skip(start as usize).take(filters.limit.map_or(usize::MAX, |l| l as usize)).collect();
+    let total_record_count = if shape.total() { total } else { start + page.len() as u64 };
+    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let mut episodes: Vec<Item> = page.iter().filter_map(|id| loaded.remove(id)).collect();
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
+}
+
+/// DisplaySpecialsWithinSeasons from the system settings, true until they are saved.
+fn display_specials_within_seasons() -> bool {
+    crate::jellyfin::access::saved("system")["DisplaySpecialsWithinSeasons"].as_bool().unwrap_or(true)
+}
+
+/// The episode's aired season: where it airs after or before, else its own season.
+fn aired_season(e: &Item) -> Option<i32> {
+    e.airs_after_season.or(e.airs_before_season).or(e.parent_index_number)
+}
+
+/// Jellyfin's AiredEpisodeOrderComparer: a numbered season's episodes, a special placed by its airs fields.
+fn aired_order(x: &Item, y: &Item) -> Ordering {
+    match (x.parent_index_number == Some(0), y.parent_index_number == Some(0)) {
+        (true, true) => {
+            let key = |e: &Item| {
+                let after = if e.airs_after_season.is_some() { 1_000_000 } else { 0 };
+                let season = i64::from(e.airs_after_season.or(e.airs_before_season).unwrap_or(0));
+                season * 1_000_000_000 + after + i64::from(e.airs_before_episode.unwrap_or(0)) * 1000 + i64::from(e.index_number.unwrap_or(0))
+            };
+            key(x).cmp(&key(y)).then_with(|| x.sort_name.cmp(&y.sort_name))
+        }
+        (false, false) => {
+            let key = |e: &Item| i64::from(aired_season(e).unwrap_or(-1)) * 1000 + i64::from(e.index_number.unwrap_or(-1));
+            key(x).cmp(&key(y)).then_with(|| x.premiere_date.cmp(&y.premiere_date))
+        }
+        (false, true) => normal_before_special(x, y),
+        (true, false) => normal_before_special(y, x).reverse(),
+    }
+}
+
+/// A normal episode against a special: by the special's season, then before or after its episode.
+fn normal_before_special(x: &Item, y: &Item) -> Ordering {
+    let y_season = y.airs_after_season.or(y.airs_before_season).unwrap_or(-1);
+    let x_season = aired_season(x).unwrap_or(-1);
+    if x_season != y_season {
+        return x_season.cmp(&y_season);
+    }
+    if y.airs_after_season.is_some() {
+        return Ordering::Less;
+    }
+    let Some(y_episode) = y.airs_before_episode else { return Ordering::Greater };
+    match x.index_number {
+        None => Ordering::Equal,
+        Some(i) if i == y_episode => Ordering::Greater,
+        Some(i) => i.cmp(&y_episode),
+    }
 }
 
 /// `GET /Shows/NextUp`: per show whose last episode was finished, the next unplayed one, most recent first.

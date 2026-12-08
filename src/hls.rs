@@ -623,6 +623,10 @@ pub async fn segment(
     let key = |plan: &Plan, n: i64| format!("{}/{n}.{ext}", shape(item, plan, &file));
     let making = MAKING.lock().unwrap().entry(key(&plan, n)).or_default().clone();
     let _making = making.lock().await;
+    if options.enable_segment_deletion && n >= 0 {
+        let length = plan.segment_ms as f64 / 1000.0;
+        prune(&cache, &shape(item, &plan, &file), n, length, options.segment_keep_seconds).await?;
+    }
     if cache.exists(&key(&plan, n)).await? {
         MAKING.lock().unwrap().remove(&key(&plan, n));
         return Ok((
@@ -813,8 +817,43 @@ async fn purge(cache: &Disk) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Deletes the segments of `dir` the player will not seek back to (EnableSegmentDeletion).
+async fn prune(
+    cache: &Disk,
+    dir: &str,
+    requested: i64,
+    segment_seconds: f64,
+    keep_seconds: i64,
+) -> laravel::Result<()> {
+    let paths: Vec<String> = cache.all_files(dir).try_collect().await?;
+    let index = |path: &String| Path::new(path).file_stem()?.to_str()?.parse::<i64>().ok();
+    let existing: Vec<i64> = paths.iter().filter_map(index).collect();
+    for n in stale_segments(requested, segment_seconds, keep_seconds, &existing) {
+        for path in paths.iter().filter(|path| index(path) == Some(n)) {
+            drop(cache.delete(path).await);
+        }
+    }
+    Ok(())
+}
+
+/// The indexes of `existing` more than `keep_seconds` before segment `requested`; the fMP4 header (-1) is never one.
+fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, existing: &[i64]) -> Vec<i64> {
+    let keep = if keep_seconds <= 0 { 720 } else { keep_seconds };
+    let floor = requested as f64 - keep as f64 / segment_seconds;
+    existing.iter().copied().filter(|&n| n >= 0 && (n as f64) < floor).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stale_segments_keep_720_seconds_behind_the_asked_one() {
+        let existing: Vec<i64> = (-1..200).collect();
+        let stale = super::stale_segments(200, 6.0, 720, &existing);
+        assert_eq!(stale, (0..80).collect::<Vec<i64>>());
+        assert_eq!(super::stale_segments(200, 6.0, 0, &existing), stale);
+        assert!(super::stale_segments(10, 6.0, 720, &existing).is_empty());
+    }
+
     #[test]
     fn codecs_the_server_may_not_encode_go_last() {
         let mut codecs: Vec<String> = ["hevc", "av1", "h264"].map(String::from).into();

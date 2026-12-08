@@ -65,6 +65,15 @@ impl Jellyfin {
     }
 }
 
+/// The `collectionType` Jellyfin takes for a kind: photos are home videos to it, and a mixed library takes none.
+fn collection_type(kind: &str) -> Option<&str> {
+    match kind {
+        "photos" => Some("homevideos"),
+        "mixed" => None,
+        kind => Some(kind),
+    }
+}
+
 /// The running step; `server` is Jellyfin's base URL, its database is still the `jellyfin` connection.
 pub async fn run(server: &str) -> laravel::Result<()> {
     let keys: Vec<String> = db::table("ApiKeys").connection("jellyfin").filter(col("Name").eq(KEY_NAME)).pluck("AccessToken").await?;
@@ -74,7 +83,8 @@ pub async fn run(server: &str) -> laravel::Result<()> {
     for library in Library::query().filter(Library::kind.ne("boxsets")).get().await? {
         let paths: Vec<String> = library.paths.iter().map(|p| crate::jellyfin::api::libraries::shown(p)).collect();
         let options = crate::jellyfin::api::libraries::reported(&library, &paths)?;
-        let query = [("name", library.name.as_str()), ("collectionType", library.kind.as_str()), ("refreshLibrary", "false")];
+        let mut query = vec![("name", library.name.as_str()), ("refreshLibrary", "false")];
+        query.extend(collection_type(&library.kind).map(|kind| ("collectionType", kind)));
         let body = AddLibrary { library_options: options };
         jf.send(client::post(jf.url("/Library/VirtualFolders")).query(query).json(body), &format!("library {}", library.name)).await?;
     }
@@ -137,4 +147,17 @@ async fn scanned(jf: &Jellyfin) -> laravel::Result<()> {
         }
     }
     Err(laravel::Error::msg("the Jellyfin scan did not end within an hour"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collection_type;
+
+    #[test]
+    fn kinds_export_as_jellyfin_names_them() {
+        assert_eq!(collection_type("photos"), Some("homevideos"));
+        assert_eq!(collection_type("mixed"), None);
+        assert_eq!(collection_type("musicvideos"), Some("musicvideos"));
+        assert_eq!(collection_type("movies"), Some("movies"));
+    }
 }

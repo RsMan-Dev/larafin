@@ -31,11 +31,15 @@ pub fn configure() -> ApplicationBuilder {
             // API answers and pages leave compressed; media, images and the prebuilt assets keep their own encoding.
             middleware.prepend(laravel::http::layer(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(compressible))));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
+            // BaseUrl comes off first, so the case rewrite and the router see Jellyfin's paths.
+            middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::base_url::strip)));
             middleware.trust_hosts(["*"]);
             // A reverse proxy on this machine or network terminates HTTPS: keep its scheme in redirects.
             // The dashboard's KnownProxies join them, read at boot as Jellyfin does.
             let local = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"].map(String::from);
             middleware.trust_proxies(local.into_iter().chain(crate::jellyfin::access::known_proxies()));
+            middleware.append(crate::jellyfin::response_time::response_time);
+            middleware.append(crate::jellyfin::base_url::redirect);
             middleware.append(crate::jellyfin::access::network);
             // Like Jellyfin, no X-Frame-Options: the webOS app shows the web pages inside its own frame.
             middleware.remove::<laravel::http::middleware::SecurityHeaders>();

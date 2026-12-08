@@ -467,7 +467,36 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
 /// becomes the file extension when it is in the list, else the first entry. PlaybackInfo keeps the list.
 /// An item's file as the server sees it, for administrators: Jellyfin's `Path`.
 pub fn server_path(item: &Item) -> Option<String> {
-    crate::models::media_file(item.path.as_deref()?).ok().map(|p| p.to_string_lossy().into_owned())
+    let path = crate::models::media_file(item.path.as_deref()?).ok()?.to_string_lossy().into_owned();
+    Some(substituted(&path, &path_substitutions()))
+}
+
+/// The dashboard's `PathSubstitutions`, read on each call like the other saved sections.
+fn path_substitutions() -> Vec<(String, String)> {
+    let system = crate::jellyfin::access::saved("system");
+    system["PathSubstitutions"].as_array().into_iter().flatten()
+        .filter_map(|r| Some((r["From"].as_str()?.to_owned(), r["To"].as_str()?.to_owned())))
+        .collect()
+}
+
+/// Jellyfin's `TryReplaceSubPath`: the first rule whose `From` is a whole leading part of the path wins.
+fn substituted(path: &str, rules: &[(String, String)]) -> String {
+    for (from, to) in rules {
+        let (from, to) = (from.trim_end_matches(['/', '\\']), to.trim_end_matches(['/', '\\']));
+        let Some(rest) = path.get(from.len()..).filter(|r| r.is_empty() || r.starts_with(['/', '\\'])) else { continue };
+        if from.is_empty() || to.is_empty() || !path[..from.len()].eq_ignore_ascii_case(from) {
+            continue;
+        }
+        let rest = if to.contains('\\') && !to.contains('/') {
+            rest.replace('/', "\\")
+        } else if to.contains('/') {
+            rest.replace('\\', "/")
+        } else {
+            rest.to_owned()
+        };
+        return format!("{to}{rest}");
+    }
+    path.to_owned()
 }
 
 pub fn listed_media_source(item: &Item, culture: &str) -> MediaSourceJson {
@@ -586,5 +615,17 @@ mod tests {
         let image = crate::models::Image { disk: "local".into(), path: "a/b.jpg".into(), modified: Some(42), ..Default::default() };
         let old = format!("{}{}{}", serde_json::to_string(&image.disk).unwrap(), serde_json::to_string(&image.path).unwrap(), serde_json::to_string(&image.modified).unwrap());
         assert_eq!(super::image_tag(&image), hex::encode(&<sha2::Sha256 as sha2::Digest>::digest(old)[..16]));
+    }
+
+    #[test]
+    fn substituted_paths_follow_the_first_matching_rule() {
+        let rule = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+        let nas = [rule("/media", r"\\nas\share")];
+        assert_eq!(super::substituted("/media/films/A.mkv", &nas), r"\\nas\share\films\A.mkv");
+        assert_eq!(super::substituted("/MEDIA/x.mkv", &[rule("/media/", "smb://nas/m")]), "smb://nas/m/x.mkv");
+        assert_eq!(super::substituted("/mediafoo/x.mkv", &[rule("/media", "/n")]), "/mediafoo/x.mkv");
+        assert_eq!(super::substituted("/media", &[rule("/media", "/n")]), "/n");
+        assert_eq!(super::substituted("/media/x", &[rule("", "/n"), rule("/media", "/a"), rule("/media", "/b")]), "/a/x");
+        assert_eq!(super::substituted("/media/x", &[rule("/media", "")]), "/media/x");
     }
 }

@@ -333,10 +333,15 @@ async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
 async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
     let config = std::env::temp_dir().join(format!("jellyfin12-metadata-config-{}", std::process::id()));
+    let pilot_id = "0a000000-0000-0000-0000-000000000005";
+    db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(pilot_id)).update(db::values! { Data: r#"{"AirsBeforeSeasonNumber":2}"# }).await?;
     std::fs::create_dir_all(config.join("root/default/Films"))?;
     std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
     run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
+    let mut pilot = app::models::Item::first_where(app::models::Item::name.eq("Pilot")).await?.expect("the episode is imported");
+    assert_eq!(pilot.airs_before_season, Some(2), "where a special airs comes from Jellyfin's Data JSON");
+    pilot.update().airs_after_season(Some(1)).await?;
     let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
     let horror = laravel::model::create!(app::models::Genre { name: "Horreur" }).await?;
     alien.genres().attach(&horror).await?;
@@ -355,5 +360,8 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     let horror_id: String = db::table("ItemValues").connection("jellyfin").filter(col("Type").eq(2) & col("Value").eq("Horreur")).value("ItemValueId").await?.expect("the genre is written");
     let linked: Vec<String> = db::table("ItemValuesMap").connection("jellyfin").filter(col("ItemId").eq(id.as_str())).pluck("ItemValueId").await?;
     assert!(linked.contains(&horror_id), "Alien is linked to Horreur");
+    let data: String = db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(pilot_id)).value("Data").await?.expect("the episode keeps its Data");
+    let data: serde_json::Value = serde_json::from_str(&data)?;
+    assert_eq!((data["AirsBeforeSeasonNumber"].as_i64(), data["AirsAfterSeasonNumber"].as_i64()), (Some(2), Some(1)));
     Ok(())
 }

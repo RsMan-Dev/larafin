@@ -304,16 +304,26 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<View>>>
     Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
 }
 
-/// `GET /UserViews`: one entry per library the user may open.
+/// `GET /UserViews`: one entry per library the user may open, the grouped libraries merged by kind.
 pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<View>>> {
     let mut items = library_views(&server.id, Some(&user)).await?;
+    let libraries = items.len() as i64;
+    let mut merged = Vec::new();
+    for (kind, id, members) in grouped(&user).await? {
+        let members: Vec<String> = members.iter().map(|l| l.simple().to_string()).collect();
+        let children = items.iter().filter(|v| members.contains(&v.base.id)).filter_map(|v| v.base.child_count).sum::<u64>();
+        items.retain(|v| !members.contains(&v.base.id));
+        merged.push(folder(id.simple().to_string(), group_name(&kind), "UserView", Some(kind.as_str()), user.created_at.to_string(), children as i64, &server.id));
+    }
     // As Jellyfin 12, the collections and playlists views show once the user can see one of their items.
     let boxsets = Item::query().filter(Item::kind.eq("BoxSet") & visible(&user).await?).exists().await?;
     items.retain(|v| boxsets || v.collection_type.as_deref() != Some("boxsets"));
     let playlists = Item::query().filter(Item::kind.eq("Playlist") & visible(&user).await?).count().await? as i64;
     let playlists = (playlists > 0).then(|| folder(playlists_view_id(&user).simple().to_string(), "Playlists", "UserView", Some("playlists"), user.created_at.to_string(), playlists, &server.id));
-    let extra = [live_tv_view(&user, &server.id).await?, playlists];
-    for view in extra.into_iter().flatten() {
+    let folders = crate::jellyfin::access::saved("system")["EnableFolderView"].as_bool().unwrap_or(false)
+        .then(|| folder(folders_view_id().simple().to_string(), "Folders", "UserView", Some("folders"), user.created_at.to_string(), libraries, &server.id));
+    let extra = merged.into_iter().map(Some).chain([live_tv_view(&user, &server.id).await?, playlists, folders]).flatten();
+    for view in extra {
         items.insert(items.partition_point(|v| v.sort_name < view.sort_name), view);
     }
     let total_record_count = items.len() as u64;
@@ -344,6 +354,40 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
         .map(|c| (c.library_id, c.children))
         .collect();
     Ok(libraries.iter().map(|l| view(l, counts.get(&l.id).copied().unwrap_or(0), server_id)).collect())
+}
+
+/// The user's GroupedFolders by kind (`movies` or `tvshows`): the merged view's id and the libraries, when there are two or more.
+async fn grouped(user: &User) -> laravel::Result<Vec<(String, Uuid, Vec<Uuid>)>> {
+    let ids: Vec<Uuid> = user.configuration.clone().unwrap_or_default().grouped_folders.iter().filter_map(|id| parse_id(id)).collect();
+    let mut groups: Vec<(String, Uuid, Vec<Uuid>)> = Vec::new();
+    if ids.is_empty() {
+        return Ok(groups);
+    }
+    for library in Library::query().filter(Library::id.is_in(ids)).order_by(Library::name).get().await? {
+        if !matches!(library.kind.as_str(), "movies" | "tvshows") {
+            continue;
+        }
+        match groups.iter_mut().find(|g| g.0 == library.kind) {
+            Some(group) => group.2.push(library.id),
+            None => groups.push((library.kind.clone(), grouped_view_id(user, &library.kind), vec![library.id])),
+        }
+    }
+    groups.retain(|g| g.2.len() > 1);
+    Ok(groups)
+}
+
+/// The id of a user's merged view of one kind, as Jellyfin's named views: from the user's id and the kind.
+fn grouped_view_id(user: &User, kind: &str) -> Uuid {
+    crate::jellyfin::name_id::guid(&format!("MediaBrowser.Controller.Entities.UserView38_namedview_{}{kind}", user.id.simple()))
+}
+
+fn group_name(kind: &str) -> &'static str {
+    if kind == "movies" { "Movies" } else { "TV Shows" }
+}
+
+/// The Folders view's id, a name id of a fixed name as Live TV's.
+fn folders_view_id() -> Uuid {
+    crate::jellyfin::name_id::name_id("UserView", "folders")
 }
 
 /// Jellyfin's id for its playlists folder under the default data path: `GetNewItemId("data\\playlists", PlaylistsFolder)`.
@@ -401,19 +445,27 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
         let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
         let library = library_of(id).await?.map(|(l, _)| l.id);
-        conds.push(match (library, recursive) {
-            // The playlists folder, also by the user's id it carried before.
-            _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => Item::kind.eq("Playlist"),
-            _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
-            _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
-            // Jellyfin lists under a library the collections holding one of its items.
-            // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
-            (Some(id), true) => Item::library_id.eq(id)
-                | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)))),
-            (Some(id), false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
-            (None, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
-            (None, false) => Item::parent_id.eq(id),
-        });
+        // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
+        if let Some((_, _, members)) = grouped(user).await?.into_iter().find(|g| g.1 == id) {
+            conds.push(Item::library_id.is_in(members));
+            if !recursive {
+                conds.push(Item::parent_id.is_null());
+            }
+        } else {
+            conds.push(match (library, recursive) {
+                // The playlists folder, also by the user's id it carried before.
+                _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => Item::kind.eq("Playlist"),
+                _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
+                _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
+                // Jellyfin lists under a library the collections holding one of its items.
+                // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
+                (Some(id), true) => Item::library_id.eq(id)
+                    | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)))),
+                (Some(id), false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
+                (None, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
+                (None, false) => Item::parent_id.eq(id),
+            });
+        }
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
         conds.push(Item::kind.is_in(resources::csv(kinds)));
@@ -424,7 +476,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     if let Some(types) = query.media_types.as_deref().filter(|t| !t.is_empty()) {
         // Only movies and episodes carry a media type here, and it is Video.
         let video = resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video"));
-        conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode"] } else { Vec::new() }));
+        conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode", "Video", "MusicVideo"] } else { Vec::new() }));
     }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
@@ -559,9 +611,13 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         return Ok(super::live_tv::channel_page(&user, query.start_index, query.limit, None, &server.id).await?.into_response().into());
     }
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
-    if query.parent_id.as_deref().and_then(parse_id).is_none() && !query.recursive && query.ids.is_none() && !query.has_filters() {
+    // The Folders view (EnableFolderView) lists the libraries too, without the playlists folder.
+    let folders = query.parent_id.as_deref().and_then(parse_id) == Some(folders_view_id());
+    if folders || (query.parent_id.as_deref().and_then(parse_id).is_none() && !query.recursive && query.ids.is_none() && !query.has_filters()) {
         let mut items = library_views(&server.id, Some(&user)).await?;
-        items.push(playlists_folder(&user, &server.id).await?);
+        if !folders {
+            items.push(playlists_folder(&user, &server.id).await?);
+        }
         let items: Vec<View> = items.into_iter().map(|v| v.shaped(&shape)).collect();
         let total_record_count = items.len() as u64;
         return Ok(Json(Listing::Roots(Page { items, total_record_count, start_index: 0, owner_id: None })).into_response().into());

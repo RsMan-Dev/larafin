@@ -30,6 +30,7 @@ mod embedded;
 mod exif;
 pub mod extras;
 pub mod music;
+mod music_videos;
 pub mod naming;
 pub mod nfo;
 mod opf;
@@ -112,7 +113,7 @@ pub async fn relay() -> laravel::Result<()> {
 
 async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let mut counts = Counts::default();
-    if !matches!(library.kind.as_str(), "movies" | "tvshows" | "music" | "photos" | "books") {
+    if !matches!(library.kind.as_str(), "movies" | "tvshows" | "music" | "photos" | "books" | "musicvideos" | "mixed") {
         return Ok(counts);
     }
     let disk = storage::disk("media")?;
@@ -149,7 +150,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     let under_live = |p: &str| live.iter().any(|root| p.starts_with(&format!("{root}/")));
     let gone: Vec<Uuid> = items
         .iter()
-        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode") && i.path.as_deref().is_some_and(|p| under_live(p)) && stored_files(i).iter().all(|f| !listed.contains(f)))
+        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video") && i.path.as_deref().is_some_and(|p| under_live(p)) && stored_files(i).iter().all(|f| !listed.contains(f)))
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
@@ -194,7 +195,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
     let owners: HashMap<String, usize> = items
         .iter()
         .enumerate()
-        .filter(|(_, i)| matches!(i.kind.as_str(), "Movie" | "Episode"))
+        .filter(|(_, i)| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video"))
         .flat_map(|(n, i)| stored_files(i).into_iter().map(move |f| (f.to_owned(), n)))
         .collect();
     let mut groups: BTreeMap<(u8, String), Vec<(i32, &str, &str)>> = BTreeMap::new();
@@ -259,7 +260,7 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
         let pictures = match item.kind.as_str() {
             "Series" => artwork::folder_images(listed, &path, false),
             "Episode" => artwork::file_images(listed, dir, stem),
-            "Movie" => {
+            "Movie" | "MusicVideo" | "Video" => {
                 let folder = if dir != *root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
                 artwork::complete(folder, artwork::file_images(listed, dir, part_of(stem).map_or(stem, |(base, _)| base)))
             }
@@ -385,18 +386,18 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     }
     let nfo = read_nfo_in(listed, &[format!("{dir}/movie.nfo"), format!("{dir}/{base}.nfo")]);
     // Jellyfin's MovieResolver names a movie in its own folder by the folder as it is, year included; the year still parses.
-    let (name, year) = match dir.rsplit('/').next().filter(|_| dir != root) {
+    let (name, year) = music_videos::name(library, root, dir, base, listed).map(|name| (name, None)).unwrap_or_else(|| match dir.rsplit('/').next().filter(|_| dir != root) {
         Some(folder) => (folder.to_owned(), title_and_year(folder).1),
         None => title_and_year(base),
-    };
+    });
     let name = title.unwrap_or(name);
     // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
     let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(db::Json);
     let created = modified_at(file).await;
-    let mut item = create!(Item { library_id: library.id, kind: "Movie", sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
+    let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
-    Ok(apply_nfo(item, nfo).await?.id)
+    Ok(music_videos::enrich(apply_nfo(item, nfo).await?, ffprobe, library.options.as_ref().unwrap_or(&Value::Null), &format!("{dir}/{base}.nfo")).await?.id)
 }
 
 /// The modification time of a file on the `media` disk, which its item is created at; now when the disk cannot tell.
@@ -467,7 +468,7 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let studios = (!nfo.studios.is_empty()).then(|| db::Json(nfo.studios.clone()));
     let provider_ids = (!nfo.provider_ids.is_empty()).then(|| db::Json(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
     let trailers = item.remote_trailers.take().or_else(|| nfo.trailer.map(|url| db::Json(vec![Trailer { url, name: Some("Trailer".to_owned()) }])));
-    update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, original_language: nfo.original_language, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids, remote_trailers: trailers }).await?;
+    update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, original_language: nfo.original_language, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids, remote_trailers: trailers, airs_before_season: nfo.airs_before_season, airs_after_season: nfo.airs_after_season, airs_before_episode: nfo.airs_before_episode }).await?;
     sync_genres(&item, &nfo.genres).await?;
     attach_cast(&item, &nfo.actors).await?;
     Ok(item)

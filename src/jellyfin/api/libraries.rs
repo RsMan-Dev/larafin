@@ -209,7 +209,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Virtu
     // jellyfin-web's "Home videos and photos" library is scanned as photos.
     let kind = match q.collection_type.as_deref() {
         Some("homevideos") => "photos",
-        k => k.filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets" | "photos" | "books")).or_abort(400)?,
+        k => k.filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets" | "photos" | "books" | "musicvideos" | "mixed")).or_abort(400)?,
     };
     if Library::first_where(Library::name.eq(name)).await?.is_some() {
         return Err(laravel::abort(400));

@@ -42,6 +42,9 @@ pub struct Options {
     pub enable_throttling: bool,
     #[serde(default = "throttle_delay")]
     pub throttle_delay_seconds: i64,
+    pub enable_segment_deletion: bool,
+    /// Seconds of segments kept behind the one asked for; 720 when unset.
+    pub segment_keep_seconds: i64,
 }
 
 fn all_threads() -> i64 {

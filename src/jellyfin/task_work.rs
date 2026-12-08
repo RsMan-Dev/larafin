@@ -260,7 +260,7 @@ async fn refresh_people(tmdb: &Tmdb, progress: &mut Progress) -> laravel::Result
 
 /// Reads ahead the key frames HLS cuts copied video on, for every movie and episode file.
 async fn keyframe_extraction(ffprobe: &str, progress: &mut Progress) -> laravel::Result<()> {
-    let videos = Item::query().filter(Item::kind.is_in(["Movie", "Episode"]) & Item::path.is_not_null()).get().await?;
+    let videos = Item::query().filter(Item::kind.is_in(["Movie", "MusicVideo", "Video", "Episode"]) & Item::path.is_not_null()).get().await?;
     let count = videos.len();
     for (index, video) in videos.iter().enumerate() {
         if video.path.as_deref().is_some_and(is_video_file) && video.local_path().is_ok_and(|f| f.is_file()) {
@@ -301,7 +301,7 @@ async fn extract_media_segments(progress: &mut Progress) -> laravel::Result<()> 
     if crate::extensions::with_hook("segments").is_empty() {
         return Ok(());
     }
-    let videos = Item::query().filter(Item::kind.is_in(["Movie", "Episode"]) & Item::path.is_not_null()).get().await?;
+    let videos = Item::query().filter(Item::kind.is_in(["Movie", "MusicVideo", "Video", "Episode"]) & Item::path.is_not_null()).get().await?;
     let count = videos.len();
     for (index, video) in videos.iter().enumerate() {
         crate::extensions::calls::detect_segments(video).await?;

@@ -1,5 +1,6 @@
 //! The metadata editor of jellyfin-web: an admin edits one item.
 
+use crate::jellyfin::local_metadata;
 use crate::jellyfin::media;
 use laravel::openapi::aide::UseApi;
 use laravel::validation::Valid;
@@ -141,6 +142,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     if matches!(item.kind.as_str(), "Season" | "Episode") {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(item.id)).await?;
     }
+    local_metadata::save(item.id).await;
     Ok(NoContent)
 }
 
@@ -249,6 +251,7 @@ pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<
     }
     list.push(entry);
     item.update().images(Some(db::Json(list))).await?;
+    local_metadata::save(item.id).await;
     Ok(())
 }
 
@@ -271,6 +274,7 @@ pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, ki
     let moved = same.remove(index);
     same.insert(to.new_index, moved);
     item.update().images(Some(db::Json(other.into_iter().chain(same).collect()))).await?;
+    local_metadata::save(item.id).await;
     Ok(NoContent)
 }
 
@@ -279,8 +283,11 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
     let mut item = editable(&user, &id).await?;
     let mut list = images(&item);
     let at = list.iter().enumerate().filter(|(_, i)| i.kind == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
-    images::forget(&list.remove(at)).await?;
+    let removed = list.remove(at);
+    images::forget(&removed).await?;
     item.update().images(Some(db::Json(list))).await?;
+    local_metadata::remove(item.id, &removed).await;
+    local_metadata::save(item.id).await;
     Ok(NoContent)
 }
 
