@@ -93,13 +93,18 @@ document.addEventListener('keydown', onKey);
 
 /**
  * Called by a page on mount: arrows already work everywhere once this module is loaded; this only gives a remote,
- * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 2 s.
+ * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 0.5 s for it, then take the first control that is not a text field.
  */
 export function installNav(): () => void {
     let timer = 0;
     const autofocus = (tries: number) => {
         if (document.activeElement && document.activeElement !== document.body) return;
-        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries ? null : document.querySelector<HTMLElement>('main [data-nav]'));
+        // In the webOS app the page sits in an iframe: until something inside takes the focus, no key reaches it.
+        const first = () =>
+            [...document.querySelectorAll<HTMLElement>('main [data-nav]'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
+                (el) => visible(el) && !isField(el),
+            ) ?? null;
+        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries > 15 ? null : first());
         if (el) el.focus();
         else if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
     };

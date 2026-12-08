@@ -8,7 +8,10 @@ button,
 .focusable:focus,
 .nav-link:focus,
 button:focus,
-.btn:focus {
+.btn:focus,
+input[type='checkbox']:focus,
+input[type='radio']:focus,
+input[type='range']:focus {
     outline: 2px solid rgb(var(--c-fg));
     outline-offset: 2px;
 }
