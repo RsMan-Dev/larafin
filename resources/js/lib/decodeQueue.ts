@@ -27,8 +27,8 @@ function pump() {
         running++;
         w.el.src = w.src;
         // A broken image rejects decode(): its own onError still fires and shows the fallback.
-        void w.el
-            .decode()
+        // A decode that never settles must not hold its slot: after 4 s the image shows as it is.
+        void Promise.race([w.el.decode(), new Promise((ok) => setTimeout(ok, 4000))])
             .then(w.done, () => {})
             .finally(() => {
                 running--;
