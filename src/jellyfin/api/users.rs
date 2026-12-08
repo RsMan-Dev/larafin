@@ -277,9 +277,17 @@ pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<Str
     Ok(Scoped(view, user))
 }
 
-/// `GET /Users/Public`: Jellyfin lists visible users on the login screen; we hide them all.
-pub async fn public() -> Json<Vec<User>> {
-    Json(vec![])
+/// `GET /Users/Public`: the login screen's users, as Jellyfin: neither hidden nor disabled, allowed on the caller's
+/// device, and allowed remote access when the caller is not local.
+pub async fn public(server: Section<Server>, request: Request) -> laravel::Result<Scoped<UserView, Vec<User>>> {
+    let legacy = super::dashboard::legacy_authorization().await?;
+    let device = crate::jellyfin::auth::auth_header(&request, legacy).and_then(|h| crate::jellyfin::auth::field(h, "deviceid")).filter(|d| !d.trim().is_empty());
+    let local = crate::jellyfin::access::local(request.ip()).await?;
+    let users = User::query().filter(User::is_disabled.eq(false)).order_by(User::name).get().await?.into_iter().filter(|u| {
+        let p = resources::policy(u);
+        !p.is_hidden && (local || p.enable_remote_access) && device.as_ref().is_none_or(|d| p.enable_all_devices || p.enabled_devices.contains(d))
+    }).collect();
+    Ok(Scoped(UserView { server_id: server.id.clone() }, users))
 }
 
 #[laravel::input]

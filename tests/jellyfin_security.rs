@@ -158,3 +158,24 @@ async fn a_user_without_transcoding_gets_direct_play_only(app: Application) -> l
     assert!(source["SupportsTranscoding"] == false && source["TranscodingUrl"].is_null(), "{source}");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_login_screen_lists_visible_users_only(app: Application) -> laravel::Result<()> {
+    app::jellyfin::api::dashboard::save("network", &json!({})).await?;
+    let mut shown = User::factory().create().await?;
+    with_policy(&mut shown, UserPolicy { is_hidden: false, ..Default::default() }).await?;
+    User::factory().create().await?;
+    let mut local_only = User::factory().create().await?;
+    with_policy(&mut local_only, UserPolicy { is_hidden: false, enable_remote_access: false, ..Default::default() }).await?;
+    let mut one_device = User::factory().create().await?;
+    with_policy(&mut one_device, UserPolicy { is_hidden: false, enable_all_devices: false, enabled_devices: vec!["d1".into()], ..Default::default() }).await?;
+    let names = |r: laravel::testing::TestResponse| { let mut n: Vec<String> = r.assert_ok().json().as_array().unwrap().iter().map(|u| u["Name"].as_str().unwrap().to_owned()).collect(); n.sort(); n };
+    let mut all = vec![shown.name.clone(), local_only.name.clone(), one_device.name.clone()];
+    all.sort();
+    assert_eq!(names(app.get("/Users/Public").header("authorization", auth("d1")).await), all);
+    let mut d2 = vec![shown.name.clone(), local_only.name.clone()];
+    d2.sort();
+    assert_eq!(names(app.get("/Users/Public").header("authorization", auth("d2")).await), d2);
+    assert_eq!(names(app.get("/Users/Public").with_ip([203, 0, 113, 7]).header("authorization", auth("d2")).await), vec![shown.name.clone()]);
+    Ok(())
+}
