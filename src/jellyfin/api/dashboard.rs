@@ -221,6 +221,7 @@ pub async fn update_branding(Authenticated(me): Authenticated<User>, Valid(body)
 
 /// The web UI's theme (`webtheme` section), a larafin addition: `jellyfin` or `elegantfin`.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -239,6 +240,7 @@ fn date(t: Option<laravel::time::Timestamp>) -> Option<String> {
 
 /// What a client reported it can do (`POST /Sessions/Capabilities`), kept per session.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "PascalCase", default)]
 #[validate(anyone)]
@@ -256,6 +258,7 @@ impl Default for Capabilities {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Recent {
     active_within_seconds: Option<i64>,
@@ -475,6 +478,7 @@ pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Qu
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct DeviceOptionsUpdate {
@@ -637,6 +641,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ActivityQuery {
     #[serde(default)]
@@ -691,6 +696,7 @@ pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::R
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewKey {
     app: Option<String>,

@@ -3,7 +3,7 @@
 use laravel::validation::Valid;
 use base64::Engine;
 use laravel::http::NoContent;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 use crate::jellyfin::{media, resources};
@@ -16,6 +16,7 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Upload {

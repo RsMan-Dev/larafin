@@ -2,7 +2,7 @@
 
 use crate::jellyfin::local_metadata;
 use crate::jellyfin::media;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::validation::Valid;
 use std::collections::BTreeMap;
 
@@ -26,6 +26,7 @@ use crate::policies::AdminPolicy;
 
 /// The fields of the client's item the editor can change; the client sends the whole item back.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct ItemInput {
@@ -59,6 +60,7 @@ pub struct ItemInput {
 
 /// A person of the editor's list: Jellyfin's `UpdatePeople` keeps only the name, role and kind.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct PersonInput {
@@ -261,6 +263,7 @@ pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Pa
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewIndex {
     new_index: usize,
@@ -292,6 +295,7 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ContentType {
     content_type: Option<String>,
@@ -313,6 +317,7 @@ pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): 
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RefreshOptions {
     #[serde(default)]

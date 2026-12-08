@@ -17,6 +17,7 @@ use crate::models::{Item, Library, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionQuery {
     name: Option<String>,
@@ -69,6 +70,7 @@ pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Holding {
     #[serde(default)]

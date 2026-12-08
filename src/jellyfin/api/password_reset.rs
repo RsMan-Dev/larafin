@@ -34,6 +34,7 @@ pub struct ResetDone {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Forgot {
@@ -67,6 +68,7 @@ pub async fn start(input: ValidRequest<Forgot>) -> laravel::Result<Json<ResetSta
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Pin {

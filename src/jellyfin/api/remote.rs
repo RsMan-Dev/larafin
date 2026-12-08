@@ -99,6 +99,7 @@ fn play_now() -> String {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayQuery {
     #[serde(default = "play_now")]
@@ -120,6 +121,7 @@ pub async fn play(Authenticated(me): Authenticated<User>, Params(session): Param
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SeekQuery {
     seek_position_ticks: Option<i64>,
@@ -136,6 +138,7 @@ pub async fn named(Authenticated(me): Authenticated<User>, Params((session, name
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct GeneralCommand {
@@ -150,6 +153,7 @@ pub async fn general(Authenticated(me): Authenticated<User>, Params(session): Pa
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct MessageInput {
@@ -166,6 +170,7 @@ pub async fn message(Authenticated(me): Authenticated<User>, Params(session): Pa
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewingQuery {
     item_type: Option<String>,
@@ -242,6 +247,7 @@ pub async fn session_state(sessions: &[i64]) -> laravel::Result<(Vec<Option<Uuid
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilitiesQuery {
     playable_media_types: Option<String>,

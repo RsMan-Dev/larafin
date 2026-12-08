@@ -7,7 +7,7 @@ use laravel::config::app::App;
 use laravel::http::NoContent;
 use laravel::config::filesystems::LocalDisk;
 use laravel::config::logging::Logging;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
@@ -73,6 +73,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Name {
     name: String,

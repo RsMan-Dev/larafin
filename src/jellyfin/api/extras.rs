@@ -7,7 +7,7 @@ use laravel::axum::body::Bytes;
 use laravel::config::Section;
 use laravel::db::Condition;
 use laravel::http::NoContent;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use serde::Serialize;
 
@@ -67,6 +67,7 @@ pub(crate) async fn visible_years(user: &User) -> laravel::Result<Vec<i32>> {
 
 /// What `GET /items/suggestions` reads: Jellyfin's `mediaType` and `type` filters, a window and whether to count.
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestionQuery {
     media_type: Option<String>,
@@ -181,6 +182,7 @@ pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeQuery {
     #[serde(default)]
@@ -321,6 +323,7 @@ pub async fn client_log(Authenticated(user): Authenticated<User>, UseApi(body, _
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Playing {
     position_ticks: Option<i64>,

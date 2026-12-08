@@ -32,6 +32,7 @@ fn width(item: &Item) -> i64 {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Ids {
     #[serde(default)]

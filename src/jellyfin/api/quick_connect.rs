@@ -98,6 +98,7 @@ pub async fn initiate(request: Request) -> laravel::Result<Json<Status>> {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Secret {
     secret: String,
@@ -111,6 +112,7 @@ pub async fn connect(Query(query): Query<Secret>) -> laravel::Result<Json<Status
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Approval {
     code: String,
@@ -133,6 +135,7 @@ pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Que
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct SecretInput {

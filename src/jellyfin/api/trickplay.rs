@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -32,6 +32,7 @@ pub fn info(id: Uuid, media: Option<&Media>) -> Option<HashMap<String, HashMap<S
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
     media_source_id: Option<String>,

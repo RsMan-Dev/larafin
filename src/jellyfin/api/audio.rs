@@ -1,7 +1,7 @@
 //! Audio tracks: the file as stored, a transcode when the client cannot read it, and HLS segments of the track.
 
 use laravel::config::Section;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 
@@ -11,6 +11,7 @@ use crate::jellyfin::{media, resources};
 use crate::models::Item;
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Universal {
     #[serde(default)]

@@ -7,7 +7,7 @@ use image::imageops::FilterType;
 use base64::Engine;
 use laravel::config::Section;
 use laravel::http::NoContent;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
@@ -23,6 +23,7 @@ use crate::models::{Channel, Image, Item, Person, Program, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageQuery {
     pub max_width: Option<u32>,
@@ -99,6 +100,7 @@ pub async fn artist(Params((name, kind, index)): Params<(String, String, usize)>
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserImageQuery {
     user_id: Option<String>,

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
@@ -26,6 +26,7 @@ use crate::models::{Activity, Event, Item, Playback, Resume, User, UserItem};
 use crate::config::server::Server;
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Report {
@@ -73,6 +74,7 @@ impl Report {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamChoice {
     audio_stream_index: Option<u32>,
@@ -86,6 +88,7 @@ pub struct StreamChoice {
 
 /// The `PlaybackInfoDto` a client sends: only the keys the helpers below read, all optional.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct PlaybackInfoBody {
@@ -348,6 +351,7 @@ fn client_query(request: &Request) -> String {
 
 /// The session a client names in its queries: its device and its play session.
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayQuery {
     pub device_id: Option<String>,

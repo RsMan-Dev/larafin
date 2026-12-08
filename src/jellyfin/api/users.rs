@@ -81,6 +81,7 @@ impl User {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Credentials {
@@ -291,6 +292,7 @@ pub async fn public(server: Section<Server>, request: Request) -> laravel::Resul
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct PasswordChange {
@@ -301,6 +303,7 @@ pub struct PasswordChange {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UserChoice {
     user_id: Option<String>,
@@ -353,6 +356,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Serve
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct NewUser {
@@ -400,6 +404,7 @@ async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Rename {
@@ -420,6 +425,7 @@ pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query
 
 /// The two flags kept in columns; a missing one keeps the user's current value.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PolicyFlags {
     is_administrator: Option<bool>,

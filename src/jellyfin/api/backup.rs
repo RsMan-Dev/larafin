@@ -63,6 +63,7 @@ async fn manifest_of(path: &Path) -> Option<Manifest> {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -171,6 +172,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Archive {
     path: String,
@@ -183,6 +185,7 @@ pub async fn manifest(Authenticated(me): Authenticated<User>, Query(q): Query<Ar
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct RestoreRequest {

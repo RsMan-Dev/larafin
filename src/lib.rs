@@ -9,6 +9,7 @@ pub mod jobs;
 pub mod listeners;
 pub mod models;
 pub mod monitor;
+pub mod openapi;
 pub mod policies;
 pub mod routes;
 pub mod scan;

@@ -23,6 +23,7 @@ use crate::jellyfin::shape::Shape;
 use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[validate(anyone)]
 pub struct Login {
     #[validate(required)]
@@ -33,6 +34,7 @@ pub struct Login {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[validate(anyone)]
 pub struct QuickLogin {
     #[validate(required)]
@@ -40,6 +42,7 @@ pub struct QuickLogin {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[validate(anyone)]
 pub struct Progress {
     position_seconds: i64,
@@ -48,6 +51,7 @@ pub struct Progress {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 pub struct SearchQuery {
     // jellyfin-web links to its search page with ?query=
     #[serde(alias = "query")]
@@ -55,6 +59,7 @@ pub struct SearchQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 pub struct PlayQuery {
     // the item page's "Depuis le début" asks for ?start=0 over the saved position
     start: Option<i64>,

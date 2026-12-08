@@ -1,7 +1,7 @@
 //! InstantMix from a track, album, artist, playlist or genre, and the lyrics of a track.
 
 use crate::jellyfin::media;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use std::path::Path;
 
 use laravel::axum::body::Bytes;
@@ -27,6 +27,7 @@ fn two_hundred() -> u64 {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MixQuery {
     id: Option<String>,
@@ -35,6 +36,7 @@ pub struct MixQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricQuery {
     file_name: Option<String>,

@@ -10,8 +10,10 @@ publish = false
 name = "app"
 
 [dependencies]
-laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search", "openapi"] }
+laravel-rust = { version = "0.2", features = ["database-sqlite", "database-postgres", "search"] }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+# remove with src/openapi when laravel-rust describes its routes itself.
+aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
 # override: SQLite's C allocations go through mimalloc too (episodes +17 %, less RSS than glibc).
 mimalloc = { version = "0.1", features = ["override"] }
 larafin-macros = { path = "macros" }
@@ -23,7 +25,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "
 axum = { version = "0.8", default-features = false, features = ["ws"] }
 tracing = "0.1"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["compression-br", "compression-gzip"] }
+tower-http = { version = "0.7", features = ["compression-br", "compression-gzip", "fs"] }
 http = "1"
 base64 = "0.22"
 hex = "0.4"

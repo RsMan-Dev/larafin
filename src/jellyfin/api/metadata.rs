@@ -355,6 +355,7 @@ pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteImageQuery {
     r#type: Option<String>,
@@ -514,6 +515,7 @@ impl RemoteImage {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
     r#type: String,

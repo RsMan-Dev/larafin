@@ -17,6 +17,7 @@ use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, SeriesProgress, User};
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EpisodeFilters {
     season_id: Option<Uuid>,
@@ -29,6 +30,7 @@ pub struct EpisodeFilters {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NextUpFilters {
     series_id: Option<Uuid>,

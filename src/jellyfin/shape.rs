@@ -6,6 +6,7 @@ use crate::jellyfin::resources;
 const ALL: &str = "Chapters,MediaStreams,Overview,Taglines,Genres,Tags,Studios,ProviderIds,DateCreated,ParentId,SortName,OriginalTitle,People,Trickplay,PrimaryImageAspectRatio,Width,Height,IsHD,CanDelete,CanDownload,PlayAccess,DisplayPreferencesId,EnableMediaSourceDisplay,Settings,LocalTrailerCount,ChildCount,RecursiveItemCount,ExternalUrls,RemoteTrailers,ProductionLocations,SpecialFeatureCount,Etag,DateLastMediaAdded,SeriesStudio";
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[derive(Default)]
 pub struct Shape {

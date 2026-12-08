@@ -7,7 +7,7 @@ use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, update};
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
@@ -33,6 +33,7 @@ use crate::policies::AdminPolicy;
 
 /// A timer as the dashboard sends it; the dates are RFC 3339 text.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase", default)]
 #[validate(anyone)]
@@ -51,8 +52,9 @@ pub struct TimerInput {
 
 /// A series timer as the dashboard sends it and as Jellyfin's form shows it; `Name` is the programme title it books.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[larafin_macros::extend_serialize]
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Serialize)]
 #[serde(rename_all = "PascalCase", default)]
 #[validate(anyone)]
 pub struct SeriesTimerInput {
@@ -219,6 +221,7 @@ pub struct MinimalItem {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TimerQuery {
     channel_id: Option<String>,
@@ -231,6 +234,7 @@ pub struct TimerQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingQuery {
     #[serde(default)]
@@ -247,6 +251,7 @@ pub struct RecordingQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultsQuery {
     program_id: Option<String>,

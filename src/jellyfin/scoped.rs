@@ -1,10 +1,12 @@
 //! A JSON response serialized within a view, so the models it holds write the fields that view shows.
 
+use aide::generate::GenContext;
+use aide::openapi::{Operation, Response as Answer, StatusCode};
 use laravel::http::{IntoResponse, Json, Response};
-use laravel::openapi::aide::generate::GenContext;
-use laravel::openapi::aide::openapi::{Operation, Response as Answer, StatusCode};
-use laravel::openapi::{JsonSchema, OperationOutput};
+use schemars::JsonSchema;
 use serde::Serialize;
+
+use crate::openapi::Output;
 
 /// A view `#[serialize_extension]` gives its models while they serialize.
 pub trait Scope {
@@ -29,9 +31,7 @@ impl<V: Scope, T: Serialize> IntoResponse for Scoped<V, T> {
 }
 
 /// Described as the `Json<T>` it answers with.
-impl<V, T: JsonSchema> OperationOutput for Scoped<V, T> {
-    type Inner = T;
-
+impl<V, T: JsonSchema> Output for Scoped<V, T> {
     fn operation_response(ctx: &mut GenContext, operation: &mut Operation) -> Option<Answer> {
         Json::<T>::operation_response(ctx, operation)
     }

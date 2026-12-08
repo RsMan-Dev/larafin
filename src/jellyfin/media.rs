@@ -1,10 +1,11 @@
 //! Bodies no schema can tell, described by their media type, as Jellyfin's spec does. A handler
-//! says what it answers or reads with aide's `UseApi`: `UseApi<Response, Image>`, `UseApi<Bytes, Image>`.
+//! says what it answers or reads with `UseApi`: `UseApi<Response, Image>`, `UseApi<Bytes, Image>`.
 
-use laravel::openapi::aide::generate::GenContext;
-use laravel::openapi::aide::openapi::{MediaType, Operation, RequestBody, Response, SchemaObject, StatusCode};
-use laravel::openapi::aide::operation::set_body;
-use laravel::openapi::{OperationInput, OperationOutput};
+use aide::generate::GenContext;
+use aide::openapi::{MediaType, Operation, RequestBody, Response, SchemaObject, StatusCode};
+use aide::operation::set_body;
+
+use crate::openapi::{Input, Output};
 
 /// The body as a string schema, `binary` when `format` says so.
 fn media(ctx: &mut GenContext, format: &str) -> MediaType {
@@ -21,9 +22,7 @@ macro_rules! media {
         #[doc = concat!("A `", $type, "` body.")]
         pub struct $name;
 
-        impl OperationOutput for $name {
-            type Inner = Self;
-
+        impl Output for $name {
             fn operation_response(ctx: &mut GenContext, _: &mut Operation) -> Option<Response> {
                 Some(Response { description: "Success".into(), content: [($type.into(), media(ctx, $format))].into(), ..Default::default() })
             }
@@ -33,7 +32,7 @@ macro_rules! media {
             }
         }
 
-        impl OperationInput for $name {
+        impl Input for $name {
             fn operation_input(ctx: &mut GenContext, operation: &mut Operation) {
                 let body = RequestBody { content: [($type.into(), media(ctx, $format))].into(), required: true, ..Default::default() };
                 set_body(ctx, operation, body);

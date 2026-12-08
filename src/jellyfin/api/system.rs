@@ -3,7 +3,7 @@ use crate::jellyfin::defaults;
 use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::model::create;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -160,6 +160,7 @@ pub async fn empty_list(Authenticated(_): Authenticated<User>) -> Json<Vec<Strin
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BitrateQuery {
     #[serde(default = "defaults::size::<102_400>")]
@@ -200,6 +201,7 @@ impl Default for DisplayPrefs {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ClientFilter {
     client: Option<String>,
@@ -271,6 +273,7 @@ pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<NoC
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExternalIds {
     tvdb_id: Option<String>,
@@ -279,6 +282,7 @@ pub struct ExternalIds {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct MediaUpdates {
@@ -286,6 +290,7 @@ pub struct MediaUpdates {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaUpdate {
     path: Option<String>,

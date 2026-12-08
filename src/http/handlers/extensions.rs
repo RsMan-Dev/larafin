@@ -49,6 +49,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[validate(anyone)]
 pub struct Update {
     enabled: Option<bool>,

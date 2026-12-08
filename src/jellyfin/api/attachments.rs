@@ -1,7 +1,7 @@
 //! Files carried inside a video (fonts for ASS subtitles), and the fallback fonts an admin drops in `fonts/`.
 
 use laravel::config::Section;
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;

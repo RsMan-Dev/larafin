@@ -19,6 +19,7 @@ use crate::jellyfin::shape::Shape;
 use crate::models::{Item, User, UserItem};
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RecommendationQuery {
     parent_id: Option<String>,

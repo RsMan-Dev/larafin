@@ -15,6 +15,7 @@ use crate::jellyfin::auth::DeviceTokens;
 use crate::models::{User, UserPolicy};
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct FirstUser {
     name: String,
@@ -76,6 +77,7 @@ pub async fn configuration(server: Section<Server>, request: Request) -> laravel
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct LanguageUpdate {
     server_name: Option<String>,
@@ -142,6 +144,7 @@ pub async fn store_user(server: Section<Server>, Valid(input): Valid<FirstUser>)
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct RemoteAccessBody {

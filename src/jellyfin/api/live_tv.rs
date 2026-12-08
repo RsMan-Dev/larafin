@@ -7,7 +7,7 @@ use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, update};
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -36,6 +36,7 @@ pub use views::{ChannelView, ProgramView};
 
 /// The `id` of a delete, or the `providerId` of a mapping list.
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Target {
     id: Option<String>,
@@ -68,6 +69,7 @@ pub struct MappingOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -109,6 +111,7 @@ pub struct GuideInfo {
 /// The body of `POST /live_tv/programs`: the same filters, in Jellyfin's PascalCase, with the channel ids as an array.
 // Not merged with `ProgramQuery`: the query extractor needs `QueryInput`, `Validate` rejects `deserialize_with`, and `Newtype` needs a DB-bindable inner type.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase", default)]
 #[validate(anyone)]
@@ -139,6 +142,7 @@ pub struct ProgramSearch {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ProgramQuery {
     channel_ids: Option<String>,
@@ -180,6 +184,7 @@ impl From<ProgramSearch> for ProgramQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Limit {
     limit: Option<u64>,
@@ -218,6 +223,7 @@ pub struct LiveMediaStream {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseStream {
     #[serde(default)]
@@ -231,6 +237,7 @@ pub struct LiveStreamResponse {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Default)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -327,6 +334,7 @@ pub async fn tuner_types(Authenticated(_): Authenticated<User>) -> Json<[TunerTy
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverQuery {
     #[serde(default)]
@@ -499,6 +507,7 @@ fn sort_name(channel: &Channel) -> String {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ChannelQuery {
     is_favorite: Option<bool>,

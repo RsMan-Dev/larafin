@@ -176,6 +176,7 @@ pub enum DayOfWeek {
 
 /// A trigger as the dashboard sends it (`POST /ScheduledTasks/{id}/Triggers`), flat as Jellyfin's TaskTriggerInfo.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct TriggerInput {
     #[serde(rename = "Type")]
@@ -288,6 +289,7 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Filter {
     is_hidden: Option<bool>,

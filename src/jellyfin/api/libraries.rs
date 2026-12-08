@@ -1,7 +1,7 @@
 //! Library administration as jellyfin-web's dashboard calls it: virtual folders and the folder browser.
 //! Paths are shown as Jellyfin's `/media/...` and stored relative to the `media` disk.
 
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::validation::Valid;
 use laravel::db;
 use laravel::model::{create, update};
@@ -55,6 +55,7 @@ async fn scan(library: &Library, refresh: bool) -> laravel::Result<()> {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct VirtualFolderQuery {
     name: Option<String>,
@@ -247,6 +248,7 @@ pub async fn rename(Authenticated(me): Authenticated<User>, Query(q): Query<Virt
 
 /// `POST /Library/VirtualFolders`: the options are the client's free-form document, kept as sent.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct NewLibrary {
@@ -255,6 +257,7 @@ pub struct NewLibrary {
 
 /// `POST /Library/VirtualFolders/LibraryOptions`
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct LibraryOptionsUpdate {
@@ -263,12 +266,14 @@ pub struct LibraryOptionsUpdate {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PathInfo {
     path: Option<String>,
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct AddPath {
@@ -304,6 +309,7 @@ pub async fn remove_path(Authenticated(me): Authenticated<User>, Query(q): Query
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct UpdatePath {
@@ -332,6 +338,7 @@ pub async fn options(Authenticated(me): Authenticated<User>, Valid(body): Valid<
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Browse {
     path: Option<String>,
@@ -394,6 +401,7 @@ pub async fn parent(Authenticated(_): Authenticated<User>, Query(q): Query<Brows
 
 /// `POST /Environment/ValidatePath` with `{Path, IsFile}`: 404 when it does not exist.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct ValidatePath {

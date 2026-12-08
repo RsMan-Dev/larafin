@@ -89,6 +89,7 @@ fn server_disabled(kind: &str, provider: &str) -> bool {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct OptionsQuery {
     library_content_type: Option<String>,

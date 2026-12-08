@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, col};
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -21,6 +21,7 @@ use crate::models::{Genre, Image, Item, Library, NameFavorite, Person, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[derive(Default)]
 pub struct Paging {
@@ -43,6 +44,7 @@ impl Paging {
 
 /// The credit filters of `/persons`.
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PersonFilter {
     #[serde(default)]

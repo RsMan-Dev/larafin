@@ -7,6 +7,7 @@ use crate::jellyfin::resources::parse_id;
 use crate::models::{MediaSegment, User};
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SegmentQuery {
     /// Comma-separated kinds; all when absent.

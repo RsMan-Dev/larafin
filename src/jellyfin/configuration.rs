@@ -11,6 +11,7 @@ pub enum ImageSavingConvention {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MetadataOptions {
@@ -31,6 +32,7 @@ pub struct MetadataOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct NameValuePair {
@@ -41,6 +43,7 @@ pub struct NameValuePair {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct RepositoryInfo {
@@ -53,6 +56,7 @@ pub struct RepositoryInfo {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct PathSubstitution {
@@ -76,6 +80,7 @@ pub enum ImageResolution {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct CastReceiverApplication {
@@ -102,6 +107,7 @@ pub enum ProcessPriorityClass {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct TrickplayOptions {
@@ -132,6 +138,7 @@ pub struct TrickplayOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -327,6 +334,7 @@ pub enum HlsAudioSeekStrategy {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -432,6 +440,7 @@ pub struct EncodingOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -485,6 +494,7 @@ pub struct NetworkConfiguration {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -494,6 +504,7 @@ pub struct MetadataConfiguration {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -511,6 +522,7 @@ pub struct XbmcMetadataOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -550,6 +562,7 @@ pub struct TunerHostInfo {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -593,6 +606,7 @@ pub struct ListingsProviderInfo {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -631,6 +645,7 @@ pub struct LiveTvOptions {
 
 /// The stored `branding` section, as Jellyfin's `GetNamedConfiguration` returns it: the DTO and the splash screen file.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -645,6 +660,7 @@ pub struct BrandingOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -658,6 +674,7 @@ pub struct BrandingOptionsDto {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaPathInfo {
@@ -691,6 +708,7 @@ pub enum ImageType {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct ImageOption {
@@ -703,6 +721,7 @@ pub struct ImageOption {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct TypeOptions {
@@ -725,6 +744,7 @@ pub struct TypeOptions {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -828,6 +848,7 @@ pub enum SortOrder {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -863,6 +884,7 @@ pub struct DisplayPreferencesDto {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]

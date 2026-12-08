@@ -28,6 +28,7 @@ const KINDS: [&str; 9] = ["Movie", "Series", "Trailer", "BoxSet", "Person", "Mus
 
 /// A match as the remote search lists it, and as the apply takes it back.
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
@@ -59,6 +60,7 @@ pub struct RemoteSearchResult {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 #[derive(Default)]
 pub struct SearchInfo {
@@ -75,6 +77,7 @@ pub(crate) fn search_info(name: Option<String>, year: Option<i32>, provider_ids:
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 #[derive(Default)]
 #[validate(anyone)]
@@ -92,6 +95,7 @@ impl RemoteSearchResult {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ApplyOptions {
     #[serde(default = "defaults::yes")]

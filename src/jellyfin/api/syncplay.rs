@@ -29,6 +29,7 @@ fn ids(list: Vec<String>) -> Vec<String> {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct Body {
@@ -105,6 +106,7 @@ pub async fn stop(Authenticated(user): Authenticated<User>, request: Request) ->
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct PingBody {
@@ -125,6 +127,7 @@ pub async fn seek(Authenticated(user): Authenticated<User>, input: ValidRequest<
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct BufferBody {

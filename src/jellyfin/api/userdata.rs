@@ -14,6 +14,7 @@ use crate::models::{Channel, Genre, Item, NameFavorite, Person, SeriesProgress, 
 use crate::policies::AdminPolicy;
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct UserDataInput {
@@ -136,6 +137,7 @@ async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Use
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RatingQuery {
     likes: bool,

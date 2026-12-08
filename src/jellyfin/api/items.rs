@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, Condition, IntoExpr, col};
-use laravel::openapi::aide::UseApi;
+use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
@@ -169,6 +169,7 @@ pub enum Listing {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 #[derive(Clone)]
 pub struct ItemQuery {

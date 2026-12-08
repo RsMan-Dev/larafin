@@ -19,6 +19,7 @@ use crate::jellyfin::resources::{csv_ids, parse_id};
 use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistQuery {
     name: Option<String>,
@@ -28,6 +29,7 @@ pub struct PlaylistQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryQuery {
     #[serde(default)]
@@ -35,6 +37,7 @@ pub struct EntryQuery {
 }
 
 #[laravel::query]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PageQuery {
     #[serde(default)]
@@ -43,6 +46,7 @@ pub struct PageQuery {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct PlaylistInput {
@@ -53,6 +57,7 @@ pub struct PlaylistInput {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ShareInput {
     user_id: String,
@@ -60,6 +65,7 @@ pub struct ShareInput {
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct EditInput {
