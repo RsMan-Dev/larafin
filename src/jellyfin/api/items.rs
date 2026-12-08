@@ -182,6 +182,7 @@ pub struct ItemQuery {
     studio_ids: Option<String>,
     is_favorite: Option<bool>,
     is_played: Option<bool>,
+    is_locked: Option<bool>,
     filters: Option<String>,
     #[serde(default)]
     recursive: bool,
@@ -214,7 +215,7 @@ pub struct ItemQuery {
 /// As the request without parameters: `GroupItems` defaults to true, as its serde default.
 impl Default for ItemQuery {
     fn default() -> Self {
-        Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, filters: None, recursive: false,
+        Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: false,
             sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
             years: None, exclude_item_ids: None, is_movie: None, is_series: None }
@@ -235,7 +236,7 @@ impl ItemQuery {
             &self.exclude_item_ids, &self.media_types, &self.filters]
             .into_iter()
             .any(some)
-            || self.is_favorite.is_some() || self.is_played.is_some() || self.is_movie.is_some() || self.is_series.is_some()
+            || self.is_favorite.is_some() || self.is_played.is_some() || self.is_locked.is_some() || self.is_movie.is_some() || self.is_series.is_some()
     }
 
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
@@ -501,6 +502,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(list) = query.subtitle_languages.as_deref() {
         conds.push(with_languages("Subtitle", list).await?);
+    }
+    if let Some(locked) = query.is_locked {
+        conds.push(Item::lock_data.eq(locked));
     }
     let mut flags = resources::csv(query.filters.as_deref().unwrap_or_default());
     match query.is_favorite {

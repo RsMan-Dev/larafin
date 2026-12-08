@@ -370,6 +370,9 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let ids: BTreeMap<String, String> = chosen.provider_ids.into_iter().filter(|(k, v)| !k.is_empty() && !k.contains('=') && !v.trim().is_empty()).map(|(k, v)| (k, v.trim().to_owned())).collect();
     item.update().provider_ids(Some(db::Json(ids.clone()))).await?;
+    if item.lock_data {
+        return Ok(NoContent);
+    }
     let language = metadata::language(&server).await?;
     let replace = options.replace_all_images;
     let refreshed = if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {

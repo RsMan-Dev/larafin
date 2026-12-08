@@ -401,6 +401,9 @@ struct Extra {
     trailers: HashMap<Uuid, Vec<Trailer>>,
     /// `OriginalLanguage`, a Jellyfin 12 column: empty when importing from 10.11.
     languages: HashMap<Uuid, String>,
+    /// `IsLocked` items, and each item's locked `MetadataField` names (Jellyfin 12 only).
+    locked: HashSet<Uuid>,
+    locked_fields: HashMap<Uuid, Vec<String>>,
 }
 
 async fn extra() -> laravel::Result<Extra> {
@@ -421,6 +424,21 @@ async fn extra() -> laravel::Result<Extra> {
     } else {
         HashMap::new()
     };
+    let locked = if jellyfin.schema().has_column("BaseItems", "IsLocked").await? {
+        let rows: Vec<Uuid> = db::table("BaseItems").connection("jellyfin").select(["Id"]).filter(col("IsLocked").eq(true)).get().await?;
+        rows.into_iter().collect()
+    } else {
+        HashSet::new()
+    };
+    let mut locked_fields: HashMap<Uuid, Vec<String>> = HashMap::new();
+    if jellyfin.schema().has_table("BaseItemMetadataFields").await? {
+        let rows: Vec<(i64, Uuid)> = db::table("BaseItemMetadataFields").connection("jellyfin").select(["Id", "ItemId"]).get().await?;
+        for (field, item) in rows {
+            if let Some(name) = crate::models::Item::LOCKABLE.get(field as usize) {
+                locked_fields.entry(item).or_default().push(name.to_string());
+            }
+        }
+    }
     let streams = db::table("MediaStreamInfos").connection("jellyfin").order_by("StreamIndex").get::<StreamRow>().await?;
     let streams = group(streams.into_iter().map(|s| {
         let original = originals.contains(&(s.ItemId, s.StreamIndex));
@@ -433,7 +451,7 @@ async fn extra() -> laravel::Result<Extra> {
     let data: Vec<(Uuid, Value)> = rows.into_iter().filter_map(|s| Some((s.Id, serde_json::from_str::<Value>(s.Data.as_deref()?).ok()?))).collect();
     let statuses = data.iter().filter_map(|(id, d)| Some((*id, d["Status"].as_str()?.to_owned()))).collect();
     let trailers = data.iter().map(|(id, d)| (*id, remote_trailers(d))).filter(|(_, t)| !t.is_empty()).collect();
-    Ok(Extra { images, providers, streams, chapters, statuses, trailers, languages })
+    Ok(Extra { images, providers, streams, chapters, statuses, trailers, languages, locked, locked_fields })
 }
 
 /// The `RemoteTrailers` of an item's `Data` JSON; an entry without `Url` is dropped.
@@ -632,6 +650,8 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         sort_name: sort_name,
         original_title: b.OriginalTitle,
         original_language: x.languages.get(&b.Id).cloned(),
+        lock_data: x.locked.contains(&b.Id),
+        locked_fields: x.locked_fields.get(&b.Id).cloned().map(db::Json),
         overview: b.Overview,
         tagline: b.Tagline,
         path: path,

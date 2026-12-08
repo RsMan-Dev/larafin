@@ -442,6 +442,9 @@ fn extension(path: &str) -> String {
 
 /// Writes what a NFO says over an item, with its genres, studios and cast. Without a NFO the item is returned as it is.
 async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
+    if item.lock_data {
+        return Ok(item);
+    }
     let Some(nfo) = nfo else { return Ok(item) };
     let name = nfo.title.clone().unwrap_or_else(|| item.name.clone());
     let sort_name = match &nfo.sort_title {

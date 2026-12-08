@@ -80,6 +80,13 @@ pub struct Item {
     pub clean_tags: Option<db::Json<Vec<String>>>,
     #[serde(skip)]
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
+    /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
+    #[default]
+    #[serde(skip)]
+    pub lock_data: bool,
+    /// Jellyfin's `LockedFields`: the metadata fields no provider rewrites.
+    #[serde(skip)]
+    pub locked_fields: Option<db::Json<Vec<String>>>,
     /// Jellyfin's `RemoteTrailers` of a movie or series, kept by the import; null when there are none.
     #[default]
     #[serde(skip)]
@@ -392,6 +399,14 @@ impl Item {
         text.chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect()
     }
 
+
+    /// Jellyfin's `MetadataField` names in its enum order: a name's index is the field's `MetadataField` value.
+    pub const LOCKABLE: [&'static str; 9] = ["Cast", "Genres", "ProductionLocations", "Studios", "Tags", "Name", "Overview", "Runtime", "OfficialRating"];
+
+    /// Whether a provider must leave `field` (a Jellyfin `MetadataField` name) alone.
+    pub fn locked(&self, field: &str) -> bool {
+        self.lock_data || self.locked_fields.as_ref().is_some_and(|fields| fields.iter().any(|f| f == field))
+    }
 
     /// `tags` as `search_key` cleans them.
     pub fn clean_tags_of(tags: &[String]) -> db::Json<Vec<String>> {

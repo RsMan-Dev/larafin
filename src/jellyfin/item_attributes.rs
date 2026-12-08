@@ -173,14 +173,14 @@ impl Item {
         true
     }
 
-    #[append(when)]
-    fn lock_data(&self) -> bool {
-        false
+    #[append(when, rename = "LockData")]
+    fn json_lock_data(&self) -> bool {
+        self.lock_data
     }
 
-    #[append(when)]
-    fn locked_fields(&self) -> [u8; 0] {
-        []
+    #[append(when, rename = "LockedFields")]
+    fn json_locked_fields(&self) -> &[String] {
+        self.locked_fields.as_deref().map_or(&[], |f| f.as_slice())
     }
 
     #[append(when, rename = "RemoteTrailers")]

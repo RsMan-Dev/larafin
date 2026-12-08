@@ -33,6 +33,9 @@ impl IdentifyItem {
 /// A movie or series is matched then completed, with its seasons and episodes; a season or episode takes its series' match.
 async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
+    if item.lock_data {
+        return Ok(());
+    }
     let library = match item.library_id {
         Some(library) => Library::find(library).await?,
         None => None,
@@ -50,7 +53,7 @@ async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server) -> laravel::Result<()>
             metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language.clone(), false, keep).await?;
             if item.kind == "Series" {
                 for mut child in Item::query().filter(Item::series_id.eq(item.id)).get().await? {
-                    if enabled(options.as_ref(), &child.kind, "TheMovieDb") {
+                    if enabled(options.as_ref(), &child.kind, "TheMovieDb") && !child.lock_data {
                         let keep = nfo_present(&child).await?;
                         details(&mut child, tmdb, &tmdb_id, language.clone(), keep).await?;
                     }

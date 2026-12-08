@@ -131,14 +131,14 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     if let Some(imdb) = found["external_ids"]["imdb_id"].as_str().or(found["imdb_id"].as_str()).filter(|i| !i.is_empty()) {
         ids.insert("Imdb".into(), imdb.into());
     }
-    let name = if keep { item.name.clone() } else { found.get("title").or(found.get("name")).and_then(Value::as_str).unwrap_or(&item.name).to_owned() };
+    let name = if keep || item.locked("Name") { item.name.clone() } else { found.get("title").or(found.get("name")).and_then(Value::as_str).unwrap_or(&item.name).to_owned() };
     let studios: Vec<String> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect();
-    let studios = if keep && item.studios.as_ref().is_some_and(|s| !s.is_empty()) { item.studios.clone() } else { Some(db::Json(studios)) };
-    let runtime = item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60));
-    let sort_name = if keep { item.sort_name.clone() } else { Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number) };
+    let studios = if item.locked("Studios") || (keep && item.studios.as_ref().is_some_and(|s| !s.is_empty())) { item.studios.clone() } else { Some(db::Json(studios)) };
+    let runtime = if item.locked("Runtime") { item.runtime_seconds } else { item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60)) };
+    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number) };
     let original_title = kept(keep, item.original_title.clone(), found.get("original_title").or(found.get("original_name")).and_then(Value::as_str).map(str::to_owned));
     let original_language = kept(keep, item.original_language.clone(), found["original_language"].as_str().filter(|l| !l.is_empty()).map(str::to_owned));
-    let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
+    let overview = if item.locked("Overview") { item.overview.clone() } else { kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned)) };
     let tagline = kept(keep, item.tagline.clone(), found["tagline"].as_str().filter(|t| !t.is_empty()).map(str::to_owned));
     let release_year = kept(keep, item.year, year(&date));
     let premiere = kept(keep, item.premiere_date, premiere);
@@ -158,10 +158,10 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         .provider_ids(Some(db::Json(ids)))
         .await?;
     let genres: Vec<String> = found["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str().map(str::to_owned)).collect();
-    if !keep || !db::table("genre_item").filter(db::col("item_id").eq(item.id)).exists().await? {
+    if !item.locked("Genres") && (!keep || !db::table("genre_item").filter(db::col("item_id").eq(item.id)).exists().await?) {
         edit::sync_genres(item, &genres).await?;
     }
-    if !keep || !db::table("item_person").filter(db::col("item_id").eq(item.id)).exists().await? {
+    if !item.locked("Cast") && (!keep || !db::table("item_person").filter(db::col("item_id").eq(item.id)).exists().await?) {
         people(item, &found, replace_images).await?;
     }
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
@@ -180,7 +180,7 @@ pub(crate) async fn season_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id:
     let found = fetch(tmdb, &format!("tv/{series_tmdb_id}/season/{number}"), &[("language", language)]).await?;
     let date = &found["air_date"];
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
-    let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
+    let overview = if item.locked("Overview") { item.overview.clone() } else { kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned)) };
     let (premiere, release_year) = (kept(keep, item.premiere_date, premiere), kept(keep, item.year, year(date)));
     item.update().overview(overview).premiere_date(premiere).year(release_year).await?;
     if let (Some(url), false) = (image(&found["poster_path"], "original"), has_kind(item, "Primary")) {
@@ -197,10 +197,10 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
     let date = &found["air_date"];
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
     let name = match found["name"].as_str().filter(|n| !n.is_empty()) {
-        Some(name) if !keep => name.to_owned(),
+        Some(name) if !keep && !item.locked("Name") => name.to_owned(),
         _ => item.name.clone(),
     };
-    let sort_name = if keep { item.sort_name.clone() } else { Item::sort_key_of("Episode", &name, item.parent_index_number, item.index_number) };
+    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of("Episode", &name, item.parent_index_number, item.index_number) };
     let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
     let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
     ids.insert("Tmdb".into(), found["id"].to_string());

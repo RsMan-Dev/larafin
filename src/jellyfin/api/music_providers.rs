@@ -93,6 +93,9 @@ async fn first(url: &str, query: &[(&str, &str)]) -> laravel::Result<Option<Reco
 /// Fills a music artist or album from MusicBrainz (its id, found by name) and TheAudioDB (text and images),
 /// for the providers its library turns on. `replace` overwrites what the item already has.
 pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_images: bool) -> laravel::Result<()> {
+    if item.lock_data {
+        return Ok(());
+    }
     let artist = match item.kind.as_str() {
         "MusicArtist" => true,
         "MusicAlbum" => false,
@@ -138,11 +141,11 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
             ids.insert(key.to_owned(), v.to_owned());
         }
     }
-    let overview = found.localized(prefix, language).filter(|_| replace || item.overview.is_none()).or(item.overview.clone());
+    let overview = found.localized(prefix, language).filter(|_| !item.locked("Overview") && (replace || item.overview.is_none())).or(item.overview.clone());
     let year = found.text(year).and_then(|y| y.parse().ok()).filter(|_| replace || item.year.is_none()).or(item.year);
     item.update().provider_ids(Some(db::Json(ids))).overview(overview).year(year).await?;
     let genres: Vec<String> = ["strGenre", "strSubGenre"].iter().filter_map(|g| found.text(g)).map(str::to_owned).collect();
-    if !genres.is_empty() && (replace || item.genres().get().await?.is_empty()) {
+    if !genres.is_empty() && !item.locked("Genres") && (replace || item.genres().get().await?.is_empty()) {
         sync_genres(&item, &genres).await?;
     }
     let had: Vec<String> = item.images.as_deref().into_iter().flatten().map(|i| i.kind.clone()).collect();

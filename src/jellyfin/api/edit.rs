@@ -51,6 +51,8 @@ pub struct ItemInput {
     #[serde(default)]
     studios: Vec<crate::jellyfin::configuration::NameGuidPair>,
     provider_ids: Option<BTreeMap<String, String>>,
+    lock_data: Option<bool>,
+    locked_fields: Option<Vec<String>>,
 }
 
 fn date(text: Option<&str>) -> Option<Date> {
@@ -72,6 +74,12 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
     let sort_name = blank(input.forced_sort_name).map_or_else(|| Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number), |forced| Item::sort_key(&forced));
     let studios: Vec<String> = input.studios.into_iter().filter_map(|s| s.name).collect();
+    let lock_data = input.lock_data.unwrap_or(false);
+    let locked_fields = match input.locked_fields {
+        Some(fields) => Some(db::Json(fields.into_iter().filter(|f| Item::LOCKABLE.contains(&f.as_str())).collect::<Vec<String>>())),
+        None => item.locked_fields.clone(),
+    };
+    let lock_changed = lock_data != item.lock_data;
     item.update()
         .name(name)
         .sort_name(sort_name)
@@ -91,12 +99,34 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .tags(Some(db::Json(input.tags)))
         .studios(Some(db::Json(studios)))
         .provider_ids(input.provider_ids.map(db::Json))
+        .lock_data(lock_data)
+        .locked_fields(locked_fields)
         .await?;
+    if lock_changed {
+        // A lock on an item reaches the children, as Jellyfin's editor does.
+        let children = descendants(vec![item.id]).await?;
+        if !children.is_empty() {
+            Item::query().filter(Item::id.is_in(children)).update().lock_data(lock_data).await?;
+        }
+    }
     sync_genres(&item, &input.genres).await?;
     if matches!(item.kind.as_str(), "Season" | "Episode") {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(item.id)).await?;
     }
     Ok(NoContent)
+}
+
+/// The items under `roots`, children and grandchildren alike, each once.
+async fn descendants(roots: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
+    let mut seen: std::collections::HashSet<Uuid> = roots.iter().copied().collect();
+    let mut frontier = roots;
+    let mut all = Vec::new();
+    while !frontier.is_empty() {
+        let children: Vec<Uuid> = Item::query().filter(Item::series_id.is_in(&frontier) | Item::parent_id.is_in(&frontier)).pluck(Item::id).await?;
+        frontier = children.into_iter().filter(|c| seen.insert(*c)).collect();
+        all.extend(frontier.iter().copied());
+    }
+    Ok(all)
 }
 
 pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {

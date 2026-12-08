@@ -95,6 +95,9 @@ async fn forget_converted_subtitles(item: &Item, old: &Media, new: &Media) -> la
 /// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.
 async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bool) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
+    if item.lock_data {
+        return Ok(());
+    }
     let Some(path) = metadata::path(&item.kind) else { return Ok(()) };
     let Some(tmdb_id) = item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty() && i.chars().all(|c| c.is_ascii_digit())).cloned() else {
         return Ok(());

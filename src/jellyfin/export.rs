@@ -12,6 +12,7 @@ use super::resources::{data_key, key_parent};
 use crate::models::{Item, UserItem};
 
 mod accounts;
+mod locks;
 mod prefs;
 mod server;
 
@@ -25,6 +26,7 @@ pub struct Counts {
     pub users: u64,
     pub api_keys: u64,
     pub display_preferences: u64,
+    pub locks: u64,
 }
 
 /// Jellyfin's ids by our `Uuid`, kept as the text it stored (upper-case hyphenated in 10.11).
@@ -70,6 +72,7 @@ pub async fn run() -> laravel::Result<Counts> {
             counts.inserted += 1;
         }
     }
+    counts.locks = locks::write(&items).await?;
     Ok(counts)
 }
 

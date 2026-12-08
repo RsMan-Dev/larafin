@@ -301,3 +301,30 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
     Ok(())
 }
+
+#[laravel::test(app = jellyfin12_app)]
+async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
+    // Jellyfin 12 adds IsLocked and BaseItemMetadataFields to the fixture; Alien is locked on Name and Overview (fields 5 and 6).
+    db::connection("jellyfin")?.query(concat!(
+        include_str!("fixtures/jellyfin.sql"),
+        r#"ALTER TABLE "BaseItems" ADD COLUMN "IsLocked" INTEGER NOT NULL DEFAULT 0; CREATE TABLE "BaseItemMetadataFields" ("Id" INTEGER NOT NULL, "ItemId" TEXT NOT NULL, PRIMARY KEY ("Id","ItemId"));"#,
+        r#"UPDATE "BaseItems" SET "IsLocked" = 1 WHERE "Name" = 'Alien'; INSERT INTO "BaseItemMetadataFields" ("Id", "ItemId") SELECT 5, "Id" FROM "BaseItems" WHERE "Name" = 'Alien' UNION ALL SELECT 6, "Id" FROM "BaseItems" WHERE "Name" = 'Alien';"#,
+    )).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin12-locks-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+    let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
+    assert_eq!((alien.lock_data, alien.locked_fields.as_ref().map(|f| f.0.clone())), (true, Some(vec!["Name".to_owned(), "Overview".to_owned()])));
+
+    alien.update().lock_data(false).locked_fields(Some(db::Json(vec!["Genres".to_owned()]))).await?;
+    let counts = app::jellyfin::export::run().await?;
+    assert!(counts.locks > 0, "our items are written with their locks");
+    let jellyfin_id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien")).value("Id").await?.expect("the film is in Jellyfin");
+    assert_eq!(db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien")).value::<i64>("IsLocked").await?, Some(0));
+    let fields: Vec<i64> = db::table("BaseItemMetadataFields").connection("jellyfin").filter(col("ItemId").eq(jellyfin_id.as_str())).pluck("Id").await?;
+    assert_eq!(fields, vec![1]);
+    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-locks-{}.sqlite", std::process::id())));
+    Ok(())
+}
