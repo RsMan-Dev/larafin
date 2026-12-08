@@ -77,7 +77,9 @@ const loaded = () =>
     });
 
 // Desktop shells omit some AppHost methods, so each field falls back to a safe value.
-const [deviceId] = makePersisted(createSignal<string>(crypto.randomUUID()), { name: 'larafin_device_id', serialize: String, deserialize: (raw) => raw });
+// randomUUID exists only in secure contexts: plain HTTP on the LAN has getRandomValues alone
+const deviceSeed = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+const [deviceId] = makePersisted(createSignal<string>(deviceSeed()), { name: 'larafin_device_id', serialize: String, deserialize: (raw) => raw });
 
 const authorization = (token?: string) => {
     const host = shell().AppHost;

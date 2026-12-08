@@ -1,3 +1,4 @@
+import { copyText } from '../../../lib/files';
 import { createResource, For } from 'solid-js';
 import { Items_show } from '../../../api/apis/Items';
 import type { MediaStreamJson } from '../../../api/types.gen';
@@ -30,7 +31,7 @@ export function showMediaInfo(item: Entry): Promise<void> {
                                     type="button"
                                     class="justify-self-start"
                                     data-nav
-                                    onClick={() => void navigator.clipboard.writeText(JSON.stringify(s, null, 2)).catch(() => undefined)}
+                                    onClick={() => void copyText(JSON.stringify(s, null, 2)).catch(() => undefined)}
                                 >
                                     Copier
                                 </button>

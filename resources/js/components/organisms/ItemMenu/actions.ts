@@ -1,3 +1,4 @@
+import { copyText } from '../../../lib/files';
 import { router } from '../../../lib/inertia';
 import { downloadUrl, isItem } from '../../../lib/items';
 import type { Entry } from '../../../lib/items';
@@ -100,7 +101,7 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
             return 'none';
         }
         case 'copystreamurl':
-            await navigator.clipboard.writeText(location.origin + downloadUrl(item.Id));
+            await copyText(location.origin + downloadUrl(item.Id));
             return 'none';
         case 'delete':
             return (await deleteItem(item)) ? 'removed' : 'none';
