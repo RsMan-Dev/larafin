@@ -13,6 +13,8 @@ RUN npm run build
 FROM rust:1-trixie AS back
 # .cargo/config.toml points the target dir outside the repository; the image keeps it in its cache mount.
 ENV CARGO_TARGET_DIR=/src/target
+# dist (full LTO) for published images; test deployments pass --build-arg PROFILE=release (ThinLTO).
+ARG PROFILE=dist
 WORKDIR /src
 # Only what the binary is built from: a front-end change keeps this layer cached.
 COPY Cargo.toml Cargo.lock build.rs ./
@@ -25,7 +27,7 @@ COPY wit wit
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --profile dist --locked && cp target/dist/larafin /usr/local/bin/larafin
+    cargo build --profile $PROFILE --locked && cp target/$PROFILE/larafin /usr/local/bin/larafin
 
 # Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
 FROM jellyfin/jellyfin:10.11.11
