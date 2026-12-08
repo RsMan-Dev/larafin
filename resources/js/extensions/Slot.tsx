@@ -13,7 +13,12 @@ function Mount(props: { id: string; use: Render; ctx: unknown; class?: string })
                 console.error(`extension ${props.id}`, error);
             }
             onCleanup(() => {
-                if (typeof undo === 'function') undo();
+                // A failing extension cleanup must not stop the page change that runs it.
+                try {
+                    if (typeof undo === 'function') undo();
+                } catch (error) {
+                    console.error(`extension ${props.id}`, error);
+                }
                 el.replaceChildren();
             });
         }),

@@ -97,7 +97,7 @@ function lazy(el, load, draw) {
     let undo;
     el.append(box);
     load(abort.signal).then((data) => (undo = draw(box, data)), none);
-    return () => (abort.abort(), undo?.(), box.remove());
+    return () => (abort.abort(), typeof undo === 'function' && undo(), box.remove());
 }
 
 export function row(host, el, title, path, pick, href, people) {

@@ -12,8 +12,17 @@ import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots
 
 export type Client = { id: string; module: string | null; style: string | null };
 
+/** A failing extension cleanup is logged: thrown, it would stop the page change that runs it. */
+const onCleanup = (fn: () => void) =>
+    core.onCleanup(() => {
+        try {
+            fn();
+        } catch (error) {
+            console.error('extension cleanup', error);
+        }
+    });
 /** Solid as the app runs it: an extension built with `solid-js` external maps it here, sharing one runtime. */
-const solid = { core, web, store };
+const solid = { core: { ...core, onCleanup }, web, store };
 /** The app's own components, so an extension's cards and rows look and behave as the native ones. */
 const ui = { Card, Row, Grid, Icon, Link, Shelf };
 (globalThis as { larafin?: unknown }).larafin = { solid };
