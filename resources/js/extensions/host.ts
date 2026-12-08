@@ -9,7 +9,7 @@ import Icon from '../components/atoms/Icon';
 import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
 import Dialog from '../components/molecules/Dialog';
-import { extensionTexts } from '../lib/i18n';
+import { date, extensionTexts, type Params } from '../lib/i18n';
 import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
 
 export type Client = { id: string; module: string | null; style: string | null; texts: string[] };
@@ -32,7 +32,7 @@ const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog };
 const loaded = new Map<string, Client>();
 
 /** What an extension's `client.js` default export receives. */
-function hostFor(id: string, texts: string[]) {
+function hostFor(id: string, texts: { t: (key: string, params?: Params) => string }) {
     const headers = (init?: RequestInit) => ({ Authorization: authorization(), ...(init?.headers as Record<string, string>) });
     return {
         id,
@@ -52,7 +52,9 @@ function hostFor(id: string, texts: string[]) {
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
         visit: (href: string) => router.visit(href),
         /** Its own texts, from its `lang.<language>.yml`, in the user's language. */
-        t: extensionTexts(texts),
+        t: texts.t,
+        /** A date in the user's language: `date(value, Intl options)`. */
+        date,
     };
 }
 
@@ -79,10 +81,12 @@ export function load(clients: Client[]) {
             link.dataset.extension = client.id;
             document.head.append(link);
         }
-        if (client.module)
-            import(/* @vite-ignore */ client.module).then(
-                (m: { default?: (host: Host) => void }) => m.default?.(hostFor(client.id, client.texts)),
+        if (client.module) {
+            const texts = extensionTexts(client.texts);
+            Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
+                ([m]: [{ default?: (host: Host) => void }, unknown]) => m.default?.(hostFor(client.id, texts)),
                 (error) => console.error(`extension ${client.id}`, error),
             );
+        }
     }
 }

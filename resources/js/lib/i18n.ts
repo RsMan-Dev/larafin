@@ -77,13 +77,16 @@ export const number = (value: number, options?: Intl.NumberFormatOptions) => val
  * An extension's `t`, over its own `lang.<language>.yml` (the URLs its server announces): same rules as `t`.
  * YAML is parsed here, so js-yaml loads only when an extension ships translations.
  */
-export function extensionTexts(urls: string[]): (key: string, params?: Params) => string {
-    const of = (lang: string) => urls.find((u) => u.includes(`/lang.${lang}.yml`));
+export function extensionTexts(urls: string[]): { t: (key: string, params?: Params) => string; ready: Promise<unknown> } {
+    const fetched = new Map<string, Promise<Dict>>();
     const get = (lang: string): Promise<Dict> => {
-        const url = of(lang);
+        const url = urls.find((u) => u.includes(`/lang.${lang}.yml`));
         if (!url) return Promise.resolve({});
-        return Promise.all([fetch(url).then((r) => r.text()), import('js-yaml')]).then(([text, yaml]) => (yaml.load(text) ?? {}) as Dict);
+        const load = () => Promise.all([fetch(url).then((r) => r.text()), import('js-yaml')]).then(([text, yaml]) => (yaml.load(text) ?? {}) as Dict);
+        return fetched.get(lang) ?? fetched.set(lang, load()).get(lang)!;
     };
     const [dict, source] = createRoot(() => [createResource(state.locale, get)[0], createResource(() => SOURCE, get)[0]]);
-    return (key, params) => translate(find(dict(), key) ?? find(source(), key), key, params);
+    // The extension starts once its texts are in: a client.js building its DOM at once would otherwise show bare keys.
+    const ready = Promise.all([get(state.locale()), get(SOURCE)]).catch(() => undefined);
+    return { t: (key, params) => translate(find(dict(), key) ?? find(source(), key), key, params), ready };
 }

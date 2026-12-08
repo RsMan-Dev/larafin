@@ -1,0 +1,8 @@
+preset:
+  none: "Réglages du profil"
+  outline: "Blanc contouré"
+  yellow: "Jaune contouré"
+  box: "Bandeau sombre"
+  soft: "Ombre douce"
+  large: "Grand contouré"
+style: "Style des sous-titres"

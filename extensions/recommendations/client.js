@@ -13,7 +13,7 @@ const post = (host, path, body) =>
     host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(() => ({ ok: false }));
 
 function more(host, next) {
-    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: 'Voir plus' });
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: host.t('more') });
     button.dataset.nav = '';
     button.onclick = next;
     const watch = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && next(), { rootMargin: '400px 0px' });
@@ -26,7 +26,7 @@ function hide(host, el, item) {
     if (!item || !['Movie', 'Series'].includes(item.Type)) return;
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-4 block' });
     button.dataset.nav = '';
-    const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = hidden ? 'Recommander à nouveau' : 'Ne plus recommander'));
+    const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = host.t(hidden ? 'recommendAgain' : 'stopRecommending')));
     host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
     button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
     el.append(button);

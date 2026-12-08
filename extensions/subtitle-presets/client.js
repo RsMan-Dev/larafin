@@ -2,12 +2,12 @@
 const KEY = 'larafin.subtitlePreset';
 const OUTLINE = '1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 0 4px #000';
 const PRESETS = {
-    none: { label: 'Réglages du profil', css: '' },
-    outline: { label: 'Blanc contouré', css: `color:#fff;background:transparent;text-shadow:${OUTLINE}` },
-    yellow: { label: 'Jaune contouré', css: `color:#ffd84a;background:transparent;text-shadow:${OUTLINE}` },
-    box: { label: 'Bandeau sombre', css: 'color:#fff;background:rgb(0 0 0 / 0.75);text-shadow:none' },
-    soft: { label: 'Ombre douce', css: 'color:#f4f4f4;background:transparent;text-shadow:0 2px 6px rgb(0 0 0 / 0.9)' },
-    large: { label: 'Grand contouré', css: `color:#fff;background:transparent;font-size:2.1rem;text-shadow:${OUTLINE}` },
+    none: { key: 'preset.none', css: '' },
+    outline: { key: 'preset.outline', css: `color:#fff;background:transparent;text-shadow:${OUTLINE}` },
+    yellow: { key: 'preset.yellow', css: `color:#ffd84a;background:transparent;text-shadow:${OUTLINE}` },
+    box: { key: 'preset.box', css: 'color:#fff;background:rgb(0 0 0 / 0.75);text-shadow:none' },
+    soft: { key: 'preset.soft', css: 'color:#f4f4f4;background:transparent;text-shadow:0 2px 6px rgb(0 0 0 / 0.9)' },
+    large: { key: 'preset.large', css: `color:#fff;background:transparent;font-size:2.1rem;text-shadow:${OUTLINE}` },
 };
 const names = Object.keys(PRESETS);
 const listeners = new Set();
@@ -26,10 +26,10 @@ export default function (host) {
         const field = document.createElement('label');
         field.className = 'subtitle-presets';
         const select = document.createElement('select');
-        select.append(...names.map((n) => new Option(PRESETS[n].label, n)));
+        select.append(...names.map((n) => new Option(host.t(PRESETS[n].key), n)));
         select.value = current;
         select.onchange = () => choose(select.value);
-        field.append(Object.assign(document.createElement('span'), { textContent: 'Style des sous-titres' }), select);
+        field.append(Object.assign(document.createElement('span'), { textContent: host.t('style') }), select);
         el.append(field);
         const sync = () => (select.value = current);
         listeners.add(sync);
@@ -44,7 +44,7 @@ export default function (host) {
         const key = (e) => {
             if (e.key !== 'c' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target?.tagName)) return;
             choose(names[(names.indexOf(current) + 1) % names.length]);
-            toast.textContent = PRESETS[current].label;
+            toast.textContent = host.t(PRESETS[current].key);
             toast.hidden = false;
             clearTimeout(timer);
             timer = setTimeout(() => (toast.hidden = true), 1500);

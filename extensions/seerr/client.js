@@ -1,15 +1,15 @@
 // Seerr's lists as rows of the app's own cards, tagged with their request status.
 const ROWS = {
-    trending: ['Tendances', '/discover/trending'],
-    movies: ['Films populaires', '/discover/movies'],
-    tv: ['Séries populaires', '/discover/tv'],
-    upcoming: ['Films à venir', '/discover/movies/upcoming'],
-    'upcoming-tv': ['Séries à venir', '/discover/tv/upcoming'],
+    trending: ['rows.trending', '/discover/trending'],
+    movies: ['rows.movies', '/discover/movies'],
+    tv: ['rows.tv', '/discover/tv'],
+    upcoming: ['rows.upcoming', '/discover/movies/upcoming'],
+    'upcoming-tv': ['rows.upcomingTv', '/discover/tv/upcoming'],
 };
-const LABELS = ['Demander', 'Demander', 'Demandé', 'Traitement en cours', 'Partiellement disponible', 'Disponible'];
+const LABELS = ['status.none', 'status.none', 'status.requested', 'status.processing', 'status.partial', 'status.available'];
 const POSTER = 'https://image.tmdb.org/t/p/w300';
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
-const REQUEST_STATES = { 1: 'En attente de validation', 2: 'Validée', 3: 'Refusée', 4: 'Échouée', 5: 'Terminée' };
+const REQUEST_STATES = { 1: 'requestState.pending', 2: 'requestState.approved', 3: 'requestState.declined', 4: 'requestState.failed', 5: 'requestState.completed' };
 const pics = new WeakMap();
 
 const none = () => {};
@@ -32,7 +32,7 @@ const toggle = (text, checked, disabled) => {
 const json = (host, path, signal) => host.fetch(path, { signal, cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const flash = (text) => tag('div', 'alert', text);
 const pic = (path, alt) => Object.assign(tag('img', 'poster'), { src: POSTER + path, alt });
-const duration = (m) => [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 && `${m % 60} min`].filter(Boolean).join(' ');
+const duration = (host, m) => [m >= 60 && host.t('duration.hours', { count: Math.floor(m / 60) }), m % 60 && host.t('duration.minutes', { count: m % 60 })].filter(Boolean).join(' ');
 
 /** The app's card entry for a Seerr movie, show or person. */
 export function entry(media) {
@@ -100,16 +100,16 @@ export function row(host, el, title, path, pick, href, people) {
 }
 
 function homeRow(host, el, key) {
-    if (ROWS[key]) return row(host, el, `${ROWS[key][0]} · Seerr`, ROWS[key][1]);
-    if (key === 'requests') return row(host, el, 'Mes demandes · Seerr', (signal) => mine(host, signal), undefined, '/web/extensions/seerr/requests');
+    if (ROWS[key]) return row(host, el, host.t(ROWS[key][0]), ROWS[key][1]);
+    if (key === 'requests') return row(host, el, host.t('rows.requests'), (signal) => mine(host, signal), undefined, '/web/extensions/seerr/requests');
 }
 
 /** `lazy` for a page: a failed load shows an alert in place of its content. */
-function loaded(el, load, draw) {
+function loaded(host, el, load, draw) {
     return lazy(
         el,
         (signal) => load(signal).then((data) => ({ data }), () => ({ failed: !signal.aborted })),
-        (box, { data, failed }) => (failed ? box.append(flash('Seerr ne répond pas.')) : data && draw(box, data)),
+        (box, { data, failed }) => (failed ? box.append(flash(host.t('unreachable'))) : data && draw(box, data)),
     );
 }
 
@@ -119,7 +119,7 @@ function detail(host, el, type, id) {
     let shut = none;
     const show = (note) => {
         undo();
-        undo = loaded(el, (signal) => json(host, `/${type}/${id}`, signal), (box, d) => draw(box, d, note));
+        undo = loaded(host, el, (signal) => json(host, `/${type}/${id}`, signal), (box, d) => draw(box, d, note));
     };
     /** POSTs the request; `done` gets the error text, or nothing once it is sent. */
     const send = (d, seasons, done) =>
@@ -129,8 +129,8 @@ function detail(host, el, type, id) {
             body: JSON.stringify({ mediaType: type, mediaId: d.id, seasons }),
             signal: abort.signal,
         }).then(
-            (r) => (r.ok ? done() : done(r.status === 403 ? 'Aucun compte Seerr ne porte votre nom.' : 'La demande a échoué.')),
-            () => !abort.signal.aborted && done('Seerr ne répond pas.'),
+            (r) => (r.ok ? done() : done(r.status === 403 ? host.t('noAccount') : host.t('requestFailed'))),
+            () => !abort.signal.aborted && done(host.t('unreachable')),
         );
     /** The season picker, in a dialog on the body; the checked seasons are requested. */
     const pick = (d) => {
@@ -138,12 +138,12 @@ function detail(host, el, type, id) {
         const list = tag('div', 'seerr-seasons-list');
         const seasons = (d.seasons ?? []).filter((x) => x.seasonNumber > 0).map(({ seasonNumber: n }) => {
             const taken = (d.mediaInfo?.seasons ?? []).find((x) => x.seasonNumber === n)?.status ?? 0;
-            return { n, ...toggle(`Saison ${n}`, taken < 2, taken >= 2) };
+            return { n, ...toggle(host.t('seasonNumber', { number: n }), taken < 2, taken >= 2) };
         });
         const free = seasons.filter((s) => !s.cb.disabled);
-        const master = toggle('Toutes les saisons', false, false);
-        const cancel = tag('button', 'btn', 'Annuler');
-        const submit = tag('button', 'btn primary', 'Demander');
+        const master = toggle(host.t('allSeasons'), false, false);
+        const cancel = tag('button', 'btn', host.t('cancel'));
+        const submit = tag('button', 'btn primary', host.t('request'));
         const sync = () => {
             master.cb.checked = free.length > 0 && free.every((s) => s.cb.checked);
             master.cb.disabled = !free.length;
@@ -156,23 +156,23 @@ function detail(host, el, type, id) {
         cancel.onclick = close;
         submit.onclick = () => {
             submit.disabled = true;
-            send(d, seasons.filter((s) => s.cb.checked).map((s) => s.n), (err) => (err ? (body.append(flash(err)), sync()) : (close(), show('Demande envoyée.'))));
+            send(d, seasons.filter((s) => s.cb.checked).map((s) => s.n), (err) => (err ? (body.append(flash(err)), sync()) : (close(), show(host.t('sent')))));
         };
         list.append(master.label, ...seasons.map((s) => s.label));
         body.append(list);
         sync();
         document.body.append(wrap);
-        const dispose = host.mount(wrap, host.ui.Dialog, { title: 'Demander des saisons', onClose: close, children: body, footer: [cancel, submit] });
+        const dispose = host.mount(wrap, host.ui.Dialog, { title: host.t('requestSeasons'), onClose: close, children: body, footer: [cancel, submit] });
         shut = close;
     };
     const form = (d) => {
         const frm = tag('div', 'stack');
-        const btn = tag('button', 'btn primary', 'Demander');
+        const btn = tag('button', 'btn primary', host.t('request'));
         btn.onclick = () => {
             if (type === 'tv') return pick(d);
             btn.disabled = true;
             send(d, [], (err) => {
-                if (!err) return show('Demande envoyée.');
+                if (!err) return show(host.t('sent'));
                 frm.append(flash(err));
                 btn.disabled = false;
             });
@@ -185,7 +185,7 @@ function detail(host, el, type, id) {
         const s = d.mediaInfo?.status ?? 0;
         const hero = tag('header', 'seerr-hero');
         const year = (d.releaseDate ?? d.firstAirDate ?? '').slice(0, 4);
-        const length = type === 'movie' ? duration(d.runtime) : d.numberOfSeasons && `${d.numberOfSeasons} saison${d.numberOfSeasons > 1 ? 's' : ''}`;
+        const length = type === 'movie' ? duration(host, d.runtime) : d.numberOfSeasons && host.t('seasonCount', { count: d.numberOfSeasons });
         const reqs = d.mediaInfo?.requests ?? [];
         if (d.backdropPath) box.append(Object.assign(tag('img', 'seerr-backdrop anim-backdrop'), { src: BACKDROP + d.backdropPath, alt: '' }));
         else if (d.posterPath) hero.append(pic(d.posterPath, d.title ?? d.name));
@@ -193,26 +193,26 @@ function detail(host, el, type, id) {
         hero.append(
             tag('h1', 'seerr-title', d.title ?? d.name),
             tag('div', 'seerr-meta', [year, length, (d.genres ?? []).map((g) => g.name).join(' · ')].filter(Boolean).join(' · ')),
-            tag('span', `seerr-tag seerr-tag-${s}`, LABELS[s] ?? LABELS[0]),
+            tag('span', `seerr-tag seerr-tag-${s}`, host.t(LABELS[s] ?? LABELS[0])),
         );
         if (note) hero.append(flash(note));
-        if (d.mediaInfo?.jellyfinMediaId) hero.append(anchor(host, 'Voir dans la bibliothèque', `/web/items/${d.mediaInfo.jellyfinMediaId}`));
+        if (d.mediaInfo?.jellyfinMediaId) hero.append(anchor(host, host.t('openLibrary'), `/web/items/${d.mediaInfo.jellyfinMediaId}`));
         if (s < 5 && !(type === 'movie' && [2, 3].includes(s))) hero.append(form(d));
         box.append(hero, tag('p', 'seerr-overview', d.overview));
         if (reqs.length) {
             const list = tag('ul', 'seerr-requests');
             list.append(
                 ...reqs.map((r) =>
-                    tag('li', '', [r.requestedBy?.displayName, new Date(r.createdAt).toLocaleDateString('fr-FR'), REQUEST_STATES[r.status], type === 'tv' && r.seasons?.length && `saisons ${r.seasons.map((x) => x.seasonNumber).join(', ')}`].filter(Boolean).join(' · ')),
+                    tag('li', '', [r.requestedBy?.displayName, host.date(r.createdAt), REQUEST_STATES[r.status] && host.t(REQUEST_STATES[r.status]), type === 'tv' && r.seasons?.length && host.t('seasonsOf', { list: r.seasons.map((x) => x.seasonNumber).join(', ') })].filter(Boolean).join(' · ')),
                 ),
             );
-            box.append(tag('h2', 'section-title', 'Demandes'), list);
+            box.append(tag('h2', 'section-title', host.t('requests')), list);
         }
         const cast = (d.credits?.cast ?? []).map((p) => ({ ...p, mediaType: 'person' }));
         return all([
-            row(host, box, 'Distribution', () => Promise.resolve(cast), undefined, undefined, true),
-            row(host, box, 'Recommandations', `/${type}/${id}/recommendations`),
-            row(host, box, 'Similaires', `/${type}/${id}/similar`),
+            row(host, box, host.t('cast'), () => Promise.resolve(cast), undefined, undefined, true),
+            row(host, box, host.t('recommendations'), `/${type}/${id}/recommendations`),
+            row(host, box, host.t('similar'), `/${type}/${id}/similar`),
         ]);
     };
     show();
@@ -221,12 +221,13 @@ function detail(host, el, type, id) {
 
 function person(host, el, id) {
     return loaded(
+        host,
         el,
         (signal) => Promise.all([json(host, `/person/${id}`, signal), json(host, `/person/${id}/combined_credits`, signal)]),
         (box, [p, c]) => {
             const head = tag('header', 'seerr-hero');
             if (p.profilePath) head.append(pic(p.profilePath, p.name));
-            head.append(tag('h1', 'seerr-title', p.name), tag('div', 'seerr-meta', [p.birthday && new Date(p.birthday).toLocaleDateString('fr-FR'), p.placeOfBirth].filter(Boolean).join(' · ')));
+            head.append(tag('h1', 'seerr-title', p.name), tag('div', 'seerr-meta', [p.birthday && host.date(p.birthday), p.placeOfBirth].filter(Boolean).join(' · ')));
             const films = [...new Map((c.cast ?? []).map((m) => [m.id, m])).values()].sort((x, y) => (y.popularity ?? 0) - (x.popularity ?? 0));
             const part = tag('div');
             box.append(head, tag('p', 'seerr-overview seerr-bio', p.biography), part);
@@ -236,15 +237,15 @@ function person(host, el, id) {
 }
 
 function requests(host, el) {
-    return loaded(el, (signal) => mine(host, signal), (box, list) => {
+    return loaded(host, el, (signal) => mine(host, signal), (box, list) => {
         const part = tag('div');
-        box.append(tag('h1', 'section-title', 'Mes demandes'), part);
-        return list.length ? grid(host, part, list) : part.append(tag('div', 'empty', 'Aucune demande.'));
+        box.append(tag('h1', 'section-title', host.t('myRequests')), part);
+        return list.length ? grid(host, part, list) : part.append(tag('div', 'empty', host.t('noRequests')));
     });
 }
 
-function missing(el) {
-    const box = tag('div', 'empty', 'Page introuvable.');
+function missing(host, el) {
+    const box = tag('div', 'empty', host.t('notFound'));
     el.append(box);
     return () => box.remove();
 }
@@ -255,7 +256,7 @@ function page(host, el, path) {
     if (kind === 'movie' || kind === 'tv') return detail(host, el, kind, a);
     if (kind === 'person') return person(host, el, a);
     if (kind === 'requests') return requests(host, el);
-    return missing(el);
+    return missing(host, el);
 }
 
 export default async function (host) {
@@ -275,7 +276,7 @@ export default async function (host) {
     host.slot('card.badges', (el, item) => {
         if (!item?.Seerr || item.Seerr.type === 'person') return none;
         const { status } = item.Seerr;
-        const badge = tag('span', `seerr-tag seerr-tag-${status}`, LABELS[status] ?? LABELS[0]);
+        const badge = tag('span', `seerr-tag seerr-tag-${status}`, host.t(LABELS[status] ?? LABELS[0]));
         el.append(badge);
         return () => badge.remove();
     });
@@ -283,15 +284,15 @@ export default async function (host) {
         host.slot('search.results', (el, ctx) => {
             const term = typeof ctx?.term === 'function' ? ctx.term() : ctx?.term;
             if (!term || term.trim().length < 2) return none;
-            return row(host, el, 'À demander · Seerr', `/search?query=${encodeURIComponent(term.trim())}&page=1`, (b) => (b.results ?? []).filter((m) => m.mediaInfo?.status !== 5));
+            return row(host, el, host.t('rows.search'),`/search?query=${encodeURIComponent(term.trim())}&page=1`, (b) => (b.results ?? []).filter((m) => m.mediaInfo?.status !== 5));
         });
     if (settings.item_sections !== false)
         host.slot('item.sections', (el, item) => {
             const tmdb = item?.ProviderIds?.Tmdb;
             const kind = { Movie: 'movie', Series: 'tv' }[item?.Type];
-            if (tmdb && kind) return all([row(host, el, 'Recommandations · Seerr', `/${kind}/${tmdb}/recommendations`), row(host, el, 'Similaires · Seerr', `/${kind}/${tmdb}/similar`)]);
+            if (tmdb && kind) return all([row(host, el, host.t('rows.recommendations'), `/${kind}/${tmdb}/recommendations`), row(host, el, host.t('rows.similar'), `/${kind}/${tmdb}/similar`)]);
             if (tmdb && item.Type === 'Person')
-                return row(host, el, 'Filmographie à demander · Seerr', `/person/${tmdb}/combined_credits`, (b) =>
+                return row(host, el, host.t('rows.filmography'),`/person/${tmdb}/combined_credits`, (b) =>
                     [...new Map((b.cast ?? []).filter((m) => m.mediaInfo?.status !== 5).map((m) => [m.id, m])).values()].sort((x, y) => (y.popularity ?? 0) - (x.popularity ?? 0)));
             return none;
         });
