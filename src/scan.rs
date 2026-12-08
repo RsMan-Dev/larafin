@@ -302,7 +302,8 @@ async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, numbe
         return Ok(season.id);
     }
     // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
-    let name = if number == 0 { "Specials".to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
+    let zero = library.options.as_ref().and_then(|o| o["SeasonZeroDisplayName"].as_str()).filter(|n| !n.trim().is_empty());
+    let name = if number == 0 { zero.unwrap_or("Specials").to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
     let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(db::Json) }).await?;
     let id = season.id;
     items.push(season);

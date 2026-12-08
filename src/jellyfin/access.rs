@@ -85,7 +85,7 @@ fn remote_allowed(ip: IpAddr, net: &serde_json::Value) -> bool {
 }
 
 /// A dashboard section as saved, read at boot for what Jellyfin applies only after a restart.
-fn saved(key: &str) -> serde_json::Value {
+pub(crate) fn saved(key: &str) -> serde_json::Value {
     let root = std::env::var("LOCAL_DISK_ROOT").unwrap_or_else(|_| "storage/app/private".into());
     let file = std::path::Path::new(&root).join(format!("jellyfin/configuration/{key}.json"));
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()

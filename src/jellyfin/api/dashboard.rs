@@ -161,6 +161,7 @@ pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
         cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
         cache::store("memory")?.forget(LEGACY_KEY).await?;
+        crate::jellyfin::sorting::forget();
     }
     if key.eq_ignore_ascii_case("network") {
         cache::store("memory")?.forget(NETWORK_KEY).await?;

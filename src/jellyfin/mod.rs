@@ -23,6 +23,7 @@ pub mod tracks;
 pub mod routes;
 pub mod shape;
 pub mod scoped;
+pub mod sorting;
 pub mod socket;
 pub mod stream_decision;
 pub mod strings;

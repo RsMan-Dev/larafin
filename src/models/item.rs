@@ -335,10 +335,10 @@ impl Item {
         key
     }
 
-    /// Jellyfin's `GetSortName` with the default rules: lowercase, the words "the", "a" and "an" dropped, then [`Item::sort_filter`].
+    /// Jellyfin's `CreateSortName`: lowercase, the dashboard's `SortRemoveWords` dropped, then [`Item::sort_filter`].
     pub fn sort_key(name: &str) -> String {
         let mut key = name.trim().to_lowercase();
-        for word in ["the", "a", "an"] {
+        for word in &crate::jellyfin::sorting::rules().sort_remove_words {
             if let Some(rest) = key.strip_prefix(&format!("{word} ")) {
                 key = rest.to_owned();
             }
@@ -360,10 +360,18 @@ impl Item {
         }
     }
 
-    /// Jellyfin's `NormalizeSortNameFilter`, lowercased: `,&-{}'` removed, `.+%` as spaces, digit runs padded to ten, no diacritics.
+    /// Jellyfin's `NormalizeSortNameFilter`, lowercased: the dashboard's `SortRemoveCharacters` removed and
+    /// `SortReplaceCharacters` as spaces (by default `,&-{}'` and `.+%`), digit runs padded to ten, no diacritics.
     // shortcut: non-Latin scripts are not transliterated as Jellyfin's `Transliterated()`, add it if such names sort wrong.
     pub fn sort_filter(text: &str) -> String {
-        let cleaned: String = text.to_lowercase().chars().filter(|c| !",&-{}'".contains(*c)).map(|c| if ".+%".contains(c) { ' ' } else { c }).collect();
+        let rules = crate::jellyfin::sorting::rules();
+        let mut cleaned = text.to_lowercase();
+        for gone in rules.sort_remove_characters.iter().filter(|c| !c.is_empty()) {
+            cleaned = cleaned.replace(gone.as_str(), "");
+        }
+        for spaced in rules.sort_replace_characters.iter().filter(|c| !c.is_empty()) {
+            cleaned = cleaned.replace(spaced.as_str(), " ");
+        }
         let mut out = String::with_capacity(cleaned.len() + 9);
         let mut rest = cleaned.as_str();
         while !rest.is_empty() {

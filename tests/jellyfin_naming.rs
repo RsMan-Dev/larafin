@@ -87,10 +87,19 @@ async fn episodes_are_numbered_as_jellyfin(_app: Application) -> laravel::Result
     let shows = create!(Library {
         name: "Shows",
         kind: "tvshows",
-        paths: laravel::db::Json(vec!["tv".into()])
+        paths: laravel::db::Json(vec!["tv".into()]),
+        options: serde_json::json!({ "SeasonZeroDisplayName": "Bonus" })
     })
     .await?;
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 4);
+    // The library's season zero name, as Jellyfin's SeasonResolver.
+    Item::query().filter(Item::kind.eq("Season")).filter(Item::index_number.eq(0)).filter(Item::name.eq("Bonus")).first_or_fail().await?;
+    // The dashboard's sort words, read again once the system section is saved.
+    // Tests run side by side: the defaults stay, with one word no other test uses.
+    app::jellyfin::api::dashboard::save("system", &serde_json::json!({ "SortRemoveWords": ["the", "a", "an", "zz"] })).await?;
+    assert_eq!(Item::sort_key("Zz Monde"), "monde");
+    app::jellyfin::api::dashboard::save("system", &serde_json::json!({})).await?;
+    assert_eq!(Item::sort_key("Zz Monde"), "zz monde");
 
     assert_eq!(
         numbers("tv/Show (2020)/Season 2/05 - Title.mkv").await?,
