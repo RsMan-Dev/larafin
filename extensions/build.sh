@@ -12,8 +12,8 @@ for dir in */; do
     dest="../storage/extensions/$id"
     mkdir -p "$dest"
     cp "$dir/extension.json" "$dest/"
-    for file in client.js style.css lang.*.yml; do
-        if [ -f "$dir/$file" ]; then cp "$dir/$file" "$dest/"; fi
+    for file in "$dir"client.js "$dir"style.css "$dir"lang.*.yml; do
+        if [ -f "$file" ]; then cp "$file" "$dest/"; fi
     done
     crate=$(echo "$id" | tr - _)
     if [ -f "$OUT/$crate.wasm" ]; then cp "$OUT/$crate.wasm" "$dest/server.wasm"; fi
