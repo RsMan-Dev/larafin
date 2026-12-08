@@ -52,7 +52,7 @@ fn overlay(out: &mut Value, fields: impl Serialize) {
 
 /// Jellyfin 10.11's defaults for the fields the dashboard pages read; keys as Jellyfin writes them.
 // Value: dashboard sections are free-form configuration, stored and sent with Jellyfin's keys.
-fn defaults(key: &str, server: &Server) -> Value {
+pub(crate) fn defaults(key: &str, server: &Server) -> Value {
     static ALL: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("../../../resources/jellyfin/configuration.json")).expect("valid defaults"));
     let mut out = ALL.get(key).cloned().unwrap_or_else(|| Value::Object(Default::default()));
     if key == "system" {
@@ -61,7 +61,7 @@ fn defaults(key: &str, server: &Server) -> Value {
     out
 }
 
-fn file(key: &str) -> laravel::Result<String> {
+pub(crate) fn file(key: &str) -> laravel::Result<String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(laravel::abort(404));
     }
@@ -540,7 +540,7 @@ pub async fn storage_info(Authenticated(me): Authenticated<User>) -> laravel::Re
     for library in Library::query().order_by(Library::name).get().await? {
         let mut folders = Vec::new();
         for p in library.paths.iter() {
-            folders.push(folder(format!("/media/{}", p.trim_matches('/')), space(&crate::models::media_file(p)?.to_string_lossy()).await));
+            folders.push(folder(super::libraries::shown(p.trim_matches('/')), space(&crate::models::media_file(p)?.to_string_lossy()).await));
         }
         libraries.push(LibraryStorage { id: library.id.simple().to_string(), name: library.name, folders });
     }
@@ -677,7 +677,7 @@ pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<Met
 /// `GET /Library/PhysicalPaths`
 pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Vec<String>>> {
     let libraries = Library::query().get().await?;
-    Ok(Json(libraries.iter().flat_map(|l| l.paths.iter()).map(|p| format!("/media/{}", p.trim_matches('/'))).collect()))
+    Ok(Json(libraries.iter().flat_map(|l| l.paths.iter()).map(|p| super::libraries::shown(p.trim_matches('/'))).collect()))
 }
 
 #[laravel::query]

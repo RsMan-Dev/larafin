@@ -19,12 +19,16 @@ use crate::jobs::ScanLibrary;
 use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
 
-const ROOT: &str = "/media";
+/// The media disk as clients see it: Jellyfin's own folder for it, so paths read the same after a move.
+fn root() -> String {
+    crate::jellyfin::name_id::media_root()
+}
 
-/// `/media/a/b` as `a/b`; anything outside the media disk is refused.
+/// `{root}/a/b` as `a/b`; anything outside the media disk is refused.
 pub(crate) fn relative(path: &str) -> laravel::Result<String> {
     let path = path.trim_end_matches('/');
-    let rest = if path == ROOT { "" } else { path.strip_prefix("/media/").or_abort(400)? };
+    let root = root();
+    let rest = if path == root { "" } else { path.strip_prefix(&root).and_then(|p| p.strip_prefix('/')).or_abort(400)? };
     if rest.split('/').any(|s| s == "..") {
         return Err(laravel::abort(400));
     }
@@ -32,7 +36,7 @@ pub(crate) fn relative(path: &str) -> laravel::Result<String> {
 }
 
 pub(crate) fn shown(path: &str) -> String {
-    if path.is_empty() { ROOT.to_owned() } else { format!("{ROOT}/{path}") }
+    if path.is_empty() { root() } else { format!("{}/{path}", root()) }
 }
 
 fn paths(library: &Library) -> Vec<String> {
@@ -363,17 +367,17 @@ pub struct Entry {
 /// `GET /Environment/Drives`: the media root is the only drive.
 pub async fn drives(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Entry>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(vec![Entry { name: ROOT.to_owned(), path: ROOT.to_owned(), kind: "Directory" }]))
+    Ok(Json(vec![Entry { name: root(), path: root(), kind: "Directory" }]))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Browser {
-    path: &'static str,
+    path: String,
 }
 
 pub async fn default_browser(Authenticated(_): Authenticated<User>) -> Json<Browser> {
-    Json(Browser { path: ROOT })
+    Json(Browser { path: root() })
 }
 
 /// `GET /Environment/ParentPath?path=`: null at the media root.

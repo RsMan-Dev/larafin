@@ -1,5 +1,5 @@
 -- Minimal Jellyfin 10.11 schema: only the tables and columns jellyfin:import reads.
-CREATE TABLE "BaseItems" ("Id" TEXT NOT NULL, "Type" TEXT NOT NULL, "Name" TEXT, "SortName" TEXT, "OriginalTitle" TEXT, "Overview" TEXT, "Tagline" TEXT, "Path" TEXT, "ProductionYear" INTEGER, "PremiereDate" TEXT, "EndDate" TEXT, "IndexNumber" INTEGER, "ParentIndexNumber" INTEGER, "RunTimeTicks" INTEGER, "CommunityRating" REAL, "CriticRating" REAL, "OfficialRating" TEXT, "Size" INTEGER, "Studios" TEXT, "Tags" TEXT, "ParentId" TEXT, "SeriesId" TEXT, "DateCreated" TEXT, "Data" TEXT, "OwnerId" TEXT, "ExtraType" INTEGER);
+CREATE TABLE "BaseItems" ("Id" TEXT NOT NULL, "Type" TEXT NOT NULL, "Name" TEXT, "SortName" TEXT, "OriginalTitle" TEXT, "Overview" TEXT, "Tagline" TEXT, "Path" TEXT, "ProductionYear" INTEGER, "PremiereDate" TEXT, "EndDate" TEXT, "IndexNumber" INTEGER, "ParentIndexNumber" INTEGER, "RunTimeTicks" INTEGER, "CommunityRating" REAL, "CriticRating" REAL, "OfficialRating" TEXT, "Size" INTEGER, "Studios" TEXT, "Tags" TEXT, "ParentId" TEXT, "SeriesId" TEXT, "DateCreated" TEXT, "Data" TEXT, "OwnerId" TEXT, "ExtraType" INTEGER, "Artists" TEXT, "AlbumArtists" TEXT);
 CREATE TABLE "BaseItemImageInfos" ("ItemId" TEXT NOT NULL, "ImageType" INTEGER NOT NULL, "Path" TEXT NOT NULL, "Blurhash" BLOB, "Width" INTEGER NOT NULL, "Height" INTEGER NOT NULL, "DateModified" TEXT);
 CREATE TABLE "BaseItemProviders" ("ItemId" TEXT NOT NULL, "ProviderId" TEXT NOT NULL, "ProviderValue" TEXT NOT NULL);
 CREATE TABLE "MediaStreamInfos" ("ItemId" TEXT NOT NULL, "StreamIndex" INTEGER NOT NULL, "StreamType" INTEGER NOT NULL, "Codec" TEXT, "Language" TEXT, "Title" TEXT, "IsDefault" INTEGER NOT NULL, "IsForced" INTEGER NOT NULL, "IsExternal" INTEGER NOT NULL, "IsHearingImpaired" INTEGER, "Channels" INTEGER, "ChannelLayout" TEXT, "BitRate" INTEGER, "BitDepth" INTEGER, "SampleRate" INTEGER, "Width" INTEGER, "Height" INTEGER, "AverageFrameRate" REAL, "RealFrameRate" REAL, "Profile" TEXT, "Level" REAL, "PixelFormat" TEXT, "ColorPrimaries" TEXT, "ColorSpace" TEXT, "ColorTransfer" TEXT, "AspectRatio" TEXT, "IsInterlaced" INTEGER, "Path" TEXT, "RefFrames" INTEGER, "TimeBase" TEXT);
@@ -20,6 +20,11 @@ CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" T
 CREATE TABLE "Permissions" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" INTEGER NOT NULL);
 CREATE TABLE "Preferences" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" TEXT NOT NULL);
 CREATE TABLE "Devices" ("UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
+CREATE TABLE "ApiKeys" ("Id" INTEGER PRIMARY KEY, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL, "Name" TEXT NOT NULL, "AccessToken" TEXT NOT NULL);
+CREATE TABLE "DisplayPreferences" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "Client" TEXT NOT NULL, "ShowSidebar" INTEGER NOT NULL, "ShowBackdrop" INTEGER NOT NULL, "ScrollDirection" INTEGER NOT NULL, "IndexBy" INTEGER, "SkipForwardLength" INTEGER NOT NULL, "SkipBackwardLength" INTEGER NOT NULL, "ChromecastVersion" INTEGER NOT NULL, "EnableNextVideoInfoOverlay" INTEGER NOT NULL, "DashboardTheme" TEXT, "TvHome" TEXT, "ItemId" TEXT NOT NULL);
+CREATE TABLE "ItemDisplayPreferences" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "ItemId" TEXT NOT NULL, "Client" TEXT NOT NULL, "ViewType" INTEGER NOT NULL, "RememberIndexing" INTEGER NOT NULL, "IndexBy" INTEGER, "RememberSorting" INTEGER NOT NULL, "SortBy" TEXT NOT NULL, "SortOrder" INTEGER NOT NULL);
+CREATE TABLE "CustomItemDisplayPreferences" ("Id" INTEGER PRIMARY KEY, "Client" TEXT NOT NULL, "ItemId" TEXT NOT NULL, "Key" TEXT NOT NULL, "UserId" TEXT NOT NULL, "Value" TEXT);
+CREATE TABLE "HomeSection" ("Id" INTEGER PRIMARY KEY, "DisplayPreferencesId" INTEGER NOT NULL, "Order" INTEGER NOT NULL, "Type" INTEGER NOT NULL);
 CREATE TABLE "UserData" ("ItemId" TEXT NOT NULL, "UserId" TEXT NOT NULL, "CustomDataKey" TEXT NOT NULL DEFAULT '', "AudioStreamIndex" INTEGER, "IsFavorite" INTEGER NOT NULL, "LastPlayedDate" TEXT, "PlayCount" INTEGER NOT NULL, "PlaybackPositionTicks" INTEGER NOT NULL, "Played" INTEGER NOT NULL, "SubtitleStreamIndex" INTEGER);
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate", "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags", "ParentId", "SeriesId", "DateCreated") VALUES
@@ -31,6 +36,7 @@ INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "OriginalTitle", "Ove
 
 INSERT INTO "BaseItems" ("Id", "Type", "Name", "SortName", "Path", "Data") VALUES
 ('0a000000-0000-0000-0000-000000000006', 'MediaBrowser.Controller.Entities.Movies.BoxSet', 'Alien - Saga', 'Alien - Saga', '/config/data/collections/Alien [boxset]', '{"LinkedChildren":[{"Path":"/media/movies/Alien.mkv","Type":"Manual"},{"Path":"/media/movies/Gone.mkv","Type":"Manual"}]}'),
+('0a000000-0000-0000-0000-000000000010', 'MediaBrowser.Controller.Playlists.Playlist', 'Soirée', 'Soirée', '/config/data/playlists/Soirée', '{"OwnerUserId":"0d000000-0000-0000-0000-000000000001","OpenAccess":true,"Shares":[],"LinkedChildren":[{"Path":"/media/movies/Loose.mkv","Type":"Manual"},{"Path":"/media/movies/Alien.mkv","Type":"Manual"}]}'),
 ('0e000000-0000-0000-0000-000000000001', 'MediaBrowser.Controller.Entities.Person', 'Sigourney Weaver', 'Sigourney Weaver', NULL, NULL),
 ('0e000000-0000-0000-0000-000000000002', 'MediaBrowser.Controller.Entities.Person', 'Lance Henriksen', 'Lance Henriksen', NULL, NULL);
 
@@ -87,3 +93,15 @@ INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "Device
 INSERT INTO "UserData" ("ItemId", "UserId", "CustomDataKey", "AudioStreamIndex", "IsFavorite", "LastPlayedDate", "PlayCount", "PlaybackPositionTicks", "Played", "SubtitleStreamIndex") VALUES
 ('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12340000000, 0, NULL),
 ('0a000000-0000-0000-0000-000000000002', '0d000000-0000-0000-0000-000000000001', '0a000000-0000-0000-0000-000000000002', 0, 0, '2026-01-03 10:00:00', 1, 600000000, 0, NULL);
+
+INSERT INTO "ApiKeys" ("DateCreated", "DateLastActivity", "Name", "AccessToken") VALUES
+('2026-01-01 08:00:00', '2026-01-02 08:00:00', 'Domotique', 'cle-de-test-0123456789');
+
+INSERT INTO "DisplayPreferences" ("Id", "UserId", "Client", "ShowSidebar", "ShowBackdrop", "ScrollDirection", "IndexBy", "SkipForwardLength", "SkipBackwardLength", "ChromecastVersion", "EnableNextVideoInfoOverlay", "DashboardTheme", "TvHome", "ItemId") VALUES
+(1, '0d000000-0000-0000-0000-000000000001', 'emby', 0, 1, 1, NULL, 30000, 10000, 0, 1, '', '', '3ce5b65d-e116-d731-65d1-efc4a30ec35c');
+
+INSERT INTO "HomeSection" ("DisplayPreferencesId", "Order", "Type") VALUES
+(1, 0, 4), (1, 1, 6);
+
+INSERT INTO "CustomItemDisplayPreferences" ("Client", "ItemId", "Key", "UserId", "Value") VALUES
+('emby', '3ce5b65d-e116-d731-65d1-efc4a30ec35c', 'enableBackdrops', '0d000000-0000-0000-0000-000000000001', 'True');

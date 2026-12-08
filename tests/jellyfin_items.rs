@@ -69,10 +69,11 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_ok();
     app.get(format!("/items/{}", theirs.id.simple())).header("authorization", &auth).await.assert_not_found();
-    // The movie, the series, its season and episode, the collection, and the one library folder.
+    // As Jellyfin 12.4, a collection opens by its id through its members but, outside the user's libraries, is neither counted nor listed:
+    // the movie, the series, its season and episode, and the one library folder.
     app.get("/items/counts").header("authorization", &auth).await.assert_ok()
-        .assert_json_path("BoxSetCount", 1)
-        .assert_json_path("ItemCount", 6)
+        .assert_json_path("BoxSetCount", 0)
+        .assert_json_path("ItemCount", 5)
         .assert_json_missing_path("AudioBookCount");
     app.delete(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_no_content();
     Ok(())

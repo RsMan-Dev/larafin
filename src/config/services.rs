@@ -21,4 +21,7 @@ pub struct Jellyfin {
     /// The folder Jellyfin sees the `media` disk under: a path there is ours without this prefix.
     #[env("JELLYFIN_MEDIA_ROOT", default = "/media")]
     pub media_root: String,
+    /// Jellyfin's folder of `system.xml`, `encoding.xml`…; empty for `config/` under `config_dir`, as in its Docker image.
+    #[env("JELLYFIN_SETTINGS_DIR", default = "")]
+    pub settings_dir: String,
 }

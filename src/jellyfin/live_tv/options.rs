@@ -189,8 +189,6 @@ mod tests {
         assert_eq!(options.recording_path(&show(false, true)), "recordings/News  Night (2020)/News  Night (2020).ts");
         options.enable_recording_subfolders = true;
         assert_eq!(options.recording_path(&show(false, true)), "recordings/Movies/News  Night (2020)/News  Night (2020).ts");
-        options.series_recording_path = Some("/media/shows".to_owned());
-        assert!(options.recording_path(&show(true, false)).starts_with("shows/News  Night/Season 1/"));
         let other = options.recording_path(&show(false, false));
         assert!(other.starts_with("recordings/Other/News  Night/News  Night 19") && other.ends_with(".ts"), "{other}");
         let mut no_episode = show(true, false);

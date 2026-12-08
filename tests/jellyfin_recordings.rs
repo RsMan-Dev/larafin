@@ -559,3 +559,12 @@ async fn a_series_timer_keeps_the_programme_it_was_made_from(app: Application) -
     assert_eq!(one["ProgramId"].as_str(), Some(program.as_str()), "{one}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_series_folder_under_the_media_root_holds_its_recordings(_app: Application) -> laravel::Result<()> {
+    use app::jellyfin::live_tv::options::{Options, Show};
+    let show = Show { name: "News: Night", episode_title: Some("Pilot"), season: Some(1), episode: Some(2), year: Some(2020), series: true, movie: false, kids: false, sports: false, start: laravel::time::Timestamp::UNIX_EPOCH };
+    let options = Options { series_recording_path: Some(format!("{}/shows", app::jellyfin::name_id::media_root())), ..Options::default() };
+    assert!(options.recording_path(&show).starts_with("shows/News  Night/Season 1/"));
+    Ok(())
+}

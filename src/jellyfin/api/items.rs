@@ -306,8 +306,14 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<View>>>
 /// `GET /UserViews`: one entry per library the user may open.
 pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<View>>> {
     let mut items = library_views(&server.id, Some(&user)).await?;
-    if let Some(live) = live_tv_view(&user, &server.id).await? {
-        items.insert(items.partition_point(|v| v.sort_name < live.sort_name), live);
+    // As Jellyfin 12, the collections and playlists views show once the user can see one of their items.
+    let boxsets = Item::query().filter(Item::kind.eq("BoxSet") & visible(&user).await?).exists().await?;
+    items.retain(|v| boxsets || v.collection_type.as_deref() != Some("boxsets"));
+    let playlists = Item::query().filter(Item::kind.eq("Playlist") & visible(&user).await?).count().await? as i64;
+    let playlists = (playlists > 0).then(|| folder(playlists_view_id(&user).simple().to_string(), "Playlists", "UserView", Some("playlists"), user.created_at.to_string(), playlists, &server.id));
+    let extra = [live_tv_view(&user, &server.id).await?, playlists];
+    for view in extra.into_iter().flatten() {
+        items.insert(items.partition_point(|v| v.sort_name < view.sort_name), view);
     }
     let total_record_count = items.len() as u64;
     Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
@@ -342,6 +348,11 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
 /// Jellyfin's id for its playlists folder under the default data path: `GetNewItemId("data\\playlists", PlaylistsFolder)`.
 fn playlists_id() -> Uuid {
     crate::jellyfin::name_id::guid("Emby.Server.Implementations.Playlists.PlaylistsFolderdata\\playlists")
+}
+
+/// The user's own view of the playlists folder, as Jellyfin's `GetNamedViewId`.
+fn playlists_view_id(user: &User) -> Uuid {
+    crate::jellyfin::name_id::guid(&format!("MediaBrowser.Controller.Entities.UserView38_namedview_{}{}playlists", user.id.simple(), playlists_id().simple()))
 }
 
 /// The user's playlists folder, the last root entry of a user's listing, as Jellyfin's `ManualPlaylistsFolder`.
@@ -380,6 +391,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     // As Jellyfin, extras have no top parent so only a query by ids reaches them.
     if query.ids.is_none() {
         conds.push(Item::owner_id.is_null());
+        if query.parent_id.is_none() && let Some(boxsets) = super::access::listed_boxsets(user) {
+            conds.push(boxsets);
+        }
     }
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive;
@@ -388,7 +402,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         let library = library_of(id).await?.map(|(l, _)| l.id);
         conds.push(match (library, recursive) {
             // The playlists folder, also by the user's id it carried before.
-            _ if id == playlists_id() || id == user.id => Item::kind.eq("Playlist"),
+            _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => Item::kind.eq("Playlist"),
             _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
             _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
             // Jellyfin lists under a library the collections holding one of its items.
@@ -639,7 +653,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                     None => view(&library, children, &server.id),
                 })).into_response().into());
             }
-            if id == playlists_id() || id == user.id {
+            if id == playlists_id() || id == user.id || id == playlists_view_id(&user) {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)).into_response().into());
             }
             if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.base.id == id.simple().to_string()) {

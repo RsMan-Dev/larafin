@@ -144,6 +144,13 @@ pub(crate) fn library_rule(user: &User) -> Option<(bool, Vec<Uuid>)> {
     }
 }
 
+/// BoxSets reached without a parent: as Jellyfin's top-parent filter, only those of a library the user may open.
+pub(crate) fn listed_boxsets(user: &User) -> Option<Condition> {
+    let (blocked, ids) = library_rule(user)?;
+    let library = if blocked { Item::library_id.is_null() | Item::library_id.is_not_in(ids) } else { Item::library_id.is_null() | Item::library_id.is_in(ids) };
+    Some(Item::kind.ne("BoxSet") | library)
+}
+
 /// Whether `user` may open an item of `library`; an item outside any library is open to all.
 pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
     match (library_rule(user), library) {

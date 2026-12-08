@@ -1,4 +1,4 @@
-# Import depuis Jellyfin 10.11 (`jellyfin:import`)
+# Import depuis Jellyfin 10.11 et 12 (`jellyfin:import`)
 
 Source : la base SQLite de Jellyfin (`JELLYFIN_DATABASE_URL`, connexion `jellyfin`, lecture seule) et son dossier de
 config (`JELLYFIN_CONFIG_DIR`, défaut `storage/dev/jfconfig`). Écriture en lots de 500, une transaction, par le query builder
@@ -6,12 +6,14 @@ config (`JELLYFIN_CONFIG_DIR`, défaut `storage/dev/jfconfig`). Écriture en lot
 
 ## Types importés
 `BaseItems.Type` : `…Movies.Movie`→`Movie`, `…TV.Series`→`Series`, `…TV.Season`→`Season`, `…TV.Episode`→`Episode`,
-`…Movies.BoxSet`→`BoxSet`. Le reste est ignoré.
+`…Movies.BoxSet`→`BoxSet`, et sous leur nom court MusicArtist, MusicAlbum, Audio, AudioBook, Book, Photo, PhotoAlbum,
+MusicVideo, Video, `…Playlists.Playlist`→`Playlist`. Un MusicArtist sans chemin (tiré des tags) est ignoré : le scan le refait. Le reste est ignoré.
 
 ## Bibliothèques
 Une par ligne `…Entities.CollectionFolder` (Id, Name). Chemins : balises `<Path>` de
 `<config>/root/default/<Name>/options.xml`, gardés s'ils sont sous `JELLYFIN_MEDIA_ROOT` (défaut `/media`), stockés sans ce préfixe (`["movies"]`).
-Sans chemin sous cette racine : ignorée. kind = `tvshows` si un item Series y tombe, sinon `movies`.
+Sans chemin sous cette racine : ignorée. kind = fichier `<type>.collection` du même dossier (tvshows, music, books,
+boxsets ; homevideos→photos ; mixed ou absent→movies). options = `options.xml` typé par `LibraryOptions`, sans `PathInfos`.
 
 ## Items
 - library_id : bibliothèque dont un chemin préfixe le chemin de l'item (aucune pour BoxSet).
@@ -39,7 +41,9 @@ Sans chemin sous cette racine : ignorée. kind = `tvshows` si un item Series y t
 - `ItemValues` Type=2 (Value) + `ItemValuesMap` → `genres` (id = ItemValueId) et `genre_item`, items importés seulement.
 - `Peoples` + `PeopleBaseItemMap` (Role, ListOrder) → `people`, `item_person` (kind = PersonType, position = ListOrder
   ou 0), personnes référencées seulement. people.images : images du BaseItem `…Entities.Person` de même Name.
-- Non importé pour l'instant : appartenance aux collections (LinkedChildren du JSON `Data` des BoxSet).
+- Membres des BoxSet et des Playlist : table `LinkedChildren` (Jellyfin 12) ou `LinkedChildren` du JSON `Data` (10.11,
+  par ItemId ou par chemin) → `collection_item`, `playlist_entries` (ordre gardé). `Data.OwnerUserId`, `Shares` →
+  `playlist_users` ; `Data.OpenAccess` → open_access.
 
 ## Utilisateurs, appareils, état de lecture
 - users : Id, Username→name, Password copié brut (`$PBKDF2-SHA512$…`, re-haché par Laravel à la première connexion),
@@ -47,3 +51,10 @@ Sans chemin sous cette racine : ignorée. kind = `tvshows` si un item Series y t
 - devices : lignes à AccessToken non vide, utilisateur importé ; access_token = SHA-256 hex (`jellyfin::auth::hash`).
 - user_item : `UserData` sur items importés (played, play_count, position_seconds (`PlaybackPositionTicks` / 10 000 000, arrondi), is_favorite, last_played_at,
   audio_stream_index, subtitle_stream_index) ; doublon (UserId, ItemId) → LastPlayedDate la plus récente.
+- Clés d'API : `ApiKeys` → appareil du premier administrateur (`api-key-<8 caractères>`), comme `POST /Auth/Keys`.
+- display_preferences : `DisplayPreferences` + `ItemDisplayPreferences` + `CustomItemDisplayPreferences` + `HomeSection`
+  regroupées par (utilisateur, ItemId, client) ; clé `usersettings` reconnue par son MD5, les autres gardent l'ItemId.
+
+## Réglages du serveur
+Chaque `*.xml` de `JELLYFIN_SETTINGS_DIR` (défaut `<JELLYFIN_CONFIG_DIR>/config`) devient la section de même nom
+(`system`, `encoding`, `network`…), typée par ses valeurs par défaut, écrite dans `jellyfin/configuration/<nom>.json`.

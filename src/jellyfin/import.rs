@@ -18,23 +18,32 @@ use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::{self, studio_id};
 use crate::models::{Chapter, Image, Media, MediaStream, SeriesProgress, Trailer, UserConfiguration, UserPolicy};
 
+mod lists;
+mod settings;
+
 const BATCH: usize = 500;
 const TICKS: f64 = 10_000_000.0;
-const TABLES: [&str; 11] = ["name_favorites", "collection_item", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
+const TABLES: [&str; 14] = ["name_favorites", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
 const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", "Data", "Lyric"];
 /// Suffixes of Jellyfin's type names of the persons, studios and genres a favorite can be on, with our kind of each.
 const NAME_KINDS: [(&str, &str); 4] = [("Entities.Person", "Person"), ("Entities.Studio", "Studio"), ("Entities.Genre", "Genre"), ("Audio.MusicGenre", "MusicGenre")];
 /// Suffixes of Jellyfin's type names that we import.
-const KINDS: [(&str, &str); 5] = [("Movies.Movie", "Movie"), ("TV.Series", "Series"), ("TV.Season", "Season"), ("TV.Episode", "Episode"), ("Movies.BoxSet", "BoxSet")];
+const KINDS: [(&str, &str); 15] = [
+    ("Movies.Movie", "Movie"), ("TV.Series", "Series"), ("TV.Season", "Season"), ("TV.Episode", "Episode"), ("Movies.BoxSet", "BoxSet"),
+    ("Audio.MusicArtist", "MusicArtist"), ("Audio.MusicAlbum", "MusicAlbum"), ("Audio.Audio", "Audio"), ("Entities.AudioBook", "AudioBook"), ("Entities.Book", "Book"),
+    ("Entities.Photo", "Photo"), ("Entities.PhotoAlbum", "PhotoAlbum"), ("Entities.MusicVideo", "MusicVideo"), ("Entities.Video", "Video"), ("Playlists.Playlist", "Playlist"),
+];
+/// Kinds whose Jellyfin parent we keep as ours when it is imported too.
+const PARENTED: [&str; 7] = ["Season", "Episode", "MusicAlbum", "Audio", "Photo", "PhotoAlbum", "Video"];
 /// Suffixes of the type names an extra can have, kept only with an owner.
 const EXTRA_KINDS: [(&str, &str); 3] = [("Entities.Trailer", "Trailer"), ("Entities.Video", "Video"), ("Audio.Audio", "Audio")];
 /// Jellyfin's `BaseItemExtraType`, by value.
 const EXTRA_TYPES: [&str; 12] = ["Unknown", "Clip", "Trailer", "BehindTheScenes", "DeletedScene", "Interview", "Scene", "Sample", "ThemeSong", "ThemeVideo", "Featurette", "Short"];
-const BASE_COLUMNS: [&str; 25] = [
+const BASE_COLUMNS: [&str; 28] = [
     "Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate",
     "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags",
-    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType",
+    "ParentId", "SeriesId", "DateCreated", "OwnerId", "ExtraType", "Data", "Artists", "AlbumArtists",
 ];
 
 #[derive(Debug)]
@@ -46,10 +55,13 @@ pub struct Counts {
     pub users: u64,
     pub devices: u64,
     pub user_items: u64,
+    pub playlists: u64,
+    pub api_keys: u64,
+    pub settings: u64,
 }
 
-/// Empties our tables, then fills them from Jellyfin's database and its `config_dir`.
-pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
+/// Empties our tables, then fills them from Jellyfin's database, its data folder `config_dir` and its `settings_dir`.
+pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Counts> {
     let base: Vec<Base> = db::table("BaseItems").connection("jellyfin").select(BASE_COLUMNS).get().await?;
     let libraries = libraries(config_dir, &base).await?;
     let persons: HashMap<String, Uuid> = base
@@ -59,13 +71,22 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         .collect();
     let extra = extra().await?;
     let by_path: HashMap<String, Uuid> = base.iter().filter_map(|b| Some((media_rel(b.Path.as_deref()?)?.to_owned(), b.Id))).collect();
-    let collection_rows = collections(&by_path).await?;
+    let linked = lists::linked(&by_path).await?;
     let named = name_kinds(&base);
-    let items: Vec<Item> = base.into_iter().filter_map(|b| item(b, &libraries, &extra)).collect();
+    let parents: HashSet<Uuid> = base.iter().filter(|b| KINDS.iter().any(|(suffix, _)| b.r#Type.ends_with(suffix))).map(|b| b.Id).collect();
+    let playlist_data: HashMap<Uuid, Value> = base
+        .iter()
+        .filter(|b| b.r#Type.ends_with("Playlists.Playlist"))
+        .map(|b| (b.Id, b.Data.as_deref().and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default()))
+        .collect();
+    let items: Vec<Item> = base.into_iter().filter_map(|b| item(b, &libraries, &extra, &parents)).collect();
 
     let ids: HashSet<Uuid> = items.iter().map(|i| i.id).collect();
-    let series: HashSet<Uuid> = items.iter().filter(|i| i.kind == "Series").filter_map(|i| i.library).collect();
-    let library_rows: Vec<Values> = libraries.iter().map(|l| library(l, series.contains(&l.id))).collect();
+    let of_kind = |kind: &str| -> HashSet<Uuid> { items.iter().filter(|i| i.kind == kind).map(|i| i.id).collect() };
+    let collection_rows = lists::collection_rows(&linked, &of_kind("BoxSet"), &ids);
+    let playlists = of_kind("Playlist");
+    let entry_rows = lists::entry_rows(&linked, &playlists, &ids);
+    let library_rows: Vec<Values> = libraries.iter().map(library).collect();
     let mut media_rows: Vec<(Uuid, Media)> = Vec::new();
     let item_rows: Vec<Values> = items.into_iter().map(|i| {
         media_rows.extend(i.media.map(|m| (i.id, m)));
@@ -76,8 +97,11 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
     let (user_rows, device_rows, user_ids) = accounts().await?;
     let user_item_rows = user_items(&ids, &user_ids).await?;
     let name_favorite_rows = name_favorites(&named, &persons, &genre_ids, &user_ids).await?;
+    let playlist_user_rows = lists::user_rows(&playlist_data, &user_ids);
+    let preference_rows = settings::display_preferences(&user_ids).await?;
+    let sections = settings::sections(settings_dir).await?;
 
-    let counts = Counts {
+    let mut counts = Counts {
         libraries: library_rows.len() as u64,
         items: item_rows.len() as u64,
         genres: genre_rows.len() as u64,
@@ -85,9 +109,12 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
         users: user_rows.len() as u64,
         devices: device_rows.len() as u64,
         user_items: user_item_rows.len() as u64,
+        playlists: playlists.len() as u64,
+        api_keys: 0,
+        settings: sections.len() as u64,
     };
 
-    let counts = db::transaction(async move |_| {
+    counts.api_keys = db::transaction(async move |_| {
         for table in TABLES {
             db::table(table).delete().await?;
         }
@@ -98,17 +125,24 @@ pub async fn run(config_dir: &Path) -> laravel::Result<Counts> {
             item.save_media(media).await?;
         }
         write("collection_item", collection_rows).await?;
+        write("playlist_entries", entry_rows).await?;
         write("genres", genre_rows).await?;
         write("genre_item", genre_item_rows).await?;
         write("people", person_rows).await?;
         write("item_person", item_person_rows).await?;
         write("users", user_rows).await?;
+        write("playlist_users", playlist_user_rows).await?;
+        write("display_preferences", preference_rows).await?;
         write("name_favorites", name_favorite_rows).await?;
         write("devices", device_rows).await?;
         write("user_item", user_item_rows).await?;
-        Ok(counts)
+        settings::api_keys().await
     })
     .await?;
+    let disk = laravel::storage::disk("local")?;
+    for (key, value) in sections {
+        disk.put(&crate::jellyfin::api::dashboard::file(&key)?, serde_json::to_vec(&value)?).await?;
+    }
     crate::jellyfin::episode_order::rebuild(crate::models::Item::kind.eq("Episode")).await?;
     SeriesProgress::rebuild().await?;
     crate::scan::refresh_statistics().await?;
@@ -126,8 +160,10 @@ async fn import(
         console.error("Users already exist; pass --fresh to replace them.");
         return Ok(1);
     }
-    let config = laravel::config().section::<Jellyfin>().config_dir.clone();
-    let counts = run(Path::new(&config)).await?;
+    let config = laravel::config();
+    let jellyfin = config.section::<Jellyfin>();
+    let settings = if jellyfin.settings_dir.is_empty() { Path::new(&jellyfin.config_dir).join("config") } else { jellyfin.settings_dir.clone().into() };
+    let counts = run(Path::new(&jellyfin.config_dir), &settings).await?;
     console.line(format!("{counts:?}"));
     Ok(0)
 }
@@ -171,6 +207,9 @@ struct Base {
     DateCreated: Option<String>,
     OwnerId: Option<Uuid>,
     ExtraType: Option<i64>,
+    Data: Option<String>,
+    Artists: Option<String>,
+    AlbumArtists: Option<String>,
 }
 
 #[allow(non_snake_case)]
@@ -480,8 +519,9 @@ fn list(text: Option<String>) -> Option<Vec<String>> {
 struct Library {
     id: Uuid,
     name: String,
+    kind: &'static str,
     paths: Vec<String>,
-    boxsets: bool,
+    options: Value,
 }
 
 async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Result<Vec<Library>> {
@@ -496,8 +536,16 @@ async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Result<Vec<Libr
         };
         let paths = xml_paths(&xml);
         let boxsets = xml.contains("%AppDataPath%/collections");
+        let kind = if boxsets { "boxsets" } else { collection_type(&config_dir.join("root/default").join(&name)).await? };
+        let defaults = serde_json::to_value(crate::jellyfin::configuration::LibraryOptions::default())?;
+        let mut options = crate::xml::tree(&xml).map_or(Value::Null, |root| settings::xml_value(&root, Some(&defaults)));
+        // Paths are the library's own column, as `POST /Library/VirtualFolders` keeps them.
+        if let Value::Object(o) = &mut options {
+            o.remove("PathInfos");
+        }
+        serde_json::from_value::<crate::jellyfin::configuration::LibraryOptions>(options.clone())?;
         if !paths.is_empty() || boxsets {
-            libraries.push(Library { id: b.Id, name, paths, boxsets });
+            libraries.push(Library { id: b.Id, name, kind, paths, options });
         }
     }
     Ok(libraries)
@@ -508,12 +556,30 @@ fn xml_paths(xml: &str) -> Vec<String> {
     xml.split("<Path>").skip(1).filter_map(|s| media_rel(s.split_once("</Path>")?.0)).map(str::to_owned).collect()
 }
 
-fn library(l: &Library, tvshows: bool) -> Values {
+/// The library's kind, named by its `<type>.collection` file; a mixed library has none and is scanned as movies.
+async fn collection_type(dir: &Path) -> laravel::Result<&'static str> {
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(e) = entries.next_entry().await? {
+        let name = e.file_name();
+        match name.to_str().and_then(|n| n.strip_suffix(".collection")) {
+            Some("tvshows") => return Ok("tvshows"),
+            Some("music") => return Ok("music"),
+            Some("books") => return Ok("books"),
+            Some("homevideos") => return Ok("photos"),
+            Some("boxsets") => return Ok("boxsets"),
+            _ => {}
+        }
+    }
+    Ok("movies")
+}
+
+fn library(l: &Library) -> Values {
     values! {
         id: l.id,
         name: l.name.clone(),
-        kind: if l.boxsets { "boxsets" } else if tvshows { "tvshows" } else { "movies" },
+        kind: l.kind,
         paths: db::Json(l.paths.clone()),
+        options: (!l.options.is_null()).then(|| l.options.clone()),
         created_at: now(),
         updated_at: now(),
     }
@@ -522,22 +588,27 @@ fn library(l: &Library, tvshows: bool) -> Values {
 struct Item {
     id: Uuid,
     kind: &'static str,
-    library: Option<Uuid>,
     values: Values,
     media: Option<Media>,
 }
 
-fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
+fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> Option<Item> {
     let extra_type = b.OwnerId.and(b.ExtraType).and_then(|t| EXTRA_TYPES.get(usize::try_from(t).ok()?)).copied();
     let extra_kinds = extra_type.map_or(&[][..], |_| &EXTRA_KINDS[..]);
     let kind = KINDS.iter().chain(extra_kinds).find(|(suffix, _)| b.r#Type.ends_with(suffix))?.1;
     let path = b.Path.as_deref().and_then(media_rel).map(str::to_owned);
     let library = path.as_deref().and_then(|p| libraries.iter().find(|l| l.paths.iter().any(|lp| Path::new(p).starts_with(lp))));
-    let library = if kind == "BoxSet" { libraries.iter().find(|l| l.boxsets) } else { library };
+    let library = if kind == "BoxSet" { libraries.iter().find(|l| l.kind == "boxsets") } else { library };
     let library = library.map(|l| l.id);
+    // Artists Jellyfin made from tags live under its metadata folder; our scan names them from the files again.
+    if kind == "MusicArtist" && path.is_none() {
+        return None;
+    }
     let child = matches!(kind, "Season" | "Episode");
+    let parent = b.ParentId.filter(|p| PARENTED.contains(&kind) && extra_type.is_none() && parents.contains(p));
+    let open_access = kind == "Playlist" && b.Data.as_deref().and_then(|d| serde_json::from_str::<Value>(d).ok()).is_some_and(|d| d["OpenAccess"] == true);
     let container = path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(str::to_lowercase);
-    let media = matches!(kind, "Movie" | "Episode" | "Trailer" | "Video" | "Audio").then(|| Media {
+    let media = matches!(kind, "Movie" | "Episode" | "Trailer" | "Video" | "Audio" | "AudioBook" | "MusicVideo").then(|| Media {
         container,
         streams: x.streams.get(&b.Id).cloned().unwrap_or_default(),
         chapters: x.chapters.get(&b.Id).cloned().unwrap_or_default(),
@@ -549,7 +620,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
     let values = values! {
         id: b.Id,
         library_id: library,
-        parent_id: if child { b.ParentId } else { None },
+        parent_id: parent,
         series_id: if child { b.SeriesId } else { None },
         owner_id: extra_type.and(b.OwnerId),
         extra_type: extra_type,
@@ -576,27 +647,16 @@ fn item(b: Base, libraries: &[Library], x: &Extra) -> Option<Item> {
         studios: list(b.Studios).map(db::Json),
         clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
         tags: tags.map(db::Json),
+        artists: list(b.Artists).map(db::Json),
+        album_artist_list: list(b.AlbumArtists).map(db::Json),
+        open_access: open_access,
         provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
         remote_trailers: x.trailers.get(&b.Id).cloned().map(db::Json),
         images: x.images.get(&b.Id).cloned().map(db::Json),
         created_at: created(b.DateCreated.as_deref()),
         updated_at: now(),
     };
-    Some(Item { id: b.Id, kind, library, values, media })
-}
-
-/// BoxSet members: Jellyfin lists them by file path in the item's `Data` JSON.
-async fn collections(by_path: &HashMap<String, Uuid>) -> laravel::Result<Vec<Values>> {
-    let sets: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("Movies.BoxSet")).get().await?;
-    let mut rows = Vec::new();
-    for set in sets {
-        let data: Value = set.Data.as_deref().and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default();
-        let members: HashSet<Uuid> = data["LinkedChildren"].as_array().into_iter().flatten()
-            .filter_map(|c| by_path.get(media_rel(c["Path"].as_str()?)?).copied())
-            .collect();
-        rows.extend(members.into_iter().map(|item| values! { collection_id: set.Id, item_id: item }));
-    }
-    Ok(rows)
+    Some(Item { id: b.Id, kind, values, media })
 }
 
 #[allow(non_snake_case)]

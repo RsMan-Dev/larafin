@@ -28,13 +28,14 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     std::fs::create_dir_all(&options)?;
     std::fs::write(options.join("options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
 
-    let counts = run(&config).await?;
+    let counts = run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
 
     assert_eq!(
         (counts.libraries, counts.items, counts.genres, counts.people, counts.users, counts.devices, counts.user_items),
-        (1, 7, 1, 2, 1, 1, 1)
+        (1, 9, 1, 2, 1, 1, 1)
     );
+    assert_eq!((counts.playlists, counts.api_keys), (1, 1));
     // Extras keep their owner and type; a video owned by nothing is not imported.
     let extras = || db::table("items").filter(col("owner_id").is_not_null()).order_by("name");
     let kinds: Vec<String> = extras().pluck("kind").await?;
@@ -58,10 +59,23 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     let configuration: app::models::UserConfiguration = db::table("users").value("configuration").await?.expect("the user has a configuration");
     assert_eq!((configuration.audio_language_preference.as_deref(), configuration.subtitle_mode.as_str()), (Some("fra"), "Smart"));
     assert_eq!(policy.enabled_folders, vec!["9d7ad6afe9afa2dab1a2f6e00ad28fa6".to_string()]);
-    assert_eq!(db::table("devices").value::<String>("access_token").await?, Some(hash("jeton")));
+    assert_eq!(db::table("devices").order_by("id").value::<String>("access_token").await?, Some(hash("jeton")));
     assert_eq!(db::table("user_item").value::<i32>("position_seconds").await?, Some(1234));
     assert_eq!(db::table("user_item").value::<String>("data_key").await?.as_deref(), Some("949"));
     assert_eq!(db::table("collection_item").count().await?, 1, "the missing file is skipped");
+    // A playlist keeps its order, its owner and its open access; a loose video is an item as Jellyfin shows it.
+    let entries: Vec<Uuid> = db::table("playlist_entries").order_by("position").pluck("item_id").await?;
+    let [loose, alien] = ["0a000000-0000-0000-0000-000000000009", "0a000000-0000-0000-0000-000000000002"].map(|i| Uuid::parse_str(i).unwrap());
+    assert_eq!(entries, [loose, alien]);
+    assert_eq!(db::table("playlist_users").value::<bool>("is_owner").await?, Some(true));
+    assert_eq!(db::table("items").filter(col("kind").eq("Playlist")).value::<bool>("open_access").await?, Some(true));
+    // The API key is the administrator's, found by its own hash.
+    assert!(db::table("devices").filter(col("access_token").eq(hash("cle-de-test-0123456789"))).exists().await?);
+    // Display preferences are joined back from Jellyfin's three tables.
+    let prefs: db::Json<serde_json::Value> = db::table("display_preferences").filter(col("key").eq("usersettings")).value("value").await?.expect("the user's settings are kept");
+    assert_eq!((prefs.0["scroll_direction"].as_str(), prefs.0["show_sidebar"].as_bool()), (Some("Vertical"), Some(false)));
+    let custom = &prefs.0["custom_prefs"];
+    assert_eq!((custom["homesection0"].as_str(), custom["homesection1"].as_str(), custom["enableBackdrops"].as_str()), (Some("resume"), Some("latestmedia"), Some("True")));
     // Two credit rows of one name in any case make one person, under the id of Jellyfin's Person item.
     let people: Vec<Uuid> = db::table("item_person").pluck("person_id").await?;
     assert_eq!(people, vec![Uuid::parse_str("0e000000-0000-0000-0000-000000000001").unwrap(); 2]);
@@ -91,7 +105,7 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     let config = std::env::temp_dir().join(format!("jellyfin12-import-config-{}", std::process::id()));
     std::fs::create_dir_all(config.join("root/default/Films"))?;
     std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
-    run(&config).await?;
+    run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<String>("original_language").await?.as_deref(), Some("en"));
