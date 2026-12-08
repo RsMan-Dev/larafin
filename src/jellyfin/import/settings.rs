@@ -69,7 +69,8 @@ fn leaf(node: &Node) -> Value {
 /// `<string>`-style item lists, or several children of one name.
 fn list_like(node: &Node) -> bool {
     let first = &node.kids[0].name;
-    node.kids.iter().all(|k| &k.name == first) && (node.kids.len() > 1 || first.starts_with(|c: char| c.is_ascii_lowercase()))
+    // XmlSerializer names a list's items after their type: `<TypeOptions><TypeOptions>` is a list even with one item.
+    node.kids.iter().all(|k| &k.name == first) && (node.kids.len() > 1 || first.starts_with(|c: char| c.is_ascii_lowercase()) || *first == node.name)
 }
 
 #[allow(non_snake_case)]
@@ -214,5 +215,14 @@ mod tests {
         let value = xml_value(&tree(xml).unwrap(), Some(&default));
         let want: Value = serde_json::from_str(r#"{"ServerName":"rt","QuickConnectAvailable":true,"LibraryMonitorDelay":60,"CodecsUsed":[],"SortRemoveWords":["the","a"],"CachePath":null,"Extra":12}"#).unwrap();
         assert_eq!(value, want);
+    }
+
+    #[test]
+    fn a_single_item_named_after_its_list_is_a_list() {
+        let xml = "<LibraryOptions><TypeOptions><TypeOptions><Type>Movie</Type><MetadataFetchers><string>TheMovieDb</string></MetadataFetchers></TypeOptions></TypeOptions></LibraryOptions>";
+        let defaults = serde_json::to_value(crate::jellyfin::configuration::LibraryOptions::default()).unwrap();
+        let value = xml_value(&tree(xml).unwrap(), Some(&defaults));
+        assert_eq!(value["TypeOptions"][0]["Type"], "Movie");
+        serde_json::from_value::<crate::jellyfin::configuration::LibraryOptions>(value).unwrap();
     }
 }
