@@ -19,7 +19,7 @@ async fn the_dashboard_network_settings_hold(app: Application) -> laravel::Resul
 
     dashboard::save("network", &json!({ "EnableRemoteAccess": false })).await?;
     app.get("/System/Info/Public").with_ip(REMOTE).await.assert_forbidden();
-    app.get("/System/Info/Public").await.assert_ok();
+    app.get("/System/Info/Public").await.assert_ok().assert_header("x-content-type-options", "nosniff");
     // A local network named in the dashboard is not remote.
     dashboard::save("network", &json!({ "EnableRemoteAccess": false, "LocalNetworkSubnets": ["203.0.113.7/32"] })).await?;
     app.get("/System/Info/Public").with_ip(REMOTE).await.assert_ok();

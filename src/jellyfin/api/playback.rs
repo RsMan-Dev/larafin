@@ -408,7 +408,10 @@ pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) ->
 /// As `playing`, with the queue and the PlaylistItemId the report carried.
 pub(crate) async fn store_playing(request: &Request, item: &Item, state: PlayState, queue: Vec<QueueItem>, playlist_item_id: Option<String>) -> laravel::Result<()> {
     let session = auth::session(request).await?.id;
-    let now = Playing { item: item.id, state, checked_in: laravel::now().timestamp().to_string(), queue, playlist_item_id };
+    let at = laravel::now().timestamp();
+    let before: Option<Playing> = if state.is_paused { cache::get(&remote::key(session, "playing")).await? } else { None };
+    let paused_at = state.is_paused.then(|| before.and_then(|b| b.paused_at).unwrap_or(at.as_second()));
+    let now = Playing { item: item.id, state, checked_in: at.to_string(), queue, playlist_item_id, paused_at };
     cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
     Ok(())
 }

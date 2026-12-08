@@ -48,6 +48,11 @@ pub fn send_all(kind: &str, data: impl Serialize) {
     OPEN.lock().unwrap().values().for_each(|(_, out)| drop(out.send(text.clone())));
 }
 
+/// The open sessions, with their user.
+pub fn sessions() -> Vec<(i64, Uuid)> {
+    OPEN.lock().unwrap().iter().map(|(id, (user, _))| (*id, *user)).collect()
+}
+
 pub fn connected(session: i64) -> bool {
     OPEN.lock().unwrap().contains_key(&session)
 }

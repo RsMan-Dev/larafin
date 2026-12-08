@@ -65,3 +65,24 @@ async fn a_session_shows_the_queue_its_progress_reports(app: Application) -> lar
     assert_eq!(sessions[0]["PlaylistItemId"], "p1");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_paused_session_keeps_the_time_it_paused(app: Application) -> laravel::Result<()> {
+    let me = User::factory().create().await?;
+    let (token, session) = session(&app, &me, "a").await;
+    let auth = format!("MediaBrowser Token=\"{token}\"");
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let report = |paused: bool| app.post("/Sessions/Playing/Progress").header("authorization", auth.clone()).json(json!({ "ItemId": movie.id.simple().to_string(), "IsPaused": paused }));
+    let paused_at = || async { app::jellyfin::api::remote::session_state(&[session.parse().unwrap()]).await.unwrap().3[0].as_ref().unwrap().paused_at };
+
+    report(true).await.assert_no_content();
+    let first = paused_at().await.expect("paused");
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    report(true).await.assert_no_content();
+    assert_eq!(paused_at().await, Some(first), "a second paused report keeps the first time");
+    report(false).await.assert_no_content();
+    assert_eq!(paused_at().await, None);
+    app::jellyfin::api::remote::stop_inactive().await?;
+    Ok(())
+}

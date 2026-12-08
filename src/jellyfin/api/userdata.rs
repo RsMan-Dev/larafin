@@ -11,6 +11,7 @@ use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
 use crate::jellyfin::socket;
 use crate::models::{Channel, Genre, Item, NameFavorite, Person, SeriesProgress, User, UserItem};
+use crate::policies::AdminPolicy;
 
 #[laravel::input]
 #[serde(rename_all = "PascalCase")]
@@ -84,6 +85,7 @@ async fn set_name_favorite(user: &User, id: &str, on: bool) -> laravel::Result<J
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
+    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(id, user).await? else { return set_name_favorite(user, id, on).await };
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
@@ -215,6 +217,7 @@ pub async fn show_data_for_user(user: Authenticated<User>, Params((_, id)): Para
 
 /// `POST /user_items/{id}/user_data`: applies the fields sent; ticks are stored as whole seconds.
 pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
+    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
     let mut update = row.update();

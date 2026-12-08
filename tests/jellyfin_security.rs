@@ -121,3 +121,20 @@ async fn a_user_without_playback_gets_no_sources(app: Application) -> laravel::R
     assert_ne!(app.get(stream.as_str()).await.status(), 403);
     Ok(())
 }
+
+#[laravel::test]
+async fn preference_access_guards_the_users_own_settings(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let token = sign_in(&app, &user.name, "password", "d1").await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let bearer = format!("MediaBrowser Token=\"{token}\"");
+    with_policy(&mut user, UserPolicy { enable_user_preference_access: false, ..Default::default() }).await?;
+    let post = |url: &str, body: serde_json::Value| app.post(url).header("authorization", bearer.as_str()).json(body);
+    post("/Users/Password", json!({ "CurrentPw": "password", "NewPw": "other" })).await.assert_forbidden();
+    post("/Users", json!({ "Name": "renamed" })).await.assert_forbidden();
+    post("/Users/Configuration", json!({})).await.assert_forbidden();
+    app.delete("/UserImage").header("authorization", bearer.as_str()).await.assert_forbidden();
+    app.get("/Users/Me").header("authorization", bearer.as_str()).await.assert_ok();
+    with_policy(&mut user, UserPolicy::default()).await?;
+    post("/Users/Configuration", json!({})).await.assert_no_content();
+    Ok(())
+}

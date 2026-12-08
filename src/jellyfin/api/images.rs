@@ -104,6 +104,7 @@ pub async fn none() -> UseApi<StatusCode, media::Image> {
 
 /// The user an avatar request is about: the one named, else the caller; another user's needs an admin.
 async fn avatar_owner(me: User, user_id: Option<String>) -> laravel::Result<User> {
+    me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(id) = user_id.as_deref().and_then(resources::parse_id).filter(|id| *id != me.id) else { return Ok(me) };
     me.authorize(AdminPolicy::manage, ()).await?;
     User::find(id).await?.or_abort(404)

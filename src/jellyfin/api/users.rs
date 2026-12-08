@@ -300,6 +300,7 @@ pub struct UserChoice {
 
 /// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.
 pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(change): Valid<PasswordChange>) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(&me, choice.user_id.as_deref()).await?;
     if user.id == me.id || !AdminPolicy::manage(&me) {
         user.upgrade_imported_password(&change.current_pw).await?;
@@ -399,6 +400,7 @@ pub struct Rename {
 
 /// `POST /Users?userId=`: renames a user.
 pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(body): Valid<Rename>) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(&me, choice.user_id.as_deref()).await?;
     let name = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
     if name != user.name && User::first_where(User::name.eq(name)).await?.is_some() {
@@ -450,6 +452,7 @@ pub async fn configuration_of(Authenticated(me): Authenticated<User>, Params(id)
 }
 
 async fn save_configuration(me: &User, id: Option<&str>, mut configuration: UserConfiguration) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(me, id).await?;
     if !RECEIVERS.iter().any(|r| configuration.cast_receiver_id.as_deref() == Some(r.id)) {
         configuration.cast_receiver_id = user.configuration.as_ref().and_then(|c| c.cast_receiver_id.clone()).or_else(|| Some(RECEIVERS[0].id.into()));

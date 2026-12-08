@@ -16,6 +16,11 @@ impl AdminPolicy {
         Self::manage(user)
     }
 
+    /// Jellyfin's `EnableUserPreferenceAccess`: password, name, settings, avatar and item data.
+    pub fn edit_preferences(user: &User) -> bool {
+        Self::manage(user) || resources::policy(user).enable_user_preference_access
+    }
+
     pub fn manage_subtitles(user: &User) -> bool {
         Self::manage(user) || resources::policy(user).enable_subtitle_management
     }
