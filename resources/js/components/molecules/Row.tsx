@@ -44,7 +44,8 @@ export default function Row(props: {
                             )}
                         </Show>
                     </h2>
-                    <div class="hidden space-x-2 md:flex">
+                    {/* A remote scrolls the row by moving through it: the chevrons would only catch Right at a row's end. */}
+                    <div class={`hidden space-x-2 ${isTv() ? '' : 'md:flex'}`}>
                         <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
                             <Icon name="chevron_left" />
                         </button>

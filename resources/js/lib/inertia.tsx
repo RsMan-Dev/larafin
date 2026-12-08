@@ -71,7 +71,9 @@ async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void
     });
     if (push) {
         const same = page.url === location.pathname + location.search;
-        history[opts.replace || same ? 'replaceState' : 'pushState']({ page }, '', page.url);
+        // How many of our pages lie behind this one: Back knows without trying history.back().
+        const depth = ((history.state as { depth?: number } | null)?.depth ?? 0) + (opts.replace || same ? 0 : 1);
+        history[opts.replace || same ? 'replaceState' : 'pushState']({ page, depth }, '', page.url);
     }
     if (!opts.preserveScroll) scrollTo(0, 0);
 }
@@ -117,11 +119,13 @@ export const router = {
     get: (href: string, data: Record<string, string>, opts?: VisitOptions) =>
         visit(`${href}?${new URLSearchParams(data)}`, opts),
     post: (href: string, data: object = {}, opts?: VisitOptions) => visit(href, { ...opts, method: 'post', data }),
-    /** history.back(), or home when nothing lies behind: the webOS app can open the client straight on any page. */
+    /**
+     * history.back(), or home when nothing of ours lies behind: the webOS app can open the client straight on any page.
+     * Never history.back() into nothing: webOS then holds the page's timers until the next key.
+     */
     back: () => {
-        const here = location.href;
-        history.back();
-        setTimeout(() => location.href === here && location.pathname !== '/web' && void visit('/web'), 400);
+        if ((history.state as { depth?: number } | null)?.depth) history.back();
+        else if (location.pathname !== '/web') void visit('/web', { replace: true });
     },
 };
 

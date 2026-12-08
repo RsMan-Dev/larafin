@@ -182,29 +182,34 @@ if (isTv()) installCursor();
 const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `main ${row} ${t}`)).join(', ');
 
 let timer = 0;
+// Any key since the page changed: from then on the focus is the user's.
+let pressed = false;
+document.addEventListener('keydown', () => (pressed = true), true);
 export function installNav() {
     clearTimeout(timer);
     stopGlides();
-    // The focus left over from the previous page is not the user's choice on this one.
-    let picked = document.activeElement;
+    pressed = false;
     // A row's first card before anything else, as on Netflix; then the page's own controls.
     const first = () =>
         [...document.querySelectorAll<HTMLElement>(IN_ROW), ...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
             (el) => visible(el) && !isField(el),
         );
-    const autofocus = (tries: number) => {
+    // Counted in time, not ticks: webOS slows a page's timers to one a second at times.
+    const start = performance.now();
+    const autofocus = () => {
+        const waited = performance.now() - start;
         const active = document.activeElement;
-        // Until the user moves, a control loaded higher up takes the focus over: rows arrive in any order.
-        if (active && active !== document.body && active !== picked) return;
-        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (tries > 25 ? undefined : first());
+        // Until the user presses a key, a control loaded higher up takes the focus over: rows arrive in any order.
+        // Not 'until the focus moves': a control of the page left behind can hold it a moment, then drop it to the body.
+        if (pressed) return;
+        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (waited < 500 ? undefined : first());
         if (el && el !== active) {
             // In the webOS app the page sits in an iframe: until the page asks for the focus, no key reaches it.
             window.focus();
             el.focus({ preventScroll: true });
             window.scrollTo(0, 0);
-            picked = el;
         }
-        if (tries) timer = window.setTimeout(() => autofocus(tries - 1), 100);
+        if (waited < 3000) timer = window.setTimeout(autofocus, 100);
     };
-    if (isTv()) autofocus(30);
+    if (isTv()) autofocus();
 }
