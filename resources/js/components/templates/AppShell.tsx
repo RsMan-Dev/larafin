@@ -101,6 +101,7 @@ export default function AppShell(props: {
     const page = usePage<SharedProps>();
     const [open, setOpen] = createSignal(false);
     let drawer!: HTMLElement;
+    const [atTop, setAtTop] = createSignal(true);
     // The remote lands in the drawer on its first entry; webOS refuses the focus until the slide-in ends, hence the retry on transitionend.
     const focusDrawer = () => {
         if (open() && !drawer.contains(document.activeElement)) drawer.querySelector<HTMLElement>('a, button')?.focus();
@@ -113,6 +114,8 @@ export default function AppShell(props: {
     }));
 
     onMount(() => {
+        // The bar is see-through only at the top: scrolled content must not show under its buttons.
+        makeEventListener(window, 'scroll', () => setAtTop(window.scrollY < 8), { passive: true });
         makeEventListener(window, 'keydown', (e) => {
             if (e.key === 'Escape') setOpen(false);
         });
@@ -122,7 +125,13 @@ export default function AppShell(props: {
         <div class="min-h-screen text-soft">
             <header
                 class="fixed inset-x-0 top-0 z-40"
-                style={{ background: props.transparent ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)' : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)' }}
+                style={{
+                    background: !atTop()
+                        ? 'rgba(var(--c-header),.95)'
+                        : props.transparent
+                          ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)'
+                          : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)',
+                }}
             >
                 <div class="flex h-[5rem] items-center px-4">
                     <div class="flex items-center space-x-1">

@@ -14,6 +14,7 @@ export default function Grid(props: { items: Entry[]; shape?: CardShape; look?: 
     return (
         <div
             class="grid [&>*]:!w-full"
+            data-row
             style={{
                 'grid-template-columns': `repeat(auto-fill, minmax(${min}, 1fr))`,
                 gap: '1rem 0.6rem',

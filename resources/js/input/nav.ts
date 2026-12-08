@@ -56,7 +56,8 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         const r = el.getBoundingClientRect();
         // The target's centre must lie beyond the current one's in the direction pressed.
         const along = dx ? dx * (r.left + r.width / 2 - (c.left + c.width / 2)) : dy * (r.top + r.height / 2 - (c.top + c.height / 2));
-        if (along <= 1) continue;
+        // Half the smaller size: a neighbour on the same line, a pixel lower, is not below.
+        if (along <= (dx ? Math.min(c.width, r.width) : Math.min(c.height, r.height)) / 2) continue;
         const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
         const across = dx ? Math.max(0, r.top - c.bottom, c.top - r.bottom) : Math.max(0, r.left - c.right, c.left - r.right);
         const s = gap + 2 * across + (across ? along / 4 : 0);
@@ -125,7 +126,8 @@ function onKey(e: KeyboardEvent) {
         return;
     }
     const dir = DIRS[e.key];
-    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || target instanceof HTMLSelectElement) return;
+    // On TV arrows leave a closed select instead of changing its value; Enter opens its list.
+    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || (target instanceof HTMLSelectElement && !isTv())) return;
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving) return;
@@ -142,8 +144,8 @@ document.addEventListener('keydown', onKey);
  * Called by a page on mount: arrows already work everywhere once this module is loaded; this only gives a remote,
  * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 0.5 s for it, then take the first control that is not a text field.
  */
-// Any control inside a row of cards, in page order (no :is() on Chrome 61).
-const IN_ROW = TARGETS.split(', ').map((t) => `main .scroller ${t}`).join(', ');
+// Any control inside a row or grid of cards, in page order (no :is() on Chrome 61).
+const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `main ${row} ${t}`)).join(', ');
 
 export function installNav(): () => void {
     let timer = 0;

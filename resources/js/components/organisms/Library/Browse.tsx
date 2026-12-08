@@ -170,7 +170,7 @@ export default function Browse(props: {
                             </For>
                         </ul>
                     ) : (
-                        <div class={`${GRID} ${COLUMNS[look().shape]}`}>
+                        <div class={`${GRID} ${COLUMNS[look().shape]}`} data-row>
                             <For each={data().Items}>{(item) => <Card item={item} look={look()} menu={{ inList: true, siblings: data().Items }} />}</For>
                         </div>
                     )}
