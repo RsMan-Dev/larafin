@@ -29,3 +29,4 @@ __pycache__/
 # Built by extensions/build.sh
 /storage/extensions
 /storage/transcodes/
+/storage/fidelity

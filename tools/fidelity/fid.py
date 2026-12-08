@@ -9,7 +9,7 @@ import re
 import urllib.error
 import urllib.request
 
-DATA = os.environ.get("FID_DATA", "/path/to/dir")
+DATA = os.environ.get("FID_DATA", "storage/fidelity")
 REF_URL = os.environ.get("FID_REF_URL", "http://127.0.0.1:18096")
 LF_URL = os.environ.get("FID_LF_URL", "http://127.0.0.1:18877")
 SECRET_RE = re.compile(r"(api_key=|ApiKey=|Token=|AccessToken\"?:\s*\"?|postgres://)[^&\"\s,]*", re.I)

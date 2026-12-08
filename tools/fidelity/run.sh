@@ -5,7 +5,7 @@
 # env FID_KEEP=1 leaves the bench user and libraries on the reference.
 set -euo pipefail
 cd "$(dirname "$0")"
-DATA=${FID_DATA:-/path/to/dir
+DATA=${FID_DATA:-storage/fidelity}
 python3 media.py "$DATA/media"
 python3 setup.py up
 python3 reads.py "${LARAFIN_ROUTES:?path of larafin src/jellyfin/routes.rs}" > "$DATA/reads.json"

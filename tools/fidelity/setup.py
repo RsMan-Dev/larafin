@@ -3,7 +3,7 @@
 
 usage: setup.py up | down
 env: FID_REF_ADMIN_KEY_FILE  file holding an admin token of the reference Jellyfin (never printed)
-     FID_DATA                data dir (media/, secrets/), default /path/to/dir
+     FID_DATA                data dir (media/, secrets/), default storage/fidelity
      FID_REF_CONTAINER       docker container of the reference, default larafin-jfref
 """
 import os
