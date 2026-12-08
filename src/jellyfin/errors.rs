@@ -32,8 +32,12 @@ fn render(response: Response, error: &laravel::Error, request: &Request) -> Resp
     let invalid = error.downcast_ref::<InvalidInput>();
     // Jellyfin answers a failed model validation with a 400 that lists the messages by field.
     let status = if invalid.is_some() { http::StatusCode::BAD_REQUEST } else { error.status() };
+    // No route matched: Jellyfin's routing answers with an empty 404, whatever the method. The framework
+    // keeps the fallback as the current route of the methods it does not run it for.
+    let unrouted = status == http::StatusCode::NOT_FOUND && request.current_route().is_none_or(|route| route.uri() == "/{fallback}");
     let fresh = match status.as_u16() {
         405 => Response::new(status),
+        404 if unrouted => Response::new(status),
         500..=599 => Response::new((status, "Error processing request.")).with_header(CONTENT_TYPE, "text/plain; charset=utf-8"),
         _ => Response::new((status, Json(Problem {
             kind: kind(status),
