@@ -131,7 +131,8 @@ pub async fn start() -> laravel::Result<()> {
     let root = dir();
     std::fs::create_dir_all(&root)?;
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
-        if let Ok(event) = event {
+        // Loading an extension opens its files: reacting to those reads would reload it forever.
+        if let Ok(event) = event && !event.kind.is_access() {
             event.paths.into_iter().for_each(|p| drop(tx.send(p)));
         }
     })
