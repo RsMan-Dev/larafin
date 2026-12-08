@@ -41,6 +41,15 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         </button>
                     </li>
                 )}
+                {/* the apps' server list, as jellyfin-web's "Select server" */}
+                {shell()?.selectServer && (
+                    <li>
+                        <button type="button" class="menu-item" data-nav onClick={() => shell()?.selectServer?.()}>
+                            <Icon name="storage" class="mr-4 text-muted" />
+                            {t('prefs.menu.selectServer')}
+                        </button>
+                    </li>
+                )}
                 {props.isAdmin && (
                     <li>
                         <Link href="/web/admin" class="menu-item" data-nav>

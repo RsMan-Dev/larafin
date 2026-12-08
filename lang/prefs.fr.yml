@@ -186,6 +186,7 @@ menu:
   controls: Contrôles
   quickConnect: Connexion rapide
   appSettings: "Paramètres de l'application"
+  selectServer: "Changer de serveur"
   dashboard: Tableau de bord
   signOut: Se déconnecter
 profile:

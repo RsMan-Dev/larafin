@@ -186,6 +186,7 @@ menu:
   controls: Controls
   quickConnect: Quick Connect
   appSettings: App settings
+  selectServer: Select server
   dashboard: Dashboard
   signOut: Sign out
 profile:
