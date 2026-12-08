@@ -81,10 +81,8 @@ impl UserItem {
     /// Stores a report on the user's row for the item, creating it on first report, as Jellyfin's `SessionManager`:
     /// a start counts a play, a position goes through the resume thresholds, a stop without one counts as played.
     pub async fn record(user_id: Uuid, item: &crate::models::Item, report: Playback) -> laravel::Result<UserItem> {
-        let mut row = match UserItem::first_where(UserItem::user_id.eq(user_id) & UserItem::item_id.eq(item.id)).await? {
-            Some(row) => row,
-            None => create!(UserItem { user_id: user_id, item_id: item.id }).await?,
-        };
+        // two reports at once (start and progress) race to create the row: first_or_create takes the winner's
+        let mut row = UserItem::first_or_create(UserItem::user_id.eq(user_id) & UserItem::item_id.eq(item.id), create!(UserItem { user_id: user_id, item_id: item.id, .. })).await?;
         let kind = item.kind.as_str();
         let extra = matches!(item.extra_type.as_deref(), Some("Trailer" | "Sample" | "ThemeVideo"));
         let resumable = !extra && matches!(kind, "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer" | "AudioBook" | "Book");

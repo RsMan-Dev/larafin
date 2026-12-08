@@ -24,7 +24,7 @@ pub struct Page<T = Item> {
 
 /// Whether an item is played rather than browsed: it never has children to count.
 pub fn leaf(item: &Item) -> bool {
-    matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer" | "Photo" | "Book")
+    matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "AudioBook" | "Video" | "MusicVideo" | "Trailer" | "Photo" | "Book")
 }
 
 /// Loads on `items` the relations and counts that `shape` shows, in one query each for the page, and returns the view

@@ -386,7 +386,7 @@ impl Item {
 
     /// Whether the item can have media sources (Jellyfin's `IHasMediaSources`); folders such as a series or a season cannot.
     pub fn has_media_sources(&self) -> bool {
-        matches!(self.kind.as_str(), "Movie" | "Episode" | "Audio" | "Video" | "Trailer")
+        matches!(self.kind.as_str(), "Movie" | "Episode" | "Audio" | "AudioBook" | "Video" | "MusicVideo" | "Trailer")
     }
 
     /// The codec of the first `kind` stream ("Video", "Audio"), or "" when there is none.
