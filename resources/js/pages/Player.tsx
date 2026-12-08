@@ -246,8 +246,8 @@ export default function Player(props: PlayerProps) {
         ' ': togglePlay,
         k: togglePlay,
         K: togglePlay,
-        ArrowLeft: () => (isTv() && !props.live ? aim(-1) : jump(-1)),
-        ArrowRight: () => (isTv() && !props.live ? aim(1) : jump(1)),
+        ArrowLeft: () => jump(-1),
+        ArrowRight: () => jump(1),
         ArrowUp: () => setVol(video.volume + 0.1),
         ArrowDown: () => setVol(video.volume - 0.1),
         f: toggleFullscreen,
@@ -274,7 +274,26 @@ export default function Player(props: PlayerProps) {
         h: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
         H: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
     };
-    const onKey = keyHandler(() => (pending() === null ? actions : { ...actions, Enter: applyPending }), wake);
+    // On TV the arrows move the focus through the OSD (nav.ts); on the bar, sideways ones pick a position and OK plays from it or pauses.
+    const onBar = () => document.activeElement?.getAttribute('role') === 'slider';
+    const tvActions = (): KeyActions => {
+        const { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ...rest } = actions;
+        if (!onBar()) return rest;
+        const seekKeys: KeyActions = props.live ? {} : { ArrowLeft: () => aim(-1), ArrowRight: () => aim(1) };
+        return { ...rest, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
+    };
+    const onKey = keyHandler(() => (isTv() ? tvActions() : actions), wake);
+    // With the OSD hidden, a remote key only shows it, on the bar; a control already on screen (skip intro) keeps OK.
+    const WAKE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
+    const onHidden = (e: KeyboardEvent) => {
+        if (visible() || !WAKE_KEYS.includes(e.key)) return;
+        const a = document.activeElement as HTMLElement | null;
+        if (e.key === 'Enter' && a && a !== document.body && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        wake();
+        document.querySelector<HTMLElement>('[role=slider]')?.focus();
+    };
 
     let lastTap = { at: 0, side: 0 };
     const onSurface = (e: PointerEvent) => {
@@ -342,6 +361,7 @@ export default function Player(props: PlayerProps) {
         makeEventListener(video, 'ended', onEnded);
         events.forEach((ev) => makeEventListener(video, ev, sync));
         makeEventListener(window, 'keydown', onKey);
+        if (isTv()) makeEventListener(window, 'keydown', onHidden, { capture: true });
         // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
         makeEventListener(window, 'wheel', (e: WheelEvent) => {
             if (openMenu() || !e.deltaY) return;

@@ -45,7 +45,8 @@ export function aim(el: HTMLElement | null, ms = 600) {
 
 const target = () => {
     const el = aimed?.isConnected && performance.now() < aimEnd ? aimed : focused?.isConnected && document.activeElement === focused ? focused : null;
-    if (!el) return null;
+    // A hidden control (the player's OSD faded out) shows no ring.
+    if (!el || getComputedStyle(el).visibility === 'hidden') return null;
     const box = el.querySelector<HTMLElement>('.card-frame') ?? el;
     const r = box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
@@ -124,4 +125,6 @@ export function installCursor() {
     // Capture: a row scrolling sideways does not bubble its scroll to the document.
     document.addEventListener('scroll', kick, { capture: true, passive: true });
     window.addEventListener('resize', kick);
+    // A control fading out or sliding in moves without a scroll: its transition's end shows where it settled.
+    document.addEventListener('transitionend', kick, true);
 }

@@ -121,10 +121,12 @@ let moving = false;
 const REPEAT_MS = 150;
 let lastMove = 0;
 function onKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || location.pathname.endsWith('/play')) return;
+    // The player reads its own keys; on TV only the arrows that move the focus through its OSD come here.
+    const inPlayer = location.pathname.endsWith('/play');
+    if (e.defaultPrevented || (inPlayer && !isTv())) return;
     const target = e.target as HTMLElement | null;
     if (e.key === 'Backspace' || e.key === 'Escape') {
-        if (isField(target) || target?.isContentEditable) return;
+        if (inPlayer || isField(target) || target?.isContentEditable) return;
         const layer = topLayer();
         if (layer) closeLayer(layer, e);
         else router.back();
@@ -148,6 +150,8 @@ function onKey(e: KeyboardEvent) {
         return;
     }
     const dir = DIRS[e.key];
+    // A slider keeps its sideways arrows: they move its value.
+    if (dir?.[0] && (target?.getAttribute('role') === 'slider' || (target instanceof HTMLInputElement && target.type === 'range'))) return;
     // On TV arrows leave a closed select instead of changing its value; Enter opens its list.
     if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || (target instanceof HTMLSelectElement && !isTv())) return;
     e.preventDefault();
