@@ -328,3 +328,32 @@ async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-locks-{}.sqlite", std::process::id())));
     Ok(())
 }
+
+#[laravel::test(app = jellyfin12_app)]
+async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin12-metadata-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+    let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
+    let horror = laravel::model::create!(app::models::Genre { name: "Horreur" }).await?;
+    alien.genres().attach(&horror).await?;
+    let providers = std::collections::BTreeMap::from([("Imdb".to_owned(), "tt0078748".to_owned())]);
+    alien.update().name("Alien (1979)".to_owned()).overview(Some("x".to_owned())).official_rating(Some("R".to_owned())).tags(Some(db::Json(vec!["culte".to_owned()]))).studios(Some(db::Json(vec!["Fox".to_owned()]))).provider_ids(Some(db::Json(providers))).refreshed_at(Some("2026-01-02T03:04:05Z".parse::<laravel::time::Timestamp>().unwrap())).await?;
+    let counts = app::jellyfin::export::run().await?;
+    assert!(counts.metadata > 0, "our items are written with their metadata");
+    let id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien (1979)")).value("Id").await?.expect("the film is in Jellyfin");
+    let base = |column: &str| db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(id.as_str())).value::<String>(column);
+    assert_eq!(base("Overview").await?, Some("x".to_owned()));
+    assert_eq!(base("OfficialRating").await?, Some("R".to_owned()));
+    assert_eq!(base("Tags").await?, Some("culte".to_owned()));
+    assert_eq!(base("DateLastRefreshed").await?, Some("2026-01-02 03:04:05.0000000".to_owned()), "the next scan does not refresh it again");
+    let imdb = db::table("BaseItemProviders").connection("jellyfin").filter(col("ItemId").eq(id.as_str()) & col("ProviderId").eq("Imdb")).value::<String>("ProviderValue").await?;
+    assert_eq!(imdb, Some("tt0078748".to_owned()));
+    let horror_id: String = db::table("ItemValues").connection("jellyfin").filter(col("Type").eq(2) & col("Value").eq("Horreur")).value("ItemValueId").await?.expect("the genre is written");
+    let linked: Vec<String> = db::table("ItemValuesMap").connection("jellyfin").filter(col("ItemId").eq(id.as_str())).pluck("ItemValueId").await?;
+    assert!(linked.contains(&horror_id), "Alien is linked to Horreur");
+    Ok(())
+}
