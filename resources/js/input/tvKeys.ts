@@ -16,7 +16,8 @@ const ALIAS: Record<number, string> = {
 };
 
 addEventListener('keydown', (e: KeyboardEvent) => {
-    if (e.defaultPrevented || location.pathname.endsWith('/play')) return;
+    // The player reads its own keys, but webOS Back reaches it only as Escape.
+    if (e.defaultPrevented || (location.pathname.endsWith('/play') && e.keyCode !== 461)) return;
     const key = ALIAS[e.keyCode];
     // webOS Back is Escape: it closes an open menu or dialog first, then leaves the page.
     if (e.keyCode === 461) (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

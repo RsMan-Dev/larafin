@@ -34,12 +34,22 @@ const offsets = (el: HTMLElement) => {
     return { row, wx: window.scrollX, wy: window.scrollY, rx: row?.scrollLeft ?? 0, ry: row?.scrollTop ?? 0 };
 };
 
+// A control about to take the focus (webOS refuses it while a drawer slides in): the ring rides it meanwhile.
+let aimed: HTMLElement | null = null;
+let aimEnd = 0;
+export function aim(el: HTMLElement | null, ms = 600) {
+    aimed = el;
+    aimEnd = performance.now() + ms;
+    kick();
+}
+
 const target = () => {
-    if (!focused?.isConnected || document.activeElement !== focused) return null;
-    const box = focused.querySelector<HTMLElement>('.card-frame') ?? focused;
+    const el = aimed?.isConnected && performance.now() < aimEnd ? aimed : focused?.isConnected && document.activeElement === focused ? focused : null;
+    if (!el) return null;
+    const box = el.querySelector<HTMLElement>('.card-frame') ?? el;
     const r = box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
-    const host = focused.closest('dialog') ?? document.body;
+    const host = el.closest('dialog') ?? document.body;
     if (ring.parentNode !== host) host.appendChild(ring);
     ring.style.borderRadius = getComputedStyle(box).borderRadius;
     return { x: r.left, y: r.top, w: r.width, h: r.height };
@@ -68,9 +78,10 @@ function step(now: number) {
         else busy = true;
     });
     const t = target();
+    const riding = !!aimed && now < aimEnd;
     ring.style.opacity = t ? '1' : '0';
     if (t) {
-        const o = offsets(focused!);
+        const o = offsets(riding ? aimed! : focused!);
         if (at && under) {
             // Into another row: only the page's own scroll carries the ring along.
             const same = under.row === o.row;
@@ -90,7 +101,7 @@ function step(now: number) {
         at = null;
         under = null;
     }
-    running = busy;
+    running = busy ||= riding;
     if (busy) kick();
 }
 
@@ -106,6 +117,7 @@ function kick() {
 export function installCursor() {
     document.addEventListener('focusin', (e) => {
         focused = e.target as HTMLElement;
+        aimed = null;
         kick();
     });
     document.addEventListener('focusout', () => setTimeout(kick));

@@ -9,6 +9,7 @@ import { LiveTv_channel } from '../api/apis/LiveTv';
 import { endsAt, isItem, yearLine } from '../lib/items';
 import { player } from '../player/controller';
 import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../player/prefs';
+import { isTv } from '../hooks/appearance';
 import { pickTrick } from '../components/organisms/Player/Trickplay';
 import type { TrickSource } from '../components/organisms/Player/Trickplay';
 import { localPref } from '../lib/prefs';
@@ -176,8 +177,15 @@ export default function Player(props: PlayerProps) {
         else (dir > 0 ? playNext() : seek(0));
     };
     // Only the direction counts: the lengths are the user's skip preferences, as in jellyfin-web.
-    const jump = (dir: number) =>
-        skip(dir < 0 ? -(Number(prefs().skipBackLength) || 10000) / 1000 : (Number(prefs().skipForwardLength) || 30000) / 1000);
+    const step = (dir: number) => (dir < 0 ? -(Number(prefs().skipBackLength) || 10000) / 1000 : (Number(prefs().skipForwardLength) || 30000) / 1000);
+    const jump = (dir: number) => skip(step(dir));
+    // On TV the arrows move a position shown on the bar; OK plays from it, Back drops it.
+    const [pending, setPending] = createSignal<number | null>(null);
+    const aim = (dir: number) => setPending(clamp((pending() ?? video.currentTime) + step(dir), 0, total() || 0));
+    const applyPending = () => {
+        seek(pending()!);
+        setPending(null);
+    };
     const setVol = (v: number) => {
         video.volume = clamp(v, 0, 1);
         video.muted = false;
@@ -224,7 +232,7 @@ export default function Player(props: PlayerProps) {
         startAt = video.currentTime || startAt;
         load(source());
     };
-    const hideLater = debounce(() => (openMenu() || video.paused ? wake() : setVisible(false)), HIDE_AFTER_MS);
+    const hideLater = debounce(() => (openMenu() || video.paused || pending() !== null ? wake() : setVisible(false)), HIDE_AFTER_MS);
     const wake = () => {
         setVisible(true);
         hideLater();
@@ -233,13 +241,13 @@ export default function Player(props: PlayerProps) {
     // Live TV has no position to move: skips and chapter jumps do nothing there.
     const unlessLive = (f: () => void) => () => props.live || f();
     const actions: KeyActions = {
-        Escape: () => (openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
+        Escape: () => (pending() !== null ? setPending(null) : openMenu() ? setOpenMenu(null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
         ' ': togglePlay,
         k: togglePlay,
         K: togglePlay,
-        ArrowLeft: () => jump(-1),
-        ArrowRight: () => jump(1),
+        ArrowLeft: () => (isTv() && !props.live ? aim(-1) : jump(-1)),
+        ArrowRight: () => (isTv() && !props.live ? aim(1) : jump(1)),
         ArrowUp: () => setVol(video.volume + 0.1),
         ArrowDown: () => setVol(video.volume - 0.1),
         f: toggleFullscreen,
@@ -266,7 +274,7 @@ export default function Player(props: PlayerProps) {
         h: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
         H: () => (setShowOffset(true), setOffset(offsetAt(subOffset() + OFFSET_STEP))),
     };
-    const onKey = keyHandler(() => actions, wake);
+    const onKey = keyHandler(() => (pending() === null ? actions : { ...actions, Enter: applyPending }), wake);
 
     let lastTap = { at: 0, side: 0 };
     const onSurface = (e: PointerEvent) => {
@@ -450,6 +458,7 @@ export default function Player(props: PlayerProps) {
                 onTogglePlay={togglePlay}
                 onSkip={jump}
                 onSeek={seek}
+                preview={pending()}
                 onVolume={setVol}
                 onMute={toggleMute}
                 onNext={playNext}

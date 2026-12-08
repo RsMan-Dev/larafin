@@ -13,6 +13,7 @@ import Icon from '../atoms/Icon';
 import Slot from '../../extensions/Slot';
 import { t, time } from '../../lib/i18n';
 import { isTv } from '../../hooks/appearance';
+import { aim } from '../../input/glide';
 import { createTimer } from '@solid-primitives/timer';
 const SyncPlayButton = lazy(() => import('../organisms/SyncPlay/Menu'));
 const AudioBar = lazy(() => import('../organisms/Player/AudioBar'));
@@ -105,7 +106,10 @@ export default function AppShell(props: {
     const [atTop, setAtTop] = createSignal(true);
     // The remote lands in the drawer on its first entry; webOS refuses the focus until the slide-in ends, hence the retry on transitionend.
     const focusDrawer = () => {
-        if (open() && !drawer.contains(document.activeElement)) drawer.querySelector<HTMLElement>('a, button')?.focus();
+        if (!open() || drawer.contains(document.activeElement)) return;
+        const first = drawer.querySelector<HTMLElement>('a, button');
+        if (isTv()) aim(first);
+        first?.focus();
     };
     const [mediaViews, setViews] = createSignal<View[]>([]);
     createEffect(on(open, (o) => {

@@ -50,7 +50,7 @@ const visible = (el: HTMLElement) => el.getClientRects().length > 0 && getComput
 const ROW = '.scroller, [data-row]';
 
 /** The nearest control in `dir`: by the gap between edges, a sideways offset counting double. */
-function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number]): HTMLElement | undefined {
+function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number], anyLine = false): HTMLElement | undefined {
     const c = cur.getBoundingClientRect();
     let best: HTMLElement | undefined;
     let score = Infinity;
@@ -63,9 +63,9 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         if (along <= (dx ? Math.min(c.width, r.width) : Math.min(c.height, r.height)) / 2) continue;
         const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
         const across = dx ? Math.max(0, r.top - c.bottom, c.top - r.bottom) : Math.max(0, r.left - c.right, c.left - r.right);
-        // Left and right stay on the current line: at the end of a row nothing moves, as on Netflix.
+        // Left and right try the current line first; only when it ends there do they look above and below.
         // The fixed header is a line of its own, even over a card scrolled beneath it.
-        if ((dx && across > 0) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
+        if ((dx && across > 0 && !anyLine) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
         const s = gap + 2 * across + (across ? along / 4 : 0);
         if (s < score) {
             score = s;
@@ -159,9 +159,10 @@ function onKey(e: KeyboardEvent) {
     const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(visible);
     const cur = items.find((el) => el === document.activeElement);
     // Only what lies on screen in that direction counts, never the document order.
-    const next = cur ? nearest(cur, items, dir) : (items.find((el) => el.closest('main')) ?? items[0]);
+    // Left or right with nothing on this line takes the nearest control that way above or below (a season list starting left of the buttons).
+    const next = cur ? (nearest(cur, items, dir) ?? (dir[0] ? nearest(cur, items, dir, true) : undefined)) : (items.find((el) => el.closest('main')) ?? items[0]);
     if (next) follow(next, e.repeat);
-    // On TV, Left with nothing further left opens the side drawer, as the remote has no other way to it.
+    // On TV, Left with nothing further left anywhere opens the side drawer, as the remote has no other way to it.
     else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();
     // And Right closes it again (AppShell listens), handing the focus back to the page.
     else if (isTv() && dir[0] > 0 && topLayer()?.matches('[data-drawer]')) refocus(topLayer()!);
