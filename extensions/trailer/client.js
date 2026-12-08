@@ -23,12 +23,12 @@ function trailer(host, id) {
 }
 
 /** Commands the embedded player through its postMessage API. */
-const command = (frame, func) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*');
+const command = (frame, func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
 /** The iframe covering `box` without bands, hidden until it has played 3 s: YouTube shows its controls and title until then. */
 function mount(box, key) {
     const frame = document.createElement('iframe');
-    frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=${conf.sound ? 0 : 1}&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&loop=1&playlist=${key}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=${conf.sound ? 0 : 1}&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0&loop=1&playlist=${key}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     frame.setAttribute('allow', 'autoplay; encrypted-media');
     frame.setAttribute('tabindex', '-1');
     frame.className = 'trailer-frame';
@@ -38,7 +38,7 @@ function mount(box, key) {
         if (e.source !== frame.contentWindow) return;
         const info = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data)?.info;
         if (!info) return;
-        if (info.playerState !== undefined) started = info.playerState === 1 ? started || Date.now() : 0;
+        if (info.playerState !== undefined) started = info.playerState === 1 ? started || (command(frame, 'unloadModule', ['captions']), Date.now()) : 0;
         frame.classList.toggle('on', started > 0 && (info.currentTime ?? 0) >= 3);
     };
     addEventListener('message', listen);
