@@ -1,7 +1,10 @@
 //! Cookies of the web pages that another site shows in a frame, as the webOS app shows ours.
 
+use laravel::auth::{Authenticate, RequestGuard};
 use laravel::http::Next;
 use laravel::prelude::*;
+
+use crate::jellyfin::auth::DeviceTokens;
 
 /// Marks a browser whose pages were first opened in another site's frame.
 const MARK: &str = "larafin_framed";
@@ -22,6 +25,18 @@ pub async fn framed_cookies(request: Request, next: Next) -> Response {
         rewrite(&mut response, cross_site, Some(cross_site(&format!("{MARK}=1; Path=/; HttpOnly"))));
     }
     response
+}
+
+/// Over HTTP, another site's frame keeps no cookie at all: `SameSite=None` needs `Secure`. There the
+/// page sends its Jellyfin token, as Jellyfin's own web client does (header, or `ApiKey` on media
+/// URLs), and the token stands for the session. It grants nothing the API did not already.
+#[laravel::http::middleware]
+pub async fn framed_token(request: Request, next: Next) -> laravel::Result<Response> {
+    // shortcut: a valid token is looked up twice (here, then by the guard); only framed pages send one.
+    if DeviceTokens.user(&request).await?.is_none() {
+        return Ok(next.run(request).await);
+    }
+    Authenticate::via::<DeviceTokens>().handle(request, next).await
 }
 
 /// webOS before 6 runs Chromium < 80, which sends no Sec-Fetch headers but treats a cookie without

@@ -5,7 +5,9 @@ import Alert from '../components/atoms/Alert';
 import Logo from '../components/atoms/Logo';
 import CheckField from '../components/molecules/CheckField';
 import { Users_public } from '../api/apis/Users';
-import { QuickConnect_connect, QuickConnect_enabled, QuickConnect_initiate } from '../api/apis/QuickConnect';
+import { QuickConnect_authenticate, QuickConnect_connect, QuickConnect_enabled, QuickConnect_initiate } from '../api/apis/QuickConnect';
+import { Users_authenticateByName } from '../api/apis/Users';
+import { keepToken, lastPage, tokenMode } from '../lib/framed';
 import type { Status } from '../api/types.gen';
 
 
@@ -33,6 +35,8 @@ export default function Login() {
         }),
     );
 
+    // A cross-site HTTP frame keeps no session cookie: it signs in through the API and keeps the token.
+    const signedIn = (r: { AccessToken?: string | null }) => (keepToken(r.AccessToken ?? null), router.visit(lastPage(), { replace: true }));
     const stop = () => clearInterval(timer);
     onCleanup(stop);
 
@@ -49,7 +53,8 @@ export default function Login() {
                     if (s.Authenticated) {
                         stop();
                         setApproved(true);
-                        router.post('/web/login/quick', { secret: status.Secret });
+                        if (tokenMode) void QuickConnect_authenticate({ body: { Secret: status.Secret } }).then(signedIn, (e) => setError(message(e)));
+                        else router.post('/web/login/quick', { secret: status.Secret });
                     }
                 } catch (e) {
                     stop();
@@ -93,6 +98,10 @@ export default function Login() {
                 class="surface flex w-full max-w-sm flex-col space-y-5 p-8 shadow-2xl shadow-black/50"
                 onSubmit={async (e) => {
                     e.preventDefault();
+                    if (tokenMode) {
+                        await Users_authenticateByName({ body: { Username: form.data.name, Pw: form.data.password } }).then(signedIn, (e) => setError(message(e)));
+                        return;
+                    }
                     if (window.NativeShell) await import('../platform/native').then((m) => m.signIn(form.data.name, form.data.password)).catch(() => undefined);
                     form.post('/web/login');
                 }}

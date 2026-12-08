@@ -1,3 +1,5 @@
+import { tokenHeader } from '../../../lib/framed';
+
 export type ReaderProps = {
     id: string;
     name: string;
@@ -19,6 +21,7 @@ export const sendProgress = (id: string, position: number, stopped?: boolean): P
             'content-type': 'application/json',
             accept: 'application/json',
             'x-xsrf-token': decodeURIComponent(token),
+            ...tokenHeader(),
         },
         body: JSON.stringify(stopped ? { ...body, stopped: true } : body),
     });

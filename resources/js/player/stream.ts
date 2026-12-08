@@ -5,6 +5,7 @@ import { Playback_stopEncoding } from '../api/apis/Playback';
 import { bandwidth } from './bitrate';
 import { maxBitrate, maxWidth } from './prefs';
 import { kindOf } from './subtitles';
+import { keyed, tokenHeader } from '../lib/framed';
 
 export type Stream = NonNullable<Item['MediaStreams']>[number];
 
@@ -114,7 +115,7 @@ export function createStream(opts: StreamOptions) {
         });
         if (!hlsUrl) {
             setPlaySession(undefined);
-            video.src = src;
+            video.src = keyed(src);
             if (start !== undefined) on(video, 'loadedmetadata', () => (video.currentTime = start), { once: true });
             return;
         }
@@ -123,7 +124,8 @@ export function createStream(opts: StreamOptions) {
         void import('hls.js').then(({ default: Hls }) => {
             if (mine !== gen) return;
             if (!Hls.isSupported()) {
-                video.src = src;
+                // shortcut: native HLS fetches its segments without the token, so a cross-site HTTP frame without MSE cannot play.
+                video.src = keyed(src);
                 return;
             }
             // Segments are encoded on request: the first byte may come later than hls.js's 10 s default.
@@ -131,6 +133,7 @@ export function createStream(opts: StreamOptions) {
             // Small buffers at high bitrates on the browsers that keep them in memory.
             const buffer = limit() >= 25000000 && /Chrome|Edg|Firefox/.test(navigator.userAgent) ? 6 : 30;
             const player = new Hls({
+                xhrSetup: (xhr) => Object.entries(tokenHeader()).forEach(([k, v]) => xhr.setRequestHeader(k, v)),
                 fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } },
                 manifestLoadingTimeOut: 20000,
                 backBufferLength: Infinity,

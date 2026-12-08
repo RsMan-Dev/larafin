@@ -1,6 +1,7 @@
 // The part of the Inertia protocol this app speaks: JSON page visits, history, scroll, the XSRF cookie and version reloads.
 import { batch, createComponent, createSignal, splitProps, type Component, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
+import { keepToken, keptToken, lastPage, tokenHeader, tokenMode } from './framed';
 
 export type Page<P = Record<string, unknown>> = {
     component: string;
@@ -52,6 +53,12 @@ export const usePage = <P,>(): Page<P> => ({
 export const useSearchParams = () => () => new URLSearchParams(current().url.split('?')[1] ?? '');
 
 async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void> {
+    if (tokenMode && push) {
+        const api = (page.props as { api?: { token: string } | null }).api;
+        // A page without a token (the login page after a visit) means the kept one was refused or signed out.
+        keepToken(api?.token ?? null);
+        if (api) lastPage(page.url);
+    }
     const component = await resolve(page.component, page);
     // what the server sent with a page is fresh once: a page from history would hand it back stale
     if (!push) delete page.props.sent;
@@ -83,6 +90,7 @@ async function visit(href: string, opts: VisitOptions & { method?: string; data?
     if (current().version) headers['X-Inertia-Version'] = current().version!;
     if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf);
     if (opts.data) headers['Content-Type'] = 'application/json';
+    Object.assign(headers, tokenHeader());
     let res: Response;
     try {
         res = await fetch(href, {
@@ -134,7 +142,12 @@ export async function start(el: HTMLElement, resolver: Resolve): Promise<void> {
     resolve = resolver;
     history.scrollRestoration = 'manual';
     const first = JSON.parse(document.querySelector('script[data-page]')!.textContent!) as Page;
-    await show(first, { replace: true, preserveScroll: true }, true);
+    // A full load in a cross-site HTTP frame comes without its cookie: the kept token reopens the page.
+    if (tokenMode && keptToken() && !(first.props as { api?: unknown }).api) {
+        setCurrent(first); // the visit sends this page's asset version, else the server answers 409
+        await visit(lastPage(), { replace: true });
+    }
+    if (!mounted()) await show(first, { replace: true, preserveScroll: true }, true);
     render(() => <View />, el);
     addEventListener('popstate', (e: PopStateEvent) => {
         const saved = e.state as { page?: Page; scroll?: [number, number] } | null;

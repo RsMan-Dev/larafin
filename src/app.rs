@@ -4,7 +4,7 @@ use laravel::{Application, inertia, model};
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, framed_cookies};
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, framed_cookies, framed_token};
 use crate::models::User;
 use crate::routes;
 
@@ -40,7 +40,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(crate::jellyfin::resources::page_numbers);
             middleware.append(framed_cookies);
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
+                web.append(framed_token)
+                    .append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
         })

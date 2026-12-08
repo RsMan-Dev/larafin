@@ -2,6 +2,7 @@ import { lazy, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { Component } from 'solid-js';
 import { progressReporter } from '../components/organisms/Reader/base';
+import { keyed } from '../lib/framed';
 import type { Format, ReaderProps } from '../components/organisms/Reader/base';
 
 type Props = {
@@ -38,7 +39,7 @@ export default function Reader(props: Props) {
             <View
                 id={props.item.Id}
                 name={props.item.Name}
-                src={props.stream}
+                src={keyed(props.stream)}
                 start={props.position_seconds}
                 onProgress={(p) => {
                     last = p;

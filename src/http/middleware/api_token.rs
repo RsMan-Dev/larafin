@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::api::users::issue_token;
-use crate::jellyfin::auth::hash;
+use crate::jellyfin::auth::{hash, token};
 use crate::models::{Device, User};
 
 const TOKEN: &str = "api_token";
@@ -19,7 +19,8 @@ pub async fn of(request: &Request) -> laravel::Result<Option<Api>> {
     let Some(user) = request.user::<User>().await? else { return Ok(None) };
     let session = request.session()?;
     // A token whose device was removed (signed out elsewhere, deleted by an admin) is replaced.
-    let kept = match session.get::<String>(TOKEN) {
+    // A page framed over HTTP has no session cookie: the token it sent is its token.
+    let kept = match token(request, false).or_else(|| session.get::<String>(TOKEN)) {
         Some(token) if Device::first_where(Device::access_token.eq(hash(&token)) & Device::user_id.eq(user.id)).await?.is_some() => Some(token),
         _ => None,
     };
@@ -37,7 +38,7 @@ pub async fn of(request: &Request) -> laravel::Result<Option<Api>> {
 
 pub async fn revoke(request: &Request) -> laravel::Result<()> {
     let session = request.session()?;
-    if let Some(token) = session.get::<String>(TOKEN) {
+    if let Some(token) = token(request, false).or_else(|| session.get::<String>(TOKEN)) {
         Device::query().filter(Device::access_token.eq(hash(&token))).delete().await?;
         session.forget(TOKEN);
     }
