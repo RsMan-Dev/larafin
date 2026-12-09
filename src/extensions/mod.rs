@@ -7,7 +7,6 @@ pub mod calls;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -97,7 +96,7 @@ pub struct Client {
 }
 
 static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::new(Default::default);
-static WATCHING: AtomicBool = AtomicBool::new(false);
+static WATCHING: tokio::sync::Mutex<bool> = tokio::sync::Mutex::const_new(false);
 const ENABLED: &str = ":enabled";
 pub const SETTINGS: &str = ":settings";
 
@@ -129,13 +128,15 @@ pub fn clients() -> Vec<Client> {
 
 /// The first tick of the server loads every extension, then reloads one whenever its folder changes.
 pub async fn start() -> laravel::Result<()> {
-    if WATCHING.swap(true, Ordering::SeqCst) {
+    // Set once everything started: a failed start is tried again at the next tick.
+    let mut watching = WATCHING.lock().await;
+    if *watching {
         return Ok(());
     }
     load_all().await?;
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PathBuf>();
     let root = dir();
-    std::fs::create_dir_all(&root)?;
+    tokio::fs::create_dir_all(&root).await?;
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
         // Loading an extension opens its files: reacting to those reads would reload it forever.
         if let Ok(event) = event && !event.kind.is_access() {
@@ -164,12 +165,13 @@ pub async fn start() -> laravel::Result<()> {
             crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
         }
     });
+    *watching = true;
     Ok(())
 }
 
 /// The extensions built into the image: loaded from there, never copied, so none can be deleted; a folder of the same id in `dir()` overrides one.
 fn bundled() -> PathBuf {
-    laravel::config().section::<App>().resource_path("extensions").into()
+    laravel::config().section::<App>().resource_path("extensions")
 }
 
 fn folder_of(root: &Path, path: &Path) -> Option<String> {
@@ -224,9 +226,8 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     if manifest.api != API && error.is_none() {
         error = Some(format!("contract {} wanted, this server speaks {API}", manifest.api));
     }
-    if manifest.id.is_empty() {
-        manifest.id = folder.to_owned();
-    }
+    // Kept under its folder: a manifest naming another id must not take that extension's place.
+    manifest.id = folder.to_owned();
     let wasm = dir.join("server.wasm");
     let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm)) {
         Some(compiling) => match compiling.await {
@@ -239,8 +240,14 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
         None => None,
     };
     let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().is_none_or(|v| v != b"0");
-    let langs = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
-    Extension { stamp: stamp(&dir), langs, builtin: false, client: dir.join("client.js").exists(), style: dir.join("style.css").exists(), manifest, dir, enabled, server, error }
+    let files = dir.clone();
+    let (stamp, langs, client, style) = laravel::task::spawn_blocking(move || {
+        let langs = std::fs::read_dir(&files).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
+        (stamp(&files), langs, files.join("client.js").exists(), files.join("style.css").exists())
+    })
+    .await
+    .unwrap_or_default();
+    Extension { stamp, langs, builtin: false, client, style, manifest, dir, enabled, server, error }
 }
 
 fn stamp(dir: &Path) -> u64 {

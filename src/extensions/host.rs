@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use laravel::db::{self, Values, values};
+use laravel::db;
+use laravel::model::create;
 use laravel::http::client;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -17,7 +18,7 @@ use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::media_stream::video_color_range;
-use crate::models::{Item, MediaSegment, User, media_file};
+use crate::models::{Device, Item, MediaSegment, User, media_file};
 
 wasmtime::component::bindgen!({
     path: "wit",
@@ -51,8 +52,10 @@ static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
     linker
 });
 
-/// Tokens of the administrator account an extension with `admin` uses outside a user's request.
-static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+/// Sessions (device row, token) of the administrator account an extension with `admin` uses outside a user's request.
+static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, (i64, String)>>> = LazyLock::new(Default::default);
+/// Frames one `frames` call returns at most: 72 bytes each.
+const MAX_FRAMES: f64 = 100_000.0;
 
 /// A compiled component, ready to instantiate.
 #[derive(Clone)]
@@ -138,13 +141,16 @@ impl State {
         }
         self.allow("admin")?;
         let known = ADMIN_TOKENS.lock().unwrap().get(&self.id).cloned();
-        if let Some(token) = known {
+        // A session the administrator revoked is gone: a new one is issued.
+        if let Some((device, token)) = known
+            && Device::query().filter(Device::id.eq(device)).exists().await.map_err(|e| e.to_string())?
+        {
             return Ok(token);
         }
         let admin = User::first_where(User::is_admin.eq(true)).await.map_err(|e| e.to_string())?.ok_or("no administrator")?;
         let device = format!("larafin-extension-{}", self.id);
-        let (_, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION"), "127.0.0.1").await.map_err(|e| e.to_string())?;
-        ADMIN_TOKENS.lock().unwrap().insert(self.id.clone(), token.clone());
+        let (device, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION"), "127.0.0.1").await.map_err(|e| e.to_string())?;
+        ADMIN_TOKENS.lock().unwrap().insert(self.id.clone(), (device.id, token.clone()));
         Ok(token)
     }
 }
@@ -211,10 +217,16 @@ impl larafin::extension::host::Host for State {
 
     async fn frames(&mut self, item: String, start_seconds: f64, end_seconds: f64, rate: f64) -> Result<Vec<Frame>, String> {
         self.allow("media")?;
+        if !(rate.is_finite() && rate > 0.0 && start_seconds.is_finite() && end_seconds.is_finite()) {
+            return Err("the window and the rate must be finite, the rate above 0".into());
+        }
+        if (end_seconds - start_seconds) * rate > MAX_FRAMES {
+            return Err(format!("more than {MAX_FRAMES} frames asked"));
+        }
         let (_, file) = file_of(&item).await?;
         let filter = format!("fps={rate},scale=9:8:flags=area,format=gray");
         let raw = ffmpeg(start_seconds, end_seconds, &file, &["-an", "-sn", "-vf", &filter, "-f", "rawvideo", "-"]).await?;
-        Ok(raw.chunks_exact(72).enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
+        Ok(raw.as_chunks::<72>().0.iter().enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
     }
 
     async fn frame_strip(&mut self, item: String, step: f64, width: u32) -> Result<(Vec<u8>, u32), String> {
@@ -271,7 +283,7 @@ impl larafin::extension::host::Host for State {
         self.allow("media")?;
         let (_, file) = file_of(&item).await?;
         let raw = ffmpeg(start_seconds, end_seconds, &file, &["-vn", "-sn", "-ac", "1", "-f", "chromaprint", "-fp_format", "raw", "-"]).await?;
-        Ok(raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+        Ok(raw.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect())
     }
 
     async fn save_segments(&mut self, item: String, segments: Vec<Segment>) {
@@ -391,17 +403,17 @@ pub fn kind_name(kind: SegmentKind) -> &'static str {
 }
 
 pub async fn replace_segments(extension: &str, item: Uuid, segments: &[Segment]) -> laravel::Result<()> {
-    MediaSegment::query().filter(MediaSegment::item_id.eq(item) & MediaSegment::extension.eq(extension)).delete().await?;
     let ticks = |seconds: f64| (seconds * 10_000_000.0).round() as i64;
-    let rows: Vec<Values> = segments
-        .iter()
-        .filter(|s| s.end_seconds > s.start_seconds)
-        .map(|s| values! { id: laravel::str::uuid(), item_id: item, extension: extension.to_owned(), kind: kind_name(s.kind).to_owned(), start_ticks: ticks(s.start_seconds), end_ticks: ticks(s.end_seconds) })
-        .collect();
-    if !rows.is_empty() {
-        db::table("media_segments").insert(rows).await?;
-    }
-    Ok(())
+    let kept: Vec<(&'static str, i64, i64)> = segments.iter().filter(|s| s.end_seconds > s.start_seconds).map(|s| (kind_name(s.kind), ticks(s.start_seconds), ticks(s.end_seconds))).collect();
+    let extension = extension.to_owned();
+    db::transaction(async move |_| {
+        MediaSegment::query().filter(MediaSegment::item_id.eq(item) & MediaSegment::extension.eq(extension.clone())).delete().await?;
+        for (kind, start_ticks, end_ticks) in kept {
+            create!(MediaSegment { item_id: item, extension: extension.clone(), kind: kind.to_owned(), start_ticks, end_ticks }).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]
