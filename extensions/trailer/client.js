@@ -23,7 +23,7 @@ function trailer(host, id) {
 }
 
 /** Commands the embedded player through its postMessage API. */
-const command = (frame, func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+const command = (frame, func, args = []) => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
 // Seconds of playback before the video shows, muted until then: the embed ignores controls=0 and keeps its title and buttons up; measured gone by 4.1 s.
 const REVEAL = 4.5;
@@ -46,11 +46,11 @@ function show(box, key) {
         player = { frame, key, started: 0 };
         addEventListener('message', (e) => {
             if (e.source !== frame.contentWindow) return;
-            const info = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data)?.info;
+            const info = ((typeof e.data === 'string' ? JSON.parse(e.data) : e.data) || {}).info;
             if (!info) return;
             // Parked before it was ready, it starts anyway: a hidden video would go on decoding.
             if (!player.key) return void (info.playerState === 1 && command(frame, 'pauseVideo'));
-            if (info.videoData?.video_id && info.videoData.video_id !== player.key) return;
+            if (info.videoData && info.videoData.video_id && info.videoData.video_id !== player.key) return;
             if (info.playerState === 0) command(frame, 'seekTo', [0, true]);
             if (info.playerState !== undefined) player.started = info.playerState === 1 ? player.started || (command(frame, 'unloadModule', ['captions']), Date.now()) : 0;
             // Most messages carry no time: they leave the picture as it is instead of hiding it again.
@@ -58,9 +58,9 @@ function show(box, key) {
             // Sound and picture together: the sound comes on with the video.
             if (on && !frame.classList.contains('on') && conf.sound) command(frame, 'unMute');
             frame.classList.toggle('on', on);
-            target?.classList.toggle('trailer-wait', !on);
+            if (target) target.classList.toggle('trailer-wait', !on);
         });
-        frame.addEventListener('load', () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*'));
+        frame.addEventListener('load', () => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*'));
         document.addEventListener('scroll', schedule, { capture: true, passive: true });
         addEventListener('resize', schedule);
         document.body.append(frame);
@@ -76,7 +76,7 @@ function show(box, key) {
 
 /** Re-anchors the player on its card after the row or the page has moved. */
 function follow() {
-    if (!player || !target?.isConnected || !player.frame.classList.contains('shown')) return;
+    if (!player || !target || !target.isConnected || !player.frame.classList.contains('shown')) return;
     const r = target.getBoundingClientRect();
     Object.assign(player.frame.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
 }
@@ -92,7 +92,7 @@ function schedule() {
 
 /** Back to its parking: paused, silent, hidden. */
 function park() {
-    target?.classList.remove('trailer-wait');
+    if (target) target.classList.remove('trailer-wait');
     target = null;
     if (!player) return;
     command(player.frame, 'pauseVideo');

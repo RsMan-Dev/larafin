@@ -4,7 +4,9 @@
 .seerr-tag-3 { background: #0ea5e9; color: #fff; }
 .seerr-tag-4, .seerr-tag-5 { background: #16a34a; color: #fff; }
 .seerr-backdrop { position: absolute; left: -3.3vw; top: 0; width: calc(100% + 6.6vw); height: 59vh; max-width: none; object-fit: cover; mask-image: linear-gradient(to bottom, #000 50%, transparent); }
-.seerr-hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; text-align: center; padding-top: 2rem; }
+.seerr-hero { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 2rem; }
+/* No flex gap: the Android WebView's Chrome 61 lacks it. */
+.seerr-hero > * + * { margin-top: 0.75rem; }
 .seerr-hero.seerr-over { padding-top: calc(59vh - 9rem); }
 .seerr-hero .poster { width: 10rem; }
 .seerr-title { font-size: 4rem; font-weight: 200; line-height: 1.2; color: #fff; }
@@ -13,7 +15,8 @@
 .seerr-overview { max-width: 60rem; margin: 1.5rem auto; color: rgb(var(--c-soft)); line-height: 1.6; }
 @media (max-width: 767px) { .seerr-title { font-size: 2.4rem; } }
 .seerr-requests li { margin: 0.25rem 0; }
-.seerr-seasons-list { display: flex; flex-direction: column; gap: 0.5rem; min-width: 18rem; }
+.seerr-seasons-list { display: flex; flex-direction: column; min-width: 18rem; }
+.seerr-seasons-list > * + * { margin-top: 0.5rem; }
 .seerr-page { position: relative; }
 .seerr-hero .stack { align-items: center; }
 .seerr-bio { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }

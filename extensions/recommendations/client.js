@@ -39,7 +39,7 @@ export default function (host) {
     const kept = new Map();
     let views;
 
-    host.settings().then((s) => setPinned(String(s.pinned ?? '').split(',').map((x) => x.trim()).filter(Boolean)));
+    host.settings().then((s) => setPinned(String(s.pinned == null ? '' : s.pinned).split(',').map((x) => x.trim()).filter(Boolean)));
 
     const load = () => {
         if (state() === 'loading' || state() === 'end') return;
@@ -53,7 +53,7 @@ export default function (host) {
                 if (state() !== 'loading' || asked !== views) return;
                 setPages((p) => [...p, shelves]);
                 setState(more ? 'idle' : 'end');
-                const ids = shelves.flatMap((s) => s.items.slice(0, 8));
+                const ids = [].concat(...shelves.map((s) => s.items.slice(0, 8)));
                 if (ids.length) post(host, '/seen', ids);
             })
             .catch(() => state() === 'loading' && asked === views && setState(pages().length ? 'end' : 'failed'));
@@ -66,7 +66,7 @@ export default function (host) {
     };
     // One button for the session: drawn again after each page, a new one would drop the remote's focus to the top of the page.
     let button;
-    const next = { key: 'rec:more', section: 'recommendations', view: () => (button ??= more(host, load)) };
+    const next = { key: 'rec:more', section: 'recommendations', view: () => button || (button = more(host, load)) };
 
     // Last, so the sections other extensions add are already in the list.
     host.filter('home.sections', (entries) => {
@@ -75,7 +75,7 @@ export default function (host) {
             views = latest;
             kept.clear();
             // Not while the home computes its list: a signal set here would rerun it mid-way.
-            queueMicrotask(() => (setPages([]), setState('idle'), load()));
+            Promise.resolve().then(() => (setPages([]), setState('idle'), load()));
         }
         const pin = pinned();
         if (state() === 'failed' || !pin) return state() === 'failed' ? entries : [];
@@ -86,7 +86,7 @@ export default function (host) {
         // Sections it cannot rank (Mes médias, TV, other extensions') close the first page.
         const loose = entries.filter((e) => !pin.includes(e.section) && !e.key.startsWith('latest:'));
         const tail = state() === 'idle' && pages().length ? [next] : [];
-        return [...top, ...placed(first), ...(pages().length ? loose : []), ...later.flatMap(placed), ...tail];
+        return [...top, ...placed(first), ...(pages().length ? loose : []), ...[].concat(...later.map(placed)), ...tail];
     }, 100);
 
     host.slot('item.sections', (el, item) => hide(host, el, item));
