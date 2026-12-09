@@ -2,6 +2,7 @@ import { For, Show, createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 import Icon from '../../atoms/Icon';
 import { Thumb } from './Trickplay';
+import Slot from '../../../extensions/Slot';
 import type { TrickInfo } from './Trickplay';
 import { clock } from '../../../lib/time';
 import { t } from '../../../lib/i18n';
@@ -131,6 +132,7 @@ export default function Osd(props: {
                         />
                         <div
                             class="absolute top-1/2 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent"
+                            data-cursor
                             style={{ left: `${ratio() * 100}%` }}
                         />
                         {tip() !== null && (
@@ -138,9 +140,14 @@ export default function Osd(props: {
                                 class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center space-y-1"
                                 style={{ left: `${bubbleX()}px` }}
                             >
-                                <Show when={props.trick}>
-                                    {(t) => <Thumb id={props.itemId} info={t()} seconds={(tip() ?? 0) * props.total} />}
-                                </Show>
+                                <div class="relative">
+                                    <Show when={props.trick}>{(t) => <Thumb id={props.itemId} info={t()} seconds={(tip() ?? 0) * props.total} />}</Show>
+                                    {/* Around the frame, the box positioned for it: `keys` says the position comes from the arrows, not a pointer. */}
+                                    <Slot
+                                        name="player.preview"
+                                        ctx={{ itemId: props.itemId, trick: props.trick ?? null, seconds: (tip() ?? 0) * props.total, total: props.total, keys: hover() === null }}
+                                    />
+                                </div>
                                 <span class="rounded bg-black/80 px-2 py-1 text-xs">
                                     {clock((tip() ?? 0) * props.total)}
                                     {many() && chapterAt(tip() ?? 0) ? ` · ${chapterAt(tip() ?? 0)}` : ''}

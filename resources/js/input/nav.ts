@@ -214,10 +214,11 @@ export const movedAt = () => lastMove;
 let held = false;
 export const isHeld = () => held;
 function onKey(e: KeyboardEvent) {
-    // The player reads its own keys; on TV only the arrows that move the focus through its OSD come here.
+    // The player reads its own keys; only the arrows that move the focus through its shown OSD come here.
     const inPlayer = location.pathname.endsWith('/play');
-    if (e.defaultPrevented || (inPlayer && !isTv())) return;
     const target = e.target as HTMLElement | null;
+    const onShownControl = !!target?.closest('[data-nav]') && getComputedStyle(target!).visibility !== 'hidden';
+    if (e.defaultPrevented || (inPlayer && !isTv() && !onShownControl)) return;
     if (e.key === 'Backspace' || e.key === 'Escape') {
         if (inPlayer || isField(target) || target?.isContentEditable) return;
         const layer = topLayer();

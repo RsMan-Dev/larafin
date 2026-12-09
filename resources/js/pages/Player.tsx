@@ -316,7 +316,12 @@ export default function Player(props: PlayerProps) {
         const seekKeys: KeyActions = props.live ? {} : { ArrowLeft: () => aim(-1), ArrowRight: () => aim(1) };
         return { ...rest, ...back, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
     };
-    const onKey = keyHandler(() => (isTv() ? tvActions() : actions), wake);
+    // With the controls shown the arrows move through them, on every device; hidden, a keyboard's up and down set the volume without showing them.
+    const onKey = (e: KeyboardEvent) => {
+        const shown = isTv() || visible();
+        const volume = !shown && (e.key === 'ArrowUp' || e.key === 'ArrowDown');
+        keyHandler(() => (shown ? tvActions() : actions), volume ? () => undefined : wake)(e);
+    };
     // With the OSD hidden, or the focused control gone (skip intro once pressed), a remote key only shows the OSD, on the bar;
     // a control still on screen (skip intro, up next) keeps every key: OK presses it, the arrows reach its neighbours.
     const WAKE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
@@ -325,6 +330,8 @@ export default function Player(props: PlayerProps) {
     const onHidden = (e: KeyboardEvent) => {
         shownBefore = visible();
         if (!e.repeat) held = { since: performance.now(), last: 0 };
+        // A keyboard's keys over hidden controls keep their own actions (volume, skips).
+        if (!isTv() && !visible()) return;
         const a = document.activeElement as HTMLElement | null;
         const lost = !a || a === document.body;
         // Down from the bar goes to play/pause below its start, not to whichever button stands nearest its middle.
@@ -448,7 +455,7 @@ export default function Player(props: PlayerProps) {
         // webOS's MSE fires timeupdate once and then never while playing: the clock reads the position itself.
         makeTimer(() => !video.paused && setTime(video.currentTime), 250, setInterval);
         makeEventListener(window, 'keydown', onKey);
-        if (isTv()) makeEventListener(window, 'keydown', onHidden, { capture: true });
+        makeEventListener(window, 'keydown', onHidden, { capture: true });
         // Wheel up raises the volume; ignored while a menu is open, where it may scroll.
         makeEventListener(window, 'wheel', (e: WheelEvent) => {
             if (openMenu() || !e.deltaY) return;
