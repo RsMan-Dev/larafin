@@ -8,7 +8,7 @@ use laravel::config::Section;
 use laravel::db;
 use laravel::http::{client, NoContent};
 use laravel::prelude::*;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::config::server::Server;
@@ -273,12 +273,32 @@ fn released(date: &str) -> Option<String> {
     premiere(&format!("{year}-{month}-{day}"))
 }
 
-async fn omdb_get(query: &[(&str, String)]) -> laravel::Result<Value> {
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct Omdb {
+    response: String,
+    search: Vec<OmdbTitle>,
+    #[serde(flatten)]
+    title: OmdbTitle,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct OmdbTitle {
+    title: Option<String>,
+    #[serde(rename = "imdbID")]
+    imdb_id: Option<String>,
+    year: Option<String>,
+    released: Option<String>,
+    poster: Option<String>,
+}
+
+async fn omdb_get(query: &[(&str, String)]) -> laravel::Result<Omdb> {
     let response = client::get(OMDB_URL).query(query).await.map_err(|_| laravel::abort(502))?;
     if !response.successful() {
         return Err(laravel::abort(502));
     }
-    response.json::<Value>().map_err(|_| laravel::abort(502))
+    response.json::<Omdb>().map_err(|_| laravel::abort(502))
 }
 
 /// The Open Movie Database matches: by its IMDb id, else by name and year.
@@ -287,7 +307,7 @@ async fn omdb_search(kind: &str, info: &SearchInfo) -> laravel::Result<Vec<Remot
     if let Some(imdb) = id(&info.provider_ids, "Imdb") {
         query.push(("i", imdb.into()));
         let found = omdb_get(&query).await?;
-        return Ok(if found["Response"] == "True" { vec![omdb_result(&found)] } else { vec![] });
+        return Ok(if found.response == "True" { vec![omdb_result(&found.title)] } else { vec![] });
     }
     let Some(name) = info.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) else { return Ok(vec![]) };
     query.push(("s", name.into()));
@@ -296,17 +316,17 @@ async fn omdb_search(kind: &str, info: &SearchInfo) -> laravel::Result<Vec<Remot
     }
     query.push(("type", (if kind == "Series" { "series" } else { "movie" }).into()));
     let found = omdb_get(&query).await?;
-    Ok(found["Search"].as_array().into_iter().flatten().map(omdb_result).collect())
+    Ok(found.search.iter().map(omdb_result).collect())
 }
 
 /// An OMDb title as a match: its IMDb id, year, release date and poster, when it has one.
-fn omdb_result(found: &Value) -> RemoteSearchResult {
+fn omdb_result(found: &OmdbTitle) -> RemoteSearchResult {
     RemoteSearchResult {
-        name: found["Title"].as_str().map(str::to_owned),
-        provider_ids: found["imdbID"].as_str().map(|i| ("Imdb".to_owned(), i.to_owned())).into_iter().collect(),
-        production_year: metadata::year(&found["Year"]),
-        premiere_date: found["Released"].as_str().and_then(released),
-        image_url: found["Poster"].as_str().filter(|p| !p.is_empty() && *p != "N/A").map(str::to_owned),
+        name: found.title.clone(),
+        provider_ids: found.imdb_id.iter().map(|i| ("Imdb".to_owned(), i.clone())).collect(),
+        production_year: found.year.as_deref().and_then(|y| y.get(..4)?.parse().ok()),
+        premiere_date: found.released.as_deref().and_then(released),
+        image_url: found.poster.clone().filter(|p| !p.is_empty() && p != "N/A"),
         ..Default::default()
     }
 }
