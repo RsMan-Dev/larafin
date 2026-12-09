@@ -2,7 +2,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
@@ -117,6 +117,8 @@ export default function Player(props: PlayerProps) {
     };
     const chapters = () =>
         chaptersOf(playable()).map((c, i) => ({ name: c.Name || t('player.chapters.number', { number: i + 1 }), ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
+    // Changes only when playback crosses a chapter: the chapters menu rebuilt on every tick dropped the remote's focus.
+    const chapterNow = createMemo(() => chapters().filter((x) => x.ticks <= ticks()).length - 1); // i18n-ignore
     const airingId = () => {
         const i = info();
         return i?.Type === 'TvChannel' ? i.CurrentProgram?.Id : undefined;
@@ -179,7 +181,9 @@ export default function Player(props: PlayerProps) {
     const skip = (sec: number) => seek(video.currentTime + sec);
     const chapterJump = (dir: -1 | 1) => {
         const list = chaptersOf(playable());
-        const target = dir > 0 ? nextChapterStart(list, ticks()) : previousChapterStart(list, ticks());
+        // The video's own position: a seek still under way (paused, a transcode restarting) has not reported its time yet.
+        const now = video.currentTime * TICKS_PER_SECOND;
+        const target = dir > 0 ? nextChapterStart(list, now) : previousChapterStart(list, now);
         if (target !== null) seek(target / TICKS_PER_SECOND);
         else (dir > 0 ? playNext() : seek(0));
     };
@@ -502,7 +506,7 @@ export default function Player(props: PlayerProps) {
                                 title={t('player.controls.chapters')}
                                 items={chapters().map((c, i) => ({
                                     label: c.name,
-                                    active: i === chapters().filter((x) => x.ticks <= ticks()).length - 1, // i18n-ignore
+                                    active: i === chapterNow(),
                                     onPick: () => (seek(c.ticks / TICKS_PER_SECOND), setOpenMenu(null)),
                                 }))}
                             />
