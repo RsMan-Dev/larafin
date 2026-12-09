@@ -2205,8 +2205,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59366132999ea50a4e84ddffdce03be71a457b3da391df31f26067eb5ad11c90"
 dependencies = [
  "anyhow",
  "axum",
@@ -2278,8 +2279,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-cache"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aec8a6839f61792a46ee5ceac4ecde65e74b791c9d6c42a4253eed5d8dc3fb8d"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
@@ -2298,8 +2300,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-client"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07764ed72717bdc7e79ab888d2266b3bd7346aa02fba762fc8899862c8f41f33"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2323,8 +2326,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-console"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40c3dc95b1c84810ba931ab623340f48cfdba724bf4f058a6ca98803656eee41"
 dependencies = [
  "clap",
  "cliclack",
@@ -2346,8 +2350,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-core"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4d20df0d10226b697dec611643b81c657ef490a387fc74498ecee240d1200cf"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -2393,8 +2398,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-database"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a82b21057aecc5480e1f037c6fb12bc5d97ddbc4408e4e7fc01de76934fd80"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2434,8 +2440,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-database-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53397cf3e3b2977a8f24a17d8dcab263aeb565dca682ca9e1b777cf97210ee42"
 dependencies = [
  "laravel-rust-macro-support",
  "proc-macro2",
@@ -2445,8 +2452,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-events"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "af5709b00caf0dce9b213988219b49a50227c10ebffa859fd63b57e04e4f4caa"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -2467,8 +2475,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-feature"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24b67828fc8be544f31d578ac08f442ce789b0a15c32e66b0b83a1249c45f3ae"
 dependencies = [
  "anyhow",
  "axum",
@@ -2486,8 +2495,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-http"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74e9fed4dc8b07be611b0dc28ff542e0218ddd89e8b269eebd65b5ee9be5ddab"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2548,8 +2558,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-http-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "091260688e16d6a675576ba4ecbec230111a3e38dbe7935cf8de07f2489aa6be"
 dependencies = [
  "laravel-rust-macro-support",
  "proc-macro2",
@@ -2559,8 +2570,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-macro-support"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5a4827e5426a43d9b1bad3341b3016315ca52fce9855a7c011abffbcb60ca775"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2569,8 +2581,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95c1fd06f130884b724784f57b20a800c8121fe9a3ce4b6aea3536c8f4706d54"
 dependencies = [
  "laravel-rust-macro-support",
  "proc-macro2",
@@ -2580,8 +2593,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-model-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8977bf107243e280ee0e85ac6aafb1049159852f0e865aac9fbc521469bc38f"
 dependencies = [
  "laravel-rust-macro-support",
  "pluralizer",
@@ -2592,8 +2606,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-notifications"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "278f5d2bc97e2e0544cb92b3af89384b207a158205b45921ddcffc58c3e2103c"
 dependencies = [
  "anyhow",
  "axum",
@@ -2619,8 +2634,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-queue"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee3b222e26d56c15c593dc64ce18f52471b3f24524cf861b256ee1a848318a47"
 dependencies = [
  "clap",
  "comfy-table",
@@ -2646,8 +2662,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-queue-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0f02afcbba008e5340ea3d33a3989ece21f67dfa0cdde9c46c87f9626fe48af"
 dependencies = [
  "laravel-rust-macro-support",
  "proc-macro2",
@@ -2657,8 +2674,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-redis"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67841e3b379c9adcd5f87ebde24c675531e3a02f22aa633c2df77066f6123eb3"
 dependencies = [
  "futures-util",
  "inventory",
@@ -2671,8 +2689,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-schedule"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5340866402972689360f03064d611a28d5e9f87eecceb4e373ae20c455246620"
 dependencies = [
  "bytes",
  "clap",
@@ -2699,8 +2718,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-search"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "91558603c67370758f4048bc5a2df0ee937cad38733b9367fba9ff877e1ffadd"
 dependencies = [
  "futures-util",
  "hex",
@@ -2723,8 +2743,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-validation-macros"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c47cf63bb717a8ef83900ee7c43473e2938a0ddcecb9eeb1b8574ae125f370"
 dependencies = [
  "jiff 1.1.0",
  "laravel-rust-macro-support",
@@ -2736,8 +2757,9 @@ dependencies = [
 
 [[package]]
 name = "laravel-rust-workflow"
-version = "0.2.0"
-source = "git+https://github.com/RsMan-Dev/rust-framework?rev=567e8fff5f1e1fda7893d51d38a226771a533227#567e8fff5f1e1fda7893d51d38a226771a533227"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83f287690e1b2784dc4df9ba63d03b95665132ed7b589a8a9a99d6ecea34bf2b"
 dependencies = [
  "axum",
  "clap",
