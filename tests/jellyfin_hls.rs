@@ -233,8 +233,9 @@ async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> lara
     .assert_ok();
     let call = calls(&["subs.mkv", "mpegts"]).concat();
     assert!(
-        call.contains("subs.mkv:si=1,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
-            && call.contains("[0:v:0]subtitles=filename=")
+        call.contains("[0:v:0]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
+            && call.contains(",subtitles=filename=")
+            && call.contains("subs.mkv:si=1[v]")
             && call.contains("-c:v libx264")
             && call.contains("-c:a copy"),
         "{call}"

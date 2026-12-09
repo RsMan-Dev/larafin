@@ -383,12 +383,18 @@ impl Video {
             }
             Tonemap::None | Tonemap::Cuda => chain.push(format!("format={format}")),
         }
-        if self.encoder.ends_with("_vaapi") {
-            chain.push("hwupload".to_owned());
-        } else if self.encoder.ends_with("_qsv") {
-            chain.push("hwupload=extra_hw_frames=64".to_owned());
-        }
         chain.join(",")
+    }
+
+    /// What ends the video chain, after any burnt subtitles: the upload to a VAAPI or QSV encoder's memory.
+    pub fn upload(&self) -> &'static str {
+        if self.encoder.ends_with("_vaapi") {
+            ",hwupload"
+        } else if self.encoder.ends_with("_qsv") {
+            ",hwupload=extra_hw_frames=64"
+        } else {
+            ""
+        }
     }
 
     /// `-c:v` and the settings of `GetEncoderParam`, then the rate of `GetVideoBitrateParam`.
@@ -568,7 +574,7 @@ mod tests {
             "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va"
         );
         assert_eq!(
-            video.chain("iw", "ih"),
+            video.chain("iw", "ih") + video.upload(),
             "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=nv12,hwupload"
         );
         assert_eq!(
