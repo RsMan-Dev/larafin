@@ -1,0 +1,14 @@
+# Release image: the linux archives the release workflow built natively, one per architecture, in dist/<arch>/.
+FROM jellyfin/jellyfin:10.11.11
+ARG TARGETARCH
+WORKDIR /app
+COPY dist/${TARGETARCH}/larafin /usr/local/bin/larafin
+COPY dist/${TARGETARCH}/public public
+COPY dist/${TARGETARCH}/resources resources
+ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 \
+    FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
+    MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
+VOLUME /app/storage
+EXPOSE 8096
+ENTRYPOINT ["larafin"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "8096"]
