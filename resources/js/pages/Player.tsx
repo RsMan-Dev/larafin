@@ -333,6 +333,15 @@ export default function Player(props: PlayerProps) {
             wake();
             return document.querySelector<HTMLElement>('[data-play]')?.focus();
         }
+        // The bar sits between the top row and the buttons: up from the buttons and down from the top both land on it,
+        // as jellyfin-web's, not on whatever stands nearest (the clock, a chapter button).
+        const toBar = e.key === 'ArrowUp' ? '[data-controls]' : e.key === 'ArrowDown' ? '[data-top]' : null;
+        if (visible() && toBar && a?.closest(toBar) && !a.closest('[role=menu]')) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            wake();
+            return document.querySelector<HTMLElement>('[role=slider]')?.focus();
+        }
         if ((visible() && !lost) || !WAKE_KEYS.includes(e.key)) return;
         if (!lost && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
         e.preventDefault();

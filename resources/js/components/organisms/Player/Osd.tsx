@@ -75,7 +75,7 @@ export default function Osd(props: {
         <div
             class={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity ${props.visible ? '' : 'invisible opacity-0'}`}
         >
-            <div class="pointer-events-auto flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10">
+            <div class="pointer-events-auto flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10" data-top>
                 <button type="button" data-nav aria-label={t('common.back')} class="icon big" onClick={props.onBack}>
                     <Icon name="arrow_back" />
                 </button>
@@ -152,7 +152,7 @@ export default function Osd(props: {
                         {props.remaining ? `-${clock(props.total - shown())}` : clock(props.total)}
                     </button>
                 </div>
-                <div class="relative flex items-center space-x-1 sm:space-x-2">
+                <div class="relative flex items-center space-x-1 sm:space-x-2" data-controls>
                     {props.popup}
                     {props.previous && (
                         <button type="button" data-nav aria-label={t('player.controls.previousEpisode')} class="icon big" onClick={props.onPrevious}>
