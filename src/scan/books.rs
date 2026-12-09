@@ -6,7 +6,6 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
-use serde_json::Value;
 
 use super::opf::{self, BookMeta};
 use super::{Counts, attach_people, covers, media_from_probe, music, probe};
@@ -80,7 +79,7 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
     let size = storage::disk("media")?.size(file).await? as i64;
     let created = super::modified_at(file).await;
     let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
-    let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or(Value::Null);
+    let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or_default();
     let (media, runtime) = media_from_probe(&info, &ext);
     let meta = opf::audio_meta(&info);
     let name = audio_name(root, file, alone).to_owned();

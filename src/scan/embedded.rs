@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use super::probe::Probe;
 use crate::models::Media;
 
 const IMAGE_SUBTITLE_CODECS: [&str; 8] = ["hdmv_pgs_subtitle", "pgssub", "dvd_subtitle", "dvdsub", "dvb_subtitle", "dvbsub", "xsub", "vobsub"];
@@ -13,11 +14,11 @@ pub(super) fn flag(options: &Value, key: &str, default: bool) -> bool {
 }
 
 /// The title the probe found in the file's tags, when the library reads embedded titles.
-pub(super) fn title(options: &Value, info: &Value) -> Option<String> {
+pub(super) fn title(options: &Value, info: &Probe) -> Option<String> {
     if !flag(options, "EnableEmbeddedTitles", false) {
         return None;
     }
-    info["format"]["tags"]["title"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned)
+    info.format.tag("title")
 }
 
 /// Drops the internal subtitles the library does not allow: image ones for `AllowText`, text ones for `AllowImage`,
@@ -65,9 +66,10 @@ mod tests {
 
     #[test]
     fn titles_are_read_only_when_enabled() {
-        let info = json!({ "format": { "tags": { "title": " Le Film " } } });
+        let parsed = |v: Value| serde_json::from_value::<Probe>(v).unwrap();
+        let info = parsed(json!({ "format": { "tags": { "title": " Le Film " } } }));
         assert_eq!(title(&json!({}), &info), None);
         assert_eq!(title(&json!({ "EnableEmbeddedTitles": true }), &info).as_deref(), Some("Le Film"));
-        assert_eq!(title(&json!({ "EnableEmbeddedTitles": true }), &json!({ "format": { "tags": { "title": " " } } })), None);
+        assert_eq!(title(&json!({ "EnableEmbeddedTitles": true }), &parsed(json!({ "format": { "tags": { "title": " " } } }))), None);
     }
 }

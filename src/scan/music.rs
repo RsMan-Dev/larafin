@@ -9,6 +9,7 @@ use laravel::str::Uuid;
 use serde_json::Value;
 
 use super::embedded::flag;
+use super::probe::Probe;
 use super::{Counts, below, digits, media_from_probe, probe, prune};
 use crate::jellyfin::api::edit::sync_genres;
 use crate::models::{Image, Item, Library, MediaStream, media_file};
@@ -27,7 +28,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
     // As Jellyfin's `CoreResolutionIgnoreRule`, a `theme` audio file is a theme song, never a track.
     for (root, file) in found.iter().filter(|(_, f)| is_audio(f) && super::stem_of(f) != "theme" && !known.contains(f.as_str())) {
         let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
-        let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or(Value::Null);
+        let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or_default();
         let (mut media, runtime) = media_from_probe(&info, &ext);
         if ["lrc", "txt"].iter().any(|e| listed.contains(std::path::Path::new(file).with_extension(e).to_string_lossy().as_ref())) {
             media.streams.push(lyric_stream(media.streams.len()));
@@ -190,10 +191,8 @@ pub(crate) fn lyric_stream(index: usize) -> MediaStream {
     MediaStream { index: Some(index as i64), kind: "Lyric".to_owned(), ..Default::default() }
 }
 
-pub(super) fn tags(probe: &Value, options: &Value) -> Tags {
-    let tag = |key: &str| {
-        probe["format"]["tags"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned)
-    };
+pub(super) fn tags(probe: &Probe, options: &Value) -> Tags {
+    let tag = |key: &str| probe.format.tag(key);
     // Without `UseCustomTagDelimiters` a tag splits on ';' alone, the joiner ffprobe gives repeated tags.
     let list = |key: &str, default: &[&str]| options[key].as_array().map_or_else(|| default.iter().map(|d| d.to_string()).collect(), |l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect());
     let delimiters: Vec<String> = if flag(options, "UseCustomTagDelimiters", false) { list("CustomTagDelimiters", &["/", "|", ";", "\\"]) } else { vec![";".to_owned()] };
@@ -307,17 +306,21 @@ mod tests {
 
     use super::*;
 
+    fn parsed(v: Value) -> Probe {
+        serde_json::from_value(v).unwrap()
+    }
+
     #[test]
     fn tags_are_read_whatever_the_key_case() {
-        let t = tags(&json!({ "format": { "tags": { "TRACK": "3/12", "Artist": "A; B", "DATE": "2001-03-12", "disc": "2", "GENRE": "Pop/Rock", "album": "Discovery" } } }), &Value::Null);
+        let t = tags(&parsed(json!({ "format": { "tags": { "TRACK": "3/12", "Artist": "A; B", "DATE": "2001-03-12", "disc": "2", "GENRE": "Pop/Rock", "album": "Discovery" } } })), &Value::Null);
         assert_eq!(t.track, Some(3));
         assert_eq!(t.disc, Some(2));
         assert_eq!(t.artists, ["A", "B"]);
         assert_eq!(t.genres, ["Pop/Rock"]);
         assert_eq!(t.year, Some(2001));
         assert_eq!(t.album.as_deref(), Some("Discovery"));
-        assert_eq!(tags(&Value::Null, &Value::Null), Tags::default());
-        let t = tags(&json!({ "format": { "tags": { "REPLAYGAIN_TRACK_GAIN": "-6.48 dB", "replaygain_album_gain": "+1.5", "MusicBrainz Album Artist Id": "a1/a2", "MUSICBRAINZ_RELEASEGROUPID": "rg" } } }), &Value::Null);
+        assert_eq!(tags(&Probe::default(), &Value::Null), Tags::default());
+        let t = tags(&parsed(json!({ "format": { "tags": { "REPLAYGAIN_TRACK_GAIN": "-6.48 dB", "replaygain_album_gain": "+1.5", "MusicBrainz Album Artist Id": "a1/a2", "MUSICBRAINZ_RELEASEGROUPID": "rg" } } })), &Value::Null);
         assert_eq!((t.track_gain, t.album_gain), (Some(-6.48f32 as f64), Some(1.5)));
         assert_eq!((t.artist_mbid.as_deref(), t.release_group_mbid.as_deref(), t.album_mbid), (Some("a1"), Some("rg"), None));
         assert_eq!(gain("loud"), None);
@@ -348,14 +351,14 @@ mod tests {
         assert_eq!(names("A/B | C", &["/", "|", ";", "\\"], &[]), ["A", "B", "C"]);
         assert_eq!(names("AC/DC; Queen", &[";"], &["ac/dc"]), ["AC/DC", "Queen"]);
         let custom = json!({ "UseCustomTagDelimiters": true, "CustomTagDelimiters": ["/", ";"], "DelimiterWhitelist": ["AC/DC"] });
-        let t = tags(&json!({ "format": { "tags": { "artist": "AC/DC; Queen/Muse", "genre": "Rock/Pop" } } }), &custom);
+        let t = tags(&parsed(json!({ "format": { "tags": { "artist": "AC/DC; Queen/Muse", "genre": "Rock/Pop" } } })), &custom);
         assert_eq!(t.artists, ["AC/DC", "Queen", "Muse"]);
         assert_eq!(t.genres, ["Rock", "Pop"]);
     }
 
     #[test]
     fn artist_tags_follow_the_nonstandard_preference() {
-        let probe = json!({ "format": { "tags": { "artist": "Plain", "ARTISTS": "Listed", "album_artist": "Plain AA", "ALBUMARTISTS": "Listed AA" } } });
+        let probe = parsed(json!({ "format": { "tags": { "artist": "Plain", "ARTISTS": "Listed", "album_artist": "Plain AA", "ALBUMARTISTS": "Listed AA" } } }));
         let t = tags(&probe, &Value::Null);
         assert_eq!((t.artists, t.album_artist.as_deref()), (vec!["Plain".to_owned()], Some("Plain AA")));
         let t = tags(&probe, &json!({ "PreferNonstandardArtistsTag": true }));

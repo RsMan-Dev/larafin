@@ -6,11 +6,11 @@ use std::fs::File;
 use std::path::Path;
 
 use laravel::time::civil::Date;
-use serde_json::Value;
 use zip::ZipArchive;
 
 use super::covers::{member, package_path};
 use super::music::split_names;
+use super::probe::Probe;
 use crate::xml::tree;
 
 /// What a book file says about its book: the fields an Item keeps, and the people, genres and identifiers it links.
@@ -145,8 +145,8 @@ pub(super) fn read_comic_info(xml: &str) -> BookMeta {
 
 /// The metadata of an audiobook's tags, as Jellyfin's `AudioFileProber` reads them: authors from the album artist (else
 /// the artist), the narrator (else the composer), the illustrator, and the other performers as actors.
-pub(super) fn audio_meta(probe: &Value) -> BookMeta {
-    let tag = |key: &str| probe["format"]["tags"].as_object()?.iter().find(|(k, _)| k.eq_ignore_ascii_case(key)).and_then(|(_, v)| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_owned);
+pub(super) fn audio_meta(probe: &Probe) -> BookMeta {
+    let tag = |key: &str| probe.format.tag(key);
     let names = |key: &str| tag(key).map(|v| split_names(&v, &[";".into(), "/".into()], &[])).unwrap_or_default();
     let performers = names("artist");
     let album_artists = names("album_artist");
