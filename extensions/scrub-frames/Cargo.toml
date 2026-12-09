@@ -1,0 +1,12 @@
+[package]
+name = "scrub-frames"
+description = "Pictures of a video around the position the player's arrows aim at, made on demand."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true

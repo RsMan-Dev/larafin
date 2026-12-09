@@ -150,6 +150,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "scrub-frames"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+]
+
+[[package]]
 name = "seerr"
 version = "0.1.0"
 dependencies = [

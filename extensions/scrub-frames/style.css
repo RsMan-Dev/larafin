@@ -1,0 +1,27 @@
+.scrub-frames-row {
+    position: absolute;
+    top: 50%;
+    display: flex;
+    align-items: center;
+    transform: translateY(-50%);
+}
+.scrub-frames-before {
+    right: 100%;
+    padding-right: 4px;
+}
+.scrub-frames-after {
+    left: 100%;
+    padding-left: 4px;
+}
+/* No flex gap: the TVs' Chrome 61 lacks it. */
+.scrub-frames-row > * + * {
+    margin-left: 4px;
+}
+.scrub-frames-box {
+    flex-shrink: 0;
+    border-radius: 4px;
+    background: #000 center / cover no-repeat;
+}
+.scrub-frames-side {
+    opacity: 0.6;
+}

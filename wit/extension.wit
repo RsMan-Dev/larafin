@@ -122,6 +122,9 @@ interface host {
     /// Frames of an item's video between two positions, `rate` per second, hashed by the host. Permission `media`.
     frames: func(item: string, start-seconds: f64, end-seconds: f64, rate: f64) -> result<list<frame>, string>;
 
+    /// One JPEG picture of an item's video at a position, `width` pixels wide (32 to 640), made on each call. Permission `media`.
+    frame-image: func(item: string, seconds: f64, width: u32) -> result<list<u8>, string>;
+
     /// A Chromaprint fingerprint of an item's audio between two positions. Permission `media`.
     audio-fingerprint: func(item: string, start-seconds: f64, end-seconds: f64) -> result<list<u32>, string>;
 

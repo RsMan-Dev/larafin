@@ -209,6 +209,14 @@ impl larafin::extension::host::Host for State {
         Ok(raw.chunks_exact(72).enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
     }
 
+    async fn frame_image(&mut self, item: String, seconds: f64, width: u32) -> Result<Vec<u8>, String> {
+        self.allow("media")?;
+        let file = file_of(&item).await?;
+        let scale = format!("scale={}:-2", width.clamp(32, 640) / 2 * 2);
+        let at = seconds.max(0.0);
+        ffmpeg(at, at + 2.0, &file, &["-an", "-sn", "-frames:v", "1", "-vf", &scale, "-q:v", "5", "-f", "image2", "-c:v", "mjpeg", "-"]).await
+    }
+
     async fn audio_fingerprint(&mut self, item: String, start_seconds: f64, end_seconds: f64) -> Result<Vec<u32>, String> {
         self.allow("media")?;
         let file = file_of(&item).await?;
