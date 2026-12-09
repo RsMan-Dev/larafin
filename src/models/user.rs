@@ -78,6 +78,13 @@ impl UserFactory {
 }
 
 impl User {
+    /// Jellyfin's `GetUserByName`: a name matches whatever its case.
+    pub async fn named(name: &str) -> laravel::Result<Option<User>> {
+        let name = name.to_lowercase();
+        // Every user is read: SQLite folds only ASCII case, and Jellyfin keeps them all in memory too.
+        Ok(User::query().get().await?.into_iter().find(|u| u.name.to_lowercase() == name))
+    }
+
     /// Renames the keys of one stored document; when the new name is already there, it wins and the old key goes.
     pub fn rename_keys(document: &mut Map<String, Value>) {
         for (old, new) in RENAMES {

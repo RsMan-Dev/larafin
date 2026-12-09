@@ -1,5 +1,5 @@
 use laravel::auth::Authenticate;
-use laravel::http::middleware::Timeout;
+use laravel::http::middleware::{Throttle, Timeout};
 use crate::openapi::api;
 use laravel::prelude::*;
 
@@ -29,10 +29,10 @@ pub fn routes(route: &mut Router) {
     route.get("/Branding/Css.css", api(system::css));
     route.get("/web/manifest.json", api(system::web_manifest));
     route.get("/Users/Public", api(users::public));
-    route.post("/Users/AuthenticateByName", api(users::authenticate_by_name));
-    route.post("/Users/AuthenticateWithQuickConnect", api(quick_connect::authenticate));
+    route.post("/Users/AuthenticateByName", api(users::authenticate_by_name)).middleware(Throttle::per_minute(10).bucket("sign-in"));
+    route.post("/Users/AuthenticateWithQuickConnect", api(quick_connect::authenticate)).middleware(Throttle::per_minute(10).bucket("sign-in"));
     route.get("/QuickConnect/Enabled", api(quick_connect::enabled));
-    route.post("/QuickConnect/Initiate", api(quick_connect::initiate));
+    route.post("/QuickConnect/Initiate", api(quick_connect::initiate)).middleware(Throttle::per_minute(10).bucket("quick-connect"));
     route.get("/QuickConnect/Connect", api(quick_connect::connect));
     route.get("/QuickConnect/Socket", quick_connect::socket);
     route.post("/Users/ForgotPassword", api(password_reset::start));
@@ -343,7 +343,7 @@ pub fn routes(route: &mut Router) {
         route.post("/SyncPlay/SetRepeatMode", api(syncplay::repeat_mode));
         route.post("/SyncPlay/SetShuffleMode", api(syncplay::shuffle_mode));
         route.get("/SyncPlay/{id}", api(syncplay::show));
-        route.post("/QuickConnect/Authorize", api(quick_connect::authorize));
+        route.post("/QuickConnect/Authorize", api(quick_connect::authorize)).middleware(Throttle::per_minute(10).bucket("quick-connect"));
         route.post("/Sessions/Playing", api(playback::start));
         route.post("/Sessions/Playing/Progress", api(playback::progress));
         route.post("/Sessions/Playing/Stopped", api(playback::stopped));

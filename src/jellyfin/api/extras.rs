@@ -94,7 +94,7 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     .await?;
     let total_record_count = if query.enable_total_record_count { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
     let view = listing::view(&mut items, &user, &server.id, Shape::full_with_sources()).await?;
-    Ok(Scoped(view, Page { items, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped(view, Page { items, total_record_count, start_index, owner_id: None }))
 }
 
 /// The id of the user's root folder, parent of the libraries.
@@ -103,14 +103,20 @@ pub(crate) fn root_id() -> String {
 }
 
 /// `GET /items/root`: the user's root folder, parent of the library views.
-pub async fn root(_: Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<View>> {
-    Ok(Json(root_folder(&server.id).await?))
+pub async fn root(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<View>> {
+    Ok(Json(root_folder(&user, &server.id).await?))
 }
 
-async fn root_folder(server_id: &str) -> laravel::Result<View> {
+async fn root_folder(user: &User, server_id: &str) -> laravel::Result<View> {
     let first = Library::query().order_by(Library::created_at).first().await?;
     let created = first.map(|l| l.created_at.to_string()).unwrap_or_default();
-    let mut root = items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, Library::query().count().await? as i64, server_id);
+    // The children are the libraries the user may open.
+    let libraries = match super::access::library_rule(user) {
+        Some((true, ids)) => Library::query().filter(Library::id.is_not_in(ids)),
+        Some((false, ids)) => Library::query().filter(Library::id.is_in(ids)),
+        None => Library::query(),
+    };
+    let mut root = items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, libraries.count().await? as i64, server_id);
     root.parent_id = Some(None);
     Ok(root)
 }
@@ -144,7 +150,7 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
             out.push(Ancestor::Folder(items::view(&library, children as i64, &server.id)));
         }
     }
-    out.push(Ancestor::Folder(root_folder(&server.id).await?));
+    out.push(Ancestor::Folder(root_folder(&user, &server.id).await?));
     Ok(Scoped(view, out))
 }
 

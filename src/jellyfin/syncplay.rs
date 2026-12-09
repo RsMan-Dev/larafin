@@ -2,7 +2,7 @@
 //! every change goes to the members over their socket.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use laravel::str::Uuid;
 use serde::Serialize;
@@ -300,7 +300,7 @@ impl Group {
 
 /// Runs `change` on the session's group; a session outside any group is told so.
 pub fn with<T>(session: i64, change: impl FnOnce(&mut Group) -> T) -> Option<T> {
-    let mut groups = GROUPS.lock().unwrap();
+    let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(group) = groups.member_of.get(&session).copied().and_then(|id| groups.by_id.get_mut(&id)) else {
         socket::send(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: String::new(), kind: "NotInGroup".to_owned(), data: "" });
         return None;
@@ -309,7 +309,8 @@ pub fn with<T>(session: i64, change: impl FnOnce(&mut Group) -> T) -> Option<T> 
 }
 
 pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
-    leave(session);
+    let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+    groups.leave(session);
     let id = laravel::str::uuid();
     let mut group = Group {
         id, name, state: "Idle", members: HashMap::from([(session, user.to_owned())]), ready: HashSet::new(), ignore_wait: HashSet::new(),
@@ -318,17 +319,17 @@ pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
     update(session, id, "GroupJoined", group.info());
     group.state_changed("Stop");
     let info = group.info();
-    let mut groups = GROUPS.lock().unwrap();
     groups.member_of.insert(session, id);
     groups.by_id.insert(id, group);
     info
 }
 
 pub fn join(session: i64, user: &str, id: Uuid) {
-    if GROUPS.lock().unwrap().member_of.get(&session) != Some(&id) {
-        leave(session);
+    // One lock: a group left between the check and the joining would take a member back from the dead.
+    let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+    if groups.member_of.get(&session) != Some(&id) {
+        groups.leave(session);
     }
-    let mut groups = GROUPS.lock().unwrap();
     let Some(group) = groups.by_id.get_mut(&id) else {
         return update(session, id, "GroupDoesNotExist", "");
     };
@@ -345,24 +346,29 @@ pub fn join(session: i64, user: &str, id: Uuid) {
 }
 
 pub fn leave(session: i64) {
-    let mut groups = GROUPS.lock().unwrap();
-    let Some(id) = groups.member_of.remove(&session) else { return };
-    let Some(group) = groups.by_id.get_mut(&id) else { return };
-    let name = group.members.remove(&session).unwrap_or_default();
-    (group.ready.remove(&session), group.ignore_wait.remove(&session));
-    update(session, id, "GroupLeft", id.simple().to_string());
-    group.to_all("UserLeft", name);
-    if group.members.is_empty() {
-        groups.by_id.remove(&id);
-    } else {
-        group.check_ready("Ready");
+    GROUPS.lock().unwrap_or_else(PoisonError::into_inner).leave(session);
+}
+
+impl Groups {
+    fn leave(&mut self, session: i64) {
+        let Some(id) = self.member_of.remove(&session) else { return };
+        let Some(group) = self.by_id.get_mut(&id) else { return };
+        let name = group.members.remove(&session).unwrap_or_default();
+        (group.ready.remove(&session), group.ignore_wait.remove(&session));
+        update(session, id, "GroupLeft", id.simple().to_string());
+        group.to_all("UserLeft", name);
+        if group.members.is_empty() {
+            self.by_id.remove(&id);
+        } else {
+            group.check_ready("Ready");
+        }
     }
 }
 
 pub fn list() -> Vec<GroupInfo> {
-    GROUPS.lock().unwrap().by_id.values().map(Group::info).collect()
+    GROUPS.lock().unwrap_or_else(PoisonError::into_inner).by_id.values().map(Group::info).collect()
 }
 
 pub fn find(id: Uuid) -> Option<GroupInfo> {
-    GROUPS.lock().unwrap().by_id.get(&id).map(Group::info)
+    GROUPS.lock().unwrap_or_else(PoisonError::into_inner).by_id.get(&id).map(Group::info)
 }

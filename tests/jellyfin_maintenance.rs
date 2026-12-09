@@ -158,3 +158,27 @@ async fn scan_runs_every_twelve_hours_until_the_admin_saves_triggers(app: Applic
     assert!(saved["Triggers"].as_array().unwrap().is_empty());
     Ok(())
 }
+
+fn episodes_app() -> Application {
+    let root = std::env::temp_dir().join(format!("maintenance-episodes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("tv/Show/Season 1")).unwrap();
+    for file in ["S01E01.mkv", "S01E01.fr.srt", "S01E01-thumb.jpg", "S01E01-E02.mkv"] {
+        std::fs::write(root.join("tv/Show/Season 1").join(file), b"x").unwrap();
+    }
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = episodes_app)]
+async fn deleting_an_episode_keeps_the_double_episode_sharing_its_name(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let library = create!(Library { name: "Séries", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
+    let episode = create!(Item { library_id: library.id, kind: "Episode", name: "Pilot", sort_name: "Pilot", path: "tv/Show/Season 1/S01E01.mkv" }).await?;
+    let deleter = token(&app, &deleter).await;
+    app.delete(format!("/Items/{}", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
+    let dir = std::env::temp_dir().join(format!("maintenance-episodes-{}/tv/Show/Season 1", std::process::id()));
+    let left: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(left, ["S01E01-E02.mkv"]);
+    Ok(())
+}

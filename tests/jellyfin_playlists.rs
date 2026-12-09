@@ -1,4 +1,4 @@
-use app::models::{Item, User};
+use app::models::{Item, Library, PlaylistEntry, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -77,5 +77,24 @@ async fn a_batch_add_then_a_move_keeps_the_order(app: Application) -> laravel::R
         .assert_json_path("Items.0.PlaylistItemId", &last)
         .assert_json_path("Items.1.Name", "Heat")
         .assert_json_path("Items.2.Name", "Thief");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_playlist_neither_takes_nor_shows_hidden_items(app: Application) -> laravel::Result<()> {
+    let open = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/movies".into()]) }).await?;
+    let closed = create!(Library { name: "Adults", kind: "movies", paths: laravel::db::Json(vec!["/media/adults".into()]) }).await?;
+    let policy = UserPolicy { enable_all_folders: false, enabled_folders: vec![open.id.simple().to_string()], ..Default::default() };
+    let owner = create!(User { name: "kid", password: "password", policy: Some(policy) }).await?;
+    let heat = create!(Item { library_id: open.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let secret = create!(Item { library_id: closed.id, kind: "Movie", name: "Secret", sort_name: "Secret" }).await?;
+    let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &owner).await);
+    let body = serde_json::json!({ "Name": "Mine", "Ids": [heat.id.simple().to_string(), secret.id.simple().to_string()] });
+    let list = app.post("/playlists").header("authorization", bearer.as_str()).json(body).await.json()["Id"].as_str().unwrap().to_owned();
+    assert_eq!(PlaylistEntry::query().filter(PlaylistEntry::item_id.eq(secret.id)).count().await?, 0);
+    let playlist = laravel::str::Uuid::parse_str(&list).unwrap();
+    create!(PlaylistEntry { playlist_id: playlist, item_id: secret.id, position: 1 }).await?;
+    app.get(format!("/Playlists/{list}/Items")).header("authorization", bearer.as_str()).await
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Heat");
     Ok(())
 }

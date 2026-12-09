@@ -77,7 +77,10 @@ pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
         if file.is_dir() {
             tokio::fs::remove_dir_all(&file).await?;
         } else if let (Some(dir), Some(stem)) = (file.parent(), file.file_stem().map(|s| s.to_string_lossy().into_owned())) {
-            let linked = |name: &str| name == stem || name.starts_with(&format!("{stem}.")) || name.starts_with(&format!("{stem}-"));
+            let own = file.file_name().map(|n| n.to_string_lossy().into_owned());
+            // As Jellyfin, only sidecars go along: `S01E01-E02.mkv` is another item, not a file of `S01E01.mkv`.
+            let sidecar = |name: &str| name.rsplit_once('.').is_some_and(|(_, ext)| SIDECARS.contains(&ext.to_lowercase().as_str()));
+            let linked = |name: &str| Some(name) == own.as_deref() || name == stem || ((name.starts_with(&format!("{stem}.")) || name.starts_with(&format!("{stem}-"))) && sidecar(name));
             let names: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
             if !names.is_empty() && names.iter().all(|n| linked(n)) && below_library(item, dir).await? {
                 tokio::fs::remove_dir_all(dir).await?;
@@ -94,6 +97,9 @@ pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
     crate::jellyfin::episode_order::rebuild(Item::kind.eq("Episode") & Item::series_id.is_in(&series)).await?;
     Ok(())
 }
+
+/// Files deleted with their media file, as Jellyfin's `GetLocalMetadataFilesToDelete`.
+const SIDECARS: [&str; 24] = ["nfo", "xml", "srt", "vtt", "sub", "sup", "idx", "txt", "edl", "bif", "smi", "ttml", "lrc", "elrc", "ass", "ssa", "jpg", "jpeg", "png", "webp", "gif", "bmp", "tbn", "svg"];
 
 /// Whether `dir` lies strictly inside one of the item's library folders.
 async fn below_library(item: &Item, dir: &Path) -> laravel::Result<bool> {

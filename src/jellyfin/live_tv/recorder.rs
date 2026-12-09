@@ -1,7 +1,7 @@
 //! The recorder: starts ffmpeg for the timers that are due, and finishes the recordings once their ffmpeg exits.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use laravel::model::{create, update};
 use laravel::process::{Process, RunningProcess};
@@ -35,7 +35,7 @@ pub async fn tick() -> laravel::Result<()> {
 
 /// Stops the recording of `timer_id` if it runs; the file so far is kept, as a completed recording.
 pub async fn stop(timer_id: Uuid) -> laravel::Result<()> {
-    let process = RUNNING.lock().unwrap().remove(&timer_id);
+    let process = RUNNING.lock().unwrap_or_else(PoisonError::into_inner).remove(&timer_id);
     if let Some(process) = process {
         let _ = process.stop(5.seconds()).await;
     }
@@ -140,7 +140,7 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
     add_item(&options, &path, &Facts { show: &show, program: p }).await?;
     create!(Recording { timer_id: Some(timer.id), series_timer_id: timer.series_timer_id, channel_id: Some(channel.id), name: timer.name.clone(), episode_title: show.episode_title.map(str::to_owned), overview: p.and_then(|p| p.overview.clone()), path, start_date: timer.start_date, end_date: timer.end_date, status: "InProgress".to_owned() }).await?;
     update!(timer { status: "InProgress".to_owned() }).await?;
-    RUNNING.lock().unwrap().insert(timer.id, process);
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner).insert(timer.id, process);
     Ok(())
 }
 
@@ -175,20 +175,20 @@ async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::
 
 /// Takes the processes that have exited: `Completed` on success; otherwise the timer is tried again (see `conclude`).
 async fn finish() -> laravel::Result<()> {
-    let exited: Vec<Uuid> = RUNNING.lock().unwrap().iter().filter(|(_, p)| !p.running()).map(|(id, _)| *id).collect();
+    let exited: Vec<Uuid> = RUNNING.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|(_, p)| !p.running()).map(|(id, _)| *id).collect();
     for id in exited {
         // A timer of another database (tests share this map) is left to the recorder that knows it.
         if Timer::find(id).await?.is_none() {
             continue;
         }
-        let process = RUNNING.lock().unwrap().remove(&id);
+        let process = RUNNING.lock().unwrap_or_else(PoisonError::into_inner).remove(&id);
         let Some(process) = process else { continue };
         let ok = process.wait().await.is_ok_and(|r| r.successful());
         conclude(id, ok).await?;
     }
     // A restart loses the processes: their timers are closed with the file written so far.
     for timer in Timer::query().filter(Timer::status.eq("InProgress")).get().await? {
-        if !RUNNING.lock().unwrap().contains_key(&timer.id) {
+        if !RUNNING.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&timer.id) {
             conclude(timer.id, true).await?;
         }
     }

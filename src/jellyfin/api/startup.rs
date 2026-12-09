@@ -121,27 +121,31 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 
 /// `POST /Startup/User`: the first account, an administrator.
 pub async fn store_user(server: Section<Server>, Valid(input): Valid<FirstUser>) -> laravel::Result<NoContent> {
-    let first = first_run().await?;
     let name = input.name.trim();
     if name.is_empty() {
         return Err(laravel::abort(400));
     }
-    if !first {
+    // Two wizards posting at once would both see no account and create two administrators.
+    laravel::cache::lock("startup-user", 30.seconds())?.block(10.seconds()).get(|| create_first(&server, name, &input.password)).await?;
+    Ok(NoContent)
+}
+
+async fn create_first(server: &Server, name: &str, password: &str) -> laravel::Result<()> {
+    if !first_run().await? {
         // Like Jellyfin once set up: the wizard renames the first account and changes its password, it creates none.
         let mut user = User::query().order_by(User::created_at).first().await?.or_abort(404)?;
         update!(user { name: name }).await?;
-        if !input.password.is_empty() {
-            update!(user { password: &input.password }).await?;
-            crate::jellyfin::password::keep(&mut user, &input.password).await?;
+        if !password.is_empty() {
+            update!(user { password: password }).await?;
+            crate::jellyfin::password::keep(&mut user, password).await?;
         }
-        return Ok(NoContent);
+        return Ok(());
     }
     // Jellyfin's first user may delete media and control other users' sessions.
     let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
-    let mut user = create!(User { name: name, password: &input.password, is_admin: true, policy: policy }).await?;
-    crate::jellyfin::password::keep(&mut user, &input.password).await?;
-    mark_running(&server, true).await?;
-    Ok(NoContent)
+    let mut user = create!(User { name: name, password: password, is_admin: true, policy: policy }).await?;
+    crate::jellyfin::password::keep(&mut user, password).await?;
+    mark_running(server, true).await
 }
 
 #[laravel::input]

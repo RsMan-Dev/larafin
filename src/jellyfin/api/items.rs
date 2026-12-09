@@ -737,7 +737,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             }
             if let Some(person) = Person::find(id).await? {
                 // The client shows a section per kind with a non-zero count.
-                let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)));
+                let visible = super::access::visible(&user).await?;
+                let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)) & visible.clone());
                 let view = PersonView { server_id: server.id.clone(), favorites: favorite_names(&user).await?, user_data: true, tally: None };
                 let detail = PersonDetail { person, movie_count: of_kind("Movie").count().await?, series_count: of_kind("Series").count().await?, episode_count: of_kind("Episode").count().await? };
                 return Ok(view.scope(|| Json(Detail::Person(detail)).into_response()).into());
@@ -782,7 +783,8 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
         query.is_played = query.is_played.or(Some(false));
     }
     query.recursive = true;
-    let limit = query.limit.unwrap_or(20) as usize;
+    // Bounded: the scan below reads pages until `limit` shows are found.
+    let limit = query.limit.unwrap_or(20).min(1_000) as usize;
     let grouped = query.group_items;
     let mut conds = conditions(&user, &query).await?;
     if query.include_item_types.is_none() {
@@ -867,6 +869,9 @@ async fn count(kind: &str, owner: &str, ids: Vec<Uuid>) -> laravel::Result<HashM
 /// the whole season), several seasons as the series. A container the user may not see falls back to the episode.
 /// shortcut: Jellyfin groups by series name, so two shows of one name merge there; group by name if a client relies on it.
 async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel::Result<Vec<Item>> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
     // The conditions go on the table itself: `id in (subquery)` makes SQLite scan every item.
     let matching = || conds.iter().cloned().fold(db::table("items").filter(col("series_id").is_not_null()), |q, c| q.filter(c));
     // Newest first through the created_at index, until `limit` series are found and their day is behind.

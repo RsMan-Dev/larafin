@@ -1,7 +1,7 @@
 //! `GET /socket`: the WebSocket Jellyfin clients keep open, for keep-alives, the dashboard's live session list and remote control.
 
 use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
@@ -33,28 +33,28 @@ fn message(kind: &str, data: impl Serialize) -> String {
 
 /// Sends to one session; false when it has no socket open.
 pub fn send(session: i64, kind: &str, data: impl Serialize) -> bool {
-    OPEN.lock().unwrap().get(&session).is_some_and(|(_, out)| out.send(message(kind, data)).is_ok())
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).get(&session).is_some_and(|(_, out)| out.send(message(kind, data)).is_ok())
 }
 
 /// Sends to every open session of a user.
 pub fn send_to_user(user: Uuid, kind: &str, data: impl Serialize) {
     let text = message(kind, data);
-    OPEN.lock().unwrap().values().filter(|(u, _)| *u == user).for_each(|(_, out)| drop(out.send(text.clone())));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().filter(|(u, _)| *u == user).for_each(|(_, out)| drop(out.send(text.clone())));
 }
 
 /// Sends to every open session, whoever its user (server-wide notices such as a restart or a library change).
 pub fn send_all(kind: &str, data: impl Serialize) {
     let text = message(kind, data);
-    OPEN.lock().unwrap().values().for_each(|(_, out)| drop(out.send(text.clone())));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().for_each(|(_, out)| drop(out.send(text.clone())));
 }
 
 /// The open sessions, with their user.
 pub fn sessions() -> Vec<(i64, Uuid)> {
-    OPEN.lock().unwrap().iter().map(|(id, (user, _))| (*id, *user)).collect()
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(id, (user, _))| (*id, *user)).collect()
 }
 
 pub fn connected(session: i64) -> bool {
-    OPEN.lock().unwrap().contains_key(&session)
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&session)
 }
 
 /// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
@@ -73,7 +73,7 @@ pub async fn open(server: Section<Server>, upgrade: WebSocketUpgrade, request: R
 
 async fn serve(mut socket: WebSocket, device: Device, server: Server) {
     let (out, mut outbox) = unbounded_channel::<String>();
-    OPEN.lock().unwrap().insert(device.id, (device.user_id, out.clone()));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).insert(device.id, (device.user_id, out.clone()));
     let mut sessions: Option<tokio::task::JoinHandle<()>> = None;
     let _ = socket.send(Frame::Text(message("ForceKeepAlive", 60).into())).await;
     loop {
@@ -97,8 +97,13 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
         }
     }
     sessions.map(|t| t.abort());
-    OPEN.lock().unwrap().remove(&device.id);
-    crate::jellyfin::syncplay::leave(device.id);
+    // A reconnection of the same device has replaced this socket: its entry and its group stay.
+    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if open.get(&device.id).is_some_and(|(_, sender)| sender.same_channel(&out)) {
+        open.remove(&device.id);
+        drop(open);
+        crate::jellyfin::syncplay::leave(device.id);
+    }
 }
 
 /// The dashboard's live session list, as `GET /sessions` would answer it.

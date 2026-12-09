@@ -35,6 +35,15 @@ pub(crate) fn relative(path: &str) -> laravel::Result<String> {
     Ok(rest.to_owned())
 }
 
+/// A library folder as stored; as Jellyfin, a folder that does not exist is refused.
+async fn folder(path: &str) -> laravel::Result<String> {
+    let path = relative(path)?;
+    if !path.is_empty() && !storage::disk("media")?.directory_exists(&path).await? {
+        return Err(laravel::abort(400));
+    }
+    Ok(path)
+}
+
 pub(crate) fn shown(path: &str) -> String {
     if path.is_empty() { root() } else { format!("{}/{path}", root()) }
 }
@@ -217,11 +226,13 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Virtu
     }
     let mut options = body.library_options.unwrap_or_default();
     let infos = options.path_infos.take().unwrap_or_default();
-    let mut paths: Vec<String> = q.paths.iter().flat_map(|p| resources::csv(p)).map(|p| relative(&p)).collect::<laravel::Result<_>>()?;
-    for info in infos.into_iter().filter_map(|i| i.path) {
-        paths.push(relative(&info)?);
+    let mut paths: Vec<String> = Vec::new();
+    for path in q.paths.iter().flat_map(|p| resources::csv(p)).chain(infos.into_iter().filter_map(|i| i.path)) {
+        let path = folder(&path).await?;
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
     }
-    paths.dedup();
     let library = create!(Library { name: name, kind: kind, paths: db::Json(paths), options: Some(serde_json::to_value(options)?) }).await?;
     scan(&library, q.refresh_library).await?;
     Ok(NoContent)
@@ -287,7 +298,7 @@ pub struct AddPath {
 pub async fn add_path(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>, Valid(body): Valid<AddPath>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut library = by_name(&body.name).await?;
-    let path = relative(&body.path.or(body.path_info.and_then(|p| p.path)).or_abort(400)?)?;
+    let path = folder(&body.path.or(body.path_info.and_then(|p| p.path)).or_abort(400)?).await?;
     let mut list = paths(&library);
     if !list.contains(&path) {
         list.push(path);

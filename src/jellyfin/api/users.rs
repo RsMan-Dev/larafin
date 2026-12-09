@@ -1,4 +1,4 @@
-use laravel::validation::{Valid, ValidRequest};
+use laravel::validation::{Rule, Rules, Valid, ValidRequest, ValidatesRequest};
 use laravel::config::Section;
 use laravel::hash;
 use laravel::http::NoContent;
@@ -94,7 +94,7 @@ pub struct Credentials {
 pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<Credentials>) -> laravel::Result<Scoped<UserView, SignIn>> {
     let (credentials, request) = input.into_parts();
     let pw = credentials.pw.unwrap_or_default();
-    let Some(mut user) = User::first_where(User::name.eq(&credentials.username)).await? else {
+    let Some(mut user) = User::named(&credentials.username).await? else {
         return refused(&credentials.username, &request).await;
     };
     if !verify(&mut user, &pw).await? {
@@ -310,7 +310,9 @@ pub struct UserChoice {
 }
 
 /// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.
-pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(change): Valid<PasswordChange>) -> laravel::Result<NoContent> {
+/// Every other session of the user ends, as Jellyfin's `RevokeUserTokens`.
+pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, input: ValidRequest<PasswordChange>) -> laravel::Result<NoContent> {
+    let (change, request) = input.into_parts();
     me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(&me, choice.user_id.as_deref()).await?;
     if user.id == me.id || !AdminPolicy::manage(&me) {
@@ -321,6 +323,8 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
     }
     update!(user { password: &change.new_pw }).await?;
     crate::jellyfin::password::keep(&mut user, &change.new_pw).await?;
+    let current = auth::device(&request).await?;
+    Device::query().filter(Device::user_id.eq(user.id) & Device::api_key.is_null() & Device::id.ne(current.id)).delete().await?;
     Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(NoContent)
 }
@@ -358,18 +362,33 @@ pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Serve
 #[laravel::input]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-#[validate(anyone)]
 pub struct NewUser {
+    #[validate(required, max_length(255))]
     name: String,
     #[serde(default)]
     password: String,
 }
 
+impl ValidatesRequest for NewUser {
+    async fn authorize(_: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, _: &Request, rules: Rules) -> laravel::Result<Rules> {
+        username(rules)
+    }
+}
+
+/// Jellyfin's `ThrowIfInvalidUsername`: letters, digits and ` -'._@+`, with no space at either end.
+fn username(rules: Rules) -> laravel::Result<Rules> {
+    Ok(rules.field("Name", [Rule::regex(r"\A[\w\-'.@+]([\w \-'.@+]*[\w\-'.@+])?\z")?]))
+}
+
 /// `POST /Users/New`
 pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, User>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let name = new.name.trim();
-    if name.is_empty() || User::first_where(User::name.eq(name)).await?.is_some() {
+    let name = new.name.as_str();
+    if User::named(name).await?.is_some() {
         return Err(laravel::abort(400));
     }
     let mut user = create!(User { name: name, password: &new.password }).await?;
@@ -394,7 +413,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
 }
 
 /// The user a request targets: `userId` (or the path id) when admin or oneself, else 403.
-async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
+pub(crate) async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
     let id = id.map_or(Some(me.id), resources::parse_id).or_abort(404)?;
     if id == me.id {
         return Ok(me.clone());
@@ -406,17 +425,27 @@ async fn target(me: &User, id: Option<&str>) -> laravel::Result<User> {
 #[laravel::input]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-#[validate(anyone)]
 pub struct Rename {
+    #[validate(max_length(255))]
     name: Option<String>,
+}
+
+impl ValidatesRequest for Rename {
+    async fn authorize(_: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, _: &Request, rules: Rules) -> laravel::Result<Rules> {
+        username(rules)
+    }
 }
 
 /// `POST /Users?userId=`: renames a user.
 pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Valid(body): Valid<Rename>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::edit_preferences, ()).await?;
     let mut user = target(&me, choice.user_id.as_deref()).await?;
-    let name = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
-    if name != user.name && User::first_where(User::name.eq(name)).await?.is_some() {
+    let name = body.name.as_deref().filter(|n| !n.is_empty()).or_abort(400)?;
+    if User::named(name).await?.is_some_and(|other| other.id != user.id) {
         return Err(laravel::abort(400));
     }
     update!(user { name: name }).await?;

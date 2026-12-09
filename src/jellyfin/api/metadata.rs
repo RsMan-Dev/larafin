@@ -6,7 +6,6 @@ use std::cmp::Reverse;
 use laravel::config::Section;
 use laravel::db;
 use laravel::http::{client, NoContent};
-use laravel::model::row;
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -114,6 +113,10 @@ async fn by_id(id: &str) -> laravel::Result<Item> {
     Ok(Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?)
 }
 
+async fn visible_by_id(id: &str, user: &User) -> laravel::Result<Item> {
+    crate::jellyfin::api::access::find_visible(parse_id(id).or_abort(404)?, user).await?.or_abort(404)
+}
+
 /// The item's own value when `keep` and it has one (a local NFO wins), else the provider's.
 fn kept<T>(keep: bool, own: Option<T>, found: Option<T>) -> Option<T> {
     if keep { own.or(found) } else { found }
@@ -216,7 +219,9 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
     let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of("Episode", &name, item.parent_index_number, item.index_number) };
     let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
     let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
-    ids.insert("Tmdb".into(), found["id"].to_string());
+    if let Some(id) = found["id"].as_i64() {
+        ids.insert("Tmdb".into(), id.to_string());
+    }
     let (premiere, release_year) = (kept(keep, item.premiere_date, premiere), kept(keep, item.year, year(date)));
     let rating = kept(keep, item.community_rating, found["vote_average"].as_f64().filter(|r| *r > 0.0));
     item.update()
@@ -251,10 +256,14 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     names.dedup();
     let mut known: HashMap<String, Person> = Person::query().filter(Person::name.is_in(&names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
     let missing: Vec<String> = names.iter().filter(|n| !known.contains_key(*n)).cloned().collect();
-    Person::insert(missing.iter().map(|name| row!(Person { id: name_id("Person", name), name: name.clone(), sort_name: name.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name) }))).await?;
-    let created = Person::query().filter(Person::name.is_in(&missing)).get().await?;
-    laravel::search::sync(&created).await?;
-    known.extend(created.into_iter().map(|p| (p.name.clone(), p)));
+    // The id hashes the lowercased name: a person known under another case already holds it.
+    let rows: Vec<db::Values> = missing.iter().map(|name| db::values! { id: name_id("Person", name), name: name.clone(), sort_name: name.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name) }).collect();
+    if !rows.is_empty() {
+        db::table("people").insert_or_ignore(rows).await?;
+    }
+    let created: HashMap<laravel::str::Uuid, Person> = Person::query().filter(Person::id.is_in(missing.iter().map(|n| name_id("Person", n)).collect::<Vec<_>>())).get().await?.into_iter().map(|p| (p.id, p)).collect();
+    laravel::search::sync(&created.values().cloned().collect::<Vec<_>>()).await?;
+    known.extend(missing.iter().filter_map(|n| Some((n.clone(), created.get(&name_id("Person", n))?.clone()))));
     let mut rows = Vec::new();
     for (position, (credit, kind, role)) in credits.into_iter().enumerate() {
         let Some(name) = credit["name"].as_str().filter(|n| !n.is_empty()) else { continue };
@@ -381,8 +390,8 @@ pub struct RemoteImageQuery {
 }
 
 /// `GET /items/{id}/remote_images`: the pictures of the item's providers, filtered, sorted and paged.
-pub async fn images(Authenticated(_): Authenticated<User>, Params(id): Params<String>, Query(q): Query<RemoteImageQuery>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<Json<RemoteImages>> {
-    let item = by_id(&id).await?;
+pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<RemoteImageQuery>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<Json<RemoteImages>> {
+    let item = visible_by_id(&id, &user).await?;
     let preferred = language(&server).await?;
     let kind = q.r#type.as_deref();
     let providers = provider_list(&item.kind);
@@ -547,8 +556,8 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
 }
 
 /// `GET /items/{id}/remote_images/providers`: the providers of the item's kind, configured or not.
-pub async fn providers(Authenticated(_): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<Provider>>> {
-    Ok(Json(provider_list(&by_id(&id).await?.kind)))
+pub async fn providers(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<Provider>>> {
+    Ok(Json(provider_list(&visible_by_id(&id, &user).await?.kind)))
 }
 
 /// The providers Jellyfin has for each kind of item, with the image types each one supports.
