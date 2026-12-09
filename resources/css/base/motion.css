@@ -17,13 +17,13 @@
     }
 }
 .anim-fade {
-    animation: fadein 200ms ease-out both;
+    animation: fadein 200ms ease-out backwards;
 }
 .anim-pop {
-    animation: scaleup 140ms ease-out both;
+    animation: scaleup 140ms ease-out backwards;
 }
 .anim-backdrop {
-    animation: fadein 800ms ease-out both;
+    animation: fadein 800ms ease-out backwards;
 }
 @media (prefers-reduced-motion: reduce) {
     .anim-fade,

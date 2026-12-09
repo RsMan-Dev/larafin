@@ -29,6 +29,18 @@ body::before {
         radial-gradient(ellipse 60% 50% at 95% 100%, rgba(var(--c-glow-2), 0.13), transparent),
         linear-gradient(180deg, rgb(var(--c-panel)), rgb(var(--c-ink)) 55%);
 }
+/* TV: a screen tall and scrolled away with the page. Fixed, it was a full-screen layer drawn every frame over the page's own,
+   and it kept the page in a layer of its own: a third of the dropped frames on a TV-paced bench (33 to 21 above 34 ms). */
+html[data-layout='tv'] body::before {
+    position: absolute;
+    bottom: auto;
+    height: 100vh;
+    /* The lower glow fades out inside the screen: centred on its bottom edge, it would end there in a hard line. */
+    background:
+        radial-gradient(ellipse 70% 55% at 12% 0%, rgba(var(--c-glow-1), 0.18), transparent),
+        radial-gradient(ellipse 60% 40% at 95% 60%, rgba(var(--c-glow-2), 0.13), transparent),
+        linear-gradient(180deg, rgb(var(--c-panel)), rgb(var(--c-ink)) 55%);
+}
 ::selection {
     background: rgba(var(--c-accent), 0.45);
 }
