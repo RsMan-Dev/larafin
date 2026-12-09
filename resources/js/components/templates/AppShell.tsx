@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '../../lib/inertia';
 import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
+import { createVisibilityObserver } from '@solid-primitives/intersection-observer';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
 import { Items_userViews } from '../../api/apis/Items';
@@ -103,7 +104,10 @@ export default function AppShell(props: {
     const page = usePage<SharedProps>();
     const [open, setOpen] = createSignal(false);
     let drawer!: HTMLElement;
-    const [atTop, setAtTop] = createSignal(true);
+    // The bar is see-through only at the top: scrolled content must not show under its buttons.
+    // A sentinel, not a scroll listener: reading scrollY on every scroll forces a layout per frame.
+    let top!: HTMLDivElement;
+    const atTop = createVisibilityObserver({ initialValue: true })(() => top);
     // The remote lands in the drawer on its first entry; webOS refuses the focus until the slide-in ends, hence the retry on transitionend.
     const focusDrawer = () => {
         if (!open() || drawer.contains(document.activeElement)) return;
@@ -119,8 +123,6 @@ export default function AppShell(props: {
     }));
 
     onMount(() => {
-        // The bar is see-through only at the top: scrolled content must not show under its buttons.
-        makeEventListener(window, 'scroll', () => setAtTop(window.scrollY < 8), { passive: true });
         makeEventListener(window, 'keydown', (e) => {
             if (e.key === 'Escape' || (e.key === 'ArrowRight' && isTv())) setOpen(false);
         });
@@ -128,6 +130,7 @@ export default function AppShell(props: {
 
     return (
         <div class="min-h-screen text-soft">
+            <div ref={top} class="pointer-events-none absolute inset-x-0 top-0 h-2" />
             <header
                 class="fixed inset-x-0 top-0 z-40"
                 style={{

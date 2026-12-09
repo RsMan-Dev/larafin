@@ -78,6 +78,19 @@ export default function Card(props: {
     });
     const [failed, setFailed] = createSignal(false);
     const [loaded, setLoaded] = createSignal(false);
+    // A failed picture is tried again when the card takes the focus, and later while the card is still on screen, waiting longer each time.
+    let retry = 0;
+    let wait = 5000;
+    const again = () => failed() && (clearTimeout(retry), setFailed(false));
+    const fail = () => {
+        setFailed(true);
+        retry = window.setTimeout(() => {
+            const r = el.getBoundingClientRect();
+            if (el.isConnected && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) again();
+        }, wait);
+        wait = Math.min(wait * 2, 60000);
+    };
+    onCleanup(() => clearTimeout(retry));
     const backdrop = shape === 'backdrop';
     // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
     const library = props.item.Type === 'CollectionFolder' || props.item.Type === 'UserView';
@@ -95,6 +108,7 @@ export default function Card(props: {
             class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
             data-shape={shape}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
+            onFocusIn={again}
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();
@@ -115,7 +129,7 @@ export default function Card(props: {
                 }}
             />
             <div
-                class={`card-frame pointer-events-none relative overflow-hidden rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
+                class={`card-frame pointer-events-none relative overflow-clip rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
                 style={{ contain: 'layout paint' }}
             >
                 <Show
@@ -133,6 +147,7 @@ export default function Card(props: {
                     {(src) => (
                         <img
                             ref={(el) => isTv() && createEffect(() => queueDecode(el, src(), () => setLoaded(true)))}
+                            // On TV no src until its turn: card.css hides a src-less poster, else Chromium builds its alt-text fallback tree.
                             src={isTv() ? undefined : src()}
                             alt=""
                             // On TV the queue is the lazy loading: a deferred image would hold its slot forever.
@@ -140,7 +155,7 @@ export default function Card(props: {
                             class="poster h-full w-full object-cover"
                             style={{ opacity: loaded() ? 1 : 0 }}
                             onLoad={() => !isTv() && setLoaded(true)}
-                            onError={() => setFailed(true)}
+                            onError={fail}
                         />
                     )}
                 </Show>

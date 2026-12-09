@@ -16,9 +16,7 @@ function more(host, next) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: host.t('more') });
     button.dataset.nav = '';
     button.onclick = next;
-    const watch = new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && next(), { rootMargin: '400px 0px' });
-    watch.observe(button);
-    host.solid.core.onCleanup(() => watch.disconnect());
+    new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && next(), { rootMargin: '400px 0px' }).observe(button);
     return button;
 }
 
@@ -66,7 +64,9 @@ export default function (host) {
             kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: s.title, shape: 'portrait', load: () => items(host, s.items) }) });
         return kept.get(s.key);
     };
-    const next = { key: 'rec:more', section: 'recommendations', view: () => more(host, load) };
+    // One button for the session: drawn again after each page, a new one would drop the remote's focus to the top of the page.
+    let button;
+    const next = { key: 'rec:more', section: 'recommendations', view: () => (button ??= more(host, load)) };
 
     // Last, so the sections other extensions add are already in the list.
     host.filter('home.sections', (entries) => {

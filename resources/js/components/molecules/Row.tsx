@@ -1,5 +1,5 @@
 import { Link } from '../../lib/inertia';
-import { For, Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { CardShape } from '../../types';
 import type { Entry } from '../../lib/items';
@@ -7,8 +7,19 @@ import Card from './Card';
 import Icon from '../atoms/Icon';
 import { t } from '../../lib/i18n';
 import { isTv } from '../../hooks/appearance';
+import { movedAt } from '../../input/nav';
+import { createVisibilityObserver } from '@solid-primitives/intersection-observer';
 
-const BATCH = 10;
+// Read at each use: at module load the user, so a TV layout chosen in the preferences, is not known yet.
+// On TV every built card is rastered with its picture, even off to the right: build a screen and one more, not a batch.
+const batch = () => (isTv() ? 7 : 10);
+// A TV builds a row's screenful at once, one row per frame: a row appears whole, not card by card.
+const perFrame = () => (isTv() ? batch() : 2);
+// While the remote repeats (a move every 150 ms), no card is built: each frame building some misses its vsync on TV.
+const quiet = () => (isTv() ? 220 : 50);
+// The budget is the page's, not each row's: rows arriving together share it.
+let frameAt = 0;
+let used = 0;
 
 /** A horizontal shelf; renders nothing when empty. Chevrons appear on desktop only. */
 export default function Row(props: {
@@ -24,22 +35,53 @@ export default function Row(props: {
     const [atStart, setAtStart] = createSignal(true);
     const [atEnd, setAtEnd] = createSignal(true);
     // About a screen of cards is built at first, the rest a batch at a time as the row nears its end: a row arriving builds what shows.
-    const [shown, setShown] = createSignal(BATCH);
+    const [want, setWant] = createSignal(batch());
+    // Empty at first: rows answered by one fetch would mount their first cards all in that one task.
+    const [shown, setShown] = createSignal(0);
+    let grow = 0;
+    // A held key may land on a skeleton: when the real cards take its place, the focus goes on to the first one.
+    let handOn = false;
+    // A held arrow nearing the last built card: the row builds on while the remote repeats, else the cursor stops there.
+    let pressing = false;
+    // On TV a row builds its cards only near the screen: after a held key, the rows flown past would otherwise all fill at once.
+    // Its first card comes from further away, even while the remote moves: the page glides behind a held key, and an empty row
+    // has nothing to land on, so the move would skip it.
+    const near = isTv() ? createVisibilityObserver({ rootMargin: '100% 0px' })(() => box) : () => true;
+    const ahead = isTv() ? createVisibilityObserver({ rootMargin: '200% 0px' })(() => box) : () => true;
+    const fill = (now: number) => {
+        grow = 0;
+        const first = shown() === 0 && ahead();
+        if (!(near() || first) || shown() >= Math.min(want(), props.items.length)) return;
+        if (now !== frameAt) [frameAt, used] = [now, 0];
+        if (used < perFrame() && (first || pressing || performance.now() - movedAt() > quiet())) {
+            used += perFrame();
+            pressing = false;
+            setShown((n) => n + perFrame());
+            if (handOn && !props.card && document.activeElement === document.body) {
+                handOn = false;
+                box.querySelector<HTMLElement>('a[href], [data-nav]')?.focus({ preventScroll: true });
+            }
+        }
+        grow = requestAnimationFrame(fill);
+    };
+    createEffect(() => (want(), props.items.length, near(), ahead(), grow || (grow = requestAnimationFrame(fill))));
+    // A skeleton row turning real starts over: its first cards would otherwise all replace the skeletons in one frame.
+    createEffect(on(() => props.card, () => (setShown(0), grow || (grow = requestAnimationFrame(fill))), { defer: true }));
 
     const update = () => {
         frame = 0;
         setAtStart(box.scrollLeft <= 0);
         const left = box.scrollWidth - box.scrollLeft - box.clientWidth;
-        if (left < box.clientWidth / 3 && shown() < props.items.length) setShown((n) => n + BATCH);
+        if (left < box.clientWidth / 3 && shown() >= want() && want() < props.items.length) setWant((n) => n + batch());
         setAtEnd(left <= 1 && shown() >= props.items.length);
     };
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
-    onCleanup(() => cancelAnimationFrame(frame));
+    onCleanup(() => (cancelAnimationFrame(frame), cancelAnimationFrame(grow)));
 
     return (
         <Show when={props.items.length > 0}>
-            {/* Rows far from the screen skip style, layout and paint; nav.ts leaves their controls out unmeasured. */}
-            <section ref={props.ref} class="mt-2 mb-4 [content-visibility:auto] [contain-intrinsic-size:auto_24rem]">
+            {/* No content-visibility: a skipped row styles all its cards at once, the moment it scrolls into view. */}
+            <section ref={props.ref} class="mt-2 mb-4">
                 <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
                     <h2 class="text-[1.5rem] font-semibold">
                         <Show when={!isTv() && props.href} fallback={props.title}>
@@ -51,15 +93,17 @@ export default function Row(props: {
                             )}
                         </Show>
                     </h2>
-                    {/* A remote scrolls the row by moving through it: the chevrons would only catch Right at a row's end. */}
-                    <div class={`hidden space-x-2 ${isTv() ? '' : 'md:flex'}`}>
-                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
-                            <Icon name="chevron_left" />
-                        </button>
-                        <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
-                            <Icon name="chevron_right" />
-                        </button>
-                    </div>
+                    {/* A remote scrolls the row by moving through it: the chevrons would only catch Right at a row's end, and every move would measure them. */}
+                    <Show when={!isTv()}>
+                        <div class="hidden space-x-2 md:flex">
+                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
+                                <Icon name="chevron_left" />
+                            </button>
+                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
+                                <Icon name="chevron_right" />
+                            </button>
+                        </div>
+                    </Show>
                 </div>
                 <div
                     ref={(el) => {
@@ -67,9 +111,18 @@ export default function Row(props: {
                         // Measured once its cards are laid out, not as it is created empty.
                         frame = requestAnimationFrame(update);
                     }}
+                    onFocusIn={(e) => {
+                        const card = (e.target as Element).closest('.scroller > *');
+                        handOn = (e.target as Element).matches('.skeleton');
+                        pressing = !!card && Array.prototype.indexOf.call(box.children, card) >= shown() - 3;
+                        if (pressing && !grow) grow = requestAnimationFrame(fill);
+                    }}
+                    onFocusOut={(e) => e.relatedTarget && (handOn = false)}
                     onScroll={() => {
                         if (!frame) frame = requestAnimationFrame(update);
                     }}
+                    // While cards (or skeletons) are still joining, the row keeps a full row's height: growing, it would shift and re-raster the page below.
+                    data-filling={shown() < Math.min(want(), props.items.length) || (props.card && props.shape) ? (props.shape ?? 'cards') : undefined}
                     // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
                     class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >

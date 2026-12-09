@@ -1,4 +1,5 @@
 import type { Component } from 'solid-js';
+import { isTv } from '../hooks/appearance';
 
 /** A page may declare the GETs it starts first, from its URL's parameters, so a link can start them early. */
 // Inertia passes each page its own props at runtime.
@@ -90,11 +91,12 @@ function warm(href: string): void {
 // Hover (mouse), focus (TV remote) or press (touch) on a link loads its page and starts its GETs
 // while the visit still fetches the page; the short delay skips links merely crossed on the way.
 let timer = 0;
-const intent = (delay: number) => (e: Event) => {
+const intent = (delay: () => number) => (e: Event) => {
     clearTimeout(timer);
     const href = (e.target as Element).closest?.('a[href]')?.getAttribute('href');
-    if (href) timer = window.setTimeout(() => warm(href), delay);
+    if (href) timer = window.setTimeout(() => warm(href), delay());
 };
-addEventListener('pointerover', intent(75), true);
-addEventListener('focusin', intent(75), true);
-addEventListener('pointerdown', intent(0), true);
+addEventListener('pointerover', intent(() => 75), true);
+// A held arrow rests on each card for a repeat (150 ms): on TV only a focus that stays warms its page, not every card crossed.
+addEventListener('focusin', intent(() => (isTv() ? 400 : 75)), true);
+addEventListener('pointerdown', intent(() => 0), true);

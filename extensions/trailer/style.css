@@ -10,7 +10,7 @@
     transform-origin: 0 0;
 }
 .trailer-pop.open {
-    transition: transform 240ms ease-out;
+    transition: transform 140ms ease-out;
 }
 .trailer-media {
     position: relative;

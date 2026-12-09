@@ -40,6 +40,8 @@ export default defineConfig({
         ],
     ],
     theme: {
+        // Off once lib/utilityVars.ts has registered the variables; still on for browsers that cannot.
+        preflightRoot: ['html:not(.registered) *,html:not(.registered) ::before,html:not(.registered) ::after', 'html:not(.registered) ::backdrop'],
         fontFamily: {
             sans: 'var(--font)',
         },

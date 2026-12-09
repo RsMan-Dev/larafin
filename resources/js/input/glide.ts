@@ -1,6 +1,7 @@
 import { localPref } from '../lib/prefs';
 
-// TV motion: scroll positions and the focus cursor ease toward their targets in one frame loop, so a held arrow only moves targets.
+// TV motion runs on the compositor: the browser's own smooth scroll moves the page and its rows, a CSS transition moves the cursor,
+// so a busy main thread (cards being built, a garbage collection) never stops what the eye follows.
 type Box = Element | Window;
 const scrolls = new Map<Box, { x: number; y: number }>();
 const pos = (box: Box) => (box === window ? { x: window.scrollX, y: window.scrollY } : { x: (box as Element).scrollLeft, y: (box as Element).scrollTop });
@@ -9,6 +10,7 @@ const max = (box: Box) =>
         ? { x: document.documentElement.scrollWidth - window.innerWidth, y: document.documentElement.scrollHeight - window.innerHeight }
         : { x: (box as Element).scrollWidth - (box as Element).clientWidth, y: (box as Element).scrollHeight - (box as Element).clientHeight };
 const clamp = (v: number, hi: number) => Math.max(0, Math.min(v, hi));
+const smooth = () => localPref('enableSmoothScroll', 'true') !== 'false';
 
 /** Where `box` is heading: its target while it glides, else where it stands. */
 export const heading = (box: Box) => scrolls.get(box) ?? pos(box);
@@ -18,21 +20,33 @@ export const stopGlides = () => scrolls.clear();
 
 export function glideTo(box: Box, x: number, y: number) {
     const m = max(box);
-    scrolls.set(box, { x: clamp(x, m.x), y: clamp(y, m.y) });
-    kick();
+    const to = { x: clamp(x, m.x), y: clamp(y, m.y) };
+    const p = pos(box);
+    if (Math.abs(to.x - p.x) < 1 && Math.abs(to.y - p.y) < 1) return void scrolls.delete(box);
+    scrolls.set(box, to);
+    box.scrollTo({ left: to.x, top: to.y, behavior: smooth() ? 'smooth' : 'auto' });
 }
 
+// A target is reached once a scroll lands on it. scrollend says so without reading the offset on every scroll event,
+// which would force a layout each time; Chrome 61 has none and compares.
+const ends = 'onscrollend' in window;
+const boxOf = (e: Event) => (e.target === document ? window : (e.target as Element));
+const arrived = (e: Event) => {
+    const box = boxOf(e);
+    const t = scrolls.get(box);
+    if (!t) return false;
+    if (ends) return true;
+    const p = pos(box);
+    if (Math.abs(t.x - p.x) < 1 && Math.abs(t.y - p.y) < 1) scrolls.delete(box);
+    return true;
+};
+
 // One ring drawn above everything, so a list's overflow never crops it, as Netflix's cursor.
+// Always in the viewport's coordinates: one frame of reference, so every change of place or shape slides.
 const ring = document.createElement('div');
 ring.className = 'nav-cursor';
 let focused: HTMLElement | null = null;
-let at: { x: number; y: number; w: number; h: number } | null = null;
-// Scroll offsets under the cursor last frame: the ring moves with scrolled content at once, only its own moves ease.
-let under: { row: Element | null; wx: number; wy: number; rx: number; ry: number } | null = null;
-const offsets = (el: HTMLElement) => {
-    const row = el.closest('.scroller');
-    return { row, wx: window.scrollX, wy: window.scrollY, rx: row?.scrollLeft ?? 0, ry: row?.scrollTop ?? 0 };
-};
+let shown = false;
 
 // A control about to take the focus (webOS refuses it while a drawer slides in): the ring rides it meanwhile.
 let aimed: HTMLElement | null = null;
@@ -43,95 +57,99 @@ export function aim(el: HTMLElement | null, ms = 600) {
     kick();
 }
 
-const target = () => {
-    const el = aimed?.isConnected && performance.now() < aimEnd ? aimed : focused?.isConnected && document.activeElement === focused ? focused : null;
+function place() {
+    frame = 0;
+    const riding = !!aimed?.isConnected && performance.now() < aimEnd;
+    const el = riding ? aimed : focused?.isConnected && document.activeElement === focused ? focused : null;
     // A hidden control (the player's OSD faded out) shows no ring.
-    if (!el || getComputedStyle(el).visibility === 'hidden') return null;
+    if (!el || getComputedStyle(el).visibility === 'hidden') {
+        ring.style.opacity = '0';
+        shown = false;
+        return;
+    }
     // `data-cursor-box="<id>"` on the control or an ancestor: a panel grown over it (an extension's preview) takes the ring, the focus stays.
     const named = el.closest<HTMLElement>('[data-cursor-box]')?.dataset.cursorBox;
     const box = (named && document.getElementById(named)) || el.querySelector<HTMLElement>('.card-frame') || el;
-    const r = box.getBoundingClientRect();
+    // A panel placed in the page (`position: absolute` in the body) is measured where it will stand, not mid-way through its own opening transform.
+    const r = box !== el && box.offsetParent === document.body ? new DOMRect(box.offsetLeft - window.scrollX, box.offsetTop - window.scrollY, box.offsetWidth, box.offsetHeight) : box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
     const host = el.closest('dialog') ?? document.body;
+    // Where the card will stand once its row and the page have glided: the ring goes there at once, and the page slides the card in under it.
+    const row = el.closest('.scroller');
+    const ahead = row ? heading(row).x - row.scrollLeft : 0;
+    const down = host === document.body && !el.closest('header') ? heading(window).y - window.scrollY : 0;
+    const x = r.left - ahead;
+    const y = r.top - down;
+    const to = { x, y, w: r.width, h: r.height };
+    // Appearing, or moving into a dialog: no slide from the old place.
+    const jump = !shown || ring.parentNode !== host || riding || !smooth() || !to.w || !to.h;
+    if (!jump && Math.abs(to.x - at.x) + Math.abs(to.y - at.y) + Math.abs(to.w - at.w) + Math.abs(to.h - at.h) < 1) return;
     if (ring.parentNode !== host) host.appendChild(ring);
+    // Place and shape slide in one transform animation, run by the compositor: a width or height transition would need the busy main thread every frame.
+    const now = performance.now();
+    const k = 1 - (1 - Math.min(1, (now - slideAt) / SLIDE_MS)) ** 2;
+    const from = { x: from0.x + (at.x - from0.x) * k, y: from0.y + (at.y - from0.y) * k, w: from0.w + (at.w - from0.w) * k, h: from0.h + (at.h - from0.h) * k };
+    slide?.cancel();
+    slide = null;
     ring.style.borderRadius = getComputedStyle(box).borderRadius;
-    return { x: r.left, y: r.top, w: r.width, h: r.height };
-};
+    ring.style.width = `${to.w}px`;
+    ring.style.height = `${to.h}px`;
+    ring.style.transform = `translate(${x}px, ${y}px)`;
+    ring.style.opacity = '1';
+    if (!jump && ring.animate) {
+        slide = ring.animate(
+            [{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${x}px, ${y}px) scale(1, 1)` }],
+            { duration: SLIDE_MS, easing: 'ease-out' },
+        );
+        [from0, slideAt] = [from, now];
+    } else [from0, slideAt] = [to, 0];
+    at = to;
+    shown = true;
+    if (riding) kick();
+}
+// Where the ring was sent last, and the slide toward it: where it was then, and when it started.
+const SLIDE_MS = 140;
+let at = { x: 0, y: 0, w: 0, h: 0 };
+let from0 = at;
+let slideAt = 0;
+let slide: Animation | null = null;
 
 let frame = 0;
-let last = 0;
-let running = false;
-function step(now: number) {
-    frame = 0;
-    // Frame-rate independent ease: 30 % of the way every 16.7 ms; no easing when smooth scrolling is off.
-    const k = localPref('enableSmoothScroll', 'true') === 'false' ? 1 : 1 - Math.pow(0.7, Math.min(now - last, 100) / 16.7);
-    last = now;
-    let busy = false;
-    scrolls.forEach((t, box) => {
-        const p = pos(box);
-        const done = Math.abs(t.x - p.x) < 1 && Math.abs(t.y - p.y) < 1;
-        const x = done ? t.x : p.x + (t.x - p.x) * k;
-        const y = done ? t.y : p.y + (t.y - p.y) * k;
-        if (box === window) window.scrollTo(x, y);
-        else {
-            (box as Element).scrollLeft = x;
-            (box as Element).scrollTop = y;
-        }
-        if (done) scrolls.delete(box);
-        else busy = true;
-    });
-    const t = target();
-    const riding = !!aimed && now < aimEnd;
-    ring.style.opacity = t ? '1' : '0';
-    if (t) {
-        const o = offsets(riding ? aimed! : focused!);
-        if (at && under) {
-            // Into another row: only the page's own scroll carries the ring along.
-            const same = under.row === o.row;
-            const dx = o.wx - under.wx + (same ? o.rx - under.rx : 0);
-            const dy = o.wy - under.wy + (same ? o.ry - under.ry : 0);
-            at = { ...at, x: at.x - dx, y: at.y - dy };
-        }
-        under = o;
-        const from = at ?? t;
-        const lerp = (a: number, b: number) => (Math.abs(b - a) < 0.5 ? b : a + (b - a) * k);
-        at = { x: lerp(from.x, t.x), y: lerp(from.y, t.y), w: lerp(from.w, t.w), h: lerp(from.h, t.h) };
-        ring.style.transform = `translate(${at.x}px, ${at.y}px)`;
-        ring.style.width = `${at.w}px`;
-        ring.style.height = `${at.h}px`;
-        busy ||= at.x !== t.x || at.y !== t.y || at.w !== t.w || at.h !== t.h;
-    } else {
-        at = null;
-        under = null;
-    }
-    running = busy ||= riding;
-    if (busy) kick();
-}
-
 function kick() {
-    if (frame) return;
-    // From rest the first frame eases from now, not from the last motion long ago.
-    if (!running) last = performance.now() - 16.7;
-    running = true;
-    frame = requestAnimationFrame(step);
+    if (!frame) frame = requestAnimationFrame(place);
 }
 
-/** Turns the cursor on: it follows every focus change, scroll and resize. */
+/** Turns the cursor on: it follows every focus change and every change of layout. */
+let installed = false;
 export function installCursor() {
+    if (installed) return;
+    installed = true;
     document.addEventListener('focusin', (e) => {
         focused = e.target as HTMLElement;
         aimed = null;
         kick();
     });
     document.addEventListener('focusout', () => setTimeout(kick));
-    // Capture: a row scrolling sideways does not bubble its scroll to the document.
-    document.addEventListener('scroll', kick, { capture: true, passive: true });
+    // Capture: a row scrolling sideways does not bubble its scroll to the document. A glide's own scroll was already reckoned with;
+    // only other scrolls (a dialog's list, a pointer, a fixed header over the page) move the ring.
+    document.addEventListener(
+        'scroll',
+        (e) => {
+            if (!arrived(e)) kick();
+        },
+        { capture: true, passive: true },
+    );
+    if (ends) document.addEventListener('scrollend', (e) => scrolls.delete(boxOf(e)), { capture: true, passive: true });
     window.addEventListener('resize', kick);
     // A control fading out or sliding in moves without a scroll: its transition's end shows where it settled.
-    document.addEventListener('transitionend', kick, true);
+    document.addEventListener('transitionend', (e) => e.target !== ring && kick(), true);
     // A click that adds or removes content shifts the layout without any scroll; so does an image arriving.
-    // Not attributes: the ring's own style changes every frame and would keep the loop running.
-    new MutationObserver(kick).observe(document.body, { childList: true, subtree: true, characterData: true });
+    // Not attributes: the ring's own style changes and would keep it busy. Not inside a row: cards appended at its end,
+    // a badge or a title filled in a card move no card, and measuring after each would force a layout per frame while rows fill.
+    const shifts = (ms: MutationRecord[]) => ms.some((m) => !(m.target instanceof Element ? m.target : m.target.parentElement)?.closest('.scroller'));
+    new MutationObserver((ms) => shifts(ms) && kick()).observe(document.body, { childList: true, subtree: true, characterData: true });
     // Not a picture in a row: its card's frame keeps its size, and measuring at each of them forced a style pass per poster.
     document.addEventListener('load', (e) => !(e.target as Element).closest?.('.scroller') && kick(), true);
+    // A row above filling grows the page and shifts the focused card down, with no mutation the observer above reports.
+    if (window.ResizeObserver) new ResizeObserver(kick).observe(document.body);
 }

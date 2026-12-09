@@ -12,6 +12,9 @@ import { start } from './lib/inertia';
 import { onSocket } from './player/bus';
 import { ready, setLanguage } from './lib/i18n';
 import { installNav } from './input/nav';
+import { registerUtilityVars } from './lib/utilityVars';
+
+registerUtilityVars();
 
 // Only what this device needs is grafted: TV remote keys, a gamepad once one connects, the Android app's bridge.
 if (isTv()) void import('./input/tvKeys');

@@ -21,18 +21,16 @@ html[data-layout='tv'] :focus,
 html[data-layout='tv'] input.switch:focus-visible {
     outline: none;
 }
-/* The cursor alone marks a focused card: no ring, no white border, no zoom. */
+/* The cursor marks a focused card: no second ring, no white border. */
 html[data-layout='tv'] .group:focus-within .card-frame {
     border-color: rgb(var(--c-edge));
+    box-shadow: none;
 }
 /* A blurred shadow and a gradient under every card are painted again in each band a scroll uncovers: too much for a TV's two cores. */
 html[data-layout='tv'] .card-frame {
     box-shadow: none;
     background-image: none;
     background-color: rgb(var(--c-panel));
-}
-html[data-layout='tv'] .group:focus-within .poster {
-    transform: none;
 }
 .nav-cursor {
     position: fixed;
@@ -43,4 +41,6 @@ html[data-layout='tv'] .group:focus-within .poster {
     outline: 3px solid rgb(var(--c-fg));
     outline-offset: 3px;
     will-change: transform;
+    /* glide.ts slides it, place and shape, in a transform animation from its top left corner. */
+    transform-origin: 0 0;
 }

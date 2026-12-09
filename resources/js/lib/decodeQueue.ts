@@ -8,6 +8,8 @@ addEventListener('keydown', () => (lastKey = performance.now()), true);
 const waiting: { el: HTMLImageElement; src: string; done: () => void }[] = [];
 let running = 0;
 
+// A waiting image is hidden (no src): its frame, the parent, stands in for it.
+const box = (el: Element) => el.parentElement ?? el;
 // Where each waiting image stands, as an observer reports it: reading it here would force a layout of the whole page on every pass.
 const spots = new Map<Element, DOMRectReadOnly | null>();
 const watch = new IntersectionObserver(
@@ -19,7 +21,7 @@ const watch = new IntersectionObserver(
 );
 // shortcut: the rect is the one seen when the image came near, not where it stands now; refresh it on scroll if the order matters.
 const distance = (el: Element) => {
-    const r = spots.get(el);
+    const r = spots.get(box(el));
     return r ? Math.abs(r.top + r.height / 2 - innerHeight / 2) + Math.abs(r.left + r.width / 2 - innerWidth / 2) / 2 : Infinity;
 };
 
@@ -52,11 +54,12 @@ function pump() {
 
 /** The TV holds every decoded picture in its 2 GB: ask for the pixels the frame shows, not the larger default, at a lighter quality. */
 function fit(el: HTMLImageElement, src: string) {
-    const px = Math.ceil((el.clientWidth * devicePixelRatio) / 50) * 50;
+    // The frame's width: the image itself has no box until its src is set.
+    const px = Math.ceil((box(el).clientWidth * devicePixelRatio) / 50) * 50;
     return px > 0 ? src.replace(/fillWidth=\d+/, `fillWidth=${px}`).replace(/quality=\d+/, 'quality=80') : src;
 }
 
-const forget = (el: Element) => (watch.unobserve(el), spots.delete(el));
+const forget = (el: Element) => (watch.unobserve(box(el)), spots.delete(box(el)));
 
 let scheduled = 0;
 const later = () => (scheduled ||= window.setTimeout(() => ((scheduled = 0), pump()), 100));
@@ -64,6 +67,6 @@ const later = () => (scheduled ||= window.setTimeout(() => ((scheduled = 0), pum
 /** Gives `el` its `src` once its turn comes, then calls `done` when it is decoded and can show without a stall. */
 export function queueDecode(el: HTMLImageElement, src: string, done: () => void) {
     waiting.push({ el, src, done });
-    watch.observe(el);
+    watch.observe(box(el));
     later();
 }

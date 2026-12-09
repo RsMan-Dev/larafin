@@ -7,10 +7,10 @@ import type { CardShape } from '../../../types';
 
 const SKELETON = Array.from({ length: 6 }, (_, i): Entry => ({ Id: `${i}`, Name: '', ServerId: '', Type: 'Genre', MediaType: '', ImageBlurHashes: {} }));
 
-/** A home row: skeleton cards until it comes within 200px of the viewport, then its items; nothing when empty. */
+/** A home row: skeleton cards until it comes within a screen of the viewport (a held key must find its cards), then its items; nothing when empty. */
 export function Shelf(props: { title: string; href?: string; shape: CardShape; load: () => Promise<Entry[] | { Items: Entry[] }> }) {
     const [near, setNear] = createSignal(false);
-    const [observe, { remove }] = createViewportObserver({ rootMargin: '200px 0px' });
+    const [observe, { remove }] = createViewportObserver({ rootMargin: '100% 0px' });
     const [items] = createResource(near, () => props.load().then((r) => ('Items' in r ? r.Items : r), () => []));
     return (
         <Row
@@ -25,7 +25,7 @@ export function Shelf(props: { title: string; href?: string; shape: CardShape; l
             href={props.href}
             shape={props.shape}
             items={items() ?? SKELETON}
-            card={items() ? undefined : () => <Skeleton shape={props.shape} />}
+            card={items() ? undefined : () => <Skeleton shape={props.shape} nav />}
         />
     );
 }

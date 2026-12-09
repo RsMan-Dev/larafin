@@ -104,7 +104,13 @@ function panel(root) {
     const caption = size(width) - Math.round((width * 9) / 16);
     width = Math.round(Math.min(innerWidth - 16, Math.max(width, ((all.height + 16 - caption) * 16) / 9)));
     const height = size(width);
-    const left = Math.min(Math.max(8, all.left + (all.width - width) / 2), innerWidth - width - 8);
+    // Grown from the card's own edge on the side of its row it stands on, from its middle elsewhere, and kept inside the row on screen.
+    const lane = root.closest('.scroller')?.getBoundingClientRect() ?? { left: 0, right: innerWidth, width: innerWidth };
+    const lo = Math.max(8, lane.left);
+    const hi = Math.min(innerWidth - 8, lane.right);
+    const at = (all.left + all.width / 2 - lo) / (hi - lo);
+    const from = at < 1 / 3 ? all.left : at > 2 / 3 ? all.right - width : all.left + (all.width - width) / 2;
+    const left = Math.max(lo, Math.min(from, hi - width));
     const top = Math.min(Math.max(8, all.top + (all.height - height) / 2), innerHeight - height - 8);
     Object.assign(pop.style, { left: `${left + scrollX}px`, top: `${top + scrollY}px` });
     // It starts as the card itself, same place and size, then grows: transform only, composited.

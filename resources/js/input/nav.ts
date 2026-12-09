@@ -26,7 +26,9 @@ const scope = (): ParentNode => topLayer() ?? document;
 
 // The control that opened a layer gets the focus back when it closes, so the remote never loses its place.
 let opener: HTMLElement | null = null;
+let last: HTMLElement | undefined;
 document.addEventListener('focusin', (e) => {
+    last = e.target as HTMLElement;
     if (!(e.target as Element).closest(LAYERS)) opener = e.target as HTMLElement;
 });
 
@@ -54,6 +56,51 @@ document.addEventListener('contentvisibilityautostatechange', (e) => (e.target a
 const near = (el: HTMLElement) => !el.closest('[data-skipped]') && visible(el);
 
 const ROW = '.scroller, [data-row]';
+// A control never moves to another row: its row is looked up once, not on every move.
+const rows = new WeakMap<Element, Element | null>();
+const rowOf = (el: Element) => {
+    let row = rows.get(el);
+    if (row === undefined) rows.set(el, (row = el.closest(ROW)));
+    return row;
+};
+
+// Rows that cannot hold the next control, one rect each, so their cards are never measured: those a screen or more away,
+// those behind the focus, every row past the first one up or down, and for a sideways move every row but the focus's own.
+const ruledOut = (root: ParentNode, cur: Element | null | undefined, [dx, dy]: [number, number]) => {
+    const own = cur?.closest(ROW);
+    const c = cur?.getBoundingClientRect();
+    const out = new Set<Element | null>();
+    pending = false;
+    let first: Element | undefined;
+    let gap = Infinity;
+    for (const row of root.querySelectorAll(ROW)) {
+        if (row === own) continue;
+        const r = row.getBoundingClientRect();
+        // A screen from the focus, not from the window: behind a held key the page glides rows late, and the next row may lie far below it.
+        const far = c ? r.bottom < c.top - window.innerHeight || r.top > c.bottom + window.innerHeight : r.bottom < -window.innerHeight || r.top > 2 * window.innerHeight;
+        if (far || (c && (dx ? own : dy > 0 ? r.bottom <= c.top : r.top >= c.bottom))) out.add(row);
+        else if (c && !dx) {
+            const g = dy > 0 ? r.top - c.top : c.bottom - r.bottom;
+            if (g >= gap) out.add(row);
+            else {
+                if (first) out.add(first);
+                [first, gap] = [row, g];
+            }
+        }
+    }
+    // The next row up or down is still filling, with no card yet: the move waits for it instead of jumping past it.
+    pending = !!first && first.matches('[data-filling]') && !first.querySelector(TARGETS);
+    return out;
+};
+let pending = false;
+
+// shortcut: a sideways move within a row measures only its DOM neighbours, as a row lays its cards out in order; a wrapping grid wider than this would miss the line below.
+const WINDOW = 8;
+const neighbours = (row: Element, cur: Element) => {
+    const list = [...row.querySelectorAll<HTMLElement>(TARGETS)];
+    const i = list.indexOf(cur as HTMLElement);
+    return list.slice(Math.max(0, i - WINDOW), i + WINDOW + 1);
+};
 
 /** On screen: inside the window and, for a card, inside its row's box rather than scrolled out of it. */
 const shown = (el: HTMLElement) => {
@@ -66,6 +113,8 @@ const shown = (el: HTMLElement) => {
 
 /** The nearest control in `dir`: by the gap between edges, a sideways offset counting double. */
 function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number], anyLine = false): HTMLElement | undefined {
+    // Visibility is checked only on a control about to win: checking every one cost more than the measuring.
+    // Across lines (`anyLine`) it must also be on screen: a card scrolled out of another row is not where the eye goes.
     const c = cur.getBoundingClientRect();
     let best: HTMLElement | undefined;
     let score = Infinity;
@@ -82,7 +131,7 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         // The fixed header is a line of its own, even over a card scrolled beneath it.
         if ((dx && across > 0 && !anyLine) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
         const s = gap + 2 * across + (across ? along / 4 : 0);
-        if (s < score) {
+        if (s < score && near(el) && (!anyLine || shown(el))) {
             score = s;
             best = el;
         }
@@ -91,6 +140,9 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
 }
 
 const follow = (el: HTMLElement, repeat: boolean) => {
+    const glide = isTv() && !el.closest(LAYERS);
+    // Measured before the focus moves: after it, every read would restyle the cards it leaves and enters.
+    if (glide) aimAt(el);
     // On TV a focused text field opens the on-screen keyboard: arrows only land on it, Enter opens it for typing.
     if (isTv() && isField(el) && !(el as HTMLInputElement).readOnly) {
         (el as HTMLInputElement).readOnly = true;
@@ -98,13 +150,14 @@ const follow = (el: HTMLElement, repeat: boolean) => {
         el.addEventListener('blur', () => unlock(el), { once: true });
     }
     el.focus({ preventScroll: true });
-    if (!isTv() || el.closest(LAYERS)) {
-        // A held key moves at once: queued smooth scrolls would lag behind the focus.
-        const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
-        return;
-    }
-    // On TV the page and its rows glide toward targets (glide.ts): reckoned from where they are heading, a held key never queues scrolls.
+    if (glide) return;
+    // A held key moves at once: queued smooth scrolls would lag behind the focus.
+    const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+};
+
+/** On TV the page and its rows glide toward targets (glide.ts): reckoned from where they are heading, a held key never queues scrolls. */
+const aimAt = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const row = el.closest<HTMLElement>('.scroller');
     let dx = 0;
@@ -135,6 +188,8 @@ let moving = false;
 // A held arrow moves at most this often, so the eye can follow the cursor.
 const REPEAT_MS = 150;
 let lastMove = 0;
+/** When the remote last moved the focus: work that can wait skips that frame, so a move and a batch of cards never share one. */
+export const movedAt = () => lastMove;
 function onKey(e: KeyboardEvent) {
     // The player reads its own keys; on TV only the arrows that move the focus through its OSD come here.
     const inPlayer = location.pathname.endsWith('/play');
@@ -172,15 +227,32 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving || (e.repeat && e.timeStamp - lastMove < REPEAT_MS)) return;
+    // A held key waits for the page to come within a quarter screen: the ring holds the centre, but the cards under it must not fall far behind.
+    if (e.repeat && isTv() && Math.abs(heading(window).y - window.scrollY) > window.innerHeight / 4) return;
     lastMove = e.timeStamp;
     moving = true;
     requestAnimationFrame(() => (moving = false));
-    const items = [...scope().querySelectorAll<HTMLElement>(TARGETS)].filter(near);
-    const cur = items.find((el) => el === document.activeElement);
+    const root = scope();
+    const active = document.activeElement as HTMLElement | null;
+    // A control moved in the page (a list re-ordering its entries) drops the focus to the body: the move goes on from it, not from the top.
+    const was = active && active !== document.body ? active : last;
+    const cur = was?.isConnected && root.contains(was) && was.matches(TARGETS) && near(was) ? was : undefined;
+    const all = [...root.querySelectorAll<HTMLElement>(TARGETS)];
+    // Up from the page reaches the fixed header only once nothing of the page lies above: over the page, it stands nearer than the row above.
+    const up = dir[1] < 0 && !!cur?.closest('main');
+    const among = (skip: Set<Element | null>) => all.filter((el) => !skip.has(rowOf(el)) && !(up && el.closest('header')));
     // Only what lies on screen in that direction counts, never the document order.
     // Left or right with nothing on this line takes the nearest control that way above or below (a season list starting left of the buttons).
-    // That fallback only takes what is on screen: a card scrolled out of another row is not where the eye goes.
-    const next = cur ? (nearest(cur, items, dir) ?? (dir[0] ? nearest(cur, items.filter(shown), dir, true) : undefined)) : (items.find((el) => el.closest('main')) ?? items[0]);
+    const own = cur?.closest(ROW);
+    const skip = cur && !(dir[0] && own) ? ruledOut(root, cur, dir) : undefined;
+    // The next row up or down still waits for its first card: the move waits too, rather than jump past it.
+    const next = cur
+        ? skip && dir[1] && pending
+            ? undefined
+            : (nearest(cur, skip ? among(skip) : neighbours(own!, cur), dir) ??
+          (dir[0] ? nearest(cur, among(ruledOut(root, undefined, dir)), dir, true) : nearest(cur, among(ruledOut(root, undefined, dir)), dir)) ??
+          (up ? nearest(cur, all.filter((el) => el.closest('header')), dir) : undefined))
+        : (all.find((el) => el.closest('main') && near(el)) ?? all.find(near));
     if (next) follow(next, e.repeat);
     // On TV, Left with nothing further left anywhere opens the side drawer, as the remote has no other way to it.
     else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();
@@ -188,7 +260,6 @@ function onKey(e: KeyboardEvent) {
     else if (isTv() && dir[0] > 0 && topLayer()?.matches('[data-drawer]')) refocus(topLayer()!);
 }
 document.addEventListener('keydown', onKey);
-if (isTv()) installCursor();
 
 /**
  * Called on every page change: arrows already work everywhere once this module is loaded; this only gives a remote,
@@ -202,6 +273,8 @@ let timer = 0;
 let pressed = false;
 document.addEventListener('keydown', () => (pressed = true), true);
 export function installNav() {
+    // Here, not at import: the layout preference is per user, known only once the page's props are read.
+    if (isTv()) installCursor();
     clearTimeout(timer);
     stopGlides();
     pressed = false;

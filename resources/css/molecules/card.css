@@ -4,6 +4,10 @@
         transform 375ms ease,
         opacity 100ms ease-out;
 }
+/* A poster still waiting its turn in the TV's decode queue: no box, so no alt-text fallback tree. */
+.poster:not([src]) {
+    display: none;
+}
 .group:hover .poster,
 .group:focus-within .poster {
     transform: scale(1.025);
@@ -11,7 +15,6 @@
 .card-frame {
     aspect-ratio: var(--card-ratio);
     background-image: linear-gradient(0deg, rgb(var(--c-ink)), 25%, rgb(var(--c-panel)));
-    box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.3);
 }
 
 /* One ring around the picture: the link spans the title too, so its own outline would draw a second one. */
@@ -20,4 +23,23 @@
 }
 .group:focus-within .card-frame {
     box-shadow: 0 0 0 2px rgb(var(--c-fg));
+}
+
+/* A card's height: its picture, its two-line caption (3.525rem) and the row's padding (0.75rem). */
+html[data-layout='tv'] .scroller[data-filling='portrait'] {
+    min-height: calc(var(--card-portrait) * 1.5 + 4.275rem);
+}
+html[data-layout='tv'] .scroller[data-filling='backdrop'] {
+    min-height: calc(var(--card-backdrop) * 0.5625 + 4.275rem);
+}
+html[data-layout='tv'] .scroller[data-filling='square'] {
+    min-height: calc(var(--card-square) + 4.275rem);
+}
+/* Its own stacking context: a card joining a row paints alone, the row's other cards reuse their cached painting. */
+html[data-layout='tv'] .scroller > * {
+    isolation: isolate;
+}
+/* TV: the cursor alone marks the focus, the picture does not zoom. Its fade-in is composited while it runs: a standing layer per poster would cost every frame. */
+html[data-layout='tv'] .group:focus-within .poster {
+    transform: none;
 }

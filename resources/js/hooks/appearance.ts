@@ -1,9 +1,15 @@
-import { localPref } from '../lib/prefs';
+import { localKey, localPref } from '../lib/prefs';
+
+// Every card asks, many times: the answer is kept until the user or the layout setting changes.
+let tv: { key: string; is: boolean } | null = null;
 
 /** The TV layout, chosen in the display preferences or, in auto, on a TV browser as jellyfin-web detects it. */
 export const isTv = (): boolean => {
+    const key = localKey('layout');
+    if (tv?.key === key) return tv.is;
     const layout = localPref('layout', 'auto');
-    return layout === 'tv' || ((layout === 'auto' || layout === 'experimental') && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent));
+    tv = { key, is: layout === 'tv' || ((layout === 'auto' || layout === 'experimental') && /\btv\b|tizen|web0s|webos|smart-?tv|xbox|\baft[a-z]/i.test(navigator.userAgent)) };
+    return tv.is;
 };
 
 const PALETTES = ['appletv', 'blueradiance', 'dark', 'light', 'purplehaze', 'wmc'];
@@ -25,5 +31,5 @@ export function applyAppearance(component: string): void {
 }
 
 // Other tabs and the preferences page change the settings without a reload.
-window.addEventListener('storage', () => applyAppearance(current));
-window.addEventListener('larafin:pref', () => applyAppearance(current));
+window.addEventListener('storage', () => ((tv = null), applyAppearance(current)));
+window.addEventListener('larafin:pref', () => ((tv = null), applyAppearance(current)));
