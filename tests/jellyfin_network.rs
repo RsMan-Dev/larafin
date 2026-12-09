@@ -12,6 +12,8 @@ const AUTH: &str = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", V
 
 #[laravel::test]
 async fn the_dashboard_network_settings_hold(app: Application) -> laravel::Result<()> {
+    // The settings live on the local disk, which parallel tests share unless faked.
+    let _local = laravel::storage::fake("local")?;
     dashboard::save("system", &json!({})).await?;
     let mut user = User::factory().create().await?;
     let token = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.assert_ok().json()["AccessToken"].as_str().unwrap().to_owned();
@@ -41,9 +43,6 @@ async fn the_dashboard_network_settings_hold(app: Application) -> laravel::Resul
     app.get("/QuickConnect/Enabled").await.assert_ok().assert_json(json!(false));
     app.post("/QuickConnect/Initiate").header("authorization", AUTH).await.assert_unauthorized();
     app.post("/ClientLog/Document").header("authorization", bearer.as_str()).header("content-type", "text/plain").body("hello").await.assert_forbidden();
-    // The test disk outlives this test: the next test binaries must see the defaults again.
-    dashboard::save("network", &json!({})).await?;
-    dashboard::save("system", &json!({})).await?;
     Ok(())
 }
 

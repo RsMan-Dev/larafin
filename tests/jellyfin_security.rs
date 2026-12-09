@@ -60,6 +60,8 @@ async fn wrong_passwords_lock_the_account_out(app: Application) -> laravel::Resu
 
 #[laravel::test]
 async fn remote_access_and_schedules_are_enforced(app: Application) -> laravel::Result<()> {
+    // The settings live on the local disk, which parallel tests share unless faked.
+    let _local = laravel::storage::fake("local")?;
     // The test disk is shared: no local network left over from another test.
     app::jellyfin::api::dashboard::save("network", &json!({})).await?;
     let mut user = User::factory().create().await?;
@@ -161,6 +163,8 @@ async fn a_user_without_transcoding_gets_direct_play_only(app: Application) -> l
 
 #[laravel::test]
 async fn the_login_screen_lists_visible_users_only(app: Application) -> laravel::Result<()> {
+    // The settings live on the local disk, which parallel tests share unless faked.
+    let _local = laravel::storage::fake("local")?;
     app::jellyfin::api::dashboard::save("network", &json!({})).await?;
     let mut shown = User::factory().create().await?;
     with_policy(&mut shown, UserPolicy { is_hidden: false, ..Default::default() }).await?;
