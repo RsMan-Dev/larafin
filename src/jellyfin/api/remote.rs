@@ -8,7 +8,7 @@ use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard::{Capabilities, PlayState, QueueItem};
@@ -134,7 +134,7 @@ pub async fn playstate(Authenticated(me): Authenticated<User>, Params((session, 
 
 /// `POST /sessions/{id}/system/{command}` and `/command/{command}`: a general command without arguments.
 pub async fn named(Authenticated(me): Authenticated<User>, Params((session, name)): Params<(String, String)>) -> laravel::Result<NoContent> {
-    command(&me, &session, "GeneralCommand", General { name, arguments: Map::<String, Value>::new() }).await
+    command(&me, &session, "GeneralCommand", General { name, arguments: std::collections::BTreeMap::<String, String>::new() }).await
 }
 
 #[laravel::input]

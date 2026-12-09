@@ -6,7 +6,6 @@ use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
@@ -824,7 +823,7 @@ pub async fn empty_page() -> Json<Page> {
 }
 
 /// Special features and local trailers: an empty array.
-pub async fn empty_list() -> Json<Vec<Value>> {
+pub async fn empty_list() -> Json<Vec<String>> {
     Json(Vec::new())
 }
 
