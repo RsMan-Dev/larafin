@@ -351,8 +351,9 @@ pub async fn start(id: &str) -> laravel::Result<()> {
             RefreshGuide.dispatch().await?;
         }
         id => {
+            // A running job stays reserved in the table; a progress left by a worker killed mid-run must not block a new run.
             let payloads: Vec<String> = db::table("jobs").pluck("payload").await?;
-            let busy = laravel::cache::get::<f64>(&task_work::progress_key(id)).await?.is_some() || payloads.iter().any(|p| of_task(p, id, "RunTask"));
+            let busy = payloads.iter().any(|p| of_task(p, id, "RunTask"));
             if !busy {
                 RunTask { id: id.to_owned() }.dispatch().await?;
             }

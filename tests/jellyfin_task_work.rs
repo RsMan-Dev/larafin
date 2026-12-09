@@ -246,6 +246,16 @@ async fn a_running_task_shows_its_progress_and_stops_on_request(app: Application
 }
 
 #[laravel::test]
+async fn a_task_left_running_by_a_killed_worker_runs_again(app: Application) -> laravel::Result<()> {
+    let auth = admin_auth(&app).await;
+    laravel::cache::put(&task_work::progress_key("KeyframeExtraction"), 0.0, 1.days()).await?;
+    let queue = laravel::queue::fake();
+    app.post("/ScheduledTasks/Running/KeyframeExtraction").header("authorization", &auth).await.assert_no_content();
+    assert_eq!(queue.pushed::<app::jobs::RunTask>().len(), 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn trickplay_runs_only_for_libraries_that_enable_it(app: Application) -> laravel::Result<()> {
     let auth = admin_auth(&app).await;
     let on = create!(Library { name: "On", kind: "movies", paths: db::Json(vec!["".into()]), options: Some(json!({ "EnableTrickplayImageExtraction": true })) }).await?;
