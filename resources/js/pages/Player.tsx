@@ -50,6 +50,9 @@ type PlayerProps = {
 
 const TICKS_PER_SECOND = 10_000_000;
 const HIDE_AFTER_MS = 3000;
+const SETTLE_MS = 1200;
+const AIM_EVERY_MS = 150;
+const AIM_FASTER_AFTER_MS = 2000;
 const NEXT_BEFORE_SECONDS = 30;
 const DOUBLE_TAP_MS = 300;
 
@@ -183,9 +186,19 @@ export default function Player(props: PlayerProps) {
     // Only the direction counts: the lengths are the user's skip preferences, as in jellyfin-web.
     const step = (dir: number) => (dir < 0 ? -(Number(prefs().skipBackLength) || 10000) / 1000 : (Number(prefs().skipForwardLength) || 30000) / 1000);
     const jump = (dir: number) => skip(step(dir));
-    // On TV the arrows move a position shown on the bar; OK plays from it, Back drops it.
+    // On TV the arrows move a position shown on the bar; it plays from there a moment after the last arrow, or at once on OK; Back drops it.
     const [pending, setPending] = createSignal<number | null>(null);
-    const aim = (dir: number) => setPending(clamp((pending() ?? video.currentTime) + step(dir), 0, total() || 0));
+    const settle = debounce(() => pending() !== null && applyPending(), SETTLE_MS);
+    // A held arrow moves the position a few steps a second, faster after a while, as Netflix's scrubbing: at the key repeat rate it would cross a film in seconds.
+    let held = { since: 0, last: 0 };
+    const aim = (dir: number) => {
+        const now = performance.now();
+        if (now - held.last < AIM_EVERY_MS) return;
+        held.last = now;
+        const pace = now - held.since > AIM_FASTER_AFTER_MS ? 4 : 1;
+        setPending(clamp((pending() ?? video.currentTime) + pace * step(dir), 0, total() || 0));
+        settle();
+    };
     const applyPending = () => {
         seek(pending()!);
         setPending(null);
@@ -281,24 +294,39 @@ export default function Player(props: PlayerProps) {
     // On TV the arrows move the focus through the OSD (nav.ts); on the bar, sideways ones pick a position and OK plays from it or pauses.
     const onBar = () => document.activeElement?.getAttribute('role') === 'slider';
     const tvActions = (): KeyActions => {
-        const { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, ...rest } = actions;
-        if (!onBar()) return rest;
+        const { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Escape, ...rest } = actions;
+        // Back first hides the OSD over a playing video, as a remote's Back closes what is open before it leaves.
+        const back = { Escape: () => (shownBefore && !video.paused && pending() === null && !openMenu() ? setVisible(false) : Escape()) };
+        if (!onBar()) return { ...rest, ...back };
         const seekKeys: KeyActions = props.live ? {} : { ArrowLeft: () => aim(-1), ArrowRight: () => aim(1) };
-        return { ...rest, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
+        return { ...rest, ...back, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
     };
     const onKey = keyHandler(() => (isTv() ? tvActions() : actions), wake);
     // With the OSD hidden, or the focused control gone (skip intro once pressed), a remote key only shows the OSD, on the bar;
     // a control still on screen (skip intro) keeps OK.
     const WAKE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
+    // Whether the OSD showed before this key: every key wakes it before its action runs.
+    let shownBefore = false;
     const onHidden = (e: KeyboardEvent) => {
+        shownBefore = visible();
+        if (!e.repeat) held = { since: performance.now(), last: 0 };
         const a = document.activeElement as HTMLElement | null;
         const lost = !a || a === document.body;
+        // Down from the bar goes to play/pause below its start, not to whichever button stands nearest its middle.
+        if (visible() && e.key === 'ArrowDown' && onBar()) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            wake();
+            return document.querySelector<HTMLElement>('[data-play]')?.focus();
+        }
         if ((visible() && !lost) || !WAKE_KEYS.includes(e.key)) return;
         if (e.key === 'Enter' && !lost && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
         e.preventDefault();
         e.stopImmediatePropagation();
         wake();
         document.querySelector<HTMLElement>('[role=slider]')?.focus();
+        // Sideways, the first press already moves the position, as jellyfin-web's seeks with its OSD closed.
+        if (!props.live && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) aim(e.key === 'ArrowLeft' ? -1 : 1);
     };
 
     let lastTap = { at: 0, side: 0 };

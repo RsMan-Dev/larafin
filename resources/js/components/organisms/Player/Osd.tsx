@@ -173,6 +173,7 @@ export default function Osd(props: {
                     <button
                         type="button"
                         data-nav
+                        data-play
                         aria-label={props.paused ? t('player.controls.play') : t('player.controls.pause')}
                         class="icon big"
                         onClick={props.onTogglePlay}
