@@ -331,17 +331,21 @@ async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> larav
 async fn the_fmp4_header_comes_from_the_running_job_not_a_new_one(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let film = film_of("late-header.mkv", 200, json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
-    let query = format!("VideoCodec=hevc&AudioCodec=aac&SegmentContainer=mp4&ApiKey={token}");
-    // The player asks for both at once: the header while the run of segment 30 has not filled it yet.
-    let (segment, header) = tokio::join!(app.get(format!("/Videos/{id}/hls1/main/30.mp4?{query}")), async {
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        app.get(format!("/Videos/{id}/hls1/main/-1.mp4?{query}")).await
-    });
-    segment.assert_ok();
-    let header = header.assert_ok().text();
-    assert!(header.ends_with("moov"), "{header}");
+    let token = token(&app, &user).await;
+    // The player asks for both at once, in either order, before the first run has written the header.
+    for (name, first, then) in [("late-header.mkv", "30", "-1"), ("header-first.mkv", "-1", "30")] {
+        let film = film_of(name, 200, json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+        let id = film.id.simple().to_string();
+        let query = format!("VideoCodec=hevc&AudioCodec=aac&SegmentContainer=mp4&ApiKey={token}");
+        let (a, b) = tokio::join!(app.get(format!("/Videos/{id}/hls1/main/{first}.mp4?{query}")), async {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            app.get(format!("/Videos/{id}/hls1/main/{then}.mp4?{query}")).await
+        });
+        let (header, segment) = if first == "-1" { (a, b) } else { (b, a) };
+        segment.assert_ok();
+        let header = header.assert_ok().text();
+        assert!(header.ends_with("moov"), "{name}: {header}");
+    }
     // A run from 0 for the header killed the one the player reads, which answered 503.
     assert_eq!(calls(&["late-header.mkv", "-f hls"]).len(), 1);
     Ok(())

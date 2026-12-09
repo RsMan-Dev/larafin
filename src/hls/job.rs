@@ -136,7 +136,7 @@ pub async fn segment(
     // DynamicHlsController: a segment behind the encoder, or more than 24 seconds past it, restarts it.
     let gap = (24.0 / length).floor().max(1.0) as i64;
     let running = JOBS.lock().unwrap().get(key).cloned();
-    let job = match running {
+    let mut job = match running {
         Some(job) if job.files.at(n).exists() => job,
         // The header is the same from any run of a plan: one started for it killed the run the player reads.
         Some(job) if n < 0 && job.ended().is_none() => job,
@@ -192,7 +192,11 @@ pub async fn segment(
         }
         match ended {
             Some(Some(error)) => return Ok(Made::Failed(error)),
-            Some(None) => return Ok(Made::Stopped),
+            // Restarted for a later segment: the header comes from the run that took its place.
+            Some(None) => match JOBS.lock().unwrap().get(key).filter(|next| n < 0 && !Arc::ptr_eq(next, &job)) {
+                Some(next) => job = next.clone(),
+                None => return Ok(Made::Stopped),
+            },
             None if since.elapsed() > WAIT => {
                 return Ok(Made::Failed(format!("no segment {n} after {} s", WAIT.as_secs())));
             }
