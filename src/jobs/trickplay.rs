@@ -77,7 +77,7 @@ pub struct GenerateTrickplay {
     pub item_id: Uuid,
 }
 
-#[job]
+#[job(timeout = 2.hours())]
 impl GenerateTrickplay {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let Some(mut item) = Item::query().with(Item::media).filter(Item::id.eq(self.item_id)).first().await? else { return Ok(()) };

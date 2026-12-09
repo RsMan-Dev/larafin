@@ -17,7 +17,7 @@ pub struct IdentifyItem {
     pub item_id: Uuid,
 }
 
-#[job]
+#[job(timeout = 30.minutes())]
 impl IdentifyItem {
     async fn handle(self, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
         if tmdb.key.is_none() {

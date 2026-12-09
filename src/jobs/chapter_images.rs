@@ -18,7 +18,7 @@ pub struct ExtractChapterImages {
     pub item_id: Uuid,
 }
 
-#[job]
+#[job(timeout = 2.hours())]
 impl ExtractChapterImages {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         extract(self.item_id, &transcoding.ffmpeg).await

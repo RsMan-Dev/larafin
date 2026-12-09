@@ -28,7 +28,7 @@ pub struct RefreshItem {
     pub regenerate_trickplay: bool,
 }
 
-#[job]
+#[job(timeout = 30.minutes())]
 impl RefreshItem {
     async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
         if self.replace_all_metadata && tmdb.key.is_some() {

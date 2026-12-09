@@ -7,7 +7,7 @@ use crate::models::SeriesTimer;
 #[derive(Queueable)]
 pub struct RefreshGuide;
 
-#[job]
+#[job(timeout = 2.hours())]
 impl RefreshGuide {
     async fn handle(self) -> laravel::Result<()> {
         guide::refresh().await?;

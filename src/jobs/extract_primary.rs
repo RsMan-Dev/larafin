@@ -16,7 +16,7 @@ pub struct ExtractPrimary {
     pub item_id: Uuid,
 }
 
-#[job]
+#[job(timeout = 30.minutes())]
 impl ExtractPrimary {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let Some(mut item) = Item::find(self.item_id).await? else { return Ok(()) };

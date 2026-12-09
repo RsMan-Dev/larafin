@@ -15,7 +15,7 @@ pub struct ScanLibrary {
     pub library_id: Uuid,
 }
 
-#[job]
+#[job(timeout = 12.hours())]
 impl ScanLibrary {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let library = Library::find_or_fail(self.library_id).await?;

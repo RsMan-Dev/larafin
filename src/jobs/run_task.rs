@@ -8,7 +8,8 @@ pub struct RunTask {
     pub id: String,
 }
 
-#[job]
+/// A Jellyfin task walks the whole library: the worker's minute would cut it off.
+#[job(timeout = 12.hours())]
 impl RunTask {
     async fn handle(self) -> laravel::Result<()> {
         task_work::execute(&self.id).await
