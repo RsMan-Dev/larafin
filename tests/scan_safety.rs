@@ -174,3 +174,38 @@ async fn a_moved_or_renamed_file_keeps_its_user_data(_app: Application) -> larav
     }
     Ok(())
 }
+
+/// A film, and an ffprobe that fails while a `broken` file sits beside it and otherwise gives the file's size as its
+/// duration in seconds.
+fn flaky_probe_app() -> Application {
+    let app = media_app("flaky", &[("movies/Alien (1979)/Alien (1979).mkv", "1234")]);
+    let script = format!(
+        "#!/bin/sh\n[ -f '{}' ] && exit 1\nfor f; do :; done\necho \"{{\\\"streams\\\":[{{\\\"index\\\":0,\\\"codec_type\\\":\\\"video\\\",\\\"codec_name\\\":\\\"h264\\\"}}],\\\"format\\\":{{\\\"duration\\\":\\\"$(wc -c < \"$f\")\\\"}}}}\"\n",
+        root("flaky").join("broken").display()
+    );
+    std::fs::write(root("flaky").join("ffprobe.sh"), script).unwrap();
+    std::fs::write(root("flaky").join("broken"), "").unwrap();
+    app
+}
+
+#[laravel::test(app = flaky_probe_app)]
+async fn a_file_ffprobe_failed_on_or_that_was_replaced_is_read_again(_app: Application) -> laravel::Result<()> {
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let probe = root("flaky").join("ffprobe.sh");
+    let probe = probe.to_str().unwrap();
+    let film = || async { Item::query().with(Item::media).filter(Item::kind.eq("Movie")).first_or_fail().await };
+    assert_eq!(scan(&films, probe).await?.added, 1);
+    assert!(film().await?.media_data().is_none_or(|m| m.streams.is_empty()));
+    assert!(scan(&films, probe).await?.updated_ids.is_empty(), "a file still unreadable is not reported as updated");
+
+    std::fs::remove_file(root("flaky").join("broken")).unwrap();
+    assert_eq!(scan(&films, probe).await?.updated_ids.len(), 1);
+    let read = film().await?;
+    assert_eq!((read.media_data().map(|m| m.streams.len()), read.runtime_seconds), (Some(1), Some(4)));
+    assert!(scan(&films, probe).await?.updated_ids.is_empty(), "an unchanged file is not read again");
+
+    std::fs::write(root("flaky").join("movies/Alien (1979)/Alien (1979).mkv"), "123456789").unwrap();
+    assert_eq!(scan(&films, probe).await?.updated_ids.len(), 1);
+    assert_eq!(film().await?.runtime_seconds, Some(9), "a replaced file is read again");
+    Ok(())
+}

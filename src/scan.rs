@@ -209,11 +209,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         let known = members.iter().find_map(|m| owners.get(m.2).copied());
         if kind == 1 {
             match known {
-                Some(n) if stored_files(&items[n]) != files => {
-                    refresh_stack(ffprobe, items[n].id, &files).await?;
-                    counts.updated_ids.push(items[n].id);
-                }
-                Some(_) => {}
+                Some(n) => reprobe_if_stale(ffprobe, &items[n], &files, counts).await?,
                 None => {
                     let id = create_item(library, ffprobe, listed, items, root, &files, None, None).await?;
                     counts.added += 1;
@@ -222,6 +218,11 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
             }
             continue;
         }
+        for m in &members {
+            if let Some(&n) = owners.get(m.2).filter(|&&n| stored_files(&items[n]) == [m.2]) {
+                reprobe_if_stale(ffprobe, &items[n], &[m.2], counts).await?;
+            }
+        }
         let mut primary = known.map(|n| items[n].primary_version_id.unwrap_or(items[n].id));
         let names = if tv && members.len() > 1 { version_names(&members).into_iter().map(Some).collect() } else { vec![None; members.len()] };
         for (i, m) in members.iter().enumerate().filter(|(_, m)| !owners.contains_key(m.2)) {
@@ -229,6 +230,27 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
             primary = primary.or(Some(id));
             counts.added += 1;
             counts.added_ids.push(id);
+        }
+    }
+    Ok(())
+}
+
+/// Reads again an item whose parts changed, whose file was replaced (another size, or written since the item was),
+/// or that ffprobe could not read the last time.
+async fn reprobe_if_stale(ffprobe: &str, item: &Item, files: &[&str], counts: &mut Counts) -> laravel::Result<()> {
+    let unprobed = item.media_data().is_none_or(|m| m.streams.is_empty());
+    let disk = storage::disk("media")?;
+    let (mut size, mut newest) = (0, None);
+    for file in files {
+        let meta = disk.metadata(file).await?;
+        size += meta.size as i64;
+        newest = newest.max(meta.last_modified.and_then(|t| laravel::time::Timestamp::try_from(t).ok()));
+    }
+    let replaced = item.size.is_some_and(|s| s != size) || newest.is_some_and(|t| t > item.updated_at);
+    if stored_files(item) != files || replaced || unprobed {
+        // A file ffprobe still cannot read is not news.
+        if refresh_stack(ffprobe, item.id, files).await? || !unprobed {
+            counts.updated_ids.push(item.id);
         }
     }
     Ok(())
@@ -275,15 +297,17 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
     Ok(())
 }
 
-/// Rewrites a stack's item for the parts now on disk: the first is its file, the others its `additional_parts`.
-pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<()> {
+/// Rewrites a stack's item for the parts now on disk: the first is its file, the others its `additional_parts`. True
+/// when ffprobe read the first part.
+pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::Result<bool> {
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
-    let Some(library_id) = item.library_id else { return Ok(()) };
+    let Some(library_id) = item.library_id else { return Ok(false) };
     let library = Library::query().filter(Library::id.eq(library_id)).first_or_fail().await?;
     let (media, runtime, size, _) = media_of(ffprobe, &library, files).await?;
     update!(item { path: Some(files[0].to_owned()), runtime_seconds: runtime, size: Some(size) }).await?;
+    let probed = !media.streams.is_empty();
     item.save_media(media).await?;
-    Ok(())
+    Ok(probed)
 }
 
 /// Adds a recording being written as an item of its recordings library: with `series_root` (the folder holding its
