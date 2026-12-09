@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use laravel::OrAbort;
@@ -28,20 +28,26 @@ fn dir(channel: Uuid) -> laravel::Result<PathBuf> {
     disk_file("local", &format!("live-hls/{}", channel.simple()))
 }
 
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// The channels whose live encode runs, each holding a tuner.
 pub fn running() -> Vec<Uuid> {
-    SESSIONS.lock().unwrap().iter().filter(|(_, s)| s.process.running()).map(|(id, _)| *id).collect()
+    SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|(_, s)| s.process.running()).map(|(id, _)| *id).collect()
 }
 
 /// The variant playlist of a channel, starting its encode if needed; segments are named `hls/live/{n}.ts?{query}`.
 /// A new encode on a tuner whose streams are all taken is a 500, as Jellyfin's unmapped `LiveTvConflictException`.
 pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String> {
     let index = dir(channel.id)?.join("index.m3u8");
-    if !alive(channel.id) && recorder::tuner_full(channel).await? {
-        return Err(laravel::abort(500));
+    {
+        // Two viewers at once would both see a free tuner, then both start an encode on it.
+        let _turn = STARTING.lock().await;
+        if !alive(channel.id) && recorder::tuner_full(channel).await? {
+            return Err(laravel::abort(500));
+        }
+        let host = TunerHost::find(channel.tuner_host_id).await?.or_abort(404)?;
+        start(channel, &host)?;
     }
-    let host = TunerHost::find(channel.tuner_host_id).await?.or_abort(404)?;
-    start(channel, &host)?;
     // The first segment takes a few seconds: the tuner has to send a key frame and ffmpeg a whole segment.
     for _ in 0..100 {
         if let Ok(text) = std::fs::read_to_string(&index) {
@@ -59,7 +65,7 @@ pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String>
 
 /// Segment `n` of the channel's encode, while it is still in the playlist.
 pub fn segment(channel: Uuid, n: u32) -> laravel::Result<Vec<u8>> {
-    if let Some(session) = SESSIONS.lock().unwrap().get_mut(&channel) {
+    if let Some(session) = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).get_mut(&channel) {
         session.seen = Instant::now();
     }
     std::fs::read(dir(channel)?.join(format!("{n}.ts"))).map_err(|_| laravel::abort(404))
@@ -67,7 +73,7 @@ pub fn segment(channel: Uuid, n: u32) -> laravel::Result<Vec<u8>> {
 
 /// Stops the channel's encode and drops its segments.
 pub fn stop(channel: Uuid) {
-    SESSIONS.lock().unwrap().remove(&channel);
+    SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).remove(&channel);
     if let Ok(dir) = dir(channel) {
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -75,18 +81,18 @@ pub fn stop(channel: Uuid) {
 
 /// Stops the encodes nobody asked for lately, and those whose ffmpeg exited; run every 10 seconds.
 pub async fn reap() -> laravel::Result<()> {
-    let stale: Vec<Uuid> = SESSIONS.lock().unwrap().iter().filter(|(_, s)| s.seen.elapsed() > IDLE || !s.process.running()).map(|(id, _)| *id).collect();
+    let stale: Vec<Uuid> = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|(_, s)| s.seen.elapsed() > IDLE || !s.process.running()).map(|(id, _)| *id).collect();
     stale.into_iter().for_each(stop);
     Ok(())
 }
 
 fn alive(channel: Uuid) -> bool {
-    SESSIONS.lock().unwrap().get(&channel).is_some_and(|s| s.process.running())
+    SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).get(&channel).is_some_and(|s| s.process.running())
 }
 
 /// Starts ffmpeg on the tuner stream unless it already runs; H.264 and stereo AAC, as Jellyfin's live transcode.
 fn start(channel: &Channel, host: &TunerHost) -> laravel::Result<()> {
-    let mut sessions = SESSIONS.lock().unwrap();
+    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(session) = sessions.get_mut(&channel.id).filter(|s| s.process.running()) {
         session.seen = Instant::now();
         return Ok(());

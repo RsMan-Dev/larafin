@@ -3,6 +3,9 @@
 
 use std::fmt::Write;
 
+/// Bytes a query value cannot hold as is.
+const QUERY_VALUE: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS.add(b' ').add(b'"').add(b'#').add(b'%').add(b'&').add(b'+').add(b'/').add(b'=').add(b'?');
+
 use crate::jellyfin::device_profile::{self as dp, CodecProfile, DeviceProfile, DirectPlayProfile, ProfileCondition, SubtitleProfile, TranscodingProfile};
 use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
 
@@ -223,7 +226,8 @@ impl Plan {
             (false, None) => u.push_str("/stream?"),
         }
         let direct = self.is_direct_stream();
-        let mut add = |k: &str, v: &dyn std::fmt::Display| _ = write!(u, "&{k}={v}");
+        // Values are encoded: a base64 DeviceId holds `+`, `/` and `=`; commas of codec lists stay readable.
+        let mut add = |k: &str, v: &dyn std::fmt::Display| _ = write!(u, "&{k}={}", percent_encoding::utf8_percent_encode(&v.to_string(), QUERY_VALUE));
         if !device_id.is_empty() {
             add("DeviceId", &device_id);
         }

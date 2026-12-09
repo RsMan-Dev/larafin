@@ -53,7 +53,7 @@ pub fn scheduled(schedules: &[AccessSchedule], at: Timestamp) -> bool {
     let hour = f64::from(local.hour()) + f64::from(local.minute()) / 60.0 + f64::from(local.second()) / 3600.0;
     schedules.iter().any(|s| {
         let days = match s.day_of_week.as_str() {
-            "Everyday" => (0..7).any(|d| d == day),
+            "Everyday" => true,
             "Weekday" => (1..=5).contains(&day),
             "Weekend" => day == 0 || day == 6,
             name => crate::jellyfin::import::DAYS.iter().position(|d| *d == name).is_some_and(|d| d == day as usize),

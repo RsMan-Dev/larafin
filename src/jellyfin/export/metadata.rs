@@ -67,8 +67,11 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
                 put(&mut fields, &columns, "Album", item.album.clone());
             }
             let airs = [item.airs_before_season, item.airs_after_season, item.airs_before_episode];
-            if columns.contains("Data") && airs.iter().any(Option::is_some) {
-                fields = fields.set("Data", with_airs(table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).value("Data").await?, airs));
+            if columns.contains("Data")
+                && airs.iter().any(Option::is_some)
+                && let Some(data) = with_airs(table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).value("Data").await?, airs)
+            {
+                fields = fields.set("Data", data);
             }
             table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).update(fields).await?;
         }
@@ -118,12 +121,16 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
 
 /// Sets `name` when Jellyfin has that column.
 /// An episode's `Data` JSON with where it airs, other keys kept; Jellyfin reads these three from there alone.
-fn with_airs(data: Option<String>, airs: [Option<i32>; 3]) -> String {
-    let mut json: serde_json::Map<String, serde_json::Value> = data.and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default();
+/// `None` when the stored JSON cannot be read: it is left as is rather than replaced.
+fn with_airs(data: Option<String>, airs: [Option<i32>; 3]) -> Option<String> {
+    let mut json: serde_json::Map<String, serde_json::Value> = match data.filter(|d| !d.trim().is_empty()) {
+        Some(data) => serde_json::from_str(&data).ok()?,
+        None => Default::default(),
+    };
     for (key, value) in crate::jellyfin::import::AIRS.iter().zip(airs) {
         json.insert((*key).to_owned(), value.into());
     }
-    serde_json::Value::Object(json).to_string()
+    Some(serde_json::Value::Object(json).to_string())
 }
 
 fn put(fields: &mut Values, columns: &HashSet<&str>, name: &str, value: impl IntoExpr) {

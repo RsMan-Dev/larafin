@@ -42,6 +42,11 @@ fn date(at: Timestamp) -> String {
 }
 
 pub async fn run() -> laravel::Result<Counts> {
+    // All or nothing: an export failing halfway would leave Jellyfin's database half rewritten.
+    db::connection("jellyfin")?.transaction(async |_| write().await).await
+}
+
+async fn write() -> laravel::Result<Counts> {
     let mut counts = Counts { users: accounts::users().await?, api_keys: accounts::api_keys().await?, display_preferences: prefs::display_preferences().await?, ..Counts::default() };
     let jellyfin = |table: &str| db::table(table).connection("jellyfin");
     let (users, items) = (ids("Users").await?, ids("BaseItems").await?);

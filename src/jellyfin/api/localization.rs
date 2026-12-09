@@ -93,14 +93,14 @@ static CULTURES: LazyLock<Vec<Culture>> = LazyLock::new(|| {
         .filter(|l| !l.trim().is_empty())
         .filter_map(|line| {
             let p: Vec<&str> = line.split('|').collect();
-            let (name, display) = (p[3], p[3]);
-            if p.len() != 5 || display.trim().is_empty() {
+            if p.len() != 5 || p[3].trim().is_empty() {
                 return None;
             }
+            let name = p[3];
             let threes: Vec<String> = if p[1].trim().is_empty() { vec![p[0].into()] } else { vec![p[0].into(), p[1].into()] };
             Some(Culture {
                 name: if p[2].contains('-') { p[2].into() } else { name.into() },
-                display_name: display.into(),
+                display_name: name.into(),
                 two_letter: p[2].into(),
                 three_letter: threes[0].clone(),
                 three_letters: threes,
@@ -271,13 +271,14 @@ fn single_score(rating: &str, country: &str) -> Option<Score> {
     if let Some(score) = numeric(rating) {
         return Some(score);
     }
-    let mut rating = rating.to_string();
+    // Lowered first: lowering may change byte lengths, so offsets found in it do not fit the original.
+    let mut rating = rating.to_lowercase();
     for prefix in ["rated :", "rated:", "rated "] {
-        while let Some(at) = rating.to_lowercase().find(prefix) {
+        while let Some(at) = rating.find(prefix) {
             rating.replace_range(at..at + prefix.len(), "");
         }
     }
-    let rating = rating.trim().to_lowercase();
+    let rating = rating.trim().to_owned();
     if let Some(dict) = system(country) {
         if let Some(score) = dict.get(&rating) {
             return Some(*score);
