@@ -45,7 +45,7 @@ pub(super) async fn enrich(mut item: Item, info: &Value, options: &Value, nfo_pa
     let artists = if nfo.artists.is_empty() { tags.artists } else { nfo.artists };
     let year = item.year.or(tags.year);
     let album = nfo.album.or(tags.album);
-    update!(item { artists: (!artists.is_empty()).then(|| db::Json(artists)), year: year, album: album }).await?;
+    update!(item { artists: (!artists.is_empty()).then_some(db::Json(artists)), year: year, album: album }).await?;
     Ok(item)
 }
 

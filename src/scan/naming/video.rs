@@ -54,12 +54,11 @@ pub fn clean_string(name: &str) -> Option<String> {
 /// Name without the date and the year, and the year (first rule that matches).
 pub fn clean_date_time(name: &str) -> (String, Option<i32>) {
     for re in CLEAN_DATE_TIMES.iter() {
-        if let Ok(Some(caps)) = re.captures(name) {
-            if let (Some(title), Some(year)) = (caps.get(1), caps.get(2)) {
-                if let Ok(year) = year.as_str().parse() {
-                    return (title.as_str().trim_end().to_owned(), Some(year));
-                }
-            }
+        if let Ok(Some(caps)) = re.captures(name)
+            && let (Some(title), Some(year)) = (caps.get(1), caps.get(2))
+            && let Ok(year) = year.as_str().parse()
+        {
+            return (title.as_str().trim_end().to_owned(), Some(year));
         }
     }
     (name.to_owned(), None)

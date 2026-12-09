@@ -148,7 +148,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     let under_live = |p: &str| live.iter().any(|root| p.starts_with(&format!("{root}/")));
     let gone: Vec<Uuid> = items
         .iter()
-        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video") && i.path.as_deref().is_some_and(|p| under_live(p)) && stored_files(i).iter().all(|f| !listed.contains(f)))
+        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video") && i.path.as_deref().is_some_and(&under_live) && stored_files(i).iter().all(|f| !listed.contains(f)))
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
@@ -561,14 +561,13 @@ fn group_key(root: &str, file: &str, tv: bool) -> ((u8, String), i32) {
         };
     }
     let folder = dir.rsplit('/').next().unwrap_or_default();
-    if dir != root {
-        if let Some(label) = version_label(stem, folder) {
+    if dir != root
+        && let Some(label) = version_label(stem, folder) {
             // As Jellyfin's VideoListResolver: the plain name, then resolutions ("1080p") highest first, then the rest.
             let height = label.strip_suffix(['p', 'i', 'P', 'I']).and_then(|h| h.parse::<i32>().ok()).filter(|h| (1..10_000).contains(h));
             let rank = if label.is_empty() { 0 } else { height.map_or(20_000, |h| 10_000 - h) };
             return ((2, dir.to_owned()), rank);
         }
-    }
     ((0, file.to_owned()), 0)
 }
 
