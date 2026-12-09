@@ -165,6 +165,12 @@ const follow = (el: HTMLElement, repeat: boolean) => {
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
 };
 
+/** The width a focused card opens to (card.css): max(frame height * 16/9, 1.3 * card width). */
+export const popWidth = (card: HTMLElement) => {
+    const frame = card.dataset.shape && card.dataset.shape !== 'banner' ? card.querySelector<HTMLElement>('.card-frame') : null;
+    return frame ? Math.max((frame.offsetHeight * 16) / 9, 1.3 * card.offsetWidth) : card.offsetWidth;
+};
+
 /** On TV the page and its rows glide toward targets (glide.ts): reckoned from where they are heading, a held key never queues scrolls. */
 const aimAt = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
@@ -174,12 +180,17 @@ const aimAt = (el: HTMLElement) => {
         const box = row.getBoundingClientRect();
         const now = { x: row.scrollLeft, y: row.scrollTop };
         const to = heading(row);
-        // The card's edges once the row reaches its current target; a card's width of margin shows what comes next.
-        const left = r.left - box.left - (to.x - now.x);
-        const right = left + r.width;
+        // The card's place once the row reaches its current target, and once the focused card before it no longer makes room for its panel.
+        const card = el.closest<HTMLElement>('.scroller > [data-pops]');
+        const lead = document.activeElement?.closest<HTMLElement>('.scroller > [data-pops]');
+        const room = card && lead && lead !== card && lead.parentElement === row && lead.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? popWidth(lead) - lead.offsetWidth : 0;
+        const left = card ? card.offsetLeft - room - to.x : r.left - box.left - (to.x - now.x);
         const pad = Math.min(r.width / 2, box.width / 8);
+        // To the right the whole panel stays on screen, the gap and half of the next card, to show the list goes on.
+        const next = card?.nextElementSibling as HTMLElement | null | undefined;
+        const need = card ? left + popWidth(card) + (next ? next.offsetLeft - card.offsetLeft - card.offsetWidth + card.offsetWidth / 2 : 0) : left + r.width + pad;
         if (left < pad) dx = left - pad;
-        else if (right > box.width - pad) dx = right - box.width + pad;
+        else if (need > box.width) dx = Math.min(need - box.width, left - pad);
         if (dx) glideTo(row, to.x + dx, to.y);
     }
     const page = heading(window);
@@ -199,6 +210,9 @@ const REPEAT_MS = 150;
 let lastMove = 0;
 /** When the remote last moved the focus: work that can wait skips that frame, so a move and a batch of cards never share one. */
 export const movedAt = () => lastMove;
+// Whether the last move came from a held key: what it opens and folds goes at once, as the page's own scroll does.
+let held = false;
+export const isHeld = () => held;
 function onKey(e: KeyboardEvent) {
     // The player reads its own keys; on TV only the arrows that move the focus through its OSD come here.
     const inPlayer = location.pathname.endsWith('/play');
@@ -239,6 +253,7 @@ function onKey(e: KeyboardEvent) {
     // A held key waits for the page to come within a quarter screen: the ring holds the centre, but the cards under it must not fall far behind.
     if (e.repeat && isTv() && Math.abs(heading(window).y - window.scrollY) > window.innerHeight / 4) return;
     lastMove = e.timeStamp;
+    held = e.repeat;
     moving = true;
     requestAnimationFrame(() => (moving = false));
     const root = scope();

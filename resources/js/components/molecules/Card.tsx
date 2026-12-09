@@ -8,6 +8,7 @@ import type { CardShape } from '../../types';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../hooks/appearance';
+import { isHeld } from '../../input/nav';
 import { createLongPress } from '../../hooks/longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
@@ -37,6 +38,9 @@ const ICONS: Record<string, string> = {
 };
 
 /** A poster card: image or placeholder, badges, hover actions, caption, selection. */
+// Where the panel stood when the focus left its card for another of the same row: the next card's panel slides from there.
+let handed: { row: Element; left: number } | null = null;
+
 export default function Card(props: {
     item: Entry;
     shape?: Shape;
@@ -91,15 +95,69 @@ export default function Card(props: {
         wait = Math.min(wait * 2, 60000);
     };
     onCleanup(() => clearTimeout(retry));
+    // TV, in a row: the focused card opens a panel (card.css) with its poster at once, its backdrop once the cursor rests.
+    const [pop, setPop] = createSignal<'open' | 'closing' | false>(false);
+    let poster: HTMLImageElement | undefined;
+    let media: HTMLDivElement | undefined;
+    let rest = 0;
+    let shut = 0;
+    const loadBackdrop = () => {
+        const src = imageUrl(props.item, 'Backdrop', 1280);
+        if (!src || !media) return;
+        const bg = document.createElement('img');
+        bg.alt = '';
+        bg.className = 'card-pop-bg';
+        // Attached before queued: a panel closed meanwhile drops it from the queue.
+        media.appendChild(bg);
+        queueDecode(bg, src, () => bg.classList.add('ready'));
+        bg.onerror = () => bg.remove();
+    };
+    const openPop = () => {
+        if (!isTv() || !pops || !el.parentElement?.classList.contains('scroller')) return;
+        clearTimeout(shut);
+        clearTimeout(rest);
+        setPop('open');
+        // Handed along the row, the panel slides from where the last one stood, over the cards, as the ring does (glide.ts, 140 ms).
+        const from = handed;
+        handed = null;
+        const p = from?.row === el.parentElement ? el.querySelector<HTMLElement>('.card-pop') : null;
+        const dx = p && from ? from.left - p.getBoundingClientRect().left : 0;
+        if (p && Math.abs(dx) > 1) p.animate?.([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
+        rest = window.setTimeout(loadBackdrop, 250);
+    };
+    const closePop = (to: Node | null) => {
+        if (!pop()) return;
+        clearTimeout(rest);
+        clearTimeout(shut);
+        // Leaving the row folds the panel, unless a held key runs on; moving along it hands the panel to the next card at once.
+        if (isHeld() || (to && el.parentElement?.contains(to))) {
+            const p = el.querySelector('.card-pop');
+            handed = p && el.parentElement ? { row: el.parentElement, left: p.getBoundingClientRect().left } : null;
+            return setPop(false);
+        }
+        setPop('closing');
+        shut = window.setTimeout(() => setPop(false), 200);
+    };
+    onCleanup(() => (clearTimeout(rest), clearTimeout(shut)));
     const backdrop = shape === 'backdrop';
     // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
     const library = props.item.Type === 'CollectionFolder' || props.item.Type === 'UserView';
+    // A library opens no panel: it has no backdrop, no trailer, nothing more to show than its card.
+    const pops = shape !== 'banner' && !library;
     const kind: ImageKind = look ? (look.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : look.image) : backdrop && !library ? 'Thumb' : 'Primary';
     const image = () =>
         failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind, backdrop || shape === 'banner' ? 640 : 400);
     const name = () => (props.item.Type === 'Episode' ? props.item.SeriesName : props.item.Name);
     const count = () => info().UnplayedItemCount ?? 0;
     const pct = () => info().PlayedPercentage ?? 0;
+    // ElegantFin hides library captions: the tile carries the name
+    const caption = () =>
+        !library && (
+            <div class="card-caption mt-3 px-2 text-center">
+                {(look ? look.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
+                {(look ? look.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
+            </div>
+        );
     // Without an image the name stays in the caption; with one, a framed look may move it onto the picture.
 
     return (
@@ -107,8 +165,11 @@ export default function Card(props: {
             ref={el}
             class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
             data-shape={shape}
+            data-pops={pops ? '' : undefined}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
-            onFocusIn={again}
+            data-cursor-box={pop() === 'open' ? 'card-pop' : undefined}
+            onFocusIn={() => (again(), openPop())}
+            onFocusOut={(e) => !el.contains(e.relatedTarget as Node | null) && closePop(e.relatedTarget as Node | null)}
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();
@@ -146,7 +207,10 @@ export default function Card(props: {
                 >
                     {(src) => (
                         <img
-                            ref={(el) => isTv() && createEffect(() => queueDecode(el, src(), () => setLoaded(true)))}
+                            ref={(img) => {
+                                poster = img;
+                                isTv() && createEffect(() => queueDecode(img, src(), () => setLoaded(true)));
+                            }}
                             // On TV no src until its turn: card.css hides a src-less poster, else Chromium builds its alt-text fallback tree.
                             src={isTv() ? undefined : src()}
                             alt=""
@@ -228,13 +292,19 @@ export default function Card(props: {
                     </div>
                 )}
             </div>
-            {/* ElegantFin hides library captions: the tile carries the name */}
-            {!library && (
-                <div class="mt-3 px-2 text-center">
-                    {(look ? look.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
-                    {(look ? look.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
+            {caption()}
+            <Show when={pop()}>
+                <div id={pop() === 'open' ? 'card-pop' : undefined} class="card-pop" data-closing={pop() === 'closing' ? '' : undefined}>
+                    <div
+                        class="card-pop-media"
+                        ref={(m) => {
+                            media = m;
+                            // The poster already decoded: it shows now, where the backdrop will take over.
+                            if (poster?.getAttribute('src')) m.appendChild(poster.cloneNode());
+                        }}
+                    />
                 </div>
-            )}
+            </Show>
         </div>
     );
 }

@@ -70,14 +70,20 @@ function place() {
     // `data-cursor-box="<id>"` on the control or an ancestor: a panel grown over it (an extension's preview) takes the ring, the focus stays.
     const named = el.closest<HTMLElement>('[data-cursor-box]')?.dataset.cursorBox;
     const box = (named && document.getElementById(named)) || el.querySelector<HTMLElement>('.card-frame') || el;
-    // A panel placed in the page (`position: absolute` in the body) is measured where it will stand, not mid-way through its own opening transform.
-    const r = box !== el && box.offsetParent === document.body ? new DOMRect(box.offsetLeft - window.scrollX, box.offsetTop - window.scrollY, box.offsetWidth, box.offsetHeight) : box.getBoundingClientRect();
+    // A panel inside a row's card (card-pop) rides the card: the ring lives in it and scrolls with it on the compositor.
+    const card = box !== el ? box.closest<HTMLElement>('.scroller > *') : null;
+    const cr = card?.getBoundingClientRect();
+    // A panel is measured where it will stand, not mid-way through its own opening transform: by layout size, not by its rect.
+    const r = cr
+        ? new DOMRect(cr.left + box.offsetLeft, cr.top + box.offsetTop, box.offsetWidth, box.offsetHeight)
+        : box !== el && box.offsetParent === document.body
+          ? new DOMRect(box.offsetLeft - window.scrollX, box.offsetTop - window.scrollY, box.offsetWidth, box.offsetHeight)
+          : box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
     const layer = el.closest('dialog') ?? document.body;
-    // A card's ring lives in the card: it scrolls with it on the compositor, so a row or a page lagging behind its glide never leaves the ring over another card.
-    const card = box.classList.contains('card-frame') ? box.closest<HTMLElement>('.scroller > *') : null;
+    // The ring of a card's panel lives in the card, so a row or a page lagging behind its glide never leaves it over another card.
     const host = card ?? layer;
-    const origin = card ? card.getBoundingClientRect() : { left: 0, top: 0 };
+    const origin = cr ?? { left: 0, top: 0 };
     // Elsewhere the ring is fixed: it goes where the control will stand once the page has glided, and the page slides it in under it.
     const row = card ? null : el.closest('.scroller');
     const ahead = row ? heading(row).x - row.scrollLeft : 0;

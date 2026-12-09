@@ -35,11 +35,86 @@ html[data-layout='tv'] .scroller[data-filling='backdrop'] {
 html[data-layout='tv'] .scroller[data-filling='square'] {
     min-height: calc(var(--card-square) + 4.275rem);
 }
-/* Its own stacking context: a card joining a row paints alone, the row's other cards reuse their cached painting. */
+/* Its own layer: a card joining a row, or the focused one growing its panel, repaints alone; the others only move. Measured: a held arrow
+   along a row went from 39 to 7 frames over 34 ms on the throttled bench. */
 html[data-layout='tv'] .scroller > * {
-    isolation: isolate;
+    will-change: transform;
 }
 /* TV: the cursor alone marks the focus, the picture does not zoom. Its fade-in is composited while it runs: a standing layer per poster would cost every frame. */
 html[data-layout='tv'] .group:focus-within .poster {
     transform: none;
+}
+
+/* TV rows: the focused card opens a panel of width W = max(frame height * 16/9, 1.3 * card width), and the cards after it make way by W minus the card width.
+   --pop-k is W / card width: portrait 8/3, backdrop 1.3, square 16/9. nav.ts repeats the formula to scroll. */
+html[data-layout='tv'] .scroller > [data-shape='portrait'] {
+    --pop-h: 1.5;
+    --pop-k: 2.6667;
+    --pop-from: 0.375;
+}
+html[data-layout='tv'] .scroller > [data-shape='backdrop'] {
+    --pop-h: 0.5625;
+    --pop-k: 1.3;
+    --pop-from: 0.7692;
+}
+html[data-layout='tv'] .scroller > [data-shape='square'] {
+    --pop-h: 1;
+    --pop-k: 1.7778;
+    --pop-from: 0.5625;
+}
+html[data-layout='tv'] .scroller > [data-shape] {
+    --pop-w: calc(var(--card-width) * var(--pop-k));
+    --pop-grow: calc(var(--pop-w) - var(--card-width));
+}
+/* offsetLeft in nav.ts is measured from the row. */
+html[data-layout='tv'] .scroller {
+    position: relative;
+}
+/* The focused card makes room for its panel. A margin on it alone: a step along the row restyles two cards, where a rule on every card after it
+   restyled them all at each step. A margin also counts in the scrollable overflow of Chrome 61, so the last card's panel fits. */
+html[data-layout='tv'] .scroller > [data-pops]:focus-within {
+    margin-right: var(--pop-grow, 0);
+}
+/* The panel covers the picture only; the card's own caption widens under it. A second caption drawn in the panel cost a text raster per row entered. */
+html[data-layout='tv'] .scroller > [data-pops]:focus-within > .card-caption {
+    width: var(--pop-w);
+}
+.card-pop {
+    @apply pointer-events-none absolute top-0 left-0 z-1 flex flex-col overflow-hidden rounded-2xl;
+    width: var(--pop-w);
+    height: calc(var(--card-width) * var(--pop-h));
+    background-color: rgb(var(--c-panel));
+    transform-origin: 0 0;
+}
+[data-pop] .card-pop {
+    animation: pop-open 200ms ease-out;
+}
+[data-pop] .card-pop[data-closing] {
+    animation: pop-close 200ms ease-in forwards;
+}
+@keyframes pop-open {
+    from {
+        transform: scale(var(--pop-from), 1);
+    }
+}
+@keyframes pop-close {
+    to {
+        transform: scale(var(--pop-from), 1);
+    }
+}
+.card-pop-media {
+    @apply relative min-h-0 flex-1 overflow-hidden;
+}
+.card-pop-media > img {
+    @apply absolute top-0 left-0 h-full w-full object-cover;
+}
+.card-pop-media > .card-pop-bg {
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+}
+.card-pop-media > .card-pop-bg:not([src]) {
+    display: none;
+}
+.card-pop-media > .card-pop-bg.ready {
+    opacity: 1;
 }

@@ -7,7 +7,7 @@ import Card from './Card';
 import Icon from '../atoms/Icon';
 import { t } from '../../lib/i18n';
 import { isTv } from '../../hooks/appearance';
-import { movedAt } from '../../input/nav';
+import { isHeld, movedAt, popWidth } from '../../input/nav';
 import { createVisibilityObserver } from '@solid-primitives/intersection-observer';
 
 // Read at each use: at module load the user, so a TV layout chosen in the preferences, is not known yet.
@@ -39,6 +39,22 @@ export default function Row(props: {
     // Empty at first: rows answered by one fetch would mount their first cards all in that one task.
     const [shown, setShown] = createSignal(0);
     let grow = 0;
+    // Entering or leaving the row opens or folds the gap with a transition (card.css, [data-pop]); moving along it never does.
+    let popTimer = 0;
+    // The cards after `card` slide from where they stood: by `-room` when it opens, by `room` when it folds. Composited, once per row entered or left.
+    const slide = (card: Element | null, open: boolean) => {
+        if (!(card instanceof HTMLElement) || card.parentElement !== box || card.dataset.pops === undefined) return;
+        const room = (open ? -1 : 1) * (popWidth(card) - card.offsetWidth);
+        const end = box.scrollLeft + box.clientWidth;
+        for (let next = card.nextElementSibling as HTMLElement | null; next && next.offsetLeft < end + Math.abs(room); next = next.nextElementSibling as HTMLElement | null)
+            next.animate?.([{ transform: `translateX(${room}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+    };
+    const animate = (on: boolean) => {
+        clearTimeout(popTimer);
+        box.toggleAttribute('data-pop', on);
+        if (on) popTimer = window.setTimeout(() => box.removeAttribute('data-pop'), 260);
+    };
+    const across = (to: EventTarget | null) => isTv() && !(to && box.contains(to as Node));
     // A held key may land on a skeleton: when the real cards take its place, the focus goes on to the first one.
     let handOn = false;
     // A held arrow nearing the last built card: the row builds on while the remote repeats, else the cursor stops there.
@@ -76,7 +92,7 @@ export default function Row(props: {
         setAtEnd(left <= 1 && shown() >= props.items.length);
     };
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
-    onCleanup(() => (cancelAnimationFrame(frame), cancelAnimationFrame(grow)));
+    onCleanup(() => (cancelAnimationFrame(frame), cancelAnimationFrame(grow), clearTimeout(popTimer)));
 
     return (
         <Show when={props.items.length > 0}>
@@ -112,12 +128,18 @@ export default function Row(props: {
                         frame = requestAnimationFrame(update);
                     }}
                     onFocusIn={(e) => {
+                        if (isTv() && !isHeld()) animate(across(e.relatedTarget));
+                        if (isTv() && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), true);
                         const card = (e.target as Element).closest('.scroller > *');
                         handOn = (e.target as Element).matches('.skeleton');
                         pressing = !!card && Array.prototype.indexOf.call(box.children, card) >= shown() - 3;
                         if (pressing && !grow) grow = requestAnimationFrame(fill);
                     }}
-                    onFocusOut={(e) => e.relatedTarget && (handOn = false)}
+                    onFocusOut={(e) => {
+                        if (e.relatedTarget) handOn = false;
+                        if (isTv() && !isHeld()) animate(across(e.relatedTarget));
+                        if (isTv() && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), false);
+                    }}
                     onScroll={() => {
                         if (!frame) frame = requestAnimationFrame(update);
                     }}
