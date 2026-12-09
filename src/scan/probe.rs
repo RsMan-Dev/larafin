@@ -118,9 +118,17 @@ pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<P
     Ok(serde_json::from_slice(result.output_bytes())?)
 }
 
+impl Probe {
+    /// Whether the file is audio only: no video track but cover art.
+    fn audio_file(&self) -> bool {
+        !self.streams.iter().any(|s| s.codec_type.as_deref() == Some("video") && s.disposition.get("attached_pic") != Some(&1))
+    }
+}
+
 /// The `media` of a file (container, streams, chapters) and its runtime in seconds.
 pub fn media_from_probe(probe: &Probe, container: &str) -> (Media, Option<i32>) {
-    let mut streams: Vec<MediaStream> = probe.streams.iter().map(stream).collect();
+    let audio_file = probe.audio_file();
+    let mut streams: Vec<MediaStream> = probe.streams.iter().map(|s| stream(s, audio_file)).collect();
     for frame in &probe.frames {
         if side_data(&frame.side_data_list, "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)").is_some() {
             let index = frame.stream_index;
@@ -159,7 +167,7 @@ fn normalize_format(format: &str, streams: &[MediaStream]) -> Option<String> {
 /// Jellyfin's `ProbeResultNormalizer`: missing track bitrates estimated, then the container's, else the tracks' sum.
 fn fill_bitrates(probe: &Probe, media: &mut Media) {
     let format = text::<i32>(&probe.format.bit_rate).map(i64::from);
-    let audio_file = !probe.streams.iter().any(|s| s.codec_type.as_deref() == Some("video") && s.disposition.get("attached_pic") != Some(&1));
+    let audio_file = probe.audio_file();
     let streams = &mut media.streams;
     for s in streams.iter_mut().filter(|s| s.kind == "Audio" && s.bit_rate.is_none()) {
         s.bit_rate = if audio_file { format } else { estimated_audio_bitrate(s) };
@@ -212,8 +220,12 @@ fn side_data<'a>(list: &'a [SideData], kind: &str) -> Option<&'a SideData> {
     list.iter().find(|d| d.side_data_type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(kind)))
 }
 
-fn stream(s: &ProbeStream) -> MediaStream {
+/// A track as Jellyfin types it: a picture in a video track (cover art, a tag-less MJPEG) is an embedded image.
+fn stream(s: &ProbeStream, audio_file: bool) -> MediaStream {
+    let picture = audio_file || matches!(s.codec_name.as_deref(), Some("bmp" | "gif" | "png" | "webp"))
+        || (s.codec_name.as_deref() == Some("mjpeg") && s.codec_tag_string.as_deref().is_none_or(|t| t.trim().is_empty() || t.contains("[0]")));
     let kind = match s.codec_type.as_deref() {
+        Some("video") if picture => "EmbeddedImage",
         Some("video") => "Video",
         Some("audio") => "Audio",
         Some("subtitle") => "Subtitle",
@@ -243,7 +255,7 @@ fn stream(s: &ProbeStream) -> MediaStream {
         is_hearing_impaired: Some(flag("hearing_impaired")),
         uploaded: false,
         channels: s.channels,
-        channel_layout: s.channel_layout.clone(),
+        channel_layout: s.channel_layout.as_deref().map(|l| l.split('(').next().unwrap_or(l).to_owned()),
         bit_rate: stream_bitrate(s),
         bit_depth: bit_depth(s, kind),
         sample_rate: text(&s.sample_rate),
@@ -335,6 +347,22 @@ mod tests {
         assert_eq!(media.chapters[0].start_seconds, 0.0);
         assert_eq!(media.chapters[0].name.as_deref(), Some("Intro"));
         assert_eq!(media.bitrate, Some(640_000), "no format bitrate: the sum of the tracks, the eac3 one estimated");
+    }
+
+    #[test]
+    fn pictures_are_embedded_images_and_layouts_lose_their_variant() {
+        let film = json!({ "streams": [
+            { "index": 0, "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "[0][0][0][0]" },
+            { "index": 1, "codec_type": "audio", "codec_name": "eac3", "channel_layout": "5.1(side)" },
+            { "index": 2, "codec_type": "video", "codec_name": "mjpeg", "codec_tag_string": "[0][0][0][0]", "disposition": { "attached_pic": 1 } },
+            { "index": 3, "codec_type": "video", "codec_name": "mjpeg", "codec_tag_string": "MJPG" },
+        ] });
+        let (media, _) = media_from_probe(&parsed(film), "mkv");
+        let kinds: Vec<&str> = media.streams.iter().map(|s| s.kind.as_str()).collect();
+        assert_eq!(kinds, ["Video", "Audio", "EmbeddedImage", "Video"]);
+        assert_eq!(media.streams[1].channel_layout.as_deref(), Some("5.1"));
+        let song = json!({ "streams": [{ "codec_type": "audio", "codec_name": "flac" }, { "codec_type": "video", "codec_name": "h264", "disposition": { "attached_pic": 1 } }] });
+        assert_eq!(media_from_probe(&parsed(song), "flac").0.streams[1].kind, "EmbeddedImage");
     }
 
     #[test]
