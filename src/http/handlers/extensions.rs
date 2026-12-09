@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use laravel::axum::body::to_bytes;
 
 use laravel::http::NoContent;
-use laravel::http::header::{HeaderName, HeaderValue};
+use laravel::http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use laravel::prelude::*;
 use laravel::validation::Valid;
 use serde::Serialize;
@@ -109,7 +109,12 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
     *response.status_mut() = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::BAD_GATEWAY);
     for (name, value) in answer.headers {
         if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
-            response.headers_mut().append(name, value);
+            // The body's default type is replaced, not joined; other headers such as Set-Cookie may repeat.
+            if name == CONTENT_TYPE {
+                response.headers_mut().insert(name, value);
+            } else {
+                response.headers_mut().append(name, value);
+            }
         }
     }
     Ok(response)

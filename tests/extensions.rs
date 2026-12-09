@@ -41,7 +41,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
 
     // Its route runs as the caller, with the store and the settings' defaults.
     let first = app.get("/extensions/hello/api/echo?name=a%20b").header("authorization", &guest).await;
-    first.assert_ok();
+    first.assert_ok().assert_header("content-type", "application/json");
     assert_eq!(first.json()["name"], "a b");
     assert_eq!(first.json()["calls"], 1);
     assert_eq!(first.json()["settings"], r#"{"greeting":"hi"}"#);
