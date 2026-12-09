@@ -1,4 +1,5 @@
-// Badges from each item's streams: the cards of one render are asked for in a single request.
+// Badges from each item's streams: the cards built within 200 ms are asked for in one request. A TV builds a card per frame:
+// gathered per microtask, every card cost a request of its own, about 16 ms each on a TV-paced bench while its row filled.
 const cache = new Map();
 let waiting = new Map();
 
@@ -19,7 +20,7 @@ function badges(item) {
 function ask(host, id) {
     if (cache.has(id)) return cache.get(id);
     const promise = new Promise((resolve) => {
-        if (waiting.size === 0) queueMicrotask(() => flush(host));
+        if (waiting.size === 0) setTimeout(() => flush(host), 200);
         waiting.set(id, resolve);
     });
     cache.set(id, promise);

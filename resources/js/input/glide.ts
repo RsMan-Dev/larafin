@@ -132,5 +132,6 @@ export function installCursor() {
     // A click that adds or removes content shifts the layout without any scroll; so does an image arriving.
     // Not attributes: the ring's own style changes every frame and would keep the loop running.
     new MutationObserver(kick).observe(document.body, { childList: true, subtree: true, characterData: true });
-    document.addEventListener('load', kick, true);
+    // Not a picture in a row: its card's frame keeps its size, and measuring at each of them forced a style pass per poster.
+    document.addEventListener('load', (e) => !(e.target as Element).closest?.('.scroller') && kick(), true);
 }
