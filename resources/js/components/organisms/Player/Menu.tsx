@@ -4,6 +4,11 @@ import { isTv } from '../../../hooks/appearance';
 
 // The control that opened the first menu of a chain (settings, then a submenu): the focus goes back to it.
 let opener: HTMLElement | null = null;
+// The item picked last, by its menu's title: back from a submenu lands on the item that opened it.
+let picked: { title: string; index: number } | null = null;
+
+/** A panel a menu opened (stats, subtitle sync) gives the focus back to that menu's opener as it closes. */
+export const focusOpener = () => void (opener?.isConnected && opener.focus());
 
 export type MenuItem = { label: string; active?: boolean; onPick?: () => void };
 
@@ -11,9 +16,11 @@ export type MenuItem = { label: string; active?: boolean; onPick?: () => void };
 export default function Menu(props: { title: string; items: MenuItem[] }) {
     let box!: HTMLDivElement;
     const active = document.activeElement as HTMLElement | null;
-    if (!active?.closest('[role=menu]')) opener = active;
+    const chained = !!active?.closest('[role=menu]');
+    if (!chained) opener = active;
+    const items = () => box.querySelectorAll<HTMLElement>('[role=menuitem]');
     // A remote lands on the picked item, as Netflix; once the menu closes, back on its opener.
-    onMount(() => isTv() && (box.querySelector<HTMLElement>('[data-active]') ?? box.querySelector<HTMLElement>('[role=menuitem]'))?.focus());
+    onMount(() => isTv() && ((chained && picked?.title === props.title && items()[picked.index]) || box.querySelector<HTMLElement>('[data-active]') || items()[0])?.focus());
     onCleanup(() =>
         queueMicrotask(() => {
             const now = document.activeElement;
@@ -32,7 +39,10 @@ export default function Menu(props: { title: string; items: MenuItem[] }) {
                             data-nav
                             data-active={item.active ? '' : undefined}
                             class="menu-item"
-                            onClick={item.onPick}
+                            onClick={(e) => {
+                                picked = { title: props.title, index: [...items()].indexOf(e.currentTarget) };
+                                item.onPick!();
+                            }}
                         >
                             <Icon name="check" class={`mr-2 ${item.active ? '' : 'invisible'}`} />
                             {item.label}

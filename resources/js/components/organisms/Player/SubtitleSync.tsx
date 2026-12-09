@@ -1,8 +1,12 @@
 import { OFFSET_MAX, OFFSET_STEP, offsetAt } from '../../../player/offset';
 import { t, number } from '../../../lib/i18n';
+import { onMount } from 'solid-js';
 
 /** Bar above the OSD that delays or advances the subtitles, in seconds. */
 export default function SubtitleSync(props: { value: number; onChange: (sec: number) => void; onClose: () => void }) {
+    let range!: HTMLInputElement;
+    // Opened from a menu: the remote lands on the slider, not left on the OSD below.
+    onMount(() => range.focus());
     return (
         <div
             role="dialog"
@@ -13,6 +17,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
                 -
             </button>
             <input
+                ref={range}
                 type="range"
                 data-nav
                 class="focusable flex-1"

@@ -23,7 +23,7 @@ import { createStream } from '../player/stream';
 import { bandwidth, measure } from '../player/bitrate';
 import Osd, { clamp } from '../components/organisms/Player/Osd';
 import type { MenuName } from '../components/organisms/Player/Osd';
-import Menu from '../components/organisms/Player/Menu';
+import Menu, { focusOpener } from '../components/organisms/Player/Menu';
 import RecordButton from '../components/organisms/Player/RecordButton';
 import Stats from '../components/organisms/Player/Stats';
 import SubtitleSync from '../components/organisms/Player/SubtitleSync';
@@ -81,6 +81,8 @@ export default function Player(props: PlayerProps) {
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     // Back from these returns to the settings menu that opened them.
     const SUBMENUS: MenuName[] = ['aspect', 'quality', 'repeat'];
+    // Speed opens from the OSD too: back returns to settings only when they opened it.
+    let speedFromSettings = false;
     const [nextCancelled, setNextCancelled] = createSignal(false);
     const [showStats, setShowStats] = createSignal(false);
     const [showOffset, setShowOffset] = createSignal(false);
@@ -263,7 +265,7 @@ export default function Player(props: PlayerProps) {
     // Live TV has no position to move: skips and chapter jumps do nothing there.
     const unlessLive = (f: () => void) => () => props.live || f();
     const actions: KeyActions = {
-        Escape: () => (pending() !== null ? setPending(null) : openMenu() ? setOpenMenu(SUBMENUS.includes(openMenu()!) ? 'settings' : null) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
+        Escape: () => (pending() !== null ? setPending(null) : openMenu() ? setOpenMenu(SUBMENUS.includes(openMenu()!) || (openMenu() === 'speed' && speedFromSettings) ? 'settings' : null) : showOffset() ? (setShowOffset(false), focusOpener()) : showStats() ? (setShowStats(false), focusOpener()) : document.fullscreenElement ? void document.exitFullscreen() : void stop()),
         Backspace: () => void stop(),
         ' ': togglePlay,
         k: togglePlay,
@@ -301,7 +303,7 @@ export default function Player(props: PlayerProps) {
     const tvActions = (): KeyActions => {
         const { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Escape, ...rest } = actions;
         // Back first hides the OSD over a playing video, as a remote's Back closes what is open before it leaves.
-        const back = { Escape: () => (shownBefore && !video.paused && pending() === null && !openMenu() ? setVisible(false) : Escape()) };
+        const back = { Escape: () => (shownBefore && !video.paused && pending() === null && !openMenu() && !showOffset() ? setVisible(false) : Escape()) };
         if (!onBar()) return { ...rest, ...back };
         const seekKeys: KeyActions = props.live ? {} : { ArrowLeft: () => aim(-1), ArrowRight: () => aim(1) };
         return { ...rest, ...back, ...seekKeys, Enter: pending() === null ? togglePlay : applyPending };
@@ -517,7 +519,7 @@ export default function Player(props: PlayerProps) {
                         {openMenu() === 'settings' && (
                             <Menu title={t('player.settings.title')} items={[
                                 { label: t('player.settings.aspectCurrent', { value: t(ASPECTS.find((a) => a.id === localPref('aspectRatio', 'auto'))?.key ?? 'player.settings.auto') }), onPick: () => setOpenMenu('aspect') },
-                                { label: t('player.settings.speedCurrent', { value: `${speed()}x` }), onPick: () => setOpenMenu('speed') },
+                                { label: t('player.settings.speedCurrent', { value: `${speed()}x` }), onPick: () => ((speedFromSettings = true), setOpenMenu('speed')) },
                                 { label: t('player.settings.qualityCurrent', { value: qualities().find((q) => q.active)?.label ?? t('player.settings.auto') }), onPick: () => setOpenMenu('quality') },
                                 ...(total() ? [{ label: t('player.settings.repeatCurrent', { value: t(REPEATS.find((r) => r.id === player.repeat())!.key) }), onPick: () => setOpenMenu('repeat') }] : []),
                                 { label: t('player.settings.stats'), active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
@@ -544,7 +546,7 @@ export default function Player(props: PlayerProps) {
                 onMute={toggleMute}
                 onNext={playNext}
                 onChapter={chapterJump}
-                onMenu={(m) => setOpenMenu(openMenu() === m ? null : m)}
+                onMenu={(m) => ((speedFromSettings = false), setOpenMenu(openMenu() === m ? null : m))}
                 onFullscreen={() => void toggleFullscreen()}
                 onPip={() => void togglePip()}
             />
@@ -586,8 +588,8 @@ export default function Player(props: PlayerProps) {
                     </button>
                 </div>
             )}
-            {showStats() && <Stats video={video} item={info()} url={source()} onClose={() => setShowStats(false)} />}
-            {showOffset() && <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => setShowOffset(false)} />}
+            {showStats() && <Stats video={video} item={info()} url={source()} onClose={() => (setShowStats(false), focusOpener())} />}
+            {showOffset() && <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => (setShowOffset(false), focusOpener())} />}
             <Show when={error()}>
                 {(msg) => (
                     <div class="absolute inset-0 grid place-items-center bg-black/70">

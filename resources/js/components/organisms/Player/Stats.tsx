@@ -88,10 +88,12 @@ export default function Stats(props: { video: HTMLVideoElement; item: Item | Cha
     };
 
     return (
-        <div class="popover absolute left-4 top-20 max-h-[70vh] max-w-[22rem] overflow-y-auto">
+        <div class="popover absolute left-4 top-20 max-h-[70vh] max-w-[calc(100vw-2rem)] overflow-y-auto">
+            {/* Side by side: a remote cannot scroll a panel, so it fits a TV screen whole. */}
+            <div class="flex items-start">
             <For each={sections()}>
                 {(s) => (
-                    <section>
+                    <section class="w-[22rem]">
                         <h3 class="label px-4 pt-4">{s.title}</h3>
                         <dl>
                             <For each={s.rows}>
@@ -106,6 +108,7 @@ export default function Stats(props: { video: HTMLVideoElement; item: Item | Cha
                     </section>
                 )}
             </For>
+            </div>
             <button type="button" data-nav aria-label={t('common.close')} class="bare focusable mt-2 h-12 w-full rounded px-3 hover:bg-white/10" onClick={() => props.onClose()}>
                 {t('common.close')}
             </button>
