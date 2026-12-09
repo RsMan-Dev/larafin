@@ -2,7 +2,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
-import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
@@ -464,6 +464,23 @@ export default function Player(props: PlayerProps) {
         });
     });
 
+    // A <track> still loading holds the video (HTML's pending text tracks), and the first extraction reads the whole
+    // file: fetched apart, as jellyfin-web does, it plays on and the subtitles show once there.
+    const [vtt] = createResource(
+        () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text'),
+        async (s) => {
+            const url = `/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`;
+            const res = await fetch(url);
+            return [s, res.ok ? URL.createObjectURL(await res.blob()) : '', url] as const;
+        },
+    );
+    // A resource keeps its last value when the source empties: only the track still chosen shows.
+    const shown = () => {
+        const v = vtt.state === 'ready' ? vtt() : undefined;
+        return v?.[1] && v[2] === `/videos/${src()}/${src()}/subtitles/${subtitle()}/stream.vtt` ? v : undefined;
+    };
+    createEffect(on(vtt, (now, before) => before && before !== now && URL.revokeObjectURL(before[1])));
+
     return (
         <div
             class={`anim-pop relative h-screen w-screen overflow-hidden bg-black ${visible() ? '' : 'cursor-none'}`}
@@ -472,13 +489,13 @@ export default function Player(props: PlayerProps) {
         >
             <Slot name="player.overlay" ctx={{ item: props.item, video: () => video }} />
             <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full">
-                <Show when={tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text')} keyed>
-                    {(s) => (
+                <Show when={shown()} keyed>
+                    {([s, url]) => (
                         <track
                             kind="subtitles"
                             srclang={s.Language ?? undefined}
                             label={label(s)}
-                            src={`/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`}
+                            src={url}
                             ref={(el) => queueMicrotask(() => (el.track.mode = 'showing'))}
                             onLoad={(e) => shiftCues(e.currentTarget.track, 0, subOffset())}
                         />
