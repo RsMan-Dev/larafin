@@ -8,7 +8,7 @@ async fn a_group_is_created_listed_and_left(app: Application) -> laravel::Result
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="s1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await.json();
     let token = login["AccessToken"].as_str().unwrap().to_owned();
-    let post = |path: &str| app.post(path.to_owned()).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let post = |path: &str| app.post(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     post("/SyncPlay/Pause").await.assert_no_content();

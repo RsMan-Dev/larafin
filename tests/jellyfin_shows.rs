@@ -70,7 +70,7 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
     SeriesProgress::rebuild().await?;
 
     let show = series.id.simple().to_string();
-    app.get(&format!("/shows/{show}/seasons?Fields=RecursiveItemCount")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
+    app.get(format!("/shows/{show}/seasons?Fields=RecursiveItemCount")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 2)
         .assert_json_path("Items.0.IndexNumber", 0)
@@ -78,7 +78,7 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
         .assert_json_path("Items.1.RecursiveItemCount", 3)
         .assert_json_path("Items.1.UserData.UnplayedItemCount", 2)
         .assert_json_path("Items.1.OriginalLanguage", "en");
-    app.get(&format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
+    app.get(format!("/shows/{show}/episodes?season_id={}", season.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_ok()
         .assert_json_path("TotalRecordCount", 3)
         .assert_json_path("Items.0.OriginalLanguage", "en");
@@ -226,7 +226,7 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
     app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
-    app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "S1E1")
         .assert_json_path("Items.1.Name", "S1E2")
         .assert_json_path("Items.2.Name", "S2E1")
@@ -252,10 +252,10 @@ async fn next_up_without_a_limit_lists_every_show(app: Application) -> laravel::
     }
     SeriesProgress::rebuild().await?;
 
-    app.get("/Shows/NextUp").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get("/Shows/NextUp").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 25)
         .assert_json_path("TotalRecordCount", 25);
-    app.get("/Shows/NextUp?Limit=5").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get("/Shows/NextUp?Limit=5").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 5);
     Ok(())
 }

@@ -59,7 +59,7 @@ async fn parental_ratings_follow_the_metadata_country(app: Application) -> larav
     assert_eq!(us.first().unwrap()["Name"], "Unrated");
 
     laravel::model::update!(user { is_admin: true }).await?;
-    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &token))
+    app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(json!({ "MetadataCountryCode": "FR" })).await.assert_no_content();
     let fr = list(&app, "/Localization/ParentalRatings", &token).await;
     let all_public = find(&fr, "Name", "Tous Publics");

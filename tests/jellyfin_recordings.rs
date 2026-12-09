@@ -151,7 +151,7 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     app.get("/LiveTv/Recordings?IsInProgress=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Name", "News One");
 
-    let folders = app.get("/LiveTv/Recordings/Folders").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_ok().json();
+    let folders = app.get("/LiveTv/Recordings/Folders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(folders["TotalRecordCount"], 1, "{folders}");
     assert_eq!(folders["Items"][0]["Name"], "Recordings", "{folders}");
     assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
@@ -321,9 +321,9 @@ async fn a_timer_left_recording_by_a_restart_is_closed(app: Application) -> lara
 async fn an_unknown_timer_is_a_200_null_and_an_empty_guide_still_has_a_window(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let timer = app.get("/LiveTv/Timers/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_ok().json();
+    let timer = app.get("/LiveTv/Timers/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(timer.is_null(), "{timer}");
-    let info = app.get("/LiveTv/GuideInfo").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_ok().json();
+    let info = app.get("/LiveTv/GuideInfo").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(info["StartDate"].is_string() && info["EndDate"].is_string(), "{info}");
     Ok(())
 }
@@ -510,7 +510,7 @@ async fn a_series_timer_books_one_airing_of_a_show_and_a_programme_on_air(_app: 
     let airings = [(Some(5), None, "2099-01-02T18:00:00Z"), (Some(5), None, "2099-01-01T18:00:00Z"), (Some(6), None, "2099-01-03T18:00:00Z"), (None, Some("Finale"), "2099-01-04T18:00:00Z"), (None, Some("Finale"), "2099-01-05T18:00:00Z"), (None, None, "2099-01-06T18:00:00Z"), (None, None, "2099-01-07T18:00:00Z")];
     for (episode, episode_title, start) in airings {
         let start: Timestamp = start.parse()?;
-        create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: episode_title.map(str::to_owned), overview: None, start_date: start, end_date: start + 1.hour(), categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1).filter(|_| episode.is_some()), episode_number: episode }).await?;
+        create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: episode_title.map(str::to_owned), overview: None, start_date: start, end_date: start + 1.hour(), categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: episode.is_some().then_some(1), episode_number: episode }).await?;
     }
     create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: None, overview: None, start_date: on_air, end_date: on_air + 1.hour(), categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: None, episode_number: None }).await?;
     let timer = create!(SeriesTimer { name: "Evening".to_owned(), channel_id: Some(channel.id), record_any_channel: false, record_new_only: false, days: db::Json(Vec::new()), pre_padding_seconds: 0, post_padding_seconds: 0, keep_up_to: 0, skip_episodes_in_library: false, record_any_time: true, keep_until: "UntilDeleted".to_owned(), priority: 0, program_id: None }).await?;

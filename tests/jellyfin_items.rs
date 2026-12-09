@@ -158,7 +158,7 @@ async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: App
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;
-    app.get("/items?include_item_types=Movie&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get("/items?include_item_types=Movie&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
     app.get(format!("/items?parent_id={}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -268,7 +268,7 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
     let (user, ..) = seed().await?;
     create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let token = token(&app, &user).await;
-    app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 3)
         .assert_json_path("TotalRecordCount", 3)
         .assert_json_path("Items.0.CollectionType", "movies")
@@ -276,13 +276,13 @@ async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Applic
         .assert_json_path("Items.2.Type", "ManualPlaylistsFolder")
         .assert_json_path("Items.2.Id", "1071671e7bffa0532e930debee501d2e")
         .assert_json_path("Items.2.CollectionType", "playlists");
-    app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).json(serde_json::json!({ "Name": "Friday" })).await;
-    let folder = app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();
-    app.get(format!("/Items?ParentId={folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(serde_json::json!({ "Name": "Friday" })).await;
+    let folder = app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json()["Items"][2]["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/Items?ParentId={folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Type", "Playlist");
     // The web client's list page reads the folder itself.
-    app.get(format!("/Items/{folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok()
+    app.get(format!("/Items/{folder}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "ManualPlaylistsFolder")
         .assert_json_path("ChildCount", 1)
         .assert_json_path("MediaType", "Unknown");

@@ -45,7 +45,7 @@ async fn a_session_shows_its_item_and_its_added_users(app: Application) -> larav
     app.post(format!("/Sessions/{mine}/User/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(list(&app).await.assert_ok().json()[0]["AdditionalUsers"][0]["UserName"], other.name);
 
-    app.delete(&format!("/Sessions/{mine}/User/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.delete(format!("/Sessions/{mine}/User/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(list(&app).await.assert_ok().json()[0]["AdditionalUsers"], json!([]));
     Ok(())
 }

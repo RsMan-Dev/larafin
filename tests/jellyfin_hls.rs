@@ -312,7 +312,7 @@ async fn the_web_player_gets_the_fmp4_header_its_playlist_names(app: Application
     let id = film.id.hyphenated().to_string();
     let list = app.get(format!("/web/items/{id}/hls/main.m3u8?videoCodec=hevc&segmentContainer=mp4")).acting_as(&user).await.assert_ok().text();
     let map = list.lines().find_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"")).and_then(|l| l.strip_suffix('"')).unwrap_or_else(|| panic!("{list}"));
-    let header = app.get(map.to_owned()).acting_as(&user).await.assert_ok().text();
+    let header = app.get(map).acting_as(&user).await.assert_ok().text();
     assert!(header.ends_with("moov"), "{header}");
     Ok(())
 }

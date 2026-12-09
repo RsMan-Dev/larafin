@@ -63,9 +63,9 @@ async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application)
     let admin = token(&app, &admin).await;
     app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!([{ "Type": "StartupTrigger" }])).await.assert_no_content();
     let config = laravel::config();
-    assert!(section("tasks", &config.section::<Server>()).await?["last_run"]["scan"].is_null());
+    assert!(section("tasks", config.section::<Server>()).await?["last_run"]["scan"].is_null());
     app.tick("startup-tasks").await?;
-    assert!(section("tasks", &config.section::<Server>()).await?["last_run"]["scan"].is_i64());
+    assert!(section("tasks", config.section::<Server>()).await?["last_run"]["scan"].is_i64());
     Ok(())
 }
 

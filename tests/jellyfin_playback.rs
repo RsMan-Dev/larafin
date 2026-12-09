@@ -135,7 +135,7 @@ async fn track_labels_follow_the_server_culture(app: Application) -> laravel::Re
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Par défaut");
     // Like Jellyfin 12, the request's Accept-Language wins over the server's culture.
-    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).header("accept-language", "en-US,fr;q=0.8").await
+    app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).header("accept-language", "en-US,fr;q=0.8").await
         .assert_json_path("MediaSources.0.MediaStreams.0.DisplayTitle", "French - Dolby Digital+ - Default")
         .assert_header("content-language", "en-US");
     Ok(())

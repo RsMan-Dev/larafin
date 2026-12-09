@@ -177,6 +177,8 @@ fn merge(into: &mut Vec<Segment>, found: Vec<Segment>) {
     into.extend(found.into_iter().filter(|s| !known.contains(&s.kind)));
 }
 
+type Source<'a> = &'a dyn Fn() -> Result<Vec<Segment>, String>;
+
 struct Chapters;
 
 impl Extension for Chapters {
@@ -188,7 +190,7 @@ impl Extension for Chapters {
         let settings: Settings = larafin_sdk::settings()?;
         let length = item.run_time_ticks.unwrap_or(0) as f64 / TICKS;
         let mut segments = if settings.chapters { from_chapters(&item, length) } else { Vec::new() };
-        let sources: [(bool, &dyn Fn() -> Result<Vec<Segment>, String>); 2] =
+        let sources: [(bool, Source); 2] =
             [(settings.theintrodb, &|| theintrodb(&item, &settings.theintrodb_key, length)), (settings.skipdb, &|| skipdb(&item, length))];
         for (on, source) in sources {
             if on && segments.len() < 4 {

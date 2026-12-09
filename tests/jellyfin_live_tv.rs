@@ -149,7 +149,7 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     let (rid, nid) = (repeat["Id"].as_str().unwrap().to_owned(), new["Id"].as_str().unwrap().to_owned());
     let mut seen = Vec::new();
     for new_only in [false, true, false] {
-        app.post(&format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
+        app.post(format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
         let mut all = statuses(app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json());
         all.sort();
         seen.push(all);
@@ -159,9 +159,9 @@ async fn the_guide_reads_episodes_and_repeats_and_keeps_programme_ids(app: Appli
     let timers = app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json();
     assert!(timers["Items"].as_array().unwrap().iter().all(|t| t.get("SeriesTimerId").is_some()), "{timers}");
     let repeat_timer = timers["Items"].as_array().unwrap().iter().find(|t| t["ProgramId"] == repeat["Id"]).unwrap()["Id"].as_str().unwrap().to_owned();
-    app.delete(&format!("/LiveTv/Timers/{repeat_timer}")).header("authorization", &auth).await.assert_no_content();
+    app.delete(format!("/LiveTv/Timers/{repeat_timer}")).header("authorization", &auth).await.assert_no_content();
     for new_only in [true, false] {
-        app.post(&format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
+        app.post(format!("/LiveTv/SeriesTimers/{}", series.as_str().unwrap())).header("authorization", &auth).json(rule(new_only)).await.assert_no_content();
     }
     let mut all = statuses(app.get("/LiveTv/Timers").header("authorization", &auth).await.assert_ok().json());
     all.sort();
@@ -214,20 +214,20 @@ async fn programmes_sort_filter_and_count_as_jellyfin_does(app: Application) -> 
     let names = |page: &serde_json::Value| page["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
 
     // Equal starts are ordered by title; SortBy=Name and SortOrder=Descending are respected.
-    let by_start = app.get(format!("/LiveTv/Programs")).header("authorization", &auth).await.assert_ok().json();
+    let by_start = app.get("/LiveTv/Programs").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&by_start), ["Live", "Apple", "Zebra"], "{by_start}");
-    let by_name = app.get(format!("/LiveTv/Programs?SortBy=Name")).header("authorization", &auth).await.assert_ok().json();
+    let by_name = app.get("/LiveTv/Programs?SortBy=Name").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&by_name), ["Apple", "Live", "Zebra"], "{by_name}");
-    let desc = app.get(format!("/LiveTv/Programs?SortBy=Name&SortOrder=Descending")).header("authorization", &auth).await.assert_ok().json();
+    let desc = app.get("/LiveTv/Programs?SortBy=Name&SortOrder=Descending").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&desc), ["Zebra", "Live", "Apple"], "{desc}");
 
-    let genre = app.get(format!("/LiveTv/Programs?Genres=Movie")).header("authorization", &auth).await.assert_ok().json();
+    let genre = app.get("/LiveTv/Programs?Genres=Movie").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&genre), ["Apple"], "{genre}");
-    let not_airing = app.get(format!("/LiveTv/Programs?IsAiring=false")).header("authorization", &auth).await.assert_ok().json();
+    let not_airing = app.get("/LiveTv/Programs?IsAiring=false").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&not_airing), ["Apple", "Zebra"], "{not_airing}");
     assert_eq!(not_airing["TotalRecordCount"], 2, "{not_airing}");
 
-    let uncounted = app.get(format!("/LiveTv/Programs?Limit=1&EnableTotalRecordCount=false")).header("authorization", &auth).await.assert_ok().json();
+    let uncounted = app.get("/LiveTv/Programs?Limit=1&EnableTotalRecordCount=false").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(uncounted["TotalRecordCount"], 1, "{uncounted}");
     Ok(())
 }
