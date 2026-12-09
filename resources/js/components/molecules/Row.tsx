@@ -124,7 +124,7 @@ export default function Row(props: {
                     // While cards (or skeletons) are still joining, the row keeps a full row's height: growing, it would shift and re-raster the page below.
                     data-filling={shown() < Math.min(want(), props.items.length) || (props.card && props.shape) ? (props.shape ?? 'cards') : undefined}
                     // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
-                    class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
+                    class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '-mx-[0.375rem] px-[0.375rem]' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
                     <For each={props.items.slice(0, shown())}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}

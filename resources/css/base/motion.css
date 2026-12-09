@@ -16,6 +16,14 @@
         opacity: 1;
     }
 }
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.spinner {
+    animation: spin 0.9s linear infinite;
+}
 .anim-fade {
     animation: fadein 200ms ease-out backwards;
 }

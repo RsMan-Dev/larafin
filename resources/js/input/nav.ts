@@ -102,9 +102,17 @@ const neighbours = (row: Element, cur: Element) => {
     return list.slice(Math.max(0, i - WINDOW), i + WINDOW + 1);
 };
 
+/** Where `el` will stand once its row has glided to its target (glide.ts): a row mid-glide, or left at another scrollLeft, must not skew which card lies above. */
+const settled = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    const row = el.closest('.scroller');
+    const ahead = row ? heading(row).x - row.scrollLeft : 0;
+    return { left: r.left - ahead, right: r.right - ahead, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+};
+
 /** On screen: inside the window and, for a card, inside its row's box rather than scrolled out of it. */
 const shown = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
+    const r = settled(el);
     const box = el.closest('.scroller')?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight };
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
@@ -115,12 +123,12 @@ const shown = (el: HTMLElement) => {
 function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number], anyLine = false): HTMLElement | undefined {
     // Visibility is checked only on a control about to win: checking every one cost more than the measuring.
     // Across lines (`anyLine`) it must also be on screen: a card scrolled out of another row is not where the eye goes.
-    const c = cur.getBoundingClientRect();
+    const c = settled(cur);
     let best: HTMLElement | undefined;
     let score = Infinity;
     for (const el of items) {
         if (el === cur || el.contains(cur) || cur.contains(el)) continue;
-        const r = el.getBoundingClientRect();
+        const r = settled(el);
         // The target's centre must lie beyond the current one's in the direction pressed.
         const along = dx ? dx * (r.left + r.width / 2 - (c.left + c.width / 2)) : dy * (r.top + r.height / 2 - (c.top + c.height / 2));
         // Half the smaller size: a neighbour on the same line, a pixel lower, is not below.
@@ -130,7 +138,8 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         // Left and right try the current line first; only when it ends there do they look above and below.
         // The fixed header is a line of its own, even over a card scrolled beneath it.
         if ((dx && across > 0 && !anyLine) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
-        const s = gap + 2 * across + (across ? along / 4 : 0);
+        // Up and down: among cards equally high, the one whose centre lies straight above or below wins, never the first in DOM order.
+        const s = gap + 2 * across + (across ? along / 4 : 0) + (dy ? Math.abs(r.left + r.width / 2 - (c.left + c.width / 2)) / 100 : 0);
         if (s < score && near(el) && (!anyLine || shown(el))) {
             score = s;
             best = el;

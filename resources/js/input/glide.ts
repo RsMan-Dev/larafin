@@ -73,22 +73,27 @@ function place() {
     // A panel placed in the page (`position: absolute` in the body) is measured where it will stand, not mid-way through its own opening transform.
     const r = box !== el && box.offsetParent === document.body ? new DOMRect(box.offsetLeft - window.scrollX, box.offsetTop - window.scrollY, box.offsetWidth, box.offsetHeight) : box.getBoundingClientRect();
     // A modal dialog sits in the top layer: the ring must live inside it to be seen.
-    const host = el.closest('dialog') ?? document.body;
-    // Where the card will stand once its row and the page have glided: the ring goes there at once, and the page slides the card in under it.
-    const row = el.closest('.scroller');
+    const layer = el.closest('dialog') ?? document.body;
+    // A card's ring lives in the card: it scrolls with it on the compositor, so a row or a page lagging behind its glide never leaves the ring over another card.
+    const card = box.classList.contains('card-frame') ? box.closest<HTMLElement>('.scroller > *') : null;
+    const host = card ?? layer;
+    const origin = card ? card.getBoundingClientRect() : { left: 0, top: 0 };
+    // Elsewhere the ring is fixed: it goes where the control will stand once the page has glided, and the page slides it in under it.
+    const row = card ? null : el.closest('.scroller');
     const ahead = row ? heading(row).x - row.scrollLeft : 0;
-    const down = host === document.body && !el.closest('header') ? heading(window).y - window.scrollY : 0;
-    const x = r.left - ahead;
-    const y = r.top - down;
+    const down = !card && layer === document.body && !el.closest('header') ? heading(window).y - window.scrollY : 0;
+    const x = r.left - origin.left - ahead;
+    const y = r.top - origin.top - down;
     const to = { x, y, w: r.width, h: r.height };
     // Appearing, or moving into a dialog: no slide from the old place.
-    const jump = !shown || ring.parentNode !== host || riding || !smooth() || !to.w || !to.h;
-    if (!jump && Math.abs(to.x - at.x) + Math.abs(to.y - at.y) + Math.abs(to.w - at.w) + Math.abs(to.h - at.h) < 1) return;
+    const jump = !shown || ringLayer !== layer || riding || !smooth() || !to.w || !to.h;
+    if (!jump && ring.parentNode === host && Math.abs(to.x - at.x) + Math.abs(to.y - at.y) + Math.abs(to.w - at.w) + Math.abs(to.h - at.h) < 1) return;
+    // The slide starts where the ring is seen now, mid-slide included, in the new host's frame.
+    const was = jump || !ring.isConnected ? null : ring.getBoundingClientRect();
     if (ring.parentNode !== host) host.appendChild(ring);
+    ringLayer = layer;
+    ring.style.position = card ? 'absolute' : '';
     // Place and shape slide in one transform animation, run by the compositor: a width or height transition would need the busy main thread every frame.
-    const now = performance.now();
-    const k = 1 - (1 - Math.min(1, (now - slideAt) / SLIDE_MS)) ** 2;
-    const from = { x: from0.x + (at.x - from0.x) * k, y: from0.y + (at.y - from0.y) * k, w: from0.w + (at.w - from0.w) * k, h: from0.h + (at.h - from0.h) * k };
     slide?.cancel();
     slide = null;
     ring.style.borderRadius = getComputedStyle(box).borderRadius;
@@ -96,22 +101,21 @@ function place() {
     ring.style.height = `${to.h}px`;
     ring.style.transform = `translate(${x}px, ${y}px)`;
     ring.style.opacity = '1';
-    if (!jump && ring.animate) {
+    if (was && ring.animate) {
+        const from = { x: was.left - origin.left, y: was.top - origin.top };
         slide = ring.animate(
-            [{ transform: `translate(${from.x}px, ${from.y}px) scale(${from.w / to.w}, ${from.h / to.h})` }, { transform: `translate(${x}px, ${y}px) scale(1, 1)` }],
+            [{ transform: `translate(${from.x}px, ${from.y}px) scale(${was.width / to.w}, ${was.height / to.h})` }, { transform: `translate(${x}px, ${y}px) scale(1, 1)` }],
             { duration: SLIDE_MS, easing: 'ease-out' },
         );
-        [from0, slideAt] = [from, now];
-    } else [from0, slideAt] = [to, 0];
+    }
     at = to;
     shown = true;
     if (riding) kick();
 }
-// Where the ring was sent last, and the slide toward it: where it was then, and when it started.
+// Where the ring was sent last, in its host's frame, the layer it is drawn in, and its slide.
 const SLIDE_MS = 140;
 let at = { x: 0, y: 0, w: 0, h: 0 };
-let from0 = at;
-let slideAt = 0;
+let ringLayer: Element | null = null;
 let slide: Animation | null = null;
 
 let frame = 0;

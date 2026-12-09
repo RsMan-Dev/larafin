@@ -73,6 +73,7 @@ export default function Player(props: PlayerProps) {
     const [speed, setSpeed] = createSignal(1);
     const [fullscreen, setFullscreen] = createSignal(false);
     const [visible, setVisible] = createSignal(true);
+    const [loading, setLoading] = createSignal(true);
     let skipBtn: HTMLButtonElement | undefined;
     const [openMenu, setOpenMenu] = createSignal<MenuName | null>(null);
     // Back from these returns to the settings menu that opened them.
@@ -360,10 +361,23 @@ export default function Player(props: PlayerProps) {
             if (!video.paused) void send();
         }, 10000, setInterval);
 
+        // Until the first `playing` of a load, `canplay` retries a refused or interrupted play(), as jellyfin-web does.
+        let started = false;
+        makeEventListener(video, 'loadstart', () => (started = false));
         makeEventListener(video, 'loadedmetadata', () => {
             video.currentTime = startAt;
             video.play().catch(() => undefined);
         });
+        makeEventListener(video, 'canplay', () => {
+            setLoading(false);
+            if (!started && video.paused) video.play().catch(() => undefined);
+        });
+        makeEventListener(video, 'playing', () => ((started = true), setLoading(false)));
+        makeEventListener(video, 'waiting', () => setLoading(true));
+        makeEventListener(video, 'seeking', () => setLoading(true));
+        // A seek within what is buffered fires no canplay again.
+        makeEventListener(video, 'seeked', () => setLoading(video.readyState < 3));
+        makeEventListener(video, 'loadstart', () => setLoading(true));
         makeEventListener(video, 'pause', () => void send());
         makeEventListener(video, 'ended', onEnded);
         events.forEach((ev) => makeEventListener(video, ev, sync));
@@ -418,6 +432,9 @@ export default function Player(props: PlayerProps) {
                 </Show>
             </video>
             <div class="absolute inset-0" onPointerUp={onSurface} />
+            <Show when={loading() && !error()}>
+                <div class="spinner pointer-events-none absolute left-1/2 top-1/2 -ml-8 -mt-8 h-16 w-16 rounded-full border-4 border-white/30 border-t-white" role="status" aria-label="Loading" />
+            </Show>
             <Osd
                 title={title()}
                 endsAt={endsAt(playable()?.RunTimeTicks, time() * TICKS_PER_SECOND)}
