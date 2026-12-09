@@ -275,6 +275,24 @@ struct StreamRow {
     TimeBase: Option<String>,
 }
 
+/// The Dolby Vision, HDR10+ and codec tag columns, read apart as the test fixture's older schema lacks them.
+#[allow(non_snake_case)]
+#[derive(db::FromRow)]
+struct DoviRow {
+    ItemId: Uuid,
+    StreamIndex: i64,
+    DvVersionMajor: Option<i64>,
+    DvVersionMinor: Option<i64>,
+    DvProfile: Option<i64>,
+    DvLevel: Option<i64>,
+    RpuPresentFlag: Option<i64>,
+    ElPresentFlag: Option<i64>,
+    BlPresentFlag: Option<i64>,
+    DvBlSignalCompatibilityId: Option<i64>,
+    Hdr10PlusPresentFlag: Option<bool>,
+    CodecTag: Option<String>,
+}
+
 #[allow(non_snake_case)]
 #[derive(db::FromRow)]
 struct ChapterRow {
@@ -443,10 +461,31 @@ async fn extra() -> laravel::Result<Extra> {
             }
         }
     }
+    // Without them a Dolby Vision 5 stream reads as SDR and is copied or encoded untouched, its colours wrong.
+    let mut dovi: HashMap<(Uuid, i64), DoviRow> = if jellyfin.schema().has_column("MediaStreamInfos", "DvProfile").await? {
+        let columns = ["ItemId", "StreamIndex", "DvVersionMajor", "DvVersionMinor", "DvProfile", "DvLevel", "RpuPresentFlag", "ElPresentFlag", "BlPresentFlag", "DvBlSignalCompatibilityId", "Hdr10PlusPresentFlag", "CodecTag"];
+        let rows: Vec<DoviRow> = db::table("MediaStreamInfos").connection("jellyfin").select(columns).get().await?;
+        rows.into_iter().map(|r| ((r.ItemId, r.StreamIndex), r)).collect()
+    } else {
+        HashMap::new()
+    };
     let streams = db::table("MediaStreamInfos").connection("jellyfin").order_by("StreamIndex").get::<StreamRow>().await?;
     let streams = group(streams.into_iter().map(|s| {
-        let original = originals.contains(&(s.ItemId, s.StreamIndex));
-        (s.ItemId, MediaStream { is_original: original, ..stream(s) })
+        let key = (s.ItemId, s.StreamIndex);
+        let mut stream = MediaStream { is_original: originals.contains(&key), ..stream(s) };
+        if let Some(d) = dovi.remove(&key) {
+            stream.dv_version_major = d.DvVersionMajor;
+            stream.dv_version_minor = d.DvVersionMinor;
+            stream.dv_profile = d.DvProfile;
+            stream.dv_level = d.DvLevel;
+            stream.rpu_present_flag = d.RpuPresentFlag;
+            stream.el_present_flag = d.ElPresentFlag;
+            stream.bl_present_flag = d.BlPresentFlag;
+            stream.dv_bl_signal_compatibility_id = d.DvBlSignalCompatibilityId;
+            stream.hdr10_plus_present_flag = d.Hdr10PlusPresentFlag;
+            stream.codec_tag = d.CodecTag;
+        }
+        (key.0, stream)
     }));
     let chapters = db::table("Chapters").connection("jellyfin").order_by("ChapterIndex").get::<ChapterRow>().await?;
     let chapters = group(chapters.into_iter().map(|c| (c.ItemId, Chapter { start_seconds: secs(c.StartPositionTicks), name: c.Name, ..Default::default() })));

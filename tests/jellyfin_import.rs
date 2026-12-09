@@ -295,6 +295,9 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
         include_str!("fixtures/jellyfin.sql"),
         r#"ALTER TABLE "BaseItems" ADD COLUMN "OriginalLanguage" TEXT; ALTER TABLE "MediaStreamInfos" ADD COLUMN "IsOriginal" INTEGER NOT NULL DEFAULT 0;"#,
         r#"UPDATE "BaseItems" SET "OriginalLanguage" = 'en' WHERE "Name" = 'Alien'; UPDATE "MediaStreamInfos" SET "IsOriginal" = 1;"#,
+        r#"ALTER TABLE "MediaStreamInfos" ADD COLUMN "DvVersionMajor" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "DvVersionMinor" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "DvProfile" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "DvLevel" INTEGER;"#,
+        r#"ALTER TABLE "MediaStreamInfos" ADD COLUMN "RpuPresentFlag" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "ElPresentFlag" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "BlPresentFlag" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "DvBlSignalCompatibilityId" INTEGER;"#,
+        r#"ALTER TABLE "MediaStreamInfos" ADD COLUMN "Hdr10PlusPresentFlag" INTEGER; ALTER TABLE "MediaStreamInfos" ADD COLUMN "CodecTag" TEXT; UPDATE "MediaStreamInfos" SET "DvProfile" = 5, "RpuPresentFlag" = 1, "BlPresentFlag" = 1, "DvBlSignalCompatibilityId" = 0;"#,
     )).unprepared().await?;
     let config = std::env::temp_dir().join(format!("jellyfin12-import-config-{}", std::process::id()));
     std::fs::create_dir_all(config.join("root/default/Films"))?;
@@ -306,6 +309,7 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     let media_id: i64 = movie.clone().value("media_id").await?.expect("the film has media");
     let media: app::models::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
     assert!(media.streams[0].is_original);
+    assert_eq!((media.streams[0].dv_profile, media.streams[0].dv_bl_signal_compatibility_id), (Some(5), Some(0)), "Dolby Vision columns are kept");
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
     Ok(())
 }
