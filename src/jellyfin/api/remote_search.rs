@@ -144,6 +144,7 @@ pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Para
     if matches!(kind, "MusicVideo" | "Book") {
         return Ok(Json(vec![]));
     }
+    // As Jellyfin's ItemLookupController, only the person search needs an administrator.
     if kind == "Person" {
         user.authorize(AdminPolicy::manage, ()).await?;
     }
@@ -379,16 +380,13 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     }
     let language = metadata::language(&server).await?;
     let replace = options.replace_all_images;
-    let refreshed = if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {
+    if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {
         music_providers::refresh(item, &language, true, replace).await
     } else {
         match (metadata::path(&item.kind), tmdb_id(&ids).filter(|_| tmdb.key.is_some())) {
             (Some(path), Some(tmdb_id)) => metadata::apply_details(&mut item, &tmdb, path, tmdb_id, language, replace, false).await,
             _ => Ok(()),
         }
-    };
-    if let Err(e) = refreshed {
-        tracing::warn!(error = ?e, "remote match refresh skipped");
-    }
+    }?;
     Ok(NoContent)
 }

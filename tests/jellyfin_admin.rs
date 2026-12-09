@@ -305,3 +305,46 @@ async fn a_dashboard_section_returns_the_keys_it_does_not_read(app: Application)
     assert_eq!(back, sent);
     Ok(())
 }
+
+#[laravel::test]
+async fn user_names_ignore_case_and_are_validated(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "Root", password: "password", is_admin: true }).await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#;
+    app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "rOOT", "Pw": "password" })).await.assert_ok();
+    let t = token(&app, &admin).await;
+    let bearer = format!("MediaBrowser Token=\"{t}\"");
+    app.post("/Users/New").header("authorization", bearer.as_str()).json(json!({ "Name": "root" })).await.assert_bad_request();
+    app.post("/Users/New").header("authorization", bearer.as_str()).json(json!({ "Name": "a/b" })).await.assert_bad_request();
+    let bob = app.post("/Users/New").header("authorization", bearer.as_str()).json(json!({ "Name": "bob" })).await.assert_ok().json()["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Users?userId={bob}")).header("authorization", bearer.as_str()).json(json!({ "Name": "ROOT" })).await.assert_bad_request();
+    app.post(format!("/Users?userId={bob}")).header("authorization", bearer.as_str()).json(json!({ "Name": "Bob" })).await.assert_no_content();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_password_change_signs_out_the_other_devices(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = token(&app, &user).await;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#;
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    let here = format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap());
+    app.post("/Users/Password").header("authorization", here.as_str()).json(json!({ "CurrentPw": "password", "NewPw": "changed" })).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", here.as_str()).await.assert_ok();
+    app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{other}\"")).await.assert_unauthorized();
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_routes_and_other_users_data_are_refused_to_a_plain_user(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let user = User::factory().create().await?;
+    let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/Library/PhysicalPaths").header("authorization", bearer.as_str()).await.assert_forbidden();
+    let theirs = format!("/Users/{}/PlayedItems/{}", admin.id.simple(), movie.id.simple());
+    app.post(&theirs).header("authorization", bearer.as_str()).await.assert_forbidden();
+    app.post(format!("/Users/{}/PlayedItems/{}", user.id.simple(), movie.id.simple())).header("authorization", bearer.as_str()).await.assert_ok();
+    let root = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post(&theirs).header("authorization", root.as_str()).await.assert_ok().assert_json_path("Played", true);
+    Ok(())
+}

@@ -2,12 +2,14 @@ use laravel::validation::Valid;
 use std::collections::HashMap;
 
 use laravel::config::Section;
+use laravel::db;
 use laravel::model::{create, row, update};
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::jellyfin::api::access;
 use crate::jellyfin::base_item::extends;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
@@ -149,19 +151,24 @@ async fn store_order(entries: Vec<PlaylistEntry>) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Inserts items in order at `position` (the end when absent, the head below 0), skipping ids that are not items; duplicates are kept.
-async fn append(list: &Item, ids: Vec<Uuid>, position: Option<i32>) -> laravel::Result<()> {
-    let known: Vec<Uuid> = Item::query().filter(Item::id.is_in(&ids)).pluck(Item::id).await?;
+/// Inserts items in order at `position` (the end when absent, the head below 0), skipping ids that are not items the
+/// user may see; duplicates are kept.
+async fn append(user: &User, list: &Item, ids: Vec<Uuid>, position: Option<i32>) -> laravel::Result<()> {
+    let known: Vec<Uuid> = Item::query().filter(Item::id.is_in(&ids) & access::visible(user).await?).pluck(Item::id).await?;
     let ids: Vec<Uuid> = ids.into_iter().filter(|id| known.contains(id)).collect();
-    let len = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).count().await? as i32;
-    let at = position.map_or(len, |p| p.clamp(0, len));
-    for mut entry in PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.ge(at)).get().await? {
-        let moved = entry.position + ids.len() as i32;
-        update!(entry { position: moved }).await?;
+    if ids.is_empty() {
+        return Ok(());
     }
-    let rows = ids.into_iter().enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: id, position: at + offset as i32 }));
-    PlaylistEntry::insert(rows).await?;
-    Ok(())
+    // Two additions at once would otherwise read the same length and share positions.
+    db::transaction(async |_| {
+        let len = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).count().await? as i32;
+        let at = position.map_or(len, |p| p.clamp(0, len));
+        PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.ge(at)).increment(PlaylistEntry::position, ids.len() as i32).await?;
+        let rows = ids.iter().enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: *id, position: at + offset as i32 }));
+        PlaylistEntry::insert(rows).await?;
+        Ok(())
+    })
+    .await
 }
 
 /// `POST /playlists`: the caller owns the new playlist; `Ids`, `Users` and `IsPublic` are optional.
@@ -173,7 +180,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
     let ids: Vec<Uuid> = input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).chain(csv_ids(&query.ids)).collect();
-    append(&list, ids, None).await?;
+    append(&user, &list, ids, None).await?;
     Ok(Json(Created { id: list.id.simple().to_string() }))
 }
 
@@ -191,8 +198,11 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         update!(list { open_access: public }).await?;
     }
     if let Some(ids) = input.ids {
-        PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).delete().await?;
-        append(&list, ids.iter().map(String::as_str).filter_map(parse_id).collect(), None).await?;
+        db::transaction(async |_| {
+            PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).delete().await?;
+            append(&user, &list, ids.iter().map(String::as_str).filter_map(parse_id).collect(), None).await
+        })
+        .await?;
     }
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
@@ -200,12 +210,17 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     Ok(NoContent)
 }
 
+/// Entries whose item the user may see: a playlist shared or open does not open its items' libraries.
+async fn shown(user: &User) -> laravel::Result<laravel::db::Condition> {
+    Ok(PlaylistEntry::item_id.is_in(Item::query().filter(access::visible(user).await?).select_column(Item::id)))
+}
+
 /// `GET /playlists/{id}`: the sharing, and the item ids in order.
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<PlaylistDetail>> {
     let list = readable(&user, &id).await?;
     let shares = PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & !PlaylistUser::is_owner.eq(true)).get().await?;
     let item_ids: Vec<String> = PlaylistEntry::query()
-        .filter(PlaylistEntry::playlist_id.eq(list.id))
+        .filter(PlaylistEntry::playlist_id.eq(list.id) & shown(&user).await?)
         .order_by(PlaylistEntry::position)
         .pluck(PlaylistEntry::item_id)
         .await?
@@ -218,7 +233,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
 pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
     let list = readable(&user, &id).await?;
-    let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id));
+    let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & shown(&user).await?);
     let counted = base.clone();
     let start_index = page.start_index;
     let sorted = base.order_by(PlaylistEntry::position);
@@ -243,7 +258,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
 pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<NoContent> {
     let list = editable(&user, &id).await?;
-    append(&list, csv_ids(&query.ids), query.position).await?;
+    append(&user, &list, csv_ids(&query.ids), query.position).await?;
     Ok(NoContent)
 }
 

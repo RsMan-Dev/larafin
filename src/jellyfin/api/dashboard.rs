@@ -374,9 +374,13 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
     let users = user_names().await?;
-    let visible: Vec<(Device, String)> = devices().await?.into_iter()
+    let since = laravel::time::Timestamp::from_second(active_within_seconds.map_or(*BOOTED, |s| (now - s).max(*BOOTED)))?;
+    let mut query = Device::query().filter(Device::api_key.is_null() & Device::last_activity_at.ge(since));
+    if !admin {
+        query = query.filter(Device::user_id.eq(me.id));
+    }
+    let visible: Vec<(Device, String)> = query.order_by(Device::last_activity_at.desc()).get().await?.into_iter()
         .map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) })
-        .filter(|(d, _)| (admin || d.user_id == me.id) && d.last_activity_at.is_some_and(|t| t.as_second() >= *BOOTED) && active_within_seconds.is_none_or(|s| d.last_activity_at.is_some_and(|t| now - t.as_second() <= s)))
         .collect();
     let ids: Vec<i64> = visible.iter().map(|(d, _)| d.id).collect();
     let (mut shown_ids, added, reported, mut playing) = super::remote::session_state(&ids).await?;
@@ -458,7 +462,7 @@ pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     let view = DeviceView { users: user_names().await?, ..Default::default() };
-    let device = devices().await?.into_iter().find(|d| d.device_id == id).or_abort(404)?;
+    let device = Device::query().filter(Device::api_key.is_null() & Device::device_id.eq(&id)).order_by(Device::last_activity_at.desc()).first().await?.or_abort(404)?;
     Ok(Scoped(view, device))
 }
 
@@ -690,7 +694,8 @@ pub async fn metadata_options(Authenticated(_): Authenticated<User>) -> Json<Met
 }
 
 /// `GET /Library/PhysicalPaths`
-pub async fn physical_paths(Authenticated(_): Authenticated<User>) -> laravel::Result<Json<Vec<String>>> {
+pub async fn physical_paths(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<String>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
     let libraries = Library::query().get().await?;
     Ok(Json(libraries.iter().flat_map(|l| l.paths.iter()).map(|p| super::libraries::shown(p.trim_matches('/'))).collect()))
 }
@@ -736,7 +741,8 @@ pub async fn api_key_store(Authenticated(me): Authenticated<User>, Query(q): Que
 /// `DELETE /Auth/Keys/{key}`
 pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let device = keys().await?.into_iter().find(|d| d.api_key.as_deref().map(String::as_str) == Some(key.as_str())).or_abort(404)?;
+    // The key is stored encrypted; its hash is the row's token.
+    let device = Device::first_where(Device::api_key.is_not_null() & Device::access_token.eq(auth::hash(&key))).await?.or_abort(404)?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
     Ok(NoContent)
 }

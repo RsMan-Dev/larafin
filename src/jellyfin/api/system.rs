@@ -217,8 +217,9 @@ impl ClientFilter {
 pub async fn show_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>) -> laravel::Result<Json<DisplayPrefs>> {
     let client = filters.client.or_abort(400)?;
     let stored = DisplayPreference::first_where(DisplayPreference::user_id.eq(user.id) & DisplayPreference::key.eq(&id) & DisplayPreference::client.eq(&client)).await?;
-    let saved = stored.is_some();
-    let mut prefs: DisplayPrefs = stored.and_then(|s| serde_json::from_value(s.value).ok()).unwrap_or_default();
+    let read = stored.map(|s| serde_json::from_value::<DisplayPrefs>(s.value).inspect_err(|e| tracing::warn!(error = %e, key = %id, "unreadable display preferences, defaults shown")));
+    let saved = matches!(read, Some(Ok(_)));
+    let mut prefs = read.and_then(Result::ok).unwrap_or_default();
     custom_defaults(&mut prefs.custom_prefs, saved);
     // Jellyfin answers the Guid of the id: itself when it is one, else the MD5 of the text.
     prefs.id = crate::jellyfin::resources::parse_id(&id).unwrap_or_else(|| crate::jellyfin::name_id::guid(&id)).to_string();

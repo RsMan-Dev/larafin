@@ -443,10 +443,11 @@ pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Para
     };
     // Jellyfin counts the tracks the artist sings or heads, and the albums it heads.
     let heads = Item::album_artist_list.json_contains(name.as_str()) | (Item::album_artist_list.is_null() & Item::artists.json_contains(name.as_str()));
-    let headed: Vec<Uuid> = Item::query().filter(Item::kind.eq("MusicAlbum") & heads).pluck(Item::id).await?;
+    let visible = super::access::visible(&user).await?;
+    let headed: Vec<Uuid> = Item::query().filter(Item::kind.eq("MusicAlbum") & heads & visible.clone()).pluck(Item::id).await?;
     let albums = headed.len() as u64;
     // A track's album artists are its album's.
-    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(headed))).count().await?;
+    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(headed)) & visible).count().await?;
     let mut view = listing::view(std::slice::from_mut(&mut item), &user, &server.id, Shape::full()).await?;
     view.artist_counts.insert(item.id, (songs, albums));
     Ok(view.scope(|| Json(item).into_response()).into())
@@ -521,7 +522,8 @@ pub async fn person(Authenticated(user): Authenticated<User>, Params(name): Para
 pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let id = parse_id(&id).or_abort(404)?;
     let item = find_visible(id, &user).await?.or_abort(404)?;
-    let limit = page.limit.unwrap_or(50) as usize;
+    // Bounded: the ranking keeps `3 × limit` candidates.
+    let limit = page.limit.unwrap_or(50).min(1_000) as usize;
     let mut found = match item.kind.as_str() {
         "Movie" | "Trailer" => ranked(&item, &user, limit).await?,
         "Series" | "MusicAlbum" | "MusicArtist" | "Audio" => {

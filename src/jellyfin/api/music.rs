@@ -81,13 +81,13 @@ pub struct LyricLine {
 
 /// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
 pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
-    let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
+    let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     of_item(&user, &server.id, item, query.limit, shape).await
 }
 
 /// `GET /playlists/{id}/instant_mix`: Jellyfin looks the id up as a `Playlist`, so any other item is a 404.
 pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
-    let item = Item::query().find_or_fail(parse_id(&id).or_abort(404)?).await?;
+    let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     if item.kind != "Playlist" {
         return Err(laravel::abort(404));
     }
@@ -96,7 +96,7 @@ pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): P
 
 /// `GET /artists/instant_mix?id=`.
 pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
-    let item = Item::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
+    let item = super::access::find_visible(parse_id(&query.id.or_abort(400)?).or_abort(400)?, &user).await?.or_abort(404)?;
     of_item(&user, &server.id, item, query.limit, shape).await
 }
 
@@ -146,7 +146,7 @@ async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 
 /// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
 async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: Shape) -> laravel::Result<Scoped<ItemView, Page>> {
-    let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres))).order_by(db::random()).limit(limit + 1).get().await?;
+    let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres)) & super::access::visible(user).await?).order_by(db::random()).limit(limit + 1).get().await?;
     let head_id = head.as_ref().map(|h| h.id);
     let mut items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
     let total_record_count = items.len() as u64;
