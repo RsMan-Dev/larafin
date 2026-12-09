@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { router } from '../../lib/inertia';
 import type { JSX } from 'solid-js';
 import Alert from '../atoms/Alert';
@@ -48,13 +49,13 @@ export default function Step(props: {
                 <div class="flex justify-between">
                     {at > 1 ? (
                         <button type="button" data-nav onClick={() => router.visit(`/web/wizard/${STEPS[at - 1]}`)}>
-                            Précédent
+                            {t('common.previous')}
                         </button>
                     ) : (
                         <span />
                     )}
                     <button type="submit" class="primary" data-nav disabled={props.busy}>
-                        {props.nextLabel ?? 'Suivant'}
+                        {props.nextLabel ?? t('common.next')}
                     </button>
                 </div>
             </form>

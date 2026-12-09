@@ -7,6 +7,7 @@ export { onSocket };
 
 type Frame = { MessageType: string; Data: Record<string, unknown> & unknown };
 let socket: WebSocket | undefined;
+let reopen: number | undefined;
 let token = '';
 
 /** Sends a frame of the socket protocol when it is open. */
@@ -45,6 +46,8 @@ onSocket('ForceKeepAlive', () => sendSocket('KeepAlive'));
 export function connectRemote() {
     token = token || authToken();
     if (socket || !token) return;
+    // A call during the wait before reconnecting opens now, and the waiting reopen must not open a second socket.
+    clearTimeout(reopen);
     void Remote_fullCapabilities({
         body: { PlayableMediaTypes: ['Audio', 'Video'], SupportedCommands: ['SetVolume', 'Mute', 'Unmute', 'ToggleMute', 'SetRepeatMode', 'SetShuffleQueue'], SupportsMediaControl: true },
     }).catch(() => undefined);
@@ -57,7 +60,7 @@ export function connectRemote() {
         };
         ws.onclose = () => {
             socket = undefined;
-            setTimeout(open, 5000);
+            reopen = window.setTimeout(open, 5000);
         };
     };
     open();

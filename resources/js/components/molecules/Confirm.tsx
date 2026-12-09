@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import Dialog from './Dialog';
 
 /** Confirmation on Dialog: Annuler or Escape cancels, the action button confirms. */
@@ -9,7 +10,7 @@ export default function Confirm(props: { title: string; text: string; action: st
             footer={
                 <>
                     <button type="button" data-nav onClick={props.onClose}>
-                        Annuler
+                        {t('common.cancel')}
                     </button>
                     <button type="button" class="danger" data-nav onClick={props.onConfirm}>
                         {props.action}

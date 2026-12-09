@@ -119,10 +119,13 @@ export default function Player(props: PlayerProps) {
             ? [item.SeriesName, yearLine(item) ?? item.Name].filter(Boolean).join(' - ')
             : item.Name;
     };
-    const chapters = () =>
-        chaptersOf(playable()).map((c, i) => ({ name: c.Name || t('player.chapters.number', { number: i + 1 }), ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks }));
+    const chapters = createMemo(() =>
+        chaptersOf(playable()).map((c, i) => ({ name: c.Name || t('player.chapters.number', { number: i + 1 }), ratio: total() ? c.StartPositionTicks / TICKS_PER_SECOND / total() : 0, ticks: c.StartPositionTicks })),
+    );
     // Changes only when playback crosses a chapter: the chapters menu rebuilt on every tick dropped the remote's focus.
     const chapterNow = createMemo(() => chapters().filter((x) => x.ticks <= ticks()).length - 1); // i18n-ignore
+    // A clock to the minute: the end time changes only when that text does, not on every tick.
+    const endsAtNow = createMemo(() => endsAt(playable()?.RunTimeTicks, time() * TICKS_PER_SECOND));
     const airingId = () => {
         const i = info();
         return i?.Type === 'TvChannel' ? i.CurrentProgram?.Id : undefined;
@@ -147,16 +150,22 @@ export default function Player(props: PlayerProps) {
     });
 
     const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped));
+    // A refused report is sent again on the next tick, even paused.
+    let unsent = false;
+    // One stop report per page, as jellyfin-web's: before leaving, playing another item, or unmounting.
+    let stopping: Promise<unknown> | undefined;
+    const report = () => {
+        if (!stopping) void send().then(() => (unsent = false), () => (unsent = true));
+    };
+    const sendStop = () => (stopping ??= send(true).catch(() => undefined));
 
-    const stop = () =>
-        send(true)
-            .catch(() => undefined)
-            .finally(() => router.back());
+    const stop = () => sendStop().finally(() => router.back());
 
     const previous = () => queuedBefore(props.item.Id) ?? props.previous;
     const go = (id: string) => {
         const playing = (media() as { DefaultAudioStreamIndex?: number } | undefined)?.DefaultAudioStreamIndex;
         carryTracks(id, streams(), audio() ?? playing ?? null, subtitle());
+        void sendStop();
         // As jellyfin-web, one player in the history: back leaves it rather than replaying the item before.
         void router.visit(`/web/items/${id}/play`, { replace: true });
     };
@@ -177,9 +186,7 @@ export default function Player(props: PlayerProps) {
             video.currentTime = 0;
             return void video.play().catch(fail);
         }
-        void send(true)
-            .catch(() => undefined)
-            .finally(() => {
+        void sendStop().finally(() => {
                 if (!next()) router.back();
                 else if (!nextCancelled()) playNext();
             });
@@ -388,12 +395,14 @@ export default function Player(props: PlayerProps) {
         'ratechange',
     ] as const;
 
+    let disposed = false;
     onMount(() => {
         onCleanup(watchMouseIdle());
         subs = createSubs(video, src(), () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         const loaded: Promise<Detail | Channel> = props.live ? LiveTv_channel({ path: { channelId: props.item.Id } }) : Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } });
         void loaded.then((item) => {
+            if (disposed) return;
             if (!isItem(item) && item.Type !== 'TvChannel') return;
             setInfo(item);
             const chosenMedia = (item.MediaSources?.find((m) => m.Id?.replace(/-/g, '') === src().replace(/-/g, '')) ?? item.MediaSources?.[0] ?? {}) as {
@@ -415,7 +424,7 @@ export default function Player(props: PlayerProps) {
                     chosen?.subtitleStreamIndex ?? sub ?? chosenMedia.DefaultSubtitleStreamIndex ?? -1,
                 );
             });
-        }, fail).then(() => setPicked(true));
+        }, fail).then(() => disposed || setPicked(true));
         void customPrefs().then(setPrefs);
         if (!props.live) void loadSegments(props.item.Id).then(setSegments);
         // The first load waits for the bandwidth and the picked tracks: its URL carries both. HLS starts at the resume point.
@@ -427,7 +436,7 @@ export default function Player(props: PlayerProps) {
         subs.setAspect(localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
         makeTimer(() => {
-            if (!video.paused) void send();
+            if (!video.paused || unsent) report();
         }, 10000, setInterval);
 
         // Until the first `playing` of a load, `canplay` retries a refused or interrupted play(), as jellyfin-web does.
@@ -436,7 +445,8 @@ export default function Player(props: PlayerProps) {
         // hls.js recovering from a media error attaches a new source: it resumes where playback was, not at the page's start.
         makeEventListener(video, 'timeupdate', () => video.currentTime && (startAt = video.currentTime));
         makeEventListener(video, 'loadedmetadata', () => {
-            video.currentTime = startAt;
+            // A live stream starts at its live edge: it has no resume point.
+            if (!props.live) video.currentTime = startAt;
             video.play().catch(() => undefined);
         });
         makeEventListener(video, 'canplay', () => {
@@ -449,7 +459,8 @@ export default function Player(props: PlayerProps) {
         // A seek within what is buffered fires no canplay again.
         makeEventListener(video, 'seeked', () => setLoading(video.readyState < 3));
         makeEventListener(video, 'loadstart', () => setLoading(true));
-        makeEventListener(video, 'pause', () => void send());
+        // An ended video pauses too: its stop report follows from `ended`.
+        makeEventListener(video, 'pause', () => video.ended || report());
         makeEventListener(video, 'ended', onEnded);
         events.forEach((ev) => makeEventListener(video, ev, sync));
         // webOS's MSE fires timeupdate once and then never while playing: the clock reads the position itself.
@@ -465,14 +476,14 @@ export default function Player(props: PlayerProps) {
         makeEventListener(document, 'fullscreenchange', () => setFullscreen(Boolean(document.fullscreenElement)));
         // The Android app's media session and back button, only inside the app.
         let unbind = () => undefined as void;
-        let gone = false;
-        if (window.NativeShell) void import('../platform/native').then((m) => gone || (unbind = m.bindPlayer(video, props.item)));
+        if (window.NativeShell) void import('../platform/native').then((m) => disposed || (unbind = m.bindPlayer(video, props.item, () => void stop())));
         const detach = player.attachVideo(video, props.item.Id, playSession);
         connectRemote();
         wake();
 
         onCleanup(() => {
-            gone = true;
+            disposed = true;
+            void sendStop();
             unbind();
             detach();
             hideLater.clear();
@@ -487,8 +498,9 @@ export default function Player(props: PlayerProps) {
         () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text'),
         async (s) => {
             const url = `/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`;
-            const res = await fetch(url);
-            return [s, res.ok ? URL.createObjectURL(await res.blob()) : '', url] as const;
+            // A failed fetch shows no subtitles: a rejected resource would throw in the effects reading it.
+            const blob = await fetch(url).then((res) => (res.ok ? res.blob() : null)).catch(() => null);
+            return [s, blob ? URL.createObjectURL(blob) : '', url] as const;
         },
     );
     // A resource keeps its last value when the source empties: only the track still chosen shows.
@@ -497,6 +509,7 @@ export default function Player(props: PlayerProps) {
         return v?.[1] && v[2] === `/videos/${src()}/${src()}/subtitles/${subtitle()}/stream.vtt` ? v : undefined;
     };
     createEffect(on(vtt, (now, before) => before && before !== now && URL.revokeObjectURL(before[1])));
+    onCleanup(() => vtt.latest?.[1] && URL.revokeObjectURL(vtt.latest[1]));
 
     return (
         <div
@@ -521,11 +534,11 @@ export default function Player(props: PlayerProps) {
             </video>
             <div class="absolute inset-0" onPointerUp={onSurface} />
             <Show when={loading() && !error()}>
-                <div class="spinner pointer-events-none absolute left-1/2 top-1/2 -ml-8 -mt-8 h-16 w-16 rounded-full border-4 border-white/30 border-t-white" role="status" aria-label="Loading" />
+                <div class="spinner pointer-events-none absolute left-1/2 top-1/2 -ml-8 -mt-8 h-16 w-16 rounded-full border-4 border-white/30 border-t-white" role="status" aria-label={t('common.loading')} />
             </Show>
             <Osd
                 title={title()}
-                endsAt={endsAt(playable()?.RunTimeTicks, time() * TICKS_PER_SECOND)}
+                endsAt={endsAtNow()}
                 visible={visible()}
                 paused={paused()}
                 time={time()}

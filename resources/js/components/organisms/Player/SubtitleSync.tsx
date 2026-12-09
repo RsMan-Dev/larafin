@@ -13,7 +13,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
             aria-label={t('player.sync.title')}
             class="popover absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3"
         >
-            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
+            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" aria-label={t('player.sync.earlier')} onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
                 -
             </button>
             <input
@@ -27,7 +27,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
                 value={props.value}
                 onInput={(e) => props.onChange(offsetAt(Number(e.currentTarget.value)))}
             />
-            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
+            <button type="button" data-nav class="bare focusable h-12 w-12 rounded" aria-label={t('player.sync.later')} onClick={() => props.onChange(offsetAt(props.value + OFFSET_STEP))}>
                 +
             </button>
             <span class="w-20 text-right">{t('player.units.seconds', { value: number(props.value, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }) })}</span>

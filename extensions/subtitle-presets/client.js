@@ -5,8 +5,8 @@ const PRESETS = {
     none: { key: 'preset.none', css: '' },
     outline: { key: 'preset.outline', css: `color:#fff;background:transparent;text-shadow:${OUTLINE}` },
     yellow: { key: 'preset.yellow', css: `color:#ffd84a;background:transparent;text-shadow:${OUTLINE}` },
-    box: { key: 'preset.box', css: 'color:#fff;background:rgb(0 0 0 / 0.75);text-shadow:none' },
-    soft: { key: 'preset.soft', css: 'color:#f4f4f4;background:transparent;text-shadow:0 2px 6px rgb(0 0 0 / 0.9)' },
+    box: { key: 'preset.box', css: 'color:#fff;background:rgba(0,0,0,0.75);text-shadow:none' },
+    soft: { key: 'preset.soft', css: 'color:#f4f4f4;background:transparent;text-shadow:0 2px 6px rgba(0,0,0,0.9)' },
     large: { key: 'preset.large', css: `color:#fff;background:transparent;font-size:2.1rem;text-shadow:${OUTLINE}` },
 };
 const names = Object.keys(PRESETS);
@@ -42,7 +42,7 @@ export default function (host) {
         const draw = () => (style.textContent = rule());
         let timer;
         const key = (e) => {
-            if (e.key !== 'c' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target?.tagName)) return;
+            if (e.key !== 'c' || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target && e.target.tagName)) return;
             choose(names[(names.indexOf(current) + 1) % names.length]);
             toast.textContent = host.t(PRESETS[current].key);
             toast.hidden = false;

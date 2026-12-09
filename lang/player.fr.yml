@@ -1,5 +1,6 @@
 controls:
   position: Position
+  positionOf: "{time} sur {total}"
   volume: Volume
   play: Lecture
   pause: Pause
@@ -64,6 +65,8 @@ settings:
     one: Répéter ce média en boucle
 sync:
   title: Décalage des sous-titres
+  earlier: Plus tôt
+  later: Plus tard
 units:
   mbps: "{value} Mbps"
   kbps: "{value} kbps"

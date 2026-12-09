@@ -145,7 +145,7 @@ export function install(): void {
 }
 
 // Returns the cleanup that restores the idle playback manager and leaves fullscreen.
-export function bindPlayer(video: HTMLVideoElement, item: { Id: string; Name: string }): () => void {
+export function bindPlayer(video: HTMLVideoElement, item: { Id: string; Name: string }, stop: () => void): () => void {
     const app = window.NativeShell;
     const nav = window.NavigationHelper;
     const send = (action: MediaAction) =>
@@ -175,17 +175,14 @@ export function bindPlayer(video: HTMLVideoElement, item: { Id: string; Name: st
     };
     if (nav)
         nav.playbackManager = {
-            unpause: () => void video.play(),
+            unpause: () => void video.play().catch(NOOP),
             pause: () => video.pause(),
-            playPause: () => (video.paused ? void video.play() : video.pause()),
+            playPause: () => (video.paused ? void video.play().catch(NOOP) : video.pause()),
             previousTrack: NOOP,
             nextTrack: NOOP,
             rewind: () => (video.currentTime -= 10),
             fastForward: () => (video.currentTime += 10),
-            stop: () => {
-                video.pause();
-                history.back();
-            },
+            stop,
             volumeUp: () => (video.volume = Math.min(1, video.volume + 0.1)),
             volumeDown: () => (video.volume = Math.max(0, video.volume - 0.1)),
             seekMs: (ms) => (video.currentTime = ms / 1000),

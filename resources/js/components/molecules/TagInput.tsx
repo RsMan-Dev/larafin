@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { For, createSignal } from 'solid-js';
 
 /** An editable list of strings: one chip each, removed on click, and an input to add more. */
@@ -15,7 +16,7 @@ export default function TagInput(props: { label: string; values: string[]; onCha
                 <div class="wrap">
                     <For each={props.values}>
                         {(tag) => (
-                            <button type="button" class="chip focusable" data-nav aria-label={`Retirer ${tag}`} onClick={() => props.onChange(props.values.filter((v) => v !== tag))}>
+                            <button type="button" class="chip focusable" data-nav aria-label={t('common.removeNamed', { name: tag })} onClick={() => props.onChange(props.values.filter((v) => v !== tag))}>
                                 {tag} ✕
                             </button>
                         )}
@@ -32,7 +33,7 @@ export default function TagInput(props: { label: string; values: string[]; onCha
                     onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), add())}
                 />
                 <button type="button" data-nav onClick={add}>
-                    Ajouter
+                    {t('common.add')}
                 </button>
             </div>
         </fieldset>

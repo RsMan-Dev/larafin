@@ -84,7 +84,14 @@ export function load(clients: Client[]) {
         if (client.module) {
             const texts = extensionTexts(client.texts);
             Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
-                ([m]: [{ default?: (host: Host) => void }, unknown]) => m.default?.(hostFor(client.id, texts)),
+                ([m]: [{ default?: (host: Host) => void }, unknown]) => {
+                    // One extension throwing at start must not stop the others.
+                    try {
+                        m.default?.(hostFor(client.id, texts));
+                    } catch (error) {
+                        console.error(`extension ${client.id}`, error);
+                    }
+                },
                 (error) => console.error(`extension ${client.id}`, error),
             );
         }

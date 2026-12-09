@@ -1,7 +1,8 @@
 // The part of the Inertia protocol this app speaks: JSON page visits, history, scroll, the XSRF cookie and version reloads.
-import { batch, createComponent, createSignal, splitProps, type Component, type JSX } from 'solid-js';
+import { ErrorBoundary, batch, lazy, createComponent, createSignal, splitProps, type Component, type JSX } from 'solid-js';
 import { render } from 'solid-js/web';
 import { keepToken, keptToken, lastPage, tokenHeader, tokenMode } from './framed';
+import { message } from './errors';
 
 export type Page<P = Record<string, unknown>> = {
     component: string;
@@ -168,6 +169,20 @@ export async function start(el: HTMLElement, resolver: Resolve): Promise<void> {
     });
 }
 
+// Loaded only when a page fails.
+const ErrorPage = lazy(() => import('../pages/Error'));
+// A page that throws (a failed resource read, an effect) shows the error page; the next visit mounts a fresh boundary.
 function View(): JSX.Element {
-    return <>{(() => { const m = mounted(); return m && createComponent(m.component, m.props); })()}</>;
+    return (
+        <>
+            {(() => {
+                const m = mounted();
+                return m && (
+                    <ErrorBoundary fallback={(e) => <ErrorPage error={{ status: Number(/^\d{3}/.exec(message(e))?.[0]) || 500, message: message(e) }} />}>
+                        {createComponent(m.component, m.props)}
+                    </ErrorBoundary>
+                );
+            })()}
+        </>
+    );
 }

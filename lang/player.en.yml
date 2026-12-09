@@ -1,5 +1,6 @@
 controls:
   position: Position
+  positionOf: "{time} of {total}"
   volume: Volume
   play: Play
   pause: Pause
@@ -64,6 +65,8 @@ settings:
     one: Repeat this media in a loop
 sync:
   title: Subtitle offset
+  earlier: Earlier
+  later: Later
 units:
   mbps: "{value} Mbps"
   kbps: "{value} kbps"

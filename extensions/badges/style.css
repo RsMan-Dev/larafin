@@ -1,7 +1,7 @@
 .badge-quality {
     padding: 0 0.3rem;
     border-radius: 0.2rem;
-    background: rgb(0 0 0 / 0.72);
+    background: rgba(0, 0, 0, 0.72);
     color: #fff;
     font-size: 0.65rem;
     font-weight: 700;

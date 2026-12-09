@@ -24,6 +24,9 @@ export const sendProgress = (id: string, position: number, stopped?: boolean): P
             ...tokenHeader(),
         },
         body: JSON.stringify(stopped ? { ...body, stopped: true } : body),
+    }).then((res) => {
+        if (!res.ok) throw new Error(`progress ${res.status}`);
+        return res;
     });
 };
 
@@ -33,12 +36,18 @@ export function progressReporter(id: string): { report(position: number): void; 
     let next = -1;
     let at = 0;
     let timer: number | undefined;
+    let closed = false;
     const flush = () => {
         timer = undefined;
         if (next === sent) return;
         sent = next;
         at = Date.now();
-        sendProgress(id, sent).catch(() => undefined);
+        // A refused report is sent again 5 s later, with the position then.
+        sendProgress(id, sent).catch(() => {
+            if (closed) return;
+            sent = -1;
+            timer ??= window.setTimeout(flush, 5000);
+        });
     };
     return {
         report(position) {
@@ -48,6 +57,7 @@ export function progressReporter(id: string): { report(position: number): void; 
             if (timer === undefined) timer = window.setTimeout(flush, Math.max(0, at + 5000 - Date.now()));
         },
         stop(position) {
+            closed = true;
             window.clearTimeout(timer);
             timer = undefined;
             sent = Math.floor(position);

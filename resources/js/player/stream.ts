@@ -88,7 +88,8 @@ export function createStream(opts: StreamOptions) {
     let offs: (() => void)[] = [];
     let stopTimer: ReturnType<typeof setTimeout> | undefined;
     let gen = 0;
-    let mediaTry = 0;
+    let recovered = 0;
+    let swapped = 0;
     const on = (el: HTMLVideoElement, type: string, fn: () => void, o?: AddEventListenerOptions) => {
         el.addEventListener(type, fn, o);
         offs.push(() => el.removeEventListener(type, fn, o));
@@ -100,7 +101,7 @@ export function createStream(opts: StreamOptions) {
         offs = [];
         hls?.destroy();
         hls = undefined;
-        mediaTry = 0;
+        recovered = swapped = 0;
     };
     const destroy = () => {
         stopEncoding(playSession());
@@ -110,12 +111,18 @@ export function createStream(opts: StreamOptions) {
         destroy();
         opts.fail(reason);
     };
-    // Media errors: one plain recovery, then one with the audio codec swapped when the last try is old enough, else give up.
+    // jellyfin-web's handleHlsJsMediaError: a plain recovery at most every 3 s, else one with the audio codec swapped, else give up.
     const recoverMedia = (reason: string) => {
-        if (mediaTry && Date.now() - mediaTry <= 3000) return giveUp(reason);
-        if (mediaTry) hls?.swapAudioCodec();
-        hls?.recoverMediaError();
-        mediaTry = Date.now();
+        if (!hls) return;
+        const now = Date.now();
+        if (now - recovered > 3000) {
+            recovered = now;
+            hls.recoverMediaError();
+        } else if (now - swapped > 3000) {
+            swapped = now;
+            hls.swapAudioCodec();
+            hls.recoverMediaError();
+        } else giveUp(reason);
     };
     const load = (url: string, start?: number) => {
         const previous = playSession();

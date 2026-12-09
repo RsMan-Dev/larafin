@@ -18,6 +18,7 @@ play: Lire
 previous: Précédent
 refresh: Actualiser
 remove: Retirer
+removeNamed: "Retirer {name}"
 save: Enregistrer
 send: Envoyer
 saved: Enregistré

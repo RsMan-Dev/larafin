@@ -18,6 +18,7 @@ play: Play
 previous: Previous
 refresh: Refresh
 remove: Remove
+removeNamed: "Remove {name}"
 save: Save
 send: Send
 saved: Saved

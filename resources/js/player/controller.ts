@@ -132,7 +132,7 @@ const clear = () => {
 const advance = () => {
     if (repeat() === 'one') {
         audio.currentTime = 0;
-        return void audio.play();
+        return void audio.play().catch(() => undefined);
     }
     if (index() + 1 < queue().length) return load(index() + 1);
     if (repeat() === 'all' && queue().length) return load(0);

@@ -85,7 +85,7 @@ function Detail(props: { id: string; sent?: Sent }) {
     const backdrop = (it: Entry) => (broken() ? null : detailBackdrop(it));
 
     return (
-        <Show when={item()} fallback={<p class="text-muted">{item.error ? String(item.error) : t('common.loading')}</p>}>
+        <Show when={!item.error && item()} fallback={<p class="text-muted">{item.error ? String(item.error) : t('common.loading')}</p>}>
             {(it) => (
                 <>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />

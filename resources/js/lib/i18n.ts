@@ -1,4 +1,4 @@
-import { createResource, createRoot, createSignal } from 'solid-js';
+import { createResource, createRoot, createSignal, type Resource } from 'solid-js';
 
 type Dict = { [key: string]: string | Dict };
 export type Params = Record<string, string | number>;
@@ -40,7 +40,10 @@ export function setLanguage(tag: string) {
 }
 
 /** Waits for the chosen language, so the first paint is already translated. */
-export const ready = () => load(state.locale());
+export const ready = () => load(state.locale()).catch(() => undefined);
+
+// A language that failed to load reads as empty, so its texts fall back to French rather than throw.
+const loaded = (dict: Resource<Dict>) => (dict.error ? undefined : dict());
 
 const find = (dict: Dict | undefined, key: string): string | Dict | undefined =>
     key.split('.').reduce<string | Dict | undefined>((at, part) => (typeof at === 'object' ? at[part] : undefined), dict);
@@ -54,7 +57,7 @@ const plural = (lang: string, n: number) =>
  * A key holding `one`/`other`… picks by `params.count`. A missing key shows itself, marked, so it is seen.
  */
 export function t(key: string, params?: Params): string {
-    return translate(find(state.dict(), key) ?? find(state.source(), key), key, params);
+    return translate(find(loaded(state.dict), key) ?? find(loaded(state.source), key), key, params);
 }
 
 function translate(found: string | Dict | undefined, key: string, params?: Params): string {
@@ -88,5 +91,5 @@ export function extensionTexts(urls: string[]): { t: (key: string, params?: Para
     const [dict, source] = createRoot(() => [createResource(state.locale, get)[0], createResource(() => SOURCE, get)[0]]);
     // The extension starts once its texts are in: a client.js building its DOM at once would otherwise show bare keys.
     const ready = Promise.all([get(state.locale()), get(SOURCE)]).catch(() => undefined);
-    return { t: (key, params) => translate(find(dict(), key) ?? find(source(), key), key, params), ready };
+    return { t: (key, params) => translate(find(loaded(dict), key) ?? find(loaded(source), key), key, params), ready };
 }

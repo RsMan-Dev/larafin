@@ -1,4 +1,5 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createSignal, onMount } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../../atoms/Icon';
 import { Thumb } from './Trickplay';
@@ -62,10 +63,15 @@ export default function Osd(props: {
     const ratio = () => drag() ?? keyed() ?? (props.total ? props.time / props.total : 0);
     const tip = () => hover() ?? keyed();
     const shown = () => ratio() * props.total;
+    // The bar's width, measured on resize only: ResizeObserver (createElementSize) is missing from Chrome 61's WebView.
+    const [width, setWidth] = createSignal(0);
+    const measure = () => setWidth(bar.clientWidth);
+    onMount(measure);
+    makeEventListener(window, 'resize', measure);
     // The bubble's centre, kept so that the thumbnail stays inside the bar's width.
     const bubbleX = () => {
         const half = props.trick ? props.trick.Width / 2 : 0;
-        return clamp((tip() ?? 0) * bar.clientWidth, half, bar.clientWidth - half);
+        return clamp((tip() ?? 0) * width(), half, width() - half);
     };
     const at = (e: PointerEvent) => {
         const r = bar.getBoundingClientRect();
@@ -98,6 +104,7 @@ export default function Osd(props: {
                         aria-valuemin={0}
                         aria-valuemax={props.total}
                         aria-valuenow={shown()}
+                        aria-valuetext={t('player.controls.positionOf', { time: clock(shown()), total: clock(props.total) })}
                         class="focusable relative flex h-6 flex-1 cursor-pointer touch-none items-center"
                         onPointerDown={(e) => {
                             bar.setPointerCapture(e.pointerId);
@@ -126,15 +133,14 @@ export default function Osd(props: {
                                 />
                             )}
                         </For>
+                        {/* Moved by transform on every tick: a width or a left would lay the page out again each time. */}
                         <div
-                            class="absolute left-0 top-1/2 -mt-[2px] h-[4px] rounded bg-accent"
-                            style={{ width: `${ratio() * 100}%` }}
+                            class="absolute inset-x-0 top-1/2 -mt-[2px] h-[4px] origin-left rounded bg-accent"
+                            style={{ transform: `scaleX(${ratio()})` }}
                         />
-                        <div
-                            class="absolute top-1/2 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent"
-                            data-cursor
-                            style={{ left: `${ratio() * 100}%` }}
-                        />
+                        <div class="pointer-events-none absolute inset-x-0 top-1/2 h-0" style={{ transform: `translateX(${ratio() * 100}%)` }}>
+                            <div class="absolute left-0 top-0 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent" data-cursor />
+                        </div>
                         {tip() !== null && (
                             <div
                                 class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center space-y-1"

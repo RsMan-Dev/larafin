@@ -1,4 +1,4 @@
-import { createResource, createSignal } from 'solid-js';
+import { createMemo, createResource, createRoot, createSignal } from 'solid-js';
 import { Items_indexUsersByUserId } from '../api/apis/Items';
 import { userId } from '../lib/api';
 import { isItem } from '../lib/items';
@@ -49,12 +49,12 @@ const curIndex = (s: Session, es: Entry[]) => {
 const playList = (es: Entry[], at: number) =>
     es.length ? sendPlay(es.map((e) => e.Id), { startIndex: Math.max(0, at) }) : sendState('Stop');
 
-export function nowPlaying(): NowPlaying {
+function compute(): NowPlaying {
     const s = remoteSession();
     if (target()) {
         const item = s?.NowPlayingItem ?? undefined;
         const es = s ? entries(s) : [];
-        const got = found() ?? [];
+        const got = (found.error ? undefined : found()) ?? [];
         const queue: Item[] = es.length
             ? es.flatMap((e) => {
                   const hit = got.find((i) => plain(i.Id) === plain(e.Id));
@@ -95,6 +95,28 @@ export function nowPlaying(): NowPlaying {
         index: player.index(),
     };
 }
+
+type Queued = Item & { PlaylistItemId?: string };
+const sameQueue = (a: Queued[], b: Queued[]) =>
+    a.length === b.length && a.every((x, i) => x.Id === b[i].Id && x.PlaylistItemId === b[i].PlaylistItemId);
+const EQUALS: Partial<{ [K in keyof NowPlaying]: (a: NowPlaying[K], b: NowPlaying[K]) => boolean }> = {
+    item: (a, b) => a?.Id === b?.Id,
+    queue: sameQueue,
+};
+
+// One memo per field: a time update changes the position alone, and the queue and the item keep their identity.
+const view = createRoot(() => {
+    const all = createMemo(compute);
+    const out = {} as NowPlaying;
+    for (const key of Object.keys(all()) as (keyof NowPlaying)[]) {
+        const field = createMemo(() => all()[key], undefined, { equals: (EQUALS[key] as ((a: unknown, b: unknown) => boolean) | undefined) ?? ((a, b) => a === b) });
+        Object.defineProperty(out, key, { get: field, enumerable: true });
+    }
+    return out;
+});
+
+/** What plays, here or on the controlled session; each field is its own signal. */
+export const nowPlaying = (): NowPlaying => view;
 
 // The server has no move or remove command: a remote queue is replaced whole by a PlayNow.
 export const queueOps = {

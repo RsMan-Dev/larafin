@@ -37,7 +37,14 @@ const actions: Record<string, MediaSessionActionHandler> = {
 /** Feeds the system media panel (lock screen, headset buttons) from the audio queue; no-op without the API. */
 export function installMediaSession(): void {
     if (!('mediaSession' in navigator)) return;
-    for (const [action, handler] of Object.entries(actions)) navigator.mediaSession.setActionHandler(action as MediaSessionAction, handler);
+    for (const [action, handler] of Object.entries(actions)) {
+        // An older browser throws on an action it does not know (`stop`, `seekto`): the others still bind.
+        try {
+            navigator.mediaSession.setActionHandler(action as MediaSessionAction, handler);
+        } catch {
+            /* unsupported action */
+        }
+    }
     player.subscribe(sync);
     sync(player.state);
 }
