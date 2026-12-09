@@ -239,7 +239,7 @@ SCENARIOS = [("connexion", sc_auth), ("lecture et reprise", sc_playback), ("donn
 
 
 def cursor_model(step, state, m):
-    """larafin's NextUp/Resume model (docs/PROGRESS.md): one cursor per (user, series).
+    """larafin's NextUp/Resume model: one cursor per (user, series).
     After stopping S1E1 at 12 s: Resume holds S1E1 at its position, NextUp hides Foxtrot (last episode not finished).
     After marking S1E1 played: both show S1E2. Films in Resume follow Jellyfin. Returns the broken expectations."""
     key = lambda i: m.ids.get(i["Id"].replace("-", "").lower(), "?")
@@ -281,7 +281,7 @@ def main():
                         gaps.append({"path": generic(path), "kind": kind, "ref": x, "lf": y, "class": cls, "why": why})
             if "Resume/NextUp" in a[0]:
                 gaps += [{"path": "$modèle", "kind": "modèle du curseur", "ref": None, "lf": msg, "class": "ecart",
-                          "why": "docs/PROGRESS.md: Reprendre et À suivre par série"} for msg in cursor_model(a[0], b[2], maps["lf"])]
+                          "why": "larafin keeps one Resume/NextUp cursor per series"} for msg in cursor_model(a[0], b[2], maps["lf"])]
             real = [g for g in gaps if g["class"] == "ecart"]
             score = 100 if not real else 0 if any(g["path"] == "$status" for g in real) else max(10, 100 - 20 * len(real))
             results.append({"volet": "actions", "category": cat, "case": name, "status": [a[1], b[1]], "score": score, "gaps": gaps})

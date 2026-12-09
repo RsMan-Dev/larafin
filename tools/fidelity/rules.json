@@ -21,13 +21,13 @@
   "path": "^\\$(\\.Resume|\\.NextUp)?\\.Items\\[\\]$",
   "value": "Episode:|Series:",
   "class": "attendu larafin",
-  "why": "larafin choice (docs/PROGRESS.md 'Reprendre et A suivre par serie'): one cursor per (user, series) in series_progress"
+  "why": "larafin choice: one cursor per (user, series) in series_progress"
  },
  {
   "route": "(?i)nextup|resume",
   "path": "^\\$(\\.Resume|\\.NextUp)?\\.Items\\[<(Episode|Series):[^\\]]*\\]\\.",
   "class": "attendu larafin",
-  "why": "larafin choice (docs/PROGRESS.md 'Reprendre et A suivre par serie'): one cursor per (user, series) in series_progress (which episode, and its UserData)"
+  "why": "larafin choice: one cursor per (user, series) in series_progress (which episode, and its UserData)"
  },
  {
   "route": "^stream",

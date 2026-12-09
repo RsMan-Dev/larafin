@@ -30,3 +30,7 @@ __pycache__/
 /storage/extensions
 /storage/transcodes/
 /storage/fidelity
+# Fidelity bench outputs
+/tools/fidelity/report.json
+/tools/fidelity/report.md
+/tools/fidelity/notes.md
