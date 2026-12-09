@@ -1,3 +1,5 @@
+import { authToken } from '../../../lib/api';
+
 export type TrickInfo = { Width: number; Height: number; TileWidth: number; TileHeight: number; Interval: number };
 
 export type TrickSource = { Trickplay?: Record<string, Record<string, TrickInfo>> };
@@ -30,7 +32,7 @@ export function Thumb(props: { id: string; info: TrickInfo; seconds: number }) {
             style={{
                 width: `${props.info.Width}px`,
                 height: `${props.info.Height}px`,
-                'background-image': `url(/Videos/${props.id.replace(/-/g, '')}/Trickplay/${props.info.Width}/${pos().index}.jpg)`,
+                'background-image': `url(/Videos/${props.id.replace(/-/g, '')}/Trickplay/${props.info.Width}/${pos().index}.jpg?ApiKey=${encodeURIComponent(authToken())})`,
                 'background-position': `-${pos().x}px -${pos().y}px`,
             }}
         />
