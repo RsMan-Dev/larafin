@@ -14,3 +14,22 @@
 .trailer-frame.on {
     opacity: 1;
 }
+/* Between the wait and the picture: a ring turning on the compositor, its own layer, so the busy page never stalls it. */
+.trailer-wait::after {
+    content: '';
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    will-change: transform;
+    animation: trailer-spin 900ms linear infinite;
+}
+@keyframes trailer-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

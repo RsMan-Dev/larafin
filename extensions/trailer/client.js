@@ -3,7 +3,7 @@ const TYPES = ['Movie', 'Series', 'Episode'];
 const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
 let active = null; // stops the trailer playing now
-let conf = { delay: 1500, sound: true };
+let conf = { delay: 1000, sound: true };
 
 /** The first YouTube trailer of an item, already sorted by language on the server; '' when none. Cached by id. */
 function trailer(host, id) {
@@ -25,8 +25,8 @@ function trailer(host, id) {
 /** Commands the embedded player through its postMessage API. */
 const command = (frame, func, args = []) => frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
-// Seconds of playback before the video shows, muted until then: the TV embed ignores controls=0 and keeps its title and buttons up until about 5 s.
-const REVEAL = 6;
+// Seconds of playback before the video shows, muted until then: the embed ignores controls=0 and keeps its title and buttons up; measured gone by 4.1 s.
+const REVEAL = 4.5;
 
 // One player for the whole session: booting or removing YouTube's embed runs on the page's own thread and froze the remote for a third of a second
 // at every card left. It parks paused and hidden, and the next trailer only loads another video into it.
@@ -58,6 +58,7 @@ function show(box, key) {
             // Sound and picture together: the sound comes on with the video.
             if (on && !frame.classList.contains('on') && conf.sound) command(frame, 'unMute');
             frame.classList.toggle('on', on);
+            target?.classList.toggle('trailer-wait', !on);
         });
         frame.addEventListener('load', () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*'));
         document.addEventListener('scroll', schedule, { capture: true, passive: true });
@@ -91,6 +92,7 @@ function schedule() {
 
 /** Back to its parking: paused, silent, hidden. */
 function park() {
+    target?.classList.remove('trailer-wait');
     target = null;
     if (!player) return;
     command(player.frame, 'pauseVideo');
@@ -102,7 +104,7 @@ function park() {
 
 export default function (host) {
     host.settings().then((s) => {
-        conf = { delay: s.delay === undefined ? 1500 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
+        conf = { delay: s.delay === undefined ? 1000 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
     });
     host.slot('card.media', (el, item) => {
         const root = el.closest('.group');
@@ -129,6 +131,7 @@ export default function (host) {
                 active = unplay;
                 key = found;
                 target = media;
+                media.classList.add('trailer-wait');
                 const r = media.getBoundingClientRect();
                 show({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }, key);
                 // The row may still scroll and the panel may still animate for 200 ms.
