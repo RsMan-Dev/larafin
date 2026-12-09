@@ -262,10 +262,12 @@ export default function Player(props: PlayerProps) {
         subs.show(subStream(), (media() as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
         setOpenMenu(null);
         // Before the first load, the tracks only shape its URL.
-        if (source() === before || !picked()) return;
+        if (!picked()) return;
+        // Reported at once, as jellyfin-web does: a stop report does not store tracks.
+        report();
+        if (source() === before) return;
         startAt = video.currentTime || startAt;
         load(source(), startAt);
-        report();
     };
     const qualities = () => qualityOptions((tracks('Video')[0] as { BitRate?: number } | undefined)?.BitRate ?? 0, maxBitrate());
     // Auto is stored as '', the value Preferences > Lecture shows for it.
