@@ -46,21 +46,20 @@ pub fn routes(route: &mut Router) {
     route.get("/Studios/{name}/Images/{imageType}/{imageIndex?}", api(images::none));
     route.get("/UserImage", api(images::user_show));
     route.get("/Branding/Splashscreen", api(images::splash_show));
-    // Jellyfin serves media files without authorization: clients pass only the item id.
     route.get("/GetUtcTime", api(extras::utc_time));
-    route.get("/LiveTv/LiveStreamFiles/{streamId}/{file}", api(live_tv::stream_file));
-    route.get("/LiveTv/LiveRecordings/{recordingId}/stream", api(recordings::stream));
-    route.get("/Videos/{itemId}/stream", api(playback::stream));
-    route.get("/Videos/{itemId}/stream.{container}", api(playback::stream_as));
-    route.get("/Audio/{itemId}/stream", api(audio::stream));
-    route.get("/Audio/{itemId}/stream.{container}", api(audio::stream_as));
-    route.get("/Audio/{itemId}/hls/{segment}/stream.{container}", api(audio::legacy_segment));
-    route.get("/Videos/{itemId}/hls/{playlistId}/{segment}", api(live_tv::segment));
-    route.get("/Videos/{videoId}/{mediaSourceId}/Attachments/{index}", api(attachments::show));
-    route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}", api(playback::subtitles)).middleware(Timeout::after(10.minutes()));
-    route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}", api(playback::subtitles_from)).middleware(Timeout::after(10.minutes()));
     route.get("/extensions/{id}/{file}", extensions::file);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
+        route.get("/LiveTv/LiveStreamFiles/{streamId}/{file}", api(live_tv::stream_file));
+        route.get("/LiveTv/LiveRecordings/{recordingId}/stream", api(recordings::stream));
+        route.get("/Videos/{itemId}/stream", api(playback::stream));
+        route.get("/Videos/{itemId}/stream.{container}", api(playback::stream_as));
+        route.get("/Audio/{itemId}/stream", api(audio::stream));
+        route.get("/Audio/{itemId}/stream.{container}", api(audio::stream_as));
+        route.get("/Audio/{itemId}/hls/{segment}/stream.{container}", api(audio::legacy_segment));
+        route.get("/Videos/{itemId}/hls/{playlistId}/{segment}", api(live_tv::segment));
+        route.get("/Videos/{videoId}/{mediaSourceId}/Attachments/{index}", api(attachments::show));
+        route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}", api(playback::subtitles)).middleware(Timeout::after(10.minutes()));
+        route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}", api(playback::subtitles_from)).middleware(Timeout::after(10.minutes()));
         route.get("/extensions", extensions::index);
         route.post("/extensions/{id}", extensions::update);
         route.get("/extensions/{id}/settings", extensions::settings);

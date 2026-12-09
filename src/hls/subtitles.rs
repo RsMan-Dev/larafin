@@ -55,16 +55,33 @@ pub async fn subtitles(
             .ensure_successful()?;
         return Ok(result.output_bytes().to_vec());
     };
+    let key = track(ffmpeg, file, item, index, texts, format).await?;
+    // A PGS track holds pictures: tens of megabytes, over the disk's default read limit.
+    Ok(storage::disk("local")?.get_with_limit(&key, super::CACHED_SEGMENT_LIMIT).await?.to_vec())
+}
+
+/// The cache key of embedded track `index` as `format`, extracted first if needed; the key holds the file's size and
+/// date, so a replaced file is read again. Concurrent requests wait for one ffmpeg run.
+pub async fn track(ffmpeg: &str, file: &Path, item: Uuid, index: u32, texts: &[u32], format: &str) -> laravel::Result<String> {
+    let muxer = muxer_of(format).or_abort(404)?;
     let cache = storage::disk("local")?;
-    if !cache.exists(&subtitle_key(item, index, format)).await? {
+    let stamp = super::stamp(file);
+    let key = subtitle_key(item, &stamp, index, format);
+    if cache.exists(&key).await? {
+        return Ok(key);
+    }
+    let lock = laravel::cache::lock(&format!("subtitles-{}-{stamp}-{format}", item.simple()), 10.minutes())?;
+    lock.block(10.minutes()).get(|| async {
+        if cache.exists(&key).await? {
+            return Ok(());
+        }
         let mut tracks = texts.to_vec();
         if !tracks.contains(&index) {
             tracks.push(index);
         }
-        extract(ffmpeg, file, muxer, format, &tracks, &cache, item).await?;
-    }
-    // A PGS track holds pictures: tens of megabytes, over the disk's default read limit.
-    Ok(cache.get_with_limit(&subtitle_key(item, index, format), super::CACHED_SEGMENT_LIMIT).await?.to_vec())
+        extract(ffmpeg, file, muxer, format, &tracks, &cache, |t| subtitle_key(item, &stamp, t, format)).await
+    }).await?;
+    Ok(key)
 }
 
 /// One ffmpeg run writing each track to its own file in a temporary directory, then moved to the cache.
@@ -75,10 +92,10 @@ async fn extract(
     format: &str,
     tracks: &[u32],
     cache: &Disk,
-    item: Uuid,
+    key: impl Fn(u32) -> String,
 ) -> laravel::Result<()> {
     let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
-    std::fs::create_dir_all(&dir)?;
+    tokio::fs::create_dir_all(&dir).await?;
     let _gone = Gone(dir.clone());
     let outs: Vec<(String, String)> = tracks
         .iter()
@@ -116,18 +133,18 @@ async fn extract(
         .ensure_successful()?;
     for (track, (_, out)) in tracks.iter().zip(&outs) {
         cache
-            .put(&subtitle_key(item, *track, format), std::fs::read(out)?)
+            .put(&key(*track), tokio::fs::read(out).await?)
             .await?;
     }
     Ok(())
 }
 
-/// Removes the temporary directory however the extraction ends, a request dropped mid-run included.
-struct Gone(std::path::PathBuf);
+/// Removes the temporary file or directory however the extraction ends, a request dropped mid-run included.
+pub(crate) struct Gone(pub(crate) std::path::PathBuf);
 
 impl Drop for Gone {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0).or_else(|_| std::fs::remove_file(&self.0));
     }
 }
 
@@ -136,6 +153,6 @@ fn copy_of(muxer: &str) -> &'static [&'static str] {
     if muxer == "sup" { &["-c", "copy"] } else { &[] }
 }
 
-fn subtitle_key(item: Uuid, track: u32, format: &str) -> String {
-    format!("hls-cache/{}/subtitles/{track}.{format}", item.simple())
+fn subtitle_key(item: Uuid, stamp: &str, track: u32, format: &str) -> String {
+    format!("hls-cache/{}/subtitles/{stamp}-{track}.{format}", item.simple())
 }

@@ -14,8 +14,9 @@ pub struct SegmentQuery {
     include_segment_types: Option<String>,
 }
 
-pub async fn index(Authenticated(_): Authenticated<User>, Params(id): Params<String>, Query(query): Query<SegmentQuery>) -> laravel::Result<Json<Page<MediaSegment>>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<SegmentQuery>) -> laravel::Result<Json<Page<MediaSegment>>> {
     let id = parse_id(&id).ok_or_else(|| laravel::abort(404))?;
+    crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     let wanted: Option<Vec<String>> = query.include_segment_types.map(|t| t.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect());
     let mut items = MediaSegment::query().filter(MediaSegment::item_id.eq(id)).order_by(MediaSegment::start_ticks.asc()).get().await?;
     if let Some(wanted) = wanted.filter(|w| !w.is_empty()) {

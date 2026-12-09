@@ -86,15 +86,36 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
-async fn media_files_answer_without_a_token_like_jellyfin(app: Application) -> laravel::Result<()> {
+async fn media_files_need_a_token_and_the_library(app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let id = movie.id.simple();
-    for path in [format!("/Videos/{id}/stream"), format!("/Audio/{id}/stream.mp3"), format!("/Videos/{id}/{id}/Subtitles/0/Stream.srt"), format!("/Videos/{id}/{id}/Attachments/0")] {
-        app.get(&path).await.assert_status(404);
+    let paths = [
+        format!("/Videos/{id}/stream"), format!("/Videos/{id}/stream.mkv"), format!("/Audio/{id}/stream.mp3"), format!("/Audio/{id}/universal"),
+        format!("/Audio/{id}/hls1/main/0.mp3"), format!("/Videos/{id}/main.m3u8"), format!("/Videos/{id}/hls1/main/0.ts"),
+        format!("/Videos/{id}/{id}/Subtitles/0/Stream.srt"), format!("/Videos/{id}/{id}/Subtitles/0/0/Stream.vtt"), format!("/Videos/{id}/{id}/Subtitles/0/subtitles.m3u8"),
+        format!("/Videos/{id}/{id}/Attachments/0"), format!("/Videos/{id}/Trickplay/320/tiles.m3u8"), format!("/Videos/{id}/Trickplay/320/0.jpg"),
+        format!("/MediaSegments/{id}"), format!("/LiveTv/LiveStreamFiles/{id}/stream.ts"), format!("/LiveTv/LiveRecordings/{id}/stream"),
+    ];
+    for path in &paths {
+        app.get(path).await.assert_status(401);
     }
     app.get("/GetUtcTime").await.assert_ok();
-    app.get(format!("/Items/{id}/PlaybackInfo")).await.assert_status(401);
+    let mut user = User::factory().create().await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    update!(user { policy: Some(policy) }).await?;
+    let key = token(&app, &user).await;
+    // Live TV refuses a user without its permission before looking the id up.
+    for path in &paths[..14] {
+        app.get(path).header("authorization", format!("MediaBrowser Token=\"{key}\"")).await.assert_not_found();
+        app.get(format!("{path}{}ApiKey={key}", if path.contains('?') { '&' } else { '?' })).await.assert_not_found();
+    }
+    let mut viewer = User::factory().create().await?;
+    let policy = app::models::UserPolicy { enable_media_playback: false, ..Default::default() };
+    update!(viewer { policy: Some(policy) }).await?;
+    let muted = token(&app, &viewer).await;
+    app.get(format!("/Videos/{id}/stream?ApiKey={muted}")).await.assert_forbidden();
     Ok(())
 }
 
@@ -200,14 +221,23 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
     movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264" }, { "index": 2, "type": "Subtitle", "codec": "subrip" }] })).unwrap()).await?;
     let id = movie.id.simple();
     // Jellyfin's TrackEvents: ticks of 100 ns, the same route with and without the start position.
-    for path in [format!("/Videos/{id}/{id}/Subtitles/2/Stream.js"), format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.js")] {
+    let user = User::factory().create().await?;
+    let key = token(&app, &user).await;
+    for path in [format!("/Videos/{id}/{id}/Subtitles/2/Stream.js?ApiKey={key}"), format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.js?ApiKey={key}")] {
         app.get(path).await.assert_ok().assert_header("content-type", "application/json")
             .assert_json_path("TrackEvents.0.Id", "1")
             .assert_json_path("TrackEvents.0.StartPositionTicks", 20_000_000)
             .assert_json_path("TrackEvents.0.EndPositionTicks", 60_000_000)
             .assert_json_path("TrackEvents.0.Text", "Bonjour\nLa suite");
     }
-    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt")).await.assert_ok().assert_header("content-type", "text/vtt");
-    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.srt")).await.assert_ok().assert_header("content-type", "application/x-subrip");
+    let auth = format!("MediaBrowser Token=\"{key}\"");
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt")).header("authorization", &auth).await.assert_ok().assert_header("content-type", "text/vtt");
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.srt")).header("authorization", &auth).await.assert_ok().assert_header("content-type", "application/x-subrip");
+    // The same track, for a user kept out of its library.
+    let mut stranger = User::factory().create().await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![], ..Default::default() };
+    update!(stranger { policy: Some(policy) }).await?;
+    let other = token(&app, &stranger).await;
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={other}")).await.assert_not_found();
     Ok(())
 }

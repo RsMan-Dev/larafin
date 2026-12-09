@@ -82,22 +82,13 @@ impl RefreshItem {
     }
 }
 
-/// Drops the converted tracks cached by API index (`subtitles/{id}-{index}.{format}`) once the indexes point elsewhere.
+/// Drops the extracted tracks (`hls-cache/{id}/subtitles`) once the subtitle streams changed.
 async fn forget_converted_subtitles(item: &Item, old: &Media, new: &Media) -> laravel::Result<()> {
     let layout = |m: &Media| m.streams.iter().filter(|s| s.kind == "Subtitle").map(|s| (s.index, s.path.clone(), s.codec.clone())).collect::<Vec<_>>();
     if layout(old) == layout(new) {
         return Ok(());
     }
-    let disk = laravel::storage::disk("local")?;
-    for index in old.streams.iter().filter(|s| s.kind == "Subtitle").filter_map(|s| s.index) {
-        for format in ["vtt", "srt", "ass"] {
-            let key = format!("subtitles/{}-{index}.{format}", item.id.simple());
-            if disk.exists(&key).await? {
-                disk.delete(&key).await?;
-            }
-        }
-    }
-    Ok(())
+    laravel::storage::disk("local")?.delete_directory(&format!("hls-cache/{}/subtitles", item.id.simple())).await
 }
 
 /// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.

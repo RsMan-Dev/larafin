@@ -786,7 +786,9 @@ pub async fn recording(Authenticated(user): Authenticated<User>, Params(id): Par
 /// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.
 pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
-    let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    let id = resources::parse_id(&id).or_abort(404)?;
+    // Only a video of the recordings libraries: any other item is not a recording.
+    let item = recorded(&me).await?.filter(Item::id.eq(id)).first().await?.or_abort(404)?;
     super::deletion::remove(item).await?;
     Ok(NoContent)
 }
@@ -815,9 +817,9 @@ pub async fn group(Authenticated(me): Authenticated<User>, Params(_): Params<Str
 }
 
 /// `GET /live_tv/live_recordings/{id}/stream`: the file of the timer's recording as it is so far, as MPEG-TS.
-pub async fn stream(Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn stream(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Video>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let timer_id = resources::parse_id(&id).or_abort(404)?;
     let recording = Recording::first_where(Recording::timer_id.eq(timer_id) & Recording::status.eq("InProgress")).await?.or_abort(404)?;
-    let bytes = storage::disk("media")?.get(&recording.path).await?;
-    Ok(bytes.to_vec().with_header("content-type", "video/mp2t").into_response().into())
+    Ok(storage::disk("media")?.response(&recording.path)?.content_type("video/mp2t").into_response().into())
 }

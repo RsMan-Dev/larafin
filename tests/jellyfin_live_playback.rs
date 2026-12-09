@@ -29,7 +29,8 @@ async fn token(app: &Application, user: &User) -> String {
 async fn a_channel_plays_as_live_hls_shared_by_its_viewers(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let key = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{key}\"");
     let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
     let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News One".to_owned(), number: None, logo: None, group_title: None }).await?;
     let id = channel.id.simple().to_string();
@@ -48,10 +49,11 @@ async fn a_channel_plays_as_live_hls_shared_by_its_viewers(app: Application) -> 
         assert!(live.contains("hls/live/0.ts?"), "{live}");
     }
     assert_eq!(calls(), 1, "both viewers share one encode");
-    assert_eq!(app.get(format!("/videos/{id}/hls/live/0.ts")).await.assert_ok().text(), "segment\n");
+    assert_eq!(app.get(format!("/videos/{id}/hls/live/0.ts?ApiKey={key}")).await.assert_ok().text(), "segment\n");
+    app.get(format!("/videos/{id}/hls/live/0.ts")).await.assert_status(401);
 
     app.post(format!("/LiveStreams/Close?LiveStreamId={id}")).header("authorization", &auth).await.assert_no_content();
-    app.get(format!("/videos/{id}/hls/live/0.ts")).await.assert_not_found();
+    app.get(format!("/videos/{id}/hls/live/0.ts")).header("authorization", &auth).await.assert_not_found();
     Ok(())
 }
 

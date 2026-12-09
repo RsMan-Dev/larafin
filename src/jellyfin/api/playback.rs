@@ -308,26 +308,30 @@ fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
     })
 }
 
-/// The output of a request as the caller's session shapes it: its device, the remote bitrate limit, and no transcoding
-/// for a user whose policy forbids it.
-async fn shaped(request: &Request, mut output: hls::Output) -> laravel::Result<hls::Output> {
-    let Ok(device) = auth::session(request).await else { return Ok(output) };
-    output.device_id = Some(device.device_id);
-    let Some(user) = User::find(device.user_id).await? else { return Ok(output) };
-    let policy = user.policy.unwrap_or_default();
+/// The output of a request as the caller's session shapes it: its device, no transcoding for a user whose policy
+/// forbids it, and the remote bitrate limit.
+async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> laravel::Result<hls::Output> {
+    if let Ok(device) = auth::session(request).await {
+        output.device_id = Some(device.device_id);
+    }
+    let policy = user.policy.clone().unwrap_or_default();
+    output.force_copy = !policy.enable_video_playback_transcoding;
+    // A local viewer has no limit: segments read the system settings only for a remote one.
+    if crate::jellyfin::access::local(request.ip()).await? {
+        return Ok(output);
+    }
     let server = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
     let limit = Some(policy.remote_client_bitrate_limit).filter(|l| *l > 0).or(server["RemoteClientBitrateLimit"].as_i64()).unwrap_or(0);
-    if limit > 0 && !crate::jellyfin::access::local(request.ip()).await? {
+    if limit > 0 {
         output.video_bit_rate = Some(output.video_bit_rate.unwrap_or(limit).min(limit));
     }
-    output.force_copy = !policy.enable_video_playback_transcoding;
     Ok(output)
 }
 
 /// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
-pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
-    let output = shaped(&request, output).await?;
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
+    let output = shaped(&request, &user, output).await?;
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
@@ -338,9 +342,9 @@ pub async fn playlist(Params(id): Params<String>, Query(output): Query<hls::Outp
 }
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.
-pub async fn legacy_playlist(Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
-    let output = shaped(&request, output).await?;
+pub async fn legacy_playlist(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
+    let output = shaped(&request, &user, output).await?;
     let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
@@ -365,24 +369,23 @@ pub async fn stop_encoding(Query(query): Query<PlayQuery>) -> NoContent {
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
-pub async fn segment(Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
-    let output = shaped(&request, output).await?;
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
+    let output = shaped(&request, &user, output).await?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
     Ok(bytes.with_header("content-type", mime).into())
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>, Query(choice): Query<StreamChoice>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
-    let id = resources::parse_id(&id).or_abort(404)?;
-    let item = crate::jellyfin::access::playable(&request, id).await?;
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream().map(Into::into)
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
-    stream(Params(id), choice, request).await
+pub async fn stream_as(user: Authenticated<User>, Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
+    stream(user, Params(id), choice).await
 }
 
 /// `POST /sessions/playing`: the item started.
@@ -538,8 +541,8 @@ fn ticks(time: &str) -> Option<i64> {
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
-pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+pub async fn subtitles(Authenticated(user): Authenticated<User>, Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     let mime = match format.as_str() {
         "vtt" => "text/vtt",
@@ -549,7 +552,7 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
         "sup" => "application/octet-stream",
         _ => "text/plain",
     };
-    // The JSON events are made from the SRT of the track, so both formats share one cached file.
+    // The JSON events are made from the SRT of the track.
     let js = format == "js";
     let format = if js { "srt" } else { format.as_str() };
     let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
@@ -559,28 +562,26 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
         Some(external) => (crate::models::media_file(external)?, None),
         None => (item.local_path()?, Some(crate::models::file_index(streams, i64::from(index)) as u32)),
     };
-    // ffmpeg reads the whole file to pull one track, minutes for a large remux: done once, then cached like images.
-    let cache = laravel::storage::disk("local")?;
-    let key = format!("subtitles/{}-{}.{format}", item.id.simple(), stream.index.unwrap_or_default());
-    if !cache.exists(&key).await? {
-        // A PGS track cannot be muxed beside text tracks: the sup batch holds only the requested track.
-        let texts: Vec<u32> = streams.iter()
-            .filter(|s| format != "sup" && s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
-            .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
-        cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
+    // A PGS track cannot be muxed beside text tracks: the sup batch holds only the requested track.
+    let texts: Vec<u32> = streams.iter()
+        .filter(|s| format != "sup" && s.kind == "Subtitle" && !s.is_external && resources::TEXT_SUBTITLE_CODECS.contains(&s.codec.as_deref().unwrap_or_default()))
+        .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
+    if let (Some(index), "sup") = (index, format) {
+        // Streamed: a PGS track is often tens of megabytes, over what the disk reads into memory.
+        let key = hls::subtitle_track(&transcoding.ffmpeg, &path, item.id, index, &texts, format).await?;
+        return Ok(laravel::storage::disk("local")?.response(&key)?.content_type(mime).into_response().into());
     }
+    let bytes = hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, format).await?;
     if js {
-        let events = track_events(&String::from_utf8_lossy(&cache.get(&key).await?.to_vec()));
+        let events = track_events(&String::from_utf8_lossy(&bytes));
         return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime).into());
     }
-    // Streamed: a PGS track is often tens of megabytes, over what the disk reads into memory.
-    Ok(cache.response(&key)?.content_type(mime).into_response().into())
+    Ok(bytes.with_header("content-type", mime).into())
 }
 
-
 /// The same route with the start position, which we ignore: players seek within the whole track.
-pub async fn subtitles_from(Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
-    subtitles(Params((id, source, index, file)), transcoding).await
+pub async fn subtitles_from(user: Authenticated<User>, Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
+    subtitles(user, Params((id, source, index, file)), transcoding).await
 }
 
 #[cfg(test)]

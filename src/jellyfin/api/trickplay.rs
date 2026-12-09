@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::{media, resources};
-use crate::models::{Item, Media, Trickplay};
+use crate::models::{Item, Media, Trickplay, User};
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
@@ -39,16 +39,17 @@ pub struct Source {
 }
 
 /// The trickplay of the version `MediaSourceId` names, as Jellyfin's; the item's own without one.
-async fn generated(id: &str, width: i64, source: Option<&str>) -> laravel::Result<(Item, Trickplay)> {
-    let id = source.filter(|s| !s.is_empty()).unwrap_or(id);
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(id).or_abort(404)?)).first().await?.or_abort(404)?;
+async fn generated(user: &User, id: &str, width: i64, source: Option<&str>) -> laravel::Result<(Item, Trickplay)> {
+    let mut item = super::items::find_visible(resources::parse_id(id).or_abort(404)?, user).await?.or_abort(404)?;
+    item.load(Item::media).await?;
+    let item = super::versions::pick(item, source).await?;
     let t = item.media_data().and_then(|m| m.trickplays().find(|t| t.width == width).cloned()).or_abort(404)?;
     Ok((item, t))
 }
 
 /// `GET /videos/{id}/trickplay/{width}/tiles.m3u8`: an image-only HLS playlist, one tile per entry.
-pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
-    let (item, t) = generated(&id, width, q.media_source_id.as_deref()).await?;
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+    let (item, t) = generated(&user, &id, width, q.media_source_id.as_deref()).await?;
     let query = request.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
     let (cols, rows, interval) = t.grid();
     let (per_tile, count) = (cols * rows, t.count);
@@ -65,8 +66,8 @@ pub async fn playlist(Params((id, width)): Params<(String, i64)>, Query(q): Quer
 }
 
 /// `GET /videos/{id}/trickplay/{width}/{index}.jpg`
-pub async fn tile(Params((id, width, file)): Params<(String, i64, String)>, Query(q): Query<Source>) -> laravel::Result<UseApi<Response, media::Image>> {
-    let (item, _) = generated(&id, width, q.media_source_id.as_deref()).await?;
+pub async fn tile(Authenticated(user): Authenticated<User>, Params((id, width, file)): Params<(String, i64, String)>, Query(q): Query<Source>) -> laravel::Result<UseApi<Response, media::Image>> {
+    let (item, _) = generated(&user, &id, width, q.media_source_id.as_deref()).await?;
     let index: u32 = file.trim_end_matches(".jpg").parse().ok().or_abort(404)?;
     let bytes = laravel::storage::disk("local")?.get(&format!("trickplay/{}/{width}/{index}.jpg", item.id.simple())).await.ok().or_abort(404)?;
     Ok(bytes.with_header("content-type", "image/jpeg").into())

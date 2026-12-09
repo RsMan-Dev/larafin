@@ -57,18 +57,16 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, Params((id, index
     }
     let removed = media.streams.remove(at);
     let disk = storage::disk("local")?;
-    for path in removed.path.into_iter().chain(["vtt", "srt", "ass"].map(|f| format!("subtitles/{}-{index}.{f}", item.id.simple()))) {
-        if disk.exists(&path).await? {
-            disk.delete(&path).await?;
-        }
+    if let Some(path) = removed.path && disk.exists(&path).await? {
+        disk.delete(&path).await?;
     }
     item.save_media(media).await?;
     Ok(NoContent)
 }
 
 /// `GET /videos/{id}/{source}/subtitles/{index}/subtitles.m3u8`: the whole WebVTT track as one segment.
-pub async fn playlist(Params((id, _, index)): Params<(String, String, u32)>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params((id, _, index)): Params<(String, String, u32)>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     streams.iter().find(|s| s.kind == "Subtitle" && s.index == Some(i64::from(index))).or_abort(404)?;
     let runtime = item.runtime_seconds.unwrap_or(0).max(1);
