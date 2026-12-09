@@ -149,7 +149,7 @@ export default function Player(props: PlayerProps) {
         fallback: () => (startAt = video.currentTime || startAt),
     });
 
-    const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped));
+    const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped, { audio_stream_index: audio(), subtitle_stream_index: subtitle() }));
     // A refused report is sent again on the next tick, even paused.
     let unsent = false;
     // One stop report per page, as jellyfin-web's: before leaving, playing another item, or unmounting.
@@ -262,7 +262,10 @@ export default function Player(props: PlayerProps) {
         subs.show(subStream(), (media() as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
         setOpenMenu(null);
         // Before the first load, the tracks only shape its URL.
-        if (source() === before || !picked()) return;
+        if (!picked()) return;
+        // Reported at once, as jellyfin-web does: a stop report does not store tracks.
+        report();
+        if (source() === before) return;
         startAt = video.currentTime || startAt;
         load(source(), startAt);
     };

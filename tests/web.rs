@@ -98,3 +98,29 @@ async fn the_web_player_keeps_to_the_user_libraries(app: Application) -> laravel
     assert!(UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.is_none());
     Ok(())
 }
+
+#[laravel::test]
+async fn the_player_remembers_its_tracks_unless_the_user_asked_not_to(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
+    let tracks = || async { UserItem::first_where(UserItem::item_id.eq(movie.id)).await.map(|r| r.map(|r| (r.audio_stream_index, r.subtitle_stream_index))) };
+    let progress = |user: &User, body: serde_json::Value| app.post(format!("/web/items/{}/progress", movie.id)).acting_as(user).json(body);
+    progress(&user, serde_json::json!({ "position_seconds": 10, "audio_stream_index": 2, "subtitle_stream_index": 3 })).await.assert_no_content();
+    assert_eq!(tracks().await?, Some((Some(2), Some(3))));
+    // -1 is "no subtitles", a choice like another; a report without tracks keeps the last.
+    progress(&user, serde_json::json!({ "position_seconds": 20, "subtitle_stream_index": -1 })).await.assert_no_content();
+    assert_eq!(tracks().await?, Some((Some(2), Some(-1))));
+    // A stop does not touch the tracks.
+    progress(&user, serde_json::json!({ "position_seconds": 30, "stopped": true, "audio_stream_index": 5 })).await.assert_no_content();
+    assert_eq!(tracks().await?, Some((Some(2), Some(-1))));
+    // Not remembering subtitles: reporting one clears both.
+    let configuration = app::models::UserConfiguration { remember_subtitle_selections: false, ..Default::default() };
+    laravel::model::update!(user { configuration: Some(configuration) }).await?;
+    progress(&user, serde_json::json!({ "position_seconds": 40, "audio_stream_index": 1, "subtitle_stream_index": 4 })).await.assert_no_content();
+    assert_eq!(tracks().await?, Some((None, None)));
+    // Not remembering a kind keeps it empty while the other is stored.
+    progress(&user, serde_json::json!({ "position_seconds": 50, "audio_stream_index": 1 })).await.assert_no_content();
+    assert_eq!(tracks().await?, Some((Some(1), None)));
+    Ok(())
+}

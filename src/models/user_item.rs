@@ -106,8 +106,17 @@ impl UserItem {
         if !resumable {
             position_ms = 0;
         }
-        let audio = report.audio_stream_index.or(row.audio_stream_index);
-        let subtitle = report.subtitle_stream_index.or(row.subtitle_stream_index);
+        let (mut audio, mut subtitle) = (row.audio_stream_index, row.subtitle_stream_index);
+        if report.event == Event::Progress {
+            // SessionManager.UpdatePlaybackSettings: only progress reports touch the tracks; a kind the user does not remember is cleared,
+            // and reporting one that is not remembered clears both (ResetPlaybackStreamSelections).
+            let config = crate::models::User::find(user_id).await?.and_then(|u| u.configuration).unwrap_or_default();
+            audio = if config.remember_audio_selections { report.audio_stream_index.or(audio) } else { None };
+            subtitle = if config.remember_subtitle_selections { report.subtitle_stream_index.or(subtitle) } else { None };
+            if (!config.remember_audio_selections && report.audio_stream_index.is_some()) || (!config.remember_subtitle_selections && report.subtitle_stream_index.is_some()) {
+                (audio, subtitle) = (None, None);
+            }
+        }
         update!(row { position_ms: position_ms, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
         if let ("Episode", Some(series)) = (item.kind.as_str(), item.series_id) {
             SeriesProgress::sync(user_id, series).await?;
