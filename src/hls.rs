@@ -841,8 +841,8 @@ async fn transcode(
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track.
-const SEGMENT_FORMAT: u32 = 2;
+/// 2: no chapter track. 3: picture subtitles stretched to the video.
+const SEGMENT_FORMAT: u32 = 3;
 
 /// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 fn shape(item: &Item, plan: &Plan, file: &Path) -> String {

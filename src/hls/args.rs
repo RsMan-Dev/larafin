@@ -190,7 +190,11 @@ fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
     let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"));
     Ok(match &plan.burn {
         None => format!("[0:v:0]{scale}[v]"),
-        Some((track, _)) if !text(track) => format!("[0:v:0][0:{}]overlay,{scale}[v]", track.index.unwrap_or_default()),
+        // As Jellyfin: the pictures stretched to the scaled video, a DVD's 720x576 canvas over 1080p included.
+        Some((track, _)) if !text(track) => format!(
+            "[0:v:0]{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0[v]",
+            track.index.unwrap_or_default()
+        ),
         Some((track, rank)) => {
             let (path, rank) = match track.path.as_deref().filter(|_| track.is_external) {
                 Some(path) if track.uploaded => (crate::models::disk_file("local", path)?, String::new()),
