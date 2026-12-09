@@ -86,7 +86,7 @@ pub fn rewatch(mut episodes: Vec<Episode>, plays: &HashMap<(Uuid, Uuid), Play>, 
         let (last, at) = show.iter().enumerate().filter(|(_, e)| play(e).played).filter_map(|(i, e)| play(e).at.map(|at| (i, at))).max_by_key(|(_, at)| *at)?;
         let from = if show[last].season.is_some() && show[last].number.is_some() { last + 1 } else { 0 };
         let next = show[from..].iter().find(|e| play(e).played)?;
-        (play(next).position == 0).then(|| (user, series, next.id, 0, true, at))
+        (play(next).position == 0).then_some((user, series, next.id, 0, true, at))
     })
     .collect()
 }

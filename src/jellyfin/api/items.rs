@@ -499,7 +499,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(Item::id.is_in(found));
     }
     if let Some(ids) = query.person_ids.as_deref() {
-        conds.push(Item::people.exists_where(Person::id.is_in(csv_ids(&ids))));
+        conds.push(Item::people.exists_where(Person::id.is_in(csv_ids(ids))));
     }
     // Artists are named on the tracks and albums; the ids are those of the MusicArtist items.
     if let Some(ids) = query.artist_ids.as_deref() {
@@ -516,7 +516,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(with_artist(&names.split('|').map(String::from).collect::<Vec<_>>()));
     }
     if let Some(ids) = query.album_ids.as_deref() {
-        conds.push(Item::parent_id.is_in(csv_ids(&ids)));
+        conds.push(Item::parent_id.is_in(csv_ids(ids)));
     }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
@@ -534,10 +534,10 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
         conds.push(studios.iter().map(|n| Item::studios.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     if let Some(ids) = query.ids.as_deref() {
-        conds.push(Item::id.is_in(csv_ids(&ids)));
+        conds.push(Item::id.is_in(csv_ids(ids)));
     }
     if let Some(ids) = query.exclude_item_ids.as_deref() {
-        conds.push(Item::id.is_not_in(csv_ids(&ids)));
+        conds.push(Item::id.is_not_in(csv_ids(ids)));
     }
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
@@ -591,7 +591,7 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
 
 /// The names of the music artists with these ids.
 async fn artist_names(ids: &str) -> laravel::Result<Vec<String>> {
-    let ids: Vec<Uuid> = csv_ids(&ids);
+    let ids: Vec<Uuid> = csv_ids(ids);
     Item::query().filter(Item::kind.eq("MusicArtist") & Item::id.is_in(ids)).pluck(Item::name).await
 }
 
@@ -638,12 +638,12 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     // As Jellyfin, ids also reach Live TV channels, which have their own table.
     // shortcut: ids mixing channels and items answer the channels only; merge the two if a client asks for both.
     if let Some(ids) = query.ids.as_deref() {
-        let channels = Channel::query().filter(Channel::id.is_in(csv_ids(&ids))).get().await?;
+        let channels = Channel::query().filter(Channel::id.is_in(csv_ids(ids))).get().await?;
         if !channels.is_empty() {
             let total = channels.len() as u64;
             return Ok(super::live_tv::paged(channels, total, 0, &user, &server.id).await?.into_response().into());
         }
-        let wanted: Vec<Uuid> = csv_ids(&ids);
+        let wanted: Vec<Uuid> = csv_ids(ids);
         if let Some(programs) = super::live_tv::program_page(&wanted, &user, &server.id).await? {
             return Ok(programs.into_response().into());
         }

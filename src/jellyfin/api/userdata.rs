@@ -90,7 +90,7 @@ async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<U
     let Some(item) = visible_item(id, user).await? else { return set_name_favorite(user, id, on).await };
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
-    changed(&user, &row, &item).await
+    changed(user, &row, &item).await
 }
 
 /// Marks the user's row for the item played (at least one play, back to the start) or unplayed.
@@ -134,7 +134,7 @@ async fn set_played(user: &User, id: &str, on: bool) -> laravel::Result<Json<Use
         mark(user, episode.id, on).await?;
     }
     follow(user, &item).await?;
-    changed(&user, &row, &item).await
+    changed(user, &row, &item).await
 }
 
 #[laravel::query]

@@ -118,7 +118,7 @@ pub async fn network_settings() -> laravel::Result<Value> {
 pub async fn web_theme() -> laravel::Result<String> {
     laravel::cache::store("memory")?
         .remember(THEME_KEY, 1.days(), || async {
-            let stored = section("webtheme", &laravel::config().section::<Server>()).await?;
+            let stored = section("webtheme", laravel::config().section::<Server>()).await?;
             Ok(if stored["Theme"] == "elegantfin" { "elegantfin" } else { "jellyfin" }.to_owned())
         })
         .await
@@ -140,7 +140,7 @@ async fn store(me: &User, key: &str, body: Value) -> laravel::Result<NoContent> 
     me.authorize(AdminPolicy::manage, ()).await?;
     if key.eq_ignore_ascii_case("branding") {
         // Jellyfin's UpdateBrandingConfiguration takes only these three and keeps the rest, the splash screen file.
-        let mut stored = section("branding", &laravel::config().section::<Server>()).await?;
+        let mut stored = section("branding", laravel::config().section::<Server>()).await?;
         for name in ["LoginDisclaimer", "CustomCss", "SplashscreenEnabled"] {
             stored[name] = body.get(name).cloned().unwrap_or(if name == "SplashscreenEnabled" { Value::Bool(false) } else { Value::Null });
         }

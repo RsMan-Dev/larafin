@@ -117,7 +117,7 @@ pub async fn total<M>(base: &db::Builder<M>, start: u64, limit: Option<u64>, fou
     if limit.is_none_or(|limit| found < limit) && (found > 0 || start == 0) {
         return Ok(start + found);
     }
-    Ok(base.count().await?)
+    base.count().await
 }
 
 /// `total`, or the end of the page when the client does not ask for the count (`EnableTotalRecordCount=false`).

@@ -90,17 +90,17 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
     let config = laravel::config();
     let (server, transcoding) = (config.section::<Server>(), config.section::<Transcoding>());
     match id {
-        "CleanActivityLog" => clean_activity_log(&server).await,
+        "CleanActivityLog" => clean_activity_log(server).await,
         "DeleteCacheFiles" => delete_cache_files(server, progress).await,
         "CleanLogFiles" => {
-            let days = section("system", &server).await?["LogFileRetentionDays"].as_u64().unwrap_or(3);
+            let days = section("system", server).await?["LogFileRetentionDays"].as_u64().unwrap_or(3);
             // The logger rotates its own `laravel.*` files, as Serilog its `log_*` ones Jellyfin leaves alone.
             let unmanaged = |rel: &Path, dir: bool| dir || !rel.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("laravel."));
             sweep(&maintenance::folder(), days * DAY, unmanaged, progress).await
         }
         "DeleteTranscodeFiles" => delete_transcode_files(progress).await,
         "OptimizeDatabaseTask" if !scan_running().await? => optimize_database().await,
-        "RefreshPeople" if !scan_running().await? => refresh_people(&config.section::<Tmdb>(), progress).await,
+        "RefreshPeople" if !scan_running().await? => refresh_people(config.section::<Tmdb>(), progress).await,
         "KeyframeExtraction" => keyframe_extraction(&transcoding.ffprobe, progress).await,
         "RefreshChapterImages" => refresh_chapter_images(&transcoding.ffmpeg, progress).await,
         "AudioNormalization" => audio_normalization(&transcoding.ffmpeg, progress).await,

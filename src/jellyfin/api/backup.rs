@@ -59,7 +59,7 @@ async fn readable(path: &Path) -> bool {
 
 async fn manifest_of(path: &Path) -> Option<Manifest> {
     let out = Process::new(["tar".as_ref(), "-xzOf".as_ref(), path.as_os_str(), "manifest.json".as_ref()]).timeout(1.hours()).run().await.ok().filter(|r| r.successful())?;
-    serde_json::from_slice(&out.output_bytes()).ok()
+    serde_json::from_slice(out.output_bytes()).ok()
 }
 
 #[laravel::input]

@@ -43,11 +43,10 @@ pub async fn stop(timer_id: Uuid) -> laravel::Result<()> {
         update!(recording { status: "Completed".to_owned() }).await?;
         probe_again(&recording.path).await?;
     }
-    if let Some(mut timer) = Timer::find(timer_id).await? {
-        if timer.status == "InProgress" {
+    if let Some(mut timer) = Timer::find(timer_id).await?
+        && timer.status == "InProgress" {
             update!(timer { status: "Completed".to_owned() }).await?;
         }
-    }
     Ok(())
 }
 
@@ -165,11 +164,10 @@ async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::
     let name = if show.series { show.episode_title.unwrap_or(show.name).to_owned() } else { item.name.clone() };
     let sort_name = Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number);
     update!(item { name: name, sort_name: sort_name, overview: facts.program.and_then(|p| p.overview.clone()) }).await?;
-    if options.save_recording_images != Some(false) {
-        if let Some(image) = metadata::save_image(facts, path).await {
+    if options.save_recording_images != Some(false)
+        && let Some(image) = metadata::save_image(facts, path).await {
             edit::add_image(&mut item, image).await?;
         }
-    }
     Ok(())
 }
 
@@ -216,11 +214,10 @@ async fn conclude(timer_id: Uuid, ok: bool) -> laravel::Result<()> {
     }
     update!(recording { status: "Completed".to_owned() }).await?;
     probe_again(&recording.path).await?;
-    if let Some(series) = recording.series_timer_id {
-        if let Some(series) = SeriesTimer::find(series).await? {
+    if let Some(series) = recording.series_timer_id
+        && let Some(series) = SeriesTimer::find(series).await? {
             keep_latest(&series).await?;
         }
-    }
     Ok(())
 }
 

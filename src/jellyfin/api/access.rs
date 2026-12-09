@@ -18,16 +18,16 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
         // A BoxSet lives in the collections library: as Jellyfin, it shows when empty or when a member's library is open to the user.
         let members = db::table("collection_item").select(["collection_id"]);
         let boxset = Item::id.is_not_in(members.clone()) | Item::id.is_in(members.filter(col("item_id").is_in(Item::query().filter(in_library()).select_column(Item::id))));
-        cond = cond & ((Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & boxset));
+        cond &= (Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & boxset);
     }
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
     let blocked = inherits_tag(&policy.blocked_tags);
     if let Some(blocked) = blocked.clone() {
-        cond = cond & !blocked;
+        cond &= !blocked;
     }
     if let Some(allowed) = inherits_tag(&policy.allowed_tags) {
         // shortcut: Jellyfin lets the owner through on playlist-only queries; here the user's playlists always pass.
-        cond = cond & (allowed | (Item::kind.eq("Playlist") & own()));
+        cond &= allowed | (Item::kind.eq("Playlist") & own());
     }
     if let Some(rating) = rating_rule(policy).await? {
         if policy.max_parental_rating.is_some() {
@@ -35,9 +35,9 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
                 Some(blocked) => rating.clone() & !blocked,
                 None => rating.clone(),
             };
-            cond = cond & with_allowed_member(allowed);
+            cond &= with_allowed_member(allowed);
         }
-        cond = cond & rating;
+        cond &= rating;
     }
     Ok(cond)
 }

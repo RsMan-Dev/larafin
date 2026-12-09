@@ -41,18 +41,17 @@ pub async fn start() -> laravel::Result<()> {
             return Ok(());
         }
     };
-    let public = public_info_of(&laravel::config().section::<Server>(), false);
+    let public = public_info_of(laravel::config().section::<Server>(), false);
     let info = DiscoveryInfo { address: public.local_address, id: public.id, name: public.server_name, endpoint_address: None };
     laravel::task::spawn(async move {
         let mut buffer = [0; 1024];
         loop {
             match socket.recv_from(&mut buffer).await {
                 Ok((length, peer)) => {
-                    if let Some(answer) = reply(&buffer[..length], &info) {
-                        if let Err(error) = socket.send_to(&answer, peer).await {
+                    if let Some(answer) = reply(&buffer[..length], &info)
+                        && let Err(error) = socket.send_to(&answer, peer).await {
                             tracing::error!(%error, "auto-discovery answer not sent");
                         }
-                    }
                 }
                 Err(error) => {
                     tracing::error!(%error, "auto-discovery receive failed");

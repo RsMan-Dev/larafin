@@ -144,12 +144,11 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
     }
     let view = listing::view(&mut parents, &user, &server.id, Shape::full()).await?;
     let mut out: Vec<Ancestor> = parents.into_iter().map(Ancestor::Item).collect();
-    if let Some(library) = item.library_id.map(Library::find) {
-        if let Some(library) = library.await? {
+    if let Some(library) = item.library_id.map(Library::find)
+        && let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
             out.push(Ancestor::Folder(items::view(&library, children as i64, &server.id)));
         }
-    }
     out.push(Ancestor::Folder(root_folder(&user, &server.id).await?));
     Ok(Scoped(view, out))
 }

@@ -50,11 +50,10 @@ pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String>
     }
     // The first segment takes a few seconds: the tuner has to send a key frame and ffmpeg a whole segment.
     for _ in 0..100 {
-        if let Ok(text) = std::fs::read_to_string(&index) {
-            if text.contains(".ts") {
+        if let Ok(text) = std::fs::read_to_string(&index)
+            && text.contains(".ts") {
                 return Ok(rewrite(&text, query));
             }
-        }
         if !alive(channel.id) {
             break;
         }
