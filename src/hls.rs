@@ -611,36 +611,35 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
 /// Reads the key frames of `item`'s file with ffprobe once per file size and date; returns their cache key.
 pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<String> {
     let file = item.local_path()?;
-    let cache = storage::disk("local")?;
     let key = format!("hls-cache/{}/keyframes-{}.csv", item.id.simple(), stamp(&file));
-    if !cache.exists(&key).await? {
-        let mut args: Vec<OsString> = [
-            ffprobe,
-            "-v",
-            "error",
-            "-select_streams",
-            "v:0",
-            "-show_entries",
-            "packet=pts_time,flags:format=start_time,duration",
-            "-of",
-            "csv",
-        ]
-        .map(OsString::from)
-        .into();
-        args.push(file.into());
-        cache
-            .put(
-                &key,
-                Process::new(args)
-                    .timeout(10.minutes())
-                    .run()
-                    .await?
-                    .ensure_successful()?
-                    .output_bytes()
-                    .to_vec(),
-            )
-            .await?;
-    }
+    let mut args: Vec<OsString> = [
+        ffprobe,
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "packet=pts_time,flags:format=start_time,duration",
+        "-of",
+        "csv",
+    ]
+    .map(OsString::from)
+    .into();
+    args.push(file.into());
+    // Reading every packet of a large file outlasts the request timeout: the probe runs on its own, once per file, so
+    // the request the timeout dropped leaves it cached for the player's next try.
+    let probing = MAKING.lock().unwrap().entry(key.clone()).or_default().clone();
+    let cached = key.clone();
+    laravel::task::spawn(async move {
+        let _probing = probing.lock().await;
+        let cache = storage::disk("local")?;
+        if !cache.exists(&cached).await? {
+            let probe = Process::new(args).timeout(10.minutes()).run().await?;
+            cache.put(&cached, probe.ensure_successful()?.output_bytes().to_vec()).await?;
+        }
+        Ok::<(), laravel::Error>(())
+    })
+    .await??;
     Ok(key)
 }
 
