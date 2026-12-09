@@ -79,6 +79,7 @@ async fn extract(
 ) -> laravel::Result<()> {
     let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
     std::fs::create_dir_all(&dir)?;
+    let _gone = Gone(dir.clone());
     let outs: Vec<(String, String)> = tracks
         .iter()
         .map(|t| {
@@ -108,22 +109,26 @@ async fn extract(
             OsStr::new(out),
         ]);
     }
-    let result = async {
-        Process::new(args)
-            .timeout(10.minutes())
-            .run()
-            .await?
-            .ensure_successful()?;
-        for (track, (_, out)) in tracks.iter().zip(&outs) {
-            cache
-                .put(&subtitle_key(item, *track, format), std::fs::read(out)?)
-                .await?;
-        }
-        laravel::Result::Ok(())
+    Process::new(args)
+        .timeout(10.minutes())
+        .run()
+        .await?
+        .ensure_successful()?;
+    for (track, (_, out)) in tracks.iter().zip(&outs) {
+        cache
+            .put(&subtitle_key(item, *track, format), std::fs::read(out)?)
+            .await?;
     }
-    .await;
-    let _ = std::fs::remove_dir_all(&dir);
-    result
+    Ok(())
+}
+
+/// Removes the temporary directory however the extraction ends, a request dropped mid-run included.
+struct Gone(std::path::PathBuf);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// ffmpeg has no PGS encoder: a sup track is copied as it is, text tracks are converted.
