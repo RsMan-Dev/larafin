@@ -4,9 +4,9 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Values, col, values};
 use laravel::str::Uuid;
-use serde_json::Value;
 
-use super::{DataRow, media_rel};
+use super::data::{DataRow, ItemData};
+use super::media_rel;
 
 #[allow(non_snake_case)]
 #[derive(db::FromRow)]
@@ -28,9 +28,9 @@ pub(super) async fn linked(by_path: &HashMap<String, Uuid>) -> laravel::Result<H
     }
     let parents: Vec<DataRow> = db::table("BaseItems").connection("jellyfin").select(["Id", "Data"]).filter(col("Type").ends_with("Movies.BoxSet") | col("Type").ends_with("Playlists.Playlist")).get().await?;
     for p in parents {
-        let data: Value = p.Data.as_deref().and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default();
-        let kids = data["LinkedChildren"].as_array().into_iter().flatten().filter_map(|c| {
-            c["ItemId"].as_str().and_then(|i| i.parse().ok()).or_else(|| by_path.get(media_rel(c["Path"].as_str()?)?).copied())
+        let data = ItemData::parse(p.Data.as_deref());
+        let kids = data.linked_children.iter().flatten().filter_map(|c| {
+            c.item_id.as_deref().and_then(|i| i.parse().ok()).or_else(|| by_path.get(media_rel(c.path.as_deref()?)?).copied())
         });
         out.entry(p.Id).or_default().extend(kids);
     }
@@ -57,11 +57,11 @@ pub(super) fn entry_rows(linked: &HashMap<Uuid, Vec<Uuid>>, lists: &HashSet<Uuid
 }
 
 /// The owner and the shares of each playlist, from its `Data` JSON.
-pub(super) fn user_rows(data: &HashMap<Uuid, Value>, users: &HashSet<Uuid>) -> Vec<Values> {
+pub(super) fn user_rows(data: &HashMap<Uuid, ItemData>, users: &HashSet<Uuid>) -> Vec<Values> {
     let mut rows = Vec::new();
     for (list, d) in data {
-        let owner: Option<Uuid> = d["OwnerUserId"].as_str().and_then(|u| u.parse().ok());
-        let shares = d["Shares"].as_array().into_iter().flatten().filter_map(|s| Some((s["UserId"].as_str()?.parse::<Uuid>().ok()?, s["CanEdit"].as_bool().unwrap_or(false))));
+        let owner: Option<Uuid> = d.owner_user_id.as_deref().and_then(|u| u.parse().ok());
+        let shares = d.shares.iter().flatten().filter_map(|s| Some((s.user_id.as_deref()?.parse::<Uuid>().ok()?, s.can_edit.unwrap_or(false))));
         for (user, can_edit, is_owner) in owner.map(|o| (o, true, true)).into_iter().chain(shares.map(|(u, e)| (u, e, false))) {
             if users.contains(&user) && (is_owner || Some(user) != owner) {
                 rows.push(values! { playlist_id: *list, user_id: user, can_edit: can_edit, is_owner: is_owner });
