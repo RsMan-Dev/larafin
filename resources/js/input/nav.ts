@@ -295,10 +295,17 @@ document.addEventListener('keydown', onKey);
 const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `main ${row} ${t}`)).join(', ');
 
 let timer = 0;
-// Any key since the page changed: from then on the focus is the user's.
+// Any key or click since the page changed: from then on the focus is the user's.
 let pressed = false;
 // On window: handlers there (the player's) stop the keys they take before they reach the document.
 window.addEventListener('keydown', () => (pressed = true), true);
+// The cursor answers the arrows (a remote's or a keyboard's) only; a mouse or a finger drives the page as anywhere else:
+// `data-pointer` hides the ring and the focus outline until the next arrow (Chrome 61 has no :focus-visible).
+const pointing = () => (document.documentElement.dataset.pointer = '');
+window.addEventListener('keydown', (e) => e.key in DIRS && delete document.documentElement.dataset.pointer, true);
+window.addEventListener('pointerdown', () => ((pressed = true), pointing()), true);
+// A move without displacement (a layout change under a still mouse) is not the mouse taking over.
+window.addEventListener('pointermove', (e) => (e.movementX || e.movementY) && pointing(), { capture: true, passive: true });
 export function installNav() {
     // Here, not at import: the layout preference is per user, known only once the page's props are read.
     if (isTv()) installCursor();

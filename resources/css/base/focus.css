@@ -57,3 +57,9 @@ html[data-layout='tv'] .card-frame {
 html[data-layout='tv'] [role='slider']:focus > [data-cursor] {
     outline: none;
 }
+/* A click focuses without a ring; a text field keeps its own. */
+html[data-pointer] :focus:not(input):not(textarea):not(select),
+html[data-pointer] [role='slider']:focus > [data-cursor],
+html[data-pointer] .nav-cursor {
+    outline-color: transparent;
+}
