@@ -335,9 +335,10 @@ pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, Query(ch
     Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
-pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, u32)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
-    let (bytes, mime) = hls::segment(&transcoding, &item, i64::from(n), &web_output(choice)).await?;
+    // -1 is the fMP4 header the playlist's EXT-X-MAP names.
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &web_output(choice)).await?;
     Ok(bytes.with_header("content-type", mime))
 }
 

@@ -289,6 +289,19 @@ async fn hevc_in_fmp4_serves_its_header_as_segment_minus_one(app: Application) -
 }
 
 #[laravel::test(app = fake_app)]
+async fn the_web_player_gets_the_fmp4_header_its_playlist_names(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("web-player.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let id = film.id.hyphenated().to_string();
+    let list = app.get(format!("/web/items/{id}/hls/main.m3u8?videoCodec=hevc&segmentContainer=mp4")).acting_as(&user).await.assert_ok().text();
+    let map = list.lines().find_map(|l| l.strip_prefix("#EXT-X-MAP:URI=\"")).and_then(|l| l.strip_suffix('"')).unwrap_or_else(|| panic!("{list}"));
+    let header = app.get(map.to_owned()).acting_as(&user).await.assert_ok().text();
+    assert!(header.ends_with("moov"), "{header}");
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
 async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
