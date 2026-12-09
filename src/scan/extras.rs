@@ -161,7 +161,7 @@ pub async fn scan_extras(library: &Library, ffprobe: &str, found: &[(&str, Strin
                 }
             }
             None => {
-                let (media, runtime, size, title) = media_of(ffprobe, library, &[file]).await?;
+                let (media, runtime, size, title, _) = media_of(ffprobe, library, &[file]).await?;
                 let kind = match extra_type {
                     "Trailer" => "Trailer",
                     "ThemeSong" => "Audio",

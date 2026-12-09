@@ -81,11 +81,16 @@ pub async fn start() -> laravel::Result<()> {
     laravel::task::spawn(async move {
         let mut watches = Watches::new();
         let mut reload = tokio::time::interval(Duration::from_secs(60));
+        let mut events = Vec::new();
         loop {
             tokio::select! {
-                Some(library_id) = rx.recv() => {
-                    if let Err(error) = (LibraryChanged { library_id }).dispatch().await {
-                        tracing::error!(%error, "realtime scan not queued");
+                // A folder copied sends thousands of events: one dispatch per library for all those waiting.
+                n = rx.recv_many(&mut events, 4096) => {
+                    let libraries: std::collections::HashSet<Uuid> = events.drain(..n).collect();
+                    for library_id in libraries {
+                        if let Err(error) = (LibraryChanged { library_id }).dispatch().await {
+                            tracing::error!(%error, "realtime scan not queued");
+                        }
                     }
                 }
                 _ = reload.tick() => {

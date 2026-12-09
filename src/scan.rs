@@ -166,10 +166,15 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
         counts.removed = destroy(items.iter().filter(|i| gone.contains(&i.id)).collect()).await?;
     }
     // Every scan: a season folder that lost its extras goes too.
-    if tv && prune(library, "Season", &kept).await? + counts.removed > 0 {
+    let pruned = if tv { prune(library, "Season", &kept).await? } else { 0 };
+    if tv && pruned + counts.removed > 0 {
         prune(library, "Series", &kept).await?;
     }
     extras::scan_extras(library, ffprobe, &found).await?;
+    // Episode order, series progress and planner statistics only move when episodes or items do.
+    if counts.added + counts.removed + pruned == 0 && counts.updated_ids.is_empty() {
+        return Ok(counts);
+    }
     if tv {
         crate::jellyfin::episode_order::rebuild(Item::library_id.eq(library.id)).await?;
     }
@@ -303,7 +308,7 @@ pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::
     let mut item = Item::query().filter(Item::id.eq(id)).first_or_fail().await?;
     let Some(library_id) = item.library_id else { return Ok(false) };
     let library = Library::query().filter(Library::id.eq(library_id)).first_or_fail().await?;
-    let (media, runtime, size, _) = media_of(ffprobe, &library, files).await?;
+    let (media, runtime, size, ..) = media_of(ffprobe, &library, files).await?;
     update!(item { path: Some(files[0].to_owned()), runtime_seconds: runtime, size: Some(size) }).await?;
     let probed = !media.streams.is_empty();
     item.save_media(media).await?;
@@ -380,7 +385,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
     let base = part_of(stem).map_or(stem, |(base, _)| base);
-    let (media, runtime, size, title) = media_of(ffprobe, library, files).await?;
+    let (media, runtime, size, title, info) = media_of(ffprobe, library, files).await?;
     if library.kind == "tvshows" {
         let parts: Vec<&str> = below(root, file).split('/').collect();
         let series_path = format!("{root}/{}", parts[0]);
@@ -422,7 +427,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     let created = modified_at(file).await;
     let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
-    Ok(music_videos::enrich(apply_nfo(item, nfo).await?, ffprobe, library.options.as_ref().unwrap_or(&Value::Null), &format!("{dir}/{base}.nfo")).await?.id)
+    Ok(music_videos::enrich(apply_nfo(item, nfo).await?, &info, library.options.as_ref().unwrap_or(&Value::Null), &format!("{dir}/{base}.nfo")).await?.id)
 }
 
 /// The modification time of a file on the `media` disk, which its item is created at; now when the disk cannot tell.
@@ -436,10 +441,10 @@ async fn modified_at(file: &str) -> laravel::time::Timestamp {
 
 /// The `media` of a stack (its first file, the others as `additional_parts`), its runtime, its total size and the title
 /// its first file carries, when the library reads those.
-async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64, Option<String>)> {
+async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64, Option<String>, Value)> {
     let disk = storage::disk("media")?;
     let options = library.options.as_ref().unwrap_or(&Value::Null);
-    let (mut media, mut runtime, mut size, mut title) = (Media::default(), None::<i32>, 0i64, None);
+    let (mut media, mut runtime, mut size, mut title, mut first) = (Media::default(), None::<i32>, 0i64, None, Value::Null);
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
         let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or(Value::Null);
@@ -447,6 +452,7 @@ async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::
         if n == 0 {
             media = m;
             title = embedded::title(options, &info);
+            first = info;
         }
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
@@ -455,7 +461,7 @@ async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::
         media.duration_ticks = None;
     }
     media.additional_parts = files[1..].iter().map(|f| f.to_string()).collect();
-    Ok((media, runtime, size, title))
+    Ok((media, runtime, size, title, first))
 }
 
 /// One file read by ffprobe: its `media`, sidecar subtitles first, and its runtime. An unreadable file is an error.

@@ -62,7 +62,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
     }
 
     for (_, file) in found.iter().filter(|(_, f)| super::is_video(f) && !known.contains(f.as_str())) {
-        let (media, runtime, size, title) = super::media_of(ffprobe, library, &[file.as_str()]).await?;
+        let (media, runtime, size, title, _) = super::media_of(ffprobe, library, &[file.as_str()]).await?;
         let name = title.unwrap_or_else(|| super::stem_of(file).to_owned());
         let created = super::modified_at(file).await;
         let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, runtime_seconds: runtime, created_at: created }).await?;
