@@ -41,7 +41,7 @@ pub use image::Image;
 pub use item::{Item, ItemGenre, ItemPerson, PhotoInfo, Trailer, disk_file, media_file};
 pub use library::Library;
 pub use library_notice::LibraryNotice;
-pub use listing_provider::ListingProvider;
+pub use listing_provider::{GuideChannel, ListingProvider};
 pub use name_favorite::NameFavorite;
 pub use media::{TEXT_SUBTITLE_CODECS, video_color_range, Chapter, Media, MediaStream, file_index, Stored, Trickplay};
 pub use person::Person;
