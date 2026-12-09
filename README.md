@@ -146,7 +146,7 @@ Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.exam
 - display preferences and home sections;
 - server settings (`system.xml`, `encoding.xml`, `network.xml` and the other files of Jellyfin's `config` folder).
 
-The field-by-field list is in [docs/IMPORT.md](docs/IMPORT.md) (in French).
+The field-by-field list is in [docs/IMPORT.md](docs/IMPORT.md).
 
 **Procedure with Docker Compose.** Larafin must see your media at the same path as Jellyfin did. If Jellyfin saw it at `/media`, the default compose file already does. If Jellyfin used another root, set `JELLYFIN_MEDIA_ROOT` to that root and mount your media at it.
 
