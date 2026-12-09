@@ -183,7 +183,9 @@ pub async fn segment(
     loop {
         job.touch();
         let ended = job.ended();
-        if let Ok(bytes) = std::fs::read(job.files.at(n)) {
+        // `temp_file` does not cover the fMP4 header: ffmpeg creates it empty and fills it with the first segment.
+        let whole = n >= 0 || job.files.at(job.start).exists();
+        if let (true, Ok(bytes)) = (whole, std::fs::read(job.files.at(n))) {
             return Ok(Made::Segment(bytes));
         }
         match ended {

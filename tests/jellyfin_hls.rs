@@ -4,7 +4,7 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 /// A fake ffmpeg that logs its arguments on each call, writes a file to each subtitle output it gets, writes three
-/// segments from `-start_number` for `-f hls` and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
+/// segments from `-start_number` for `-f hls`, after an fMP4 header it creates empty and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
 /// its calls and lists key frames at 0, 7 and 13 s.
 fn fake_app() -> Application {
     static SETUP: std::sync::Once = std::sync::Once::new();
@@ -19,8 +19,8 @@ hls() {
     start=0; pat=; init=; prev=
     for a in "$@"; do case "$prev" in -start_number) start=$a;; -hls_segment_filename) pat=$a;; -hls_fmp4_init_filename) init=$a;; esac; prev=$a; done
     dir=${pat%/*}; ext=${pat##*.}
+    if [ -n "$init" ]; then : > "$dir/$init"; sleep 0.5; printf '\000\000\000\010moov' > "$dir/$init"; fi
     for i in 0 1 2; do n=$((start + i)); if [ "$ext" = mp4 ]; then printf '\000\000\000\010moof' > "$dir/$n.$ext"; else echo segment > "$dir/$n.$ext"; fi; done
-    if [ -n "$init" ]; then printf '\000\000\000\010moov' > "$dir/$init"; fi
 }
 case "$*" in *'-f hls'*) hls "$@";; *'-f mp4'*) printf '\000\000\000\010moov\000\000\000\010moof';; *) echo segment;; esac
 "#;
