@@ -14,7 +14,7 @@ fn fake_app() -> Application {
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
         let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\n")
-            + r#"for a in "$@"; do case "$a" in *.vtt|*.srt) echo sub > "$a";; esac; done
+            + r#"for a in "$@"; do case "$a" in *.vtt|*.srt|*.sup) echo sub > "$a";; esac; done
 hls() {
     start=0; pat=; init=; prev=
     for a in "$@"; do case "$prev" in -start_number) start=$a;; -hls_segment_filename) pat=$a;; -hls_fmp4_init_filename) init=$a;; esac; prev=$a; done
@@ -239,6 +239,18 @@ async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> lara
             && call.contains("-c:a copy"),
         "{call}"
     );
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_pgs_track_is_copied_since_ffmpeg_cannot_encode_it(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("pgs.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac" }), json!([{ "index": 2, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/{id}/Subtitles/2/Stream.sup?ApiKey={token}")).await.assert_ok();
+    let call = calls(&["pgs.mkv", ".sup"]).concat();
+    assert!(call.contains("-map 0:2 -c copy -f sup"), "{call}");
     Ok(())
 }
 

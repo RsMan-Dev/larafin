@@ -46,7 +46,8 @@ pub async fn subtitles(
             "-i".as_ref(),
             file.as_os_str(),
         ];
-        args.extend(["-f", muxer, "pipe:1"].map(std::ffi::OsStr::new));
+        args.extend(copy_of(muxer).iter().map(OsStr::new));
+        args.extend(["-f", muxer, "pipe:1"].map(OsStr::new));
         let result = Process::new(args)
             .timeout(10.minutes())
             .run()
@@ -98,6 +99,9 @@ async fn extract(
         args.extend([
             OsStr::new("-map"),
             OsStr::new(map),
+        ]);
+        args.extend(copy_of(muxer).iter().map(OsStr::new));
+        args.extend([
             OsStr::new("-f"),
             OsStr::new(muxer),
             OsStr::new(out),
@@ -119,6 +123,11 @@ async fn extract(
     .await;
     let _ = std::fs::remove_dir_all(&dir);
     result
+}
+
+/// ffmpeg has no PGS encoder: a sup track is copied as it is, text tracks are converted.
+fn copy_of(muxer: &str) -> &'static [&'static str] {
+    if muxer == "sup" { &["-c", "copy"] } else { &[] }
 }
 
 fn subtitle_key(item: Uuid, track: u32, format: &str) -> String {
