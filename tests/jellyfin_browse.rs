@@ -119,8 +119,8 @@ async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::R
     let studios = app.get("/Studios").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
     let warner = studios.json()["Items"][1]["Id"].as_str().unwrap().to_owned();
-    app.get(format!("/Items?StudioIds={warner}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_json_path("TotalRecordCount", 2);
-    app.get("/Items?Studios=Apple%20TV%2B&Fields=Studios&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await
+    app.get(format!("/Items?StudioIds={warner}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_json_path("TotalRecordCount", 2);
+    app.get("/Items?Studios=Apple%20TV%2B&Fields=Studios&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Studios.0.Id", studios.json()["Items"][0]["Id"].clone());
     Ok(())
@@ -134,10 +134,10 @@ async fn search_folds_accents_and_case_and_reads_the_original_title(app: Applica
     create!(Item { library_id: library.id, kind: "Movie", name: "U-96", sort_name: "U-96", original_title: "Das Boot" }).await?;
     let token = token(&app, &user).await;
     for term in ["AMELIE", "amélie", "Amélie"] {
-        app.get(format!("/Items?SearchTerm={term}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("Items.0.Name", "Amélie");
-        app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("SearchHints.0.Name", "Amélie");
+        app.get(format!("/Items?SearchTerm={term}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Items.0.Name", "Amélie");
+        app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("SearchHints.0.Name", "Amélie");
     }
-    app.get("/Items?SearchTerm=boot&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("Items.0.Name", "U-96");
+    app.get("/Items?SearchTerm=boot&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Items.0.Name", "U-96");
     Ok(())
 }
 
@@ -150,14 +150,14 @@ async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> lara
     }
     let token = token(&app, &user).await;
     let names = ["Heat", "Heat Wave", "Big Heat Wave", "Zeta Heat"];
-    let items = app.get("/Items?SearchTerm=heat&Recursive=true&SortBy=SortName").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
-    let hints = app.get("/Search/Hints?searchTerm=heat").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let items = app.get("/Items?SearchTerm=heat&Recursive=true&SortBy=SortName").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    let hints = app.get("/Search/Hints?searchTerm=heat").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     for (i, name) in names.iter().enumerate() {
         assert_eq!(items["Items"][i]["Name"], *name);
         assert_eq!(hints["SearchHints"][i]["Name"], *name);
     }
     // Like Jellyfin, the hints count only the candidates kept.
-    app.get("/Search/Hints?searchTerm=heat&Limit=2").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    app.get("/Search/Hints?searchTerm=heat&Limit=2").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     Ok(())
 }
 
@@ -170,7 +170,7 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     create!(Genre { name: "Goodness" }).await?;
     create!(Genre { name: "Comédie" }).await?;
     let token = token(&app, &user).await;
-    let hints = app.get("/Search/Hints?searchTerm=good").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let hints = app.get("/Search/Hints?searchTerm=good").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     let found = hints["SearchHints"].as_array().unwrap().clone();
     let kind = |k: &str| found.iter().find(|h| h["Type"] == k).unwrap_or_else(|| panic!("no {k} hint")).clone();
     assert_eq!(kind("Person")["Name"], "Goodman Actor");
@@ -181,9 +181,9 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     assert_eq!(ep["Id"], episode.id.simple().to_string());
     // Like Jellyfin's clean names, a search ignores the accents of people and genres.
     for (term, name) in [("zoe%20neel", "Zoé Néel"), ("comedie", "Comédie")] {
-        app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("SearchHints.0.Name", name);
+        app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("SearchHints.0.Name", name);
     }
-    let studios = app.get("/Search/Hints?searchTerm=warner").header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let studios = app.get("/Search/Hints?searchTerm=warner").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(studios["SearchHints"].as_array().unwrap().iter().any(|h| h["Type"] == "Studio" && h["Name"] == "Warner Bros"));
     let _ = series;
     Ok(())

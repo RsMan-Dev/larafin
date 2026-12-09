@@ -71,8 +71,8 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
         .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies")
         .assert_json_path("0.LibraryOptions.SeasonZeroDisplayName", "Specials").assert_json_path("0.LibraryOptions.CustomTagDelimiters.3", "\\")
         .assert_json_missing_path("0.LibraryOptions.PreferredMetadataLanguage").assert_json_path("0.LibraryOptions.TypeOptions.0.ImageOptions", json!([]));
-    app.delete("/Library/VirtualFolders?name=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_no_content();
-    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", &t)).await.assert_json_count(0);
+    app.delete("/Library/VirtualFolders?name=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_count(0);
     Ok(())
 }
 
@@ -124,7 +124,7 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let path = format!("/Items/{}", item.id.simple());
     let t = token(&app, &admin).await;
-    let editor = app.get(&format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    let editor = app.get(format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(editor["Countries"].as_array().unwrap().len() > 100 && editor["Cultures"].as_array().unwrap().len() > 400);
     assert_eq!(editor["ParentalRatingOptions"][0], json!({ "Name": "Unrated" }));
     assert!(editor["ParentalRatingOptions"][1]["RatingScore"].is_object());
@@ -148,25 +148,25 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     let (path, t) = (format!("/Items/{}/Images", item.id.simple()), token(&app, &admin).await);
     // A 1x1 PNG, base64 as jellyfin-web sends it.
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    app.post(&format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
-    app.post(&format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
-    app.post(&format!("{path}/..")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_status(400);
+    app.post(format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
+    app.post(format!("{path}/..")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_status(400);
     let list = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!((list.as_array().map(Vec::len), list[0]["Width"].as_i64()), (Some(1), Some(1)));
     assert!(list[0]["Size"].as_u64() > Some(0), "{list}");
-    app.get(&format!("{path}/Primary")).await.assert_ok();
-    app.delete(&format!("{path}/Primary/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get(format!("{path}/Primary")).await.assert_ok();
+    app.delete(format!("{path}/Primary/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(0);
 
     for kind in ["Backdrop", "Backdrop"] {
-        app.post(&format!("{path}/{kind}/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
+        app.post(format!("{path}/{kind}/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     }
     let before = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
-    app.post(&format!("{path}/Backdrop/1/Index?newIndex=0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post(format!("{path}/Backdrop/1/Index?newIndex=0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     let after = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
     assert_eq!(after[0]["ImageTag"], before[1]["ImageTag"]);
-    app.get(&format!("{path}/Backdrop/0/tag/Jpg/100/100/0/0")).await.assert_ok();
-    app.get(&format!("/Genres/Drama/Images/Primary")).await.assert_not_found();
+    app.get(format!("{path}/Backdrop/0/tag/Jpg/100/100/0/0")).await.assert_ok();
+    app.get("/Genres/Drama/Images/Primary").await.assert_not_found();
 
     let users = format!("/UserImage?userId={}", admin.id.simple());
     app.get(&users).await.assert_not_found();
@@ -216,7 +216,7 @@ async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> 
     let key = keys["Items"][0]["AccessToken"].as_str().unwrap().to_owned();
     assert_eq!(keys["Items"][0]["AppName"], "Sonarr");
     app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", key)).await.assert_ok().assert_json_path("TotalRecordCount", 1);
-    app.delete(&format!("/Auth/Keys/{key}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.delete(format!("/Auth/Keys/{key}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{}\"", key)).await.assert_unauthorized();
     Ok(())
 }
@@ -252,7 +252,7 @@ async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Applicat
     app.post("/Users/AuthenticateByName").json(json!({ "Username": "root", "Pw": "wrong" })).await.assert_unauthorized();
     let t = token(&app, &admin).await;
     let bob = app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_ok().json();
-    app.delete(&format!("/Users/{}", bob["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.delete(format!("/Users/{}", bob["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.delete("/Devices?id=unknown").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=10").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let entries = log["Items"].as_array().unwrap();
@@ -282,12 +282,12 @@ async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Applica
     create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
     let viewer = token(&app, &User::factory().create().await?).await;
-    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).await.assert_ok();
-    app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).await.assert_ok();
-    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", &viewer)).await.assert_forbidden();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok();
+    app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok();
+    app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_forbidden();
     app.get("/Startup/User").await.assert_unauthorized();
-    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &viewer)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
-    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", &admin)).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
+    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_forbidden();
+    app.post("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!({ "Name": "carol", "Password": "x" })).await.assert_no_content();
     // Jellyfin renames the first account rather than creating one.
     assert_eq!(User::query().count().await?, 2);
     assert!(User::first_where(User::name.eq("carol")).await?.unwrap().is_admin);

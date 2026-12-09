@@ -211,7 +211,7 @@ async fn streams_carry_float32_rates_and_the_localized_labels(app: Application) 
     update!(heat { community_rating: 7.272_f32 as f64 }).await?;
     let token = token(&app, &user).await;
 
-    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(item["CommunityRating"], 7.272);
     let [video, audio, subtitle] = [&item["MediaStreams"][0], &item["MediaStreams"][1], &item["MediaStreams"][2]];
     assert_eq!(video["AverageFrameRate"], 23.976);
@@ -227,7 +227,7 @@ async fn streams_carry_float32_rates_and_the_localized_labels(app: Application) 
     assert_eq!(subtitle["LocalizedForced"], "Forced");
     assert_eq!(subtitle["LocalizedHearingImpaired"], "Hearing Impaired");
     assert_eq!(subtitle["LocalizedUndefined"], "Undefined");
-    let auth = format!("MediaBrowser Token=\"{}\"", &token);
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
     let listed = app.get("/Items?Recursive=true&Fields=MediaSources").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(listed["Items"][0]["MediaSources"][0]["Id"], heat.id.simple().to_string());
     assert_eq!(listed["Items"][0]["MediaSources"][0]["MediaStreams"][1]["LocalizedDefault"], "Default");
@@ -245,14 +245,14 @@ async fn an_item_sends_its_links_and_empty_lists_and_a_series_only_a_stored_stat
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let token = token(&app, &user).await;
 
-    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(item["ExternalUrls"][0], json!({ "Name": "IMDb", "Url": "https://www.imdb.com/title/tt0113277" }));
     assert_eq!(item["ExternalUrls"][1], json!({ "Name": "TMDB", "Url": "https://www.themoviedb.org/movie/949" }));
     for key in ["LockedFields", "RemoteTrailers", "ProductionLocations"] {
         assert_eq!(item[key], json!([]), "{key}");
     }
     assert_eq!(item["SpecialFeatureCount"], 0);
-    let show = app.get(format!("/Items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json();
+    let show = app.get(format!("/Items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(show.get("Status").is_none(), "Jellyfin sends no Status unless one is stored");
     assert!(show.get("ProductionLocations").is_none());
     Ok(())
@@ -273,9 +273,9 @@ async fn the_user_data_of_a_series_counts_its_unplayed_episodes(app: Application
     let token = token(&app, &user).await;
 
     let path = format!("/UserItems/{}/UserData", series.id.simple());
-    app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().assert_json_path("UnplayedItemCount", 1);
+    app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("UnplayedItemCount", 1);
     let episode = format!("/UserItems/{}/UserData", episodes[1].id.simple());
-    assert!(app.get(&episode).header("authorization", format!("MediaBrowser Token=\"{}\"", &token)).await.assert_ok().json().get("UnplayedItemCount").is_none());
+    assert!(app.get(&episode).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json().get("UnplayedItemCount").is_none());
     // Reading data never stores it: the episode never played still has no row.
     assert!(UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(episodes[1].id)).await?.is_none());
     Ok(())
@@ -358,7 +358,7 @@ async fn seasons_and_episodes_send_an_empty_series_studio(app: Application) -> l
 async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    let get = |path: &str| app.get(path.to_owned()).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let get = |path: &str| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
     let genre = get("/Genres/Drama").await.assert_ok().json();
     assert_eq!((&genre["Chapters"], &genre["UserData"]["Key"]), (&json!([]), &json!("Genre-Drama")));
     let music = get("/MusicGenres/Rock").await.assert_ok().json();

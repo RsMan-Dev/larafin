@@ -122,12 +122,12 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Res
 /// Ends the browser session of an account that may no longer use the server, as the API refuses its token.
 #[laravel::http::middleware]
 pub async fn still_allowed(request: Request, next: laravel::http::Next) -> laravel::Result<Response> {
-    if let Some(user) = request.user::<User>().await? {
-        if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
-            api_token::revoke(&request).await?;
-            request.session()?.invalidate()?;
-            return Ok(redirect!(show_login).into_response());
-        }
+    if let Some(user) = request.user::<User>().await?
+        && crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some()
+    {
+        api_token::revoke(&request).await?;
+        request.session()?.invalidate()?;
+        return Ok(redirect!(show_login).into_response());
     }
     Ok(next.run(request).await)
 }
@@ -339,7 +339,7 @@ pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
     let item = items::find_visible(id, &user).await?.or_abort(404)?;
     let event = if form.stopped { Event::Stop } else { Event::Progress };
-    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), audio_stream_index: form.audio_stream_index, subtitle_stream_index: form.subtitle_stream_index, event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
+    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), audio_stream_index: form.audio_stream_index, subtitle_stream_index: form.subtitle_stream_index, event, resume: crate::jellyfin::api::playback::resume().await? }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

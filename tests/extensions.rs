@@ -86,12 +86,12 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/heat.mkv" }).await?;
     assert_eq!(extensions::calls::detect_segments(&film).await?, 1);
-    let segments = app.get(&format!("/MediaSegments/{}", film.id.simple())).header("authorization", &guest).await;
+    let segments = app.get(format!("/MediaSegments/{}", film.id.simple())).header("authorization", &guest).await;
     segments.assert_ok();
     assert_eq!(segments.json()["Items"][0]["Type"], "Intro");
     assert_eq!(segments.json()["Items"][0]["StartTicks"], 10_000_000);
     assert_eq!(segments.json()["Items"][0]["EndTicks"], 25_000_000);
-    let none = app.get(&format!("/MediaSegments/{}?includeSegmentTypes=Outro", film.id.simple())).header("authorization", &guest).await;
+    let none = app.get(format!("/MediaSegments/{}?includeSegmentTypes=Outro", film.id.simple())).header("authorization", &guest).await;
     assert_eq!(none.json()["TotalRecordCount"], 0);
 
     // Turned off, it answers nothing.
