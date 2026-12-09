@@ -25,6 +25,7 @@ mod embedded;
 mod exif;
 pub mod extras;
 pub mod music;
+mod moved;
 mod music_videos;
 pub mod naming;
 pub mod nfo;
@@ -160,6 +161,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
             let head = *heads.entry(old).or_insert(v.id);
             Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
         }
+        moved::keep_user_data(&items, &gone, &counts.added_ids).await?;
         counts.removed_ids = gone.clone();
         counts.removed = destroy(items.iter().filter(|i| gone.contains(&i.id)).collect()).await?;
     }

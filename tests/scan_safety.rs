@@ -142,3 +142,35 @@ async fn a_library_is_not_scanned_twice_at_once(_app: Application) -> laravel::R
     assert_eq!(Item::query().count().await?, 1);
     Ok(())
 }
+
+fn moves_app() -> Application {
+    media_app("moves", &[("movies/Alien (1979)/Alien (1979).mkv", "alien"), ("tv/Show/Season 1/Show S01E01.mkv", "pilot")])
+}
+
+#[laravel::test(app = moves_app)]
+async fn a_moved_or_renamed_file_keeps_its_user_data(_app: Application) -> laravel::Result<()> {
+    use app::models::{User, UserItem};
+    let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
+    scan(&films, "/nonexistent/ffprobe").await?;
+    scan(&shows, "/nonexistent/ffprobe").await?;
+    for kind in ["Movie", "Episode"] {
+        let item = Item::query().filter(Item::kind.eq(kind)).first_or_fail().await?;
+        create!(UserItem { user_id: user.id, item_id: item.id, played: true, position_ms: 90_000_i64 }).await?;
+    }
+
+    let dir = root("moves");
+    std::fs::create_dir_all(dir.join("movies/Alien")).unwrap();
+    std::fs::rename(dir.join("movies/Alien (1979)/Alien (1979).mkv"), dir.join("movies/Alien/Alien (1979).mkv")).unwrap();
+    std::fs::rename(dir.join("tv/Show/Season 1/Show S01E01.mkv"), dir.join("tv/Show/Season 1/Show - S01E01 - Pilot.mkv")).unwrap();
+    let (moved, renamed) = (scan(&films, "/nonexistent/ffprobe").await?, scan(&shows, "/nonexistent/ffprobe").await?);
+    assert_eq!((moved.added, moved.removed, renamed.added, renamed.removed), (1, 1, 1, 1));
+
+    for kind in ["Movie", "Episode"] {
+        let item = Item::query().filter(Item::kind.eq(kind)).first_or_fail().await?;
+        let data = UserItem::query().filter(UserItem::item_id.eq(item.id)).first().await?.unwrap_or_else(|| panic!("the {kind} lost its user data"));
+        assert!(data.played && data.position_ms == 90_000);
+    }
+    Ok(())
+}
