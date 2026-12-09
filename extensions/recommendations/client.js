@@ -75,7 +75,7 @@ export default function (host) {
             views = latest;
             kept.clear();
             // Not while the home computes its list: a signal set here would rerun it mid-way.
-            Promise.resolve().then(() => (setPages([]), setState('idle'), load()));
+            void Promise.resolve().then(() => (setPages([]), setState('idle'), load()));
         }
         const pin = pinned();
         if (state() === 'failed' || !pin) return state() === 'failed' ? entries : [];
