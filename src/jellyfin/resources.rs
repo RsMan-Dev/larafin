@@ -471,7 +471,7 @@ pub fn server_path(item: &Item) -> Option<String> {
     Some(substituted(&path, &path_substitutions()))
 }
 
-/// The dashboard's `PathSubstitutions`, read on each call like the other saved sections.
+/// The dashboard's `PathSubstitutions`, from the saved section kept in memory while its file is unchanged.
 fn path_substitutions() -> Vec<(String, String)> {
     let system = crate::jellyfin::access::saved("system");
     system["PathSubstitutions"].as_array().into_iter().flatten()
