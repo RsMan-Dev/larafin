@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 
 use self::job::Made;
 use crate::config::transcoding::Transcoding;
+use crate::jellyfin::media_stream::video_color_range;
 use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
@@ -66,6 +67,13 @@ pub struct Output {
     pub framerate: Option<f64>,
     pub enable_subtitles_in_manifest: Option<bool>,
     pub enable_adaptive_bitrate_streaming: Option<bool>,
+    /// The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+    #[serde(rename = "hevc-rangetype")]
+    pub hevc_range_type: Option<String>,
+    #[serde(rename = "av1-rangetype")]
+    pub av1_range_type: Option<String>,
+    #[serde(rename = "vp9-rangetype")]
+    pub vp9_range_type: Option<String>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.
@@ -170,6 +178,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
             && COPY_CONTAINERS.contains(&container)
             && video.is_some_and(|v| {
                 videos.iter().any(|c| v.codec.as_deref() == Some(c))
+                    && shows_range(o, v)
                     && within(o.max_width, v.width)
                     && within(o.max_height, v.height)
                     && within(o.video_bit_rate, v.bit_rate)
@@ -325,6 +334,21 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
 }
 
 /// Jellyfin's `Shift*CodecsIfNeeded`: the first codecs that are `moved` go to the end, unless all of them are.
+/// `VideoRangeType` condition: a client that lists its ranges for the codec gets the copy only of one it shows;
+/// a Dolby Vision stream with a fallback layer plays as that layer.
+fn shows_range(o: &Output, v: &MediaStream) -> bool {
+    let listed = match v.codec.as_deref() {
+        Some("hevc" | "h265") => &o.hevc_range_type,
+        Some("av1") => &o.av1_range_type,
+        Some("vp9") => &o.vp9_range_type,
+        _ => return true,
+    };
+    let Some(listed) = listed.as_deref() else { return true };
+    let range = video_color_range(v).1;
+    let fallback = range.strip_prefix("DOVIWith");
+    listed.split([',', '|']).map(str::trim).any(|r| r.eq_ignore_ascii_case(range) || fallback.is_some_and(|f| r.eq_ignore_ascii_case(f)))
+}
+
 fn shift(codecs: &mut [String], moved: impl Fn(&str) -> bool) {
     if codecs.len() < 2 || codecs.iter().all(|c| moved(c)) {
         return;
@@ -846,6 +870,21 @@ fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, exist
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hdr_is_copied_only_to_a_client_showing_its_range() {
+        let v = super::MediaStream {
+            kind: "Video".into(),
+            codec: Some("hevc".into()),
+            bit_depth: Some(10),
+            color_transfer: Some("smpte2084".into()),
+            ..Default::default()
+        };
+        let asked = |r: Option<&str>| super::Output { hevc_range_type: r.map(String::from), ..Default::default() };
+        assert!(super::shows_range(&asked(Some("SDR,HDR10,HLG")), &v));
+        assert!(!super::shows_range(&asked(Some("SDR")), &v));
+        assert!(super::shows_range(&asked(None), &v));
+    }
+
     #[test]
     fn stale_segments_keep_720_seconds_behind_the_asked_one() {
         let existing: Vec<i64> = (-1..200).collect();

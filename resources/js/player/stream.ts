@@ -20,6 +20,14 @@ type StreamOptions = {
     fallback?: () => void;
 };
 
+// What this screen plays untouched, as Jellyfin's profiles say it: HEVC Main 10 through MSE, HDR when the display shows it
+// (webOS TVs all do, whatever their Chromium reports). A source that fits is copied, never encoded down to SDR.
+const mse = (codecs: string) => !!window.MediaSource?.isTypeSupported(`video/mp4; codecs="${codecs}"`);
+const hevc = mse('hvc1.2.4.L153.B0');
+const hdr = matchMedia('(dynamic-range: high)').matches || /web0s|webos/i.test(navigator.userAgent);
+const ranges = hdr ? 'SDR,HDR10,HLG' : 'SDR';
+const copyable = (v?: Stream) => v?.Codec === 'h264' || (hevc && v?.Codec === 'hevc' && (hdr || v?.VideoRange !== 'HDR'));
+
 const newId = () => Math.random().toString(16).slice(2);
 const stopEncoding = (id?: string) => {
     if (id) void Playback_stopEncoding({ query: { playSessionId: id } }).catch(() => undefined);
@@ -40,16 +48,23 @@ export function createStream(opts: StreamOptions) {
         const chosen = chosenSubtitle();
         const burn = chosen && (opts.forceBurn() || kindOf(chosen) === 'burn');
         // A bitrate or size cap below the file's own needs the transcode.
-        const vtrack = opts.tracks('Video')[0] as { BitRate?: number; Width?: number } | undefined;
+        const vtrack = opts.tracks('Video')[0];
         const capped = (vtrack?.BitRate ?? 0) > limit() || (maxWidth() > 0 && (vtrack?.Width ?? 0) > maxWidth());
         const transcoded = opts.direct.includes('.m3u8');
         if (!transcoded && !burn && !capped && !forceHls() && (audio() === null || audio() === fileAudio)) return opts.direct;
         const query = new URLSearchParams();
         if (Number.isFinite(limit())) query.set('VideoBitRate', String(limit()));
         // No wider than the screen: a software 4K encode runs slower than playback.
-        const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, Math.round(screen.width * (window.devicePixelRatio || 1)));
+        // A copied source keeps its size: the TV's page is 1080p, its panel 4K.
+        const screenWidth = copyable(vtrack) ? Infinity : Math.round(screen.width * (window.devicePixelRatio || 1));
+        const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, screenWidth);
         if ((vtrack?.Width ?? 0) > width) query.set('MaxWidth', String(width));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
+        if (hevc) {
+            query.set('VideoCodec', 'h264,hevc');
+            query.set('hevc-rangetype', ranges);
+            query.set('SegmentContainer', 'mp4');
+        }
         if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
         // A text track is sent apart unless asked drawn: the fallback when the page cannot render it.
         if (burn) query.set('SubtitleMethod', 'Encode');

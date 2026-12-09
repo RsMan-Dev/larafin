@@ -62,7 +62,15 @@ pub async fn options() -> laravel::Result<Options> {
         id: String::new(),
         name: String::new(),
     };
-    Ok(serde_json::from_value(dashboard::section("encoding", &server).await?).unwrap_or_default())
+    let mut section = dashboard::section("encoding", &server).await?;
+    // A stored null is no setting: the field keeps its default instead of failing the whole section.
+    if let Some(fields) = section.as_object_mut() {
+        fields.retain(|_, v| !v.is_null());
+    }
+    Ok(serde_json::from_value(section).unwrap_or_else(|error| {
+        tracing::warn!(%error, "encoding settings unreadable, software defaults used");
+        Options::default()
+    }))
 }
 
 /// What `ffmpeg -encoders`, `-filters` and `-hwaccels` list, as Jellyfin's `MediaEncoder` reads them at start.
@@ -296,7 +304,11 @@ impl Video {
             side(width),
             side(height)
         );
-        let algorithm = o.tonemapping_algorithm.as_str();
+        // Jellyfin's default when the stored section names none.
+        let algorithm = match o.tonemapping_algorithm.as_str() {
+            "" => "bt2390",
+            a => a,
+        };
         let range = match o.tonemapping_range.as_str() {
             r @ ("tv" | "pc") => format!(":range={r}"),
             _ => String::new(),
