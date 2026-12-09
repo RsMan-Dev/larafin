@@ -3,7 +3,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js';
-import { userId } from '../lib/api';
+import { authToken, userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
 import { Users_me } from '../api/apis/Users';
@@ -499,7 +499,9 @@ export default function Player(props: PlayerProps) {
         async (s) => {
             const url = `/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`;
             // A failed fetch shows no subtitles: a rejected resource would throw in the effects reading it.
-            const blob = await fetch(url).then((res) => (res.ok ? res.blob() : null)).catch(() => null);
+            const blob = await fetch(`${url}?ApiKey=${encodeURIComponent(authToken())}`)
+                .then((res) => (res.ok ? res.blob() : null))
+                .catch(() => null);
             return [s, blob ? URL.createObjectURL(blob) : '', url] as const;
         },
     );

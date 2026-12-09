@@ -1,5 +1,6 @@
 //! Files carried inside a video (fonts for ASS subtitles), and the fallback fonts an admin drops in `fonts/`.
 
+use laravel::cache;
 use laravel::config::Section;
 use crate::openapi::UseApi;
 use laravel::prelude::*;
@@ -8,29 +9,34 @@ use laravel::storage;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::{media, resources};
-use crate::models::Item;
+use crate::models::User;
 
 /// `GET /videos/{id}/{source}/attachments/{index}`: pulled out by ffmpeg once, then cached.
-pub async fn show(Params((id, _, index)): Params<(String, String, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Bytes>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+pub async fn show(Authenticated(user): Authenticated<User>, Params((id, _, index)): Params<(String, String, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Bytes>> {
+    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     let stream = streams.iter().find(|s| s.index == Some(i64::from(index)) && s.file_name.is_some()).or_abort(404)?;
     let cache = storage::disk("local")?;
     let key = format!("attachments/{}-{index}", item.id.simple());
     if !cache.exists(&key).await? {
-        let out = std::env::temp_dir().join(format!("larafin-attachment-{}", laravel::str::uuid().simple()));
-        let dump = format!("-dump_attachment:{index}");
-        let file = item.local_path()?;
-        let head = [transcoding.ffmpeg.as_str(), "-nostdin", "-v", "error", "-y", &dump];
-        let args: Vec<&std::ffi::OsStr> = head.iter().map(|a| a.as_ref())
-            .chain([out.as_os_str(), "-i".as_ref(), file.as_os_str()])
-            .chain(["-t", "0", "-f", "null", "-"].iter().map(|a| a.as_ref()))
-            .collect();
-        // ffmpeg writes the attachment before it opens any output, so its exit code says nothing here: the file does.
-        let _ = Process::new(args).timeout(2.minutes()).run().await;
-        let bytes = std::fs::read(&out).ok().or_abort(404)?;
-        let _ = std::fs::remove_file(&out);
-        cache.put(&key, bytes).await?;
+        // One ffmpeg run per attachment: concurrent requests wait for it, then find it cached.
+        cache::lock(&key, 2.minutes())?.block(2.minutes()).get(|| async {
+            if cache.exists(&key).await? {
+                return Ok(());
+            }
+            let out = std::env::temp_dir().join(format!("larafin-attachment-{}", laravel::str::uuid().simple()));
+            let _gone = crate::hls::Gone(out.clone());
+            let dump = format!("-dump_attachment:{index}");
+            let file = item.local_path()?;
+            let head = [transcoding.ffmpeg.as_str(), "-nostdin", "-v", "error", "-y", &dump];
+            let args: Vec<&std::ffi::OsStr> = head.iter().map(|a| a.as_ref())
+                .chain([out.as_os_str(), "-i".as_ref(), file.as_os_str()])
+                .chain(["-t", "0", "-f", "null", "-"].iter().map(|a| a.as_ref()))
+                .collect();
+            // ffmpeg writes the attachment before it opens any output, so its exit code says nothing here: the file does.
+            let _ = Process::new(args).timeout(2.minutes()).run().await;
+            cache.put(&key, tokio::fs::read(&out).await.ok().or_abort(404)?).await
+        }).await?;
     }
     let mime = stream.mime_type.clone().unwrap_or_else(|| "application/octet-stream".to_owned());
     Ok(cache.get(&key).await?.with_header("content-type", mime).into())

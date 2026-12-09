@@ -18,7 +18,9 @@ use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
 use crate::jellyfin::api::{browse, items, system, users};
+use crate::jellyfin::access::playable;
 use crate::jellyfin::live_tv;
+use crate::policies::AdminPolicy;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
@@ -267,9 +269,10 @@ pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Pag
 }
 
 pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(query): Query<PlayQuery>) -> laravel::Result<Response> {
-    let Some(item) = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await? else {
+    let Some(item) = Item::query().with(Item::media).filter(Item::id.eq(id) & items::visible(&user).await?).first().await? else {
         // A TV channel plays its live encode; there is no position to resume nor a next item.
         let channel = Channel::find(id).await?.or_abort(404)?;
+        user.authorize(AdminPolicy::live_tv_access, ()).await?;
         let stream = format!("/web/items/{id}/live.m3u8");
         return Ok(inertia::render("Player", props! { item => channel, stream, position_seconds => 0, next => None::<Uuid>, previous => None::<Uuid>, live => true }).into_response());
     };
@@ -315,22 +318,24 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// A channel's live encode, shared with the Jellyfin clients; its segments resolve under this path.
-pub async fn live_playlist(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+pub async fn live_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(id).await?.or_abort(404)?;
     Ok(live_tv::hls::playlist(&channel, "").await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
-pub async fn live_segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, String)>) -> laravel::Result<Response> {
+pub async fn live_segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, String)>) -> laravel::Result<Response> {
+    user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let n: u32 = n.trim_end_matches(".ts").parse().ok().or_abort(404)?;
     Ok(live_tv::hls::segment(id, n)?.with_header("content-type", "video/mp2t"))
 }
 
-pub async fn stream(_: Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
-    Item::query().with(Item::media).find(id).await?.or_abort(404)?.stream()
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
+    playable(&user, id).await?.stream()
 }
 
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
-    let item = Item::find(id).await?.or_abort(404)?;
+    let item = items::find_visible(id, &user).await?.or_abort(404)?;
     let event = if form.stopped { Event::Stop } else { Event::Progress };
     UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -341,14 +346,14 @@ fn web_output(choice: hls::Output) -> hls::Output {
     hls::Output { audio_channels: Some(2), device_id: None, ..choice }
 }
 
-pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
+    let item = playable(&user, id).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
     Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
-pub async fn segment(_: Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(id)).first().await?.or_abort(404)?;
+pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let item = playable(&user, id).await?;
     // -1 is the fMP4 header the playlist's EXT-X-MAP names.
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &web_output(choice)).await?;
     Ok(bytes.with_header("content-type", mime))

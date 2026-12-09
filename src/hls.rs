@@ -28,7 +28,8 @@ mod vtt;
 pub use audio::{audio_segment, encode_audio};
 pub use master::master_playlist;
 pub use segment::segment;
-pub use subtitles::subtitles;
+pub use subtitles::{subtitles, track as subtitle_track};
+pub(crate) use subtitles::Gone;
 
 /// `StreamState.SegmentLength` when the video is encoded, and for audio alone; a copied video is cut every six seconds.
 pub const SEGMENT_SECONDS: u32 = 3;

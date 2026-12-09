@@ -135,9 +135,13 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     let t = token(&app, &admin).await;
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
-    create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
+    let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
 
     recorder::tick().await?;
+    // The recording in progress streams from its file, to a token only.
+    let live = format!("/LiveTv/LiveRecordings/{}/stream", timer.id.simple());
+    app.get(&live).await.assert_status(401);
+    app.get(format!("{live}?ApiKey={t}")).await.assert_ok().assert_header("content-type", "video/mp2t").assert_see("recorded");
     let recordings = app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(recordings["TotalRecordCount"], 1, "{recordings}");
     assert_eq!(recordings["Items"][0]["Type"], "Recording", "{recordings}");
@@ -153,6 +157,11 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
     let dir = app::models::disk_file("media", "recordings")?;
     assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 2, "the recording and its NFO");
+    // Any other item is not a recording: this route never deletes it.
+    let films = create!(app::models::Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
+    let film = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    app.delete(format!("/LiveTv/Recordings/{}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
+    assert!(Item::find(film.id).await?.is_some());
     app.delete(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert_eq!(std::fs::read_dir(&dir)?.count(), 0);
     app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);

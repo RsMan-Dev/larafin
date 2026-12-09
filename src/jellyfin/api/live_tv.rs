@@ -504,7 +504,6 @@ pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query
 
 /// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
 pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, is_favorite: Option<bool>, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
-    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut channels = Channel::query().get().await?;
     if let Some(wanted) = is_favorite {
         let favorites = favorites(me).await?;
@@ -518,6 +517,7 @@ pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>
 
 /// A page of channels with their programmes on air, as `/live_tv/channels` and a query of items by ids answer it.
 pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let view = channel_view(&page, server_id, Some(me)).await?;
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
     Ok(Scoped((programs, view), Page { items: page, total_record_count, start_index, owner_id: None }))
@@ -554,6 +554,7 @@ pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<
 
 /// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
 pub async fn one<'a>(channel: &'a Channel, me: &User, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), &'a Channel>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let view = ChannelView { detail: true, ..channel_view(std::slice::from_ref(channel), server_id, Some(me)).await? };
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
     Ok(Scoped((programs, view), channel))
@@ -689,32 +690,36 @@ pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> la
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.
-pub async fn open_stream(Authenticated(_): Authenticated<User>, input: ValidRequest<OpenStream>) -> laravel::Result<Json<LiveStreamResponse>> {
+pub async fn open_stream(Authenticated(me): Authenticated<User>, input: ValidRequest<OpenStream>) -> laravel::Result<Json<LiveStreamResponse>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(uuid(input.item_id.as_deref())?).await?.or_abort(404)?;
     let token = auth::token(input.request(), crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
 }
 
 /// `POST /live_streams/close`: stops the channel's live encode; its next viewer starts a new one.
-pub async fn close_stream(Authenticated(_): Authenticated<User>, Query(close): Query<CloseStream>) -> NoContent {
+pub async fn close_stream(Authenticated(me): Authenticated<User>, Query(close): Query<CloseStream>) -> laravel::Result<NoContent> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     if let Some(id) = resources::parse_id(&close.live_stream_id) {
         hls::stop(id);
     }
-    NoContent
+    Ok(NoContent)
 }
 
 /// `GET /live_streams/media_info?liveStreamId=`: the media source of an open stream (its id is the channel's).
-pub async fn stream_info(Authenticated(_): Authenticated<User>, Query(q): Query<CloseStream>, request: Request) -> laravel::Result<Json<LiveStreamResponse>> {
+pub async fn stream_info(Authenticated(me): Authenticated<User>, Query(q): Query<CloseStream>, request: Request) -> laravel::Result<Json<LiveStreamResponse>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = find_channel(&q.live_stream_id).await?.or_abort(404)?;
     let token = auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
 }
 
 /// `GET /videos/{id}/{master,main,live}.m3u8`: a channel plays live through `live_tv::hls`; anything else goes to `playback::playlist`.
-pub async fn playlist(Params(id): Params<String>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+pub async fn playlist(Authenticated(me): Authenticated<User>, Params(id): Params<String>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let Some(channel) = find_channel(&id).await? else {
-        return playback::playlist(Params(id), output, transcoding, request).await.map(Into::into);
+        return playback::playlist(Authenticated(me), Params(id), output, transcoding, request).await.map(Into::into);
     };
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
     let body = if request.uri().path().ends_with("/master.m3u8") {
         format!("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8160000,CODECS=\"avc1.640028,mp4a.40.2\"\nlive.m3u8?{query}\n")
@@ -725,14 +730,15 @@ pub async fn playlist(Params(id): Params<String>, output: Query<crate::hls::Outp
 }
 
 /// `GET /videos/{id}/hls/live/{n}.ts`: a live segment; other HLS segments go to `playback::segment`.
-pub async fn segment(Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+pub async fn segment(Authenticated(me): Authenticated<User>, Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     if playlist == "live" {
         if let Some(channel) = find_channel(&id).await? {
+            me.authorize(AdminPolicy::live_tv_access, ()).await?;
             let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
             return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t").into());
         }
     }
-    playback::segment(Params((id, playlist, segment)), output, transcoding, request).await.map(Into::into)
+    playback::segment(Authenticated(me), Params((id, playlist, segment)), output, transcoding, request).await.map(Into::into)
 }
 
 async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
@@ -744,7 +750,8 @@ async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
 
 /// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, reached by a redirect.
 /// shortcut: the stream id is the channel id and the tuner is not proxied, so clients fetch it from the tuner directly.
-pub async fn stream_file(Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
+pub async fn stream_file(Authenticated(me): Authenticated<User>, Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
     Ok(Redirect::to(channel.stream_url))
 }
@@ -754,6 +761,7 @@ pub async fn playback_info(user: Authenticated<User>, Params(id): Params<String>
     let Some(channel) = find_channel(&id).await? else {
         return Ok(playback::info(user, Params(id), Query(choice), input).await?.into_response().into());
     };
+    user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let token = auth::token(input.request(), crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LivePlayback { media_sources: vec![media_source(&channel, &token)], play_session_id: laravel::str::random(32) }).into_response().into())
 }

@@ -56,7 +56,8 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let created = single["DateCreated"].as_str().unwrap();
     assert!(created.ends_with('Z') && created.split('.').nth(1).unwrap().len() == 8, "{single}");
     app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
-    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_redirect_to("https://tuner.test/stream/1");
+    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_status(401);
+    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts?ApiKey={t}")).await.assert_redirect_to("https://tuner.test/stream/1");
     app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
 
     let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}&Fields=Genres")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -246,6 +247,18 @@ async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Applica
     let unknown = "/LiveTv/Timers/0123456789abcdef0123456789abcdef";
     app.delete(unknown).header("authorization", auth(&v)).await.assert_forbidden();
     app.delete(unknown).header("authorization", auth(&m)).await.assert_not_found();
+    // A channel, its stream and the live stream endpoints are as closed as the lists.
+    let host = create!(app::models::TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(app::models::Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let id = channel.id.simple();
+    for path in [format!("/Items/{id}"), format!("/LiveTv/Channels/{id}"), format!("/LiveTv/LiveStreamFiles/{id}/stream.ts"), format!("/Videos/{id}/master.m3u8"),
+        format!("/Videos/{id}/hls/live/0.ts"), format!("/LiveStreams/MediaInfo?LiveStreamId={id}"), format!("/LiveTv/LiveRecordings/{id}/stream")] {
+        app.get(&path).header("authorization", auth(&b)).await.assert_forbidden();
+    }
+    app.post(format!("/Items/{id}/PlaybackInfo")).header("authorization", auth(&b)).json(json!({})).await.assert_forbidden();
+    app.post(format!("/LiveStreams/Close?LiveStreamId={id}")).header("authorization", auth(&b)).await.assert_forbidden();
+    app.post("/LiveStreams/Open").header("authorization", auth(&b)).json(json!({ "OpenToken": id.to_string() })).await.assert_forbidden();
+    app.get(format!("/LiveTv/LiveStreamFiles/{id}/stream.ts")).header("authorization", auth(&v)).await.assert_redirect_to("https://tuner.test/stream/1");
     Ok(())
 }
 

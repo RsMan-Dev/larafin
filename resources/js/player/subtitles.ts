@@ -1,4 +1,5 @@
 import { Attachments_fonts } from '../api/apis/Attachments';
+import { authToken } from '../lib/api';
 
 export type SubKind = 'ass' | 'pgs' | 'text';
 export type SubStream = { Index?: number | null; Codec?: string | null; IsTextSubtitleStream?: boolean };
@@ -21,9 +22,9 @@ export function kindOf(stream: { Codec?: string | null; IsTextSubtitleStream?: b
 async function fontsOf(attachments: Attachment[]) {
     const own = attachments
         .filter((a) => a.DeliveryUrl && /font|opentype|truetype/i.test(a.MimeType ?? ''))
-        .map((a) => a.DeliveryUrl as string);
+        .map((a) => `${a.DeliveryUrl}?ApiKey=${encodeURIComponent(authToken())}`);
     const system = await Attachments_fonts().catch(() => []);
-    return [...own, ...system.map((f) => `/FallbackFont/Fonts/${f.Name}`)];
+    return [...own, ...system.map((f) => `/FallbackFont/Fonts/${f.Name}?ApiKey=${encodeURIComponent(authToken())}`)];
 }
 
 export function createSubs(video: HTMLVideoElement, itemId: string, onError: () => void) {
@@ -56,6 +57,7 @@ export function createSubs(video: HTMLVideoElement, itemId: string, onError: () 
         };
         if (typeof Worker === 'undefined') return fail();
         const base = `/videos/${itemId}/${itemId}/subtitles/${stream.Index}/stream`;
+        const key = `?ApiKey=${encodeURIComponent(authToken())}`;
 
         if (kind === 'ass') {
             void fontsOf(attachments)
@@ -66,7 +68,7 @@ export function createSubs(video: HTMLVideoElement, itemId: string, onError: () 
                     if (my !== seq) return;
                     active = new Octopus({
                         video,
-                        subUrl: `${base}.ass`,
+                        subUrl: `${base}.ass${key}`,
                         fonts,
                         // A URL here: the worker loads it, and dies when it is missing.
                         fallbackFont: '/libraries/default.woff2',
@@ -94,7 +96,7 @@ export function createSubs(video: HTMLVideoElement, itemId: string, onError: () 
                 if (!res.ok) throw new Error(workerUrl);
                 const { PgsRenderer } = await import('libpgs');
                 if (my !== seq) return;
-                active = new PgsRenderer({ video, subUrl: `${base}.sup`, workerUrl, timeOffset: offset, aspectRatio: aspect });
+                active = new PgsRenderer({ video, subUrl: `${base}.sup${key}`, workerUrl, timeOffset: offset, aspectRatio: aspect });
             })
             .catch(fail);
     };

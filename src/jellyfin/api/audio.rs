@@ -8,7 +8,8 @@ use laravel::storage;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::jellyfin::{media, resources};
-use crate::models::Item;
+use crate::jellyfin::access::playable;
+use crate::models::{Item, User};
 
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
@@ -23,8 +24,8 @@ pub struct Universal {
 
 /// `GET /audio/{id}/universal`: the file as stored when its container is in `Container`, else HLS when
 /// `TranscodingProtocol` is `hls`, else a transcode in `TranscodingContainer` (mp3 unless aac or opus).
-pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
-    let item = Item::query().with(Item::media).filter(Item::id.eq(resources::parse_id(&id).or_abort(404)?)).first().await?.or_abort(404)?;
+pub async fn universal(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<Universal>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
+    let item = playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     // Jellyfin's ArgumentException for an item without media sources is a 400.
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
@@ -46,29 +47,29 @@ pub async fn universal(Params(id): Params<String>, Query(q): Query<Universal>, t
 }
 
 /// `GET /audio/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
-    file_response(&crate::jellyfin::access::playable(&request, resources::parse_id(&id).or_abort(404)?).await?).map(Into::into)
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    file_response(&playable(&user, resources::parse_id(&id).or_abort(404)?).await?).map(Into::into)
 }
 
 /// `GET /audio/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(Params((id, _)): Params<(String, String)>, request: Request) -> laravel::Result<UseApi<Response, media::Audio>> {
-    stream(Params(id), request).await
+pub async fn stream_as(user: Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    stream(user, Params(id)).await
 }
 
 /// `GET /audio/{id}/hls1/{playlist}/{n}.{container}`: one segment of the track.
-pub async fn segment(Params((id, _, file)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
+pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, file)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
     let (n, format) = file.rsplit_once('.').or_abort(404)?;
-    part(&id, n, format, &transcoding.ffmpeg).await.map(Into::into)
+    part(&user, &id, n, format, &transcoding.ffmpeg).await.map(Into::into)
 }
 
 /// `GET /audio/{id}/hls/{n}/stream.{container}`: the older layout, each segment as `stream.aac` or `stream.mp3`.
-pub async fn legacy_segment(Params((id, n, format)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
-    part(&id, &n, &format, &transcoding.ffmpeg).await.map(Into::into)
+pub async fn legacy_segment(Authenticated(user): Authenticated<User>, Params((id, n, format)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    part(&user, &id, &n, &format, &transcoding.ffmpeg).await.map(Into::into)
 }
 
-async fn part(id: &str, n: &str, format: &str, ffmpeg: &str) -> laravel::Result<Response> {
+async fn part(user: &User, id: &str, n: &str, format: &str, ffmpeg: &str) -> laravel::Result<Response> {
     let n: u32 = n.parse().ok().or_abort(404)?;
-    let item = Item::find(resources::parse_id(id).or_abort(404)?).await?.or_abort(404)?;
+    let item = playable(user, resources::parse_id(id).or_abort(404)?).await?;
     Ok(hls::audio_segment(ffmpeg, &item.local_path()?, item.id, n, format).await?.with_header("content-type", mime(format)))
 }
 

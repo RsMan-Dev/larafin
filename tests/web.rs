@@ -81,3 +81,20 @@ async fn the_wizard_replaces_sign_in_until_the_server_is_set_up(app: Application
     app.get("/web/wizard/start").await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn the_web_player_keeps_to_the_user_libraries(app: Application) -> laravel::Result<()> {
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let movie = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let mut user = User::factory().create().await?;
+    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![shows.id.simple().to_string()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let id = movie.id.simple();
+    for path in ["play", "stream", "hls/main.m3u8", "hls/0", "live.m3u8"] {
+        app.get(format!("/web/items/{id}/{path}")).acting_as(&user).await.assert_not_found();
+    }
+    app.post(format!("/web/items/{id}/progress")).acting_as(&user).json(serde_json::json!({ "position_seconds": 10 })).await.assert_not_found();
+    assert!(UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.is_none());
+    Ok(())
+}
