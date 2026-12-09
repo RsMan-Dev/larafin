@@ -3,7 +3,7 @@ import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
 import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js';
-import { userId } from '../lib/api';
+import { authToken, userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
 import { Users_me } from '../api/apis/Users';
@@ -487,7 +487,7 @@ export default function Player(props: PlayerProps) {
         () => tracks('Subtitle').find((s) => s.Index === subtitle() && kindOf(s) === 'text'),
         async (s) => {
             const url = `/videos/${src()}/${src()}/subtitles/${s.Index}/stream.vtt`;
-            const res = await fetch(url);
+            const res = await fetch(`${url}?ApiKey=${encodeURIComponent(authToken())}`);
             return [s, res.ok ? URL.createObjectURL(await res.blob()) : '', url] as const;
         },
     );
