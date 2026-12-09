@@ -1,5 +1,5 @@
 use laravel::auth::Authenticate;
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{admin, web};
@@ -11,8 +11,8 @@ pub fn routes(route: &mut Router) {
     route.get("/web/wizard/{step}", web::wizard);
     route.middleware(web::to_wizard).group(|route| {
     route.get("/web/login", web::show_login);
-    route.post("/web/login", web::login);
-    route.post("/web/login/quick", web::quick_login);
+    route.post("/web/login", web::login).middleware(Throttle::per_minute(10).bucket("sign-in"));
+    route.post("/web/login/quick", web::quick_login).middleware(Throttle::per_minute(10).bucket("sign-in"));
     route.get("/web/forgotpasswordpin", web::forgot_password);
     route.middleware(Authenticate).middleware(web::still_allowed).group(|route| {
         route.post("/web/logout", web::logout);

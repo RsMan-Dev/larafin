@@ -134,7 +134,7 @@ pub async fn socket(upgrade: WebSocketUpgrade, Query(query): Query<Secret>) -> l
 }
 
 async fn wait(mut socket: WebSocket, secret: String) {
-    let bell = WAITING.lock().unwrap().entry(secret.clone()).or_default().clone();
+    let bell = WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).entry(secret.clone()).or_default().clone();
     loop {
         // Armed before the cache is read, so an approval in between still rings.
         let rung = bell.notified();
@@ -153,7 +153,7 @@ async fn wait(mut socket: WebSocket, secret: String) {
             frame = socket.recv() => if !matches!(frame, Some(Ok(_))) { break },
         }
     }
-    WAITING.lock().unwrap().remove(&secret);
+    WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&secret);
     drop(socket.send(Frame::Close(None)).await);
 }
 
@@ -177,7 +177,7 @@ pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Que
     entry.user = Some(user);
     // The code keeps its first expiry, as in Jellyfin: approving it does not extend it.
     cache::put(&format!("quick-connect:{secret}"), &entry, (600 - (now() - entry.added)).max(1).seconds()).await?;
-    if let Some(bell) = WAITING.lock().unwrap().get(&secret) {
+    if let Some(bell) = WAITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&secret) {
         bell.notify_waiters();
     }
     Ok(Json(true))

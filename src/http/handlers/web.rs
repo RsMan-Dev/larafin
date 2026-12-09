@@ -102,7 +102,7 @@ pub async fn forgot_password() -> Page {
 pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let password = form.password.clone().unwrap_or_else(|| "".into());
-    let mut found = User::first_where(User::name.eq(&form.name)).await?;
+    let mut found = User::named(&form.name).await?;
     let verified = match found.as_mut() {
         Some(user) => crate::jellyfin::api::users::verify(user, password.as_str()).await?,
         None => false,
