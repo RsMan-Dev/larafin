@@ -1,8 +1,8 @@
-import { For, Show, createSignal, onMount } from 'solid-js';
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Icon from '../../atoms/Icon';
-import { Thumb } from './Trickplay';
+import { Thumb, preloadSheets } from './Trickplay';
 import Slot from '../../../extensions/Slot';
 import type { TrickInfo } from './Trickplay';
 import { clock } from '../../../lib/time';
@@ -73,6 +73,10 @@ export default function Osd(props: {
         const half = props.trick ? props.trick.Width / 2 : 0;
         return clamp((tip() ?? 0) * width(), half, width() - half);
     };
+    createEffect(() => {
+        const info = props.trick;
+        if (info) onCleanup(preloadSheets(props.itemId, info));
+    });
     const at = (e: PointerEvent) => {
         const r = bar.getBoundingClientRect();
         return clamp((e.clientX - r.left) / r.width, 0, 1);
@@ -141,25 +145,27 @@ export default function Osd(props: {
                         <div class="pointer-events-none absolute inset-x-0 top-1/2 h-0" style={{ transform: `translateX(${ratio() * 100}%)` }}>
                             <div class="absolute left-0 top-0 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent" data-cursor />
                         </div>
-                        {tip() !== null && (
-                            <div
-                                class="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center space-y-1"
-                                style={{ left: `${bubbleX()}px` }}
-                            >
-                                <div class="relative">
-                                    <Show when={props.trick}>{(t) => <Thumb id={props.itemId} info={t()} seconds={(tip() ?? 0) * props.total} />}</Show>
-                                    {/* Around the frame, the box positioned for it: `keys` says the position comes from the arrows, not a pointer. */}
-                                    <Slot
-                                        name="player.preview"
-                                        ctx={{ itemId: props.itemId, trick: props.trick ?? null, seconds: (tip() ?? 0) * props.total, total: props.total, keys: hover() === null }}
-                                    />
-                                </div>
-                                <span class="rounded bg-black/80 px-2 py-1 text-xs">
-                                    {clock((tip() ?? 0) * props.total)}
-                                    {many() && chapterAt(tip() ?? 0) ? ` · ${chapterAt(tip() ?? 0)}` : ''}
-                                </span>
+                        {/* One box kept in place and moved by transform (compositor only); shown or hidden by visibility, never re-created. */}
+                        <div
+                            class="pointer-events-none absolute bottom-full left-0 mb-2 flex flex-col items-center space-y-1 will-change-transform"
+                            classList={{ invisible: tip() === null }}
+                            style={{ transform: `translate3d(${bubbleX()}px,0,0) translateX(-50%)` }}
+                        >
+                            <div class="relative">
+                                <Show when={props.trick}>{(t) => <Thumb id={props.itemId} info={t()} seconds={(tip() ?? 0) * props.total} />}</Show>
+                                {/* Around the frame, the box positioned for it: `keys` says the position comes from the arrows, not a pointer. */}
+                                <Show when={tip() !== null}>
+                                <Slot
+                                    name="player.preview"
+                                    ctx={{ itemId: props.itemId, trick: props.trick ?? null, seconds: (tip() ?? 0) * props.total, total: props.total, keys: hover() === null }}
+                                />
+                                </Show>
                             </div>
-                        )}
+                            <span class="rounded bg-black/80 px-2 py-1 text-xs">
+                                {clock((tip() ?? 0) * props.total)}
+                                {many() && chapterAt(tip() ?? 0) ? ` · ${chapterAt(tip() ?? 0)}` : ''}
+                            </span>
+                        </div>
                     </div>
                     <button type="button" data-nav class="bare focusable w-14 tabular-nums" onClick={props.onToggleRemaining}>
                         {props.remaining ? `-${clock(props.total - shown())}` : clock(props.total)}
