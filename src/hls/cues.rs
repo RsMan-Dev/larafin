@@ -3,7 +3,10 @@
 
 use std::ffi::OsString;
 use std::fs::File;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
 use std::path::Path;
 
 use laravel::prelude::*;
@@ -76,7 +79,10 @@ pub(super) fn keyframes(file: &Path) -> Option<Vec<f64>> {
     let f = File::open(file).ok()?;
     let head = |at: u64| -> Option<(u32, u64, u64)> {
         let mut bytes = [0; 12];
+        #[cfg(unix)]
         let read = f.read_at(&mut bytes, at).ok()?;
+        #[cfg(windows)]
+        let read = f.seek_read(&mut bytes, at).ok()?;
         let (id, size, len) = header(&bytes[..read])?;
         Some((id, size, at + len as u64))
     };
