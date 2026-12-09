@@ -127,9 +127,12 @@ impl SeriesProgress {
     }
 }
 
+type EpisodeRow = (Uuid, Uuid, Option<i32>, Option<i32>, String);
+type PlayRow = (Uuid, Uuid, Option<Uuid>, bool, i64, Option<Timestamp>);
+
 /// The episodes of one show or of all, specials and alternate versions left out.
 async fn episodes(series: Option<Uuid>) -> laravel::Result<Vec<Episode>> {
-    let rows: Vec<(Uuid, Uuid, Option<i32>, Option<i32>, String)> = db::table("items")
+    let rows: Vec<EpisodeRow> = db::table("items")
         .select(["id", "series_id", "parent_index_number", "index_number", "sort_name"])
         .filter(col("kind").eq("Episode") & col("primary_version_id").is_null() & !col("series_id").is_null())
         .filter(col("parent_index_number").is_null() | col("parent_index_number").ne(0))
@@ -141,7 +144,7 @@ async fn episodes(series: Option<Uuid>) -> laravel::Result<Vec<Episode>> {
 
 /// The users' states on episodes, keyed by (user, primary episode).
 async fn plays(user: Option<Uuid>, series: Option<Uuid>) -> laravel::Result<HashMap<(Uuid, Uuid), Play>> {
-    let rows: Vec<(Uuid, Uuid, Option<Uuid>, bool, i64, Option<Timestamp>)> = db::table("user_item")
+    let rows: Vec<PlayRow> = db::table("user_item")
         .join("items", col("items.id").eq(col("user_item.item_id")))
         .select(["user_item.user_id", "user_item.item_id", "items.primary_version_id", "user_item.played", "user_item.position_ms", "user_item.last_played_at"])
         .filter(col("items.kind").eq("Episode"))

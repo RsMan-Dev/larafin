@@ -30,7 +30,6 @@ pub struct UserConfiguration {
 }
 
 /// Jellyfin's fields are nullable; an empty string sent back arrives as null once empty strings are converted.
-
 /// Clients send `null` for these strings (validation accepts it only on an `Option`); Jellyfin answers `""`.
 fn none_as_empty<S: serde::Serializer>(value: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(value.as_deref().unwrap_or_default())

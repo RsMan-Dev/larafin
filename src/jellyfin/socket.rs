@@ -16,7 +16,8 @@ use crate::config::server::Server;
 use crate::models::Device;
 
 /// Open sockets by session (device row) id, with their user.
-static OPEN: LazyLock<Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>> = LazyLock::new(Default::default);
+type Sockets = Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>;
+static OPEN: LazyLock<Sockets> = LazyLock::new(Default::default);
 
 /// The envelope of every message; `data` is a struct with PascalCase keys.
 #[derive(Serialize, schemars::JsonSchema)]

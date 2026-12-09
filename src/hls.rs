@@ -431,7 +431,7 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
     if let Some(rate) = source.and_then(|s| s.bit_rate) {
         bitrate = bitrate.min(match rate {
             ..=2_000_000 => rate * 5 / 2,
-            ..=3_000_000 => rate * 2,
+            2_000_001..=3_000_000 => rate * 2,
             _ => rate,
         });
     }
@@ -442,8 +442,8 @@ fn video_bitrate(asked: i64, source: Option<&MediaStream>, hevc: bool) -> i64 {
     {
         let factor = match rate {
             ..=4_000_000 => 1.5,
-            ..=8_000_000 => 1.2,
-            ..=12_000_000 => 1.1,
+            4_000_001..=8_000_000 => 1.2,
+            8_000_001..=12_000_000 => 1.1,
             _ => 1.05,
         };
         bitrate = (bitrate as f64 * factor).round_ties_even() as i64;
@@ -466,9 +466,9 @@ fn scale_bitrate(bitrate: i64, input: Option<&str>, output: &str) -> i64 {
     let scale = (factor(Some(output)) / factor(input)).max(1.0);
     let scale = match bitrate {
         ..=500_000 => scale.max(4.0),
-        ..=1_000_000 => scale.max(3.0),
-        ..=2_000_000 => scale.max(2.5),
-        ..=3_000_000 => scale.max(2.0),
+        500_001..=1_000_000 => scale.max(3.0),
+        1_000_001..=2_000_000 => scale.max(2.5),
+        2_000_001..=3_000_000 => scale.max(2.0),
         30_000_000.. => 1.0,
         _ => scale,
     };

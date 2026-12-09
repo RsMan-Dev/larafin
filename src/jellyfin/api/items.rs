@@ -155,7 +155,7 @@ pub struct PersonDetail {
 pub enum Detail {
     Library(View),
     Person(PersonDetail),
-    Item(ItemDetail),
+    Item(Box<ItemDetail>),
     Year(crate::jellyfin::api::browse::Named),
 }
 
@@ -766,7 +766,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
     } else {
         None
     };
-    Ok(view.scope(|| Json(Detail::Item(ItemDetail { item, media })).into_response()).into())
+    Ok(view.scope(|| Json(Detail::Item(Box::new(ItemDetail { item, media }))).into_response()).into())
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
@@ -810,7 +810,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             // Jellyfin's `SeriesName == null`; written on the kind so SQLite walks the created_at index, not every series_id null.
             let mut all = newest(base.clone().filter(Item::kind.ne("Episode") | Item::series_id.is_null()), limit).await?;
             all.extend(latest_shows(&user, &conds, limit).await?);
-            all.sort_by(|a, b| (b.created_at, b.id).cmp(&(a.created_at, a.id)));
+            all.sort_by_key(|a| std::cmp::Reverse((a.created_at, a.id)));
             all
         }
         _ => base.order_by(Item::created_at.desc()).order_by(Item::sort_name.desc()).order_by(Item::year.desc()).limit(limit as u64 * 2).get().await?,
@@ -941,7 +941,7 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
         picks.iter_mut().filter(|p| p.0 != p.1 && !allowed.contains(&p.0)).for_each(|p| p.0 = p.1);
     }
     let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(picks.iter().map(|p| p.0).collect::<Vec<_>>())).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    picks.sort_by(|a, b| (b.2, b.0).cmp(&(a.2, a.0)));
+    picks.sort_by_key(|a| std::cmp::Reverse((a.2, a.0)));
     Ok(picks.into_iter().filter_map(|p| loaded.remove(&p.0)).take(limit).collect())
 }
 
@@ -979,7 +979,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
         others = others.filter(col("user_item.item_id").is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
     }
     found.extend(others.get::<(Option<Timestamp>, Uuid)>().await?);
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|a| std::cmp::Reverse(a.0));
     let start = query.start_index as usize;
     let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
     let total_record_count = if shape.total() { found.len() } else { start + page.len() } as u64;
