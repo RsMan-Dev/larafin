@@ -835,9 +835,13 @@ async fn transcode(
     .await
 }
 
-/// The cache directory of the segments of `item` made with `plan`: hashed from the plan and the file's size and date.
+/// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
+/// 2: no chapter track.
+const SEGMENT_FORMAT: u32 = 2;
+
+/// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 fn shape(item: &Item, plan: &Plan, file: &Path) -> String {
-    let digest = Sha256::digest(format!("{plan:?}{}", stamp(file)));
+    let digest = Sha256::digest(format!("{SEGMENT_FORMAT}{plan:?}{}", stamp(file)));
     format!("hls-cache/{}/{}", item.id.simple(), hex::encode(&digest[..8]))
 }
 
