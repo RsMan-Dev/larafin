@@ -324,9 +324,9 @@ pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Para
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The web player's HLS: as a Jellyfin client asking H.264 and stereo AAC in MPEG-TS, with the tracks it picked.
+/// The web player's HLS: stereo, with the codecs, ranges and limits the page found it plays; the run's owner is its play session.
 fn web_output(choice: hls::Output) -> hls::Output {
-    hls::Output { audio_channels: Some(2), audio_stream_index: choice.audio_stream_index, subtitle_stream_index: choice.subtitle_stream_index, subtitle_method: choice.subtitle_method, video_bit_rate: choice.video_bit_rate, max_width: choice.max_width, play_session_id: choice.play_session_id, ..Default::default() }
+    hls::Output { audio_channels: Some(2), device_id: None, ..choice }
 }
 
 pub async fn playlist(_: Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {

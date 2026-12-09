@@ -20,13 +20,29 @@ type StreamOptions = {
     fallback?: () => void;
 };
 
-// What this screen plays untouched, as Jellyfin's profiles say it: HEVC Main 10 through MSE, HDR when the display shows it
-// (webOS TVs all do, whatever their Chromium reports). A source that fits is copied, never encoded down to SDR.
+// What this screen plays untouched, asked of MSE as jellyfin-web's browserDeviceProfile does: HEVC Main 10, AV1 Main
+// 8 and 10-bit, H.264 High 10, HDR when the display shows it (webOS TVs all do, whatever their Chromium reports).
+// A source that fits is copied, never encoded down to SDR.
 const mse = (codecs: string) => !!window.MediaSource?.isTypeSupported(`video/mp4; codecs="${codecs}"`);
-const hevc = mse('hvc1.2.4.L153.B0');
-const hdr = matchMedia('(dynamic-range: high)').matches || /web0s|webos/i.test(navigator.userAgent);
-const ranges = hdr ? 'SDR,HDR10,HLG' : 'SDR';
-const copyable = (v?: Stream) => v?.Codec === 'h264' || (hevc && v?.Codec === 'hevc' && (hdr || v?.VideoRange !== 'HDR'));
+const webOs = /web0s|webos/i.test(navigator.userAgent);
+const hevc = mse('hvc1.2.4.L153.B0') || mse('hev1.2.4.L153.B0');
+const av1 = mse('av01.0.15M.08') && mse('av01.0.15M.10');
+const high10 = mse('avc1.6e0033') && !webOs;
+const hdr = matchMedia('(dynamic-range: high)').matches || webOs;
+const ranges = hdr ? 'SDR,HDR10,HDR10Plus,HLG' : 'SDR';
+const fits = (v: Stream | undefined, codec: string) => v?.Codec === codec && (hdr || v?.VideoRange !== 'HDR');
+const copyable = (v?: Stream) => (v?.Codec === 'h264' && (high10 || v.BitDepth !== 10)) || (hevc && fits(v, 'hevc')) || (av1 && fits(v, 'av1'));
+// The codec limits as URL options: an interlaced or High 10 H.264 source is encoded, not copied to a screen that fails it.
+const limits: [string, string][] = [
+    ['VideoCodec', ['h264', hevc && 'hevc', av1 && 'av1'].filter(Boolean).join(',')],
+    ['h264-profile', `high,main,baseline,constrainedbaseline${high10 ? ',high10' : ''}`],
+    // webOS TVs deinterlace in hardware, as jellyfin-web counts on.
+    ...(webOs ? [] : [['h264-deinterlace', 'true'], ['hevc-deinterlace', 'true']] as [string, string][]),
+    ...(hevc ? [['hevc-rangetype', ranges], ['hevc-profile', 'main,main10']] as [string, string][] : []),
+    ...(av1 ? [['av1-rangetype', ranges], ['av1-profile', 'main']] as [string, string][] : []),
+    // AV1 and HEVC are carried in fragmented MP4 only.
+    ...(hevc || av1 ? [['SegmentContainer', 'mp4']] as [string, string][] : []),
+];
 
 const newId = () => Math.random().toString(16).slice(2);
 const stopEncoding = (id?: string) => {
@@ -60,11 +76,7 @@ export function createStream(opts: StreamOptions) {
         const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, screenWidth);
         if ((vtrack?.Width ?? 0) > width) query.set('MaxWidth', String(width));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
-        if (hevc) {
-            query.set('VideoCodec', 'h264,hevc');
-            query.set('hevc-rangetype', ranges);
-            query.set('SegmentContainer', 'mp4');
-        }
+        for (const [k, v] of limits) query.set(k, v);
         if (burn) query.set('SubtitleStreamIndex', String(subtitle()));
         // A text track is sent apart unless asked drawn: the fallback when the page cannot render it.
         if (burn) query.set('SubtitleMethod', 'Encode');

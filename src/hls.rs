@@ -74,6 +74,31 @@ pub struct Output {
     pub av1_range_type: Option<String>,
     #[serde(rename = "vp9-rangetype")]
     pub vp9_range_type: Option<String>,
+    /// The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+    #[serde(rename = "h264-profile")]
+    pub h264_profile: Option<String>,
+    #[serde(rename = "hevc-profile")]
+    pub hevc_profile: Option<String>,
+    #[serde(rename = "av1-profile")]
+    pub av1_profile: Option<String>,
+    #[serde(rename = "h264-level")]
+    pub h264_level: Option<String>,
+    #[serde(rename = "hevc-level")]
+    pub hevc_level: Option<String>,
+    #[serde(rename = "av1-level")]
+    pub av1_level: Option<String>,
+    #[serde(rename = "h264-videobitdepth")]
+    pub h264_video_bit_depth: Option<String>,
+    #[serde(rename = "hevc-videobitdepth")]
+    pub hevc_video_bit_depth: Option<String>,
+    #[serde(rename = "av1-videobitdepth")]
+    pub av1_video_bit_depth: Option<String>,
+    /// `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+    #[serde(rename = "h264-deinterlace")]
+    pub h264_deinterlace: Option<String>,
+    #[serde(rename = "hevc-deinterlace")]
+    pub hevc_deinterlace: Option<String>,
+    pub de_interlace: Option<bool>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.
@@ -171,13 +196,14 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     let container = media.and_then(|m| m.container.as_deref()).unwrap_or_default();
     let video = find("Video", None);
     let within = |max: Option<i64>, value: Option<i64>| max.is_none_or(|max| value.is_some_and(|v| v <= max));
-    // shortcut: profile, level, bit depth and frame rate conditions are not read, as long as no client sends them.
+    // shortcut: frame rate and reference frame conditions are not read, as long as no client sends them.
     let copy_video = (o.force_copy && video.is_some())
         || (o.allow_video_stream_copy != Some(false)
             && burn.is_none()
             && COPY_CONTAINERS.contains(&container)
             && video.is_some_and(|v| {
                 videos.iter().any(|c| v.codec.as_deref() == Some(c))
+                    && within_codec_limits(o, v)
                     && shows_range(o, v)
                     && within(o.max_width, v.width)
                     && within(o.max_height, v.height)
@@ -346,7 +372,46 @@ fn shows_range(o: &Output, v: &MediaStream) -> bool {
     let Some(listed) = listed.as_deref() else { return true };
     let range = video_color_range(v).1;
     let fallback = range.strip_prefix("DOVIWith");
-    listed.split([',', '|']).map(str::trim).any(|r| r.eq_ignore_ascii_case(range) || fallback.is_some_and(|f| r.eq_ignore_ascii_case(f)))
+    // HDR10+ plays as HDR10 on a screen without the dynamic metadata, as Jellyfin's CanStreamCopyVideo allows.
+    let static_layer = matches!(range, "HDR10Plus" | "DOVIWithHDR10Plus").then_some("HDR10");
+    listed
+        .split([',', '|'])
+        .map(str::trim)
+        .any(|r| r.eq_ignore_ascii_case(range) || [fallback, static_layer].into_iter().flatten().any(|f| r.eq_ignore_ascii_case(f)))
+}
+
+/// Jellyfin's profile order per codec (`GetVideoProfileScore`): a source profile ranked above the asked one is not copied.
+const PROFILE_RANKS: [(&str, &[&str]); 3] = [
+    ("h264", &["constrainedbaseline", "baseline", "extended", "main", "high", "progressivehigh", "constrainedhigh", "high10"]),
+    ("hevc", &["main", "main10"]),
+    ("av1", &["main", "high", "professional"]),
+];
+
+/// The profile, level, bit depth and interlacing checks of Jellyfin's `CanStreamCopyVideo`, from the `{codec}-*` options.
+fn within_codec_limits(o: &Output, v: &MediaStream) -> bool {
+    let codec = match v.codec.as_deref() {
+        Some("h265") => "hevc",
+        Some(c) => c,
+        None => return false,
+    };
+    let (profile, level, depth, deinterlace) = match codec {
+        "h264" => (&o.h264_profile, &o.h264_level, &o.h264_video_bit_depth, &o.h264_deinterlace),
+        "hevc" => (&o.hevc_profile, &o.hevc_level, &o.hevc_video_bit_depth, &o.hevc_deinterlace),
+        "av1" => (&o.av1_profile, &o.av1_level, &o.av1_video_bit_depth, &None),
+        _ => (&None, &None, &None, &None),
+    };
+    let squash = |p: &str| p.replace(' ', "").to_ascii_lowercase();
+    let rank = |p: &str| PROFILE_RANKS.iter().find(|(c, _)| *c == codec).and_then(|(_, ranks)| ranks.iter().position(|r| *r == squash(p)));
+    let asked: Vec<String> = profile.as_deref().unwrap_or_default().split([',', '|']).map(squash).filter(|p| !p.is_empty()).collect();
+    let profile_ok = match (asked.first(), v.profile.as_deref().filter(|p| !p.is_empty())) {
+        (Some(first), Some(source)) if !asked.contains(&squash(source)) => rank(source).is_some_and(|s| rank(first).is_some_and(|f| s <= f)),
+        _ => true,
+    };
+    let number = |text: &Option<String>| text.as_deref().and_then(|t| t.trim().parse::<f64>().ok());
+    let level_ok = number(level).is_none_or(|max| v.level.is_none_or(|l| l <= max));
+    let depth_ok = number(depth).is_none_or(|max| v.bit_depth.is_none_or(|d| d as f64 <= max));
+    let deinterlaced = o.de_interlace == Some(true) || deinterlace.as_deref().is_some_and(|d| d.eq_ignore_ascii_case("true"));
+    profile_ok && level_ok && depth_ok && !(v.is_interlaced == Some(true) && deinterlaced)
 }
 
 fn shift(codecs: &mut [String], moved: impl Fn(&str) -> bool) {
@@ -883,6 +948,21 @@ mod tests {
         assert!(super::shows_range(&asked(Some("SDR,HDR10,HLG")), &v));
         assert!(!super::shows_range(&asked(Some("SDR")), &v));
         assert!(super::shows_range(&asked(None), &v));
+        let plus = super::MediaStream { hdr10_plus_present_flag: Some(true), ..v };
+        assert!(super::shows_range(&asked(Some("SDR,HDR10")), &plus), "HDR10+ plays as HDR10");
+    }
+
+    #[test]
+    fn a_source_beyond_the_asked_codec_limits_is_encoded() {
+        let high10 = super::MediaStream { codec: Some("h264".into()), profile: Some("High 10".into()), level: Some(51.0), bit_depth: Some(10), ..Default::default() };
+        let asked = |profile: &str, level: &str| super::Output { h264_profile: Some(profile.into()), h264_level: Some(level.into()), ..Default::default() };
+        assert!(!super::within_codec_limits(&asked("high,main,baseline", "52"), &high10));
+        assert!(super::within_codec_limits(&asked("high,main,high10", "52"), &high10));
+        assert!(!super::within_codec_limits(&asked("high 10", "42"), &high10));
+        assert!(super::within_codec_limits(&super::Output::default(), &high10));
+        let interlaced = super::MediaStream { is_interlaced: Some(true), ..high10 };
+        let deinterlace = super::Output { h264_deinterlace: Some("true".into()), ..Default::default() };
+        assert!(!super::within_codec_limits(&deinterlace, &interlaced));
     }
 
     #[test]
