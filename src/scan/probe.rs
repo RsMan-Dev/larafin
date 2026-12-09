@@ -6,13 +6,101 @@ use std::str::FromStr;
 
 use laravel::prelude::*;
 use laravel::process::Process;
-use serde_json::Value;
+use serde::Deserialize;
+use std::collections::HashMap;
 
 use crate::models::{Chapter, Media, MediaStream};
 
-/// The ffprobe JSON of a file: format, streams and chapters, and for a video the first frame when the prober can
-/// stop there (jellyfin-ffmpeg's `-only_first_vframe`), as Jellyfin reads HDR10+ from it.
-pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<Value> {
+/// The ffprobe JSON of a file: format, streams, chapters and the first frame of a video, as far as the scan reads it.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Probe {
+    streams: Vec<ProbeStream>,
+    pub format: Format,
+    chapters: Vec<ProbeChapter>,
+    frames: Vec<Frame>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Format {
+    duration: Option<String>,
+    bit_rate: Option<String>,
+    format_name: Option<String>,
+    tags: HashMap<String, String>,
+}
+
+impl Format {
+    /// A container tag by name, whatever its case, trimmed; None when absent or blank.
+    pub fn tag(&self, key: &str) -> Option<String> {
+        let (_, value) = self.tags.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))?;
+        Some(value.trim().to_owned()).filter(|v| !v.is_empty())
+    }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ProbeStream {
+    index: Option<i64>,
+    codec_type: Option<String>,
+    codec_name: Option<String>,
+    codec_tag_string: Option<String>,
+    profile: Option<String>,
+    width: Option<i64>,
+    height: Option<i64>,
+    channels: Option<i64>,
+    channel_layout: Option<String>,
+    sample_rate: Option<String>,
+    bit_rate: Option<String>,
+    r_frame_rate: Option<String>,
+    avg_frame_rate: Option<String>,
+    pix_fmt: Option<String>,
+    level: Option<f64>,
+    field_order: Option<String>,
+    color_primaries: Option<String>,
+    color_space: Option<String>,
+    color_transfer: Option<String>,
+    bits_per_raw_sample: Option<String>,
+    bits_per_sample: Option<i64>,
+    display_aspect_ratio: Option<String>,
+    refs: Option<i64>,
+    time_base: Option<String>,
+    disposition: HashMap<String, i64>,
+    tags: HashMap<String, String>,
+    side_data_list: Vec<SideData>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct SideData {
+    side_data_type: Option<String>,
+    dv_version_major: Option<i64>,
+    dv_version_minor: Option<i64>,
+    dv_profile: Option<i64>,
+    dv_level: Option<i64>,
+    rpu_present_flag: Option<i64>,
+    el_present_flag: Option<i64>,
+    bl_present_flag: Option<i64>,
+    dv_bl_signal_compatibility_id: Option<i64>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Frame {
+    stream_index: Option<i64>,
+    side_data_list: Vec<SideData>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct ProbeChapter {
+    start_time: Option<String>,
+    tags: HashMap<String, String>,
+}
+
+/// Runs ffprobe on a file, and for a video asks for the first frame when the prober can stop there
+/// (jellyfin-ffmpeg's `-only_first_vframe`), as Jellyfin reads HDR10+ from it.
+pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<Probe> {
     static FIRST_VFRAME: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
     let mut flags = vec!["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters"];
     let check = || async {
@@ -31,20 +119,20 @@ pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<V
 }
 
 /// The `media` of a file (container, streams, chapters) and its runtime in seconds.
-pub fn media_from_probe(probe: &Value, container: &str) -> (Media, Option<i32>) {
-    let mut streams: Vec<MediaStream> = probe["streams"].as_array().into_iter().flatten().map(stream).collect();
-    for frame in probe["frames"].as_array().into_iter().flatten() {
-        if side_data(&frame["side_data_list"], "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)").is_some() {
-            let index = frame["stream_index"].as_i64();
+pub fn media_from_probe(probe: &Probe, container: &str) -> (Media, Option<i32>) {
+    let mut streams: Vec<MediaStream> = probe.streams.iter().map(stream).collect();
+    for frame in &probe.frames {
+        if side_data(&frame.side_data_list, "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)").is_some() {
+            let index = frame.stream_index;
             streams.iter_mut().filter(|s| s.index == index).for_each(|s| s.hdr10_plus_present_flag = Some(true));
         }
     }
-    let chapters = probe["chapters"].as_array().into_iter().flatten()
-        .map(|c| Chapter { start_seconds: text::<f64>(&c["start_time"]).unwrap_or_default(), name: string(&c["tags"]["title"]), ..Default::default() })
+    let chapters = probe.chapters.iter()
+        .map(|c| Chapter { start_seconds: text::<f64>(&c.start_time).unwrap_or_default(), name: c.tags.get("title").cloned(), ..Default::default() })
         .collect();
-    let duration = text::<f64>(&probe["format"]["duration"]);
+    let duration = text::<f64>(&probe.format.duration);
     let runtime = duration.map(|d| d.round() as i32);
-    let format = normalize_format(probe["format"]["format_name"].as_str().unwrap_or_default(), &streams);
+    let format = normalize_format(probe.format.format_name.as_deref().unwrap_or_default(), &streams);
     let mut media = Media { container: Some(container.to_owned()), format, streams, chapters, duration_ticks: duration.map(|d| (d * 1e7).round() as i64), ..Default::default() };
     fill_bitrates(probe, &mut media);
     (media, runtime)
@@ -69,9 +157,9 @@ fn normalize_format(format: &str, streams: &[MediaStream]) -> Option<String> {
 }
 
 /// Jellyfin's `ProbeResultNormalizer`: missing track bitrates estimated, then the container's, else the tracks' sum.
-fn fill_bitrates(probe: &Value, media: &mut Media) {
-    let format = text::<i32>(&probe["format"]["bit_rate"]).map(i64::from);
-    let audio_file = !probe["streams"].as_array().into_iter().flatten().any(|s| s["codec_type"] == "video" && s["disposition"]["attached_pic"] != 1);
+fn fill_bitrates(probe: &Probe, media: &mut Media) {
+    let format = text::<i32>(&probe.format.bit_rate).map(i64::from);
+    let audio_file = !probe.streams.iter().any(|s| s.codec_type.as_deref() == Some("video") && s.disposition.get("attached_pic") != Some(&1));
     let streams = &mut media.streams;
     for s in streams.iter_mut().filter(|s| s.kind == "Audio" && s.bit_rate.is_none()) {
         s.bit_rate = if audio_file { format } else { estimated_audio_bitrate(s) };
@@ -107,8 +195,8 @@ fn estimated_audio_bitrate(s: &MediaStream) -> Option<i64> {
 }
 
 /// A track's bitrate: ffprobe's, else for audio and video the Matroska `BPS` tag, else `NUMBER_OF_BYTES` over `DURATION`.
-fn stream_bitrate(s: &Value) -> Option<i64> {
-    let tag = |name: &str| s["tags"][format!("{name}-eng")].as_str().or(s["tags"][name].as_str()).map(str::to_owned);
+fn stream_bitrate(s: &ProbeStream) -> Option<i64> {
+    let tag = |name: &str| s.tags.get(&format!("{name}-eng")).or(s.tags.get(name)).cloned();
     let from_tags = || {
         let bps = tag("BPS").and_then(|b| b.parse::<i64>().ok()).filter(|&b| b > 0);
         bps.or_else(|| {
@@ -117,104 +205,101 @@ fn stream_bitrate(s: &Value) -> Option<i64> {
             Some((bytes as f64 * 8.0 / seconds) as i64).filter(|&b| seconds >= 1.0 && b > 0)
         })
     };
-    text::<i64>(&s["bit_rate"]).filter(|&b| b > 0).or_else(|| matches!(s["codec_type"].as_str(), Some("audio" | "video")).then(from_tags).flatten())
+    text::<i64>(&s.bit_rate).filter(|&b| b > 0).or_else(|| matches!(s.codec_type.as_deref(), Some("audio" | "video")).then(from_tags).flatten())
 }
 
-fn side_data<'a>(list: &'a Value, kind: &str) -> Option<&'a Value> {
-    list.as_array()?.iter().find(|d| d["side_data_type"].as_str().is_some_and(|t| t.eq_ignore_ascii_case(kind)))
+fn side_data<'a>(list: &'a [SideData], kind: &str) -> Option<&'a SideData> {
+    list.iter().find(|d| d.side_data_type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(kind)))
 }
 
-fn stream(s: &Value) -> MediaStream {
-    let kind = match s["codec_type"].as_str() {
+fn stream(s: &ProbeStream) -> MediaStream {
+    let kind = match s.codec_type.as_deref() {
         Some("video") => "Video",
         Some("audio") => "Audio",
         Some("subtitle") => "Subtitle",
         Some("attachment") => "EmbeddedImage",
         _ => "Data",
     };
-    let flag = |name: &str| s["disposition"][name] == 1;
-    let record = side_data(&s["side_data_list"], "DOVI configuration record");
-    let dovi = |name: &str| record.and_then(|d| d[name].as_i64());
+    let flag = |name: &str| s.disposition.get(name) == Some(&1);
+    let record = side_data(&s.side_data_list, "DOVI configuration record");
+    let dovi = |field: fn(&SideData) -> Option<i64>| record.and_then(field);
+    let tag = |name: &str| s.tags.get(name).cloned();
     MediaStream {
-        index: s["index"].as_i64(),
+        index: s.index,
         kind: kind.to_owned(),
-        codec: match s["codec_name"].as_str() {
+        codec: match s.codec_name.as_deref() {
             Some("hdmv_pgs_subtitle") => Some("PGSSUB".to_owned()),
             Some("dvd_subtitle") => Some("DVDSUB".to_owned()),
             codec => codec.map(str::to_owned),
         },
-        language: string(&s["tags"]["language"]),
-        title: string(&s["tags"]["title"]),
-        file_name: string(&s["tags"]["filename"]),
-        mime_type: string(&s["tags"]["mimetype"]),
+        language: tag("language"),
+        title: tag("title"),
+        file_name: tag("filename"),
+        mime_type: tag("mimetype"),
         is_default: flag("default"),
         is_forced: flag("forced"),
         is_original: flag("original"),
         is_external: false,
         is_hearing_impaired: Some(flag("hearing_impaired")),
         uploaded: false,
-        channels: s["channels"].as_i64(),
-        channel_layout: string(&s["channel_layout"]),
+        channels: s.channels,
+        channel_layout: s.channel_layout.clone(),
         bit_rate: stream_bitrate(s),
         bit_depth: bit_depth(s, kind),
-        sample_rate: text(&s["sample_rate"]),
-        width: s["width"].as_i64(),
-        height: s["height"].as_i64(),
-        average_frame_rate: rate(&s["avg_frame_rate"]),
-        real_frame_rate: rate(&s["r_frame_rate"]),
-        profile: string(&s["profile"]),
-        level: s["level"].as_f64(),
-        pixel_format: string(&s["pix_fmt"]),
-        color_primaries: string(&s["color_primaries"]),
-        color_space: string(&s["color_space"]),
-        color_transfer: string(&s["color_transfer"]),
+        sample_rate: text(&s.sample_rate),
+        width: s.width,
+        height: s.height,
+        average_frame_rate: rate(&s.avg_frame_rate),
+        real_frame_rate: rate(&s.r_frame_rate),
+        profile: s.profile.clone(),
+        level: s.level,
+        pixel_format: s.pix_fmt.clone(),
+        color_primaries: s.color_primaries.clone(),
+        color_space: s.color_space.clone(),
+        color_transfer: s.color_transfer.clone(),
         aspect_ratio: aspect_ratio(s).filter(|_| kind == "Video"),
-        ref_frames: s["refs"].as_i64(),
-        time_base: string(&s["time_base"]),
-        is_interlaced: Some(s["field_order"].as_str().is_some_and(|f| f != "progressive")),
-        codec_tag: string(&s["codec_tag_string"]).filter(|t| !t.contains("[0]")),
-        dv_version_major: dovi("dv_version_major"),
-        dv_version_minor: dovi("dv_version_minor"),
-        dv_profile: dovi("dv_profile"),
-        dv_level: dovi("dv_level"),
-        rpu_present_flag: dovi("rpu_present_flag"),
-        el_present_flag: dovi("el_present_flag"),
-        bl_present_flag: dovi("bl_present_flag"),
-        dv_bl_signal_compatibility_id: dovi("dv_bl_signal_compatibility_id"),
+        ref_frames: s.refs,
+        time_base: s.time_base.clone(),
+        is_interlaced: Some(s.field_order.as_deref().is_some_and(|f| f != "progressive")),
+        codec_tag: s.codec_tag_string.clone().filter(|t| !t.contains("[0]")),
+        dv_version_major: dovi(|d| d.dv_version_major),
+        dv_version_minor: dovi(|d| d.dv_version_minor),
+        dv_profile: dovi(|d| d.dv_profile),
+        dv_level: dovi(|d| d.dv_level),
+        rpu_present_flag: dovi(|d| d.rpu_present_flag),
+        el_present_flag: dovi(|d| d.el_present_flag),
+        bl_present_flag: dovi(|d| d.bl_present_flag),
+        dv_bl_signal_compatibility_id: dovi(|d| d.dv_bl_signal_compatibility_id),
         hdr10_plus_present_flag: None,
         path: None,
     }
 }
 
 /// Bits per sample, else from the pixel format (yuv420p10le is 10 bits), as players expect it for video.
-fn bit_depth(s: &Value, kind: &str) -> Option<i64> {
-    let samples = text::<i64>(&s["bits_per_raw_sample"]).or_else(|| s["bits_per_sample"].as_i64()).filter(|b| *b > 0);
-    let pixels = s["pix_fmt"].as_str().filter(|_| kind == "Video").map(|f| if f.contains("12") { 12 } else if f.contains("10") { 10 } else { 8 });
+fn bit_depth(s: &ProbeStream, kind: &str) -> Option<i64> {
+    let samples = text::<i64>(&s.bits_per_raw_sample).or(s.bits_per_sample).filter(|b| *b > 0);
+    let pixels = s.pix_fmt.as_deref().filter(|_| kind == "Video").map(|f| if f.contains("12") { 12 } else if f.contains("10") { 10 } else { 8 });
     samples.or(pixels)
 }
 
 /// The display ratio named as players show it ("16:9", "2.40:1"), else as ffprobe gives it.
-fn aspect_ratio(s: &Value) -> Option<String> {
-    let given = s["display_aspect_ratio"].as_str().filter(|r| !r.starts_with("0:"));
+fn aspect_ratio(s: &ProbeStream) -> Option<String> {
+    let given = s.display_aspect_ratio.as_deref().filter(|r| !r.starts_with("0:"));
     let (w, h) = given.and_then(|r| r.split_once(':')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))
-        .or_else(|| Some((s["width"].as_f64()?, s["height"].as_f64()?)))?;
+        .or_else(|| Some((s.width? as f64, s.height? as f64)))?;
     let ratio = w / h;
     let named = [(1.7778, 0.03, "16:9"), (1.3333, 0.05, "4:3"), (1.41, 0.01, "1.41:1"), (1.5, 0.01, "1.5:1"), (1.6, 0.01, "1.6:1"), (1.6667, 0.01, "5:3"), (1.85, 0.02, "1.85:1"), (2.35, 0.025, "2.35:1"), (2.4, 0.025, "2.40:1")];
     named.iter().find(|(r, delta, _)| (ratio - r).abs() <= *delta).map(|(_, _, name)| name.to_string()).or_else(|| given.map(str::to_owned))
 }
 
 /// A number written as text, as ffprobe writes most values.
-fn text<T: FromStr>(v: &Value) -> Option<T> {
-    v.as_str()?.parse().ok()
-}
-
-fn string(v: &Value) -> Option<String> {
-    v.as_str().map(str::to_owned)
+fn text<T: FromStr>(v: &Option<String>) -> Option<T> {
+    v.as_deref()?.parse().ok()
 }
 
 /// A frame rate written "num/den", None when the denominator is 0.
-fn rate(v: &Value) -> Option<f64> {
-    let (num, den) = v.as_str()?.split_once('/')?;
+fn rate(v: &Option<String>) -> Option<f64> {
+    let (num, den) = v.as_deref()?.split_once('/')?;
     let (num, den): (f64, f64) = (num.parse().ok()?, den.parse().ok()?);
     (den != 0.0).then(|| num / den)
 }
@@ -224,6 +309,10 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    fn parsed(v: serde_json::Value) -> Probe {
+        serde_json::from_value(v).unwrap()
+    }
 
     #[test]
     fn probe_becomes_media() {
@@ -235,7 +324,7 @@ mod tests {
             "chapters": [{ "start_time": "0.000000", "tags": { "title": "Intro" } }],
             "format": { "duration": "7020.4" }
         });
-        let (media, runtime) = media_from_probe(&probe, "mkv");
+        let (media, runtime) = media_from_probe(&parsed(probe), "mkv");
         assert_eq!(runtime, Some(7020));
         assert_eq!(media.streams[0].kind, "Video");
         assert_eq!(media.streams[0].codec.as_deref(), Some("hevc"));
@@ -254,7 +343,7 @@ mod tests {
             "rpu_present_flag": 1, "el_present_flag": 0, "bl_present_flag": 1, "dv_bl_signal_compatibility_id": 1 });
         let video = json!({ "index": 0, "codec_type": "video", "codec_name": "hevc", "codec_tag_string": "[0][0][0][0]", "side_data_list": [record] });
         let frame = json!({ "stream_index": 0, "side_data_list": [{ "side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)" }] });
-        let (media, _) = media_from_probe(&json!({ "streams": [video], "frames": [frame] }), "mkv");
+        let (media, _) = media_from_probe(&parsed(json!({ "streams": [video], "frames": [frame] })), "mkv");
         let v = &media.streams[0];
         assert_eq!((v.dv_profile, v.dv_level, v.dv_bl_signal_compatibility_id, v.el_present_flag), (Some(8), Some(6), Some(1), Some(0)));
         assert_eq!((v.codec_tag.as_deref(), v.hdr10_plus_present_flag), (None, Some(true)));
@@ -265,17 +354,17 @@ mod tests {
         let video = json!({ "codec_type": "video", "codec_name": "h264" });
         let eac3 = json!({ "codec_type": "audio", "codec_name": "eac3", "channels": 6 });
         let srt = json!({ "codec_type": "subtitle", "codec_name": "subrip", "tags": { "BPS-eng": "90" } });
-        let (media, _) = media_from_probe(&json!({ "streams": [video, eac3, srt], "format": { "bit_rate": "8000000" } }), "mkv");
+        let (media, _) = media_from_probe(&parsed(json!({ "streams": [video, eac3, srt], "format": { "bit_rate": "8000000" } })), "mkv");
         let rates: Vec<_> = media.streams.iter().map(|s| s.bit_rate).collect();
         assert_eq!((media.bitrate, rates), (Some(8_000_000), vec![Some(7_360_000), Some(640_000), None]));
         let tagged = json!({ "codec_type": "video", "tags": { "NUMBER_OF_BYTES-eng": "1000000", "DURATION-eng": "00:00:08.000000000" } });
-        let (media, _) = media_from_probe(&json!({ "streams": [tagged] }), "mkv");
+        let (media, _) = media_from_probe(&parsed(json!({ "streams": [tagged] })), "mkv");
         assert_eq!((media.streams[0].bit_rate, media.bitrate), (Some(1_000_000), Some(1_000_000)));
     }
 
     #[test]
     fn aspect_ratios_are_named() {
-        let ratio = |v: serde_json::Value| super::aspect_ratio(&v);
+        let ratio = |v: serde_json::Value| super::aspect_ratio(&serde_json::from_value(v).unwrap());
         assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "960:409" })).as_deref(), Some("2.35:1"));
         assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "0:1", "width": 1920, "height": 1080 })).as_deref(), Some("16:9"));
         assert_eq!(ratio(serde_json::json!({ "display_aspect_ratio": "2:1" })).as_deref(), Some("2:1"));

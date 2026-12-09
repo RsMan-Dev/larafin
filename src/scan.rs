@@ -34,7 +34,7 @@ pub mod photos;
 pub mod probe;
 pub mod sidecar;
 use nfo::{Nfo, read_nfo};
-pub use probe::{media_from_probe, probe};
+pub use probe::{Probe, media_from_probe, probe};
 
 
 #[derive(Debug, Default)]
@@ -148,7 +148,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     let under_live = |p: &str| live.iter().any(|root| p.starts_with(&format!("{root}/")));
     let gone: Vec<Uuid> = items
         .iter()
-        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video") && i.path.as_deref().is_some_and(&under_live) && stored_files(i).iter().all(|f| !listed.contains(f)))
+        .filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video") && i.path.as_deref().is_some_and(under_live) && stored_files(i).iter().all(|f| !listed.contains(f)))
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
@@ -192,6 +192,8 @@ pub async fn refresh_statistics() -> laravel::Result<()> {
     Ok(())
 }
 
+type Member<'a> = (i32, &'a str, &'a str);
+
 /// Adds the movies or episodes of a library. A group (stacked parts, or versions of one movie or episode) shares one
 /// item: a file that joins a known group joins its item, and a stack whose parts changed is rewritten.
 async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, videos: &[(&str, &str)], items: &mut Vec<Item>, counts: &mut Counts) -> laravel::Result<()> {
@@ -202,7 +204,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         .filter(|(_, i)| matches!(i.kind.as_str(), "Movie" | "Episode" | "MusicVideo" | "Video"))
         .flat_map(|(n, i)| stored_files(i).into_iter().map(move |f| (f.to_owned(), n)))
         .collect();
-    let mut groups: BTreeMap<(u8, String), Vec<(i32, &str, &str)>> = BTreeMap::new();
+    let mut groups: BTreeMap<(u8, String), Vec<Member>> = BTreeMap::new();
     for &(root, file) in videos {
         let (key, rank) = group_key(root, file, tv);
         groups.entry(key).or_default().push((rank, root, file));
@@ -216,7 +218,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
             match known {
                 Some(n) => reprobe_if_stale(ffprobe, &items[n], &files, counts).await?,
                 None => {
-                    let id = create_item(library, ffprobe, listed, items, root, &files, None, None).await?;
+                    let id = create_item(library, ffprobe, listed, items, root, &files, (None, None)).await?;
                     counts.added += 1;
                     counts.added_ids.push(id);
                 }
@@ -231,7 +233,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         let mut primary = known.map(|n| items[n].primary_version_id.unwrap_or(items[n].id));
         let names = if tv && members.len() > 1 { version_names(&members).into_iter().map(Some).collect() } else { vec![None; members.len()] };
         for (i, m) in members.iter().enumerate().filter(|(_, m)| !owners.contains_key(m.2)) {
-            let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], primary, names[i].clone()).await?;
+            let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], (primary, names[i].clone())).await?;
             primary = primary.or(Some(id));
             counts.added += 1;
             counts.added_ids.push(id);
@@ -322,7 +324,7 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     let listed = nfos.iter().map(String::as_str).collect();
-    let id = create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], None, None).await?;
+    let id = create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], (None, None)).await?;
     if series_root.is_some() {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
     }
@@ -380,7 +382,7 @@ async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(
 
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its
 /// series and season first, created when missing.
-async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], version: Option<Uuid>, name: Option<String>) -> laravel::Result<Uuid> {
+async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], (version, name): (Option<Uuid>, Option<String>)) -> laravel::Result<Uuid> {
     let file = files[0];
     let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
@@ -441,13 +443,13 @@ async fn modified_at(file: &str) -> laravel::time::Timestamp {
 
 /// The `media` of a stack (its first file, the others as `additional_parts`), its runtime, its total size and the title
 /// its first file carries, when the library reads those.
-async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64, Option<String>, Value)> {
+async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::Result<(Media, Option<i32>, i64, Option<String>, Probe)> {
     let disk = storage::disk("media")?;
     let options = library.options.as_ref().unwrap_or(&Value::Null);
-    let (mut media, mut runtime, mut size, mut title, mut first) = (Media::default(), None::<i32>, 0i64, None, Value::Null);
+    let (mut media, mut runtime, mut size, mut title, mut first) = (Media::default(), None::<i32>, 0i64, None, Probe::default());
     for (n, part) in files.iter().enumerate() {
         size += disk.size(part).await? as i64;
-        let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or(Value::Null);
+        let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or_default();
         let (m, r) = if n == 0 { read_media(ffprobe, part, &info).await } else { media_from_probe(&info, &extension(part)) };
         if n == 0 {
             media = m;
@@ -472,7 +474,7 @@ pub(crate) async fn media_of_file(ffprobe: &str, options: &Value, path: &str) ->
     Ok((media, runtime))
 }
 
-async fn read_media(ffprobe: &str, path: &str, info: &Value) -> (Media, Option<i32>) {
+async fn read_media(ffprobe: &str, path: &str, info: &Probe) -> (Media, Option<i32>) {
     let (mut media, runtime) = media_from_probe(info, &extension(path));
     sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, path).await);
     (media, runtime)

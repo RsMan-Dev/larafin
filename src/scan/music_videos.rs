@@ -7,6 +7,7 @@ use laravel::model::update;
 use serde_json::Value;
 
 use super::music::tags;
+use super::probe::Probe;
 use super::nfo::read_nfo;
 use super::is_video;
 use crate::models::{Item, Library, media_file};
@@ -36,7 +37,7 @@ pub(super) fn name(library: &Library, root: &str, dir: &str, base: &str, listed:
 
 /// Writes a clip's artists and album: the NFO's `<artist>` and `<album>` first, else its tags, as a track's are read.
 /// Other kinds come back as they are.
-pub(super) async fn enrich(mut item: Item, info: &Value, options: &Value, nfo_path: &str) -> laravel::Result<Item> {
+pub(super) async fn enrich(mut item: Item, info: &Probe, options: &Value, nfo_path: &str) -> laravel::Result<Item> {
     if item.kind != "MusicVideo" {
         return Ok(item);
     }
