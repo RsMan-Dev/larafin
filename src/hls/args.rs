@@ -184,15 +184,16 @@ fn audio(args: &mut Vec<OsString>, plan: &Plan, start: f64, end: Option<f64>) {
     }
 }
 
-/// The video chain: the burnt subtitle track, then no larger than asked, tone mapped, in 8-bit 4:2:0.
+/// The video chain: no larger than asked, tone mapped, in 8-bit 4:2:0, then the burnt subtitle track, then the upload.
 fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
     let size = |v: Option<i64>, source: &str| v.map_or(source.to_owned(), |v| v.to_string());
     let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"));
+    let upload = plan.video.upload();
     Ok(match &plan.burn {
-        None => format!("[0:v:0]{scale}[v]"),
+        None => format!("[0:v:0]{scale}{upload}[v]"),
         // As Jellyfin: the pictures stretched to the scaled video, a DVD's 720x576 canvas over 1080p included.
         Some((track, _)) if !text(track) => format!(
-            "[0:v:0]{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0[v]",
+            "[0:v:0]{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0{upload}[v]",
             track.index.unwrap_or_default()
         ),
         Some((track, rank)) => {
@@ -203,7 +204,7 @@ fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
             };
             // A path in an option value in a filtergraph: escaped for each level. libass reads the fonts the file carries.
             let path = escape(&escape(&path.to_string_lossy(), "\\':"), "\\'[],;");
-            format!("[0:v:0]subtitles=filename={path}{rank},{scale}[v]")
+            format!("[0:v:0]{scale},subtitles=filename={path}{rank}{upload}[v]")
         }
     })
 }

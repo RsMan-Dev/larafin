@@ -84,7 +84,13 @@ fn remote_allowed(ip: IpAddr, net: &serde_json::Value) -> bool {
     filter.is_empty() || filter.iter().any(|s| within(ip, s)) != net["IsRemoteIPFilterBlacklist"].as_bool().unwrap_or(false)
 }
 
-/// A dashboard section as saved, read at boot for what Jellyfin applies only after a restart.
+type Stamp = Option<(std::time::SystemTime, u64)>;
+
+/// The sections read, by file, with the date and size they were read at.
+static SAVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (Stamp, serde_json::Value)>>> = std::sync::LazyLock::new(Default::default);
+
+/// A dashboard section as saved, parsed again only when its file changes: some callers ask on every request, and the
+/// worker sees what the web process writes.
 pub(crate) fn saved(key: &str) -> serde_json::Value {
     // Inside the application, its own `local` disk; at boot, before it exists, the environment.
     let root = match laravel::context::Context::current().map(|_| laravel::config()) {
@@ -95,7 +101,13 @@ pub(crate) fn saved(key: &str) -> serde_json::Value {
         None => std::env::var("LOCAL_DISK_ROOT").unwrap_or_else(|_| "storage/app/private".into()).into(),
     };
     let file = root.join(format!("jellyfin/configuration/{key}.json"));
-    std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let stamp: Stamp = std::fs::metadata(&file).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+    if let Some((_, known)) = SAVED.lock().unwrap().get(&file).filter(|(at, _)| *at == stamp) {
+        return known.clone();
+    }
+    let value: serde_json::Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    SAVED.lock().unwrap().insert(file, (stamp, value.clone()));
+    value
 }
 
 /// The dashboard's `KnownProxies`, trusted for `X-Forwarded-For` besides the local networks.

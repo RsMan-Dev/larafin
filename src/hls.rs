@@ -1,34 +1,33 @@
 //! Video as HLS for players that cannot read the file: a VOD playlist, each segment made by ffmpeg on request, the video
 //! copied between key frames when the client takes it as stored, else encoded as Jellyfin's `EncodingHelper` asks.
 
-use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use laravel::cache;
 use laravel::prelude::*;
 use laravel::process::Process;
-use laravel::storage::{self, Disk};
-use laravel::str::Uuid;
-use laravel::stream::TryStreamExt;
-use sha2::{Digest, Sha256};
+use laravel::storage;
 
-use self::job::Made;
-use crate::config::transcoding::Transcoding;
 use crate::jellyfin::media_stream::video_color_range;
 use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
 mod args;
+mod audio;
 mod cues;
 mod hardware;
 pub mod job;
 mod master;
+mod segment;
 mod subtitles;
+mod turn;
 mod vtt;
 
+pub use audio::{audio_segment, encode_audio};
 pub use master::master_playlist;
+pub use segment::segment;
 pub use subtitles::subtitles;
 
 /// `StreamState.SegmentLength` when the video is encoded, and for audio alone; a copied video is cut every six seconds.
@@ -299,11 +298,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
             7 => 8,
             c => c,
         });
-    let audio_bitrate = Some(audio_bitrate(
-        o.audio_bit_rate,
-        input.unwrap_or(0),
-        channels.unwrap_or(0),
-    ));
+    let audio_bitrate = audio_bitrate(o.audio_bit_rate, input.unwrap_or(0), channels.unwrap_or(0));
     let audio_out = if copy_audio {
         audio.and_then(|a| a.codec.clone()).unwrap_or_default()
     } else {
@@ -312,12 +307,12 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     let audio_param = if ["alac", "ape", "flac", "mlp", "truehd", "wavpack"].contains(&audio_out.as_str()) {
         audio.and_then(|a| a.bit_rate).unwrap_or(0)
     } else {
-        audio_bitrate.unwrap_or(0)
+        audio_bitrate
     };
     let (audio_codec, channels, audio_bitrate, sample_rate) = if copy_audio {
         (None, None, None, None)
     } else {
-        (Some(encoder), channels, audio_bitrate, o.audio_sample_rate)
+        (Some(encoder), channels, Some(audio_bitrate), o.audio_sample_rate)
     };
     let fmp4 = o
         .segment_container
@@ -612,9 +607,10 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
         ));
     }
     let file = item.local_path()?;
-    if let Some(keys) = cues::keyframes(&file) {
+    if let Some(keys) = index(&file).await? {
         // The packet counts the index lacks are read for each segment as it is made (`cues::packets`).
-        let (start, duration) = cues::span(ffprobe, &file).await?;
+        let key = format!("hls:span:{}:{}", file.display(), stamp(&file).await);
+        let (start, duration) = cache::store("memory")?.remember(&key, 1.days(), || cues::span(ffprobe, &file)).await?;
         let keys: Vec<(f64, usize)> = keys.into_iter().map(|t| (t - start, 0)).collect();
         return Ok(split(&keys, 0, duration, plan.segment_ms as f64 / 1000.0));
     }
@@ -625,15 +621,23 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
     ))
 }
 
-/// Whether `file`'s key frames come from its Matroska index, read at each play: nothing to probe ahead.
-pub(crate) fn indexed(file: &Path) -> bool {
-    cues::keyframes(file).is_some()
+/// The key frames of `file`'s Matroska index, kept in memory with the file's size and date.
+async fn index(file: &Path) -> laravel::Result<Option<Vec<f64>>> {
+    let key = format!("hls:keys:{}:{}", file.display(), stamp(file).await);
+    let file = file.to_owned();
+    let read = || async move { Ok(laravel::task::spawn_blocking(move || cues::keyframes(&file)).await?) };
+    cache::store("memory")?.remember(&key, 1.days(), read).await
+}
+
+/// Whether `file`'s key frames come from its Matroska index: nothing to probe ahead.
+pub(crate) async fn indexed(file: &Path) -> bool {
+    index(file).await.is_ok_and(|keys| keys.is_some())
 }
 
 /// Reads the key frames of `item`'s file with ffprobe once per file size and date; returns their cache key.
 pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<String> {
     let file = item.local_path()?;
-    let key = format!("hls-cache/{}/keyframes-{}.csv", item.id.simple(), stamp(&file));
+    let key = format!("hls-cache/{}/keyframes-{}.csv", item.id.simple(), stamp(&file).await);
     let mut args: Vec<OsString> = [
         ffprobe,
         "-v",
@@ -650,10 +654,9 @@ pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<Str
     args.push(file.into());
     // Reading every packet of a large file outlasts the request timeout: the probe runs on its own, once per file, so
     // the request the timeout dropped leaves it cached for the player's next try.
-    let probing = MAKING.lock().unwrap().entry(key.clone()).or_default().clone();
     let cached = key.clone();
     laravel::task::spawn(async move {
-        let _probing = probing.lock().await;
+        let _probing = turn::turn(&MAKING, cached.clone()).await;
         let cache = storage::disk("local")?;
         if !cache.exists(&cached).await? {
             let probe = Process::new(args).timeout(10.minutes()).run().await?;
@@ -665,8 +668,11 @@ pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<Str
     Ok(key)
 }
 
-fn stamp(file: &Path) -> String {
-    let meta = std::fs::metadata(file).ok();
+/// The keys of the files being made: one asking for a file under way waits for it instead of running ffmpeg again.
+static MAKING: LazyLock<turn::Turns> = LazyLock::new(Default::default);
+
+async fn stamp(file: &Path) -> String {
+    let meta = tokio::fs::metadata(file).await.ok();
     let modified = meta
         .as_ref()
         .and_then(|m| m.modified().ok())
@@ -701,266 +707,6 @@ pub async fn playlist(
     Ok(out + "#EXT-X-ENDLIST\n")
 }
 
-/// The keys of the segments being made: one asking for a segment under way waits for it instead of running ffmpeg again.
-static MAKING: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
-    LazyLock::new(Default::default);
-
-/// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, from the cache, else made: a copied
-/// video by one ffmpeg run per segment, a transcoded one by the run of its stream that gets there (`job::segment`).
-pub async fn segment(
-    transcoding: &Transcoding,
-    item: &Item,
-    n: i64,
-    output: &Output,
-) -> laravel::Result<(Vec<u8>, &'static str)> {
-    let options = hardware::options().await?;
-    let mut plan = plan(item, output, &options);
-    let memory = cache::store("memory")?;
-    let source = item
-        .media_data()
-        .and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
-    if !plan.copy_video {
-        let caps = hardware::caps(&transcoding.ffmpeg).await?;
-        let failed = memory.has(HARDWARE_FAILED).await?;
-        plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
-    }
-    let file = item.local_path()?;
-    let (ext, mime) = if plan.fmp4 {
-        ("mp4", "video/mp4")
-    } else {
-        ("ts", "video/mp2t")
-    };
-    let cache = storage::disk("local")?;
-    let key = |plan: &Plan, n: i64| format!("{}/{n}.{ext}", shape(item, plan, &file));
-    let making = MAKING.lock().unwrap().entry(key(&plan, n)).or_default().clone();
-    let _making = making.lock().await;
-    if options.enable_segment_deletion && n >= 0 {
-        let length = plan.segment_ms as f64 / 1000.0;
-        prune(&cache, &shape(item, &plan, &file), n, length, options.segment_keep_seconds).await?;
-    }
-    if cache.exists(&key(&plan, n)).await? {
-        MAKING.lock().unwrap().remove(&key(&plan, n));
-        return Ok((
-            cache
-                .get_with_limit(&key(&plan, n), CACHED_SEGMENT_LIMIT)
-                .await?
-                .to_vec(),
-            mime,
-        ));
-    }
-    let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
-    let mut cut = *cuts
-        .get(usize::try_from(n.max(0)).unwrap_or_default())
-        .filter(|_| n >= 0 || plan.fmp4)
-        .or_abort(404)?;
-    if !plan.copy_video {
-        let mut made = transcode(transcoding, item, &plan, &cuts, n, output).await?;
-        if let (Made::Failed(error), true) = (&made, plan.video.hardware()) {
-            // Not in Jellyfin: after a hardware failure, encode in software for an hour.
-            // shortcut: an fMP4 header sent from the hardware encoder is not resent; a player that rejects the mix reloads.
-            tracing::warn!(encoder = %plan.video.encoder, error = %error, "hardware encoding failed");
-            memory.put(HARDWARE_FAILED, true, 1.hours()).await?;
-            let caps = hardware::caps(&transcoding.ffmpeg).await?;
-            plan.video = hardware::Video::choose(
-                &hardware::options().await?,
-                &caps,
-                source,
-                plan.hevc,
-                plan.burn.is_some(),
-                true,
-            );
-            made = transcode(transcoding, item, &plan, &cuts, n, output).await?;
-        }
-        let bytes = match made {
-            Made::Segment(bytes) => bytes,
-            Made::Failed(error) => return Err(laravel::Error::msg(error)),
-            Made::Stopped => return Err(laravel::abort(503)),
-        };
-        cache.put(&key(&plan, n), bytes.clone()).await?;
-        purge(&cache).await?;
-        MAKING.lock().unwrap().remove(&key(&plan, n));
-        return Ok((bytes, mime));
-    }
-    if cut.packets == 0 {
-        cut.packets = cues::packets(&transcoding.ffprobe, &file, &cut).await?;
-    }
-    let run = Process::new(args::command(&transcoding.ffmpeg, &file, &plan, &cut)?)
-        .timeout(2.minutes())
-        .run()
-        .await?;
-    let bytes = run.ensure_successful()?.output_bytes().to_vec();
-    // Each run writes its own fMP4 header, the same for every segment of one plan: kept as segment -1.
-    let (header, body) = if plan.fmp4 {
-        let at = moof(&bytes).or_abort(500)?;
-        (Some(bytes[..at].to_vec()), bytes[at..].to_vec())
-    } else {
-        (None, bytes)
-    };
-    cache.put(&key(&plan, n.max(0)), body.clone()).await?;
-    if let Some(header) = &header {
-        cache.put(&key(&plan, -1), header.clone()).await?;
-    }
-    purge(&cache).await?;
-    MAKING.lock().unwrap().remove(&key(&plan, n));
-    Ok((if n < 0 { header.unwrap_or_default() } else { body }, mime))
-}
-
-/// Segment `n` of a transcoded `plan`: from the run of its stream that gets there, else from a new run (`job::segment`).
-async fn transcode(
-    transcoding: &Transcoding,
-    item: &Item,
-    plan: &Plan,
-    cuts: &[Cut],
-    n: i64,
-    output: &Output,
-) -> laravel::Result<job::Made> {
-    let file = item.local_path()?;
-    let options = hardware::options().await?;
-    let runtime =
-        runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).unwrap_or_default();
-    // TranscodingThrottler: a run of five minutes or more pauses while it is ahead of the player.
-    let throttle =
-        (options.enable_throttling && runtime >= 300.0).then(|| options.throttle_delay_seconds.max(60) as f64);
-    let owner = job::Owner {
-        device: output.device_id.clone(),
-        session: output.play_session_id.clone(),
-    };
-    let ext = if plan.fmp4 { "mp4" } else { "ts" };
-    let length = plan.segment_ms as f64 / 1000.0;
-    job::segment(
-        Path::new(&transcoding.transcode_dir),
-        &shape(item, plan, &file),
-        ext,
-        owner,
-        n,
-        length,
-        throttle,
-        |files, from| args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files),
-    )
-    .await
-}
-
-/// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track. 3: picture subtitles stretched to the video.
-const SEGMENT_FORMAT: u32 = 3;
-
-/// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
-fn shape(item: &Item, plan: &Plan, file: &Path) -> String {
-    let digest = Sha256::digest(format!("{SEGMENT_FORMAT}{plan:?}{}", stamp(file)));
-    format!("hls-cache/{}/{}", item.id.simple(), hex::encode(&digest[..8]))
-}
-
-/// Where the first `moof` box starts: what comes before is the fMP4 header.
-fn moof(bytes: &[u8]) -> Option<usize> {
-    let mut at = 0;
-    while let Some(head) = bytes.get(at..at + 8) {
-        if &head[4..] == b"moof" {
-            return Some(at);
-        }
-        let size = u32::from_be_bytes(head[..4].try_into().ok()?) as usize;
-        at += Some(size).filter(|&s| s >= 8)?;
-    }
-    None
-}
-
-/// Audio of `file` as `format` (ts, aac, mp3 or opus), stereo, video dropped: segment `segment` of the timeline when
-/// given, else the whole file. Not cached here.
-pub async fn encode_audio(ffmpeg: &str, file: &Path, format: &str, segment: Option<u32>) -> laravel::Result<Vec<u8>> {
-    let (codec, muxer) = match format {
-        "ts" => ("aac", "mpegts"),
-        "aac" => ("aac", "adts"),
-        "mp3" => ("libmp3lame", "mp3"),
-        "opus" => ("libopus", "ogg"),
-        _ => return Err(laravel::abort(404)),
-    };
-    let mut args: Vec<String> = vec![ffmpeg.into(), "-nostdin".into(), "-v".into(), "error".into()];
-    let start = segment.map(|n| (n * SEGMENT_SECONDS).to_string());
-    if let Some(start) = &start {
-        args.extend(["-ss".into(), start.clone()]);
-    }
-    args.extend(["-i".into(), file.display().to_string()]);
-    if let Some(start) = &start {
-        args.extend([
-            "-t".into(),
-            SEGMENT_SECONDS.to_string(),
-            "-output_ts_offset".into(),
-            start.clone(),
-        ]);
-    }
-    args.extend(["-vn", "-c:a", codec, "-ac", "2", "-b:a", "160k", "-f", muxer, "pipe:1"].map(str::to_owned));
-    Ok(Process::new(args)
-        .timeout(10.minutes())
-        .run()
-        .await?
-        .ensure_successful()?
-        .output_bytes()
-        .to_vec())
-}
-
-/// Segment `n` of the audio of `file` as `format` (see `encode_audio`), kept under `hls-cache/` with the video segments.
-pub async fn audio_segment(ffmpeg: &str, file: &Path, item: Uuid, n: u32, format: &str) -> laravel::Result<Vec<u8>> {
-    let cache = storage::disk("local")?;
-    let key = format!("hls-cache/{}/audio-{SEGMENT_SECONDS}s/{n}.{format}", item.simple());
-    if cache.exists(&key).await? {
-        return Ok(cache.get_with_limit(&key, CACHED_SEGMENT_LIMIT).await?.to_vec());
-    }
-    let bytes = encode_audio(ffmpeg, file, format, Some(n)).await?;
-    cache.put(&key, bytes.clone()).await?;
-    purge(&cache).await?;
-    Ok(bytes)
-}
-
-/// Drops the oldest cached files while `hls-cache/` is over `hls_cache_max_bytes`; runs at most once a minute.
-async fn purge(cache: &Disk) -> laravel::Result<()> {
-    if !cache::add("hls:purge", true, 1.minutes()).await? {
-        return Ok(());
-    }
-    let max = laravel::config().section::<Transcoding>().hls_cache_max_bytes;
-    let paths: Vec<String> = cache.all_files("hls-cache").try_collect().await?;
-    let mut entries = Vec::new();
-    let mut total = 0;
-    for path in paths {
-        let size = cache.size(&path).await?;
-        total += size;
-        entries.push((cache.last_modified(&path).await?, size, path));
-    }
-    entries.sort();
-    for (_, size, path) in entries {
-        if total <= max {
-            break;
-        }
-        cache.delete(&path).await?;
-        total -= size;
-    }
-    Ok(())
-}
-
-/// Deletes the segments of `dir` the player will not seek back to (EnableSegmentDeletion).
-async fn prune(
-    cache: &Disk,
-    dir: &str,
-    requested: i64,
-    segment_seconds: f64,
-    keep_seconds: i64,
-) -> laravel::Result<()> {
-    let paths: Vec<String> = cache.all_files(dir).try_collect().await?;
-    let index = |path: &String| Path::new(path).file_stem()?.to_str()?.parse::<i64>().ok();
-    let existing: Vec<i64> = paths.iter().filter_map(index).collect();
-    for n in stale_segments(requested, segment_seconds, keep_seconds, &existing) {
-        for path in paths.iter().filter(|path| index(path) == Some(n)) {
-            drop(cache.delete(path).await);
-        }
-    }
-    Ok(())
-}
-
-/// The indexes of `existing` more than `keep_seconds` before segment `requested`; the fMP4 header (-1) is never one.
-fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, existing: &[i64]) -> Vec<i64> {
-    let keep = if keep_seconds <= 0 { 720 } else { keep_seconds };
-    let floor = requested as f64 - keep as f64 / segment_seconds;
-    existing.iter().copied().filter(|&n| n >= 0 && (n as f64) < floor).collect()
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -991,15 +737,6 @@ mod tests {
         let interlaced = super::MediaStream { is_interlaced: Some(true), ..high10 };
         let deinterlace = super::Output { h264_deinterlace: Some("true".into()), ..Default::default() };
         assert!(!super::within_codec_limits(&deinterlace, &interlaced));
-    }
-
-    #[test]
-    fn stale_segments_keep_720_seconds_behind_the_asked_one() {
-        let existing: Vec<i64> = (-1..200).collect();
-        let stale = super::stale_segments(200, 6.0, 720, &existing);
-        assert_eq!(stale, (0..80).collect::<Vec<i64>>());
-        assert_eq!(super::stale_segments(200, 6.0, 0, &existing), stale);
-        assert!(super::stale_segments(10, 6.0, 720, &existing).is_empty());
     }
 
     #[test]
@@ -1101,19 +838,4 @@ mod tests {
         };
         assert_eq!(super::video_bitrate(10_000_000, Some(&eight), false), 6_000_000);
         assert_eq!(super::video_bitrate(900_000_000, None, false), 400_000_000);
-    }
-
-    #[test]
-    fn moof_splits_the_fmp4_header() {
-        let bytes = [
-            &[0, 0, 0, 8][..],
-            b"ftyp",
-            &[0, 0, 0, 8],
-            b"moov",
-            &[0, 0, 0, 8],
-            b"moof",
-        ]
-        .concat();
-        assert_eq!(super::moof(&bytes), Some(16));
-    }
-}
+    }}

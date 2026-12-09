@@ -105,13 +105,13 @@ impl Job {
             drop(process.stop(2.seconds()).await);
         }
         self.ended.lock().unwrap().get_or_insert(None);
-        drop(std::fs::remove_dir_all(&self.files.dir));
+        drop(tokio::fs::remove_dir_all(&self.files.dir).await);
     }
 }
 
 static JOBS: LazyLock<Mutex<HashMap<String, Arc<Job>>>> = LazyLock::new(Default::default);
 /// One request at a time decides whether the job of a stream goes on or restarts.
-static DECIDING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Default::default);
+static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
 
 /// Segment `n` of the stream `key`, written under `root` by a run that `command(files, from)` starts unless the
 /// running one gets there.
@@ -127,10 +127,9 @@ pub async fn segment(
     command: impl FnOnce(&Files, i64) -> laravel::Result<Vec<OsString>>,
 ) -> laravel::Result<Made> {
     // Jellyfin empties its transcode folder on start: runs of a former process are gone.
-    static CLEARED: std::sync::Once = std::sync::Once::new();
-    CLEARED.call_once(|| drop(std::fs::remove_dir_all(root)));
-    let deciding = DECIDING.lock().unwrap().entry(key.to_owned()).or_default().clone();
-    let decided = deciding.lock().await;
+    static CLEARED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
+    CLEARED.get_or_init(|| async { drop(tokio::fs::remove_dir_all(root).await) }).await;
+    let decided = super::turn::turn(&DECIDING, key.to_owned()).await;
     // The fMP4 header comes from a run started at the first segment.
     let from = n.max(0);
     // DynamicHlsController: a segment behind the encoder, or more than 24 seconds past it, restarts it.
@@ -158,8 +157,14 @@ pub async fn segment(
                 dir: root.join(laravel::str::uuid().simple().to_string()),
                 ext,
             };
-            std::fs::create_dir_all(&files.dir)?;
-            let process = Process::new(command(&files, from)?).forever().start()?;
+            tokio::fs::create_dir_all(&files.dir).await?;
+            let process = match command(&files, from).and_then(|args| Process::new(args).forever().start()) {
+                Ok(process) => process,
+                Err(e) => {
+                    drop(tokio::fs::remove_dir_all(&files.dir).await);
+                    return Err(e);
+                }
+            };
             let job = Arc::new(Job {
                 start: from,
                 files,
@@ -186,8 +191,8 @@ pub async fn segment(
         job.touch();
         let ended = job.ended();
         // `temp_file` does not cover the fMP4 header: ffmpeg creates it empty and fills it with the first segment.
-        let whole = n >= 0 || job.files.at(job.start).exists();
-        if let (true, Ok(bytes)) = (whole, std::fs::read(job.files.at(n))) {
+        let whole = n >= 0 || tokio::fs::try_exists(job.files.at(job.start)).await.unwrap_or(false);
+        if whole && let Ok(bytes) = tokio::fs::read(job.files.at(n)).await {
             return Ok(Made::Segment(bytes));
         }
         match ended {

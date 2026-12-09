@@ -13,6 +13,13 @@ use crate::models::{Document, Item};
 
 const ROUTE_BUDGET: Duration = Duration::from_secs(30);
 const EVENT_BUDGET: Duration = Duration::from_secs(10);
+/// Per item: a detector reads several episodes' frames through ffmpeg.
+const SEGMENT_BUDGET: Duration = Duration::from_secs(30 * 60);
+
+/// The epoch only stops running WebAssembly: a host call it waits on (ffmpeg, the database) is cut here.
+async fn within<T>(budget: Duration, call: impl Future<Output = wasmtime::Result<T>>) -> wasmtime::Result<T> {
+    tokio::time::timeout(budget, call).await.unwrap_or_else(|_| Err(wasmtime::Error::msg(format!("ran past its budget of {budget:?}"))))
+}
 
 fn failed(extension: &Extension, hook: &str, error: impl std::fmt::Display) {
     tracing::error!(extension = extension.manifest.id, hook, "{error}");
@@ -33,7 +40,7 @@ pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: R
         let (mut store, bindings) = server.instance(&extension, caller, Some(budget)).await?;
         bindings.larafin_extension_hooks().call_handle(&mut store, &request).await
     };
-    match answer.await {
+    match within(budget, answer).await {
         Ok(response) => response,
         Err(error) => {
             failed(&extension, "routes", format!("{error:#}"));
@@ -57,7 +64,7 @@ pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: i
                 let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(EVENT_BUDGET)).await?;
                 bindings.larafin_extension_hooks().call_on_event(&mut store, &event).await
             };
-            if let Err(error) = sent.await {
+            if let Err(error) = within(EVENT_BUDGET, sent).await {
                 failed(&extension, "events", format!("{error:#}"));
             }
         });
@@ -136,10 +143,10 @@ pub async fn detect_segments(item: &Item) -> laravel::Result<usize> {
     for extension in detectors {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, bindings) = server.instance(&extension, Caller::default(), None).await?;
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(SEGMENT_BUDGET)).await?;
             bindings.larafin_extension_hooks().call_detect_segments(&mut store, &sent).await
         };
-        match answer.await {
+        match within(SEGMENT_BUDGET, answer).await {
             Ok(Ok(segments)) => {
                 found += segments.len();
                 replace_segments(&extension.manifest.id, item.id, &segments).await?;

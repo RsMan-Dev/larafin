@@ -1,0 +1,252 @@
+//! Segments of the HLS streams: from the cache, else cut from the file (copied video) or taken from the run of the
+//! stream that gets there (transcoded), each made once however many requests ask for it.
+
+use std::path::Path;
+
+use laravel::cache;
+use laravel::prelude::*;
+use laravel::process::Process;
+use laravel::storage::{self, Disk};
+use laravel::stream::TryStreamExt;
+use sha2::{Digest, Sha256};
+
+use super::job::{self, Made};
+use super::turn::turn;
+use super::{CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cues, cuts, hardware, plan, runtime_of, stamp};
+use crate::config::transcoding::Transcoding;
+use crate::models::Item;
+
+/// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, from the cache, else made: a copied
+/// video by one ffmpeg run per segment, a transcoded one by the run of its stream that gets there (`job::segment`).
+pub async fn segment(
+    transcoding: &Transcoding,
+    item: &Item,
+    n: i64,
+    output: &Output,
+) -> laravel::Result<(Vec<u8>, &'static str)> {
+    let options = hardware::options().await?;
+    let mut plan = plan(item, output, &options);
+    let memory = cache::store("memory")?;
+    let source = item
+        .media_data()
+        .and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
+    if !plan.copy_video {
+        let caps = hardware::caps(&transcoding.ffmpeg).await?;
+        let failed = memory.has(HARDWARE_FAILED).await?;
+        plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
+    }
+    let file = item.local_path()?;
+    let (ext, mime) = if plan.fmp4 {
+        ("mp4", "video/mp4")
+    } else {
+        ("ts", "video/mp2t")
+    };
+    let cache = storage::disk("local")?;
+    let mut dir = shape(item, &plan, &file).await;
+    let key = |dir: &str, n: i64| format!("{dir}/{n}.{ext}");
+    // Taken on the key asked: a software retry writes elsewhere but holds the same turn.
+    let _making = turn(&MAKING, key(&dir, n)).await;
+    if options.enable_segment_deletion && n >= 0 {
+        let length = plan.segment_ms as f64 / 1000.0;
+        prune(&cache, &dir, n, length, options.segment_keep_seconds).await?;
+    }
+    if cache.exists(&key(&dir, n)).await? {
+        return Ok((
+            cache
+                .get_with_limit(&key(&dir, n), CACHED_SEGMENT_LIMIT)
+                .await?
+                .to_vec(),
+            mime,
+        ));
+    }
+    let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
+    let mut cut = *cuts
+        .get(usize::try_from(n.max(0)).unwrap_or_default())
+        .filter(|_| n >= 0 || plan.fmp4)
+        .or_abort(404)?;
+    if !plan.copy_video {
+        let mut made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
+        if let (Made::Failed(error), true) = (&made, plan.video.hardware()) {
+            // Not in Jellyfin: after a hardware failure, encode in software for an hour.
+            // shortcut: an fMP4 header sent from the hardware encoder is not resent; a player that rejects the mix reloads.
+            tracing::warn!(encoder = %plan.video.encoder, error = %error, "hardware encoding failed");
+            memory.put(HARDWARE_FAILED, true, 1.hours()).await?;
+            let caps = hardware::caps(&transcoding.ffmpeg).await?;
+            plan.video = hardware::Video::choose(
+                &hardware::options().await?,
+                &caps,
+                source,
+                plan.hevc,
+                plan.burn.is_some(),
+                true,
+            );
+            dir = shape(item, &plan, &file).await;
+            made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
+        }
+        let bytes = match made {
+            Made::Segment(bytes) => bytes,
+            Made::Failed(error) => return Err(laravel::Error::msg(error)),
+            Made::Stopped => return Err(laravel::abort(503)),
+        };
+        cache.put(&key(&dir, n), bytes.clone()).await?;
+        purge(&cache).await?;
+        return Ok((bytes, mime));
+    }
+    if cut.packets == 0 {
+        cut.packets = cues::packets(&transcoding.ffprobe, &file, &cut).await?;
+    }
+    let run = Process::new(args::command(&transcoding.ffmpeg, &file, &plan, &cut)?)
+        .timeout(2.minutes())
+        .run()
+        .await?;
+    let bytes = run.ensure_successful()?.output_bytes().to_vec();
+    // Each run writes its own fMP4 header, the same for every segment of one plan: kept as segment -1.
+    let (header, body) = if plan.fmp4 {
+        let at = moof(&bytes).or_abort(500)?;
+        (Some(bytes[..at].to_vec()), bytes[at..].to_vec())
+    } else {
+        (None, bytes)
+    };
+    cache.put(&key(&dir, n.max(0)), body.clone()).await?;
+    if let Some(header) = &header {
+        cache.put(&key(&dir, -1), header.clone()).await?;
+    }
+    purge(&cache).await?;
+    Ok((if n < 0 { header.unwrap_or_default() } else { body }, mime))
+}
+
+/// Segment `n` of a transcoded `plan`: from the run of its stream that gets there, else from a new run (`job::segment`).
+async fn transcode(
+    transcoding: &Transcoding,
+    dir: &str,
+    item: &Item,
+    plan: &Plan,
+    cuts: &[Cut],
+    n: i64,
+    output: &Output,
+) -> laravel::Result<job::Made> {
+    let file = item.local_path()?;
+    let options = hardware::options().await?;
+    let runtime =
+        runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).unwrap_or_default();
+    // TranscodingThrottler: a run of five minutes or more pauses while it is ahead of the player.
+    let throttle =
+        (options.enable_throttling && runtime >= 300.0).then(|| options.throttle_delay_seconds.max(60) as f64);
+    let owner = job::Owner {
+        device: output.device_id.clone(),
+        session: output.play_session_id.clone(),
+    };
+    let ext = if plan.fmp4 { "mp4" } else { "ts" };
+    let length = plan.segment_ms as f64 / 1000.0;
+    job::segment(
+        Path::new(&transcoding.transcode_dir),
+        dir,
+        ext,
+        owner,
+        n,
+        length,
+        throttle,
+        |files, from| args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files),
+    )
+    .await
+}
+
+/// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
+/// 2: no chapter track. 3: picture subtitles stretched to the video.
+const SEGMENT_FORMAT: u32 = 3;
+
+/// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
+async fn shape(item: &Item, plan: &Plan, file: &Path) -> String {
+    let digest = Sha256::digest(format!("{SEGMENT_FORMAT}{plan:?}{}", stamp(file).await));
+    format!("hls-cache/{}/{}", item.id.simple(), hex::encode(&digest[..8]))
+}
+
+/// Where the first `moof` box starts: what comes before is the fMP4 header.
+fn moof(bytes: &[u8]) -> Option<usize> {
+    let mut at = 0;
+    while let Some(head) = bytes.get(at..at + 8) {
+        if &head[4..] == b"moof" {
+            return Some(at);
+        }
+        let size = u32::from_be_bytes(head[..4].try_into().ok()?) as usize;
+        at += Some(size).filter(|&s| s >= 8)?;
+    }
+    None
+}
+
+/// Drops the oldest cached files while `hls-cache/` is over `hls_cache_max_bytes`; runs at most once a minute.
+pub(super) async fn purge(cache: &Disk) -> laravel::Result<()> {
+    if !cache::add("hls:purge", true, 1.minutes()).await? {
+        return Ok(());
+    }
+    let max = laravel::config().section::<Transcoding>().hls_cache_max_bytes;
+    let paths: Vec<String> = cache.all_files("hls-cache").try_collect().await?;
+    let mut entries = Vec::new();
+    let mut total = 0;
+    for path in paths {
+        let size = cache.size(&path).await?;
+        total += size;
+        entries.push((cache.last_modified(&path).await?, size, path));
+    }
+    entries.sort();
+    for (_, size, path) in entries {
+        if total <= max {
+            break;
+        }
+        cache.delete(&path).await?;
+        total -= size;
+    }
+    Ok(())
+}
+
+/// Deletes the segments of `dir` the player will not seek back to (EnableSegmentDeletion).
+async fn prune(
+    cache: &Disk,
+    dir: &str,
+    requested: i64,
+    segment_seconds: f64,
+    keep_seconds: i64,
+) -> laravel::Result<()> {
+    let paths: Vec<String> = cache.all_files(dir).try_collect().await?;
+    let index = |path: &String| Path::new(path).file_stem()?.to_str()?.parse::<i64>().ok();
+    let existing: Vec<i64> = paths.iter().filter_map(index).collect();
+    for n in stale_segments(requested, segment_seconds, keep_seconds, &existing) {
+        for path in paths.iter().filter(|path| index(path) == Some(n)) {
+            drop(cache.delete(path).await);
+        }
+    }
+    Ok(())
+}
+
+/// The indexes of `existing` more than `keep_seconds` before segment `requested`; the fMP4 header (-1) is never one.
+fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, existing: &[i64]) -> Vec<i64> {
+    let keep = if keep_seconds <= 0 { 720 } else { keep_seconds };
+    let floor = requested as f64 - keep as f64 / segment_seconds;
+    existing.iter().copied().filter(|&n| n >= 0 && (n as f64) < floor).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stale_segments_keep_720_seconds_behind_the_asked_one() {
+        let existing: Vec<i64> = (-1..200).collect();
+        let stale = super::stale_segments(200, 6.0, 720, &existing);
+        assert_eq!(stale, (0..80).collect::<Vec<i64>>());
+        assert_eq!(super::stale_segments(200, 6.0, 0, &existing), stale);
+        assert!(super::stale_segments(10, 6.0, 720, &existing).is_empty());
+    }
+
+    #[test]
+    fn moof_splits_the_fmp4_header() {
+        let bytes = [
+            &[0, 0, 0, 8][..],
+            b"ftyp",
+            &[0, 0, 0, 8],
+            b"moov",
+            &[0, 0, 0, 8],
+            b"moof",
+        ]
+        .concat();
+        assert_eq!(super::moof(&bytes), Some(16));
+    }
+}

@@ -4,7 +4,7 @@ use laravel::{Application, inertia, model};
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, framed_cookies, framed_token};
+use crate::http::middleware::{HandleInertiaRequests, framed_cookies, framed_token};
 use crate::models::User;
 use crate::routes;
 
@@ -50,8 +50,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(framed_cookies);
             middleware.web(|web| {
                 web.append(framed_token)
-                    .append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(inertia::middleware(HandleInertiaRequests));
             });
         })
         .with_ticks(|ticks, _| {
