@@ -5,6 +5,7 @@ pub mod library_changed;
 pub mod refresh_guide;
 pub mod refresh_item;
 pub mod run_task;
+pub mod task_work;
 pub mod scan_library;
 pub mod trickplay;
 

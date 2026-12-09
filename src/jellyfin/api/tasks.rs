@@ -14,7 +14,7 @@ use super::dashboard::{save, section};
 use crate::config::server::Server;
 use crate::jellyfin::defaults;
 use crate::jellyfin::strings;
-use crate::jellyfin::task_work::{self, Outcome};
+use crate::jobs::task_work::{self, Outcome};
 use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, ScanLibrary};
 use crate::models::{Item, Library, TunerHost, User};
 use crate::policies::AdminPolicy;

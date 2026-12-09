@@ -10,8 +10,8 @@ use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 
-use crate::jellyfin::media_stream::video_color_range;
-use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
+use crate::models::video_color_range;
+use crate::models::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
 mod args;

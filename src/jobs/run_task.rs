@@ -1,6 +1,6 @@
 use laravel::queue::{Queueable, job};
 
-use crate::jellyfin::task_work;
+use crate::jobs::task_work;
 
 /// Runs one of Jellyfin's scheduled tasks larafin does in a single pass; the task keeps its own outcome.
 #[derive(Queueable)]

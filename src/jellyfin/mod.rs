@@ -14,7 +14,7 @@ pub mod import;
 pub mod item_attributes;
 pub mod live_tv;
 pub mod local_metadata;
-pub mod name_id;
+pub use crate::models::name_id;
 pub mod password;
 pub mod configuration;
 pub mod defaults;
@@ -31,7 +31,6 @@ pub mod socket;
 pub mod stream_decision;
 pub mod strings;
 pub mod syncplay;
-pub mod task_work;
 
 /// Version reported to clients; they gate features on it.
 pub const VERSION: &str = "12.4.0";

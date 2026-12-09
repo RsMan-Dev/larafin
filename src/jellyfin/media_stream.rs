@@ -2,8 +2,9 @@
 
 use serde::Serialize;
 
-use crate::jellyfin::resources::{opt_f32, TEXT_SUBTITLE_CODECS};
-use crate::models::MediaStream;
+use crate::models::wire::opt_f32;
+pub use crate::models::video_color_range;
+use crate::models::{MediaStream, TEXT_SUBTITLE_CODECS};
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
@@ -336,49 +337,6 @@ pub(crate) fn terminology_code(code: &str) -> String {
 /// shortcut: only the languages of `LANGUAGES` are named; add rows when a library shows a raw code.
 pub(crate) fn english_name(code: &str) -> Option<&'static str> {
     LANGUAGES.iter().find(|(codes, _, en)| en.eq_ignore_ascii_case(code) || codes.split(' ').any(|c| c.eq_ignore_ascii_case(code))).map(|(_, _, en)| *en)
-}
-
-/// Jellyfin's `MediaStream.GetVideoColorRange`: (VideoRange, VideoRangeType) from the transfer and the Dolby Vision record.
-pub fn video_color_range(s: &MediaStream) -> (&'static str, &'static str) {
-    if s.kind != "Video" {
-        return ("Unknown", "Unknown");
-    }
-    let is = |value: &Option<String>, expected: &str| value.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(expected));
-    let (pq, hlg) = (is(&s.color_transfer, "smpte2084"), is(&s.color_transfer, "arib-std-b67"));
-    let base = if pq || hlg { "HDR" } else { "SDR" };
-    let hdr10_plus = s.hdr10_plus_present_flag == Some(true);
-    let compat = s.dv_bl_signal_compatibility_id;
-    let flagged = s.rpu_present_flag == Some(1) && s.bl_present_flag == Some(1) && matches!(compat, Some(0 | 1 | 2 | 4 | 6));
-    let tagged = ["dovi", "dvh1", "dvhe", "dav1"].iter().any(|t| is(&s.codec_tag, t));
-    if !(flagged && matches!(s.dv_profile, Some(5 | 7 | 8 | 10)) || tagged) {
-        return match (pq, hlg) {
-            (true, _) => ("HDR", if hdr10_plus { "HDR10Plus" } else { "HDR10" }),
-            (_, true) => ("HDR", "HLG"),
-            _ => ("SDR", "SDR"),
-        };
-    }
-    let range = match (s.dv_profile, compat) {
-        (Some(5), _) | (Some(10), Some(0)) => ("HDR", "DOVI"),
-        (Some(8 | 10), Some(1)) => ("HDR", "DOVIWithHDR10"),
-        (Some(8 | 10), Some(4)) => ("HDR", "DOVIWithHLG"),
-        (Some(8 | 10), Some(2)) => ("SDR", "DOVIWithSDR"),
-        (Some(8 | 10), _) => (base, "DOVIInvalid"),
-        (Some(7), _) => ("HDR", "DOVIWithEL"),
-        _ => ("SDR", "SDR"),
-    };
-    let transfer = match range.1 {
-        "DOVIWithHDR10" | "DOVIWithEL" => Some("smpte2084"),
-        "DOVIWithHLG" => Some("arib-std-b67"),
-        _ => None,
-    };
-    if transfer.is_some_and(|t| !is(&s.color_space, "bt2020nc") || !is(&s.color_transfer, t) || !is(&s.color_primaries, "bt2020")) {
-        return (base, "DOVIInvalid");
-    }
-    match range.1 {
-        "DOVIWithHDR10" if hdr10_plus => ("HDR", "DOVIWithHDR10Plus"),
-        "DOVIWithEL" if hdr10_plus => ("HDR", "DOVIWithELHDR10Plus"),
-        _ => range,
-    }
 }
 
 #[cfg(test)]

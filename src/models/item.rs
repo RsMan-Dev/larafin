@@ -25,7 +25,7 @@ pub struct Item {
     pub library_id: Option<Uuid>,
     #[serde(skip)]
     pub parent_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_id")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_id")]
     pub series_id: Option<Uuid>,
     #[serde(rename = "Type", skip_serializing)]
     pub kind: String,
@@ -53,7 +53,7 @@ pub struct Item {
     pub year: Option<i32>,
     #[serde(skip_serializing)]
     pub premiere_date: Option<Date>,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::item_attributes::day")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::day")]
     pub end_date: Option<Date>,
     #[serde(skip)]
     pub status: Option<String>,
@@ -63,9 +63,9 @@ pub struct Item {
     pub parent_index_number: Option<i32>,
     #[serde(skip)]
     pub runtime_seconds: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_f32")]
     pub community_rating: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_f32")]
     pub critic_rating: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub official_rating: Option<String>,
@@ -157,7 +157,7 @@ pub struct Item {
     pub album_artist_list: Option<db::Json<Vec<String>>>,
     /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
     #[default]
-    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::jellyfin::resources::opt_f32")]
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_f32")]
     pub normalization_gain: Option<f64>,
     /// A music video's album, from its NFO or its tags; the `Album` of Jellyfin's items.
     #[default]
@@ -278,7 +278,7 @@ impl Hooks for Item {
         // a second library over the same file (Jellyfin shares one item) keeps a fresh id.
         if item.get(Item::id).is_none() {
             if let (Some(kind), Some(Some(path))) = (item.get(Item::kind), item.get(Item::path)) {
-                if let Some(id) = crate::jellyfin::name_id::item_id(kind, path) {
+                if let Some(id) = super::name_id::item_id(kind, path) {
                     if !Item::query().filter(Item::id.eq(id)).exists().await? {
                         item.set(Item::id, id);
                     }
