@@ -12,8 +12,8 @@ export type ReaderProps = {
 export type Format = 'epub' | 'pdf' | 'cbz' | 'cbr' | 'cb7' | 'cbt';
 
 // Same request as the video player: the XSRF cookie must be echoed in a header.
-export const sendProgress = (id: string, position: number, stopped?: boolean): Promise<Response> => {
-    const body = { position_seconds: Math.floor(position) };
+export const sendProgress = (id: string, position: number, stopped?: boolean, tracks?: { audio_stream_index?: number | null; subtitle_stream_index?: number | null }): Promise<Response> => {
+    const body = { position_seconds: Math.floor(position), ...tracks };
     const token = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1] ?? '';
     return fetch(`/web/items/${id}/progress`, {
         method: 'POST',

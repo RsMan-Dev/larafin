@@ -50,6 +50,8 @@ pub struct Progress {
     position_seconds: i64,
     #[serde(default)]
     stopped: bool,
+    audio_stream_index: Option<i32>,
+    subtitle_stream_index: Option<i32>,
 }
 
 #[laravel::query]
@@ -337,7 +339,7 @@ pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
     let item = items::find_visible(id, &user).await?.or_abort(404)?;
     let event = if form.stopped { Event::Stop } else { Event::Progress };
-    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
+    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), audio_stream_index: form.audio_stream_index, subtitle_stream_index: form.subtitle_stream_index, event, resume: crate::jellyfin::api::playback::resume().await?, ..Default::default() }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
