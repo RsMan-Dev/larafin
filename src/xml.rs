@@ -1,5 +1,5 @@
 //! A small XML reader for the documents the library reads: NFO files, XMLTV guides and HDHomeRun lineups.
-//! No namespaces or CDATA; the five predefined entities are unescaped.
+//! No namespaces or CDATA; comments are skipped, the five predefined entities and character references unescaped.
 
 /// An element: its name, its attributes, its text and its child elements.
 #[derive(Debug, Default)]
@@ -36,9 +36,17 @@ impl Node {
 
 /// The root element of a document.
 pub fn tree(xml: &str) -> Option<Node> {
+    // A comment may hold a `<`: dropped before the tags are split.
+    let mut bare = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some((before, after)) = rest.split_once("<!--") {
+        bare.push_str(before);
+        rest = after.split_once("-->").map_or("", |(_, after)| after);
+    }
+    bare.push_str(rest);
     let mut stack: Vec<Node> = Vec::new();
     let mut text = "";
-    for piece in xml.split('<').skip(1) {
+    for piece in bare.split('<').skip(1) {
         let (tag, after) = piece.split_once('>')?;
         let mut closed = None;
         if tag.starts_with('/') {
@@ -79,7 +87,42 @@ pub fn escape(text: &str) -> String {
 }
 
 pub fn unescape(text: &str) -> String {
-    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        let reference = rest[at + 1..].split_once(';').and_then(|(name, after)| Some((entity(name)?, after)));
+        match reference {
+            Some((c, after)) => {
+                out.push(c);
+                rest = after;
+            }
+            None => {
+                out.push('&');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    out + rest
+}
+
+/// The character of `&name;`: a predefined entity, `#233` or `#xE9`.
+fn entity(name: &str) -> Option<char> {
+    match name {
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "amp" => Some('&'),
+        _ => {
+            let number = name.strip_prefix('#')?;
+            let code = match number.strip_prefix(['x', 'X']) {
+                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                None => number.parse().ok()?,
+            };
+            char::from_u32(code)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -92,5 +135,11 @@ mod tests {
         let channel = &root.kids[0];
         assert_eq!((channel.attr("id"), channel.attr("x"), channel.attr("y")), (Some("a.b"), Some("1"), None));
         assert_eq!(channel.kids[0].text, "A & B");
+    }
+
+    #[test]
+    fn skips_comments_and_reads_character_references() {
+        let root = tree("<a><!-- 1 < 2 --><b>l&#39;&#xE9;t&#233; &amp;lt; &bogus; &</b></a>").unwrap();
+        assert_eq!(root.kids[0].text, "l'été &lt; &bogus; &");
     }
 }
