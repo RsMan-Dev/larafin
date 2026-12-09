@@ -152,3 +152,14 @@ tuner:
   m3uFile: M3U list file
   displayName: Display name (optional)
   tunerCount: "Number of simultaneous tuners (0: unlimited)"
+  userAgent: "User agent (optional)"
+  maxBitrate: "Fallback maximum video bitrate (bit/s, 0: no limit)"
+  importFavoritesOnly: Import favorite channels only
+  readAtNativeFramerate: Read the stream at its native frame rate
+  readAtNativeFramerateHelp: Turn on for a file or a stream served faster than real time.
+  enableStreamLooping: Loop the stream
+  enableStreamLoopingHelp: For a stream that ends, such as a file.
+  ignoreDts: Ignore the stream DTS
+  allowStreamSharing: Share the stream between viewers
+  allowHwTranscoding: Allow hardware transcoding
+  allowFmp4: Allow the fMP4 container for transcoding

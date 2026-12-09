@@ -152,3 +152,14 @@ tuner:
   m3uFile: Fichier de la liste M3U
   displayName: Nom affiché (facultatif)
   tunerCount: "Nombre de tuners simultanés (0 : illimité)"
+  userAgent: "Agent utilisateur (facultatif)"
+  maxBitrate: "Débit vidéo maximal de repli (bit/s, 0 : sans limite)"
+  importFavoritesOnly: N’importer que les chaînes favorites
+  readAtNativeFramerate: Lire le flux à sa cadence native
+  readAtNativeFramerateHelp: À activer pour un fichier ou un flux servi plus vite que le temps réel.
+  enableStreamLooping: Relire le flux en boucle
+  enableStreamLoopingHelp: Pour un flux qui se termine, comme un fichier.
+  ignoreDts: Ignorer les DTS du flux
+  allowStreamSharing: Partager le flux entre les spectateurs
+  allowHwTranscoding: Autoriser le transcodage matériel
+  allowFmp4: Autoriser le conteneur fMP4 pour le transcodage
