@@ -64,6 +64,7 @@ mod models;
 mod openapi;
 mod path_substitutions;
 mod scan_cases;
+mod scan_safety;
 mod scan_photos;
 mod scan;
 mod season_specials;

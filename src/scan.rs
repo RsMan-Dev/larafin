@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use laravel::console::{Console, command};
 use laravel::db;
-use laravel::model::{create, joined, row, update};
+use laravel::model::{create, joined, update};
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
@@ -242,6 +242,8 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
     // A season has no path: its series folder, and the folder of its episodes when it is not the series' own.
     let seasons: HashMap<Uuid, (String, Option<String>)> = items.iter().filter(|i| i.kind == "Season").filter_map(|season| {
         let series = items.iter().find(|i| Some(i.id) == season.parent_id)?.path.clone()?;
+        // An unmounted share lists no picture: its seasons keep theirs.
+        roots.iter().any(|r| series.starts_with(&format!("{r}/"))).then_some(())?;
         let dir = items.iter().filter(|e| e.kind == "Episode" && e.parent_id == Some(season.id)).find_map(|e| e.path.as_deref()?.rsplit_once('/').map(|(d, _)| d.to_owned()));
         Some((season.id, (series.clone(), dir.filter(|d| *d != series))))
     }).collect();
@@ -486,21 +488,24 @@ pub(crate) async fn attach_people(item: &Item, actors: &[(String, &'static str, 
     if actors.is_empty() {
         return Ok(());
     }
-    let mut names: Vec<&str> = actors.iter().map(|(name, _, _)| name.as_str()).collect();
-    names.sort_unstable();
-    names.dedup();
-    let known: Vec<String> = Person::query().filter(Person::name.is_in(names.clone())).pluck(Person::name).await?;
-    let missing: Vec<&str> = names.iter().copied().filter(|n| !known.iter().any(|k| k == n)).collect();
-    if !missing.is_empty() {
-        Person::insert(missing.iter().map(|name| row!(Person { id: name_id("Person", name), name: name.to_string(), sort_name: name.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name) }))).await?;
-        // A bulk insert fires no model event: an external search engine learns of the new people here.
-        laravel::search::sync(Person::query().filter(Person::name.is_in(missing))).await?;
+    // A person's id ignores case: "John Doe" and "JOHN DOE" are one person, kept under the first spelling met.
+    let mut names: HashMap<Uuid, &str> = HashMap::new();
+    for (name, _, _) in actors.iter().rev() {
+        names.insert(name_id("Person", name), name);
     }
-    let people: HashMap<String, Person> = Person::query().filter(Person::name.is_in(names)).get().await?.into_iter().map(|p| (p.name.clone(), p)).collect();
+    let ids: Vec<Uuid> = names.keys().copied().collect();
+    let known: Vec<Uuid> = Person::query().filter(Person::id.is_in(ids.clone())).pluck(Person::id).await?;
+    let missing: Vec<Uuid> = ids.iter().copied().filter(|id| !known.contains(id)).collect();
+    if !missing.is_empty() {
+        db::table("people").insert_or_ignore(missing.iter().map(|id| { let name = names[id]; db::values! { id: *id, name: name, sort_name: name.to_ascii_lowercase(), search_name: crate::models::Item::search_key(name) } }).collect::<Vec<_>>()).await?;
+        // A bulk insert fires no model event: an external search engine learns of the new people here.
+        laravel::search::sync(Person::query().filter(Person::id.is_in(missing))).await?;
+    }
+    let people: HashMap<Uuid, Person> = Person::query().filter(Person::id.is_in(ids)).get().await?.into_iter().map(|p| (p.id, p)).collect();
     let cast: Vec<_> = actors
         .iter()
         .enumerate()
-        .filter_map(|(i, (name, kind, role))| Some((people.get(name)?, joined!(ItemPerson { kind: kind.to_string(), role: role.clone(), position: i as i32 }))))
+        .filter_map(|(i, (name, kind, role))| Some((people.get(&name_id("Person", name))?, joined!(ItemPerson { kind: kind.to_string(), role: role.clone(), position: i as i32 }))))
         .collect();
     item.people().attach(cast).await
 }
