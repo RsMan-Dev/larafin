@@ -43,7 +43,9 @@ pub(super) fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> lara
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
     audio(&mut args, plan, cut.start, Some(cut.end));
-    args.extend(["-avoid_negative_ts".into(), "disabled".into()]);
+    // No chapter track nor tags, as Jellyfin: the mp4 muxer adds the chapters as a third track, timed from zero, and an
+    // init segment differing from one run to the next.
+    args.extend(["-avoid_negative_ts", "disabled", "-map_metadata", "-1", "-map_chapters", "-1"].map(OsString::from));
     if plan.fmp4 {
         args.extend(
             [
@@ -95,7 +97,9 @@ pub(super) fn continuous(
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
     audio(&mut args, plan, cut.start, None);
-    args.extend(["-avoid_negative_ts".into(), "disabled".into()]);
+    // No chapter track nor tags, as Jellyfin: the mp4 muxer adds the chapters as a third track, timed from zero, and an
+    // init segment differing from one run to the next.
+    args.extend(["-avoid_negative_ts", "disabled", "-map_metadata", "-1", "-map_chapters", "-1"].map(OsString::from));
     let (length, from) = (length.to_string(), from.to_string());
     let segments = format!("{}/%d.{}", files.dir.display(), files.ext);
     let playlist = format!("{}/job.m3u8", files.dir.display());

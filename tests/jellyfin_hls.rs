@@ -168,7 +168,8 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
     );
     assert!(
         call.contains("-c:v copy -bsf:v noise=drop=gte(n\\,2)")
-            && call.contains("-c:a copy -bsf:a noise=drop=lt(pts*tb\\,7.000000)+gte(pts*tb\\,13.000000)"),
+            && call.contains("-c:a copy -bsf:a noise=drop=lt(pts*tb\\,7.000000)+gte(pts*tb\\,13.000000)")
+            && call.contains("-map_metadata -1 -map_chapters -1"),
         "{call}"
     );
     assert_eq!(calls(&["ffprobe", "copy.mkv"]).len(), 1);
@@ -281,7 +282,8 @@ async fn hevc_in_fmp4_serves_its_header_as_segment_minus_one(app: Application) -
     let calls = calls(&["hevc.mkv", "-f hls"]);
     assert_eq!(calls.len(), 1);
     assert!(
-        calls[0].contains("-c:v libx265") && calls[0].contains("-tag:v hvc1") && calls[0].contains("-hls_segment_type fmp4"),
+        calls[0].contains("-c:v libx265") && calls[0].contains("-tag:v hvc1") && calls[0].contains("-hls_segment_type fmp4")
+            && calls[0].contains("-map_chapters -1"),
         "{}",
         calls[0]
     );
