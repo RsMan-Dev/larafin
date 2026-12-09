@@ -1,11 +1,268 @@
+<div align="center">
+
 # Larafin
 
-A minimal media server compatible with Jellyfin clients, built with Laravel for Rust and Inertia + Solid.
+**A Jellyfin-compatible media server written in Rust, on the Laravel for Rust framework.**
 
-See `docs/PLAN.md`. Licensed under the GNU GPL v2 (see `LICENSE`).
+[![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
+
+</div>
+
+> [!WARNING]
+> **Larafin is in beta.** The project is young. The API, the database schema and the configuration can still change between versions. **Back up your data before you use it**, and back up your Jellyfin installation before you migrate from it. Importing from Jellyfin only reads the original Jellyfin database and never writes to it (see [Importing a Jellyfin installation](#importing-a-jellyfin-installation)), but a backup costs little.
+
+Larafin speaks the same HTTP API as [Jellyfin](https://github.com/jellyfin/jellyfin) 12.4 (the latest version), so the apps you already use connect to it without modification: the web client, Android, Android TV, Findroid, Swiftfin, Kodi and webOS. It is built on [Laravel for Rust](https://github.com/laravel/rust-framework) (crate [`laravel-rust`](https://crates.io/crates/laravel-rust) 0.3.0), with a SolidJS + Inertia web interface.
+
+Larafin is an independent project. It is not affiliated with or endorsed by the Jellyfin project. It exists because of the work of the Jellyfin team and contributors: the API it speaks, the clients that connect to it, and the server it learns from. Thank you.
+
+- **Want to try it?** See [Running with Docker Compose](#running-with-docker-compose).
+- **Coming from Jellyfin?** See [Importing a Jellyfin installation](#importing-a-jellyfin-installation) and the [way back](#going-back-to-jellyfin).
+- **How fast is it?** See [Performance](#performance).
+- **Want to build it?** See [Building from source](#building-from-source).
+
+## Why Larafin
+
+Jellyfin is a great media server, and its apps are the reason to stay compatible with it. Larafin asks what the server side looks like when it is written for speed and small machines from the start.
+
+- **Strict compatibility with Jellyfin 12.4.** Routes, query keys, JSON shapes and authentication follow the Jellyfin API, so existing apps work unchanged. Everything Jellyfin-specific lives in one module (`src/jellyfin/`); the rest of the code has its own domain model.
+- **Fast and frugal.** Rust, one database request per need, and responses serialized straight from the models, with no intermediate DTO layer.
+- **Idiomatic framework code.** Larafin follows the conventions of `laravel-rust` first (handlers, models, migrations, console commands, queues, tests) and adds no home-made layer where the framework already has an answer.
+- **A light web interface.** SolidJS with UnoCSS and a flat DOM, made for TVs and modest devices. It is served under `/web`, like Jellyfin's.
+- **Isolated extensions, reloaded live.** Extensions are WebAssembly components with declared permissions. They extend the web interface and the server, and reload when their folder changes, without a restart. See [Extensions](#extensions).
+- **SQLite or PostgreSQL.** Migrations use the schema builder only, so they run on both.
+- **A way in and a way out.** `jellyfin:import` adopts an existing Jellyfin installation. `jellyfin:export` rebuilds a Jellyfin installation from Larafin's data, so trying Larafin is not a one-way trip.
+
+Not every Jellyfin feature exists yet. If an app calls something Larafin does not do, please open an issue.
 
 ## Running with Docker Compose
 
-Write a `.env` beside `compose.yaml` with `APP_KEY` (`base64:` and 32 random bytes in base64), `DB_PASSWORD`,
-and `MEDIA_DIR` (the media library), then `docker compose up -d`. It builds larafin from the repository with
-full LTO (`--profile dist`) and runs it on PostgreSQL at http://localhost:8096.
+The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured.
+
+1. Clone the repository:
+
+   ```sh
+   git clone https://github.com/RsMan-Dev/larafin.git
+   cd larafin
+   ```
+
+2. Create a `.env` file beside `compose.yaml`:
+
+   ```sh
+   APP_KEY=base64:<output of: openssl rand -base64 32>
+   DB_PASSWORD=<a password of your choice>
+   MEDIA_DIR=/path/to/your/media
+   ```
+
+   `APP_KEY` is `base64:` followed by 32 random bytes in base64, which `openssl rand -base64 32` prints. `MEDIA_DIR` is the folder that holds your media; it is mounted at `/media`. Optional: `PORT` (default `8096`) and `APP_URL` (default `http://localhost:8096`).
+
+3. Start it:
+
+   ```sh
+   docker compose up -d
+   ```
+
+   The first start builds the image from the repository, which takes a while: the server is compiled with full LTO and the extensions to WebAssembly.
+
+4. Open <http://localhost:8096> and create the first account in the setup wizard. Libraries are folders under `/media`.
+
+The compose file:
+
+```yaml
+services:
+  larafin: &larafin
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8096}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/larafin
+    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin serve --host 0.0.0.0 --port 8096"]
+    ports:
+      - "${PORT:-8096}:8096"
+    volumes:
+      - storage:/app/storage
+      - ${MEDIA_DIR:-./media}:/media
+    restart: unless-stopped
+
+  worker:
+    <<: *larafin
+    depends_on:
+      larafin:
+        condition: service_started
+    entrypoint: ["larafin", "queue:work"]
+    ports: []
+
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: larafin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: larafin
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "larafin", "-d", "larafin"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  storage:
+  db:
+```
+
+### Using the prebuilt image
+
+Each release publishes a multi-architecture image on `ghcr.io/rsman-dev/larafin`. To use it instead of building, replace `build: .` in the `larafin` service. The worker inherits it.
+
+```yaml
+services:
+  larafin: &larafin
+    image: ghcr.io/rsman-dev/larafin:0.1.0
+    # ...the rest is unchanged
+```
+
+Then run `docker compose pull && docker compose up -d`.
+
+### SQLite
+
+Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#performance) show both engines.
+
+## Importing a Jellyfin installation
+
+`jellyfin:import` reads a Jellyfin 10.11 or 12 installation: its SQLite database and its config folder. The Jellyfin database is opened through a separate connection and only read; nothing is written to it. Stop Jellyfin first, and keep a backup anyway.
+
+**What is taken over:**
+
+- users, with their Jellyfin password hashes (passwords keep working), administrator and disabled flags, last-login dates;
+- watch state: played, play count, position, favorites, last played date, chosen audio and subtitle tracks;
+- libraries (name, paths, options) and their items: movies, shows, seasons, episodes, box sets, playlists, with titles, overviews, ratings, dates, studios, tags, provider ids, media streams and chapters;
+- genres, people and their roles, members of collections and playlists (with playlist owners and shares);
+- images, which keep pointing at Jellyfin's metadata folder and at your media folders;
+- device tokens, so signed-in apps stay signed in, and API keys;
+- display preferences and home sections;
+- server settings (`system.xml`, `encoding.xml`, `network.xml` and the other files of Jellyfin's `config` folder).
+
+The field-by-field list is in [docs/IMPORT.md](docs/IMPORT.md) (in French).
+
+**Procedure with Docker Compose.** Larafin must see your media at the same path as Jellyfin did. If Jellyfin saw it at `/media`, the default compose file already does. If Jellyfin used another root, set `JELLYFIN_MEDIA_ROOT` to that root and mount your media at it.
+
+1. Stop Jellyfin.
+2. Mount Jellyfin's config folder (the one that holds `data/`, `config/`, `metadata/` and `root/`) read-only at `/jellyfin-config`, and point `JELLYFIN_DATABASE_URL` at its database. Add this to the `larafin` service of `compose.yaml` (the worker inherits it):
+
+   ```yaml
+       environment:
+         JELLYFIN_DATABASE_URL: sqlite:///jellyfin-config/data/jellyfin.db?mode=ro
+         SERVER_ID: <your Jellyfin server id>   # optional, keeps the apps paired
+       volumes:
+         - /path/to/jellyfin/config:/jellyfin-config:ro
+   ```
+
+   The image already sets `JELLYFIN_CONFIG_DIR=/jellyfin-config`. Keep this mount after the import: images are read from it.
+3. Start the stack once, so the database is created, then run the import **before creating any account**:
+
+   ```sh
+   docker compose up -d
+   docker compose run --rm --entrypoint larafin larafin jellyfin:import
+   ```
+
+   (`--entrypoint larafin` is needed because the compose entrypoint is a `sh -c` script that would swallow the command.) If users already exist, the command stops and asks for `--fresh`, which replaces the imported users and watch state.
+4. Sign in with a Jellyfin account. Passwords are Jellyfin's; Larafin re-hashes them on the first sign-in.
+5. Start a library scan from the dashboard so the library matches the disk.
+
+Without `SERVER_ID`, Larafin draws a new server id on its first start and keeps it in `storage/app/server_id`. Set it to your Jellyfin server's id to keep the apps paired.
+
+Outside Docker, set `JELLYFIN_DATABASE_URL`, `JELLYFIN_CONFIG_DIR`, `JELLYFIN_SETTINGS_DIR` (the folder of `system.xml`; empty means `config/` under the config folder) and `JELLYFIN_MEDIA_ROOT` in `.env`, then run `larafin jellyfin:import`.
+
+### Going back to Jellyfin
+
+`jellyfin:export` rebuilds a Jellyfin installation from Larafin's data, in three steps. Start from a new Jellyfin that ran once and was stopped, with the same data and media paths as the old one, and point `JELLYFIN_DATABASE_URL` at its database.
+
+1. With Jellyfin stopped, `jellyfin:export` writes users, keys and display preferences.
+2. With Jellyfin running, `jellyfin:export --server=<url>` sends the dashboard settings, creates the libraries, waits for the scan, then recreates collections and playlists.
+3. With Jellyfin stopped again, `jellyfin:export` writes the watch state.
+
+Devices and sessions are not recreated: each app signs in once more. Details are in [docs/IMPORT.md](docs/IMPORT.md).
+
+## Extensions
+
+Extensions are WebAssembly components. They can add to the web interface (script and stylesheet) and to the server (routes, scheduled tasks), and they declare the permissions they need. They reload when their folder changes. The server installs the bundled ones on start. The extension interface is described in [`wit/extension.wit`](wit/extension.wit), and [`extensions/sdk`](extensions/sdk) is a Rust SDK for writing them.
+
+| Bundled extension | What it does |
+| --- | --- |
+| `badges` | 4K, HDR, Dolby Vision and Atmos badges on cards |
+| `recommendations` | Home page shelves picked for each user, with popularity data from TMDB |
+| `seerr` | Seerr's rows, search results and request status in the web client |
+| `scrub-frames` | Pictures of the video around the position you seek to |
+| `segments-chapters` | Skip segments from chapter names, TheIntroDB and SkipDB |
+| `segments-video` | Intros and credits found by comparing the frames of a season's episodes |
+| `subtitle-presets` | Ready-made subtitle styles |
+| `trailer` | Plays the YouTube trailer inside a card |
+
+## Performance
+
+Larafin is measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin), another Rust implementation of Jellyfin built on the same idea. The numbers show an order of magnitude. They are not a ranking.
+
+**Method.** AMD Ryzen 9 9950X3D. The servers are pinned to 16 cores and `wrk` runs on the other 16. 32 connections, 5 seconds per route after 2 seconds of warm-up, authenticated JSON responses, the same real catalogue of about 33,000 items. Each figure is the mean of 2 rounds. Versions: Jellyfin 12.4.0 (official image), Ferrofin v1.5.3 (official image, on the same adopted Jellyfin 12.4 database), Larafin v0.1.0 on `laravel-rust` 0.3.0 built with ThinLTO, on SQLite and on PostgreSQL 18.
+
+Requests per second (higher is better):
+
+| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
+| --- | ---: | ---: | ---: | ---: |
+| Movie page, `/Items/{id}` | 58 | 6,100 | 18,350 | 13,670 |
+| 50 movies, `/Items?IncludeItemTypes=Movie&Limit=50` | 85 | 2,440 | 7,190 | 9,030 |
+| Latest additions, `/Items/Latest` | 56 | 222 | 3,355 | 4,689 |
+| Resume, `/UserItems/Resume` | 72 | 1,619 | 11,030 | 11,670 |
+| Next up, `/Shows/NextUp` | 213 | 806 | 14,410 | 15,070 |
+| All episodes of a show (about 1,100) | 64 | 324 | 483 | 550 |
+| Search, `/Search/Hints` | 203 | 1,050 | 2,296 | 4,166 |
+| PlaybackInfo | 1,356 | 19,190 | 30,500 | 23,550 |
+| Ping, `/System/Info/Public` | 38,540 | 176,300 | 218,500 | 131,500 |
+
+Median latency (lower is better):
+
+| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
+| --- | ---: | ---: | ---: | ---: |
+| Movie page | 518 ms | 5.2 ms | 1.6 ms | 2.2 ms |
+| Latest additions | 520 ms | 142 ms | 9.3 ms | 6.7 ms |
+| All episodes of a show | 490 ms | 97 ms | 63 ms | 56 ms |
+
+**Caveats.**
+
+- The watch states in the Larafin database were slightly older than those in the Jellyfin database, so "next up" and "resume" do not return exactly the same number of items on every server.
+- Memory use is not compared: it was not measured the same way for each server.
+- A synthetic benchmark does not tell the whole story. Real apps mix requests, images and playback, and a library of another shape gives other numbers.
+- Ferrofin is a serious project with the same goal as Larafin, and its numbers are far above Jellyfin's. We cite it with respect.
+
+## Building from source
+
+You need stable Rust (1.99 or newer, edition 2024) and Node 22. At runtime Larafin calls `ffmpeg` and `ffprobe` (set `FFMPEG` and `FFPROBE`; the Docker image uses jellyfin-ffmpeg).
+
+```sh
+npm ci && npm run build      # web interface, into public/
+cargo build --release        # the server, ThinLTO
+cargo build --profile dist   # full LTO, what the Docker image uses
+```
+
+Copy `.env.example` to `.env`, set `APP_KEY`, then run:
+
+```sh
+./target/release/larafin migrate
+./target/release/larafin serve
+./target/release/larafin queue:work   # in a second terminal
+```
+
+The extensions are built to WebAssembly (`wasm32-wasip2`) with `extensions/build.sh`. Run the tests with `cargo test`.
+
+Prebuilt binaries are attached to each release on GitHub (Linux x86_64 and arm64, macOS x86_64 and arm64, Windows x86_64). The Docker image is multi-architecture.
+
+## License
+
+Larafin is licensed under the GNU General Public License, version 2. See [LICENSE](LICENSE).
+
+## Credits
+
+Thanks to the [Jellyfin](https://jellyfin.org) project: the API this server implements, the apps it works with, and the jellyfin-ffmpeg build its Docker image ships all come from their work. Thanks also to the Laravel team for [Laravel for Rust](https://github.com/laravel/rust-framework), and to [Ferrofin](https://github.com/mangoleaf/ferrofin) for the same idea seen from another side.
