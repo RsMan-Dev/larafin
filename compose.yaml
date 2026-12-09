@@ -11,7 +11,9 @@ services:
       APP_URL: ${APP_URL:-http://localhost:8096}
       DB_CONNECTION: postgres
       DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/larafin
-    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin serve --host 0.0.0.0 --port 8096"]
+    # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
+    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
+    command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
     volumes:
@@ -25,7 +27,8 @@ services:
     depends_on:
       larafin:
         condition: service_started
-    entrypoint: ["larafin", "queue:work"]
+    entrypoint: ["larafin"]
+    command: ["queue:work"]
     ports: []
 
   db:

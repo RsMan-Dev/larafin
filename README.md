@@ -162,14 +162,14 @@ The field-by-field list is in [docs/IMPORT.md](docs/IMPORT.md) (in French).
    ```
 
    The image already sets `JELLYFIN_CONFIG_DIR=/jellyfin-config`. Keep this mount after the import: images are read from it.
-3. Start the stack once, so the database is created, then run the import **before creating any account**:
+3. Run the import **before creating any account** (the database is migrated first):
 
    ```sh
+   docker compose run --rm larafin jellyfin:import
    docker compose up -d
-   docker compose run --rm --entrypoint larafin larafin jellyfin:import
    ```
 
-   (`--entrypoint larafin` is needed because the compose entrypoint is a `sh -c` script that would swallow the command.) If users already exist, the command stops and asks for `--fresh`, which replaces the imported users and watch state.
+   If users already exist, the command stops and asks for `--fresh`, which replaces the imported users and watch state.
 4. Sign in with a Jellyfin account. Passwords are Jellyfin's; Larafin re-hashes them on the first sign-in.
 5. Start a library scan from the dashboard so the library matches the disk.
 
