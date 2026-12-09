@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
+use crate::jellyfin::media_stream::video_color_range;
 use crate::models::MediaStream;
 
 /// The fields of Jellyfin's `EncodingOptions` that shape an encoding.
@@ -129,6 +130,10 @@ pub struct Video {
     tonemap: Tonemap,
     /// The transfer of an HDR source, written back by `setparams` before tone mapping.
     transfer: String,
+    /// Dolby Vision without a fallback layer (profile 5): `tonemapx` reshapes it from 8-bit 4:2:0 frames.
+    dovi: bool,
+    /// An interlaced source, deinterlaced first as Jellyfin always does when it encodes one.
+    deinterlace: bool,
     options: Options,
 }
 
@@ -139,6 +144,8 @@ impl Video {
             cuda_frames: false,
             tonemap: Tonemap::None,
             transfer: String::new(),
+            dovi: false,
+            deinterlace: false,
             options: Options::default(),
         }
     }
@@ -210,7 +217,10 @@ impl Video {
         };
         let nvenc = encoder.ends_with("_nvenc");
         let filter = |name: &str| Caps::has(&caps.filters, name);
-        let transfer = source.and_then(|s| s.color_transfer.clone()).unwrap_or_default();
+        // GetInputHdrParam: HLG keeps its transfer, any other HDR (Dolby Vision 5 names none) is read as PQ.
+        let range = source.map_or(("SDR", "SDR"), video_color_range);
+        let hlg = source.and_then(|s| s.color_transfer.as_deref()) == Some("arib-std-b67") || range.1 == "DOVIWithHLG";
+        let transfer = (if hlg { "arib-std-b67" } else { "smpte2084" }).to_owned();
         let depth = source.map_or(8, |s| {
             s.bit_depth.unwrap_or_else(|| {
                 let format = s.pixel_format.as_deref().unwrap_or_default();
@@ -221,7 +231,9 @@ impl Video {
                 }
             })
         });
-        let hdr = depth >= 10 && matches!(transfer.as_str(), "smpte2084" | "arib-std-b67");
+        // IsSwTonemapAvailable: the video range, so Dolby Vision 5 is tone mapped too.
+        let hdr = depth >= 10 && range.0 == "HDR";
+        let deinterlace = source.and_then(|s| s.is_interlaced) == Some(true);
         let source_codec = source.and_then(|s| s.codec.as_deref()).unwrap_or_default();
         let decodable = options.hardware_decoding_codecs.iter().any(|c| c == source_codec)
             && match (source_codec, depth) {
@@ -231,7 +243,8 @@ impl Video {
                 ("av1", 10) => true,
                 _ => false,
             };
-        let cuda = nvenc && !burn && decodable && Caps::has(&caps.hwaccels, "cuda");
+        // shortcut: an interlaced source leaves the GPU path for `yadif` in memory; port `yadif_cuda` if NVENC users meet one.
+        let cuda = nvenc && !burn && !deinterlace && decodable && Caps::has(&caps.hwaccels, "cuda");
         // IsHwTonemapAvailable asks EnableTonemapping; IsSwTonemapAvailable tone maps any HDR source.
         let tonemap = if !hdr || (!encoder.starts_with("lib") && !options.enable_tonemapping) {
             Tonemap::None
@@ -252,6 +265,8 @@ impl Video {
             cuda_frames,
             tonemap,
             transfer,
+            dovi: hdr && range.1 == "DOVI",
+            deinterlace,
             options: options.clone(),
         }
     }
@@ -329,6 +344,10 @@ impl Video {
             // GetOverwriteColorPropertiesParam: every frame leaves tagged SDR BT.709.
             chain.push("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709".to_owned());
         }
+        if self.deinterlace {
+            // GetSwDeinterlaceFilter with Jellyfin's defaults: yadif, one frame per frame.
+            chain.push("yadif=0:-1:0".to_owned());
+        }
         if self.cuda_frames {
             let format = if self.tonemap == Tonemap::Cuda {
                 ""
@@ -352,9 +371,10 @@ impl Video {
                 let algorithm = if algorithm == "bt2390" { "bt.2390" } else { algorithm };
                 chain.push(format!("hwupload,libplacebo=upscaler=none:downscaler=none:format=yuv420p:tonemapping={algorithm}:peak_detect=0:color_primaries=bt709:color_trc=bt709:colorspace=bt709{range},hwdownload,format=yuv420p"));
             }
-            Tonemap::Tonemapx => chain.push(format!(
-                "tonemapx=tonemap={algorithm}:desat={desat}:peak={peak}:t=bt709:m=bt709:p=bt709:format={format}{param}{range}"
-            )),
+            Tonemap::Tonemapx => {
+                let format = if self.dovi { "yuv420p" } else { format };
+                chain.push(format!("tonemapx=tonemap={algorithm}:desat={desat}:peak={peak}:t=bt709:m=bt709:p=bt709:format={format}{param}{range}"))
+            }
             Tonemap::Zscale => {
                 // shortcut: ffmpeg's `tonemap` has no BT.2390, Hable stands in; its peak is read from the stream.
                 let algorithm = if algorithm == "bt2390" { "hable" } else { algorithm };
@@ -462,6 +482,7 @@ mod tests {
 
     fn hdr() -> MediaStream {
         MediaStream {
+            kind: "Video".into(),
             codec: Some("hevc".into()),
             bit_depth: Some(10),
             color_transfer: Some("smpte2084".into()),
@@ -497,6 +518,18 @@ mod tests {
             chain.ends_with("tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
             "{chain}"
         );
+    }
+
+    #[test]
+    fn dolby_vision_5_is_tone_mapped_and_interlaced_sources_deinterlaced() {
+        let caps = Caps { filters: " tonemapx ".into(), ..Default::default() };
+        let dovi = MediaStream { kind: "Video".into(), codec: Some("hevc".into()), bit_depth: Some(10), dv_profile: Some(5), rpu_present_flag: Some(1), bl_present_flag: Some(1), dv_bl_signal_compatibility_id: Some(0), ..Default::default() };
+        let chain = Video::choose(&options("none"), &caps, Some(&dovi), false, false, false).chain("1280", "ih");
+        assert!(chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,"), "{chain}");
+        assert!(chain.contains("tonemapx=") && chain.contains(":format=yuv420p"), "{chain}");
+        let interlaced = MediaStream { codec: Some("mpeg2video".into()), is_interlaced: Some(true), ..Default::default() };
+        let chain = Video::choose(&options("none"), &caps, Some(&interlaced), false, false, false).chain("1280", "ih");
+        assert!(chain.starts_with("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,yadif=0:-1:0,"), "{chain}");
     }
 
     #[test]
