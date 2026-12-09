@@ -18,7 +18,7 @@ export default function Menu(props: { title: string; items: MenuItem[] }) {
     const active = document.activeElement as HTMLElement | null;
     const chained = !!active?.closest('[role=menu]');
     if (!chained) opener = active;
-    const items = () => box.querySelectorAll<HTMLElement>('[role=menuitem]');
+    const items = () => box.querySelectorAll<HTMLElement>('[role=menuitemradio]');
     // A remote lands on the picked item, as Netflix; once the menu closes, back on its opener.
     onMount(() => isTv() && ((chained && picked?.title === props.title && items()[picked.index]) || box.querySelector<HTMLElement>('[data-active]') || items()[0])?.focus());
     onCleanup(() =>
@@ -35,7 +35,8 @@ export default function Menu(props: { title: string; items: MenuItem[] }) {
                     item.onPick ? (
                         <button
                             type="button"
-                            role="menuitem"
+                            role="menuitemradio"
+                            aria-checked={!!item.active}
                             data-nav
                             data-active={item.active ? '' : undefined}
                             class="menu-item"
