@@ -569,12 +569,12 @@ pub async fn subtitles(Params((id, _, index, file)): Params<(String, String, u32
             .filter_map(|s| s.index).map(|i| crate::models::file_index(streams, i) as u32).collect();
         cache.put(&key, hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, &format).await?).await?;
     }
-    let bytes = cache.get(&key).await?;
     if js {
-        let events = track_events(&String::from_utf8_lossy(&bytes.to_vec()));
+        let events = track_events(&String::from_utf8_lossy(&cache.get(&key).await?.to_vec()));
         return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime).into());
     }
-    Ok(bytes.with_header("content-type", mime).into())
+    // Streamed: a PGS track is often tens of megabytes, over what the disk reads into memory.
+    Ok(cache.response(&key)?.content_type(mime).into_response().into())
 }
 
 

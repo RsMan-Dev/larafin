@@ -63,7 +63,8 @@ pub async fn subtitles(
         }
         extract(ffmpeg, file, muxer, format, &tracks, &cache, item).await?;
     }
-    Ok(cache.get(&subtitle_key(item, index, format)).await?.to_vec())
+    // A PGS track holds pictures: tens of megabytes, over the disk's default read limit.
+    Ok(cache.get_with_limit(&subtitle_key(item, index, format), super::CACHED_SEGMENT_LIMIT).await?.to_vec())
 }
 
 /// One ffmpeg run writing each track to its own file in a temporary directory, then moved to the cache.
