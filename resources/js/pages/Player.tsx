@@ -485,6 +485,7 @@ export default function Player(props: PlayerProps) {
                 pip={document.pictureInPictureEnabled}
                 next={Boolean(next())}
                 previous={Boolean(previous())}
+                live={props.live}
                 chapters={chapters()}
                 itemId={props.item.Id}
                 trick={pickTrick(info() as TrickSource | null, media()?.Id ?? src())}

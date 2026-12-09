@@ -25,6 +25,8 @@ export default function Osd(props: {
     pip: boolean;
     next: boolean;
     previous: boolean;
+    /** A live channel: nothing to seek, as Jellyfin's CanSeek false. */
+    live?: boolean;
     chapters: { name: string; ratio: number }[];
     itemId: string;
     trick: TrickInfo | null;
@@ -108,7 +110,7 @@ export default function Osd(props: {
                         }}
                         onPointerUp={() => {
                             const v = drag();
-                            if (v !== null) props.onSeek(v * props.total);
+                            if (v !== null && !props.live) props.onSeek(v * props.total);
                             setDrag(null);
                         }}
                         onPointerLeave={() => drag() === null && setHover(null)}
@@ -168,15 +170,17 @@ export default function Osd(props: {
                             <Icon name="skip_previous" />
                         </button>
                     )}
-                    <button
-                        type="button"
-                        data-nav
-                        aria-label={t('player.controls.rewind')}
-                        class="icon big"
-                        onClick={() => props.onSkip(-10)}
-                    >
-                        <Icon name="replay_10" />
-                    </button>
+                    {!props.live && (
+                        <button
+                            type="button"
+                            data-nav
+                            aria-label={t('player.controls.rewind')}
+                            class="icon big"
+                            onClick={() => props.onSkip(-10)}
+                        >
+                            <Icon name="replay_10" />
+                        </button>
+                    )}
                     <button
                         type="button"
                         data-nav
@@ -187,15 +191,17 @@ export default function Osd(props: {
                     >
                         <Icon name={props.paused ? 'play_arrow' : 'pause'} size={32} />
                     </button>
-                    <button
-                        type="button"
-                        data-nav
-                        aria-label={t('player.controls.forward')}
-                        class="icon big"
-                        onClick={() => props.onSkip(30)}
-                    >
-                        <Icon name="forward_30" />
-                    </button>
+                    {!props.live && (
+                        <button
+                            type="button"
+                            data-nav
+                            aria-label={t('player.controls.forward')}
+                            class="icon big"
+                            onClick={() => props.onSkip(30)}
+                        >
+                            <Icon name="forward_30" />
+                        </button>
+                    )}
                     {many() && (
                         <button
                             type="button"
