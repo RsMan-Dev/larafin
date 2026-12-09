@@ -328,6 +328,8 @@ export default function Osd(props: {
                         <Icon name={props.fullscreen ? 'fullscreen_exit' : 'fullscreen'} />
                     </button>
                 </div>
+                {/* Under the controls, where the position's bubble never covers it: the whole video at a glance. */}
+                <Slot name="player.timeline" class="block" ctx={{ itemId: props.itemId, total: props.total, seconds: (tip() ?? ratio()) * props.total }} />
             </div>
         </div>
     );

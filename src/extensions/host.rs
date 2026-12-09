@@ -1,7 +1,8 @@
 //! The WebAssembly side: one engine, one fresh instance per call (no state lives between calls but
 //! the extension's store), a wall-clock budget per call, and the host functions of `wit/extension.wit`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -15,6 +16,7 @@ use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::config::transcoding::Transcoding;
+use crate::jellyfin::media_stream::video_color_range;
 use crate::models::{Item, MediaSegment, User, media_file};
 
 wasmtime::component::bindgen!({
@@ -51,6 +53,9 @@ static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
 
 /// Tokens of the administrator account an extension with `admin` uses outside a user's request.
 static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
+
+/// `extension:task` of the tasks `start-task` started and that have not ended: one run of each at a time.
+static RUNNING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
 /// A compiled component, ready to instantiate.
 #[derive(Clone)]
@@ -209,12 +214,53 @@ impl larafin::extension::host::Host for State {
         Ok(raw.chunks_exact(72).enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
     }
 
-    async fn frame_image(&mut self, item: String, seconds: f64, width: u32) -> Result<Vec<u8>, String> {
+    async fn frame_strip(&mut self, item: String, step: f64, width: u32) -> Result<(Vec<u8>, u32), String> {
         self.allow("media")?;
-        let file = file_of(&item).await?;
-        let scale = format!("scale={}:-2", width.clamp(32, 640) / 2 * 2);
-        let at = seconds.max(0.0);
-        ffmpeg(at, at + 2.0, &file, &["-an", "-sn", "-frames:v", "1", "-vf", &scale, "-q:v", "5", "-f", "image2", "-c:v", "mjpeg", "-"]).await
+        let id = Uuid::parse_str(&item).map_err(|e| e.to_string())?;
+        let item = Item::query().with(Item::media).find(id).await.map_err(|e| e.to_string())?.ok_or("no such item")?;
+        let file = media_file(item.path.as_deref().ok_or("the item has no file")?).map_err(|e| e.to_string())?;
+        let hdr = item.media_data().and_then(|m| m.streams.iter().find(|s| s.kind == "Video")).is_some_and(|v| video_color_range(v).0 == "HDR");
+        let step = if step.is_finite() { step.max(1.0) } else { 10.0 };
+        let seconds = f64::from(item.runtime_seconds.filter(|s| *s > 0).ok_or("the item has no duration")?);
+        let count = ((seconds / step).ceil() as u32).clamp(1, 10_000);
+        // One concat entry per picture, read from its keyframe only: the whole video in one pass where decoding it all takes an hour.
+        let path = file.to_string_lossy().replace('\'', r"'\''");
+        let list: String = (0..count)
+            .map(|i| f64::from(i) * step)
+            .map(|at| format!("file 'file:{path}'\ninpoint {at:.3}\noutpoint {:.3}\nduration {step}\n", at + 0.5))
+            .collect();
+        // A keyframe lies a little before its position: rounding puts it back in its own slot.
+        let mut filter = format!("setpts={step}*round(PTS*TB/{step})/TB,fps=1/{step}:round=near,scale={}:-2", width.clamp(32, 640) / 2 * 2);
+        if hdr {
+            filter.push_str(",zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv");
+        }
+        // One picture a second for the encoder; AV1 keeps what neighbours share: about 170 KB an hour at 160 pixels.
+        filter.push_str(",format=yuv420p,settb=1,setpts=N,fps=1");
+        let args = ["-skip_frame", "nokey", "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", "pipe:0", "-map", "0:v:0", "-an", "-sn", "-vf", &filter, "-frames:v", &count.to_string(), "-c:v", "libsvtav1", "-preset", "6", "-crf", "40", "-f", "webm", "-"];
+        Ok((run(args.iter().map(OsString::from).collect(), list.into_bytes()).await?, count))
+    }
+
+    async fn video_sheet(&mut self, video: Vec<u8>, count: u32, columns: u32) -> Result<Vec<u8>, String> {
+        let count = count.clamp(1, 10_000);
+        let columns = columns.clamp(1, count);
+        let tile = format!("tile={columns}x{}", count.div_ceil(columns));
+        let args = ["-f", "webm", "-i", "pipe:0", "-vf", &tile, "-frames:v", "1", "-q:v", "6", "-f", "image2", "-c:v", "mjpeg", "-"];
+        run(args.iter().map(OsString::from).collect(), video).await
+    }
+
+    async fn start_task(&mut self, name: String) -> Result<(), String> {
+        let extension = super::get(&self.id).ok_or("the extension is not loaded")?;
+        if !extension.manifest.tasks.iter().any(|t| t.name == name) {
+            return Err(format!("no task `{name}` in the manifest"));
+        }
+        let running = format!("{}:{name}", self.id);
+        if RUNNING.lock().unwrap().insert(running.clone()) {
+            laravel::task::spawn(async move {
+                super::run_task(extension, name).await;
+                RUNNING.lock().unwrap().remove(&running);
+            });
+        }
+        Ok(())
     }
 
     async fn audio_fingerprint(&mut self, item: String, start_seconds: f64, end_seconds: f64) -> Result<Vec<u32>, String> {
@@ -279,18 +325,32 @@ async fn file_of(item: &str) -> Result<PathBuf, String> {
 }
 
 async fn ffmpeg(start: f64, end: f64, file: &std::path::Path, output: &[&str]) -> Result<Vec<u8>, String> {
+    let window = [String::from("-ss"), format!("{start:.3}"), String::from("-t"), format!("{:.3}", (end - start).max(0.0)), String::from("-i")];
+    let mut args: Vec<OsString> = window.into_iter().map(OsString::from).collect();
+    args.push(file.into());
+    args.extend(output.iter().map(OsString::from));
+    run(args, Vec::new()).await
+}
+
+/// ffmpeg with these arguments, `input` written to its standard input; its standard output.
+async fn run(args: Vec<OsString>, input: Vec<u8>) -> Result<Vec<u8>, String> {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
     let program = laravel::config().section::<Transcoding>().ffmpeg.clone();
-    let window = [String::from("-ss"), format!("{start:.3}"), String::from("-t"), format!("{:.3}", (end - start).max(0.0))];
-    let done = tokio::process::Command::new(program)
-        .args(["-nostdin", "-loglevel", "error"])
-        .args(&window)
-        .arg("-i")
-        .arg(file)
-        .args(output)
+    let mut child = tokio::process::Command::new(program)
+        .args(["-loglevel", "error"])
+        .args(&args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .kill_on_drop(true)
-        .output()
-        .await
+        .spawn()
         .map_err(|e| e.to_string())?;
+    let mut stdin = child.stdin.take().ok_or("no stdin")?;
+    // Written whole before reading: ffmpeg reads its input list before it writes anything.
+    stdin.write_all(&input).await.map_err(|e| e.to_string())?;
+    drop(stdin);
+    let done = child.wait_with_output().await.map_err(|e| e.to_string())?;
     if !done.status.success() {
         return Err(String::from_utf8_lossy(&done.stderr).trim().to_owned());
     }

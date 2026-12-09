@@ -1,14 +1,15 @@
 {
     "id": "scrub-frames",
-    "name": "Frames around the seek position",
-    "version": "1.0.0",
+    "name": "Frames of the video",
+    "version": "1.1.0",
     "api": 1,
-    "description": "While the arrows move the position on the player's bar, shows small pictures of the video before and after it, as on Netflix. Each is made when asked and kept only by the browser, so nothing fills the server's disk.",
+    "description": "Small pictures of the video: before and after the position the arrows aim at, as on Netflix, and a strip of the whole video under the player's controls. They are kept as one tiny AV1 video per item (about 170 KB an hour), made the first time the item is played, one video at a time.",
     "permissions": ["api", "media"],
-    "hooks": ["routes"],
+    "hooks": ["routes", "tasks"],
+    "tasks": [{ "name": "strips", "title": "Make the pictures asked for", "hours": 0 }],
     "settings": [
         { "key": "step", "label": "Seconds between two pictures", "kind": "number", "default": 10 },
         { "key": "count", "label": "Pictures on each side", "kind": "number", "default": 2 },
-        { "key": "width", "label": "Width of a picture (pixels)", "kind": "number", "default": 192 }
+        { "key": "width", "label": "Width of a picture (pixels)", "kind": "number", "default": 160 }
     ]
 }
