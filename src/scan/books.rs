@@ -45,7 +45,7 @@ pub async fn scan_books(library: &Library, ffprobe: &str, found: &[(&str, String
         .map(|i| i.id)
         .collect();
     if !gone.is_empty() {
-        counts.removed = Item::destroy(gone.clone()).await?;
+        counts.removed = super::destroy(items.iter().filter(|i| gone.contains(&i.id)).collect()).await?;
         counts.removed_ids = gone;
     }
     Ok(counts)

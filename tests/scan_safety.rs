@@ -11,6 +11,7 @@ fn root(name: &str) -> std::path::PathBuf {
 fn media_app(name: &str, files: &[(&str, &str)]) -> Application {
     let root = root(name);
     let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
     for &(file, content) in files {
         std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
         std::fs::write(root.join(file), content).unwrap();
@@ -56,5 +57,69 @@ async fn two_casings_of_an_actor_are_one_person(_app: Application) -> laravel::R
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
     assert_eq!(Person::query().count().await?, 1);
+    Ok(())
+}
+
+/// An album by Main whose second track features Guest, and a fake ffprobe giving each file its tags.
+fn music_app() -> Application {
+    let app = media_app("music", &[("music/Main/Album/01 One.mp3", ""), ("music/Main/Album/02 Two.mp3", ""), ("music/Main/Album/03 Three.mp3", "")]);
+    let probe = root("music").join("ffprobe.sh");
+    let script = r#"#!/bin/sh
+case "$*" in
+  *Two*) artist=Guest ;;
+  *) artist=Main ;;
+esac
+echo "{\"format\":{\"duration\":\"60\",\"tags\":{\"artist\":\"$artist\",\"album_artist\":\"Main\",\"album\":\"Album\"}}}""#;
+    std::fs::write(&probe, script).unwrap();
+    app
+}
+
+#[laravel::test(app = music_app)]
+async fn removing_a_track_keeps_its_guest_artist_and_recomputes_the_album(_app: Application) -> laravel::Result<()> {
+    let music = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
+    let probe = root("music").join("ffprobe.sh");
+    assert_eq!(scan(&music, probe.to_str().unwrap()).await?.added, 3);
+    let album = || async { Item::query().filter(Item::kind.eq("MusicAlbum")).first_or_fail().await };
+    assert_eq!(album().await?.runtime_seconds, Some(180));
+
+    std::fs::remove_file(root("music").join("music/Main/Album/03 Three.mp3")).unwrap();
+    assert_eq!(scan(&music, probe.to_str().unwrap()).await?.removed, 1);
+    let artists: Vec<String> = Item::query().filter(Item::kind.eq("MusicArtist")).order_by(Item::name).pluck(Item::name).await?;
+    assert_eq!(artists, ["Guest", "Main"], "a guest artist stays while a track names it");
+    assert_eq!(album().await?.runtime_seconds, Some(120), "an album that lost a track is recomputed");
+
+    std::fs::remove_file(root("music").join("music/Main/Album/02 Two.mp3")).unwrap();
+    scan(&music, probe.to_str().unwrap()).await?;
+    let artists: Vec<String> = Item::query().filter(Item::kind.eq("MusicArtist")).pluck(Item::name).await?;
+    assert_eq!(artists, ["Main"], "a guest artist no track names goes");
+    Ok(())
+}
+
+fn comic_app() -> Application {
+    let app = media_app("comics", &[]);
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(1, 1).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("001.png", zip::write::SimpleFileOptions::default()).unwrap();
+    std::io::Write::write_all(&mut zip, png.get_ref()).unwrap();
+    let file = root("comics").join("books/Comic.cbz");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, zip.finish().unwrap().into_inner()).unwrap();
+    std::fs::write(root("comics").join("books/Other.cbz"), "").unwrap();
+    app
+}
+
+#[laravel::test(app = comic_app)]
+async fn a_removed_book_takes_its_stored_cover_along(_app: Application) -> laravel::Result<()> {
+    let books = create!(Library { name: "Books", kind: "books", paths: laravel::db::Json(vec!["books".into()]) }).await?;
+    assert_eq!(scan(&books, "/nonexistent/ffprobe").await?.added, 2);
+    let book = Item::query().filter(Item::name.eq("Comic")).first_or_fail().await?;
+    let cover = book.images.as_ref().and_then(|i| i.0.first()).expect("a cover").path.clone();
+    let disk = laravel::storage::disk("local")?;
+    assert!(disk.exists(&cover).await?);
+
+    std::fs::remove_file(root("comics").join("books/Comic.cbz")).unwrap();
+    assert_eq!(scan(&books, "/nonexistent/ffprobe").await?.removed, 1);
+    assert!(!disk.exists(&cover).await?, "the stored cover goes with its book");
     Ok(())
 }

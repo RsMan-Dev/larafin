@@ -164,7 +164,7 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
             Item::query().filter(Item::id.eq(v.id)).update().primary_version_id((head != v.id).then_some(head)).await?;
         }
         counts.removed_ids = gone.clone();
-        counts.removed = Item::destroy(gone).await?;
+        counts.removed = destroy(items.iter().filter(|i| gone.contains(&i.id)).collect()).await?;
     }
     // Every scan: a season folder that lost its extras goes too.
     if tv && prune(library, "Season", &kept).await? + counts.removed > 0 {
@@ -613,7 +613,17 @@ async fn prune(library: &Library, kind: &str, kept: &HashSet<Uuid>) -> laravel::
     if empty.is_empty() {
         return Ok(0);
     }
-    Item::destroy(empty).await
+    destroy(items.iter().filter(|i| empty.contains(&i.id)).collect()).await
+}
+
+/// Deletes items, and the files of the pictures uploaded or downloaded for them, which nothing else would remove.
+pub(crate) async fn destroy(items: Vec<&Item>) -> laravel::Result<u64> {
+    let images: Vec<Image> = items.iter().flat_map(|i| i.images.as_ref().map_or(&[][..], |j| j.0.as_slice())).cloned().collect();
+    let removed = Item::destroy(items.iter().map(|i| i.id).collect::<Vec<_>>()).await?;
+    for image in &images {
+        crate::jellyfin::api::images::forget(image).await?;
+    }
+    Ok(removed)
 }
 
 #[command("library:scan")]
