@@ -271,7 +271,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
         // A TV channel plays its live encode; there is no position to resume nor a next item.
         let channel = Channel::find(id).await?.or_abort(404)?;
         let stream = format!("/web/items/{id}/live.m3u8");
-        return Ok(inertia::render("Player", props! { item => channel, stream, position_seconds => 0, next => None::<Uuid>, live => true }).into_response());
+        return Ok(inertia::render("Player", props! { item => channel, stream, position_seconds => 0, next => None::<Uuid>, previous => None::<Uuid>, live => true }).into_response());
     };
     if item.kind == "Photo" {
         return Ok(Redirect::to(format!("/web/items/{id}/slideshow")).into_response());
@@ -282,15 +282,27 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
     item.media_data().or_abort(404)?;
     let saved = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_ms / 1000);
     let position_seconds = query.start.unwrap_or(saved);
-    let next = match (item.kind.as_str(), item.series_id) {
-        ("Episode", Some(series)) => Item::query()
-            .filter(Item::series_id.eq(series) & Item::kind.eq("Episode") & (Item::parent_index_number.gt(item.parent_index_number.unwrap_or(0)) | (Item::parent_index_number.eq(item.parent_index_number.unwrap_or(0)) & Item::index_number.gt(item.index_number.unwrap_or(0)))))
-            .order_by(Item::parent_index_number)
-            .order_by(Item::index_number)
-            .first()
-            .await?
-            .map(|e| e.id),
-        _ => None,
+    let (season, number) = (item.parent_index_number.unwrap_or(0), item.index_number.unwrap_or(0));
+    let (next, previous) = match (item.kind.as_str(), item.series_id) {
+        ("Episode", Some(series)) => {
+            let episodes = || Item::query().filter(Item::series_id.eq(series) & Item::kind.eq("Episode"));
+            let next = episodes()
+                .filter(Item::parent_index_number.gt(season) | (Item::parent_index_number.eq(season) & Item::index_number.gt(number)))
+                .order_by(Item::parent_index_number)
+                .order_by(Item::index_number)
+                .first()
+                .await?
+                .map(|e| e.id);
+            let previous = episodes()
+                .filter(Item::parent_index_number.lt(season) | (Item::parent_index_number.eq(season) & Item::index_number.lt(number)))
+                .order_by(Item::parent_index_number.desc())
+                .order_by(Item::index_number.desc())
+                .first()
+                .await?
+                .map(|e| e.id);
+            (next, previous)
+        }
+        _ => (None, None),
     };
     let version = match query.source.filter(|s| *s != id) {
         Some(s) => Some(Item::query().with(Item::media).filter(Item::id.eq(s) & Item::primary_version_id.eq(id)).first().await?.or_abort(404)?),
@@ -299,7 +311,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
     let played = version.as_ref().unwrap_or(&item);
     let source = played.id;
     let stream = if played.browser_playable() { format!("/web/items/{source}/stream") } else { format!("/web/items/{source}/hls/main.m3u8") };
-    Ok(inertia::render("Player", props! { item, stream, position_seconds, next, source }).into_response())
+    Ok(inertia::render("Player", props! { item, stream, position_seconds, next, previous, source }).into_response())
 }
 
 /// A channel's live encode, shared with the Jellyfin clients; its segments resolve under this path.

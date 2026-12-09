@@ -26,6 +26,7 @@ controls:
   subtitles: Subtitles
   audioTracks: Audio tracks
   nextEpisode: Next episode
+  previousEpisode: Previous episode
   nextEpisodeIn: "Next episode in {seconds} s"
   skip: Skip
   skipIntro: Skip intro

@@ -24,6 +24,7 @@ export default function Osd(props: {
     fullscreen: boolean;
     pip: boolean;
     next: boolean;
+    previous: boolean;
     chapters: { name: string; ratio: number }[];
     itemId: string;
     trick: TrickInfo | null;
@@ -40,6 +41,7 @@ export default function Osd(props: {
     onVolume: (v: number) => void;
     onMute: () => void;
     onNext: () => void;
+    onPrevious: () => void;
     onChapter: (dir: -1 | 1) => void;
     onMenu: (name: MenuName) => void;
     onFullscreen: () => void;
@@ -150,6 +152,11 @@ export default function Osd(props: {
                 </div>
                 <div class="relative flex items-center space-x-1 sm:space-x-2">
                     {props.popup}
+                    {props.previous && (
+                        <button type="button" data-nav aria-label={t('player.controls.previousEpisode')} class="icon big" onClick={props.onPrevious}>
+                            <Icon name="skip_previous" />
+                        </button>
+                    )}
                     {many() && (
                         <button
                             type="button"

@@ -43,6 +43,7 @@ type PlayerProps = {
     stream: string;
     position_seconds: number;
     next: string | null;
+    previous: string | null;
     live?: boolean;
     // the version picked on the item page; progress stays on the item
     source?: string;
@@ -149,6 +150,8 @@ export default function Player(props: PlayerProps) {
             .catch(() => undefined)
             .finally(() => router.back());
 
+    const previous = () => queuedBefore(props.item.Id) ?? props.previous;
+    const playPrevious = () => void router.visit(`/web/items/${previous()}/play`);
     const playNext = () => {
         if (next()) void router.visit(`/web/items/${next()}/play`);
     };
@@ -284,11 +287,7 @@ export default function Player(props: PlayerProps) {
         L: unlessLive(() => jump(1)),
         ...ratioKeys((r) => props.live || seek(total() * r)),
         N: playNext,
-        P: () => {
-            const prev = queuedBefore(props.item.Id);
-            if (prev) void router.visit(`/web/items/${prev}/play`);
-            else seek(0);
-        },
+        P: () => (previous() ? playPrevious() : seek(0)),
         '>': () => setRate(neighbourSpeed(video.playbackRate, 1)),
         '<': () => setRate(neighbourSpeed(video.playbackRate, -1)),
         PageUp: unlessLive(() => chapterJump(1)),
@@ -485,6 +484,7 @@ export default function Player(props: PlayerProps) {
                 fullscreen={fullscreen()}
                 pip={document.pictureInPictureEnabled}
                 next={Boolean(next())}
+                previous={Boolean(previous())}
                 chapters={chapters()}
                 itemId={props.item.Id}
                 trick={pickTrick(info() as TrickSource | null, media()?.Id ?? src())}
@@ -545,6 +545,7 @@ export default function Player(props: PlayerProps) {
                 onVolume={setVol}
                 onMute={toggleMute}
                 onNext={playNext}
+                onPrevious={playPrevious}
                 onChapter={chapterJump}
                 onMenu={(m) => ((speedFromSettings = false), setOpenMenu(openMenu() === m ? null : m))}
                 onFullscreen={() => void toggleFullscreen()}
