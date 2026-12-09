@@ -164,6 +164,8 @@ export function createStream(opts: StreamOptions) {
                 fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } },
                 manifestLoadingTimeOut: 20000,
                 backBufferLength: Infinity,
+                // A seek decodes from its fragment's key frame, seconds of frames on a slow decoder: hls.js's 2 s nudge restarted it there, forever.
+                highBufferWatchdogPeriod: 10,
                 lowLatencyMode: false,
                 startPosition: start ?? -1,
                 maxBufferLength: buffer,
@@ -183,5 +185,13 @@ export function createStream(opts: StreamOptions) {
         }, opts.fail);
     };
 
-    return { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession };
+    /** Where a seek to `sec` shows at once: the start of its HLS fragment, which opens on a key frame. A seek forward of `from` never lands behind it. */
+    const keyframe = (sec: number, from: number) => {
+        const frag = hls?.latestLevelDetails?.fragments.find((f) => sec >= f.start && sec < f.end);
+        if (!frag) return sec;
+        // A tenth past the start: the playlist's times are rounded to the millisecond, and a key frame a hair later sends the seek back a whole fragment.
+        return (sec > from && frag.start <= from ? frag.end : frag.start) + 0.1;
+    };
+
+    return { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession, keyframe };
 }

@@ -130,7 +130,7 @@ export default function Player(props: PlayerProps) {
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
-    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession } = createStream({
+    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession, keyframe } = createStream({
         video: () => video,
         itemId: src(),
         direct: props.stream,
@@ -175,8 +175,9 @@ export default function Player(props: PlayerProps) {
         if (video.paused) void video.play().catch(fail);
         else video.pause();
     };
+    // On a TV a seek lands on a key frame: a remote's jumps then show at once, with no seconds of frames decoded first.
     const seek = (sec: number) => {
-        video.currentTime = clamp(sec, 0, total() || Infinity);
+        video.currentTime = clamp(isTv() ? keyframe(sec, video.currentTime) : sec, 0, total() || Infinity);
     };
     const skip = (sec: number) => seek(video.currentTime + sec);
     const chapterJump = (dir: -1 | 1) => {
@@ -396,6 +397,8 @@ export default function Player(props: PlayerProps) {
         // Until the first `playing` of a load, `canplay` retries a refused or interrupted play(), as jellyfin-web does.
         let started = false;
         makeEventListener(video, 'loadstart', () => (started = false));
+        // hls.js recovering from a media error attaches a new source: it resumes where playback was, not at the page's start.
+        makeEventListener(video, 'timeupdate', () => video.currentTime && (startAt = video.currentTime));
         makeEventListener(video, 'loadedmetadata', () => {
             video.currentTime = startAt;
             video.play().catch(() => undefined);
