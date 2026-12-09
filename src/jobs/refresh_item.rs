@@ -31,19 +31,17 @@ pub struct RefreshItem {
 #[job(timeout = 30.minutes())]
 impl RefreshItem {
     async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
-        if self.replace_all_metadata && tmdb.key.is_some() {
-            if let Err(e) = identify(self.item_id, &tmdb, &server, self.replace_all_images).await {
+        if self.replace_all_metadata && tmdb.key.is_some()
+            && let Err(e) = identify(self.item_id, &tmdb, &server, self.replace_all_images).await {
                 tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
             }
-        }
-        if self.replace_all_metadata || self.full_refresh {
-            if let Some(item) = Item::find(self.item_id).await?.filter(|i| matches!(i.kind.as_str(), "MusicArtist" | "MusicAlbum")) {
+        if (self.replace_all_metadata || self.full_refresh)
+            && let Some(item) = Item::find(self.item_id).await?.filter(|i| matches!(i.kind.as_str(), "MusicArtist" | "MusicAlbum")) {
                 let language = metadata::language(&server).await?;
                 if let Err(e) = music_providers::refresh(item, &language, self.replace_all_metadata, self.replace_all_images).await {
                     tracing::warn!(item = %self.item_id, error = ?e, "music metadata refresh failed");
                 }
             }
-        }
         let below = Item::query().with(Item::media).filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };

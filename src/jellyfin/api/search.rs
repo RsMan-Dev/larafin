@@ -12,7 +12,7 @@ use crate::jellyfin::shape::Shape;
 use crate::models::{Item, Person, User};
 
 pub(crate) enum Hit {
-    Item(Item),
+    Item(Box<Item>),
     Person(Person),
     Genre(Uuid, String),
     Studio(String),
@@ -55,7 +55,7 @@ pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit
     }
     let base = conditions(user, query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let items = by_score(base, term).order_by(Item::id).limit(limit).get().await?;
-    let mut found: Vec<Candidate> = items.into_iter().map(|i| Candidate { score: score(&i.name, &key), id: i.id.simple().to_string(), sort: i.sort_name.clone(), hit: Hit::Item(i) }).collect();
+    let mut found: Vec<Candidate> = items.into_iter().map(|i| Candidate { score: score(&i.name, &key), id: i.id.simple().to_string(), sort: i.sort_name.clone(), hit: Hit::Item(Box::new(i)) }).collect();
     // shortcut: the provider ranks before the other filters apply, here they narrow the items first; people, genres
     // and studios match none of them so they leave. Rank on the bare search if a client combines both.
     let mut bare = query.clone();
@@ -128,7 +128,7 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
     for c in window {
         match c.hit {
             Hit::Item(item) => {
-                kept.push(item);
+                kept.push(*item);
                 order.push(None);
             }
             other => order.push(Some(other)),

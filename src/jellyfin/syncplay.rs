@@ -354,7 +354,7 @@ impl Groups {
         let Some(id) = self.member_of.remove(&session) else { return };
         let Some(group) = self.by_id.get_mut(&id) else { return };
         let name = group.members.remove(&session).unwrap_or_default();
-        (group.ready.remove(&session), group.ignore_wait.remove(&session));
+        group.ready.remove(&session); group.ignore_wait.remove(&session);
         update(session, id, "GroupLeft", id.simple().to_string());
         group.to_all("UserLeft", name);
         if group.members.is_empty() {

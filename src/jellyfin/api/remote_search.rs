@@ -160,11 +160,10 @@ pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Para
         if wanted.is_some_and(|w| !w.eq_ignore_ascii_case(name)) || (name == TMDB && tmdb.key.is_none()) {
             continue;
         }
-        if let Some(options) = &options {
-            if !enabled(options.as_ref(), kind, name) {
+        if let Some(options) = &options
+            && !enabled(options.as_ref(), kind, name) {
                 continue;
             }
-        }
         let list = match name {
             TMDB => tmdb_search(kind, &tmdb, &info, &language).await,
             OMDB => omdb_search(kind, &info).await,

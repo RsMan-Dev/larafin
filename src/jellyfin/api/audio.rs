@@ -38,10 +38,7 @@ pub async fn universal(Authenticated(user): Authenticated<User>, Params(id): Par
         let query = request.uri().query().unwrap_or_default();
         return Ok(Redirect::to(format!("/audio/{id}/main.m3u8?{query}")).into_response().into());
     }
-    let format = match q.transcoding_container.as_deref() {
-        Some(c @ ("aac" | "opus")) => c,
-        _ => "mp3",
-    };
+    let format = q.transcoding_container.as_deref().unwrap_or("mp3");
     let bytes = hls::encode_audio(&transcoding.ffmpeg, &item.local_path()?, format, None).await?;
     Ok(bytes.with_header("content-type", mime(format)).into())
 }

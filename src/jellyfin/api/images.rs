@@ -124,8 +124,10 @@ pub struct UserImageQuery {
     user_id: Option<String>,
 }
 
+type SizedPath = (String, String, usize, String, String, u32, u32, String, String);
+
 /// `GET /items/{id}/images/{type}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}`: the old form, sizes in the path.
-pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<(String, String, usize, String, String, u32, u32, String, String)>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
+pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<SizedPath>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
     let query = ImageQuery { max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90, tag: Some(tag) };
     item(Params((id, kind, Some(index))), Query(query), request).await
 }

@@ -125,8 +125,8 @@ async fn root_folder(user: &User, server_id: &str) -> laravel::Result<View> {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Ancestor {
-    Item(Item),
-    Folder(View),
+    Item(Box<Item>),
+    Folder(Box<View>),
 }
 
 /// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
@@ -143,14 +143,13 @@ pub async fn ancestors(Authenticated(user): Authenticated<User>, Params(id): Par
         item = found;
     }
     let view = listing::view(&mut parents, &user, &server.id, Shape::full()).await?;
-    let mut out: Vec<Ancestor> = parents.into_iter().map(Ancestor::Item).collect();
-    if let Some(library) = item.library_id.map(Library::find) {
-        if let Some(library) = library.await? {
+    let mut out: Vec<Ancestor> = parents.into_iter().map(|i| Ancestor::Item(Box::new(i))).collect();
+    if let Some(library) = item.library_id.map(Library::find)
+        && let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
-            out.push(Ancestor::Folder(items::view(&library, children as i64, &server.id)));
+            out.push(Ancestor::Folder(Box::new(items::view(&library, children as i64, &server.id))));
         }
-    }
-    out.push(Ancestor::Folder(root_folder(&user, &server.id).await?));
+    out.push(Ancestor::Folder(Box::new(root_folder(&user, &server.id).await?)));
     Ok(Scoped(view, out))
 }
 

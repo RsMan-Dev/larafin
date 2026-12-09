@@ -139,7 +139,7 @@ impl Options {
 // Value: the section as the dashboard stored it, to write back with one key changed.
 async fn stored() -> laravel::Result<serde_json::Value> {
     let config = laravel::config();
-    dashboard::section("livetv", &config.section::<Server>()).await
+    dashboard::section("livetv", config.section::<Server>()).await
 }
 
 /// A dashboard folder (`/media/...`) on the media disk; the media root itself is refused.

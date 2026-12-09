@@ -118,6 +118,11 @@ impl Default for UserPolicy {
     }
 }
 
+/// The user's policy, with the admin and disabled flags taken from their columns.
+pub fn policy(user: &super::User) -> UserPolicy {
+    UserPolicy { is_administrator: user.is_admin, is_disabled: user.is_disabled, ..user.policy.clone().unwrap_or_default() }
+}
+
 #[cfg(test)]
 mod tests {
     use super::UserPolicy;
@@ -150,9 +155,4 @@ mod tests {
         keys.sort();
         assert_eq!(keys, expected);
     }
-}
-
-/// The user's policy, with the admin and disabled flags taken from their columns.
-pub fn policy(user: &super::User) -> UserPolicy {
-    UserPolicy { is_administrator: user.is_admin, is_disabled: user.is_disabled, ..user.policy.clone().unwrap_or_default() }
 }

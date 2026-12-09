@@ -331,7 +331,7 @@ fn host_info(host: TunerHost) -> TunerHostInfo {
 /// Writes the tuners into `livetv.json`'s `TunerHosts`, where Jellyfin keeps them and the dashboard lists them from.
 async fn store_tuner_hosts() -> laravel::Result<()> {
     let hosts: Vec<TunerHostInfo> = TunerHost::query().get().await?.into_iter().map(host_info).collect();
-    let mut stored = dashboard::section("livetv", &laravel::config().section::<Server>()).await?;
+    let mut stored = dashboard::section("livetv", laravel::config().section::<Server>()).await?;
     stored["TunerHosts"] = serde_json::to_value(hosts)?;
     dashboard::save("livetv", &stored).await
 }
@@ -576,7 +576,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
     let now = laravel::now().timestamp();
     let mut base = Program::query();
     if let Some(ids) = &q.channel_ids {
-        let ids: Vec<Uuid> = csv_ids(&ids);
+        let ids: Vec<Uuid> = csv_ids(ids);
         base = base.filter(Program::channel_id.is_in(&ids));
     }
     if let Some(at) = when(&q.min_start_date)? {
@@ -717,7 +717,7 @@ pub async fn stream_info(Authenticated(me): Authenticated<User>, Query(q): Query
 /// `GET /videos/{id}/{master,main,live}.m3u8`: a channel plays live through `live_tv::hls`; anything else goes to `playback::playlist`.
 pub async fn playlist(Authenticated(me): Authenticated<User>, Params(id): Params<String>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let Some(channel) = find_channel(&id).await? else {
-        return playback::playlist(Authenticated(me), Params(id), output, transcoding, request).await.map(Into::into);
+        return playback::playlist(Authenticated(me), Params(id), output, transcoding, request).await;
     };
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
@@ -731,15 +731,13 @@ pub async fn playlist(Authenticated(me): Authenticated<User>, Params(id): Params
 
 /// `GET /videos/{id}/hls/live/{n}.ts`: a live segment; other HLS segments go to `playback::segment`.
 pub async fn segment(Authenticated(me): Authenticated<User>, Params((id, playlist, segment)): Params<(String, String, String)>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
-    if playlist == "live" {
-        if let Some(channel) = find_channel(&id).await? {
+    if playlist == "live"
+        && let Some(channel) = find_channel(&id).await? {
             me.authorize(AdminPolicy::live_tv_access, ()).await?;
             let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
             return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t").into());
         }
-    }
-    playback::segment(Authenticated(me), Params((id, playlist, segment)), output, transcoding, request).await.map(Into::into)
-}
+    playback::segment(Authenticated(me), Params((id, playlist, segment)), output, transcoding, request).await}
 
 async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
     match resources::parse_id(id) {

@@ -116,7 +116,7 @@ async fn settings(jf: &Jellyfin) -> laravel::Result<()> {
     let server = config.section::<crate::config::server::Server>();
     for file in files {
         let Some(key) = file.rsplit('/').next().and_then(|f| f.strip_suffix(".json")) else { continue };
-        let body = crate::jellyfin::api::dashboard::section(key, &server).await?;
+        let body = crate::jellyfin::api::dashboard::section(key, server).await?;
         let path = if key == "system" { "/System/Configuration".to_owned() } else { format!("/System/Configuration/{key}") };
         // Some sections are larafin's own (tasks keeps its scheduler state): Jellyfin answers 500 to a key it has no store for.
         if !jf.at(client::get(jf.url(&path))).await?.successful() {

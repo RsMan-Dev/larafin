@@ -70,11 +70,10 @@ async fn enabled(id: Uuid) -> laravel::Result<Option<(Item, Value, Option<String
 async fn try_save(id: Uuid) -> laravel::Result<()> {
     let Some((item, options, series)) = enabled(id).await? else { return Ok(()) };
     let savers = &options["MetadataSavers"];
-    if savers.is_null() || savers.as_array().is_some_and(|list| list.iter().any(|s| s.as_str() == Some("Nfo"))) {
-        if let Some(path) = nfo_path(&item, series.as_deref()).await? {
+    if (savers.is_null() || savers.as_array().is_some_and(|list| list.iter().any(|s| s.as_str() == Some("Nfo"))))
+        && let Some(path) = nfo_path(&item, series.as_deref()).await? {
             write(&path, document(&item).into_bytes()).await;
         }
-    }
     let alone = item.kind == "Movie" && alone(&item);
     let mut kinds = HashSet::new();
     for image in item.images.iter().flat_map(|i| i.iter()).filter(|i| kinds.insert(i.kind.clone())) {

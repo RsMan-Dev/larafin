@@ -419,7 +419,8 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     let mut view = listing::view(&mut artists, user, server_id, shape).await?;
     // One pass over the tracks: each artist of a track gets its run time, as Jellyfin sums it.
     let of_page = artists.iter().map(|a| Item::artists.json_contains(a.name.as_str())).reduce(|a, b| a | b);
-    let tracks: Vec<(Option<db::Json<Vec<String>>>, Option<i64>)> = match of_page {
+    type TrackRow = (Option<db::Json<Vec<String>>>, Option<i64>);
+    let tracks: Vec<TrackRow> = match of_page {
         Some(of_page) => Item::query().filter(Item::kind.eq("Audio") & of_page).get().await?.into_iter().map(|t| (t.artists, t.duration_ticks)).collect(),
         None => Vec::new(),
     };
@@ -660,7 +661,7 @@ impl SearchHint {
         hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");
         hint.series = series;
-        hint.run_time_ticks = resources::run_time_ticks(&item);
+        hint.run_time_ticks = resources::run_time_ticks(item);
         hint
     }
 }

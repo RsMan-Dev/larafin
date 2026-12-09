@@ -466,11 +466,10 @@ pub(crate) async fn log(user: &User, item: &Item, request: &Request, stopped: bo
         (media, false) => format!("{media}Playback"),
     };
     let mut name = item.name.clone();
-    if let Some(series) = item.series_id.filter(|_| item.kind == "Episode") {
-        if let Some(series) = Item::find(series).await? {
+    if let Some(series) = item.series_id.filter(|_| item.kind == "Episode")
+        && let Some(series) = Item::find(series).await? {
             name = format!("{} - {name}", series.name);
         }
-    }
     if let Some(artist) = item.artists.as_ref().and_then(|a| a.first()) {
         name = format!("{artist} - {name}");
     }

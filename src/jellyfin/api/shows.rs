@@ -232,7 +232,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
         }
         let kept: HashSet<Uuid> = kept.pluck(Item::id).await?.into_iter().collect();
         rows.extend(again.into_iter().filter(|(id, _)| kept.contains(id)));
-        rows.sort_by(|a, b| b.1.cmp(&a.1));
+        rows.sort_by_key(|a| std::cmp::Reverse(a.1));
         let total = rows.len() as u64;
         (rows.into_iter().skip(start as usize).take(limit.map_or(usize::MAX, |l| l as usize)).map(|(id, _)| id).collect(), total)
     } else {

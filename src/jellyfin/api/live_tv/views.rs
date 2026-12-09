@@ -30,12 +30,14 @@ impl ChannelView {
     }
 }
 
+type TimerStatus = (Option<String>, Option<String>, Option<String>);
+
 /// What a programme response knows beyond the programmes: the server, and the timers that record them.
 #[derive(Default)]
 pub struct ProgramView {
     pub server_id: String,
     /// By programme id: the timer id, the series timer id and the status a timer shows.
-    pub timers: HashMap<Uuid, (Option<String>, Option<String>, Option<String>)>,
+    pub timers: HashMap<Uuid, TimerStatus>,
     /// Lists show Genres only when `Fields` asks for them, as Jellyfin's.
     pub hide_genres: bool,
     /// By channel id, the names a single programme or a timer's programme shows; lists show none, as Jellyfin's.

@@ -178,11 +178,10 @@ async fn musicbrainz_search(entity: &str, query: &str, key: &str) -> laravel::Re
 
 /// The MusicBrainz artist its id names, else the artists found by name (accents retried), as the provider does.
 pub(crate) async fn search_musicbrainz_artist(mbid: Option<&str>, name: &str) -> laravel::Result<Vec<Value>> {
-    if let Some(id) = mbid {
-        if let Ok(artist) = musicbrainz(&format!("artist/{id}"), &[("inc", "aliases")]).await {
+    if let Some(id) = mbid
+        && let Ok(artist) = musicbrainz(&format!("artist/{id}"), &[("inc", "aliases")]).await {
             return Ok(vec![artist]);
         }
-    }
     if name.is_empty() {
         return Ok(vec![]);
     }
@@ -197,13 +196,12 @@ pub(crate) async fn search_musicbrainz_artist(mbid: Option<&str>, name: &str) ->
 /// else a release search by name and artist (or by the album artist's id).
 pub(crate) async fn search_musicbrainz_album(ids: &BTreeMap<String, String>, name: &str, album_artist: &str) -> laravel::Result<Vec<Value>> {
     const INC: &[(&str, &str)] = &[("inc", "artists+release-groups")];
-    if let Some(release) = ids.get("MusicBrainzAlbum") {
-        if let Ok(found) = musicbrainz(&format!("release/{release}"), INC).await {
+    if let Some(release) = ids.get("MusicBrainzAlbum")
+        && let Ok(found) = musicbrainz(&format!("release/{release}"), INC).await {
             return Ok(vec![found]);
         }
-    }
-    if let Some(group) = ids.get("MusicBrainzReleaseGroup") {
-        if let Ok(found) = musicbrainz(&format!("release-group/{group}"), &[("inc", "releases")]).await {
+    if let Some(group) = ids.get("MusicBrainzReleaseGroup")
+        && let Ok(found) = musicbrainz(&format!("release-group/{group}"), &[("inc", "releases")]).await {
             let mut releases = vec![];
             for id in found["releases"].as_array().into_iter().flatten().filter_map(|r| r["id"].as_str()) {
                 if let Ok(full) = musicbrainz(&format!("release/{id}"), INC).await {
@@ -212,7 +210,6 @@ pub(crate) async fn search_musicbrainz_album(ids: &BTreeMap<String, String>, nam
             }
             return Ok(releases);
         }
-    }
     // Same query as MusicBrainzAlbumProvider, its trailing `c` included.
     let name = name.replace('"', "");
     let query = match ids.get("MusicBrainzAlbumArtist") {

@@ -31,7 +31,7 @@ pub fn folder() -> std::path::PathBuf {
 }
 
 fn logs() -> laravel::Result<Disk> {
-    Ok(storage::build(LocalDisk::new(folder()))?)
+    storage::build(LocalDisk::new(folder()))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

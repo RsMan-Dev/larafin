@@ -34,7 +34,7 @@ impl Hooks for Person {
         if let Some(key) = person.get(Person::name).map(|name| name.to_ascii_lowercase()) {
             person.set(Person::sort_name, key);
         }
-        if let Some(key) = person.get(Person::name).map(|name| crate::models::Item::search_key(&name)) {
+        if let Some(key) = person.get(Person::name).map(|name| crate::models::Item::search_key(name)) {
             person.set(Person::search_name, key);
         }
         Ok(())

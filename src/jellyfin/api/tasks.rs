@@ -240,7 +240,7 @@ enum Shown {
 /// The payloads of the queued jobs, read once per request: a task is `Running` when its job appears in one.
 #[laravel::once]
 async fn queued_payloads() -> laravel::Result<Vec<String>> {
-    Ok(db::table("jobs").pluck("payload").await?)
+    db::table("jobs").pluck("payload").await
 }
 
 /// Whether a payload is one of the task's jobs; `RunTask` payloads also carry the task id.
@@ -368,8 +368,8 @@ pub async fn stop(Authenticated(me): Authenticated<User>, Params(id): Params<Str
     me.authorize(AdminPolicy::manage, ()).await?;
     let &Spec { id, job, .. } = describe(&id)?;
     if job == "RunTask" {
-        if laravel::cache::get::<f64>(&task_work::progress_key(&id)).await?.is_some() {
-            laravel::cache::put(&task_work::cancel_key(&id), true, 1.days()).await?;
+        if laravel::cache::get::<f64>(&task_work::progress_key(id)).await?.is_some() {
+            laravel::cache::put(&task_work::cancel_key(id), true, 1.days()).await?;
         }
         db::table("jobs").filter(col("payload").contains(job) & col("payload").contains(format!("\"{id}\""))).delete().await?;
     } else {
@@ -417,7 +417,7 @@ pub async fn boot() -> laravel::Result<()> {
         return Ok(());
     }
     let config = laravel::config();
-    run_tasks(&config.section::<Server>(), true).await
+    run_tasks(config.section::<Server>(), true).await
 }
 
 async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {

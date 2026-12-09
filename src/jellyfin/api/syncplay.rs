@@ -188,7 +188,7 @@ async fn step(user: &User, input: ValidRequest<Body>, forward: bool) -> laravel:
             false if at > 0 => Some(at - 1),
             false => wrap.then_some(len - 1),
         };
-        to.map(|to| g.go_to(to, if forward { "NextItem" } else { "PreviousItem" }));
+        if let Some(to) = to { g.go_to(to, if forward { "NextItem" } else { "PreviousItem" }) }
     });
     Ok(NoContent)
 }

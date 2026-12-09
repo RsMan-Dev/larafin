@@ -195,7 +195,6 @@ fn policy(u: &UserRow, flag: impl Fn(i64, bool) -> bool, list: impl Fn(i64) -> V
         sync_play_access: ["CreateAndJoinGroups", "JoinGroups", "None"].get(u.SyncPlayAccess as usize).unwrap_or(&"CreateAndJoinGroups").to_string(),
         authentication_provider_id: u.AuthenticationProviderId.clone(),
         password_reset_provider_id: u.PasswordResetProviderId.clone(),
-        ..d
     }
 }
 
@@ -219,7 +218,6 @@ fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfigur
         audio_language_preference: u.AudioLanguagePreference.clone(),
         // Jellyfin falls back to its first receiver for an unknown id.
         cast_receiver_id: Some(u.CastReceiverId.clone().filter(|c| c == "6F511C87").unwrap_or_else(|| "F007D354".into())),
-        ..UserConfiguration::default()
     }
 }
 

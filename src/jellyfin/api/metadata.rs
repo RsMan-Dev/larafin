@@ -110,7 +110,7 @@ pub(crate) fn year(date: &Value) -> Option<i32> {
 }
 
 async fn by_id(id: &str) -> laravel::Result<Item> {
-    Ok(Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?)
+    Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
 }
 
 async fn visible_by_id(id: &str, user: &User) -> laravel::Result<Item> {
@@ -418,7 +418,7 @@ pub async fn images(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 fn supports(provider: &Provider, kind: Option<&str>) -> bool {
-    kind.is_none_or(|t| provider.supported_images.iter().any(|s| *s == t))
+    kind.is_none_or(|t| provider.supported_images.contains(&t))
 }
 
 /// Sorts a picture in the metadata language first, then English, then the ones without language.

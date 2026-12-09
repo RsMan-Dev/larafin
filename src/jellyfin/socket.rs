@@ -16,7 +16,8 @@ use crate::config::server::Server;
 use crate::models::Device;
 
 /// Open sockets by session (device row) id, with their user.
-static OPEN: LazyLock<Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>> = LazyLock::new(Default::default);
+type Sockets = Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>;
+static OPEN: LazyLock<Sockets> = LazyLock::new(Default::default);
 
 /// The envelope of every message; `data` is a struct with PascalCase keys.
 #[derive(Serialize, schemars::JsonSchema)]
@@ -88,7 +89,7 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
                     Some("KeepAlive") => drop(out.send(message("KeepAlive", ()))),
                     Some("SessionsStart") => {
                         let every = msg["Data"].as_str().and_then(|d| d.split(',').nth(1)?.parse().ok()).unwrap_or(1500u64).max(500);
-                        sessions.replace(laravel::task::spawn(push_sessions(device.user_id, out.clone(), every, server.clone()))).map(|t| t.abort());
+                        if let Some(t) = sessions.replace(laravel::task::spawn(push_sessions(device.user_id, out.clone(), every, server.clone()))) { t.abort() }
                     }
                     Some("SessionsStop") => drop(sessions.take().map(|t| t.abort())),
                     _ => {}
@@ -96,7 +97,7 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
             }
         }
     }
-    sessions.map(|t| t.abort());
+    if let Some(t) = sessions { t.abort() }
     // A reconnection of the same device has replaced this socket: its entry and its group stay.
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     if open.get(&device.id).is_some_and(|(_, sender)| sender.same_channel(&out)) {

@@ -24,7 +24,7 @@ pub(super) async fn sections(dir: &Path) -> laravel::Result<Vec<(String, Value)>
         let Some(key) = path.file_stem().and_then(|s| s.to_str()).filter(|_| path.extension().is_some_and(|e| e == "xml")) else { continue };
         let Some(root) = tree(&tokio::fs::read_to_string(&path).await?) else { continue };
         let key = key.to_ascii_lowercase();
-        out.push((key.clone(), xml_value(&root, Some(&crate::jellyfin::api::dashboard::defaults(&key, &server)))));
+        out.push((key.clone(), xml_value(&root, Some(&crate::jellyfin::api::dashboard::defaults(&key, server)))));
     }
     Ok(out)
 }

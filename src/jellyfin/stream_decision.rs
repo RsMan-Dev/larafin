@@ -422,8 +422,8 @@ pub fn decide(source: &mut MediaSourceJson, c: &Choice) -> Plan {
         }
     }
     plan.reasons = reasons;
-    if plan.method == Method::Transcode {
-        if let Some(t) = transcode_profile(c, source, video.as_ref(), audio.as_ref()) {
+    if plan.method == Method::Transcode
+        && let Some(t) = transcode_profile(c, source, video.as_ref(), audio.as_ref()) {
             from_transcoding_profile(source, &mut plan, t);
             let container = t.container.as_deref();
             build_stream(&mut plan, c, source, video.as_ref(), audio.clone(), &candidates, container, t.video_codec.as_deref(), t.audio_codec.as_deref());
@@ -437,7 +437,6 @@ pub fn decide(source: &mut MediaSourceJson, c: &Choice) -> Plan {
                 plan.apply_conditions(&t.conditions, None);
             }
         }
-    }
     source.container = single_container(source.container.as_deref(), p, chosen);
     plan
 }
@@ -516,8 +515,8 @@ fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option
         }
         if let Some(a) = audio.filter(|_| c.allow_audio_stream_copy) {
             for codec in resources::csv(t.audio_codec.as_deref().unwrap_or_default()).iter().map(String::as_str) {
-                let same = eq(a.codec.as_deref(), Some(&codec));
-                let r = if dp::video_audio_failures(p, container, Some(&codec), a, Some(false)) != 0 { 3 } else if same { 1 } else { 2 };
+                let same = eq(a.codec.as_deref(), Some(codec));
+                let r = if dp::video_audio_failures(p, container, Some(codec), a, Some(false)) != 0 { 3 } else if same { 1 } else { 2 };
                 rank.1 = rank.1.min(r);
                 if rank.1 == 1 {
                     break;
