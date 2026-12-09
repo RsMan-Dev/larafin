@@ -123,3 +123,22 @@ async fn a_removed_book_takes_its_stored_cover_along(_app: Application) -> larav
     assert!(!disk.exists(&cover).await?, "the stored cover goes with its book");
     Ok(())
 }
+
+fn lone_film_app() -> Application {
+    media_app("lock", &[("movies/Alien (1979)/Alien (1979).mkv", "")])
+}
+
+#[laravel::test(app = lone_film_app)]
+async fn a_library_is_not_scanned_twice_at_once(_app: Application) -> laravel::Result<()> {
+    use laravel::time::ToSpan;
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let running = laravel::cache::lock(&format!("scan-library:{}", films.id), 1.hours())?;
+    assert!(running.acquire().await?);
+    app::jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
+    assert_eq!(Item::query().count().await?, 0, "a scan already running keeps the second one waiting");
+
+    running.release().await?;
+    app::jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
+    assert_eq!(Item::query().count().await?, 1);
+    Ok(())
+}

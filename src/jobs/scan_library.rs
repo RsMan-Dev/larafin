@@ -1,7 +1,8 @@
 use laravel::config::Section;
-use laravel::queue::{Queueable, job};
+use laravel::cache;
+use laravel::queue::{Attempt, IntoMiddleware, Next, Queueable, job, middleware};
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 
 use crate::config::transcoding::Transcoding;
 use crate::jobs::{ExtractChapterImages, ExtractPrimary, GenerateTrickplay, IdentifyItem, RefreshItem};
@@ -15,8 +16,22 @@ pub struct ScanLibrary {
     pub library_id: Uuid,
 }
 
-#[job(timeout = 12.hours())]
+/// One scan of a library at a time: two would create the same items, whose ids come from their paths. The second
+/// waits for the first, so the changes made meanwhile are still read.
+#[middleware]
+async fn one_scan_per_library(attempt: &Attempt, next: Next, library_id: Uuid) -> laravel::Result<()> {
+    if cache::lock(&format!("scan-library:{library_id}"), 12.hours())?.get(|| next.run()).await?.is_none() {
+        attempt.release(1.minutes());
+    }
+    Ok(())
+}
+
+#[job(timeout = 12.hours(), retry_for = 1.days(), max_errors = 1)]
 impl ScanLibrary {
+    fn middleware(&self) -> impl IntoMiddleware {
+        one_scan_per_library(self.library_id)
+    }
+
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
         let library = Library::find_or_fail(self.library_id).await?;
         let counts = scan::scan(&library, &transcoding.ffprobe).await?;
