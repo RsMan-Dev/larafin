@@ -168,7 +168,7 @@ pub struct Approval {
 /// `POST /quick_connect/authorize?code=`: approves for oneself; an admin may approve for another user.
 pub async fn authorize(Authenticated(me): Authenticated<User>, Query(query): Query<Approval>) -> laravel::Result<Json<bool>> {
     active().await?;
-    let user = query.user_id.as_deref().and_then(parse_id).unwrap_or(me.id);
+    let user = query.user_id.as_deref().map_or(Some(me.id), parse_id).or_abort(400)?;
     if user != me.id {
         me.authorize(AdminPolicy::manage, ()).await?;
     }
@@ -202,11 +202,12 @@ pub async fn redeem(secret: &str) -> laravel::Result<Option<User>> {
     if !available().await? {
         return Ok(None);
     }
-    let Some(entry) = cache::get::<Pending>(&format!("quick-connect:{secret}")).await? else { return Ok(None) };
-    let Some(id) = entry.user else { return Ok(None) };
+    let key = format!("quick-connect:{secret}");
+    // An unapproved secret stays for the client still polling; an approved one is taken once, even by two racing sign-ins.
+    let Some(Pending { user: Some(_), .. }) = cache::get::<Pending>(&key).await? else { return Ok(None) };
+    let Some(Pending { user: Some(id), code, .. }) = cache::pull::<Pending>(&key).await? else { return Ok(None) };
     let Some(mut user) = User::find(id).await?.filter(|u| !u.is_disabled) else { return Ok(None) };
-    cache::forget(&format!("quick-connect:{secret}")).await?;
-    cache::forget(&format!("quick-connect:code:{}", entry.code)).await?;
+    cache::forget(&format!("quick-connect:code:{code}")).await?;
     laravel::model::update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     Ok(Some(user))
 }

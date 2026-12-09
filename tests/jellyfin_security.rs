@@ -51,10 +51,12 @@ async fn wrong_passwords_lock_the_account_out(app: Application) -> laravel::Resu
     // -1 never locks out.
     let mut other = User::factory().create().await?;
     with_policy(&mut other, UserPolicy { login_attempts_before_lockout: -1, ..Default::default() }).await?;
+    // Another address: the sign-in throttle allows ten a minute from each.
+    let other_in = |pw: &str| app.post("/Users/AuthenticateByName").with_ip([198, 51, 100, 2]).header("authorization", auth("d1")).json(json!({ "Username": other.name, "Pw": pw }));
     for _ in 0..5 {
-        sign_in(&app, &other.name, "wrong", "d1").await.assert_unauthorized();
+        other_in("wrong").await.assert_unauthorized();
     }
-    sign_in(&app, &other.name, "password", "d1").await.assert_ok();
+    other_in("password").await.assert_ok();
     Ok(())
 }
 

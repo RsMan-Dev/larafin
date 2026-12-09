@@ -55,7 +55,7 @@ pub async fn start(input: ValidRequest<Forgot>) -> laravel::Result<Json<ResetSta
     if !crate::jellyfin::access::local(input.request().ip()).await? {
         return Ok(Json(none("InNetworkRequired")));
     }
-    let Some(user) = User::first_where(User::name.eq(&input.entered_username)).await?.filter(|u| !u.is_disabled) else {
+    let Some(user) = User::named(&input.entered_username).await?.filter(|u| !u.is_disabled) else {
         return Ok(Json(none("ContactAdmin")));
     };
     let pin = laravel::str::uuid().simple().to_string()[..8].to_owned();

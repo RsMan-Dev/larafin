@@ -9,7 +9,12 @@ use crate::models::User;
 
 /// A hash imported from Jellyfin is checked once, then replaced by a Laravel hash.
 pub async fn upgrade_imported(user: &mut User, password: &str) -> laravel::Result<bool> {
-    if !user.password.as_str().starts_with("$PBKDF2") || !verify(user.password.as_str(), password) {
+    if !user.password.as_str().starts_with("$PBKDF2") {
+        return Ok(false);
+    }
+    let (stored, given) = (user.password.as_str().to_owned(), password.to_owned());
+    // 210000 rounds of PBKDF2 would stall the async runtime.
+    if !laravel::task::spawn_blocking(move || verify(&stored, &given)).await? {
         return Ok(false);
     }
     update!(user { password: password }).await?;
@@ -18,7 +23,9 @@ pub async fn upgrade_imported(user: &mut User, password: &str) -> laravel::Resul
 
 /// Keeps a Jellyfin hash of a password just set or checked, so the account can go back to Jellyfin.
 pub async fn keep(user: &mut User, password: &str) -> laravel::Result<()> {
-    update!(user { jellyfin_password: Some(hash(password)) }).await?;
+    let password = password.to_owned();
+    let hashed = laravel::task::spawn_blocking(move || hash(&password)).await?;
+    update!(user { jellyfin_password: Some(hashed) }).await?;
     Ok(())
 }
 
