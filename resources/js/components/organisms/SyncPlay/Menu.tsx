@@ -1,11 +1,11 @@
 import { usePage } from '../../../lib/inertia';
-import { For, Show, createEffect, createResource, createSignal, onMount } from 'solid-js';
+import { For, Show, createEffect, createResource, createSignal } from 'solid-js';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { loadUser } from '../Preferences/common';
 import type { SharedProps } from '../../../types';
 import Icon from '../../atoms/Icon';
 import Settings from './Settings';
-import { connect, group, groups, join, notice, post } from './sync';
+import { connect, disconnect, group, groups, join, notice, post } from './sync';
 import { Syncplay_create, Syncplay_leave } from '../../../api/apis/Syncplay';
 import { t } from '../../../lib/i18n';
 
@@ -17,11 +17,15 @@ export default function SyncPlayButton(props: { class: string }) {
     const [access] = createResource(() => loadUser().then((u) => String(u.Policy.SyncPlayAccess ?? 'None'), () => 'None'));
     const [list, { refetch }] = createResource(open, (o) => (o ? groups() : []));
 
-    onMount(() => {
+    let menu: HTMLDivElement | undefined;
+    // Escape listens only while the menu is open; the first entry takes the focus.
+    createEffect(() => {
+        if (!open()) return;
         makeEventListener(window, 'keydown', (e) => e.key === 'Escape' && setOpen(false));
+        queueMicrotask(() => menu?.querySelector<HTMLElement>('[data-nav]')?.focus());
     });
     const enabled = () => access() && access() !== 'None';
-    createEffect(() => enabled() && page.props.api && connect(page.props.api.token));
+    createEffect(() => (enabled() && page.props.api ? connect(page.props.api.token) : disconnect()));
     const act = (fn: () => Promise<unknown>) => void fn().then(() => (setOpen(false), refetch()));
 
     return (
@@ -32,7 +36,7 @@ export default function SyncPlayButton(props: { class: string }) {
             {open() && (
                 <>
                     <div class="fixed inset-0 z-50" onClick={() => setOpen(false)} />
-                    <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
+                    <div ref={(el) => (menu = el)} class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
                         <Show
                             when={group()}
                             fallback={

@@ -53,22 +53,19 @@ export function rememberPicks(id: string) {
     );
 }
 
-const shuffled = <T>(list: T[]): T[] => {
-    const out = [...list];
-    for (let i = out.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [out[i], out[j]] = [out[j], out[i]];
-    }
-    return out;
-};
+/** Every playable descendant of a folder, artist or genre (or the item itself), in `sortBy` order. */
+export async function descendantIds(item: Entry, sortBy: string): Promise<string[]> {
+    const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
+    const scope =
+        item.Type === 'MusicArtist' ? { artistIds: item.Id } : item.Type === 'MusicGenre' || item.Type === 'Genre' ? { GenreIds: item.Id } : { parentId: item.Id };
+    const found = await Items_indexUsersByUserId({ path: { userId: userId() }, query: { recursive: true, includeItemTypes: media, limit: 300, sortBy, ...scope } });
+    return found.Items.map((i) => i.Id);
+}
 
 /** "Mélanger": every playable descendant (or the item itself), in random order. */
 export async function shuffle(item: Entry) {
     if (item.Type === 'PhotoAlbum') return playPhotos(await photoIds({ parentId: item.Id, sortBy: 'Random' }), true);
-    const media = item.Type === 'MusicArtist' || item.Type === 'MusicGenre' ? 'Audio' : 'Audio,Movie,Episode,Video';
-    const scope = item.Type === 'MusicArtist' ? { artistIds: item.Id } : item.Type === 'MusicGenre' ? { GenreIds: item.Id } : { parentId: item.Id };
-    const found = await Items_indexUsersByUserId({ path: { userId: userId() }, query: { recursive: true, includeItemTypes: media, limit: 300, ...scope } });
-    playIds(shuffled(found.Items.map((i) => i.Id)));
+    playIds(await descendantIds(item, 'Random'));
 }
 
 /** "Lire" on a photo or photo album opens the slideshow; `shuffle` starts its timed advance. */

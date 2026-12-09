@@ -1,7 +1,7 @@
 import { Link } from '../../../lib/inertia';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makePersisted } from '@solid-primitives/storage';
-import { For, Show, createResource, createSignal, onMount } from 'solid-js';
+import { For, Show, createEffect, createResource, createSignal, onMount } from 'solid-js';
 import { userId } from '../../../lib/api';
 import Icon from '../../atoms/Icon';
 import { t } from '../../../lib/i18n';
@@ -23,6 +23,8 @@ export default function CastMenu() {
     const [list] = createResource(() => open() && !target(), (go) => (go ? listTargets().catch(() => [] as Target[]) : []));
 
     onMount(() => makeEventListener(window, 'keydown', (e: KeyboardEvent) => e.key === 'Escape' && close()));
+    let menu: HTMLDivElement | undefined;
+    createEffect(() => open() && queueMicrotask(() => menu?.querySelector<HTMLElement>('[data-nav]')?.focus()));
 
     const close = () => (setOpen(false), setAsk(false));
     const disconnect = () => (setTarget(null), close());
@@ -43,7 +45,7 @@ export default function CastMenu() {
             {open() && (
                 <>
                     <button type="button" tabIndex={-1} aria-label={t('common.close')} class="bare fixed inset-0 z-50" onClick={close} />
-                    <div class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
+                    <div ref={(el) => (menu = el)} class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
                         {!target() && (
                             <>
                                 <p class="label px-4 pt-4">{t('player.cast.title')}</p>

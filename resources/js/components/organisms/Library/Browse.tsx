@@ -1,5 +1,6 @@
 import { Link } from '../../../lib/inertia';
-import { createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { createEffect, createResource, createSignal, For, lazy, onCleanup, Show } from 'solid-js';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import { formatRuntime, isItem, yearLine, type Entry } from '../../../lib/items';
 import type { View } from '../../../api/types.gen';
@@ -48,6 +49,17 @@ export default function Browse(props: {
     const page = () => Number(p().get('page') ?? 1);
     const letter = () => p().get('letter') ?? undefined;
     const [menu, setMenu] = createSignal<'sort' | 'filter' | 'genres' | null>(null);
+    // Closing listeners exist only while a menu is open: Escape, or a press outside that menu's own box.
+    createEffect(() => {
+        const open = menu();
+        if (!open) return;
+        makeEventListener(document, 'mousedown', (e: MouseEvent) => {
+            if (!(e.target as Element).closest(`[data-menu=${open}]`)) setMenu(null);
+        });
+        makeEventListener(document, 'keydown', (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMenu(null);
+        });
+    });
     // All movies and all shows put their genres in view, as a list where several can be ticked.
     const withGenres = () => props.types === 'Movie' || props.types === 'Series';
     mountSelectionBar();
@@ -121,7 +133,7 @@ export default function Browse(props: {
                 </button>
                 <div class="ml-auto flex items-center space-x-1">
                     {withGenres() && (
-                        <div class="relative">
+                        <div class="relative" data-menu="genres">
                             <button type="button" class="btn h-9" data-nav aria-expanded={menu() === 'genres'} onClick={() => setMenu(menu() === 'genres' ? null : 'genres')}>
                                 <Icon name="theater_comedy" size={20} class={genreCount(p()) ? 'text-accent' : ''} />
                                 <span>{genreCount(p()) ? t('library.browse.genresCount', { count: genreCount(p()) }) : t('library.filters.genres')}</span>
@@ -133,7 +145,7 @@ export default function Browse(props: {
                             )}
                         </div>
                     )}
-                    <div class="relative">
+                    <div class="relative" data-menu="sort">
                         <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.sort')} aria-expanded={menu() === 'sort'} onClick={() => setMenu(menu() === 'sort' ? null : 'sort')}>
                             <Icon name="sort_by_alpha" />
                         </button>
@@ -152,7 +164,7 @@ export default function Browse(props: {
                             </div>
                         )}
                     </div>
-                    <div class="relative">
+                    <div class="relative" data-menu="filter">
                         <button type="button" class="icon h-9 w-9" data-nav aria-label={t('library.browse.filters')} aria-expanded={menu() === 'filter'} onClick={() => setMenu(menu() === 'filter' ? null : 'filter')}>
                             <Icon name="filter_list" class={filtersActive(p()) ? 'text-accent' : ''} />
                         </button>

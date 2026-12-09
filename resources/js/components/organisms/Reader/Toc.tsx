@@ -1,4 +1,5 @@
-import { For } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { For, onMount } from 'solid-js';
 import Icon from '../../atoms/Icon';
 import { t } from '../../../lib/i18n';
 
@@ -29,8 +30,24 @@ function Entries(props: { items: NavItem[]; depth: number; onPick: (href: string
 }
 
 export default function Toc(props: { items: NavItem[]; onPick: (href: string) => void; onClose: () => void }) {
+    let el!: HTMLElement;
+    onMount(() => {
+        (el.querySelector<HTMLElement>('ul [data-nav]') ?? el.querySelector<HTMLElement>('[data-nav]'))?.focus();
+        // Caught before the reader's own Escape, which would close the book.
+        makeEventListener(
+            window,
+            'keydown',
+            (e: KeyboardEvent) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                props.onClose();
+            },
+            { capture: true },
+        );
+    });
     return (
-        <aside class="fixed inset-y-0 left-0 z-20 flex w-80 max-w-full flex-col overflow-y-auto bg-raised text-[#e6e9ef] shadow-lg">
+        <aside ref={(e) => (el = e)} class="fixed inset-y-0 left-0 z-20 flex w-80 max-w-full flex-col overflow-y-auto bg-raised text-[#e6e9ef] shadow-lg">
             <header class="flex items-center justify-between px-3 py-3">
                 <h2 class="text-lg font-medium">{t('library.reader.toc')}</h2>
                 <button

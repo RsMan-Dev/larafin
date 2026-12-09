@@ -24,8 +24,11 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
         const [name, setName] = createSignal('');
         const [pub, setPub] = createSignal(false);
         const [error, setError] = createSignal('');
+        const [busy, setBusy] = createSignal(false);
         const ids = items.map((i) => i.Id);
         const run = () => {
+            if (busy()) return;
+            setBusy(true);
             const request = chosen()
                 ? playlist
                     ? Playlists_add({ path: { playlistId: chosen() }, query: { ids: ids.join(',') } })
@@ -33,7 +36,7 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
                 : playlist
                   ? Playlists_store({ body: { Name: name(), Ids: ids, IsPublic: pub() } })
                   : Collections_store({ query: { name: name(), ids: ids.join(',') } });
-            return request.then(() => done(true), () => setError(t('item.menu.addFailed')));
+            return request.then(() => done(true), () => (setBusy(false), setError(t('item.menu.addFailed'))));
         };
         return (
             <Dialog
@@ -42,7 +45,7 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
                 footer={
                     <>
                         <button type="button" data-nav onClick={() => done(false)}>{t('common.cancel')}</button>
-                        <button type="button" class="primary" data-nav disabled={!chosen() && !name().trim()} onClick={() => void run()}>
+                        <button type="button" class="primary" data-nav disabled={busy() || (!chosen() && !name().trim())} onClick={() => void run()}>
                             {chosen() ? t('common.add') : t('item.menu.create')}
                         </button>
                     </>

@@ -9,7 +9,7 @@ export default function Bar(props: { title: string; onClose: () => void; childre
     const [visible, setVisible] = createSignal(true);
     const hide = debounce(() => setVisible(false), 3000);
 
-    // Any pointer movement shows the bar; it hides again after 3 s without movement.
+    // Any pointer movement, key or focus change shows the bar; it hides again after 3 s without one.
     const show = () => {
         setVisible(true);
         hide();
@@ -18,6 +18,8 @@ export default function Bar(props: { title: string; onClose: () => void; childre
     onMount(() => {
         show();
         makeEventListener(window, 'pointermove', show);
+        makeEventListener(window, 'keydown', show);
+        makeEventListener(window, 'focusin', show);
     });
 
     return (

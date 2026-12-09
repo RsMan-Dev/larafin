@@ -1,4 +1,5 @@
 import { Show, createResource, createSignal } from 'solid-js';
+import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
 import Icon from '../../atoms/Icon';
 import RecordingDialog from './RecordingDialog';
@@ -10,6 +11,8 @@ import { t } from '../../../lib/i18n';
 export default function ProgramDialog(props: { program: Program; onClose: () => void }) {
     const [names] = createResource(() => channels().then((all) => new Map(all.map((c) => [c.Id, c.Name]))));
     const [options, setOptions] = createSignal(false);
+    const [error, setError] = createSignal('');
+    const failed = (err: unknown) => setError(t('library.livetv.error', { error: String(err) }));
     const p = () => props.program;
     const timer = () => timerOf(p());
     const rule = () => seriesTimers().find((s) => s.Id === timer()?.SeriesTimerId);
@@ -28,22 +31,23 @@ export default function ProgramDialog(props: { program: Program; onClose: () => 
             <Show when={genres()}>
                 <p class="text-sm text-muted">{genres()}</p>
             </Show>
+            <Alert text={error()} />
             <div class="flex flex-wrap justify-end space-x-2">
                 {airing(p()) && (
                     <button type="button" class="primary" data-nav onClick={() => {
                         const channelId = p().ChannelId;
-                        if (channelId) void watch(channelId);
+                        if (channelId) watch(channelId).catch(failed);
                     }}>
                         <Icon name="play_arrow" size={18} />
                         <span>{t('library.livetv.watch')}</span>
                     </button>
                 )}
                 <Show when={timer()}>
-                    <button type="button" class="danger" data-nav onClick={() => cancelTimer(timer()!.Id).then(props.onClose)}>
+                    <button type="button" class="danger" data-nav onClick={() => cancelTimer(timer()!.Id).then(props.onClose, failed)}>
                         {t('library.livetv.cancelRecording')}
                     </button>
                     <Show when={rule()}>
-                        <button type="button" class="danger" data-nav onClick={() => cancelSeriesTimer(rule()!.Id).then(props.onClose)}>
+                        <button type="button" class="danger" data-nav onClick={() => cancelSeriesTimer(rule()!.Id).then(props.onClose, failed)}>
                             {t('library.livetv.cancelSeries')}
                         </button>
                     </Show>

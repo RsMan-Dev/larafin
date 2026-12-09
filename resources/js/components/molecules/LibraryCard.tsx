@@ -1,4 +1,5 @@
-import { For, createSignal } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { For, createEffect, createSignal } from 'solid-js';
 import { System_refreshLibraries } from '../../api/apis/System';
 import Icon from '../atoms/Icon';
 import { t } from '../../lib/i18n';
@@ -15,6 +16,17 @@ export default function LibraryCard(props: {
     act: (call: Promise<unknown>, reload?: boolean) => void;
 }) {
     const [menu, setMenu] = createSignal(false);
+    let root!: HTMLDivElement;
+    // Closing listeners exist only while the menu is open.
+    createEffect(() => {
+        if (!menu()) return;
+        makeEventListener(document, 'mousedown', (e: MouseEvent) => {
+            if (!root.contains(e.target as Node)) setMenu(false);
+        });
+        makeEventListener(document, 'keydown', (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMenu(false);
+        });
+    });
     return (
         <article class="grid w-72 content-between gap-3 surface p-4">
             <div class="flex items-start justify-between space-x-2">
@@ -22,7 +34,7 @@ export default function LibraryCard(props: {
                     <h2 class="truncate font-medium">{props.folder.Name}</h2>
                     <p class="text-sm text-muted">{t(KINDS[props.folder.CollectionType] ?? 'library.card.kinds.other')}</p>
                 </div>
-                <div class="relative">
+                <div ref={(el) => (root = el)} class="relative">
                     <button type="button" class="icon" data-nav aria-label={t('library.card.options')} aria-expanded={menu()} onClick={() => setMenu(!menu())}>
                         <Icon name="more_vert" />
                     </button>

@@ -44,22 +44,26 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
     return openLayer<string[]>((done) => {
         const [error, setError] = createSignal('');
         const one = items.length === 1 ? items[0] : undefined;
+        // A partial failure keeps the dialog open: a retry deletes only what is left, closing reports what is gone.
+        let left = items;
+        const gone: string[] = [];
         return (
             <Dialog
                 title={one ? (one.Type === 'Playlist' ? t('item.menu.deletePlaylist') : t('common.delete')) : t('item.menu.deleteItems')}
-                onClose={() => done([])}
+                onClose={() => done(gone)}
                 footer={
                     <>
-                        <button type="button" data-nav onClick={() => done([])}>{t('common.cancel')}</button>
+                        <button type="button" data-nav onClick={() => done(gone)}>{t('common.cancel')}</button>
                         <button
                             type="button"
                             class="danger"
                             data-nav
                             onClick={() =>
-                                void Promise.all(items.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
-                                    const deleted = ids.filter((id) => id !== '');
-                                    if (deleted.length < items.length) setError(t('item.menu.deleteFailed'));
-                                    done(deleted);
+                                void Promise.all(left.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
+                                    gone.push(...ids.filter((id) => id !== ''));
+                                    left = left.filter((item) => !gone.includes(item.Id));
+                                    if (left.length) setError(t('item.menu.deleteFailed'));
+                                    else done(gone);
                                 })
                             }
                         >

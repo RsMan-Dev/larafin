@@ -52,8 +52,10 @@ const loadViews = () =>
         },
     ));
 
-function Entry(props: { href: string; icon: string; label: string }) {
-    const here = () => location.pathname === props.href;
+// `exact` entries tell home tabs apart by their query; the others match their path whatever the tab.
+function Entry(props: { href: string; icon: string; label: string; exact?: boolean }) {
+    const page = usePage();
+    const here = () => (props.exact ? page.url : page.url.split('?')[0]) === props.href;
     return (
         <Link
             href={props.href}
@@ -217,8 +219,8 @@ export default function AppShell(props: {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
                 }}
             >
-                <Entry href="/web" icon="home" label={t('app.shell.home')} />
-                <Entry href="/web?tab=favorites" icon="favorite" label={t('app.shell.favorites')} />
+                <Entry href="/web" icon="home" label={t('app.shell.home')} exact />
+                <Entry href="/web?tab=favorites" icon="favorite" label={t('app.shell.favorites')} exact />
                 <section>
                     <h2 class="label px-4 pt-4 pb-1">{t('app.shell.media')}</h2>
                     <For each={mediaViews()}>

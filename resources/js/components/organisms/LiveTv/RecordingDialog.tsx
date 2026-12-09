@@ -39,10 +39,15 @@ export default function RecordingDialog(props: { program?: Program; timer?: Time
     const loadRule = async (on: boolean) => {
         setAsSeries(on);
         if (on && !rule()) {
-            const d = await defaults(props.program?.Id);
-            setRule(d);
-            setPre(Math.round((d.PrePaddingSeconds ?? 0) / 60));
-            setPost(Math.round((d.PostPaddingSeconds ?? 0) / 60));
+            try {
+                const d = await defaults(props.program?.Id);
+                setRule(d);
+                setPre(Math.round((d.PrePaddingSeconds ?? 0) / 60));
+                setPost(Math.round((d.PostPaddingSeconds ?? 0) / 60));
+            } catch (err) {
+                setAsSeries(false);
+                setError(t('library.livetv.error', { error: String(err) }));
+            }
         }
     };
     const patch = (next: SeriesTimerInput) => setRule((r) => r && { ...r, ...next });

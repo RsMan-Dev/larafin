@@ -38,9 +38,11 @@ let correcting = false;
 const mute = (ms = 800) => (quiet = Date.now() + ms);
 const current = () => queue?.Playlist[queue.PlayingItemIndex]?.ItemId;
 
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 function toast(text: string) {
+    clearTimeout(noticeTimer);
     setNotice(text);
-    setTimeout(() => notice() === text && setNotice(''), 4000);
+    noticeTimer = setTimeout(() => setNotice(''), 4000);
 }
 
 async function load(q: Queue) {
@@ -134,26 +136,46 @@ function correct() {
 
 let socket: WebSocket | undefined;
 let ping: ReturnType<typeof setInterval> | undefined;
+let keep: ReturnType<typeof setInterval> | undefined;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let delay = 5000;
 
-/** Opens the session's socket (idempotent); reopened after a loss. */
+/** Opens the session's socket (idempotent); reopened after a loss, waiting longer after each failed try. */
 export function connect(token: string) {
+    clearTimeout(retry);
     if (socket) return;
     const ws = (socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/socket?ApiKey=${encodeURIComponent(token)}`));
     ping = setInterval(correct, 1000);
+    ws.onopen = () => (delay = 5000);
     ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
         if (m.MessageType === 'SyncPlayCommand') run(m.Data);
         else if (m.MessageType === 'SyncPlayGroupUpdate') update(m.Data.Type, m.Data.Data);
         else if (m.MessageType === 'ForceKeepAlive') {
             ws.send('{"MessageType":"KeepAlive"}');
-            const keep = setInterval(() => ws.readyState === 1 && ws.send('{"MessageType":"KeepAlive"}'), (m.Data / 2) * 1000);
-            ws.addEventListener('close', () => clearInterval(keep));
+            clearInterval(keep);
+            keep = setInterval(() => ws.readyState === 1 && ws.send('{"MessageType":"KeepAlive"}'), (m.Data / 2) * 1000);
         }
     };
     ws.onclose = () => {
         socket = undefined;
         clearInterval(ping);
+        clearInterval(keep);
         setGroup(null);
-        setTimeout(() => connect(token), 5000);
+        retry = setTimeout(() => connect(token), delay);
+        delay = Math.min(delay * 2, 60_000);
     };
+}
+
+/** Closes the socket for good: signed out, or SyncPlay no longer allowed. */
+export function disconnect() {
+    clearTimeout(retry);
+    const ws = socket;
+    if (!ws) return;
+    ws.onclose = null;
+    socket = undefined;
+    clearInterval(ping);
+    clearInterval(keep);
+    setGroup(null);
+    ws.close();
 }

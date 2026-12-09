@@ -10,11 +10,10 @@ import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
 import { editPlaylist } from './PlaylistEdit';
 import { nativePlay } from '../../../platform/playLink';
-import { playItem } from '../Item/playback';
+import { descendantIds, instantMix, playItem, shuffle } from '../Item/playback';
 import { refreshItem } from './Refresh';
 import { Collections_remove } from '../../../api/apis/Collections';
 import { Items_index } from '../../../api/apis/Items';
-import { Music_byId } from '../../../api/apis/Music';
 import { Playlists_entries, Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
 
 /** What the host should do afterwards: nothing, reload the item, or drop it from its list. */
@@ -35,16 +34,6 @@ const queue = player as unknown as Queue;
 const visit = (url: string) => void router.visit(url);
 const changed = (ok: boolean): Outcome => (ok ? 'changed' : 'none');
 
-/** Items to play for a folder, artist or genre, shuffled when asked. */
-async function expand(item: Entry, shuffle: boolean): Promise<string[]> {
-    const scope: Record<string, string> =
-        item.Type === 'MusicArtist' ? { artistIds: item.Id } : item.Type === 'MusicGenre' || item.Type === 'Genre' ? { GenreIds: item.Id } : { parentId: item.Id };
-    const r = await Items_index({
-        query: { ...scope, recursive: true, mediaTypes: 'Audio,Video', sortBy: shuffle ? 'Random' : 'SortName', limit: 300 },
-    });
-    return r.Items.map((i) => i.Id);
-}
-
 function download(id: string) {
     const a = document.createElement('a');
     a.href = downloadUrl(id);
@@ -54,7 +43,7 @@ function download(id: string) {
 
 /** Runs one menu command on an item. */
 export async function runCommand(id: string, item: Entry, ctx: MenuContext): Promise<Outcome> {
-    const ids = () => ('IsFolder' in item && item.IsFolder ? expand(item, false) : Promise.resolve([item.Id]));
+    const ids = () => ('IsFolder' in item && item.IsFolder ? descendantIds(item, 'SortName') : Promise.resolve([item.Id]));
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
         case 'slideshow':
@@ -76,13 +65,9 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
         case 'queuenext':
             return queue.playNext?.(await ids()), 'none';
         case 'shuffle':
-            await player.play(await expand(item, true));
-            return 'none';
-        case 'instantmix': {
-            const mix = await Music_byId({ path: { itemId: item.Id } });
-            await player.play(mix.Items.map((i) => i.Id));
-            return 'none';
-        }
+            return await shuffle(item), 'none';
+        case 'instantmix':
+            return await instantMix(item), 'none';
         case 'multiselect':
             return ctx.onSelect?.(), 'none';
         case 'record':

@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createResource, createSignal, lazy } from 'solid-js';
+import { For, Show, createEffect, createMemo, createResource, createSignal, lazy, on } from 'solid-js';
 import { LiveTv_searchPrograms } from '../../../api/apis/LiveTv';
 import Icon from '../../atoms/Icon';
 const ProgramDialog = lazy(() => import('./ProgramDialog'));
@@ -29,13 +29,25 @@ export default function Guide() {
     const visible = createMemo(() => (all() ?? []).slice(0, shown()));
     void refresh();
 
+    // "More channels" asks only for the new ones: the day's programmes already in are kept.
+    let fetchedDay = NaN;
+    let have = 0;
     const [guide] = createResource(
-        () => [visible().map((c) => c.Id), start()] as const,
-        ([ids, from]) =>
-            ids.length === 0
-                ? Promise.resolve<Program[]>([])
-                : listItems(LiveTv_searchPrograms({ body: { ChannelIds: ids, MinEndDate: new Date(from).toISOString(), MaxStartDate: new Date(from + 86_400_000).toISOString() } })),
+        () => [visible(), start()] as const,
+        async ([chans, from], { value }: { value?: Program[] }): Promise<Program[]> => {
+            const same = from === fetchedDay;
+            const before = same ? (value ?? []) : [];
+            const ids = chans.slice(same ? have : 0).map((c) => c.Id);
+            fetchedDay = from;
+            have = chans.length;
+            if (!ids.length) return before;
+            const got = await listItems(LiveTv_searchPrograms({ body: { ChannelIds: ids, MinEndDate: new Date(from).toISOString(), MaxStartDate: new Date(from + 86_400_000).toISOString() } }));
+            return [...before, ...got];
+        },
     );
+    let scroller!: HTMLDivElement;
+    // Today opens on the current half-hour, another day at its start.
+    createEffect(on(offset, (o) => (scroller.scrollLeft = o === 0 ? Math.max(((Date.now() - start()) / MINUTE - 30) * PX, 0) : 0)));
     const byChannel = createMemo(() => {
         const map = new Map<string, Program[]>();
         for (const p of guide() ?? []) {
@@ -67,7 +79,7 @@ export default function Guide() {
                     )}
                 </For>
             </div>
-            <div ref={(el) => queueMicrotask(() => (el.scrollLeft = offset() === 0 ? Math.max(((Date.now() - start()) / MINUTE - 30) * PX, 0) : 0))} class="scroller overflow-x-auto">
+            <div ref={(el) => (scroller = el)} class="scroller overflow-x-auto">
                 <div class="relative" style={{ width: `${24 * 60 * PX + 160}px` }}>
                     <ul class="flex h-8 pl-40 text-xs text-muted">
                         <For each={Array.from({ length: 24 }, (_, h) => h)}>

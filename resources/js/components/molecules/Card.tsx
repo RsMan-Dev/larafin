@@ -53,8 +53,9 @@ export default function Card(props: {
     /** False for an entry outside the library: a link alone, no play, menu or selection. */
     actions?: boolean;
 }) {
-    const look = props.look;
-    const shape = look?.shape ?? props.shape ?? 'portrait';
+    // A view's look changes in place (its settings): what derives from it stays reactive.
+    const look = () => props.look;
+    const shape = () => look()?.shape ?? props.shape ?? 'portrait';
     const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
@@ -110,7 +111,7 @@ export default function Card(props: {
         bg.onerror = () => bg.remove();
     };
     const openPop = () => {
-        if (!isTv() || !pops || !el.parentElement?.classList.contains('scroller')) return;
+        if (!isTv() || !pops() || !el.parentElement?.classList.contains('scroller')) return;
         clearTimeout(shut);
         clearTimeout(rest);
         setPop('open');
@@ -126,14 +127,17 @@ export default function Card(props: {
         shut = window.setTimeout(() => setPop(false), 200);
     };
     onCleanup(() => (clearTimeout(rest), clearTimeout(shut)));
-    const backdrop = shape === 'backdrop';
+    const backdrop = () => shape() === 'backdrop';
     // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
     const library = props.item.Type === 'CollectionFolder' || props.item.Type === 'UserView';
     // A library opens no panel: it has no backdrop, no trailer, nothing more to show than its card.
-    const pops = shape !== 'banner' && !library;
-    const kind: ImageKind = look ? (look.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : look.image) : backdrop && !library ? 'Thumb' : 'Primary';
+    const pops = () => shape() !== 'banner' && !library;
+    const kind = (): ImageKind => {
+        const l = look();
+        return l ? (l.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : l.image) : backdrop() && !library ? 'Thumb' : 'Primary';
+    };
     const image = () =>
-        failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind, backdrop || shape === 'banner' ? 640 : 400);
+        failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind(), backdrop() || shape() === 'banner' ? 640 : 400);
     const name = () => (props.item.Type === 'Episode' ? props.item.SeriesName : props.item.Name);
     const count = () => info().UnplayedItemCount ?? 0;
     const pct = () => info().PlayedPercentage ?? 0;
@@ -141,8 +145,8 @@ export default function Card(props: {
     const caption = () =>
         !library && (
             <div class="card-caption mt-3 px-2 text-center">
-                {(look ? look.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
-                {(look ? look.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
+                {(look() ? look()!.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
+                {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
             </div>
         );
     // Without an image the name stays in the caption; with one, a framed look may move it onto the picture.
@@ -150,9 +154,9 @@ export default function Card(props: {
     return (
         <div
             ref={el}
-            class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look?.framed ? 'surface p-2' : ''}`}
-            data-shape={shape}
-            data-pops={pops ? '' : undefined}
+            class={`group relative shrink-0 ${gone() || isGone(props.item.Id) ? 'hidden' : ''} ${look()?.framed ? 'surface p-2' : ''}`}
+            data-shape={shape()}
+            data-pops={pops() ? '' : undefined}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
             data-cursor-box={pop() === 'open' ? 'card-pop' : undefined}
             onFocusIn={() => (again(), openPop())}
@@ -184,7 +188,7 @@ export default function Card(props: {
                     when={image()}
                     fallback={
                         <div class="flex h-full w-full items-center justify-center p-4 text-center">
-                            {library && backdrop ? (
+                            {library && backdrop() ? (
                                 <span class="text-2xl font-bold text-white">{props.item.Name}</span>
                             ) : (
                                 <Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />
@@ -216,7 +220,7 @@ export default function Card(props: {
                         {props.item.Name}
                     </div>
                 )}
-                {!!look && !look.title && !!image() && (
+                {!!look() && !look()!.title && !!image() && (
                     <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
                         {name()}
                     </div>
