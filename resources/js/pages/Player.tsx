@@ -310,7 +310,7 @@ export default function Player(props: PlayerProps) {
     };
     const onKey = keyHandler(() => (isTv() ? tvActions() : actions), wake);
     // With the OSD hidden, or the focused control gone (skip intro once pressed), a remote key only shows the OSD, on the bar;
-    // a control still on screen (skip intro) keeps OK.
+    // a control still on screen (skip intro, up next) keeps every key: OK presses it, the arrows reach its neighbours.
     const WAKE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter'];
     // Whether the OSD showed before this key: every key wakes it before its action runs.
     let shownBefore = false;
@@ -327,7 +327,7 @@ export default function Player(props: PlayerProps) {
             return document.querySelector<HTMLElement>('[data-play]')?.focus();
         }
         if ((visible() && !lost) || !WAKE_KEYS.includes(e.key)) return;
-        if (e.key === 'Enter' && !lost && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
+        if (!lost && a.getClientRects().length && getComputedStyle(a).visibility !== 'hidden') return;
         e.preventDefault();
         e.stopImmediatePropagation();
         wake();
@@ -571,6 +571,8 @@ export default function Player(props: PlayerProps) {
                 <div class="popover absolute right-4 bottom-36 flex items-center space-x-3">
                     <span>{t('player.controls.nextEpisodeIn', { seconds: Math.min(10, Math.ceil(remaining())) })}</span>
                     <button
+                        // As skip intro: the remote lands on it, so OK plays on and the arrows reach Cancel.
+                        ref={(el) => isTv() && !visible() && queueMicrotask(() => el.focus())}
                         type="button"
                         data-nav
                         class="primary"
