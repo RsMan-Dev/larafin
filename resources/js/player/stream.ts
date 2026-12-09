@@ -72,7 +72,8 @@ export function createStream(opts: StreamOptions) {
         if (Number.isFinite(limit())) query.set('VideoBitRate', String(limit()));
         // No wider than the screen: a software 4K encode runs slower than playback.
         // A copied source keeps its size: the TV's page is 1080p, its panel 4K.
-        const screenWidth = copyable(vtrack) ? Infinity : Math.round(screen.width * (window.devicePixelRatio || 1));
+        // Tone mapping HDR in software takes 27 s per 20 s at 3440 wide and 19 s at 1920 (measured on the server): 1080p at most.
+        const screenWidth = copyable(vtrack) ? Infinity : Math.min(vtrack?.VideoRange === 'HDR' ? 1920 : Infinity, Math.round(screen.width * (window.devicePixelRatio || 1)));
         const width = Math.min(maxWidth() > 0 ? maxWidth() : Infinity, screenWidth);
         if ((vtrack?.Width ?? 0) > width) query.set('MaxWidth', String(width));
         if (audio() !== null) query.set('AudioStreamIndex', String(audio()));
