@@ -25,6 +25,7 @@ mod jellyfin_lectures;
 mod jellyfin_lists;
 mod jellyfin_live_playback;
 mod jellyfin_live_tv;
+mod jellyfin_tuner_options;
 mod jellyfin_localization;
 mod jellyfin_locks;
 mod jellyfin_maintenance;

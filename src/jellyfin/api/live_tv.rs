@@ -281,6 +281,16 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, Valid(info
         return Err(laravel::abort(400));
     }
     let tuner_count = if kind == "hdhomerun" { hdhomerun::tuner_count(&url).await? } else { info.tuner_count.unwrap_or_default().max(0) };
+    // What a tuner leaves out takes the default of Jellyfin's `TunerHostInfo`.
+    let import_favorites_only = info.import_favorites_only.unwrap_or(false);
+    let allow_hw_transcoding = info.allow_hw_transcoding.unwrap_or(true);
+    let allow_fmp4_transcoding_container = info.allow_fmp4_transcoding_container.unwrap_or(false);
+    let allow_stream_sharing = info.allow_stream_sharing.unwrap_or(true);
+    let fallback_max_streaming_bitrate = info.fallback_max_streaming_bitrate.unwrap_or(30_000_000).max(0);
+    let enable_stream_looping = info.enable_stream_looping.unwrap_or(false);
+    let user_agent = info.user_agent.filter(|a| !a.trim().is_empty());
+    let ignore_dts = info.ignore_dts.unwrap_or(true);
+    let read_at_native_framerate = info.read_at_native_framerate.unwrap_or(false);
     // Jellyfin's SaveTunerHost replaces the tuner of the same id, and adds one otherwise.
     let existing = match resources::parse_id(&id) {
         Some(id) => TunerHost::find(id).await?,
@@ -288,10 +298,10 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, Valid(info
     };
     let host = match existing {
         Some(mut host) => {
-            update!(host { kind: kind, url: url, friendly_name: info.friendly_name, tuner_count: tuner_count }).await?;
+            update!(host { kind: kind, url: url, friendly_name: info.friendly_name, tuner_count: tuner_count, import_favorites_only: import_favorites_only, allow_hw_transcoding: allow_hw_transcoding, allow_fmp4_transcoding_container: allow_fmp4_transcoding_container, allow_stream_sharing: allow_stream_sharing, fallback_max_streaming_bitrate: fallback_max_streaming_bitrate, enable_stream_looping: enable_stream_looping, user_agent: user_agent, ignore_dts: ignore_dts, read_at_native_framerate: read_at_native_framerate }).await?;
             host
         }
-        None => create!(TunerHost { kind, url, friendly_name: info.friendly_name, tuner_count }).await?,
+        None => create!(TunerHost { kind, url, friendly_name: info.friendly_name, tuner_count, import_favorites_only, allow_hw_transcoding, allow_fmp4_transcoding_container, allow_stream_sharing, fallback_max_streaming_bitrate, enable_stream_looping, user_agent, ignore_dts, read_at_native_framerate }).await?,
     };
     store_tuner_hosts().await?;
     refresh_guide().await;
@@ -299,13 +309,28 @@ pub async fn store_tuner_host(Authenticated(me): Authenticated<User>, Valid(info
 }
 
 fn host_info(host: TunerHost) -> TunerHostInfo {
-    TunerHostInfo { id: Some(host.id.simple().to_string()), type_: Some(host.kind), url: Some(host.url), friendly_name: host.friendly_name, tuner_count: Some(host.tuner_count), ..Default::default() }
+    TunerHostInfo {
+        id: Some(host.id.simple().to_string()),
+        type_: Some(host.kind),
+        url: Some(host.url),
+        friendly_name: host.friendly_name,
+        tuner_count: Some(host.tuner_count),
+        import_favorites_only: Some(host.import_favorites_only),
+        allow_hw_transcoding: Some(host.allow_hw_transcoding),
+        allow_fmp4_transcoding_container: Some(host.allow_fmp4_transcoding_container),
+        allow_stream_sharing: Some(host.allow_stream_sharing),
+        fallback_max_streaming_bitrate: Some(host.fallback_max_streaming_bitrate),
+        enable_stream_looping: Some(host.enable_stream_looping),
+        user_agent: host.user_agent,
+        ignore_dts: Some(host.ignore_dts),
+        read_at_native_framerate: Some(host.read_at_native_framerate),
+        ..Default::default()
+    }
 }
 
 /// Writes the tuners into `livetv.json`'s `TunerHosts`, where Jellyfin keeps them and the dashboard lists them from.
-/// The settings Jellyfin's `TunerHostInfo` keeps at their defaults are written here, not returned by the API.
 async fn store_tuner_hosts() -> laravel::Result<()> {
-    let hosts: Vec<TunerHostInfo> = TunerHost::query().get().await?.into_iter().map(|host| TunerHostInfo { allow_hw_transcoding: Some(true), allow_fmp4_transcoding_container: Some(false), allow_stream_sharing: Some(true), fallback_max_streaming_bitrate: Some(30_000_000), enable_stream_looping: Some(false), ignore_dts: Some(true), read_at_native_framerate: Some(false), import_favorites_only: Some(false), ..host_info(host) }).collect();
+    let hosts: Vec<TunerHostInfo> = TunerHost::query().get().await?.into_iter().map(host_info).collect();
     let mut stored = dashboard::section("livetv", &laravel::config().section::<Server>()).await?;
     stored["TunerHosts"] = serde_json::to_value(hosts)?;
     dashboard::save("livetv", &stored).await

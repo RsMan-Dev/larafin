@@ -18,6 +18,9 @@ struct Entry {
     guide_name: String,
     #[serde(rename = "URL")]
     url: String,
+    /// `1` or `true` on the channels starred on the device.
+    #[serde(default)]
+    favorite: serde_json::Value,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -31,8 +34,9 @@ struct Device {
     friendly_name: Option<String>,
 }
 
-pub async fn lineup(base: &str) -> laravel::Result<Vec<TunerChannel>> {
-    parse_lineup(&fetch(&format!("{}/lineup.json", base.trim_end_matches('/'))).await?)
+/// The channels of the device; `favorites_only` keeps the starred ones, as Jellyfin's `ImportFavoritesOnly`.
+pub async fn lineup(base: &str, favorites_only: bool) -> laravel::Result<Vec<TunerChannel>> {
+    parse_lineup(&fetch(&format!("{}/lineup.json", base.trim_end_matches('/'))).await?, favorites_only)
 }
 
 /// The tuner count a device reports in `discover.json`.
@@ -66,16 +70,23 @@ pub async fn discover() -> Vec<TunerHostInfo> {
     found
 }
 
-fn parse_lineup(json: &str) -> laravel::Result<Vec<TunerChannel>> {
+pub fn parse_lineup(json: &str, favorites_only: bool) -> laravel::Result<Vec<TunerChannel>> {
     let entries: Vec<Entry> = serde_json::from_str(json).map_err(|_| laravel::abort(502))?;
-    Ok(entries.into_iter().map(|e| TunerChannel { tvg_id: None, name: e.guide_name, number: Some(e.guide_number), logo: None, group: None, url: e.url }).collect())
+    Ok(entries.into_iter().filter(|e| !favorites_only || matches!(e.favorite, serde_json::Value::Bool(true)) || e.favorite == 1).map(|e| TunerChannel { tvg_id: None, name: e.guide_name, number: Some(e.guide_number), logo: None, group: None, url: e.url }).collect())
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn reads_the_lineup() {
-        let channels = super::parse_lineup(r#"[{"GuideNumber":"5.1","GuideName":"WXYZ","URL":"http://192.168.1.9:5004/auto/v5.1"}]"#).unwrap();
+        let channels = super::parse_lineup(r#"[{"GuideNumber":"5.1","GuideName":"WXYZ","URL":"http://192.168.1.9:5004/auto/v5.1"}]"#, false).unwrap();
         assert_eq!((channels[0].number.as_deref(), channels[0].name.as_str(), channels[0].url.as_str()), (Some("5.1"), "WXYZ", "http://192.168.1.9:5004/auto/v5.1"));
+    }
+
+    #[test]
+    fn favorites_only_keeps_the_starred_channels() {
+        let json = r#"[{"GuideNumber":"5.1","GuideName":"A","URL":"u1","Favorite":1},{"GuideNumber":"6.1","GuideName":"B","URL":"u2"}]"#;
+        assert_eq!(super::parse_lineup(json, false).unwrap().len(), 2);
+        assert_eq!(super::parse_lineup(json, true).unwrap().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["A"]);
     }
 }

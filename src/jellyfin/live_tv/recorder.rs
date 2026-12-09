@@ -12,7 +12,7 @@ use laravel::time::Timestamp;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::edit;
-use crate::jellyfin::live_tv::hls;
+use crate::jellyfin::live_tv::{hls, input};
 use crate::jellyfin::live_tv::metadata::{self, Facts};
 use crate::jellyfin::live_tv::options::{Options, Show};
 use crate::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, disk_file};
@@ -128,7 +128,11 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
     let file = file.display().to_string();
     let ffmpeg = laravel::config().section::<Transcoding>().ffmpeg.clone();
     let seconds = seconds.to_string();
-    let args = [ffmpeg.as_str(), "-nostdin", "-y", "-v", "error", "-i", channel.stream_url.as_str(), "-c", "copy", "-t", seconds.as_str(), file.as_str()];
+    let host = TunerHost::find(channel.tuner_host_id).await?.or_abort(404)?;
+    let input = input::args(&host, &channel.stream_url);
+    let mut args = vec![ffmpeg.as_str(), "-nostdin", "-y", "-v", "error"];
+    args.extend(input.iter().map(String::as_str));
+    args.extend(["-i", channel.stream_url.as_str(), "-c", "copy", "-t", seconds.as_str(), file.as_str()]);
     let Ok(process) = Process::new(args).forever().start() else {
         update!(timer { status: "Error".to_owned() }).await?;
         return Ok(());

@@ -20,7 +20,7 @@ const KEEP_SECONDS: i64 = 86_400;
 pub async fn refresh() -> laravel::Result<()> {
     for host in TunerHost::query().get().await? {
         let found = match host.kind.as_str() {
-            "hdhomerun" => hdhomerun::lineup(&host.url).await?,
+            "hdhomerun" => hdhomerun::lineup(&host.url, host.import_favorites_only).await?,
             _ => m3u::parse_m3u(&fetch(&host.url).await?),
         };
         sync_channels(&host, found).await?;
