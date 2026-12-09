@@ -49,6 +49,34 @@ export default function Row(props: {
         for (let next = card.nextElementSibling as HTMLElement | null; next && next.offsetLeft < end + Math.abs(room); next = next.nextElementSibling as HTMLElement | null)
             next.animate?.([{ transform: `translateX(${room}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
     };
+    // A step along the row moves the room for the panel from one card to the next: the cards between them slide there instead of jumping,
+    // and the panel slides from where the last one stood, over the cards. The focus has already left when focusout fires, so the room is
+    // reckoned, not measured: the cards up to the new one lose the old card's room, or gain the new card's.
+    let from: HTMLElement | null = null;
+    let popLeft: number | undefined;
+    const cardOf = (n: unknown) => (n instanceof Element ? n.closest<HTMLElement>('.scroller > [data-pops]') : null);
+    // Measured as the key goes down, while its card still holds the focus: read in focusout, the layout has no room for any panel and the row clamps its scroll back.
+    let pending: number | undefined;
+    const measure = () => (pending = cardOf(document.activeElement)?.querySelector('.card-pop')?.getBoundingClientRect().left);
+    const keep = (e: FocusEvent) => {
+        from = cardOf(e.target);
+        popLeft = pending;
+        pending = undefined;
+    };
+    const glide = (el: Element, dx: number) => Math.abs(dx) > 1 && el.animate?.([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
+    const shift = (e: FocusEvent) => {
+        const was = from;
+        from = null;
+        const to = cardOf(e.target);
+        if (!was || !to || was === to || was.parentElement !== box) return;
+        const kids = [...box.children];
+        const [i, j] = [kids.indexOf(was), kids.indexOf(to)];
+        const dx = j > i ? popWidth(was) - was.offsetWidth : to.offsetWidth - popWidth(to);
+        // The panel measured before its card starts sliding: an animation shows in getBoundingClientRect at once.
+        const pop = to.querySelector('.card-pop');
+        if (pop && popLeft !== undefined) glide(pop, popLeft - pop.getBoundingClientRect().left - (j > i ? dx : 0));
+        for (const c of j > i ? kids.slice(i + 1, j + 1) : kids.slice(j + 1, i + 1)) glide(c, dx);
+    };
     const animate = (on: boolean) => {
         clearTimeout(popTimer);
         box.toggleAttribute('data-pop', on);
@@ -124,10 +152,13 @@ export default function Row(props: {
                 <div
                     ref={(el) => {
                         box = el;
+                        el.addEventListener('keydown', () => isTv() && measure(), true);
+                        el.addEventListener('focusout', (e) => isTv() && !across(e.relatedTarget) && keep(e), true);
                         // Measured once its cards are laid out, not as it is created empty.
                         frame = requestAnimationFrame(update);
                     }}
                     onFocusIn={(e) => {
+                        if (isTv() && !across(e.relatedTarget)) shift(e);
                         if (isTv() && !isHeld()) animate(across(e.relatedTarget));
                         if (isTv() && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), true);
                         const card = (e.target as Element).closest('.scroller > *');

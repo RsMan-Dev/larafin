@@ -31,6 +31,9 @@ const REVEAL = 6;
 // One player for the whole session: booting or removing YouTube's embed runs on the page's own thread and froze the remote for a third of a second
 // at every card left. It parks paused and hidden, and the next trailer only loads another video into it.
 let player = null;
+// Card media the player sits over, null when parked; `frame` is the pending animation frame.
+let target = null;
+let frame = 0;
 
 /** The player shown over `box` (document coordinates), playing `key` muted until its own chrome is gone. */
 function show(box, key) {
@@ -57,6 +60,8 @@ function show(box, key) {
             frame.classList.toggle('on', on);
         });
         frame.addEventListener('load', () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*'));
+        document.addEventListener('scroll', schedule, { capture: true, passive: true });
+        addEventListener('resize', schedule);
         document.body.append(frame);
     } else {
         Object.assign(player, { key, started: 0 });
@@ -68,8 +73,25 @@ function show(box, key) {
     setTimeout(() => player.key === key && !player.started && command(frame, 'playVideo'), 2500);
 }
 
+/** Re-anchors the player on its card after the row or the page has moved. */
+function follow() {
+    if (!player || !target?.isConnected || !player.frame.classList.contains('shown')) return;
+    const r = target.getBoundingClientRect();
+    Object.assign(player.frame.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
+}
+
+/** One follow per frame however many scroll or resize events arrive. */
+function schedule() {
+    if (!target || frame) return;
+    frame = requestAnimationFrame(() => {
+        frame = 0;
+        follow();
+    });
+}
+
 /** Back to its parking: paused, silent, hidden. */
 function park() {
+    target = null;
     if (!player) return;
     command(player.frame, 'pauseVideo');
     command(player.frame, 'mute');
@@ -106,8 +128,12 @@ export default function (host) {
                 if (active) active();
                 active = unplay;
                 key = found;
+                target = media;
                 const r = media.getBoundingClientRect();
                 show({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }, key);
+                // The row may still scroll and the panel may still animate for 200 ms.
+                requestAnimationFrame(follow);
+                setTimeout(follow, 300);
                 playing = true;
             });
         };

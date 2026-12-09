@@ -186,9 +186,9 @@ const aimAt = (el: HTMLElement) => {
         const room = card && lead && lead !== card && lead.parentElement === row && lead.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING ? popWidth(lead) - lead.offsetWidth : 0;
         const left = card ? card.offsetLeft - room - to.x : r.left - box.left - (to.x - now.x);
         const pad = Math.min(r.width / 2, box.width / 8);
-        // To the right the whole panel stays on screen, the gap and half of the next card, to show the list goes on.
+        // To the right the whole panel stays on screen, the gap and the whole next card, to show the list goes on.
         const next = card?.nextElementSibling as HTMLElement | null | undefined;
-        const need = card ? left + popWidth(card) + (next ? next.offsetLeft - card.offsetLeft - card.offsetWidth + card.offsetWidth / 2 : 0) : left + r.width + pad;
+        const need = card ? left + popWidth(card) + (next ? next.offsetLeft - card.offsetLeft - card.offsetWidth + next.offsetWidth : 0) : left + r.width + pad;
         if (left < pad) dx = left - pad;
         else if (need > box.width) dx = Math.min(need - box.width, left - pad);
         if (dx) glideTo(row, to.x + dx, to.y);
@@ -274,7 +274,8 @@ function onKey(e: KeyboardEvent) {
         ? skip && dir[1] && pending
             ? undefined
             : (nearest(cur, skip ? among(skip) : neighbours(own!, cur), dir) ??
-          (dir[0] ? nearest(cur, among(ruledOut(root, undefined, dir)), dir, true) : nearest(cur, among(ruledOut(root, undefined, dir)), dir)) ??
+          // The end of a row of cards stops the move: it never jumps to a row above or below.
+          (dir[0] ? (own?.matches('.scroller') ? undefined : nearest(cur, among(ruledOut(root, undefined, dir)), dir, true)) : nearest(cur, among(ruledOut(root, undefined, dir)), dir)) ??
           (up ? nearest(cur, all.filter((el) => el.closest('header')), dir) : undefined))
         : (all.find((el) => el.closest('main') && near(el)) ?? all.find(near));
     if (next) follow(next, e.repeat);

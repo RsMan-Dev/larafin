@@ -38,9 +38,6 @@ const ICONS: Record<string, string> = {
 };
 
 /** A poster card: image or placeholder, badges, hover actions, caption, selection. */
-// Where the panel stood when the focus left its card for another of the same row: the next card's panel slides from there.
-let handed: { row: Element; left: number } | null = null;
-
 export default function Card(props: {
     item: Entry;
     shape?: Shape;
@@ -117,24 +114,14 @@ export default function Card(props: {
         clearTimeout(shut);
         clearTimeout(rest);
         setPop('open');
-        // Handed along the row, the panel slides from where the last one stood, over the cards, as the ring does (glide.ts, 140 ms).
-        const from = handed;
-        handed = null;
-        const p = from?.row === el.parentElement ? el.querySelector<HTMLElement>('.card-pop') : null;
-        const dx = p && from ? from.left - p.getBoundingClientRect().left : 0;
-        if (p && Math.abs(dx) > 1) p.animate?.([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
         rest = window.setTimeout(loadBackdrop, 250);
     };
     const closePop = (to: Node | null) => {
         if (!pop()) return;
         clearTimeout(rest);
         clearTimeout(shut);
-        // Leaving the row folds the panel, unless a held key runs on; moving along it hands the panel to the next card at once.
-        if (isHeld() || (to && el.parentElement?.contains(to))) {
-            const p = el.querySelector('.card-pop');
-            handed = p && el.parentElement ? { row: el.parentElement, left: p.getBoundingClientRect().left } : null;
-            return setPop(false);
-        }
+        // Leaving the row folds the panel, unless a held key runs on; moving along it hands the panel to the next card at once (Row.tsx slides it).
+        if (isHeld() || (to && el.parentElement?.contains(to))) return setPop(false);
         setPop('closing');
         shut = window.setTimeout(() => setPop(false), 200);
     };

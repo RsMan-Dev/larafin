@@ -95,7 +95,8 @@ function place() {
     const jump = !shown || ringLayer !== layer || riding || !smooth() || !to.w || !to.h;
     if (!jump && ring.parentNode === host && Math.abs(to.x - at.x) + Math.abs(to.y - at.y) + Math.abs(to.w - at.w) + Math.abs(to.h - at.h) < 1) return;
     // The slide starts where the ring is seen now, mid-slide included, in the new host's frame.
-    const was = jump || !ring.isConnected ? null : ring.getBoundingClientRect();
+    const was = jump || !ring.isConnected ? null : (left ?? ring.getBoundingClientRect());
+    left = null;
     if (ring.parentNode !== host) host.appendChild(ring);
     ringLayer = layer;
     ring.style.position = card ? 'absolute' : '';
@@ -123,6 +124,8 @@ const SLIDE_MS = 140;
 let at = { x: 0, y: 0, w: 0, h: 0 };
 let ringLayer: Element | null = null;
 let slide: Animation | null = null;
+// Where the ring stood as the focus left its control: the control's card may shift once the next one takes the focus, and the ring with it.
+let left: DOMRect | null = null;
 
 let frame = 0;
 function kick() {
@@ -139,7 +142,14 @@ export function installCursor() {
         aimed = null;
         kick();
     });
-    document.addEventListener('focusout', () => setTimeout(kick));
+    // Measured as the key goes down, while the focus still holds its control: in focusout no card has room for its panel, and reading the layout then clamps a row's scroll back.
+    let pending: DOMRect | null = null;
+    document.addEventListener('keydown', () => (pending = shown && ring.isConnected ? ring.getBoundingClientRect() : null), true);
+    document.addEventListener('focusout', () => {
+        left = pending;
+        pending = null;
+        setTimeout(kick);
+    });
     // Capture: a row scrolling sideways does not bubble its scroll to the document. A glide's own scroll was already reckoned with;
     // only other scrolls (a dialog's list, a pointer, a fixed header over the page) move the ring.
     document.addEventListener(

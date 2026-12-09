@@ -76,6 +76,10 @@ html[data-layout='tv'] .scroller > [data-pops]:focus-within {
     margin-right: var(--pop-grow, 0);
 }
 /* The panel covers the picture only; the card's own caption widens under it. A second caption drawn in the panel cost a text raster per row entered. */
+/* Left-aligned in a row: a caption widening or narrowing keeps its text where it stands. */
+html[data-layout='tv'] .scroller > [data-pops] > .card-caption {
+    text-align: left;
+}
 html[data-layout='tv'] .scroller > [data-pops]:focus-within > .card-caption {
     width: var(--pop-w);
 }
@@ -85,6 +89,8 @@ html[data-layout='tv'] .scroller > [data-pops]:focus-within > .card-caption {
     height: calc(var(--card-width) * var(--pop-h));
     background-color: rgb(var(--c-panel));
     transform-origin: 0 0;
+    /* Its own layer: opening it rasters the panel alone, not the whole card, and its scale animation ends without a second raster. */
+    will-change: transform;
 }
 [data-pop] .card-pop {
     animation: pop-open 200ms ease-out;
