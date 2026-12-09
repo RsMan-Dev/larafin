@@ -5,10 +5,10 @@
 mod host;
 pub mod calls;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, RwLock};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
 use laravel::config::app::App;
@@ -266,6 +266,10 @@ pub async fn put(extension: &str, key: &str, value: Vec<u8>) -> laravel::Result<
     Ok(())
 }
 
+pub async fn keys(extension: &str, prefix: &str) -> laravel::Result<Vec<String>> {
+    ExtensionValue::query().filter(ExtensionValue::extension.eq(extension) & ExtensionValue::key.starts_with(prefix)).pluck(ExtensionValue::key).await
+}
+
 pub async fn forget(extension: &str, key: &str) -> laravel::Result<()> {
     ExtensionValue::query().filter(ExtensionValue::extension.eq(extension) & ExtensionValue::key.eq(key)).delete().await?;
     Ok(())
@@ -281,9 +285,25 @@ pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::
     Ok(merged)
 }
 
+/// The tasks running, by progress key: one run of each at a time, however it was started.
+static RUNNING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// Frees its task's place when the run ends, even by a panic.
+struct Running(String);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.lock().unwrap().remove(&self.0);
+    }
+}
+
 /// Runs one of an extension's tasks to its end, its progress kept as the scheduled tasks keep theirs.
 pub async fn run_task(extension: Arc<Extension>, name: String) {
     let progress = format!("extension:{}:{name}", extension.manifest.id);
+    if !RUNNING.lock().unwrap().insert(progress.clone()) {
+        return;
+    }
+    let _running = Running(progress.clone());
     if let Err(error) = calls::run_task(&extension, &name, &progress).await {
         tracing::error!(%error, extension = extension.manifest.id, task = name, "extension task failed");
     }

@@ -111,6 +111,8 @@ interface host {
     get: func(key: string) -> option<list<u8>>;
     set: func(key: string, value: list<u8>);
     delete: func(key: string);
+    /// The stored keys that start with `prefix`.
+    keys: func(prefix: string) -> list<string>;
 
     /// An outgoing HTTP request to `request.path` (a full URL). Permission `http`.
     fetch: func(request: request) -> result<response, string>;

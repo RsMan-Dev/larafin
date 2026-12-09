@@ -1,7 +1,7 @@
 //! The WebAssembly side: one engine, one fresh instance per call (no state lives between calls but
 //! the extension's store), a wall-clock budget per call, and the host functions of `wit/extension.wit`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
@@ -53,9 +53,6 @@ static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
 
 /// Tokens of the administrator account an extension with `admin` uses outside a user's request.
 static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Default::default);
-
-/// `extension:task` of the tasks `start-task` started and that have not ended: one run of each at a time.
-static RUNNING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
 /// A compiled component, ready to instantiate.
 #[derive(Clone)]
@@ -186,6 +183,12 @@ impl larafin::extension::host::Host for State {
         }
     }
 
+    async fn keys(&mut self, prefix: String) -> Vec<String> {
+        let keys = super::keys(&self.id, &prefix).await.unwrap_or_default();
+        // The database may match without case: only the exact prefix counts.
+        keys.into_iter().filter(|k| k.starts_with(&prefix) && !k.starts_with(':')).collect()
+    }
+
     async fn fetch(&mut self, request: Request) -> Result<Response, String> {
         self.allow("http")?;
         let url = if request.query.is_empty() { request.path.clone() } else { format!("{}?{}", request.path, request.query) };
@@ -208,7 +211,7 @@ impl larafin::extension::host::Host for State {
 
     async fn frames(&mut self, item: String, start_seconds: f64, end_seconds: f64, rate: f64) -> Result<Vec<Frame>, String> {
         self.allow("media")?;
-        let file = file_of(&item).await?;
+        let (_, file) = file_of(&item).await?;
         let filter = format!("fps={rate},scale=9:8:flags=area,format=gray");
         let raw = ffmpeg(start_seconds, end_seconds, &file, &["-an", "-sn", "-vf", &filter, "-f", "rawvideo", "-"]).await?;
         Ok(raw.chunks_exact(72).enumerate().map(|(i, pixels)| frame(start_seconds + i as f64 / rate, pixels)).collect())
@@ -216,36 +219,43 @@ impl larafin::extension::host::Host for State {
 
     async fn frame_strip(&mut self, item: String, step: f64, width: u32) -> Result<(Vec<u8>, u32), String> {
         self.allow("media")?;
-        let id = Uuid::parse_str(&item).map_err(|e| e.to_string())?;
-        let item = Item::query().with(Item::media).find(id).await.map_err(|e| e.to_string())?.ok_or("no such item")?;
-        let file = media_file(item.path.as_deref().ok_or("the item has no file")?).map_err(|e| e.to_string())?;
+        let (item, file) = file_of(&item).await?;
         let hdr = item.media_data().and_then(|m| m.streams.iter().find(|s| s.kind == "Video")).is_some_and(|v| video_color_range(v).0 == "HDR");
         let step = if step.is_finite() { step.max(1.0) } else { 10.0 };
         let seconds = f64::from(item.runtime_seconds.filter(|s| *s > 0).ok_or("the item has no duration")?);
-        let count = ((seconds / step).ceil() as u32).clamp(1, 10_000);
+        let width = width.clamp(32, 640) / 2 * 2;
+        // A sheet of them stays under JPEG's 65 535 pixels a side.
+        let count = ((seconds / step).ceil() as u32).clamp(1, 600_000 / width);
         // One concat entry per picture, read from its keyframe only: the whole video in one pass where decoding it all takes an hour.
         let path = file.to_string_lossy().replace('\'', r"'\''");
+        if path.contains(['\n', '\r']) {
+            return Err("the file's name breaks an ffmpeg list".into());
+        }
         let list: String = (0..count)
             .map(|i| f64::from(i) * step)
             .map(|at| format!("file 'file:{path}'\ninpoint {at:.3}\noutpoint {:.3}\nduration {step}\n", at + 0.5))
             .collect();
         // A keyframe lies a little before its position: rounding puts it back in its own slot.
-        let mut filter = format!("setpts={step}*round(PTS*TB/{step})/TB,fps=1/{step}:round=near,scale={}:-2", width.clamp(32, 640) / 2 * 2);
+        let mut filter = format!("setpts={step}*round(PTS*TB/{step})/TB,fps=1/{step}:round=near,scale={width}:-2");
         if hdr {
             filter.push_str(",zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable:desat=0,zscale=p=bt709:t=bt709:m=bt709:r=tv");
         }
         // One picture a second for the encoder; AV1 keeps what neighbours share: about 170 KB an hour at 160 pixels.
         filter.push_str(",format=yuv420p,settb=1,setpts=N,fps=1");
-        let args = ["-skip_frame", "nokey", "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", "pipe:0", "-map", "0:v:0", "-an", "-sn", "-vf", &filter, "-frames:v", &count.to_string(), "-c:v", "libsvtav1", "-preset", "6", "-crf", "40", "-f", "webm", "-"];
-        Ok((run(args.iter().map(OsString::from).collect(), list.into_bytes()).await?, count))
+        let args = ["-skip_frame", "nokey", "-f", "concat", "-safe", "0", "-protocol_whitelist", "file,pipe", "-i", "pipe:0", "-progress", "pipe:2", "-map", "0:v:0", "-an", "-sn", "-vf", &filter, "-frames:v", &count.to_string(), "-c:v", "libsvtav1", "-preset", "6", "-crf", "40", "-f", "webm", "-"];
+        let done = run(args.iter().map(OsString::from).collect(), list.into_bytes()).await?;
+        // The pictures made, not the ones asked for: the last position may lie past the video's end.
+        let made = String::from_utf8_lossy(&done.stderr).lines().rev().find_map(|l| l.strip_prefix("frame=")?.trim().parse().ok()).unwrap_or(count);
+        Ok((done.stdout, made))
     }
 
     async fn video_sheet(&mut self, video: Vec<u8>, count: u32, columns: u32) -> Result<Vec<u8>, String> {
+        self.allow("media")?;
         let count = count.clamp(1, 10_000);
         let columns = columns.clamp(1, count);
         let tile = format!("tile={columns}x{}", count.div_ceil(columns));
         let args = ["-f", "webm", "-i", "pipe:0", "-vf", &tile, "-frames:v", "1", "-q:v", "6", "-f", "image2", "-c:v", "mjpeg", "-"];
-        run(args.iter().map(OsString::from).collect(), video).await
+        Ok(run(args.iter().map(OsString::from).collect(), video).await?.stdout)
     }
 
     async fn start_task(&mut self, name: String) -> Result<(), String> {
@@ -253,19 +263,13 @@ impl larafin::extension::host::Host for State {
         if !extension.manifest.tasks.iter().any(|t| t.name == name) {
             return Err(format!("no task `{name}` in the manifest"));
         }
-        let running = format!("{}:{name}", self.id);
-        if RUNNING.lock().unwrap().insert(running.clone()) {
-            laravel::task::spawn(async move {
-                super::run_task(extension, name).await;
-                RUNNING.lock().unwrap().remove(&running);
-            });
-        }
+        laravel::task::spawn(super::run_task(extension, name));
         Ok(())
     }
 
     async fn audio_fingerprint(&mut self, item: String, start_seconds: f64, end_seconds: f64) -> Result<Vec<u32>, String> {
         self.allow("media")?;
-        let file = file_of(&item).await?;
+        let (_, file) = file_of(&item).await?;
         let raw = ffmpeg(start_seconds, end_seconds, &file, &["-vn", "-sn", "-ac", "1", "-f", "chromaprint", "-fp_format", "raw", "-"]).await?;
         Ok(raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
     }
@@ -318,10 +322,11 @@ async fn send(url: String, request: Request, timeout: Duration) -> Result<Respon
     Ok(Response { status: answer.status().as_u16(), headers, body: answer.bytes().to_vec() })
 }
 
-async fn file_of(item: &str) -> Result<PathBuf, String> {
+async fn file_of(item: &str) -> Result<(Item, PathBuf), String> {
     let id = Uuid::parse_str(item).map_err(|e| e.to_string())?;
-    let item = Item::find(id).await.map_err(|e| e.to_string())?.ok_or("no such item")?;
-    media_file(item.path.as_deref().ok_or("the item has no file")?).map_err(|e| e.to_string())
+    let item = Item::query().with(Item::media).find(id).await.map_err(|e| e.to_string())?.ok_or("no such item")?;
+    let file = media_file(item.path.as_deref().ok_or("the item has no file")?).map_err(|e| e.to_string())?;
+    Ok((item, file))
 }
 
 async fn ffmpeg(start: f64, end: f64, file: &std::path::Path, output: &[&str]) -> Result<Vec<u8>, String> {
@@ -329,11 +334,11 @@ async fn ffmpeg(start: f64, end: f64, file: &std::path::Path, output: &[&str]) -
     let mut args: Vec<OsString> = window.into_iter().map(OsString::from).collect();
     args.push(file.into());
     args.extend(output.iter().map(OsString::from));
-    run(args, Vec::new()).await
+    Ok(run(args, Vec::new()).await?.stdout)
 }
 
-/// ffmpeg with these arguments, `input` written to its standard input; its standard output.
-async fn run(args: Vec<OsString>, input: Vec<u8>) -> Result<Vec<u8>, String> {
+/// ffmpeg with these arguments, `input` written to its standard input; what it wrote, when it succeeded.
+async fn run(args: Vec<OsString>, input: Vec<u8>) -> Result<std::process::Output, String> {
     use std::process::Stdio;
     use tokio::io::AsyncWriteExt;
     let program = laravel::config().section::<Transcoding>().ffmpeg.clone();
@@ -347,14 +352,18 @@ async fn run(args: Vec<OsString>, input: Vec<u8>) -> Result<Vec<u8>, String> {
         .spawn()
         .map_err(|e| e.to_string())?;
     let mut stdin = child.stdin.take().ok_or("no stdin")?;
-    // Written whole before reading: ffmpeg reads its input list before it writes anything.
-    stdin.write_all(&input).await.map_err(|e| e.to_string())?;
-    drop(stdin);
-    let done = child.wait_with_output().await.map_err(|e| e.to_string())?;
+    // Written while its output is read: ffmpeg blocks on a full pipe as soon as it writes before reading it all.
+    // A write it cut short by ending early is no failure: its status says how it went.
+    let write = async move { drop(stdin.write_all(&input).await) };
+    let both = async { tokio::join!(write, child.wait_with_output()) };
+    let ((), done) = tokio::time::timeout(Duration::from_secs(4 * 3600), both).await.map_err(|_| "ffmpeg ran for four hours")?;
+    let done = done.map_err(|e| e.to_string())?;
     if !done.status.success() {
-        return Err(String::from_utf8_lossy(&done.stderr).trim().to_owned());
+        let error = String::from_utf8_lossy(&done.stderr);
+        let error = error.trim();
+        return Err(error[error.floor_char_boundary(error.len().saturating_sub(2000))..].to_owned());
     }
-    Ok(done.stdout)
+    Ok(done)
 }
 
 /// dHash of a 9×8 grey frame: each bit says whether a pixel is darker than its right neighbour.

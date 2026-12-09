@@ -13,7 +13,7 @@
     left: 100%;
     padding-left: 4px;
 }
-/* No flex gap: the TVs' Chrome 61 lacks it. */
+/* No flex gap: the Android WebView's Chrome 61 lacks it. */
 .scrub-frames-row > * + * {
     margin-left: 4px;
 }
