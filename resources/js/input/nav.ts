@@ -296,7 +296,8 @@ const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `
 let timer = 0;
 // Any key since the page changed: from then on the focus is the user's.
 let pressed = false;
-document.addEventListener('keydown', () => (pressed = true), true);
+// On window: handlers there (the player's) stop the keys they take before they reach the document.
+window.addEventListener('keydown', () => (pressed = true), true);
 export function installNav() {
     // Here, not at import: the layout preference is per user, known only once the page's props are read.
     if (isTv()) installCursor();
