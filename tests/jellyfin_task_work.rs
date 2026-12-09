@@ -206,9 +206,11 @@ async fn keyframe_extraction_reads_the_key_frames_of_existing_videos(_app: Appli
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "A", sort_name: "a", path: "movie.mkv" }).await?;
     let missing = create!(Item { library_id: library.id, kind: "Movie", name: "B", sort_name: "b", path: "missing.mkv" }).await?;
     let text = create!(Item { library_id: library.id, kind: "Movie", name: "C", sort_name: "c", path: "notes.txt" }).await?;
+    let indexed = create!(Item { library_id: library.id, kind: "Movie", name: "D", sort_name: "d", path: "indexed.mkv" }).await?;
+    std::fs::write(indexed.local_path()?, super::jellyfin_hls::indexed_matroska()).unwrap();
     execute("KeyframeExtraction").await?;
     let csvs = |item: &Item| std::fs::read_dir(disk_file("local", &format!("hls-cache/{}", item.id.simple())).unwrap()).map(|d| d.count()).unwrap_or(0);
-    assert_eq!((csvs(&movie), csvs(&missing), csvs(&text)), (1, 0, 0));
+    assert_eq!((csvs(&movie), csvs(&missing), csvs(&text), csvs(&indexed)), (1, 0, 0, 0));
     Ok(())
 }
 

@@ -406,7 +406,7 @@ fn element(id: u32, body: &[u8]) -> Vec<u8> {
 }
 
 /// A Matroska file whose index lists key frames at 0, 7 and 13 s after its clusters, found through its seek head.
-fn indexed_matroska() -> Vec<u8> {
+pub(crate) fn indexed_matroska() -> Vec<u8> {
     let uint = |id: u32, v: u64| element(id, &v.to_be_bytes());
     let info = element(0x1549_A966, &uint(0x2A_D7B1, 1_000_000));
     let tracks = element(0x1654_AE6B, &element(0xAE, &[uint(0xD7, 2), uint(0x83, 1)].concat()));

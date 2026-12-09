@@ -263,7 +263,8 @@ async fn keyframe_extraction(ffprobe: &str, progress: &mut Progress) -> laravel:
     let videos = Item::query().filter(Item::kind.is_in(["Movie", "MusicVideo", "Video", "Episode"]) & Item::path.is_not_null()).get().await?;
     let count = videos.len();
     for (index, video) in videos.iter().enumerate() {
-        if video.path.as_deref().is_some_and(is_video_file) && video.local_path().is_ok_and(|f| f.is_file()) {
+        // As Jellyfin, a Matroska index stands for the probe: only unindexed files are read ahead.
+        if video.path.as_deref().is_some_and(is_video_file) && video.local_path().is_ok_and(|f| f.is_file() && !crate::hls::indexed(&f)) {
             if let Err(e) = crate::hls::keyframes(ffprobe, video).await {
                 tracing::warn!(item = %video.id, error = ?e, "key frame extraction failed");
             }

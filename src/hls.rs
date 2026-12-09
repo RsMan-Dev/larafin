@@ -625,6 +625,11 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
     ))
 }
 
+/// Whether `file`'s key frames come from its Matroska index, read at each play: nothing to probe ahead.
+pub(crate) fn indexed(file: &Path) -> bool {
+    cues::keyframes(file).is_some()
+}
+
 /// Reads the key frames of `item`'s file with ffprobe once per file size and date; returns their cache key.
 pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<String> {
     let file = item.local_path()?;
