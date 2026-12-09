@@ -79,7 +79,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                 items.push(item);
             }
         }
-        let created = super::modified_at(&file).await;
+        let created = super::modified_at(file).await;
         let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
@@ -98,9 +98,26 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         update!(album { images: Some(db::Json(images)) }).await?;
     }
 
-    // An album's artists, runtime and genres come from its tracks, so they are recomputed once the loop has added them.
+    // An unmounted share lists nothing: only roots that listed a file may lose tracks.
+    let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
+    let gone: Vec<&Item> = items
+        .iter()
+        .filter(|i| i.kind == "Audio" && i.path.as_deref().is_some_and(|p| !listed.contains(p) && live.iter().any(|root| p.starts_with(&format!("{root}/")))))
+        .collect();
+    if !gone.is_empty() {
+        // An album that loses tracks has its artists, runtime and genres recomputed below.
+        touched.extend(gone.iter().filter_map(|t| t.parent_id));
+        counts.removed_ids = gone.iter().map(|t| t.id).collect();
+        counts.removed = super::destroy(gone).await?;
+        prune(library, "MusicAlbum", &HashSet::new()).await?;
+    }
+
+    // An album's artists, runtime and genres come from its tracks, so they are recomputed once the loop has added or removed them.
     for id in touched {
         let mut tracks = Item::query().with(Item::genres).filter(Item::kind.eq("Audio") & Item::parent_id.eq(id)).get().await?;
+        if tracks.is_empty() {
+            continue; // pruned with its last track
+        }
         tracks.sort_by(|a, b| (a.index_number, &a.name).cmp(&(b.index_number, &b.name)));
         let mut artists: Vec<String> = Vec::new();
         for name in tracks.iter().flat_map(|t| t.artists.iter().flat_map(|a| a.0.iter())) {
@@ -115,20 +132,14 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         update!(album { artists: Some(db::Json(artists)), runtime_seconds: runtime }).await?;
         sync_genres(album, &genres).await?;
     }
-
-    // An unmounted share lists nothing: only roots that listed a file may lose tracks.
-    let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
-    let gone: Vec<Uuid> = items
-        .iter()
-        .filter(|i| i.kind == "Audio" && i.path.as_deref().is_some_and(|p| !listed.contains(p) && live.iter().any(|root| p.starts_with(&format!("{root}/")))))
-        .map(|i| i.id)
-        .collect();
-    if !gone.is_empty() {
-        counts.removed = Item::destroy(gone.clone()).await?;
-        counts.removed_ids = gone;
-        prune(library, "MusicAlbum", &HashSet::new()).await?;
-        prune(library, "MusicArtist", &HashSet::new()).await?;
+    if counts.removed > 0 {
+        // A guest artist has no album of its own: it stays while a track or an album names it.
+        let left = Item::query().filter(Item::library_id.eq(library.id) & Item::kind.is_in(["Audio", "MusicAlbum"])).get().await?;
+        let cited: HashSet<&String> = left.iter().flat_map(|i| i.artists.iter().chain(&i.album_artist_list).flat_map(|a| a.0.iter())).collect();
+        let kept: HashSet<Uuid> = items.iter().filter(|i| i.kind == "MusicArtist" && cited.contains(&i.name)).map(|i| i.id).collect();
+        prune(library, "MusicArtist", &kept).await?;
     }
+
     Ok(counts)
 }
 

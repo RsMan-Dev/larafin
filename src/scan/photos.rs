@@ -22,7 +22,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
     let mut ids: HashMap<String, Uuid> = items.iter().filter(|i| i.kind == "PhotoAlbum").filter_map(|i| Some((i.path.clone()?, i.id))).collect();
     let disk = storage::disk("media")?;
     // Jellyfin's `EnablePhotos` off: the pictures of a home videos library are not photos, its videos stay.
-    let photos = library.options.as_ref().map_or(true, |o| super::embedded::flag(o, "EnablePhotos", true));
+    let photos = library.options.as_ref().is_none_or(|o| super::embedded::flag(o, "EnablePhotos", true));
     let picture = |f: &str| photos && is_photo(f);
     // Shallow folders first, so an album's parent album exists when the album is made.
     let folders: BTreeSet<(usize, &str)> = found.iter().filter(|(r, f)| (picture(f) || super::is_video(f)) && dir_of(f) != *r).map(|(_, f)| (dir_of(f).matches('/').count(), dir_of(f))).collect();
@@ -55,14 +55,14 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
             Some(at) => at,
             None => super::modified_at(file).await,
         };
-        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then(|| db::Json(facts.info)) }).await?;
+        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then_some(db::Json(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
         items.push(photo);
     }
 
     for (_, file) in found.iter().filter(|(_, f)| super::is_video(f) && !known.contains(f.as_str())) {
-        let (media, runtime, size, title) = super::media_of(ffprobe, library, &[file.as_str()]).await?;
+        let (media, runtime, size, title, _) = super::media_of(ffprobe, library, &[file.as_str()]).await?;
         let name = title.unwrap_or_else(|| super::stem_of(file).to_owned());
         let created = super::modified_at(file).await;
         let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, runtime_seconds: runtime, created_at: created }).await?;

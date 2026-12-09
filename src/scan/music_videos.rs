@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use super::music::tags;
 use super::nfo::read_nfo;
-use super::{is_video, probe};
+use super::is_video;
 use crate::models::{Item, Library, media_file};
 
 /// The kind of a video of a library: a clip is a `MusicVideo`, a file at the root of a mixed library a `Video`, else a `Movie`.
@@ -36,18 +36,16 @@ pub(super) fn name(library: &Library, root: &str, dir: &str, base: &str, listed:
 
 /// Writes a clip's artists and album: the NFO's `<artist>` and `<album>` first, else its tags, as a track's are read.
 /// Other kinds come back as they are.
-pub(super) async fn enrich(mut item: Item, ffprobe: &str, options: &Value, nfo_path: &str) -> laravel::Result<Item> {
+pub(super) async fn enrich(mut item: Item, info: &Value, options: &Value, nfo_path: &str) -> laravel::Result<Item> {
     if item.kind != "MusicVideo" {
         return Ok(item);
     }
-    let path = item.path.clone().unwrap_or_default();
-    let info = probe(ffprobe, &media_file(&path)?, false).await.unwrap_or(Value::Null);
-    let tags = tags(&info, options);
+    let tags = tags(info, options);
     let nfo = read_nfo(&media_file(nfo_path)?).unwrap_or_default();
     let artists = if nfo.artists.is_empty() { tags.artists } else { nfo.artists };
     let year = item.year.or(tags.year);
     let album = nfo.album.or(tags.album);
-    update!(item { artists: (!artists.is_empty()).then(|| db::Json(artists)), year: year, album: album }).await?;
+    update!(item { artists: (!artists.is_empty()).then_some(db::Json(artists)), year: year, album: album }).await?;
     Ok(item)
 }
 

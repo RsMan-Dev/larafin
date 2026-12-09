@@ -302,10 +302,8 @@ fn season_number(path: &str, parent: Option<&str>, special_aliases: bool, numeri
     if special_aliases && (name.eq_ignore_ascii_case("specials") || name.eq_ignore_ascii_case("extras")) {
         return Some(0);
     }
-    if numeric_folders {
-        if let Ok(season) = name.parse::<i32>() {
-            return Some(season);
-        }
+    if numeric_folders && let Ok(season) = name.parse::<i32>() {
+        return Some(season);
     }
     // A library without season keywords only takes folders that say "Season" or a similar word.
     let is_mixed = !numeric_folders && !special_aliases;
