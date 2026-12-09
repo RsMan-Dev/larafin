@@ -29,6 +29,51 @@ const picked = (id: string, name: string) => {
     return value === undefined ? undefined : value === '' ? -1 : Number(value);
 };
 
+type Stream = {
+    Index?: number | null;
+    Type?: string | null;
+    Codec?: string | null;
+    DisplayTitle?: string | null;
+    Language?: string | null;
+};
+type Carry = { to: string; streams: Stream[]; audio: number | null; subtitle: number };
+const CARRY = 'larafin_carry';
+
+/** Before the next or previous item plays: the tracks playing now, for it to match, as jellyfin-web's autoSetNextTracks. */
+export const carryTracks = (to: string, streams: Stream[], audio: number | null, subtitle: number) =>
+    sessionStorage.setItem(CARRY, JSON.stringify({ to: to.replace(/-/g, ''), streams, audio, subtitle }));
+
+/** The tracks carried to `id`, read once. */
+export const takeCarry = (id: string): Carry | null => {
+    const saved = JSON.parse(sessionStorage.getItem(CARRY) ?? 'null') as Carry | null;
+    sessionStorage.removeItem(CARRY);
+    return saved?.to === id.replace(/-/g, '') ? saved : null;
+};
+
+// jellyfin-web's rankStreamType: same codec and same place 1 each, same title and language 2 each, 3 at least; "none" stays none.
+export const rankStream = (
+    prev: Stream[],
+    at: number | null,
+    next: Stream[],
+    type: 'Audio' | 'Subtitle',
+): number | null | undefined => {
+    if (at === -1) return type === 'Subtitle' ? -1 : undefined;
+    const was = prev.find((s) => s.Index === at);
+    if (!was) return undefined;
+    const place = prev.filter((s) => s.Type === type).indexOf(was);
+    let best: number | null | undefined;
+    let top = 0;
+    next.filter((s) => s.Type === type).forEach((s, i) => {
+        const score =
+            Number(was.Codec === s.Codec) +
+            Number(place === i) +
+            (was.DisplayTitle && was.DisplayTitle === s.DisplayTitle ? 2 : 0) +
+            (was.Language && was.Language !== 'und' && was.Language === s.Language ? 2 : 0);
+        if (score > top && score >= 3) [top, best] = [score, s.Index];
+    });
+    return best;
+};
+
 /** The tracks picked on the item page before opening the player, read once. */
 export const pickedTracks = (id: string): Tracks | null => {
     const saved = JSON.parse(sessionStorage.getItem(TRACKS) ?? 'null') as (Tracks & { id: string }) | null;

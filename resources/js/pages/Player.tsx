@@ -6,6 +6,7 @@ import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } 
 import { userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
+import { Users_me } from '../api/apis/Users';
 import { endsAt, isItem, yearLine } from '../lib/items';
 import { player } from '../player/controller';
 import { cueCss, customPrefs, loadSegments, maxBitrate, segmentAction, setLocalPref } from '../player/prefs';
@@ -32,7 +33,7 @@ import { createSubs, kindOf } from '../player/subtitles';
 import type { Attachment } from '../player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../player/chapters';
-import { pickedTracks, queuedAfter, queuedBefore } from '../platform/playLink';
+import { carryTracks, pickedTracks, queuedAfter, queuedBefore, rankStream, takeCarry } from '../platform/playLink';
 import { watchMouseIdle } from '../hooks/mouseIdle';
 import { sendProgress } from '../components/organisms/Reader/base';
 import type { Channel, Detail, Item } from '../api/types.gen';
@@ -128,7 +129,9 @@ export default function Player(props: PlayerProps) {
     };
     const src = () => props.source ?? props.item.Id;
     const media = () => info()?.MediaSources?.find((m) => m.Id?.replace(/-/g, '') === src().replace(/-/g, '')) ?? info()?.MediaSources?.[0];
-    const tracks = (type: string) => ((media() as Pick<Item, 'MediaStreams'> | undefined)?.MediaStreams ?? info()?.MediaStreams ?? []).filter((s) => s.Type === type);
+    const streams = () =>
+        (media() as Pick<Item, 'MediaStreams'> | undefined)?.MediaStreams ?? info()?.MediaStreams ?? [];
+    const tracks = (type: string) => streams().filter((s) => s.Type === type);
     const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
@@ -151,9 +154,14 @@ export default function Player(props: PlayerProps) {
             .finally(() => router.back());
 
     const previous = () => queuedBefore(props.item.Id) ?? props.previous;
-    const playPrevious = () => void router.visit(`/web/items/${previous()}/play`);
+    const go = (id: string) => {
+        const playing = (media() as { DefaultAudioStreamIndex?: number } | undefined)?.DefaultAudioStreamIndex;
+        carryTracks(id, streams(), audio() ?? playing ?? null, subtitle());
+        void router.visit(`/web/items/${id}/play`);
+    };
+    const playPrevious = () => go(previous()!);
     const playNext = () => {
-        if (next()) void router.visit(`/web/items/${next()}/play`);
+        if (next()) go(next()!);
     };
 
     // A new subtitle track starts unshifted.
@@ -376,10 +384,20 @@ export default function Player(props: PlayerProps) {
                 DefaultSubtitleStreamIndex?: number;
             };
             const chosen = pickedTracks(props.item.Id);
-            pick(
-                chosen?.audioStreamIndex ?? chosenMedia.DefaultAudioStreamIndex ?? null,
-                chosen?.subtitleStreamIndex ?? chosenMedia.DefaultSubtitleStreamIndex ?? -1,
-            );
+            const carry = takeCarry(props.item.Id);
+            // Played on from the item before: its tracks, when the user's settings remember them.
+            const remember = carry && !chosen ? Users_me().then((u) => u.Configuration, () => undefined) : null;
+            return Promise.resolve(remember).then((cfg) => {
+                const next = (chosenMedia as Pick<Item, 'MediaStreams'>).MediaStreams ?? item.MediaStreams ?? [];
+                const match = (on: boolean | undefined, at: number | null, type: 'Audio' | 'Subtitle') =>
+                    on !== false && carry ? rankStream(carry.streams, at, next, type) : null;
+                const audio = match(cfg?.RememberAudioSelections, carry?.audio ?? null, 'Audio');
+                const sub = match(cfg?.RememberSubtitleSelections, carry?.subtitle ?? null, 'Subtitle');
+                pick(
+                    chosen?.audioStreamIndex ?? audio ?? chosenMedia.DefaultAudioStreamIndex ?? null,
+                    chosen?.subtitleStreamIndex ?? sub ?? chosenMedia.DefaultSubtitleStreamIndex ?? -1,
+                );
+            });
         }, fail).then(() => setPicked(true));
         void customPrefs().then(setPrefs);
         if (!props.live) void loadSegments(props.item.Id).then(setSegments);
