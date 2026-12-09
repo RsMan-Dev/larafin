@@ -256,7 +256,7 @@ export default function Player(props: PlayerProps) {
         // Before the first load, the tracks only shape its URL.
         if (source() === before || !picked()) return;
         startAt = video.currentTime || startAt;
-        load(source());
+        load(source(), startAt);
     };
     const qualities = () => qualityOptions((tracks('Video')[0] as { BitRate?: number } | undefined)?.BitRate ?? 0, maxBitrate());
     // Auto is stored as '', the value Preferences > Lecture shows for it.
@@ -265,7 +265,7 @@ export default function Player(props: PlayerProps) {
         setLocalPref('maxBitrateHome', bitrate ? String(bitrate) : ''), setOpenMenu(null);
         if (source() === before) return;
         startAt = video.currentTime || startAt;
-        load(source());
+        load(source(), startAt);
     };
     const hideLater = debounce(() => (openMenu() || video.paused || pending() !== null ? wake() : setVisible(false)), HIDE_AFTER_MS);
     const wake = () => {
@@ -653,7 +653,7 @@ export default function Player(props: PlayerProps) {
                                     class="primary"
                                     onClick={() => {
                                         setError(null);
-                                        load(source());
+                                        load(source(), startAt);
                                     }}
                                 >
                                     {t('player.error.retry')}
