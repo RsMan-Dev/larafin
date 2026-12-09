@@ -66,6 +66,8 @@ fn legacy(method: &Method, path: &str, query: &str) -> Option<(String, String)> 
 struct Node {
     fixed: HashMap<String, (String, usize)>,
     param: Option<usize>,
+    /// A template ends here: a path that stops elsewhere (`/libraries/x.js`) is no route and keeps its casing.
+    end: bool,
 }
 
 struct Tree {
@@ -88,6 +90,7 @@ impl Tree {
             for segment in line.split('/').filter(|s| !s.is_empty()) {
                 at = if segment.contains('{') { tree.param_child(at) } else { tree.fixed_child(at, segment) };
             }
+            tree.nodes[at].end = true;
         }
         tree
     }
@@ -134,8 +137,8 @@ impl Tree {
         if path.ends_with('/') && path.len() > 1 {
             out.push('/');
         }
-        if out.is_empty() {
-            out.push('/');
+        if out.is_empty() || !at.is_some_and(|i| self.nodes[i].end) {
+            out = path.to_owned();
         }
         if !query.is_empty() {
             // The SDK repeats a key per list item (`includeItemTypes=Movie&includeItemTypes=Series`): one comma list.
@@ -220,6 +223,7 @@ mod tests {
         assert_eq!(rw("/Items", "api_key=K&own_key=1"), "/Items?api_key=K&ownKey=1");
         assert_eq!(rw("/Items", "includeItemTypes=Movie&IncludeItemTypes=Series&limit=5"), "/Items?includeItemTypes=Movie,Series&limit=5");
         assert_eq!(rw("/", ""), "/");
+        assert_eq!(rw("/libraries/libpgs.worker.js", ""), "/libraries/libpgs.worker.js");
         assert!(TREE.rewrite("/UserItems/Resume", "userId=1").is_none());
     }
 }
