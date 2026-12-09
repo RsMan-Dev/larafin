@@ -21,6 +21,7 @@ use crate::jellyfin::resources::TEXT_SUBTITLE_CODECS;
 use crate::models::{Item, MediaStream};
 
 mod args;
+mod cues;
 mod hardware;
 pub mod job;
 mod master;
@@ -139,7 +140,7 @@ struct Plan {
 }
 
 /// One segment: its span on the file's timeline, where ffmpeg seeks for it, and for a copied video its count of packets.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 struct Cut {
     start: f64,
     end: f64,
@@ -557,22 +558,30 @@ fn keyframe_cuts(probe: &str, length: f64) -> Vec<Cut> {
             _ => {}
         }
     }
+    let keys: Vec<(f64, usize)> = keys.into_iter().map(|(pts, packet)| (pts - start, packet)).collect();
+    split(&keys, packets, duration, length)
+}
+
+/// Segments of a video lasting `duration` seconds cut at its first key frame past each `length` seconds: `keys` holds
+/// the times of its key frames and their rank among its `packets` packets, all 0 when unknown.
+fn split(keys: &[(f64, usize)], packets: usize, duration: f64, length: f64) -> Vec<Cut> {
     let mut bounds = vec![(0.0, 0)];
     let mut wanted = length;
-    for &(pts, packet) in &keys {
-        if pts - start >= wanted {
-            bounds.push((pts - start, packet));
+    for &(pts, packet) in keys {
+        if pts >= wanted {
+            bounds.push((pts, packet));
             wanted += length;
         }
     }
     bounds.push((duration.max(bounds[bounds.len() - 1].0), packets));
     bounds
         .windows(2)
-        .map(|pair| {
+        .enumerate()
+        .map(|(n, pair)| {
             let ((from, first), (end, last)) = (pair[0], pair[1]);
-            let next = keys.iter().map(|k| k.0 - start).find(|&t| t > from).unwrap_or(end);
+            let next = keys.iter().map(|k| k.0).find(|&t| t > from).unwrap_or(end);
             // ffmpeg lands on the key frame at or before the time asked: between it and the next, as Jellyfin's +0.5 s.
-            let seek = if first == 0 {
+            let seek = if n == 0 {
                 0.0
             } else {
                 from + (0.75 * (next - from)).min(0.5)
@@ -592,7 +601,8 @@ fn runtime_of(ticks: Option<i64>, seconds: Option<i32>) -> Option<f64> {
     ticks.map(|t| t as f64 / 1e7).or(seconds.map(f64::from))
 }
 
-/// The segments of `item`: on key frames read once by ffprobe for a copied video, kept with the file's size and date.
+/// The segments of `item`, for a copied video on its key frames: from a Matroska file's index, else read once by ffprobe
+/// and kept with the file's size and date.
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.copy_video {
         // The exact runtime in ticks: 30.021 s ends on a 3.021 s segment, 30.6 s on a 0.6 s one.
@@ -601,9 +611,16 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
             plan.segment_ms as f64 / 1000.0,
         ));
     }
+    let file = item.local_path()?;
+    if let Some(keys) = cues::keyframes(&file) {
+        // The packet counts the index lacks are read for each segment as it is made (`cues::packets`).
+        let (start, duration) = cues::span(ffprobe, &file).await?;
+        let keys: Vec<(f64, usize)> = keys.into_iter().map(|t| (t - start, 0)).collect();
+        return Ok(split(&keys, 0, duration, plan.segment_ms as f64 / 1000.0));
+    }
     let key = keyframes(ffprobe, item).await?;
     Ok(keyframe_cuts(
-        &String::from_utf8_lossy(&storage::disk("local")?.get(&key).await?),
+        &String::from_utf8_lossy(&storage::disk("local")?.get_with_limit(&key, CACHED_SEGMENT_LIMIT).await?),
         plan.segment_ms as f64 / 1000.0,
     ))
 }
@@ -727,7 +744,7 @@ pub async fn segment(
         ));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
-    let cut = cuts
+    let mut cut = *cuts
         .get(usize::try_from(n.max(0)).unwrap_or_default())
         .filter(|_| n >= 0 || plan.fmp4)
         .or_abort(404)?;
@@ -759,7 +776,10 @@ pub async fn segment(
         MAKING.lock().unwrap().remove(&key(&plan, n));
         return Ok((bytes, mime));
     }
-    let run = Process::new(args::command(&transcoding.ffmpeg, &file, &plan, cut)?)
+    if cut.packets == 0 {
+        cut.packets = cues::packets(&transcoding.ffprobe, &file, &cut).await?;
+    }
+    let run = Process::new(args::command(&transcoding.ffmpeg, &file, &plan, &cut)?)
         .timeout(2.minutes())
         .run()
         .await?;

@@ -367,3 +367,63 @@ async fn a_cached_segment_larger_than_eight_mebibytes_is_served_again(_app: Appl
     assert_eq!(served.len(), big.len());
     Ok(())
 }
+
+/// A Matroska element: its id, an eight-byte size, then `body`.
+fn element(id: u32, body: &[u8]) -> Vec<u8> {
+    let mut out: Vec<u8> = id.to_be_bytes().into_iter().skip_while(|&b| b == 0).collect();
+    out.push(1);
+    out.extend(&(body.len() as u64).to_be_bytes()[1..]);
+    out.extend(body);
+    out
+}
+
+/// A Matroska file whose index lists key frames at 0, 7 and 13 s after its clusters, found through its seek head.
+fn indexed_matroska() -> Vec<u8> {
+    let uint = |id: u32, v: u64| element(id, &v.to_be_bytes());
+    let info = element(0x1549_A966, &uint(0x2A_D7B1, 1_000_000));
+    let tracks = element(0x1654_AE6B, &element(0xAE, &[uint(0xD7, 2), uint(0x83, 1)].concat()));
+    let cluster = element(0x1F43_B675, &uint(0xE7, 0));
+    let point = |ms: u64| element(0xBB, &[uint(0xB3, ms), element(0xB7, &uint(0xF7, 2))].concat());
+    let cues = element(0x1C53_BB6B, &[point(0), point(7000), point(13000)].concat());
+    let seek = |at: u64| element(0x114D_9B74, &element(0x4DBB, &[element(0x53AB, &0x1C53_BB6Bu32.to_be_bytes()), uint(0x53AC, at)].concat()));
+    let at = (seek(0).len() + info.len() + tracks.len() + cluster.len()) as u64;
+    let segment = [seek(at), info, tracks, cluster, cues].concat();
+    [element(0x1A45_DFA3, &[]), element(0x1853_8067, &segment)].concat()
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_copied_matroska_is_cut_on_its_index(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    std::fs::write(std::env::temp_dir().join("larafin-hls-test/indexed.mkv"), indexed_matroska()).unwrap();
+    let user = User::factory().create().await?;
+    let film = film("indexed.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let query = format!("VideoCodec=h264,hevc&AudioCodec=copy&ApiKey={token}");
+    let list = app.get(format!("/Videos/{id}/main.m3u8?{query}")).await.assert_ok().text();
+    assert!(
+        list.contains("#EXTINF:7.000000, nodesc\nhls1/main/0.ts?") && list.contains("#EXTINF:6.000000, nodesc\nhls1/main/1.ts?") && list.contains("#EXTINF:3.000000, nodesc\nhls1/main/2.ts?"),
+        "{list}"
+    );
+    // No ffprobe reads every packet of the file: only its header, then the packets of the segment asked.
+    assert!(calls(&["ffprobe", "indexed.mkv", "packet=pts_time,flags:format"]).is_empty());
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?{query}")).await.assert_ok();
+    assert_eq!(calls(&["ffprobe", "indexed.mkv", "-read_intervals +7.500000%+15.500000"]).len(), 1);
+    let call = calls(&["indexed.mkv", "mpegts"]).concat();
+    assert!(call.contains("-ss 7.500000 -i") && call.contains("-to 13.000000") && call.contains("noise=drop=gte(n\\,2)"), "{call}");
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn key_frames_of_a_long_film_are_read_past_eight_megabytes(app: Application) -> laravel::Result<()> {
+    let local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("long.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let filler = "packet,1.000000,___\n".repeat(500_000);
+    let probe = format!("packet,0.000000,K__\n{filler}packet,7.000000,K__\npacket,13.000000,K__\nformat,0.000000,16.000000\n");
+    local.put(&format!("hls-cache/{}/keyframes-0-0.csv", film.id.simple()), probe.into_bytes()).await?;
+    let token = token(&app, &user).await;
+    let list = app.get(format!("/Videos/{}/main.m3u8?VideoCodec=h264&AudioCodec=copy&ApiKey={token}", film.id.simple())).await.assert_ok().text();
+    assert!(list.contains("#EXTINF:7.000000, nodesc\nhls1/main/0.ts?"), "{list}");
+    assert!(calls(&["ffprobe", "long.mkv"]).is_empty());
+    Ok(())
+}
