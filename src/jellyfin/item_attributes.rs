@@ -62,14 +62,6 @@ impl ItemView {
     }
 }
 
-/// A date as Jellyfin writes it: midnight UTC.
-pub(crate) fn day<S: Serializer>(date: &Option<laravel::time::civil::Date>, serializer: S) -> Result<S::Ok, S::Error> {
-    match date {
-        Some(date) => serializer.collect_str(&format_args!("{date}T00:00:00.0000000Z")),
-        None => serializer.serialize_none(),
-    }
-}
-
 /// The format of Jellyfin's dates: seven decimals and `Z`, as `ticks_time` and `ticks_text` write them.
 const TICKS: &str = "%Y-%m-%dT%H:%M:%S%.7fZ";
 

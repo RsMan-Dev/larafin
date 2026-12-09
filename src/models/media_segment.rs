@@ -7,10 +7,10 @@ use laravel::str::Uuid;
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct MediaSegment {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     #[schemars(with = "String")]
     pub id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     #[schemars(with = "String")]
     pub item_id: Uuid,
     #[serde(skip)]

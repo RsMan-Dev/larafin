@@ -13,9 +13,9 @@ use crate::models::{Item, Program, Timer};
 #[model(table = "series_timers")]
 #[serde(rename_all = "PascalCase")]
 pub struct SeriesTimer {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     pub id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::opt_id")]
+    #[serde(serialize_with = "crate::models::wire::opt_id")]
     pub channel_id: Option<Uuid>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,

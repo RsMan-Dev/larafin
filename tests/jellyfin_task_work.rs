@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use app::jellyfin::api::dashboard::save;
-use app::jellyfin::task_work::{self, execute};
+use app::jobs::task_work::{self, execute};
 use app::jellyfin::resources::image_tag;
 use app::models::{Activity, Image, Item, ItemPerson, Library, Person, User, disk_file};
 use laravel::db;

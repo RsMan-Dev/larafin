@@ -3,7 +3,13 @@ use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::jellyfin::live_tv::xmltv::GuideChannel;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct GuideChannel {
+    pub id: String,
+    pub name: String,
+}
 
 /// An XMLTV guide, by URL or by path on the media disk; `channels` lists its channel ids for the mapping screen.
 #[model(table = "listing_providers")]

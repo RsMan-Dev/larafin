@@ -1,7 +1,7 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
 use super::{hardware, plan, text, video_bitrate, Output, Plan};
-use crate::jellyfin::media_stream::video_color_range;
+use crate::models::video_color_range;
 use crate::jellyfin::resources::MediaStreamJson;
 use crate::models::{Item, MediaStream};
 

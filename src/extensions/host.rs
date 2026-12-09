@@ -298,7 +298,7 @@ impl larafin::extension::host::Host for State {
 
     async fn progress(&mut self, percent: f64) {
         if let Some(task) = &self.caller.task {
-            drop(laravel::cache::put(&crate::jellyfin::task_work::progress_key(task), percent, 1.days()).await);
+            drop(laravel::cache::put(&crate::jobs::task_work::progress_key(task), percent, 1.days()).await);
         }
     }
 

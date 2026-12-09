@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use crate::jellyfin::media_stream::video_color_range;
+use crate::models::video_color_range;
 use crate::models::MediaStream;
 
 /// The fields of Jellyfin's `EncodingOptions` that shape an encoding.

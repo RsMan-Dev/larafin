@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use app::jobs::ScanLibrary;
-use app::jellyfin::task_work::execute;
+use app::jobs::task_work::execute;
 use app::models::{Item, Library, Stored, User};
 use laravel::db;
 use laravel::model::create;

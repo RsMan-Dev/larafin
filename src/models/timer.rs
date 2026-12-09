@@ -10,13 +10,13 @@ use crate::models::User;
 #[model(table = "timers")]
 #[serde(rename_all = "PascalCase")]
 pub struct Timer {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     pub id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     pub channel_id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::opt_id", skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::models::wire::opt_id", skip_serializing_if = "Option::is_none")]
     pub program_id: Option<Uuid>,
-    #[serde(serialize_with = "crate::jellyfin::resources::opt_id", skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::models::wire::opt_id", skip_serializing_if = "Option::is_none")]
     pub series_timer_id: Option<Uuid>,
     pub name: String,
     #[serde(skip_serializing)]
@@ -59,7 +59,7 @@ impl Timer {
     /// RecordingNotifier.cs: a timer or series timer event to the sessions of every user with live TV access.
     pub async fn notify(kind: &str, id: Uuid, program_id: Option<Uuid>) -> laravel::Result<()> {
         let program_id = program_id.map(|p| p.simple().to_string());
-        for user in User::query().get().await?.iter().filter(|u| crate::jellyfin::resources::policy(u).enable_live_tv_access) {
+        for user in User::query().get().await?.iter().filter(|u| crate::models::policy(u).enable_live_tv_access) {
             crate::jellyfin::socket::send_to_user(user.id, kind, TimerEvent { id: id.simple().to_string(), program_id: program_id.clone() });
         }
         Ok(())

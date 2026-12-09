@@ -32,7 +32,7 @@ const RENAMES: [(&str, &str); 58] = [
 #[derive(Authenticatable)]
 #[serde(rename_all = "PascalCase")]
 pub struct User {
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     pub id: Uuid,
     #[auth(username)]
     pub name: String,

@@ -2,15 +2,9 @@
 
 use laravel::time::Timestamp;
 use laravel::time::fmt::strtime;
-use serde::{Deserialize, Serialize};
 
+use crate::models::GuideChannel;
 use crate::xml::{Node, tree};
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct GuideChannel {
-    pub id: String,
-    pub name: String,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct GuideProgram {

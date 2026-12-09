@@ -9,7 +9,7 @@ pub struct PlaylistUser {
     #[key]
     #[serde(skip_serializing)]
     pub playlist_id: Uuid,
-    #[serde(serialize_with = "crate::jellyfin::resources::id")]
+    #[serde(serialize_with = "crate::models::wire::id")]
     pub user_id: Uuid,
     #[default]
     pub can_edit: bool,

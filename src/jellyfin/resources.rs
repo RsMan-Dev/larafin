@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::time::ToSpan;
 use laravel::str::Uuid;
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -14,10 +14,12 @@ use crate::jellyfin::api::dashboard;
 use crate::jellyfin::shape::Shape;
 pub use crate::jellyfin::media_stream::MediaStreamJson;
 pub(crate) use crate::jellyfin::media_stream::LANGUAGES;
-use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, User, UserItem, UserPolicy};
+use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, UserItem};
 
 pub const TICKS: i64 = 10_000_000;
-pub(crate) const TEXT_SUBTITLE_CODECS: [&str; 7] = ["subrip", "srt", "ass", "ssa", "webvtt", "vtt", "mov_text"];
+pub(crate) use crate::models::TEXT_SUBTITLE_CODECS;
+pub use crate::models::wire::{id, opt_f32, opt_id};
+pub use crate::models::policy;
 
 /// Jellyfin sends ids with or without dashes, in any case.
 pub fn parse_id(id: &str) -> Option<Uuid> {
@@ -32,18 +34,6 @@ pub fn csv(s: &str) -> Vec<String> {
 /// A comma-separated list of ids; the entries that are not ids are left out.
 pub fn csv_ids(s: &str) -> Vec<Uuid> {
     s.split(',').filter_map(parse_id).collect()
-}
-
-/// Jellyfin writes ids without dashes.
-pub fn id<S: Serializer>(id: &Uuid, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_str(&id.simple())
-}
-
-pub(crate) fn opt_id<S: Serializer>(id: &Option<Uuid>, serializer: S) -> Result<S::Ok, S::Error> {
-    match id {
-        Some(id) => serializer.collect_str(&id.simple()),
-        None => serializer.serialize_none(),
-    }
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -66,14 +56,6 @@ pub(crate) fn external_urls(item: &Item) -> Vec<ExternalUrl> {
     };
     let tmdb = tmdb.zip(id("Tmdb")).map(|(path, i)| ExternalUrl { name: "TMDB", url: format!("https://www.themoviedb.org/{path}/{i}") });
     imdb.into_iter().chain(tmdb).collect()
-}
-
-/// Jellyfin stores these ratings as float32, so 7.272 is sent as 7.272 and not as its f64 widening.
-pub(crate) fn opt_f32<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
-    match value {
-        Some(v) => serializer.serialize_f32(*v as f32),
-        None => serializer.serialize_none(),
-    }
 }
 
 /// The runtime in ticks: the probe's exact duration while it still rounds to the stored seconds (an NFO runtime wins), else whole seconds.
@@ -547,11 +529,6 @@ fn default_stream(media: &Media, kind: &str) -> i64 {
     let streams: Vec<&MediaStream> = media.streams.iter().filter(|s| s.kind == kind).collect();
     let stream = streams.iter().copied().find(|s| s.is_default).or(streams.first().copied());
     stream.and_then(|s| s.index).unwrap_or(-1)
-}
-
-/// The user's policy, with the admin and disabled flags taken from their columns.
-pub fn policy(user: &User) -> UserPolicy {
-    UserPolicy { is_administrator: user.is_admin, is_disabled: user.is_disabled, ..user.policy.clone().unwrap_or_default() }
 }
 
 /// Names the culture of every answer in `Content-Language`, like Jellyfin 12's request localization.
