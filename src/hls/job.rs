@@ -138,6 +138,8 @@ pub async fn segment(
     let running = JOBS.lock().unwrap().get(key).cloned();
     let job = match running {
         Some(job) if job.files.at(n).exists() => job,
+        // The header is the same from any run of a plan: one started for it killed the run the player reads.
+        Some(job) if n < 0 && job.ended().is_none() => job,
         Some(job) if job.ended().is_none() && from >= job.start && from - job.written() <= gap => job,
         _ => {
             // KillTranscodingJobs: one encoding per playback session, the stream's former run included.

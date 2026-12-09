@@ -4,7 +4,7 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 /// A fake ffmpeg that logs its arguments on each call, writes a file to each subtitle output it gets, writes three
-/// segments from `-start_number` for `-f hls`, after an fMP4 header it creates empty and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
+/// segments from `-start_number` for `-f hls`, after an fMP4 header it creates empty once its input is open and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
 /// its calls and lists key frames at 0, 7 and 13 s.
 fn fake_app() -> Application {
     static SETUP: std::sync::Once = std::sync::Once::new();
@@ -19,7 +19,7 @@ hls() {
     start=0; pat=; init=; prev=
     for a in "$@"; do case "$prev" in -start_number) start=$a;; -hls_segment_filename) pat=$a;; -hls_fmp4_init_filename) init=$a;; esac; prev=$a; done
     dir=${pat%/*}; ext=${pat##*.}
-    if [ -n "$init" ]; then : > "$dir/$init"; sleep 0.5; printf '\000\000\000\010moov' > "$dir/$init"; fi
+    if [ -n "$init" ]; then sleep 0.3; : > "$dir/$init"; sleep 0.5; printf '\000\000\000\010moov' > "$dir/$init"; fi
     for i in 0 1 2; do n=$((start + i)); if [ "$ext" = mp4 ]; then printf '\000\000\000\010moof' > "$dir/$n.$ext"; else echo segment > "$dir/$n.$ext"; fi; done
 }
 case "$*" in *'-f hls'*) hls "$@";; *'-f mp4'*) printf '\000\000\000\010moov\000\000\000\010moof';; *) echo segment;; esac
@@ -324,6 +324,26 @@ async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> larav
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     app.get(format!("/Videos/{id}/hls1/main/30.ts?AllowVideoStreamCopy=false&ApiKey={token}")).await.assert_ok();
     assert_eq!(calls(&["late.mkv", "-f hls", "-start_number 30", "-ss 90.000000"]).len(), 1);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn the_fmp4_header_comes_from_the_running_job_not_a_new_one(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film_of("late-header.mkv", 200, json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let query = format!("VideoCodec=hevc&AudioCodec=aac&SegmentContainer=mp4&ApiKey={token}");
+    // The player asks for both at once: the header while the run of segment 30 has not filled it yet.
+    let (segment, header) = tokio::join!(app.get(format!("/Videos/{id}/hls1/main/30.mp4?{query}")), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        app.get(format!("/Videos/{id}/hls1/main/-1.mp4?{query}")).await
+    });
+    segment.assert_ok();
+    let header = header.assert_ok().text();
+    assert!(header.ends_with("moov"), "{header}");
+    // A run from 0 for the header killed the one the player reads, which answered 503.
+    assert_eq!(calls(&["late-header.mkv", "-f hls"]).len(), 1);
     Ok(())
 }
 
