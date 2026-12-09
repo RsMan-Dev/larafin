@@ -1,7 +1,7 @@
 # Builds larafin from this repository and runs it on PostgreSQL.
 # Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
 services:
-  larafin:
+  larafin: &larafin
     build: .
     depends_on:
       db:
@@ -18,6 +18,15 @@ services:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
     restart: unless-stopped
+
+  # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
+  worker:
+    <<: *larafin
+    depends_on:
+      larafin:
+        condition: service_started
+    entrypoint: ["larafin", "queue:work"]
+    ports: []
 
   db:
     image: postgres:18
