@@ -157,7 +157,8 @@ export default function Player(props: PlayerProps) {
     const go = (id: string) => {
         const playing = (media() as { DefaultAudioStreamIndex?: number } | undefined)?.DefaultAudioStreamIndex;
         carryTracks(id, streams(), audio() ?? playing ?? null, subtitle());
-        void router.visit(`/web/items/${id}/play`);
+        // As jellyfin-web, one player in the history: back leaves it rather than replaying the item before.
+        void router.visit(`/web/items/${id}/play`, { replace: true });
     };
     const playPrevious = () => go(previous()!);
     const playNext = () => {

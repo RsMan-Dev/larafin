@@ -195,7 +195,10 @@ export const player = {
         if (items[0].MediaType !== 'Audio') {
             sessionStorage.setItem(QUEUE_KEY, JSON.stringify(items.map((i) => plain(i.Id))));
             sessionStorage.setItem(START_KEY, JSON.stringify({ id: plain(items[0].Id), ticks: startTicks }));
-            return void router.visit(`/web/items/${items[0].Id}/play`);
+            // From a player (remote control, SyncPlay): one player in the history, as jellyfin-web.
+            return void router.visit(`/web/items/${items[0].Id}/play`, {
+                replace: location.pathname.endsWith('/play'),
+            });
         }
         const songs = items.filter((i) => i.MediaType === 'Audio');
         original = songs;
