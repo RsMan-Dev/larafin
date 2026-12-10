@@ -83,7 +83,7 @@ async fn grouped_series(series: &Item, user: &User) -> laravel::Result<Vec<Uuid>
 pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
     let ids = grouped_series(&series, &user).await?;
-    let mut seasons = listing::eager(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?;
+    let mut seasons = listing::eager_series(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
     let total_record_count = seasons.len() as u64;

@@ -43,7 +43,16 @@ pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape
 
 /// `query` with the relations `shape` shows whatever the items are, read in the same round as the items; `view`
 /// then only loads what depends on the items found.
-pub fn eager(mut query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Builder<Item> {
+pub fn eager(query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Builder<Item> {
+    relations(query.with((Item::series, Item::parent)), shape, user)
+}
+
+/// `eager` for seasons: their parent is their series, which is read once and not again by `view`.
+pub fn eager_series(query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Builder<Item> {
+    relations(query.with(Item::series), shape, user)
+}
+
+fn relations(mut query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Builder<Item> {
     if shape.has("Genres") {
         query = query.with(Item::genres);
     }
@@ -53,7 +62,6 @@ pub fn eager(mut query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Bu
     if wants_media(shape) {
         query = query.with(Item::media);
     }
-    query = query.with((Item::series, Item::parent));
     if wants_user_data(shape) {
         let uid = user.id;
         query = query.with(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid))));
@@ -104,8 +112,11 @@ async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) ->
     if wants_media(&shape) {
         items.load_missing(Item::media).await?;
     }
-    // An episode's series and season, a track's album.
-    items.load_missing((Item::series, Item::parent)).await?;
+    // An episode's series and season, a track's album, a photo's album: the parent only where one of them shows it.
+    items.load_missing(Item::series).await?;
+    if any("Episode") || any("Audio") || any("Photo") {
+        items.load_missing(Item::parent).await?;
+    }
     let uid = user.id;
     if wants_user_data(&shape) {
         items.load_missing(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid)))).await?;
