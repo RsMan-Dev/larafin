@@ -28,7 +28,7 @@ const BATCH: usize = 500;
 /// Jellyfin's `DynamicDayOfWeek` by value.
 pub(crate) const DAYS: [&str; 10] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Everyday", "Weekday", "Weekend"];
 const TICKS: f64 = 10_000_000.0;
-const TABLES: [&str; 14] = ["name_favorites", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "people", "genres", "items", "libraries"];
+const TABLES: [&str; 15] = ["name_favorites", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "item_values", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
 const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", "Data", "Lyric"];
 /// Suffixes of Jellyfin's type names of the persons, studios and genres a favorite can be on, with our kind of each.
@@ -95,8 +95,10 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
     let entry_rows = lists::entry_rows(&linked, &playlists, &ids);
     let library_rows: Vec<Values> = libraries.iter().map(libraries::library).collect();
     let mut media_rows: Vec<(Uuid, Media)> = Vec::new();
+    let mut value_rows: Vec<Values> = Vec::new();
     let item_rows: Vec<Values> = items.into_iter().map(|i| {
         media_rows.extend(i.media.map(|m| (i.id, m)));
+        value_rows.extend(i.value_rows);
         i.values
     }).collect();
     let (genre_rows, genre_item_rows, genre_ids) = people::genres(&ids).await?;
@@ -127,6 +129,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
         }
         write("libraries", library_rows).await?;
         write("items", item_rows).await?;
+        write("item_values", value_rows).await?;
         for (id, media) in media_rows {
             let mut item = crate::models::Item::find_or_fail(id).await?;
             item.save_media(media).await?;
@@ -265,6 +268,7 @@ struct Item {
     kind: &'static str,
     values: Values,
     media: Option<Media>,
+    value_rows: Vec<Values>,
 }
 
 fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> Option<Item> {
@@ -292,6 +296,10 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
     let name = b.Name.clone().unwrap_or_default();
     let sort_name = b.SortName.clone().unwrap_or_else(|| name.clone());
     let tags = list(b.Tags);
+    let studios = list(b.Studios);
+    let value_rows = [("tag", &tags), ("studio", &studios)].into_iter()
+        .flat_map(|(kind, list)| list.iter().flatten().map(move |value| values! { item_id: b.Id, kind: kind, value: value.clone() }))
+        .collect();
     let values = values! {
         id: b.Id,
         library_id: library,
@@ -324,7 +332,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         airs_after_season: x.airs.get(&b.Id).and_then(|a| a[1]),
         airs_before_episode: x.airs.get(&b.Id).and_then(|a| a[2]),
         size: b.Size,
-        studios: list(b.Studios).map(LazyJson::from),
+        studios: studios.map(LazyJson::from),
         clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
         tags: tags.map(LazyJson::from),
         artists: list(b.Artists).map(LazyJson::from),
@@ -338,5 +346,5 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         refreshed_at: b.DateLastRefreshed.as_deref().and_then(instant),
         updated_at: now(),
     };
-    Some(Item { id: b.Id, kind, values, media })
+    Some(Item { id: b.Id, kind, values, media, value_rows })
 }
