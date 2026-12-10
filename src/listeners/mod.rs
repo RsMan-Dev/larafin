@@ -2,7 +2,7 @@ use laravel::event::{Event, listener};
 use laravel::queue::events::JobFailed;
 
 use crate::jellyfin::strings;
-use laravel::model::Deleted;
+use laravel::model::{Created, Deleted};
 
 use crate::models::{Activity, Document, Item};
 
@@ -24,5 +24,14 @@ pub async fn log_task_failed(event: Event<JobFailed>) -> laravel::Result<()> {
 #[listener]
 pub async fn release_item_documents(event: Event<Deleted<Item>>) -> laravel::Result<()> {
     Document::release([event.model.media_id]).await;
+    Ok(())
+}
+
+/// A created item with tags or studios gets its `item_values` rows, as an update does.
+#[listener]
+pub async fn sync_item_values(event: Event<Created<Item>>) -> laravel::Result<()> {
+    if event.model.tags.iter().chain(event.model.studios.iter()).any(|list| !list.is_empty()) {
+        event.model.sync_values().await?;
+    }
     Ok(())
 }

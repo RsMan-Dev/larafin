@@ -84,6 +84,19 @@ async fn similar_follows_an_edited_tag(app: Application) -> laravel::Result<()> 
 }
 
 #[laravel::test]
+async fn similar_finds_an_item_created_with_tags(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    update!(movie { tags: Some(LazyJson::from(vec!["heist".to_owned()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral", tags: LazyJson::from(vec!["heist".to_owned()]) }).await?;
+    let token = token(&app, &user).await;
+    app.get(format!("/Items/{}/Similar", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Collateral").assert_json_count_at("Items", 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     let token = token(&app, &user).await;
