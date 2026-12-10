@@ -66,13 +66,16 @@ pub(super) fn copy_run(
         ]
         .map(OsString::from),
     );
-    // Without it the child muxer shifts a first run whose first dts is negative (B-frames), overlapping segments 0 and 1.
-    let options = if plan.fmp4 {
-        "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx:avoid_negative_ts=disabled"
-    } else {
-        "avoid_negative_ts=disabled"
+    // Without avoid_negative_ts the child muxer shifts a first run whose first dts is negative (B-frames), overlapping
+    // segments 0 and 1. Copied AC-3 and E-AC-3 packets must be parsed before the moov can be written: delay_moov.
+    let options = match (plan.fmp4, plan.audio_codec.is_none()) {
+        (true, copied) => format!(
+            "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx{}:avoid_negative_ts=disabled",
+            if copied { "+delay_moov" } else { "" }
+        ),
+        (false, _) => "avoid_negative_ts=disabled".to_owned(),
     };
-    args.extend(["-segment_format_options", options].map(OsString::from));
+    args.extend(["-segment_format_options".into(), options.into()]);
     args.extend(["-segment_start_number".into(), from.to_string().into()]);
     if !times.is_empty() {
         args.extend(["-segment_times".into(), times.join(",").into()]);
