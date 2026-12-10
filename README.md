@@ -26,6 +26,8 @@ Larafin is an independent project. It is not affiliated with or endorsed by the 
 
 Jellyfin is a great media server, and its apps are the reason to stay compatible with it. Larafin asks what the server side looks like when it is written for speed and small machines from the start.
 
+One rule guides every change: **nothing may be slow, everything must stay compatible, and the code must stay simple, standard and built on solid rules.** A slow route is a bug. A change that breaks an app is a bug. A shortcut that leaves the framework's conventions is a bug too.
+
 - **Strict compatibility with Jellyfin 12.4.** Routes, query keys, JSON shapes and authentication follow the Jellyfin API, so existing apps work unchanged. Everything Jellyfin-specific lives in one module (`src/jellyfin/`); the rest of the code has its own domain model.
 - **Fast and frugal.** Rust, one database request per need, and responses serialized straight from the models, with no intermediate DTO layer.
 - **Idiomatic framework code.** Larafin follows the conventions of `laravel-rust` first (handlers, models, migrations, console commands, queues, tests) and adds no home-made layer where the framework already has an answer.
@@ -273,6 +275,16 @@ Median latency (lower is better):
 - Memory use is not measured in this table.
 - A synthetic benchmark does not tell the whole story. Real apps mix requests, images and playback, and a library of another shape gives other numbers.
 - Ferrofin is a serious project with the same goal as Larafin, and its numbers are far above Jellyfin's. We cite it with respect.
+
+### Code size
+
+Lines of code, without comments or blank lines (counted with `tokei`, December 2026). The framework is not counted for Larafin, as the .NET runtime and libraries are not counted for Jellyfin.
+
+| | Jellyfin | Ferrofin | Larafin |
+| --- | ---: | ---: | ---: |
+| Server, with its tests | 262,000 (C#) | 667,000 (Rust, SQL) | 46,500 (Rust) |
+| Web interface | 116,000 (jellyfin-web) | uses jellyfin-web | 30,900 (SolidJS, TypeScript, CSS) |
+| Bundled extensions | — | — | 2,900 |
 
 ### Adopting an existing Jellyfin database
 
