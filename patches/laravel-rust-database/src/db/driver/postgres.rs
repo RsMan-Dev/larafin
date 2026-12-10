@@ -840,11 +840,9 @@ struct Shape {
 
 impl Shape {
     fn new<T>(columns: &[T], name_of: fn(&T) -> &str) -> Self {
-        let distinct = columns
-            .iter()
-            .enumerate()
-            .all(|(i, c)| columns[i + 1..].iter().all(|d| name_of(d) != name_of(c)));
-        Self { distinct }
+        let mut names: Vec<&str> = columns.iter().map(name_of).collect();
+        names.sort_unstable();
+        Self { distinct: names.windows(2).all(|pair| pair[0] != pair[1]) }
     }
 }
 
