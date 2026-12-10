@@ -25,14 +25,19 @@ impl<T> From<db::Json<T>> for LazyJson<T> {
     }
 }
 
-impl<T: DeserializeOwned> LazyJson<T> {
+impl<T: DeserializeOwned + Default> LazyJson<T> {
     pub fn value(&self) -> &T {
-        // A stored column was written from a `T`, so it parses back into one.
-        self.value.get_or_init(|| serde_json::from_str(&self.text).expect("a stored JSON column parses as its type"))
+        // A corrupt cell must not fail the request that reads it, so it reads as empty and is logged once.
+        self.value.get_or_init(|| {
+            serde_json::from_str(&self.text).unwrap_or_else(|error| {
+                tracing::warn!(%error, "stored JSON column unreadable, read as empty");
+                T::default()
+            })
+        })
     }
 }
 
-impl<T: DeserializeOwned> Deref for LazyJson<T> {
+impl<T: DeserializeOwned + Default> Deref for LazyJson<T> {
     type Target = T;
 
     fn deref(&self) -> &T {
@@ -52,13 +57,13 @@ impl<T: Serialize> Nullable for LazyJson<T> {
     }
 }
 
-impl<T: Serialize + DeserializeOwned> From<LazyJson<T>> for Value<'_> {
+impl<T: Serialize + DeserializeOwned + Default> From<LazyJson<T>> for Value<'_> {
     fn from(value: LazyJson<T>) -> Self {
         Self::json(value.value())
     }
 }
 
-impl<T: Serialize + DeserializeOwned> From<&LazyJson<T>> for Value<'_> {
+impl<T: Serialize + DeserializeOwned + Default> From<&LazyJson<T>> for Value<'_> {
     fn from(value: &LazyJson<T>) -> Self {
         Self::json(value.value())
     }
@@ -79,5 +84,7 @@ mod tests {
         let read = LazyJson::<Vec<String>> { text: r#"["x","y"]"#.to_owned(), value: Default::default() };
         assert_eq!(read.value(), &vec!["x".to_owned(), "y".to_owned()]);
         assert_eq!(<Value as From<LazyJson<Vec<String>>>>::from(read), Value::json(vec!["x".to_owned(), "y".to_owned()]));
+        let corrupt = LazyJson::<Vec<String>> { text: "{not json".to_owned(), value: Default::default() };
+        assert!(corrupt.is_empty());
     }
 }
