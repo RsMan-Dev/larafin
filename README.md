@@ -274,11 +274,11 @@ Median latency (lower is better):
 
 ### Adopting an existing Jellyfin database
 
-`jellyfin:import` reads a Jellyfin 10.11 or 12 database; the code handles both layouts in [`src/jellyfin/import/`](src/jellyfin/import). The fields it takes over are listed in [docs/IMPORT.md](docs/IMPORT.md). The repository has no adoption matrix per version yet. The round trip with Jellyfin 12.4 (import, then `jellyfin:export` back) is logged in [docs/PROGRESS.md](docs/PROGRESS.md) with 53 of 54 checks identical. The log records no import check against a Jellyfin 10.11 database.
+`jellyfin:import` reads a Jellyfin 10.11 or 12 database; the code handles both layouts in [`src/jellyfin/import/`](src/jellyfin/import). The fields it takes over are listed in [docs/IMPORT.md](docs/IMPORT.md). The repository has no adoption matrix per version yet. The round trip with Jellyfin 12.4 (import, then `jellyfin:export` back) gave 53 of 54 checks identical. No import has been checked against a Jellyfin 10.11 database yet.
 
 ### Answering like Jellyfin
 
-[`tools/fidelity`](tools/fidelity) is a bench that replays reads, streams and actions against a reference Jellyfin 12.4 server and against Larafin, then reports the differences. [`tools/fidelity/run.sh`](tools/fidelity/run.sh) runs it. It needs both servers, the reference's admin key file, ffmpeg and ffprobe, and it writes its report to a folder that git ignores. The run logged on 2026-12-04 in [docs/PROGRESS.md](docs/PROGRESS.md) records 327 reads, 44 streams and 55 actions identical on SQLite and PostgreSQL. The differences that remain are classified in [`tools/fidelity/rules.json`](tools/fidelity/rules.json).
+[`tools/fidelity`](tools/fidelity) is a bench that replays reads, streams and actions against a reference Jellyfin 12.4 server and against Larafin, then reports the differences. [`tools/fidelity/run.sh`](tools/fidelity/run.sh) runs it. It needs both servers, the reference's admin key file, ffmpeg and ffprobe, and it writes its report to a folder that git ignores. The run of 2026-12-04 found 327 reads, 44 streams and 55 actions identical on SQLite and PostgreSQL. The differences that remain are classified in [`tools/fidelity/rules.json`](tools/fidelity/rules.json).
 
 ## Feature status
 
@@ -384,7 +384,7 @@ Larafin is in beta.
 - Open an issue before a pull request, describing the change or the Jellyfin behaviour it touches. Pull requests need an issue first.
 - Before a pull request, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`. The integration tests build into one binary (`tests/main.rs`); filter them by name, for example `cargo test --test suite jellyfin_items`.
 - For the web interface, run `npm run check` and `npm run types:check`.
-- Read [AGENTS.md](AGENTS.md) and [docs/PLAN.md](docs/PLAN.md) first. Jellyfin-specific code stays in `src/jellyfin/`.
+- Jellyfin-specific code stays in `src/jellyfin/`.
 - If Larafin behaves differently from Jellyfin, open an issue with the current and expected behaviour, the Jellyfin version and the app you used.
 
 ## License
