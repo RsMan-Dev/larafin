@@ -3,6 +3,7 @@
 use std::error::Error as StdError;
 use std::fmt;
 use std::pin::pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,7 +17,7 @@ use jiff::tz::Offset;
 use jiff::{Span, Timestamp};
 use tokio::task::JoinHandle;
 use tokio_postgres::types::{Format, FromSql, IsNull, Kind, ToSql, Type};
-use tokio_postgres::{Client, NoTls, Row as NativeRow, Statement};
+use tokio_postgres::{Client, Column, NoTls, Row as NativeRow, Statement};
 use tokio_postgres_rustls::MakeRustlsConnect;
 use uuid::Uuid;
 
@@ -208,8 +209,9 @@ impl PgConn {
             |stream| async move {
                 let mut stream = pin!(stream);
                 let mut rows = Vec::new();
+                let mut names = None;
                 while let Some(row) = stream.try_next().await? {
-                    rows.push(PgRow(row));
+                    rows.push(PgRow::new(row, &mut names));
                 }
                 Ok(rows)
             },
@@ -234,9 +236,10 @@ impl PgConn {
             |stream| async move {
                 let mut stream = pin!(stream);
                 let mut first = None;
+                let mut names = None;
                 while let Some(row) = stream.try_next().await? {
                     if first.is_none() {
-                        first = Some(PgRow(row));
+                        first = Some(PgRow::new(row, &mut names));
                     }
                 }
                 Ok(first)
@@ -302,10 +305,11 @@ impl PgConn {
                 let mut stream = pin!(stream);
                 let mut rows = Vec::new();
                 let mut any = false;
+                let mut names = None;
                 while let Some(row) = stream.try_next().await? {
                     any = true;
                     if rows.len() < limit {
-                        rows.push(PgRow(row));
+                        rows.push(PgRow::new(row, &mut names));
                     }
                 }
                 let modified = any || stream.rows_affected().is_some_and(|count| count > 0);
@@ -325,8 +329,9 @@ impl PgConn {
         self.run_stream(sql, params, time_precision, true, in_transaction, |stream| async move {
             let mut stream = pin!(stream);
             let mut rows = Vec::new();
+            let mut names = None;
             while let Some(row) = stream.try_next().await? {
-                rows.push(PgRow(row));
+                rows.push(PgRow::new(row, &mut names));
             }
             let rows_affected = stream.rows_affected().unwrap_or(rows.len() as u64);
             Ok(vec![(
@@ -354,15 +359,18 @@ impl PgConn {
             match self.start_row_stream(sql, params, time_precision, cached).await? {
                 Ok(stream) => {
                     let conn_error = Arc::clone(&self.conn_error);
-                    return Ok(Box::pin(stream.map_ok(|row| DriverRow::Postgres(PgRow(row))).map_err(
-                        move |error| {
-                            let bg = conn_error
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .take();
-                            map_pg_error(&error, bg)
-                        },
-                    )));
+                    let mut names = None;
+                    return Ok(Box::pin(
+                        stream
+                            .map_ok(move |row| DriverRow::Postgres(PgRow::new(row, &mut names)))
+                            .map_err(move |error| {
+                                let bg = conn_error
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                    .take();
+                                map_pg_error(&error, bg)
+                            }),
+                    ));
                 }
                 Err(error) if self.should_retry_stale(&error, cached, sql, params, in_transaction, &mut retried) => {}
                 Err(error) => return Err(self.map_error(&error)),
@@ -822,7 +830,45 @@ fn encode_float(as_f64: f64, exact_f32: Option<f32>, ty: &Type, out: &mut BytesM
     IsNull::No
 }
 
-pub(crate) struct PgRow(NativeRow);
+/// Whether the column names of one result set are all distinct, shared by its rows.
+struct Shape {
+    distinct: bool,
+}
+
+impl Shape {
+    fn new<T>(columns: &[T], name_of: fn(&T) -> &str) -> Self {
+        let distinct = columns
+            .iter()
+            .enumerate()
+            .all(|(i, c)| columns[i + 1..].iter().all(|d| name_of(d) != name_of(c)));
+        Self { distinct }
+    }
+}
+
+/// Position of `name`: the first exact match, else the first ASCII case-insensitive one. With distinct names, a
+/// read in column order is one comparison: `cursor` holds the position after the last column found.
+fn locate<T>(
+    columns: &[T],
+    name_of: fn(&T) -> &str,
+    distinct: bool,
+    cursor: &AtomicUsize,
+    name: &str,
+) -> Option<usize> {
+    let exact = |range: std::ops::Range<usize>| range.into_iter().find(|&i| name_of(&columns[i]) == name);
+    let pos = if distinct {
+        let next = cursor.load(Ordering::Relaxed).min(columns.len());
+        exact(next..columns.len()).or_else(|| exact(0..next))
+    } else {
+        columns.iter().position(|c| name_of(c) == name)
+    }
+    .or_else(|| columns.iter().position(|c| name_of(c).eq_ignore_ascii_case(name)))?;
+    if distinct {
+        cursor.store(pos + 1, Ordering::Relaxed);
+    }
+    Some(pos)
+}
+
+pub(crate) struct PgRow(NativeRow, Arc<Shape>, AtomicUsize);
 
 impl fmt::Debug for PgRow {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -848,6 +894,12 @@ impl<'a> FromSql<'a> for RawCell<'a> {
 }
 
 impl PgRow {
+    /// `names` is filled by the first row of a result set and shared by the rest.
+    fn new(row: NativeRow, shape: &mut Option<Arc<Shape>>) -> Self {
+        let shape = shape.get_or_insert_with(|| Arc::new(Shape::new(row.columns(), Column::name)));
+        Self(row, Arc::clone(shape), AtomicUsize::new(0))
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.0.len()
     }
@@ -857,14 +909,8 @@ impl PgRow {
     }
 
     pub(crate) fn column_index(&self, name: &str) -> Result<usize, DatabaseError> {
-        let columns = self.0.columns();
-        if let Some(pos) = columns.iter().position(|c| c.name() == name) {
-            return Ok(pos);
-        }
-        if let Some(pos) = columns.iter().position(|c| c.name().eq_ignore_ascii_case(name)) {
-            return Ok(pos);
-        }
-        Err(DatabaseError::ColumnNotFound(name.to_owned()))
+        locate(self.0.columns(), Column::name, self.1.distinct, &self.2, name)
+            .ok_or_else(|| DatabaseError::ColumnNotFound(name.to_owned()))
     }
 
     pub(crate) fn check_position(&self, index: usize) -> Result<usize, DatabaseError> {
@@ -1263,4 +1309,69 @@ fn pg_micros_to_datetime(micros: i64) -> crate::Result<DateTime> {
 fn pg_micros_to_timestamp(micros: i64) -> crate::Result<Timestamp> {
     let dt = pg_micros_to_datetime(micros)?;
     Offset::UTC.to_timestamp(dt).map_err(|_| out_of_range())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: [&str; 4]) -> [String; 4] {
+        list.map(str::to_owned)
+    }
+
+    fn find(names: &[String], distinct: bool, cursor: &AtomicUsize, name: &str) -> Option<usize> {
+        locate(names, String::as_str, distinct, cursor, name)
+    }
+
+    #[test]
+    fn distinct_names_read_in_column_order_take_one_comparison_each() {
+        let names = names(["id", "Name", "age", "x"]);
+        let cursor = AtomicUsize::new(0);
+        assert!(Shape::new(&names, String::as_str).distinct);
+        assert_eq!(find(&names, true, &cursor, "id"), Some(0));
+        assert_eq!(find(&names, true, &cursor, "Name"), Some(1));
+        assert_eq!(find(&names, true, &cursor, "age"), Some(2));
+        assert_eq!(cursor.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn distinct_names_read_out_of_order_fall_back_to_the_right_position() {
+        let names = names(["id", "Name", "age", "x"]);
+        let cursor = AtomicUsize::new(0);
+        assert_eq!(find(&names, true, &cursor, "age"), Some(2));
+        assert_eq!(find(&names, true, &cursor, "id"), Some(0));
+        assert_eq!(find(&names, true, &cursor, "NAME"), Some(1));
+        assert_eq!(find(&names, true, &cursor, "missing"), None);
+    }
+
+    #[test]
+    fn a_permutation_of_column_order_finds_each_column() {
+        let names = names(["id", "Name", "age", "x"]);
+        let cursor = AtomicUsize::new(0);
+        for (query, want) in [("x", 3), ("id", 0), ("age", 2), ("Name", 1)] {
+            assert_eq!(find(&names, true, &cursor, query), Some(want));
+        }
+        assert_eq!(cursor.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn duplicate_names_keep_the_first_occurrence_and_ignore_the_cursor() {
+        let names = names(["id", "a", "id", "a"]);
+        let cursor = AtomicUsize::new(0);
+        assert!(!Shape::new(&names, String::as_str).distinct);
+        assert_eq!(find(&names, false, &cursor, "id"), Some(0));
+        assert_eq!(find(&names, false, &cursor, "a"), Some(1));
+        assert_eq!(find(&names, false, &cursor, "a"), Some(1));
+        assert_eq!(cursor.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn case_differences_match_only_after_exact_matches_fail() {
+        let names = names(["Id", "NAME", "id", "x"]);
+        let cursor = AtomicUsize::new(0);
+        assert_eq!(find(&names, false, &cursor, "id"), Some(2));
+        assert_eq!(find(&names, false, &cursor, "name"), Some(1));
+        assert_eq!(find(&names, false, &cursor, "ID"), Some(0));
+        assert_eq!(find(&names, false, &cursor, "missing"), None);
+    }
 }
