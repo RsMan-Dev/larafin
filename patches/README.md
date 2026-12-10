@@ -9,6 +9,7 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | laravel-rust | tokio checks I/O every `SERVER_EVENT_INTERVAL` tasks (default 4, tokio's own is 61) |
 | laravel-rust-core | `PostgresOptions` gains `pipeline_lanes` and `pipeline_per_task` (URL parameters of the same names), read by laravel-rust-database |
 | laravel-rust-database | eager relations and counts of one `with`/`load`/`load_missing` read their rows together, then attach in order; only when the parent model's connection has `pipeline_lanes`, one after another otherwise |
+| laravel-rust-database | reads that one task runs at once share one connection (SQLite, MySQL, PostgreSQL without `pipeline_lanes`), queued on it, so a request never holds several connections under load |
 | laravel-rust-database | PostgreSQL reads outside transactions share `pipeline_lanes` connections (32 by default, off at 0); `pipeline_per_task` (on by default) keeps one task's reads on one lane |
 | laravel-rust-database | parents with one key share the one related model of a `belongs_to`/`has_one` field, held in an `Arc` (upstream PR laravel/rust-framework#929); `DerefMut` copies a shared model first, so it needs `T: Clone` |
 | laravel-rust-database | PostgreSQL rows read a column by name with one comparison when the result's column names are distinct and read in column order (cursor per row); otherwise the same scan as before |

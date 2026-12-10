@@ -27,11 +27,11 @@ mod temporal;
 mod transaction;
 mod value;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use crate::Result;
 use crate::config::database::{ConnectionConfig, Database as DatabaseConfig};
@@ -44,7 +44,7 @@ use self::driver::DriverOptions;
 use self::lanes::Lanes;
 
 use self::migrations::refresh::Refresh;
-use self::pools::{Lifecycle, Mode, Pools};
+use self::pools::{Lease, Lifecycle, Mode, Pools};
 use self::routing::RoutingState;
 
 pub use laravel_core::db::{AssertSqlSafe, SqlSafeStr, SqlStr};
@@ -141,6 +141,8 @@ struct Entry {
     config: ConnectionConfig,
     base_path: PathBuf,
     pools: Mutex<Arc<Pools>>,
+    /// Each task's in-flight reads share one lease, see `Connection::acquire_read`.
+    shared: Mutex<HashMap<tokio::task::Id, Weak<tokio::sync::Mutex<Option<Lease>>>>>,
     diagnostics: Arc<Diagnostics>,
     global_diagnostics: Arc<Diagnostics>,
     lifecycle: Arc<Lifecycle>,
@@ -175,6 +177,7 @@ impl Entry {
             config,
             base_path: manager.base_path.clone(),
             pools: Mutex::new(Arc::new(pools)),
+            shared: Mutex::default(),
             diagnostics: Arc::default(),
             global_diagnostics: Arc::clone(&manager.diagnostics),
             lifecycle: Arc::clone(&manager.lifecycle),
