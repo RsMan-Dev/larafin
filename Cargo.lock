@@ -2397,8 +2397,6 @@ dependencies = [
 [[package]]
 name = "laravel-rust-database"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3a82b21057aecc5480e1f037c6fb12bc5d97ddbc4408e4e7fc01de76934fd80"
 dependencies = [
  "anyhow",
  "async-stream",

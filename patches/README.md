@@ -7,3 +7,5 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | Crate | Fix |
 |---|---|
 | laravel-rust | tokio checks I/O every `SERVER_EVENT_INTERVAL` tasks (default 4, tokio's own is 61) |
+| laravel-rust-database | eager relations of one `with`/`load` read their rows together, then attach in order |
+| laravel-rust-database | PostgreSQL reads outside transactions share `DB_PIPELINE_LANES` connections (off when unset); `DB_PIPELINE_PER_TASK=1` keeps one task's reads on one lane |

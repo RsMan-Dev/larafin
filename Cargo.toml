@@ -67,3 +67,4 @@ codegen-units = 1
 # Local fixes to laravel-rust, removable once upstream ships them: see patches/README.md.
 [patch.crates-io]
 laravel-rust = { path = "patches/laravel-rust" }
+laravel-rust-database = { path = "patches/laravel-rust-database" }
