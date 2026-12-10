@@ -550,38 +550,46 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
+/// One statement scores them: a row per shared genre (10), tag (5), studio (5), director (50) or actor (15), summed per item.
 pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
-    let mut scores: HashMap<Uuid, i32> = HashMap::new();
-    let mut add = |ids: Vec<Uuid>, weight: i32| ids.into_iter().for_each(|i| *scores.entry(i).or_default() += weight);
     // Jellyfin ranks only the wanted kinds: episodes sharing an actor would crowd the movies out.
     let kinds = || Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null();
     let pool = || Item::query().filter(kinds()).select_column(Item::id);
-    let genres: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(item.id)).pluck("genre_id").await?;
-    if !genres.is_empty() {
-        add(db::table("genre_item").filter(col("genre_id").is_in(genres) & col("item_id").is_in(pool())).pluck("item_id").await?, 10);
+    // One row per element of a JSON array column; studios are text on PostgreSQL.
+    let postgres = db::default_connection()?.driver() == db::Driver::Postgres;
+    let tag_rows = if postgres { db::raw!("items, jsonb_array_elements_text(items.tags::jsonb) as e(value)") } else { db::raw!("items, json_each(items.tags) as e") };
+    let studio_rows = if postgres { db::raw!("items, jsonb_array_elements_text(items.studios::jsonb) as e(value)") } else { db::raw!("items, json_each(items.studios) as e") };
+    let mut branches = vec![
+        db::table("genre_item").filter(col("genre_id").is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(item.id))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("10").alias("w")]),
+        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Director"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("50").alias("w")]),
+        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Actor", "GuestStar"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("15").alias("w")]),
+    ];
+    // On PostgreSQL, `@> any` narrows the candidates through the GIN index before their elements are expanded.
+    let json = |values: &[String]| -> Vec<String> { values.iter().filter_map(|v| serde_json::to_string(v).ok()).collect() };
+    if let Some(tags) = item.tags.as_ref().map(|t| t.value().clone()).filter(|t| !t.is_empty()) {
+        let encoded = json(&tags);
+        let narrow = if postgres { db::raw!("items.tags @> any(array[{...encoded}]::jsonb[])") } else { db::raw!("true") };
+        branches.push(db::table(tag_rows).filter(narrow & col("e.value").is_in(tags) & kinds()).select([col("items.id").alias("cand"), db::raw!("5").alias("w")]));
     }
-    // One query per column: the items sharing any value, then 5 per value they share.
-    for (values, column, name) in [(&item.tags, Item::tags, "tags"), (&item.studios, Item::studios, "studios")] {
-        let values = values.as_ref().map(|v| v.value().as_slice()).unwrap_or_default();
-        let Some(any) = values.iter().map(|v| column.json_contains(v.as_str())).reduce(|a, b| a | b) else { continue };
-        let rows: Vec<(Uuid, Option<db::Json<Vec<String>>>)> = db::table("items").filter(kinds() & any).select(["id", name]).get().await?;
-        for (id, theirs) in rows {
-            let shared = theirs.map_or(0, |t| t.0.iter().filter(|v| values.contains(v)).count() as i32);
-            add(vec![id], 5 * shared);
-        }
+    if let Some(studios) = item.studios.as_ref().map(|s| s.value().clone()).filter(|s| !s.is_empty()) {
+        let encoded = json(&studios);
+        let narrow = if postgres { db::raw!("items.studios::jsonb @> any(array[{...encoded}]::jsonb[])") } else { db::raw!("true") };
+        branches.push(db::table(studio_rows).filter(narrow & col("e.value").is_in(studios) & kinds()).select([col("items.id").alias("cand"), db::raw!("5").alias("w")]));
     }
-    for (kinds, weight) in [(&["Director"][..], 50), (&["Actor", "GuestStar"][..], 15)] {
-        let people: Vec<Uuid> = db::table("item_person").filter(col("item_id").eq(item.id) & col("kind").is_in(kinds.to_vec())).pluck("person_id").await?;
-        if !people.is_empty() {
-            add(db::table("item_person").filter(col("person_id").is_in(people) & col("item_id").is_in(pool())).pluck("item_id").await?, weight);
-        }
-    }
-    scores.remove(&item.id);
-    let mut best: Vec<(Uuid, i32)> = scores.into_iter().collect();
-    best.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    best.truncate(limit * 3);
-    let rank: HashMap<Uuid, usize> = best.iter().enumerate().map(|(n, (i, _))| (*i, n)).collect();
-    let mut query = Item::query().filter(Item::id.is_in(best.into_iter().map(|(i, _)| i).collect::<Vec<_>>()) & kinds());
+    let best: Vec<Uuid> = db::table(db::sub(db::union_all(branches), "scored"))
+        .select([col("scored.cand").alias("id"), db::raw!("sum(scored.w)").alias("score")])
+        .filter(col("scored.cand").ne(item.id))
+        .group_by(["scored.cand"])
+        .order_by(db::raw!("sum(scored.w)").desc())
+        .order_by(col("scored.cand"))
+        .limit((limit * 3) as u64)
+        .get::<(Uuid, i64)>()
+        .await?
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let rank: HashMap<Uuid, usize> = best.iter().enumerate().map(|(n, i)| (*i, n)).collect();
+    let mut query = Item::query().filter(Item::id.is_in(best) & kinds());
     if restricted(user) {
         query = query.filter(visible(user).await?);
     }
