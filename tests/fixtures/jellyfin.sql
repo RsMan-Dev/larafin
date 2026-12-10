@@ -20,7 +20,7 @@ CREATE TABLE "Users" ("Id" TEXT NOT NULL, "Username" TEXT NOT NULL, "Password" T
 CREATE TABLE "Permissions" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" INTEGER NOT NULL);
 CREATE TABLE "AccessSchedules" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "DayOfWeek" INTEGER NOT NULL, "StartHour" REAL NOT NULL, "EndHour" REAL NOT NULL);
 CREATE TABLE "Preferences" ("UserId" TEXT, "Kind" INTEGER NOT NULL, "Value" TEXT NOT NULL);
-CREATE TABLE "Devices" ("UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
+CREATE TABLE "Devices" ("Id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "UserId" TEXT NOT NULL, "AccessToken" TEXT NOT NULL, "AppName" TEXT NOT NULL, "AppVersion" TEXT NOT NULL, "DeviceName" TEXT NOT NULL, "DeviceId" TEXT NOT NULL, "IsActive" INTEGER NOT NULL, "DateCreated" TEXT NOT NULL, "DateModified" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL);
 CREATE TABLE "ApiKeys" ("Id" INTEGER PRIMARY KEY, "DateCreated" TEXT NOT NULL, "DateLastActivity" TEXT NOT NULL, "Name" TEXT NOT NULL, "AccessToken" TEXT NOT NULL);
 CREATE TABLE "DisplayPreferences" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "Client" TEXT NOT NULL, "ShowSidebar" INTEGER NOT NULL, "ShowBackdrop" INTEGER NOT NULL, "ScrollDirection" INTEGER NOT NULL, "IndexBy" INTEGER, "SkipForwardLength" INTEGER NOT NULL, "SkipBackwardLength" INTEGER NOT NULL, "ChromecastVersion" INTEGER NOT NULL, "EnableNextVideoInfoOverlay" INTEGER NOT NULL, "DashboardTheme" TEXT, "TvHome" TEXT, "ItemId" TEXT NOT NULL);
 CREATE TABLE "ItemDisplayPreferences" ("Id" INTEGER PRIMARY KEY, "UserId" TEXT NOT NULL, "ItemId" TEXT NOT NULL, "Client" TEXT NOT NULL, "ViewType" INTEGER NOT NULL, "RememberIndexing" INTEGER NOT NULL, "IndexBy" INTEGER, "RememberSorting" INTEGER NOT NULL, "SortBy" TEXT NOT NULL, "SortOrder" INTEGER NOT NULL);
@@ -74,7 +74,7 @@ INSERT INTO "PeopleBaseItemMap" ("ItemId", "PeopleId", "Role", "ListOrder") VALU
 ('0a000000-0000-0000-0000-000000000005', '0c000000-0000-0000-0000-000000000002', 'Herself', 1);
 
 INSERT INTO "Users" ("Id", "Username", "Password", "LastLoginDate", "LastActivityDate") VALUES
-('0D000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$fixture$not-a-real-hash', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
+('0D000000-0000-0000-0000-000000000001', 'alice', '$PBKDF2-SHA512$iterations=210000$06623DE470A637B42E9EDFC039BC5310$9FB062C2D984264D9050DC6FF67F2B9327D8F5340B31EF2C2D39292E9B73EE7F16AB01EC5E7FFD1A7C65685325AA942FC5FC985E53A7E24670D58AF9F7028426', '2026-01-02 09:00:00', '2026-01-02 10:00:00');
 
 UPDATE "Users" SET "MaxParentalRatingScore" = 13 WHERE "Username" = 'alice';
 
@@ -88,8 +88,8 @@ INSERT INTO "Preferences" ("UserId", "Kind", "Value") VALUES
 ('0D000000-0000-0000-0000-000000000001', 5, '9d7ad6af-e9af-a2da-b1a2-f6e00ad28fa6'),
 ('0D000000-0000-0000-0000-000000000001', 0, '');
 
-INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "DeviceName", "DeviceId", "DateCreated", "DateLastActivity") VALUES
-('0D000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', '2026-01-01 08:00:00', '2026-01-02 10:00:00');
+INSERT INTO "Devices" ("UserId", "AccessToken", "AppName", "AppVersion", "DeviceName", "DeviceId", "IsActive", "DateCreated", "DateModified", "DateLastActivity") VALUES
+('0D000000-0000-0000-0000-000000000001', 'jeton', 'Jellyfin Web', '10.11.0', 'Chrome', 'device-1', 0, '2026-01-01 08:00:00.8500676', '2026-01-01 08:00:00.8500676', '2026-01-02 10:00:00.8500676');
 
 INSERT INTO "UserData" ("ItemId", "UserId", "CustomDataKey", "AudioStreamIndex", "IsFavorite", "LastPlayedDate", "PlayCount", "PlaybackPositionTicks", "Played", "SubtitleStreamIndex") VALUES
 ('0a000000-0000-0000-0000-000000000002', '0D000000-0000-0000-0000-000000000001', '949', 0, 1, '2026-01-02 10:00:00', 2, 12345000000, 0, NULL),

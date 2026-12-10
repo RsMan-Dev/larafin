@@ -172,6 +172,13 @@ async fn import(
     let settings = if jellyfin.settings_dir.is_empty() { Path::new(&jellyfin.config_dir).join("config") } else { jellyfin.settings_dir.clone().into() };
     let counts = run(Path::new(&jellyfin.config_dir), &settings).await?;
     console.line(format!("{counts:?}"));
+    // The clients know the server by Jellyfin's ServerId: a new one makes them sign in again.
+    if let Some(id) = crate::config::server::jellyfin_id(Path::new(&jellyfin.config_dir))
+        && id != config.section::<crate::config::server::Server>().id
+    {
+        crate::config::server::keep_id(&id)?;
+        console.line(format!("ServerId kept from Jellyfin: {id}. If SERVER_ID is set in the environment or .env, set it to this value."));
+    }
     Ok(0)
 }
 

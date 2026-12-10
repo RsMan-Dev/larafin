@@ -31,3 +31,30 @@ pub fn draw_id() {
     // SAFETY: single-threaded, see above.
     unsafe { std::env::set_var("SERVER_ID", id) };
 }
+
+/// Jellyfin's ServerId: `data/device.txt` of its data folder, 32 hex digits behind a byte-order mark.
+pub fn jellyfin_id(data_dir: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(data_dir.join("data/device.txt")).ok()?;
+    let id = text.trim_matches(|c: char| c == '\u{feff}' || c.is_whitespace()).to_ascii_lowercase();
+    (id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit())).then_some(id)
+}
+
+/// Keeps `id` where `draw_id` looks for it, for a server that has no `SERVER_ID`.
+pub fn keep_id(id: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all("storage/app")?;
+    std::fs::write("storage/app/server_id", id)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_the_jellyfin_server_id() {
+        let dir = std::env::temp_dir().join(format!("server-id-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        std::fs::write(dir.join("data/device.txt"), "\u{feff}FD7E7435FEA7427E80817D5E2809F123\n").unwrap();
+        assert_eq!(super::jellyfin_id(&dir).as_deref(), Some("fd7e7435fea7427e80817d5e2809f123"));
+        std::fs::write(dir.join("data/device.txt"), "short").unwrap();
+        assert_eq!(super::jellyfin_id(&dir), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

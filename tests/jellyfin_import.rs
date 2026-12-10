@@ -28,6 +28,24 @@ fn app_on(name: &str) -> Application {
     app::testing::configure().with_envs([("JELLYFIN_DATABASE_URL", url.as_str())]).create()
 }
 
+/// A Jellyfin client stays signed in across the import: its device token, an API key and its password, as 10.11 stores them.
+#[laravel::test(app = jellyfin_app)]
+async fn imported_sessions_stay_signed_in(app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin-auth-config-{}", std::process::id()));
+    std::fs::create_dir_all(&config)?;
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+
+    let header = |token: &str| format!("MediaBrowser Token=\"{token}\"");
+    app.get("/Users/Me").header("authorization", header("jeton")).await.assert_ok().assert_json_path("Name", "alice");
+    app.get("/Users/Me").header("authorization", header("cle-de-test-0123456789")).await.assert_ok();
+    app.get("/Users/Me").header("authorization", header("inconnu")).await.assert_unauthorized();
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    app.post("/Users/AuthenticateByName").header("authorization", auth).json(serde_json::json!({ "Username": "alice", "Pw": "s3cret-pass" })).await.assert_ok();
+    Ok(())
+}
+
 #[laravel::test(app = jellyfin_app)]
 async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
