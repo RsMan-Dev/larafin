@@ -40,8 +40,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/extensions/target \
     sh extensions/build.sh --locked
 
-# Jellyfin's image brings the same Debian and the jellyfin-ffmpeg build its clients expect.
-FROM jellyfin/jellyfin:10.11.11
+# Debian with jellyfin-ffmpeg alone, from Jellyfin's apt repository: the ffmpeg its clients expect, without the .NET server.
+FROM debian:trixie-slim
+ADD --chmod=644 https://repo.jellyfin.org/jellyfin_team.gpg.key /etc/apt/keyrings/jellyfin.asc
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fonts-dejavu-core \
+    && printf 'Types: deb\nURIs: https://repo.jellyfin.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /etc/apt/keyrings/jellyfin.asc\n' > /etc/apt/sources.list.d/jellyfin.sources \
+    && apt-get update && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public
