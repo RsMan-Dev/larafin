@@ -10,3 +10,4 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | laravel-rust-core | `PostgresOptions` gains `pipeline_lanes` and `pipeline_per_task` (URL parameters of the same names), read by laravel-rust-database |
 | laravel-rust-database | eager relations and counts of one `with`/`load`/`load_missing` read their rows together, then attach in order; only when the parent model's connection has `pipeline_lanes`, one after another otherwise |
 | laravel-rust-database | PostgreSQL reads outside transactions share `pipeline_lanes` connections (off at 0); `pipeline_per_task=true` keeps one task's reads on one lane |
+| laravel-rust-database | parents with one key share the one related model of a `belongs_to`/`has_one` field, held in an `Arc` (upstream PR laravel/rust-framework#929); `DerefMut` copies a shared model first, so it needs `T: Clone` |
