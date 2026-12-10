@@ -83,7 +83,7 @@ async fn grouped_series(series: &Item, user: &User) -> laravel::Result<Vec<Uuid>
 pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let series = series_or_404(&id, &user).await?;
     let ids = grouped_series(&series, &user).await?;
-    let mut seasons = Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")).get().await?;
+    let mut seasons = listing::eager(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
     let total_record_count = seasons.len() as u64;
@@ -144,7 +144,7 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let total_record_count = if shape.total() { total } else { start + page.len() as u64 };
     // Sorted in place by their place in the page: a map of the models would copy a long list again.
     let place: HashMap<Uuid, usize> = page.iter().enumerate().map(|(at, &id)| (id, at)).collect();
-    let mut episodes = Item::query().filter(Item::id.is_in(&page)).get().await?;
+    let mut episodes = listing::eager(Item::query().filter(Item::id.is_in(&page)), &shape, &user).get().await?;
     episodes.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
@@ -247,7 +247,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     };
     let total_record_count = if !filters.enable_total_record_count { 0 } else { total };
     let place: HashMap<Uuid, usize> = ids.iter().enumerate().map(|(at, &id)| (id, at)).collect();
-    let mut episodes = Item::query().filter(Item::id.is_in(&ids)).get().await?;
+    let mut episodes = listing::eager(Item::query().filter(Item::id.is_in(&ids)), &shape, &user).get().await?;
     episodes.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
@@ -256,7 +256,7 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
 pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
-    let mut episodes = query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)).get().await?;
+    let mut episodes = listing::eager(query.order_by(Item::premiere_date).limit(filters.limit.unwrap_or(48)), &shape, &user).get().await?;
     let total_record_count = episodes.len() as u64;
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: 0, owner_id: None }))

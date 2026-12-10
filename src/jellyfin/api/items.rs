@@ -984,7 +984,7 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
     let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
     let total_record_count = if shape.total() { found.len() } else { start + page.len() } as u64;
     let place: HashMap<Uuid, usize> = page.iter().enumerate().map(|(at, &id)| (id, at)).collect();
-    let mut items = Item::query().filter(Item::id.is_in(&page)).get().await?;
+    let mut items = listing::eager(Item::query().filter(Item::id.is_in(&page)), &shape, &user).get().await?;
     items.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut items, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items, total_record_count, start_index: start as u64, owner_id: None }))

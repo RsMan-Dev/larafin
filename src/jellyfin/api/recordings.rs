@@ -765,7 +765,7 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     }
     let counted = base.clone();
     let start_index = q.start_index;
-    let found = base.order_by(Item::created_at.desc()).offset(start_index);
+    let found = super::listing::eager(base.order_by(Item::created_at.desc()).offset(start_index), &shape, &user);
     let mut found = match q.limit {
         Some(limit) => found.limit(limit),
         None => found,

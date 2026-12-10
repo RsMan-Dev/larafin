@@ -85,7 +85,7 @@ pub async fn suggestions(Authenticated(user): Authenticated<User>, Query(query):
     let matching = conditions(&user, &filters).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = matching.clone();
     let start_index = query.start_index;
-    let random = matching.order_by(laravel::db::random()).offset(start_index);
+    let random = listing::eager(matching.order_by(laravel::db::random()).offset(start_index), &Shape::full_with_sources(), &user);
     let mut items = match query.limit {
         Some(limit) => random.limit(limit),
         None => random,
@@ -405,7 +405,7 @@ pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)):
 /// The extras of a visible item matching `kind`, with every field as Jellyfin's default options.
 async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
     let owner = visible(user, id).await?;
-    let mut extras = Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+    let mut extras = listing::eager(Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name), &Shape::full(), user).get().await?;
     let view = listing::view(&mut extras, user, server_id, Shape::full()).await?;
     Ok(Scoped(view, extras))
 }

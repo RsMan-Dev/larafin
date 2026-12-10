@@ -286,7 +286,7 @@ async fn remember(request: &Request, reported: Capabilities) -> laravel::Result<
 /// The item each session shows (`ids`), as `/Items` renders it for `me`; null when none.
 pub async fn now_viewing_of(ids: &[Option<Uuid>], me: &User, server: &Server) -> laravel::Result<(ItemView, Vec<Option<Item>>)> {
     let wanted: Vec<Uuid> = ids.iter().flatten().copied().collect();
-    let mut items = if wanted.is_empty() { Vec::new() } else { Item::query().filter(Item::id.is_in(&wanted)).get().await? };
+    let mut items = if wanted.is_empty() { Vec::new() } else { listing::eager(Item::query().filter(Item::id.is_in(&wanted)), &Shape::full(), me).get().await? };
     let view = listing::view(&mut items, me, &server.id, Shape::full()).await?;
     let by_id: HashMap<Uuid, Item> = items.into_iter().map(|i| (i.id, i)).collect();
     Ok((view, ids.iter().map(|id| id.and_then(|id| by_id.get(&id).cloned())).collect()))

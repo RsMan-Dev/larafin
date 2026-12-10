@@ -86,7 +86,7 @@ pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Param
     }
     let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));
     let total_record_count = base.clone().count().await?;
-    let found = base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index);
+    let found = listing::eager(base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index), &shape, &user);
     let mut sets = match query.limit {
         Some(limit) => found.limit(limit),
         None => found,

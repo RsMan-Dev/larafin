@@ -245,7 +245,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, entries.len()).await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
-    let mut found = Item::query().filter(Item::id.is_in(&ids)).get().await?;
+    let mut found = listing::eager(Item::query().filter(Item::id.is_in(&ids)), &shape, &user).get().await?;
     let view = listing::view(&mut found, &user, &server.id, shape).await?;
     let values: HashMap<Uuid, Item> = found.into_iter().map(|v| (v.id, v)).collect();
     let items: Vec<EntryResource> = entries

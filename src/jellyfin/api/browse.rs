@@ -408,7 +408,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let start_index = page.start_index;
-    let found = base.order_by(Item::sort_name).offset(start_index);
+    let found = listing::eager(base.order_by(Item::sort_name).offset(start_index), &shape, user);
     let mut artists = match page.limit {
         Some(limit) => found.limit(limit),
         None => found,
@@ -436,7 +436,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
 
 /// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
 pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>, server: Section<Server>) -> laravel::Result<UseApi<Response, Json<Item>>> {
-    let Some(mut item) = Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)).first().await? else {
+    let Some(mut item) = listing::eager(Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)), &Shape::full(), &user).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
         let resource = Named { counts: NameCounts::of(Some(&Tally::new()), ""), ..Named::new("MusicArtist", id.simple().to_string(), &name, &server.id, Some(name_user_data("Artist", &name, &id.simple().to_string(), false))) };
         return Ok(Json(name_detail(resource, &name).await?).into_response().into());
