@@ -1,12 +1,24 @@
 use laravel::crypt::Encrypted;
-use laravel::model::{BelongsTo, model};
+use laravel::model::{BelongsTo, Changes, Hooks, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::models::User;
 
+impl Hooks for Device {
+    async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
+        crate::jellyfin::auth::forget();
+        Ok(())
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        crate::jellyfin::auth::forget();
+        Ok(())
+    }
+}
+
 #[larafin_macros::extend_serialize]
-#[model]
+#[model(hooks)]
 #[serde(rename_all = "PascalCase")]
 pub struct Device {
     #[serde(skip_serializing)]

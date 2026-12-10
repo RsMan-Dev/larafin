@@ -40,6 +40,7 @@ pub async fn revoke(request: &Request) -> laravel::Result<()> {
     let session = request.session()?;
     if let Some(token) = token(request, false).or_else(|| session.get::<String>(TOKEN)) {
         Device::query().filter(Device::access_token.eq(hash(&token))).delete().await?;
+        crate::jellyfin::auth::forget();
         session.forget(TOKEN);
     }
     Ok(())

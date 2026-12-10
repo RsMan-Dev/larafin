@@ -209,5 +209,6 @@ pub async fn redeem(secret: &str) -> laravel::Result<Option<User>> {
     let Some(mut user) = User::find(id).await?.filter(|u| !u.is_disabled) else { return Ok(None) };
     cache::forget(&format!("quick-connect:code:{code}")).await?;
     laravel::model::update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
+    crate::jellyfin::auth::forget();
     Ok(Some(user))
 }

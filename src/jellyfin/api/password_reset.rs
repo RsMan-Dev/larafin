@@ -84,6 +84,7 @@ pub async fn redeem(Valid(input): Valid<Pin>) -> laravel::Result<Json<ResetDone>
     storage::disk("local")?.delete(&file).await?;
     let mut user = User::find(user).await?.or_abort(404)?;
     update!(user { password: input.pin.trim() }).await?;
+    crate::jellyfin::auth::forget();
     crate::jellyfin::password::keep(&mut user, input.pin.trim()).await?;
     Ok(Json(ResetDone { success: true, users_reset: vec![user.name] }))
 }

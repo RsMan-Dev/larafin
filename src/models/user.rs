@@ -1,6 +1,6 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
-use laravel::model::{Faker, IntoCreate, create, factory, model};
+use laravel::model::{Changes, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Map, Value};
@@ -28,7 +28,7 @@ const RENAMES: [(&str, &str); 58] = [
 
 
 #[larafin_macros::extend_serialize]
-#[model]
+#[model(hooks)]
 #[derive(Authenticatable)]
 #[serde(rename_all = "PascalCase")]
 pub struct User {
@@ -67,6 +67,21 @@ pub struct User {
 
 #[factory(User)]
 pub struct UserFactory;
+
+impl Hooks for User {
+    async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        // The token cache keeps the user; the guard's own activity stamps leave it alone.
+        if changes.columns().any(|column| !matches!(column, "last_activity_at" | "updated_at")) {
+            crate::jellyfin::auth::forget();
+        }
+        Ok(())
+    }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        crate::jellyfin::auth::forget();
+        Ok(())
+    }
+}
 
 impl UserFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<User> {

@@ -139,6 +139,7 @@ async fn create_first(server: &Server, name: &str, password: &str) -> laravel::R
             update!(user { password: password }).await?;
             crate::jellyfin::password::keep(&mut user, password).await?;
         }
+        crate::jellyfin::auth::forget();
         return Ok(());
     }
     // Jellyfin's first user may delete media and control other users' sessions.

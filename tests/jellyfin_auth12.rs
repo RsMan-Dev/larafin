@@ -48,3 +48,40 @@ async fn a_legacy_header_alone_cannot_sign_in(app: Application) -> laravel::Resu
         .json(json!({ "Username": user.name, "Pw": "password" })).await.assert_status(400);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_logout_refuses_the_cached_token_at_once(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let t = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{t}\"");
+    app.get("/Users/Me").header("authorization", &auth).await.assert_ok();
+    app.post("/Sessions/Logout").header("authorization", &auth).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", &auth).await.assert_unauthorized();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_disabled_user_is_refused_at_once(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let user = User::factory().create().await?;
+    let t = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{t}\"");
+    app.get("/Users/Me").header("authorization", &auth).await.assert_ok();
+    app.post(format!("/Users/{}/Policy", user.id.simple())).header("authorization", &admin_auth).json(json!({ "IsDisabled": true })).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", &auth).await.assert_unauthorized();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_deleted_device_stops_passing_at_once(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let user = User::factory().create().await?;
+    let t = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{t}\"");
+    app.get("/Users/Me").header("authorization", &auth).await.assert_ok();
+    app.delete("/Devices?id=d1").header("authorization", &admin_auth).await.assert_no_content();
+    app.get("/Users/Me").header("authorization", &auth).await.assert_unauthorized();
+    Ok(())
+}

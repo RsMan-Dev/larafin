@@ -105,6 +105,7 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
     } else {
         update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     }
+    auth::forget();
     sign_in(&user, &request, &server).await
 }
 
@@ -119,6 +120,7 @@ pub(crate) async fn verify(user: &mut User, password: &str) -> laravel::Result<b
     if policy.invalid_login_attempt_count != 0 && !user.is_disabled {
         policy.invalid_login_attempt_count = 0;
         update!(user { policy: Some(policy) }).await?;
+        auth::forget();
     }
     if user.jellyfin_password.is_none() {
         crate::jellyfin::password::keep(user, password).await?;
@@ -135,6 +137,7 @@ async fn failed_attempt(user: &mut User) -> laravel::Result<()> {
     policy.invalid_login_attempt_count += 1;
     let locked = lockout_limit(policy.login_attempts_before_lockout).is_some_and(|limit| policy.invalid_login_attempt_count >= limit);
     update!(user { policy: Some(policy), is_disabled: locked }).await?;
+    auth::forget();
     if locked {
         let name = strings::server("UserLockedOutWithName", &[&user.name]).await?;
         Activity::log("UserLockedOut", name, None, Some(user.id), None).await?;
@@ -218,6 +221,7 @@ pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str,
     // A session started before the start time was fixed would be hidden from the sessions list.
     std::sync::LazyLock::force(&super::dashboard::BOOTED);
     Device::query().filter(Device::user_id.eq(user.id) & Device::device_id.eq(device_id)).delete().await?;
+    auth::forget();
     let device = create!(Device {
         user_id: user.id,
         access_token: auth::hash(&token),
@@ -325,6 +329,7 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
     crate::jellyfin::password::keep(&mut user, &change.new_pw).await?;
     let current = auth::device(&request).await?;
     Device::query().filter(Device::user_id.eq(user.id) & Device::api_key.is_null() & Device::id.ne(current.id)).delete().await?;
+    auth::forget();
     Activity::log("UserPasswordChanged", strings::server("UserPasswordChangedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     Ok(NoContent)
 }
@@ -333,6 +338,7 @@ pub async fn password(Authenticated(me): Authenticated<User>, Query(choice): Que
 pub async fn logout(request: Request) -> laravel::Result<NoContent> {
     let device = auth::device(&request).await?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
+    auth::forget();
     session_ended(&device, Some(&request.ip().to_string())).await?;
     Ok(NoContent)
 }
@@ -408,6 +414,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
     }
     let user = User::find(id).await?.or_abort(404)?;
     User::query().filter(User::id.eq(id)).delete().await?;
+    auth::forget();
     Activity::log("UserDeleted", strings::server("UserDeletedWithName", &[&user.name]).await?, None, None, None).await?;
     Ok(NoContent)
 }
@@ -449,6 +456,7 @@ pub async fn update(Authenticated(me): Authenticated<User>, Query(choice): Query
         return Err(laravel::abort(400));
     }
     update!(user { name: name }).await?;
+    auth::forget();
     Ok(NoContent)
 }
 
@@ -481,6 +489,7 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
     let kept = user.policy.as_ref().map_or(0, |p| p.invalid_login_attempt_count);
     policy.invalid_login_attempt_count = if user.is_disabled && !is_disabled { 0 } else { kept };
     update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
+    auth::forget();
     Ok(NoContent)
 }
 
@@ -501,5 +510,6 @@ async fn save_configuration(me: &User, id: Option<&str>, mut configuration: User
         configuration.cast_receiver_id = user.configuration.as_ref().and_then(|c| c.cast_receiver_id.clone()).or_else(|| Some(RECEIVERS[0].id.into()));
     }
     update!(user { configuration: Some(LazyJson::from(configuration)) }).await?;
+    auth::forget();
     Ok(NoContent)
 }

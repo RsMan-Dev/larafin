@@ -1,8 +1,10 @@
 //! Jellyfin clients send their token in several places; the stored token is a SHA-256 hash.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
-use laravel::db::{self, col};
 use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
@@ -11,6 +13,14 @@ use crate::models::{Device, User};
 
 /// When each token's device last had its date written, in seconds.
 static TOUCHED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
+
+/// Each token's user and device, read once per [`TTL`]. Cleared by [`forget`] after every write to `users` or `devices`.
+static CACHE: std::sync::LazyLock<std::sync::RwLock<std::collections::HashMap<String, (User, Device, Instant)>>> = std::sync::LazyLock::new(Default::default);
+/// Bumped by [`forget`]: a lookup that read before a write is not stored after it.
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+const TTL: Duration = Duration::from_secs(30);
+/// Dropped, not evicted, past this many tokens.
+const MAX_ENTRIES: usize = 4096;
 
 #[singleton]
 pub struct DeviceTokens;
@@ -21,9 +31,7 @@ impl RequestGuard for DeviceTokens {
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
         let Some(token) = token(request, dashboard::legacy_authorization().await?) else { return Ok(None) };
         let hash = hash(&token);
-        // One read: the user whose device holds this token. A token with no device finds nobody.
-        let owner = db::table("devices").select(["user_id"]).filter(col("access_token").eq(hash.clone()));
-        let Some(user) = User::first_where(User::id.is_in(owner)).await? else { return Ok(None) };
+        let Some((user, _)) = resolve(hash.clone()).await? else { return Ok(None) };
         let now = laravel::now().timestamp();
         // The dashboard's sessions list reads the device's date; once a minute per token (and after a boot) is precise enough, and costs no read.
         let stale = {
@@ -75,7 +83,42 @@ pub async fn session(request: &Request) -> laravel::Result<Device> {
 /// Read once per request: the guard and the handlers that need the session both ask for it.
 #[laravel::once]
 async fn device_of(hash: String) -> laravel::Result<Option<Device>> {
+    if let Some((_, device)) = cached(&hash) {
+        return Ok(Some(device));
+    }
     Device::first_where(Device::access_token.eq(hash)).await
+}
+
+/// The user and device a token belongs to, from the cache or else read and kept. A token with no device,
+/// or whose user is gone, resolves to nothing, and nothing is kept.
+async fn resolve(hash: String) -> laravel::Result<Option<(User, Device)>> {
+    if let Some(hit) = cached(&hash) {
+        return Ok(Some(hit));
+    }
+    let generation = GENERATION.load(Ordering::SeqCst);
+    let Some(device) = Device::first_where(Device::access_token.eq(hash.clone())).await? else { return Ok(None) };
+    let Some(user) = User::find(device.user_id).await? else { return Ok(None) };
+    let mut cache = CACHE.write().unwrap();
+    if GENERATION.load(Ordering::SeqCst) == generation {
+        if cache.len() >= MAX_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(hash, (user.clone(), device.clone(), Instant::now()));
+    }
+    Ok(Some((user, device)))
+}
+
+fn cached(hash: &str) -> Option<(User, Device)> {
+    let cache = CACHE.read().unwrap();
+    let (user, device, at) = cache.get(hash)?;
+    (at.elapsed() <= TTL).then(|| (user.clone(), device.clone()))
+}
+
+/// Drops every cached token. Call it after a write to `users` or `devices` has committed, so that a read
+/// made before the write cannot be kept after it.
+pub fn forget() {
+    GENERATION.fetch_add(1, Ordering::SeqCst);
+    CACHE.write().unwrap().clear();
 }
 
 pub fn hash(token: &str) -> String {

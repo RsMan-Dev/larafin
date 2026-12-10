@@ -505,6 +505,7 @@ pub async fn device_destroy(Authenticated(me): Authenticated<User>, Query(q): Qu
     let id = q.id.or_abort(400)?;
     for device in Device::query().filter(Device::device_id.eq(id.clone())).get().await? {
         Device::query().filter(Device::id.eq(device.id)).delete().await?;
+        crate::jellyfin::auth::forget();
         super::users::session_ended(&device, None).await?;
     }
     Ok(NoContent)
@@ -744,6 +745,7 @@ pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key)
     // The key is stored encrypted; its hash is the row's token.
     let device = Device::first_where(Device::api_key.is_not_null() & Device::access_token.eq(auth::hash(&key))).await?.or_abort(404)?;
     Device::query().filter(Device::id.eq(device.id)).delete().await?;
+    crate::jellyfin::auth::forget();
     Ok(NoContent)
 }
 

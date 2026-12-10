@@ -18,6 +18,7 @@ pub async fn upgrade_imported(user: &mut User, password: &str) -> laravel::Resul
         return Ok(false);
     }
     update!(user { password: password }).await?;
+    crate::jellyfin::auth::forget();
     Ok(true)
 }
 
@@ -26,6 +27,7 @@ pub async fn keep(user: &mut User, password: &str) -> laravel::Result<()> {
     let password = password.to_owned();
     let hashed = laravel::task::spawn_blocking(move || hash(&password)).await?;
     update!(user { jellyfin_password: Some(hashed) }).await?;
+    crate::jellyfin::auth::forget();
     Ok(())
 }
 

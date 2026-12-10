@@ -146,6 +146,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
         settings::api_keys().await
     })
     .await?;
+    crate::jellyfin::auth::forget();
     let disk = laravel::storage::disk("local")?;
     for (key, value) in sections {
         disk.put(&crate::jellyfin::api::dashboard::file(&key)?, serde_json::to_vec(&value)?).await?;

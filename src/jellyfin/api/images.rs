@@ -159,6 +159,7 @@ pub async fn user_store(Authenticated(me): Authenticated<User>, Query(target): Q
         forget(old.value()).await?;
     }
     user.update().image(Some(LazyJson::from(entry))).await?;
+    crate::jellyfin::auth::forget();
     Ok(NoContent)
 }
 
@@ -169,6 +170,7 @@ pub async fn user_destroy(Authenticated(me): Authenticated<User>, Query(target):
         forget(old.value()).await?;
     }
     user.update().image(None::<LazyJson<Image>>).await?;
+    crate::jellyfin::auth::forget();
     Ok(NoContent)
 }
 
