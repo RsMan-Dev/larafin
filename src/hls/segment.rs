@@ -1,23 +1,22 @@
-//! Segments of the HLS streams: from the cache, else cut from the file (copied video) or taken from the run of the
-//! stream that gets there (transcoded), each made once however many requests ask for it.
+//! Segments of the HLS streams: from the cache, else taken from the run of the stream that gets there, each made once
+//! however many requests ask for it.
 
 use std::path::Path;
 
 use laravel::cache;
 use laravel::prelude::*;
-use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use sha2::{Digest, Sha256};
 
 use super::job::{self, Made};
 use super::turn::turn;
-use super::{CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cues, cuts, hardware, plan, runtime_of, stamp};
+use super::{CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cuts, hardware, plan, runtime_of, stamp};
 use crate::config::transcoding::Transcoding;
 use crate::models::Item;
 
 /// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, from the cache, else made: a copied
-/// video by one ffmpeg run per segment, a transcoded one by the run of its stream that gets there (`job::segment`).
+/// or transcoded video by the run of its stream that gets there (`job::segment`).
 pub async fn segment(
     transcoding: &Transcoding,
     item: &Item,
@@ -60,10 +59,7 @@ pub async fn segment(
         ));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
-    let mut cut = *cuts
-        .get(usize::try_from(n.max(0)).unwrap_or_default())
-        .filter(|_| n >= 0 || plan.fmp4)
-        .or_abort(404)?;
+    cuts.get(usize::try_from(n.max(0)).unwrap_or_default()).filter(|_| n >= 0 || plan.fmp4).or_abort(404)?;
     if !plan.copy_video {
         let mut made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
         if let (Made::Failed(error), true) = (&made, plan.video.hardware()) {
@@ -92,15 +88,13 @@ pub async fn segment(
         purge(&cache).await?;
         return Ok((bytes, mime));
     }
-    if cut.packets == 0 {
-        cut.packets = cues::packets(&transcoding.ffprobe, &file, &cut).await?;
-    }
-    let run = Process::new(args::command(&transcoding.ffmpeg, &file, &plan, &cut)?)
-        .timeout(2.minutes())
-        .run()
-        .await?;
-    let bytes = run.ensure_successful()?.output_bytes().to_vec();
-    // Each run writes its own fMP4 header, the same for every segment of one plan: kept as segment -1.
+    // A copied video is cut by a run of the whole file too: the fMP4 header is the head of the first segment's file.
+    let made = transcode(transcoding, &dir, item, &plan, &cuts, n.max(0), output).await?;
+    let bytes = match made {
+        Made::Segment(bytes) => bytes,
+        Made::Failed(error) => return Err(laravel::Error::msg(error)),
+        Made::Stopped => return Err(laravel::abort(503)),
+    };
     let (header, body) = if plan.fmp4 {
         let at = moof(&bytes).or_abort(500)?;
         (Some(bytes[..at].to_vec()), bytes[at..].to_vec())
@@ -142,18 +136,22 @@ async fn transcode(
         Path::new(&transcoding.transcode_dir),
         dir,
         ext,
+        plan.copy_video,
         owner,
         n,
         length,
         throttle,
-        |files, from| args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files),
+        |files, from| match plan.copy_video {
+            true => args::copy_run(&transcoding.ffmpeg, &file, plan, cuts, from, files),
+            false => args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files),
+        },
     )
     .await
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track. 3: picture subtitles stretched to the video.
-const SEGMENT_FORMAT: u32 = 3;
+/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run.
+const SEGMENT_FORMAT: u32 = 4;
 
 /// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 async fn shape(item: &Item, plan: &Plan, file: &Path) -> String {

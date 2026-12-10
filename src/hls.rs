@@ -609,7 +609,6 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
     }
     let file = item.local_path()?;
     if let Some(keys) = index(&file).await? {
-        // The packet counts the index lacks are read for each segment as it is made (`cues::packets`).
         let key = format!("hls:span:{}:{}", file.display(), stamp(&file).await);
         let (start, duration) = cache::store("memory")?.remember(&key, 1.days(), || cues::span(ffprobe, &file)).await?;
         let keys: Vec<(f64, usize)> = keys.into_iter().map(|t| (t - start, 0)).collect();

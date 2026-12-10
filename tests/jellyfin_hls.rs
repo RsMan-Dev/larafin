@@ -4,7 +4,7 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 /// A fake ffmpeg that logs its arguments on each call, writes a file to each subtitle output it gets, writes three
-/// segments from `-start_number` for `-f hls`, after an fMP4 header it creates empty once its input is open and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
+/// segments from `-start_number` for `-f hls`, three from `-segment_start_number` for `-f segment`, after an fMP4 header it creates empty once its input is open and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
 /// its calls and lists key frames at 0, 7 and 13 s.
 fn fake_app() -> Application {
     static SETUP: std::sync::Once = std::sync::Once::new();
@@ -22,7 +22,13 @@ hls() {
     if [ -n "$init" ]; then sleep 0.3; : > "$dir/$init"; sleep 0.5; printf '\000\000\000\010moov' > "$dir/$init"; fi
     for i in 0 1 2; do n=$((start + i)); if [ "$ext" = mp4 ]; then printf '\000\000\000\010moof' > "$dir/$n.$ext"; else echo segment > "$dir/$n.$ext"; fi; done
 }
-case "$*" in *'-f hls'*) hls "$@";; *'-f mp4'*) printf '\000\000\000\010moov\000\000\000\010moof';; *) echo segment;; esac
+seg() {
+    start=0; prev=; last=
+    for a in "$@"; do case "$prev" in -segment_start_number) start=$a;; esac; prev=$a; last=$a; done
+    dir=${last%/*}; ext=${last##*.}
+    for i in 0 1 2; do n=$((start + i)); if [ "$ext" = mp4 ]; then printf '\000\000\000\010moof' > "$dir/$n.$ext"; else echo segment > "$dir/$n.$ext"; fi; done
+}
+case "$*" in *'-f hls'*) hls "$@";; *'-f segment'*) seg "$@";; *'-f mp4'*) printf '\000\000\000\010moov\000\000\000\010moof';; *) echo segment;; esac
 "#;
         let keyframes = "packet,0.000000,K__\npacket,3.000000,___\npacket,7.000000,K__\npacket,10.000000,___\npacket,13.000000,K__\nformat,0.000000,16.000000";
         let ffprobe = format!("#!/bin/sh\necho \"ffprobe $*\" >> '{calls}'\nprintf '{keyframes}\\n'\n");
@@ -163,12 +169,11 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
         .assert_ok();
     let call = calls(&["copy.mkv", "mpegts"]).concat();
     assert!(
-        call.contains("-copyts -start_at_zero -noaccurate_seek -ss 7.500000 -i") && call.contains("-to 13.000000"),
-        "{call}"
-    );
-    assert!(
-        call.contains("-c:v copy -bsf:v noise=drop=gte(n\\,2)")
-            && call.contains("-c:a copy -bsf:a noise=drop=lt(pts*tb\\,7.000000)+gte(pts*tb\\,13.000000)")
+        call.contains("-copyts -start_at_zero -noaccurate_seek -ss 7.500000 -i")
+            && call.contains("-f segment -segment_format mpegts")
+            && call.contains("-segment_start_number 1")
+            && call.contains("-segment_times 5.9995")
+            && call.contains("-c:v copy")
             && call.contains("-map_metadata -1 -map_chapters -1"),
         "{call}"
     );
@@ -457,12 +462,12 @@ async fn a_copied_matroska_is_cut_on_its_index(app: Application) -> laravel::Res
         list.contains("#EXTINF:7.000000, nodesc\nhls1/main/0.ts?") && list.contains("#EXTINF:6.000000, nodesc\nhls1/main/1.ts?") && list.contains("#EXTINF:3.000000, nodesc\nhls1/main/2.ts?"),
         "{list}"
     );
-    // No ffprobe reads every packet of the file: only its header, then the packets of the segment asked.
+    // No ffprobe reads every packet of the file: only its header, and none for the segment asked.
     assert!(calls(&["ffprobe", "indexed.mkv", "packet=pts_time,flags:format"]).is_empty());
     app.get(format!("/Videos/{id}/hls1/main/1.ts?{query}")).await.assert_ok();
-    assert_eq!(calls(&["ffprobe", "indexed.mkv", "-read_intervals +7.500000%+15.500000"]).len(), 1);
+    assert!(calls(&["ffprobe", "indexed.mkv", "-read_intervals"]).is_empty());
     let call = calls(&["indexed.mkv", "mpegts"]).concat();
-    assert!(call.contains("-ss 7.500000 -i") && call.contains("-to 13.000000") && call.contains("noise=drop=gte(n\\,2)"), "{call}");
+    assert!(call.contains("-ss 7.500000 -i") && call.contains("-f segment") && call.contains("-c:v copy"), "{call}");
     Ok(())
 }
 

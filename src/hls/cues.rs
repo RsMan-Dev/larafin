@@ -12,7 +12,6 @@ use std::path::Path;
 use laravel::prelude::*;
 use laravel::process::Process;
 
-use super::Cut;
 
 const EBML: u32 = 0x1A45_DFA3;
 const SEGMENT: u32 = 0x1853_8067;
@@ -156,46 +155,8 @@ pub(super) async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f6
     Ok((fields.next().unwrap_or(0.0), fields.next().unwrap_or(0.0)))
 }
 
-/// The count of `cut`'s video packets in decoding order from its key frame to the next segment's, read over the cut
-/// alone: what the index does not hold and `args::command` drops the packets past.
-pub(super) async fn packets(ffprobe: &str, file: &Path, cut: &Cut) -> laravel::Result<usize> {
-    // `+` seeks from the file's start time as ffmpeg's `-ss`, onto the same key frame.
-    let span = format!("+{:.6}%+{:.6}", cut.seek, cut.end - cut.seek + 10.0);
-    let args = ["-v", "error", "-select_streams", "v:0", "-read_intervals", &span];
-    let out = run(ffprobe, &[&args[..], &["-show_entries", "packet=pts_time,flags", "-of", "csv"]].concat(), file).await?;
-    Some(count(&out, cut.end - cut.start)).filter(|&n| n > 0).or_abort(500)
-}
-
 async fn run(ffprobe: &str, args: &[&str], file: &Path) -> laravel::Result<String> {
     let args: Vec<OsString> = [ffprobe].iter().chain(args).map(OsString::from).chain([file.into()]).collect();
     let run = Process::new(args).timeout(2.minutes()).run().await?;
     Ok(String::from_utf8_lossy(run.ensure_successful()?.output_bytes()).into_owned())
-}
-
-/// The packets of ffprobe's `packet,pts,flags` lines from the first key frame up to the key frame `length` seconds past it.
-fn count(probe: &str, length: f64) -> usize {
-    let mut first = None;
-    let mut n = 0;
-    for line in probe.lines() {
-        let ["packet", pts, flags, ..] = line.split(',').collect::<Vec<_>>()[..] else { continue };
-        let (pts, key) = (pts.parse::<f64>().ok(), flags.contains('K'));
-        match (first, pts) {
-            (None, Some(pts)) if key => first = Some(pts),
-            (None, _) => continue,
-            (Some(from), Some(pts)) if key && pts - from >= length - 0.0005 => break,
-            _ => {}
-        }
-        n += 1;
-    }
-    n
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn packets_are_counted_from_the_first_key_frame_to_the_next_cut() {
-        let probe = "packet,6.960000,___\npacket,7.000000,K__\npacket,7.200000,___\npacket,9.000000,K__\npacket,8.900000,___\npacket,13.000000,K__\npacket,12.900000,___";
-        assert_eq!(super::count(probe, 6.0), 4);
-        assert_eq!(super::count(probe, 60.0), 6);
-    }
 }

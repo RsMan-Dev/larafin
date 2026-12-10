@@ -1,65 +1,47 @@
-//! ffmpeg's arguments for HLS segments: one cut piped out, or a continuous run writing its segments to a folder.
+//! ffmpeg's arguments for HLS segments: a continuous run writing its segments to a folder, copied or transcoded.
 
 use std::ffi::OsString;
 use std::path::Path;
 
 use super::{Cut, Plan, job, text};
 
-/// ffmpeg's arguments for `cut` of a copied video, or of a transcoded one kept to the cut's end: timestamps kept from
-/// the file so that segments made apart play as one stream.
-pub(super) fn command(ffmpeg: &str, file: &Path, plan: &Plan, cut: &Cut) -> laravel::Result<Vec<OsString>> {
-    let time = |t: f64| format!("{t:.6}");
-    let mut args: Vec<OsString> = [ffmpeg, "-nostdin", "-v", "error", "-copyts", "-start_at_zero"]
+/// ffmpeg's arguments for a copied video from segment `from` to the end of the file: one run cut by the segment muxer
+/// at the planned key frames, so that each segment starts on the key frame the playlist names and none is lost between two.
+pub(super) fn copy_run(
+    ffmpeg: &str,
+    file: &Path,
+    plan: &Plan,
+    cuts: &[Cut],
+    from: i64,
+    files: &job::Files,
+) -> laravel::Result<Vec<OsString>> {
+    let first = usize::try_from(from).unwrap_or_default();
+    let cut = &cuts[first];
+    let mut args: Vec<OsString> = [ffmpeg, "-nostdin", "-v", "error", "-copyts", "-start_at_zero", "-noaccurate_seek"]
         .map(OsString::from)
         .into();
-    if plan.copy_video {
-        args.push("-noaccurate_seek".into());
-    } else {
-        args.extend(plan.video.input().into_iter().map(OsString::from));
-    }
-    args.extend([
-        "-ss".into(),
-        time(cut.seek).into(),
-        "-i".into(),
-        file.into(),
-        "-to".into(),
-        time(cut.end).into(),
-    ]);
-    if plan.copy_video {
-        // The seek lands on the segment's key frame; the packets up to the next segment's are kept, counted.
-        let mut add = |list: &[&str]| args.extend(list.iter().map(OsString::from));
-        add(&[
-            "-map",
-            "0:v:0",
-            "-c:v",
-            "copy",
-            "-bsf:v",
-            &format!("noise=drop=gte(n\\,{})", cut.packets),
-        ]);
-    } else {
-        video_out(&mut args, file, plan)?;
-    }
+    args.extend(["-ss".into(), format!("{:.6}", cut.seek).into(), "-i".into(), file.into()]);
+    args.extend(["-map", "0:v:0", "-c:v", "copy"].map(OsString::from));
     if plan.hevc && plan.fmp4 {
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
-    audio(&mut args, plan, cut.start, Some(cut.end));
-    // No chapter track nor tags, as Jellyfin: the mp4 muxer adds the chapters as a third track, timed from zero, and an
-    // init segment differing from one run to the next.
+    audio(&mut args, plan, cut.start, None);
+    // The segment muxer counts from the run's first packet, and a hair before each key frame keeps a rounded time from
+    // leaving it to the next segment.
+    let times: Vec<String> = cuts.iter().skip(first + 1).map(|c| format!("{:.4}", c.start - cut.start - 0.0005)).collect();
     args.extend(["-avoid_negative_ts", "disabled", "-map_metadata", "-1", "-map_chapters", "-1"].map(OsString::from));
+    args.extend(["-f", "segment", "-segment_format", if plan.fmp4 { "mp4" } else { "mpegts" }].map(OsString::from));
     if plan.fmp4 {
         args.extend(
-            [
-                "-f",
-                "mp4",
-                "-movflags",
-                "+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx",
-                "pipe:1",
-            ]
-            .map(OsString::from),
+            ["-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx:avoid_negative_ts=disabled"]
+                .map(OsString::from),
         );
-    } else {
-        args.extend(["-f", "mpegts", "pipe:1"].map(OsString::from));
     }
+    args.extend(["-segment_start_number".into(), from.to_string().into()]);
+    if !times.is_empty() {
+        args.extend(["-segment_times".into(), times.join(",").into()]);
+    }
+    args.push(format!("{}/%d.{}", files.dir.display(), files.ext).into());
     Ok(args)
 }
 

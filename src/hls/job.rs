@@ -64,6 +64,8 @@ struct Job {
     start: i64,
     files: Files,
     owner: Owner,
+    /// ffmpeg writes a segment where it is named, so one is whole once the next exists or the run ended.
+    lagged: bool,
     process: tokio::sync::Mutex<Option<RunningProcess>>,
     /// Once ffmpeg ended: its error output when it failed, none when it succeeded or was stopped.
     ended: Mutex<Option<Option<String>>>,
@@ -82,14 +84,14 @@ impl Job {
         *self.touched.lock().unwrap() = Instant::now();
     }
 
-    /// The last segment on disk, probed on from the last one seen; ffmpeg's `temp_file` names a segment once whole.
+    /// The last whole segment on disk, probed on from the last one seen; ffmpeg's `temp_file` names a segment once whole.
     fn written(&self) -> i64 {
         let mut n = self.written.load(Relaxed);
         while self.files.at(n + 1).exists() {
             n += 1;
         }
         self.written.store(n, Relaxed);
-        n
+        n - i64::from(self.lagged)
     }
 
     async fn signal(&self, number: i32) {
@@ -104,8 +106,9 @@ impl Job {
             drop(process.signal(Signal::Unix(SIGCONT)));
             drop(process.stop(2.seconds()).await);
         }
-        self.ended.lock().unwrap().get_or_insert(None);
+        // The folder goes first: a half-written last segment must not be read as whole.
         drop(tokio::fs::remove_dir_all(&self.files.dir).await);
+        self.ended.lock().unwrap().get_or_insert(None);
     }
 }
 
@@ -120,6 +123,7 @@ pub async fn segment(
     root: &Path,
     key: &str,
     ext: &'static str,
+    lagged: bool,
     owner: Owner,
     n: i64,
     length: f64,
@@ -173,6 +177,7 @@ pub async fn segment(
                 start: from,
                 files,
                 owner,
+                lagged,
                 process: tokio::sync::Mutex::new(Some(process)),
                 ended: Mutex::default(),
                 written: AtomicI64::new(from - 1),
@@ -196,7 +201,13 @@ pub async fn segment(
         job.touch();
         let ended = job.ended();
         // `temp_file` does not cover the fMP4 header: ffmpeg creates it empty and fills it with the first segment.
-        let whole = n >= 0 || tokio::fs::try_exists(job.files.at(job.start)).await.unwrap_or(false);
+        let whole = if n < 0 {
+            tokio::fs::try_exists(job.files.at(job.start)).await.unwrap_or(false)
+        } else if job.lagged {
+            matches!(ended, Some(None)) || tokio::fs::try_exists(job.files.at(n + 1)).await.unwrap_or(false)
+        } else {
+            true
+        };
         if whole && let Ok(bytes) = tokio::fs::read(job.files.at(n)).await {
             if since.elapsed() > Duration::from_millis(500) {
                 // What a slow segment lacked: an encoder ahead of the player (`ahead` >= 1) answers at once.
