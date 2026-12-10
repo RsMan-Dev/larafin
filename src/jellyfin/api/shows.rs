@@ -142,8 +142,10 @@ pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Para
     let total = ids.len() as u64;
     let page: Vec<Uuid> = ids.into_iter().skip(start as usize).take(filters.limit.map_or(usize::MAX, |l| l as usize)).collect();
     let total_record_count = if shape.total() { total } else { start + page.len() as u64 };
-    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&page)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let mut episodes: Vec<Item> = page.iter().filter_map(|id| loaded.remove(id)).collect();
+    // Sorted in place by their place in the page: a map of the models would copy a long list again.
+    let place: HashMap<Uuid, usize> = page.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+    let mut episodes = Item::query().filter(Item::id.is_in(&page)).get().await?;
+    episodes.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
 }
@@ -244,8 +246,9 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
         (page.get().await?.iter().map(|row| row.episode_id).collect(), total)
     };
     let total_record_count = if !filters.enable_total_record_count { 0 } else { total };
-    let mut loaded: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
-    let mut episodes: Vec<Item> = ids.iter().filter_map(|id| loaded.remove(id)).collect();
+    let place: HashMap<Uuid, usize> = ids.iter().enumerate().map(|(at, &id)| (id, at)).collect();
+    let mut episodes = Item::query().filter(Item::id.is_in(&ids)).get().await?;
+    episodes.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut episodes, &user, &server.id, shape).await?;
     Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
 }
