@@ -87,11 +87,11 @@ fn remote_allowed(ip: IpAddr, net: &serde_json::Value) -> bool {
 type Stamp = Option<(std::time::SystemTime, u64)>;
 
 /// The sections read, by file, with the date and size they were read at.
-static SAVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (Stamp, serde_json::Value)>>> = std::sync::LazyLock::new(Default::default);
+static SAVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (Stamp, std::sync::Arc<serde_json::Value>)>>> = std::sync::LazyLock::new(Default::default);
 
 /// A dashboard section as saved, parsed again only when its file changes: some callers ask on every request, and the
 /// worker sees what the web process writes.
-pub(crate) fn saved(key: &str) -> serde_json::Value {
+pub(crate) fn saved(key: &str) -> std::sync::Arc<serde_json::Value> {
     // Inside the application, its own `local` disk; at boot, before it exists, the environment.
     let root = match laravel::context::Context::current().map(|_| laravel::config()) {
         Some(config) => match config.filesystems.disks.get("local") {
@@ -105,7 +105,7 @@ pub(crate) fn saved(key: &str) -> serde_json::Value {
     if let Some((_, known)) = SAVED.lock().unwrap().get(&file).filter(|(at, _)| *at == stamp) {
         return known.clone();
     }
-    let value: serde_json::Value = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let value: std::sync::Arc<serde_json::Value> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(std::sync::Arc::new).unwrap_or_default();
     SAVED.lock().unwrap().insert(file, (stamp, value.clone()));
     value
 }

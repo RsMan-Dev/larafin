@@ -27,7 +27,7 @@ pub fn rules() -> Arc<Sorting> {
     if let Some(rules) = RULES.read().unwrap_or_else(|e| e.into_inner()).clone() {
         return rules;
     }
-    let rules: Arc<Sorting> = Arc::new(serde_json::from_value(crate::jellyfin::access::saved("system")).unwrap_or_default());
+    let rules: Arc<Sorting> = Arc::new(serde_json::from_value(crate::jellyfin::access::saved("system").as_ref().clone()).unwrap_or_default());
     *RULES.write().unwrap_or_else(|e| e.into_inner()) = Some(rules.clone());
     rules
 }
