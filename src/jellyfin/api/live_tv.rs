@@ -756,9 +756,9 @@ pub async fn stream_file(Authenticated(me): Authenticated<User>, Params((id, _fi
 
 /// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
 pub async fn playback_info(user: Authenticated<User>, Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, input: ValidRequest<playback::PlaybackInfoBody>) -> laravel::Result<UseApi<Response, Json<playback::PlaybackInfo>>> {
-    // The channel and the item are asked for together: an id is only one of them.
-    let item = async { match resources::parse_id(&id) { Some(id) => crate::jellyfin::api::items::find_visible(id, &user).await, None => Ok(None) } };
-    let (channel, item) = tokio::try_join!(find_channel(&id), item)?;
+    // An item answers without asking the channels: an id is only one of them.
+    let item = match resources::parse_id(&id) { Some(id) => crate::jellyfin::api::items::find_visible(id, &user).await?, None => None };
+    let channel = if item.is_some() { None } else { find_channel(&id).await? };
     let Some(channel) = channel else {
         return Ok(playback::info_for(item, user.0, choice, input).await?.into_response().into());
     };
