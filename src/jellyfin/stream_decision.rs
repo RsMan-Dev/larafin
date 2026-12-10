@@ -544,7 +544,7 @@ fn from_transcoding_profile(source: &mut MediaSourceJson, plan: &mut Plan, t: &T
     plan.enable_subtitles_in_manifest = t.enable_subtitles_in_manifest;
     plan.enable_mpegts_m2ts_mode = t.enable_mpegts_m2ts_mode;
     plan.enable_audio_vbr_encoding = t.enable_audio_vbr_encoding;
-    plan.min_segments = t.min_segments.as_deref().and_then(|m| m.trim().parse().ok()).filter(|&m| m > 0);
+    plan.min_segments = t.min_segments.as_ref().and_then(|m| m.get()).filter(|&m| m > 0);
     plan.segment_length = Some(t.segment_length).filter(|&l| l > 0);
 }
 

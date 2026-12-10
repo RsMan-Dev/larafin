@@ -67,12 +67,37 @@ pub struct TranscodingProfile {
     /// Jellyfin defaults this to true, so a missing key must not mean false.
     #[serde(default = "default_true")]
     pub enable_audio_vbr_encoding: bool,
-    /// Sent as a string by jellyfin-web (`'2'`), like MaxAudioChannels.
-    pub min_segments: Option<String>,
+    /// A string for jellyfin-web (`'2'`), a number for other clients.
+    pub min_segments: Option<Count>,
     pub segment_length: i64,
     pub conditions: Vec<ProfileCondition>,
     /// The audio the profile is only for (jellyfin-web keeps FLAC and Opus to two channels).
     pub apply_conditions: Vec<ProfileCondition>,
+}
+
+/// A count a client sends as a string (jellyfin-web) or as a number (the SDKs).
+#[derive(Clone, laravel::Newtype, schemars::JsonSchema)]
+pub struct Count(String);
+
+impl Count {
+    pub fn get(&self) -> Option<i64> {
+        self.0.trim().parse().ok()
+    }
+}
+
+impl<'de> Deserialize<'de> for Count {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Either {
+            Number(i64),
+            Text(String),
+        }
+        Ok(Self(match Either::deserialize(d)? {
+            Either::Number(n) => n.to_string(),
+            Either::Text(t) => t,
+        }))
+    }
 }
 
 fn eight_megabits() -> Option<i64> {
@@ -111,7 +136,9 @@ impl CodecProfile {
 
     pub fn contains_any_codec(&self, codecs: &[String], container: Option<&str>, use_sub: bool) -> bool {
         self.container_matches(container, use_sub)
-            && codecs.iter().any(|codec| contains_list(self.codec.as_deref(), false, Some(codec)))
+            && codecs
+                .iter()
+                .any(|codec| contains_list(self.codec.as_deref(), false, Some(codec)))
     }
 
     fn container_matches(&self, container: Option<&str>, use_sub: bool) -> bool {
@@ -145,7 +172,9 @@ impl SubtitleProfile {
     pub fn supports_language(&self, language: Option<&str>) -> bool {
         match self.language.as_deref().filter(|l| !l.is_empty()) {
             None => true,
-            Some(profile) => contains_container(Some(profile), Some(language.filter(|l| !l.is_empty()).unwrap_or("und"))),
+            Some(profile) => {
+                contains_container(Some(profile), Some(language.filter(|l| !l.is_empty()).unwrap_or("und")))
+            }
         }
     }
 }
@@ -159,10 +188,16 @@ pub fn contains_container(profile: Option<&str>, input: Option<&str>) -> bool {
 }
 
 fn contains_list(list: Option<&str>, negative: bool, input: Option<&str>) -> bool {
-    let Some(input) = input.filter(|s| !s.is_empty()) else { return negative };
-    let Some(list) = list.filter(|s| !s.is_empty()) else { return true };
+    let Some(input) = input.filter(|s| !s.is_empty()) else {
+        return negative;
+    };
+    let Some(list) = list.filter(|s| !s.is_empty()) else {
+        return true;
+    };
     let list = resources::csv(list);
-    let found = resources::csv(input).iter().any(|i| list.iter().any(|p| p.eq_ignore_ascii_case(i)));
+    let found = resources::csv(input)
+        .iter()
+        .any(|i| list.iter().any(|p| p.eq_ignore_ascii_case(i)));
     found != negative
 }
 
@@ -248,7 +283,11 @@ const REASON_NAMES: [(u32, &str); 27] = [
 
 /// Flag names in ascending bit order.
 pub fn reason_names(reasons: u32) -> Vec<&'static str> {
-    REASON_NAMES.iter().filter(|(bit, _)| reasons & bit != 0).map(|(_, name)| *name).collect()
+    REASON_NAMES
+        .iter()
+        .filter(|(bit, _)| reasons & bit != 0)
+        .map(|(_, name)| *name)
+        .collect()
 }
 
 /// Jellyfin's GetTranscodeReasonForFailedCondition; properties without a reason yield 0.
@@ -277,8 +316,19 @@ pub fn reason_for(property: &str) -> u32 {
 }
 
 const VIDEO_RANGE_TYPES: [&str; 13] = [
-    "Unknown", "SDR", "HDR10", "HLG", "DOVI", "DOVIWithHDR10", "DOVIWithHLG", "DOVIWithSDR", "DOVIWithEL",
-    "DOVIWithHDR10Plus", "DOVIWithELHDR10Plus", "DOVIInvalid", "HDR10Plus",
+    "Unknown",
+    "SDR",
+    "HDR10",
+    "HLG",
+    "DOVI",
+    "DOVIWithHDR10",
+    "DOVIWithHLG",
+    "DOVIWithSDR",
+    "DOVIWithEL",
+    "DOVIWithHDR10Plus",
+    "DOVIWithELHDR10Plus",
+    "DOVIInvalid",
+    "HDR10Plus",
 ];
 
 /// Numeric conditions; an unparsable value or unknown operator fails, as in Jellyfin.
@@ -287,9 +337,13 @@ fn num_ok<T: FromStr + PartialOrd + Copy>(c: &ProfileCondition, current: Option<
     let value = c.value.as_deref().unwrap_or_default();
     let op = c.condition.to_ascii_lowercase();
     if op == "equalsany" {
-        return value.split('|').any(|v| v.trim().parse::<T>().is_ok_and(|v| v == current));
+        return value
+            .split('|')
+            .any(|v| v.trim().parse::<T>().is_ok_and(|v| v == current));
     }
-    let Ok(expected) = value.trim().parse::<T>() else { return false };
+    let Ok(expected) = value.trim().parse::<T>() else {
+        return false;
+    };
     match op.as_str() {
         "equals" => current == expected,
         "notequals" => current != expected,
@@ -300,7 +354,9 @@ fn num_ok<T: FromStr + PartialOrd + Copy>(c: &ProfileCondition, current: Option<
 }
 
 fn str_ok(c: &ProfileCondition, current: Option<&str>) -> bool {
-    let Some(current) = current.filter(|s| !s.is_empty()) else { return !c.is_required };
+    let Some(current) = current.filter(|s| !s.is_empty()) else {
+        return !c.is_required;
+    };
     let value = c.value.as_deref().unwrap_or_default();
     match c.condition.to_ascii_lowercase().as_str() {
         "equalsany" => value.split('|').any(|v| v.eq_ignore_ascii_case(current)),
@@ -313,7 +369,9 @@ fn str_ok(c: &ProfileCondition, current: Option<&str>) -> bool {
 fn bool_ok(c: &ProfileCondition, current: Option<bool>) -> bool {
     let Some(current) = current else { return !c.is_required };
     let value = c.value.as_deref().unwrap_or_default().trim().to_ascii_lowercase();
-    let Ok(expected) = value.parse::<bool>() else { return false };
+    let Ok(expected) = value.parse::<bool>() else {
+        return false;
+    };
     match c.condition.to_ascii_lowercase().as_str() {
         "equals" => current == expected,
         "notequals" => current != expected,
@@ -334,7 +392,9 @@ fn range_ok(c: &ProfileCondition, current: Option<&str>) -> bool {
     match c.condition.to_ascii_lowercase().as_str() {
         "equalsany" => value.split('|').any(|v| v.trim().eq_ignore_ascii_case(current)),
         op @ ("equals" | "notequals") => {
-            let Some(expected) = VIDEO_RANGE_TYPES.iter().find(|r| r.eq_ignore_ascii_case(value.trim())) else { return false };
+            let Some(expected) = VIDEO_RANGE_TYPES.iter().find(|r| r.eq_ignore_ascii_case(value.trim())) else {
+                return false;
+            };
             current.eq_ignore_ascii_case(expected) == (op == "equals")
         }
         _ => false,
@@ -380,24 +440,39 @@ pub fn video_audio_condition_ok(c: &ProfileCondition, audio: &MediaStreamJson, i
 }
 
 fn video_failures(conditions: &[ProfileCondition], video: Option<&MediaStreamJson>, source: &MediaSourceJson) -> u32 {
-    conditions.iter().filter(|c| !video_condition_ok(c, video, source)).fold(0, |r, c| r | reason_for(&c.property))
+    conditions
+        .iter()
+        .filter(|c| !video_condition_ok(c, video, source))
+        .fold(0, |r, c| r | reason_for(&c.property))
 }
 
 /// Jellyfin's GetCompatibilityVideoCodec.
-pub fn video_codec_failures(profile: &DeviceProfile, container: Option<&str>, video: &MediaStreamJson, source: &MediaSourceJson) -> u32 {
+pub fn video_codec_failures(
+    profile: &DeviceProfile,
+    container: Option<&str>,
+    video: &MediaStreamJson,
+    source: &MediaSourceJson,
+) -> u32 {
     profile
         .codec_profiles
         .iter()
         .filter(|p| {
             p.kind.eq_ignore_ascii_case("video")
                 && p.contains_codec(video.codec.as_deref(), container, false)
-                && p.apply_conditions.iter().all(|c| video_condition_ok(c, Some(video), source))
+                && p.apply_conditions
+                    .iter()
+                    .all(|c| video_condition_ok(c, Some(video), source))
         })
         .fold(0, |r, p| r | video_failures(&p.conditions, Some(video), source))
 }
 
 /// Jellyfin's GetCompatibilityContainer.
-pub fn container_failures(profile: &DeviceProfile, container: Option<&str>, video: Option<&MediaStreamJson>, source: &MediaSourceJson) -> u32 {
+pub fn container_failures(
+    profile: &DeviceProfile,
+    container: Option<&str>,
+    video: Option<&MediaStreamJson>,
+    source: &MediaSourceJson,
+) -> u32 {
     profile
         .container_profiles
         .iter()
@@ -406,14 +481,22 @@ pub fn container_failures(profile: &DeviceProfile, container: Option<&str>, vide
 }
 
 /// Jellyfin's GetProfileConditionsForVideoAudio, reduced to the failing reasons.
-pub fn video_audio_failures(profile: &DeviceProfile, container: Option<&str>, codec: Option<&str>, audio: &MediaStreamJson, is_secondary: Option<bool>) -> u32 {
+pub fn video_audio_failures(
+    profile: &DeviceProfile,
+    container: Option<&str>,
+    codec: Option<&str>,
+    audio: &MediaStreamJson,
+    is_secondary: Option<bool>,
+) -> u32 {
     profile
         .codec_profiles
         .iter()
         .filter(|p| {
             p.kind.eq_ignore_ascii_case("videoaudio")
                 && p.contains_codec(codec, container, false)
-                && p.apply_conditions.iter().all(|c| video_audio_condition_ok(c, audio, is_secondary))
+                && p.apply_conditions
+                    .iter()
+                    .all(|c| video_audio_condition_ok(c, audio, is_secondary))
         })
         .flat_map(|p| &p.conditions)
         .filter(|c| !video_audio_condition_ok(c, audio, is_secondary))
@@ -425,15 +508,120 @@ mod tests {
     use super::*;
 
     fn stream(kind: &str, level: Option<f64>, interlaced: bool, range: &'static str) -> MediaStreamJson {
-        MediaStreamJson { index: None, kind: kind.into(), codec: Some("h264".into()), language: None, title: None, file_name: None, mime_type: None, is_default: false, is_forced: false, is_external: false, is_hearing_impaired: false, uploaded: false, channels: None, channel_layout: None, bit_rate: None, bit_depth: None, sample_rate: None, width: None, height: None, average_frame_rate: None, real_frame_rate: None, profile: None, level, pixel_format: None, color_primaries: None, color_space: None, color_transfer: None, aspect_ratio: None, ref_frames: None, time_base: None, is_interlaced: interlaced, path: None, is_avc: Some(true), display_title: String::new(), is_text_subtitle_stream: false, supports_external_stream: false, video_range: "", video_range_type: range, audio_spatial_format: "", is_anamorphic: None, reference_frame_rate: None, localized_default: None, localized_external: None, localized_hearing_impaired: None, localized_forced: None, localized_undefined: None, is_original: false, localized_language: None, localized_original: None, delivery_method: None, delivery_url: None, is_external_url: None, codec_tag: None, dv_version_major: None, dv_version_minor: None, dv_profile: None, dv_level: None, rpu_present_flag: None, el_present_flag: None, bl_present_flag: None, dv_bl_signal_compatibility_id: None, hdr10_plus_present_flag: None, score: None }
+        MediaStreamJson {
+            index: None,
+            kind: kind.into(),
+            codec: Some("h264".into()),
+            language: None,
+            title: None,
+            file_name: None,
+            mime_type: None,
+            is_default: false,
+            is_forced: false,
+            is_external: false,
+            is_hearing_impaired: false,
+            uploaded: false,
+            channels: None,
+            channel_layout: None,
+            bit_rate: None,
+            bit_depth: None,
+            sample_rate: None,
+            width: None,
+            height: None,
+            average_frame_rate: None,
+            real_frame_rate: None,
+            profile: None,
+            level,
+            pixel_format: None,
+            color_primaries: None,
+            color_space: None,
+            color_transfer: None,
+            aspect_ratio: None,
+            ref_frames: None,
+            time_base: None,
+            is_interlaced: interlaced,
+            path: None,
+            is_avc: Some(true),
+            display_title: String::new(),
+            is_text_subtitle_stream: false,
+            supports_external_stream: false,
+            video_range: "",
+            video_range_type: range,
+            audio_spatial_format: "",
+            is_anamorphic: None,
+            reference_frame_rate: None,
+            localized_default: None,
+            localized_external: None,
+            localized_hearing_impaired: None,
+            localized_forced: None,
+            localized_undefined: None,
+            is_original: false,
+            localized_language: None,
+            localized_original: None,
+            delivery_method: None,
+            delivery_url: None,
+            is_external_url: None,
+            codec_tag: None,
+            dv_version_major: None,
+            dv_version_minor: None,
+            dv_profile: None,
+            dv_level: None,
+            rpu_present_flag: None,
+            el_present_flag: None,
+            bl_present_flag: None,
+            dv_bl_signal_compatibility_id: None,
+            hdr10_plus_present_flag: None,
+            score: None,
+        }
     }
 
     fn source(media_streams: Vec<MediaStreamJson>) -> MediaSourceJson {
-        MediaSourceJson { protocol: "File", id: "1".into(), kind: "Default", container: Some("mkv".into()), size: None, name: String::new(), is_remote: false, path: None, run_time_ticks: None, supports_direct_play: true, supports_direct_stream: true, supports_transcoding: true, video_type: "VideoFile", transcoding_sub_protocol: "http".into(), bitrate: None, e_tag: String::new(), gen_pts_input: false, has_segments: false, ignore_dts: false, ignore_index: false, is_infinite_stream: false, read_at_native_framerate: false, requires_closing: false, requires_looping: false, requires_opening: false, supports_probing: false, use_most_compatible_transcoding_profile: false, default_audio_stream_index: 0, default_subtitle_stream_index: Some(-1), media_streams, media_attachments: vec![], required_http_headers: None, formats: None, transcoding_url: None, transcoding_container: None }
+        MediaSourceJson {
+            protocol: "File",
+            id: "1".into(),
+            kind: "Default",
+            container: Some("mkv".into()),
+            size: None,
+            name: String::new(),
+            is_remote: false,
+            path: None,
+            run_time_ticks: None,
+            supports_direct_play: true,
+            supports_direct_stream: true,
+            supports_transcoding: true,
+            video_type: "VideoFile",
+            transcoding_sub_protocol: "http".into(),
+            bitrate: None,
+            e_tag: String::new(),
+            gen_pts_input: false,
+            has_segments: false,
+            ignore_dts: false,
+            ignore_index: false,
+            is_infinite_stream: false,
+            read_at_native_framerate: false,
+            requires_closing: false,
+            requires_looping: false,
+            requires_opening: false,
+            supports_probing: false,
+            use_most_compatible_transcoding_profile: false,
+            default_audio_stream_index: 0,
+            default_subtitle_stream_index: Some(-1),
+            media_streams,
+            media_attachments: vec![],
+            required_http_headers: None,
+            formats: None,
+            transcoding_url: None,
+            transcoding_container: None,
+        }
     }
 
     fn cond(property: &str, op: &str, value: &str) -> ProfileCondition {
-        ProfileCondition { condition: op.into(), property: property.into(), value: Some(value.into()), is_required: true }
+        ProfileCondition {
+            condition: op.into(),
+            property: property.into(),
+            value: Some(value.into()),
+            is_required: true,
+        }
     }
 
     #[test]
@@ -442,19 +630,46 @@ mod tests {
         assert!(!contains_container(Some("-mkv"), Some("mkv")));
         assert!(contains_container(None, Some("x")));
         assert!(!contains_container(Some("mkv"), None));
-        assert_eq!(reason_names(VIDEO_CODEC_NOT_SUPPORTED | AUDIO_CHANNELS_NOT_SUPPORTED), ["VideoCodecNotSupported", "AudioChannelsNotSupported"]);
+        assert_eq!(
+            reason_names(VIDEO_CODEC_NOT_SUPPORTED | AUDIO_CHANNELS_NOT_SUPPORTED),
+            ["VideoCodecNotSupported", "AudioChannelsNotSupported"]
+        );
+    }
+
+    #[test]
+    fn min_segments_is_a_string_or_a_number() {
+        for body in [r#"{"MinSegments":"2"}"#, r#"{"MinSegments":2}"#] {
+            let p: TranscodingProfile = serde_json::from_str(body).unwrap();
+            assert_eq!(p.min_segments.and_then(|m| m.get()), Some(2), "{body}");
+        }
     }
 
     #[test]
     fn conditions() {
         let src = source(vec![stream("Video", Some(51.0), false, "SDR")]);
         let video = Some(&src.media_streams[0]);
-        assert!(video_condition_ok(&cond("VideoLevel", "LessThanEqual", "52"), video, &src));
-        assert!(!video_condition_ok(&cond("VideoLevel", "LessThanEqual", "52"), Some(&stream("Video", Some(150.0), false, "SDR")), &src));
+        assert!(video_condition_ok(
+            &cond("VideoLevel", "LessThanEqual", "52"),
+            video,
+            &src
+        ));
+        assert!(!video_condition_ok(
+            &cond("VideoLevel", "LessThanEqual", "52"),
+            Some(&stream("Video", Some(150.0), false, "SDR")),
+            &src
+        ));
         let hdr = stream("Video", None, false, "HDR10");
-        assert!(video_condition_ok(&cond("VideoRangeType", "EqualsAny", "SDR|HDR10"), Some(&hdr), &src));
+        assert!(video_condition_ok(
+            &cond("VideoRangeType", "EqualsAny", "SDR|HDR10"),
+            Some(&hdr),
+            &src
+        ));
         let interlaced = stream("Video", None, true, "SDR");
-        assert!(!video_condition_ok(&cond("IsInterlaced", "NotEquals", "true"), Some(&interlaced), &src));
+        assert!(!video_condition_ok(
+            &cond("IsInterlaced", "NotEquals", "true"),
+            Some(&interlaced),
+            &src
+        ));
     }
 
     #[test]
