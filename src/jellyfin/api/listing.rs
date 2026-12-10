@@ -103,58 +103,45 @@ async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) ->
     let kinds: std::collections::HashSet<String> = items.iter().map(|i| i.kind.clone()).collect();
     let any = |kind: &str| kinds.contains(kind);
     let sources = shape.has("MediaSources");
-    if shape.has("Genres") {
-        items.load_missing(Item::genres).await?;
-    }
-    if shape.has("People") {
-        items.load_missing(Item::people).await?;
-    }
-    if wants_media(&shape) {
-        items.load_missing(Item::media).await?;
-    }
+    // The relations that need only the items' columns, all read in one round.
+    let mut wanted = relations(Item::query(), &shape, user).with(Item::series);
     // An episode's series and season, a track's album, a photo's album: the parent only where one of them shows it.
-    items.load_missing(Item::series).await?;
     if any("Episode") || any("Audio") || any("Photo") {
-        items.load_missing(Item::parent).await?;
+        wanted = wanted.with(Item::parent);
     }
-    let uid = user.id;
-    if wants_user_data(&shape) {
-        items.load_missing(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid)))).await?;
+    if shape.has("ParentId") && items.iter().any(|i| i.parent_id.is_none() && i.library_id.is_some() && i.path.is_some()) {
+        wanted = wanted.with(Item::library);
     }
-    if wants_versions(&shape) {
-        items.load_missing(Item::versions.query(|q| q.with(Item::media).order_by(Item::name))).await?;
-        if items.iter().any(|i| i.owner_id.is_some()) {
-            items.load_missing(Item::owner).await?;
-        }
+    items.load_missing(wanted).await?;
+    if wants_versions(&shape) && items.iter().any(|i| i.owner_id.is_some()) {
+        items.load_missing(Item::owner).await?;
     }
     if sources || shape.has("MediaStreams") {
         view.culture = resources::server_culture().await?;
     }
-    if wants_extras(&shape) {
-        items.load_missing(Item::extras).await?;
-    }
+    // The counts read their rows, not the relations above, so they share one round with the latest media date.
+    let uid = user.id;
+    let mut counts = Item::query();
     if shape.has("ChildCount") && items.iter().any(|i| !leaf(i)) {
-        items.load_count(Item::children).await?;
+        counts = counts.with_count(Item::children);
         if any("BoxSet") {
-            items.load_count(Item::members).await?;
+            counts = counts.with_count(Item::members);
         }
     }
     if shape.user_data() || shape.has("RecursiveItemCount") {
         let played = move |q: db::Builder<Item>| q.has_where(Item::user_data, UserItem::user_id.eq(uid) & UserItem::played.eq(true));
         if any("Series") {
-            items.load_count((Item::episodes, Item::played_episodes.query(played))).await?;
+            counts = counts.with_count((Item::episodes, Item::played_episodes.query(played)));
         }
         if any("Season") {
-            items.load_count((Item::season_episodes, Item::played_children.query(played))).await?;
+            counts = counts.with_count((Item::season_episodes, Item::played_children.query(played)));
         }
         view.counted = true;
     }
     if shape.has("DateLastMediaAdded") && any("Series") {
-        items.load_max(Item::episodes, Item::created_at).await?;
+        counts = counts.with_max(Item::episodes, Item::created_at);
     }
-    if shape.has("ParentId") && items.iter().any(|i| i.parent_id.is_none() && i.library_id.is_some() && i.path.is_some()) {
-        items.load_missing(Item::library).await?;
-    }
+    items.load_count(counts).await?;
     // The music artists named on the items and their albums, with their ids; one query for the page.
     let mut names: Vec<String> = items.iter().flat_map(|i| std::iter::once(i).chain(i.parent.try_loaded().and_then(Option::as_ref))).flat_map(resources::artist_names).cloned().collect();
     names.sort_unstable();
