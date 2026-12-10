@@ -143,6 +143,7 @@ export default function Player(props: PlayerProps) {
         video: () => video,
         itemId: src(),
         direct: props.stream,
+        container: () => (media() as Pick<Item, 'Container'> | undefined)?.Container,
         tracks,
         forceBurn,
         fail,

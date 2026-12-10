@@ -13,6 +13,8 @@ type StreamOptions = {
     video: () => HTMLVideoElement;
     itemId: string;
     direct: string;
+    // The source's container, for the files a TV plays untouched that a browser does not.
+    container: () => string | null | undefined;
     tracks: (type: string) => Stream[];
     forceBurn: () => boolean;
     fail: (e: unknown) => void;
@@ -31,6 +33,8 @@ const high10 = mse('avc1.6e0033') && !webOs;
 const hdr = matchMedia('(dynamic-range: high)').matches || webOs;
 const ranges = hdr ? 'SDR,HDR10,HDR10Plus,HLG' : 'SDR';
 const fits = (v: Stream | undefined, codec: string) => v?.Codec === codec && (hdr || v?.VideoRange !== 'HDR');
+// As jellyfin-web's canPlayMkv and webOS profile: the TV's own player opens MKV and MP4 with these audio codecs, the file sent as stored.
+const tvAudio = ['aac', 'mp3', 'ac3', 'eac3', 'flac', 'opus'];
 const copyable = (v?: Stream) => (v?.Codec === 'h264' && (high10 || v.BitDepth !== 10)) || (hevc && fits(v, 'hevc')) || (av1 && fits(v, 'av1'));
 // The codec limits as URL options: an interlaced or High 10 H.264 source is encoded, not copied to a screen that fails it.
 const limits: [string, string][] = [
@@ -66,8 +70,10 @@ export function createStream(opts: StreamOptions) {
         // A bitrate or size cap below the file's own needs the transcode.
         const vtrack = opts.tracks('Video')[0];
         const capped = (vtrack?.BitRate ?? 0) > limit() || (maxWidth() > 0 && (vtrack?.Width ?? 0) > maxWidth());
-        const transcoded = opts.direct.includes('.m3u8');
-        if (!transcoded && !burn && !capped && !forceHls() && (audio() === null || audio() === fileAudio)) return opts.direct;
+        const tvDirect = webOs && copyable(vtrack) && ['mkv', 'mp4', 'm4v'].includes(opts.container() ?? '') && tvAudio.includes(audios.find((s) => s.Index === fileAudio)?.Codec ?? '');
+        const direct = tvDirect ? `/web/items/${opts.itemId}/stream` : opts.direct;
+        const transcoded = direct.includes('.m3u8');
+        if (!transcoded && !burn && !capped && !forceHls() && (audio() === null || audio() === fileAudio)) return direct;
         const query = new URLSearchParams();
         if (Number.isFinite(limit())) query.set('VideoBitRate', String(limit()));
         // No wider than the screen: a software 4K encode runs slower than playback.
