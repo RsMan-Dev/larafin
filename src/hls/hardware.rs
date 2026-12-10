@@ -180,6 +180,11 @@ impl Video {
         }
         if e == "libx264" {
             args.extend(["-sc_threshold:v:0", "0"].map(str::to_owned));
+            // Jellyfin's fast motion search for HLS: the encoder keeps up with playback on a 4K source.
+            args.extend(["-x264opts:0", "subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0"].map(str::to_owned));
+        }
+        if e == "libx265" {
+            args.extend(["-x265-params:0", "no-scenecut=1:no-open-gop=1:no-info=1"].map(str::to_owned));
         }
         if let (false, Some(fps)) = (key_only, fps) {
             let gop = (seconds * fps).ceil() as i64;
@@ -547,7 +552,9 @@ mod tests {
                 "-force_key_frames:0",
                 "expr:gte(t,n_forced*6)",
                 "-sc_threshold:v:0",
-                "0"
+                "0",
+                "-x264opts:0",
+                "subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0"
             ]
         );
         let nvenc = Video {

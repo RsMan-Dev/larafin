@@ -129,6 +129,9 @@ pub async fn segment(
     // Jellyfin empties its transcode folder on start: runs of a former process are gone.
     static CLEARED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
     CLEARED.get_or_init(|| async { drop(tokio::fs::remove_dir_all(root).await) }).await;
+    // One run per player: two players of one film (two tabs, two devices) restarted each other's run at every segment.
+    let player = owner.session.as_deref().or(owner.device.as_deref()).unwrap_or_default();
+    let key = &format!("{key}#{player}");
     let decided = super::turn::turn(&DECIDING, key.to_owned()).await;
     // The fMP4 header comes from a run started at the first segment.
     let from = n.max(0);
@@ -149,6 +152,7 @@ pub async fn segment(
                 .filter(|(k, job)| k.as_str() == key || owner.holds(&job.owner))
                 .map(|(k, job)| (k.clone(), job.clone()))
                 .collect();
+            let stale_count = stale.len();
             for (k, job) in stale {
                 job.kill().await;
                 forget(&k, &job);
@@ -176,6 +180,7 @@ pub async fn segment(
                 touched: Mutex::new(Instant::now()),
                 paused: AtomicBool::new(false),
             });
+            tracing::info!(segment = n, running = stale_count, "ffmpeg started for a stream");
             JOBS.lock().unwrap().insert(key.to_owned(), job.clone());
             laravel::task::spawn(watch(key.to_owned(), job.clone(), length, throttle));
             job
@@ -193,6 +198,11 @@ pub async fn segment(
         // `temp_file` does not cover the fMP4 header: ffmpeg creates it empty and fills it with the first segment.
         let whole = n >= 0 || tokio::fs::try_exists(job.files.at(job.start)).await.unwrap_or(false);
         if whole && let Ok(bytes) = tokio::fs::read(job.files.at(n)).await {
+            if since.elapsed() > Duration::from_millis(500) {
+                // What a slow segment lacked: an encoder ahead of the player (`ahead` >= 1) answers at once.
+                let (start, ahead, paused) = (job.start, job.written() - n, job.paused.load(Relaxed));
+                tracing::warn!(segment = n, start, ahead, paused, waited_ms = since.elapsed().as_millis() as u64, "slow segment");
+            }
             return Ok(Made::Segment(bytes));
         }
         match ended {
