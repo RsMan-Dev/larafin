@@ -38,6 +38,9 @@ services:
 
   db:
     image: postgres:18
+    # Lighter than PostgreSQL's defaults at the same throughput: the OS page cache holds the data, and nothing replicates this database.
+    # wal_level=minimal rules out streaming replication and point-in-time recovery: back up with pg_dump.
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "wal_level=minimal", "-c", "max_wal_senders=0"]
     environment:
       POSTGRES_USER: larafin
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}

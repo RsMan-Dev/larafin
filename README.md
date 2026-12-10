@@ -150,7 +150,16 @@ Then run `docker compose pull && docker compose up -d`.
 
 Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#results) show both engines.
 
-PostgreSQL trades memory for speed on the heavier routes (searches, sorted listings, Similar): its planner and indexes do those faster, while SQLite stays as fast on the many small reads. Larafin pipelines its reads over 32 shared PostgreSQL connections by default, about 600 MiB of PostgreSQL memory under load. On a small machine, add `&pipeline_lanes=8` to `DATABASE_URL` (about 170 MiB, around a third less throughput), or stay on SQLite.
+PostgreSQL trades memory for speed on the heavier routes (searches, sorted listings, Similar): its planner and indexes do those faster, while SQLite stays as fast on the many small reads. Larafin pipelines its reads over 32 shared PostgreSQL connections by default. The compose file's defaults keep both processes lean at full speed; each setting can be changed:
+
+| Setting | Default in `compose.yaml` | Effect, measured on the bench |
+|---|---|---|
+| `pipeline_lanes` in `DATABASE_URL` | 32 | PostgreSQL uses about 275 MiB under load (PSS). With `&pipeline_lanes=8`: about 115 MiB, the same speed on single-item routes, 10 to 30 % less throughput on listings, searches and Similar. |
+| `shared_buffers`, `wal_level=minimal`, `max_wal_senders=0` (`db` command) | 32MB, minimal, 0 | 7 to 20 MiB less than PostgreSQL's defaults at the same throughput. `minimal` rules out replication and point-in-time recovery: back up with `pg_dump`. |
+| JIT | on (PostgreSQL's default) | Only compiles queries above `jit_above_cost`; the usual reads stay below it. |
+| `MALLOC_CONF` | `narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0` | Larafin's peak memory about 40 % below jemalloc's defaults, at the same throughput. `dirty_decay_ms:0` lowers it further for about a fifth less throughput. |
+
+On a small machine, lower `pipeline_lanes`, or stay on SQLite.
 
 ### First start
 
