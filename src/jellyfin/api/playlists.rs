@@ -1,7 +1,6 @@
 use laravel::validation::Valid;
 use std::collections::HashMap;
 
-use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, row, update};
 use laravel::http::NoContent;
@@ -13,7 +12,7 @@ use crate::jellyfin::api::access;
 use crate::jellyfin::base_item::extends;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::Server;
+use crate::config::server::server_id;
 use crate::jellyfin::api::collections::Created;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
@@ -231,7 +230,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
+pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & shown(&user).await?);
     let counted = base.clone();
@@ -246,7 +245,7 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
     let total_record_count = listing::total_for(&shape, &counted, start_index, page.limit, entries.len()).await?;
     let ids: Vec<Uuid> = entries.iter().map(|e| e.item_id).collect();
     let mut found = listing::eager(Item::query().filter(Item::id.is_in(&ids)), &shape, &user).get().await?;
-    let view = listing::view(&mut found, &user, &server.id, shape).await?;
+    let view = listing::view(&mut found, &user, server_id(), shape).await?;
     let values: HashMap<Uuid, Item> = found.into_iter().map(|v| (v.id, v)).collect();
     let items: Vec<EntryResource> = entries
         .iter()

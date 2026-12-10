@@ -1,5 +1,4 @@
 use laravel::validation::{Rule, Rules, Valid, ValidRequest, ValidatesRequest};
-use laravel::config::Section;
 use laravel::hash;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
@@ -7,7 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
-use crate::config::server::Server;
+use crate::config::server::server_id;
 use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
@@ -91,7 +90,7 @@ pub struct Credentials {
 
 /// `POST /Users/AuthenticateByName`: issues a device token. Imported Jellyfin hashes are
 /// checked once, then replaced by a Laravel hash.
-pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<Credentials>) -> laravel::Result<Scoped<UserView, SignIn>> {
+pub async fn authenticate_by_name(input: ValidRequest<Credentials>) -> laravel::Result<Scoped<UserView, SignIn>> {
     let (credentials, request) = input.into_parts();
     let pw = credentials.pw.unwrap_or_default();
     let Some(mut user) = User::named(&credentials.username).await? else {
@@ -106,7 +105,7 @@ pub async fn authenticate_by_name(server: Section<Server>, input: ValidRequest<C
         update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     }
     auth::forget();
-    sign_in(&user, &request, &server).await
+    sign_in(&user, &request).await
 }
 
 /// Checks `password` as Jellyfin does: a wrong one counts towards the lockout, a right one clears the count.
@@ -163,7 +162,7 @@ async fn refused<T>(name: &str, request: &Request) -> laravel::Result<T> {
 }
 
 /// Issues a device token to `user` for the client named in the request's headers.
-pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> laravel::Result<Scoped<UserView, SignIn>> {
+pub(crate) async fn sign_in(user: &User, request: &Request) -> laravel::Result<Scoped<UserView, SignIn>> {
     let header = auth::auth_header(request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     let field = |name| auth::field(header, name).unwrap_or_default();
     // Jellyfin 12 refuses a sign-in whose client fields are missing, as a legacy-only header leaves them.
@@ -189,7 +188,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
     Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
 
-    let view = UserView { server_id: server.id.clone() };
+    let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, SignIn {
         user: user.clone(),
         session_info: SessionInfo {
@@ -208,10 +207,10 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
             supports_remote_control: false,
             has_custom_device_name: false,
             supported_commands: Vec::new(),
-            server_id: server.id.clone(),
+            server_id: server_id().to_owned(),
         },
         access_token: token,
-        server_id: server.id.clone(),
+        server_id: server_id().to_owned(),
     }))
 }
 
@@ -268,23 +267,23 @@ pub struct SessionInfo {
     server_id: String,
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<UserView, User>> {
-    let view = UserView { server_id: server.id.clone() };
+pub async fn me(Authenticated(user): Authenticated<User>) -> laravel::Result<Scoped<UserView, User>> {
+    let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, user))
 }
 
 /// `GET /Users/{id}`: a user may read only themselves unless admin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Scoped<UserView, User>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<UserView, User>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     me.authorize(AdminPolicy::view_user, &id).await?;
     let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
-    let view = UserView { server_id: server.id.clone() };
+    let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, user))
 }
 
 /// `GET /Users/Public`: the login screen's users, as Jellyfin: neither hidden nor disabled, allowed on the caller's
 /// device, and allowed remote access when the caller is not local.
-pub async fn public(server: Section<Server>, request: Request) -> laravel::Result<Scoped<UserView, Vec<User>>> {
+pub async fn public(request: Request) -> laravel::Result<Scoped<UserView, Vec<User>>> {
     let legacy = super::dashboard::legacy_authorization().await?;
     let device = crate::jellyfin::auth::auth_header(&request, legacy).and_then(|h| crate::jellyfin::auth::field(h, "deviceid")).filter(|d| !d.trim().is_empty());
     let local = crate::jellyfin::access::local(request.ip()).await?;
@@ -292,7 +291,7 @@ pub async fn public(server: Section<Server>, request: Request) -> laravel::Resul
         let p = resources::policy(u);
         !p.is_hidden && (local || p.enable_remote_access) && device.as_ref().is_none_or(|d| p.enable_all_devices || p.enabled_devices.contains(d))
     }).collect();
-    Ok(Scoped(UserView { server_id: server.id.clone() }, users))
+    Ok(Scoped(UserView { server_id: server_id().to_owned() }, users))
 }
 
 #[laravel::input]
@@ -359,9 +358,9 @@ async fn address(request: &Request) -> laravel::Result<String> {
 }
 
 /// `GET /Users`: every user for an admin, otherwise only oneself.
-pub async fn index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
+pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
     let users = if AdminPolicy::manage(&me) { User::query().order_by(User::name).get().await? } else { vec![me] };
-    let view = UserView { server_id: server.id.clone() };
+    let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, users))
 }
 
@@ -391,7 +390,7 @@ fn username(rules: Rules) -> laravel::Result<Rules> {
 }
 
 /// `POST /Users/New`
-pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Server>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, User>> {
+pub async fn store(Authenticated(me): Authenticated<User>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, User>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let name = new.name.as_str();
     if User::named(name).await?.is_some() {
@@ -401,7 +400,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, server: Section<Serve
     crate::jellyfin::password::keep(&mut user, &new.password).await?;
     crate::extensions::calls::dispatch(crate::extensions::EventKind::UserCreated, Some(user.id), None, ());
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
-    let view = UserView { server_id: server.id.clone() };
+    let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, user))
 }
 

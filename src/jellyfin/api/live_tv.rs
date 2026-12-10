@@ -14,7 +14,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::config::server::Server;
+use crate::config::server::{Server, server_id};
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::Paging;
 use crate::jellyfin::api::listing::Page;
@@ -468,13 +468,13 @@ pub async fn channel_mapping_options(Authenticated(me): Authenticated<User>, Que
 }
 
 /// `POST /live_tv/channel_mappings`: pairs a tuner channel with a guide channel; the refresh then reads its programmes.
-pub async fn map_channel(Authenticated(me): Authenticated<User>, server: Section<Server>, Valid(body): Valid<MapChannel>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Channel>> {
+pub async fn map_channel(Authenticated(me): Authenticated<User>, Valid(body): Valid<MapChannel>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Channel>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     ListingProvider::find(uuid(Some(&body.provider_id))?).await?.or_abort(404)?;
     let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
     update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
-    let view = channel_view(std::slice::from_ref(&channel), &server.id, None).await?;
-    let programs = ProgramView::of(&server.id, view.airing.values(), true).await?;
+    let view = channel_view(std::slice::from_ref(&channel), server_id(), None).await?;
+    let programs = ProgramView::of(server_id(), view.airing.values(), true).await?;
     Ok(Scoped((programs, view), channel))
 }
 
@@ -498,8 +498,8 @@ pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Resu
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
-pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>, server: Section<Server>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
-    channel_page(&me, page.start_index, page.limit, q.is_favorite, &server.id).await
+pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+    channel_page(&me, page.start_index, page.limit, q.is_favorite, server_id()).await
 }
 
 /// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
@@ -544,12 +544,12 @@ pub async fn not_a_channel(Authenticated(_): Authenticated<User>) -> laravel::Re
 }
 
 /// `GET /live_tv/channels/{id}`: a channel, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<UseApi<Response, Json<Channel>>> {
+pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Channel>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
-        return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?.into_inner()).into());
+        return Ok(Response::new(items::show(Authenticated(me), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one(&channel, &me, &server.id).await?.into_response().into())
+    Ok(one(&channel, &me, server_id()).await?.into_response().into())
 }
 
 /// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
@@ -561,15 +561,15 @@ pub async fn one<'a>(channel: &'a Channel, me: &User, server_id: &str) -> larave
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
-pub async fn programs(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn programs(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    list(q, &server.id).await
+    list(q, server_id()).await
 }
 
 /// `POST /live_tv/programs`: the same filters as the body, in Jellyfin's PascalCase; a list is read as a comma-separated one.
-pub async fn search_programs(Authenticated(me): Authenticated<User>, server: Section<Server>, Valid(body): Valid<ProgramSearch>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn search_programs(Authenticated(me): Authenticated<User>, Valid(body): Valid<ProgramSearch>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    list(body.into(), &server.id).await
+    list(body.into(), server_id()).await
 }
 
 async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
@@ -653,18 +653,18 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
-pub async fn recommended(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>, server: Section<Server>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn recommended(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    list(q, &server.id).await
+    list(q, server_id()).await
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<UseApi<Response, Json<Program>>> {
+pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Program>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
-        return Ok(Response::new(items::show(Authenticated(me), Params(id), server, request).await?.into_inner()).into());
+        return Ok(Response::new(items::show(Authenticated(me), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one_program(&program, &me, &server.id).await?.into_response().into())
+    Ok(one_program(&program, &me, server_id()).await?.into_response().into())
 }
 
 /// One programme with its channel's name, as `/live_tv/programs/{id}` and `/items/{id}` answer it.

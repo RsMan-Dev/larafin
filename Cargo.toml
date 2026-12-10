@@ -23,6 +23,7 @@ aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axu
 tikv-jemallocator = { version = "0.7", features = ["unprefixed_malloc_on_supported_platforms", "background_threads"] }
 larafin-macros = { path = "macros" }
 serde = { version = "1", features = ["derive"] }
+scoped-tls = "1"
 percent-encoding = "2"
 serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"

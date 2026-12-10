@@ -1,12 +1,11 @@
 //! `GET /movies/recommendations`: Jellyfin 12.4's rows of the movies' Suggestions tab, built as `SimilarItemsManager`.
 
-use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::config::server::Server;
+use crate::config::server::server_id;
 use crate::jellyfin::api::browse::ranked;
 use crate::jellyfin::api::items::{restricted, visible};
 use crate::jellyfin::api::listing;
@@ -43,7 +42,7 @@ const KINDS: [&str; 4] = ["SimilarToRecentlyPlayed", "SimilarToLikedItem", "HasD
 
 type Row = (usize, String, Uuid, Vec<Item>);
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
+pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
     let (categories, per_row) = (q.category_limit, q.item_limit.min(1000));
     let mut movies = Item::query().filter(Item::kind.eq("Movie") & Item::primary_version_id.is_null());
     if let Some(parent) = q.parent_id.as_deref().and_then(parse_id) {
@@ -119,7 +118,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<Rec
     // One view for all the rows: their items load together, then are split back by row.
     let lens: Vec<usize> = chosen.iter().map(|r| r.3.len()).collect();
     let mut all: Vec<Item> = chosen.iter_mut().flat_map(|r| std::mem::take(&mut r.3)).collect();
-    let view = listing::view(&mut all, &user, &server.id, shape).await?;
+    let view = listing::view(&mut all, &user, server_id(), shape).await?;
     let mut all = all.into_iter();
     let out: Vec<Recommendation> = chosen
         .into_iter()

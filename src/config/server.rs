@@ -1,24 +1,25 @@
-use laravel::config::Section;
+use laravel::config::{Env, Section};
+use std::sync::OnceLock;
 
 /// Identity shown to Jellyfin clients; keep Jellyfin's ServerId after an import so apps stay paired.
+/// `id` is only the configured value: read `server_id()`, which falls back to the kept id.
 #[derive(Debug, Clone, Section)]
 pub struct Server {
-    #[env("SERVER_ID", default = "00000000000000000000000000000000")]
+    #[env("SERVER_ID", default = "")]
     pub id: String,
     #[env("SERVER_NAME", default = "Larafin")]
     pub name: String,
 }
 
-/// Like Jellyfin, a server without a `SERVER_ID` draws one on its first start and keeps it in storage: two new servers never share an id.
-/// Runs in `main` before the runtime starts, so no other thread reads the environment yet.
-pub fn draw_id() {
-    let configured = std::env::var_os("SERVER_ID").is_some()
-        || std::fs::read_to_string(".env").is_ok_and(|env| env.lines().any(|line| line.trim_start().starts_with("SERVER_ID=")));
-    if configured {
-        return;
-    }
+/// The server's id: `SERVER_ID` when configured, else the id kept in storage. Like Jellyfin, a server without a `SERVER_ID` draws one on its first start and keeps it: two new servers never share an id.
+pub fn server_id() -> &'static str {
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| Env::from_process().get::<String>("SERVER_ID").unwrap_or_else(kept_or_drawn))
+}
+
+fn kept_or_drawn() -> String {
     let path = std::path::Path::new("storage/app/server_id");
-    let id = match std::fs::read_to_string(path) {
+    match std::fs::read_to_string(path) {
         Ok(id) if id.trim().len() == 32 => id.trim().to_owned(),
         _ => {
             let id = laravel::str::uuid().simple().to_string();
@@ -27,9 +28,7 @@ pub fn draw_id() {
             }
             id
         }
-    };
-    // SAFETY: single-threaded, see above.
-    unsafe { std::env::set_var("SERVER_ID", id) };
+    }
 }
 
 /// Jellyfin's ServerId: `data/device.txt` of its data folder, 32 hex digits behind a byte-order mark.

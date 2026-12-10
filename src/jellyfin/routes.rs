@@ -174,8 +174,8 @@ pub fn routes(route: &mut Router) {
         route.post("/Items/{itemId}/ContentType", api(edit::content_type));
         route.post("/Items/{itemId}/Refresh", api(edit::refresh));
         route.get("/Users/{userId}/Items", api(items::index));
-        route.get("/Items/Latest", api(items::latest));
-        route.get("/Users/{userId}/Items/Latest", api(items::latest));
+        route.get("/Items/Latest", api(items::latest::latest));
+        route.get("/Users/{userId}/Items/Latest", api(items::latest::latest));
         route.get("/Genres", api(browse::genres));
         route.get("/Genres/{genreName}", api(browse::genre));
         route.get("/MusicGenres", api(browse::music_genres));
@@ -244,7 +244,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/UserItems/{itemId}/Rating", api(userdata::unrate));
         route.get("/MediaSegments/{itemId}", api(media_segments::index));
         route.get("/Users/{userId}/Items/{itemId}", api(items::show_for_user));
-        route.get("/UserItems/Resume", api(items::resume));
+        route.get("/UserItems/Resume", api(items::latest::resume));
         route.get("/Items/{itemId}/PlaybackInfo", api(live_tv::playback_info));
         route.post("/Items/{itemId}/PlaybackInfo", api(live_tv::playback_info));
         route.post("/LiveStreams/Open", api(live_tv::open_stream));
@@ -348,7 +348,7 @@ pub fn routes(route: &mut Router) {
         route.post("/Sessions/Playing/Progress", api(playback::progress));
         route.post("/Sessions/Playing/Stopped", api(playback::stopped));
         route.post("/Sessions/Playing/Ping", api(playback::ping));
-        route.get("/Users/{userId}/Items/Resume", api(items::resume));
+        route.get("/Users/{userId}/Items/Resume", api(items::latest::resume));
         route.post("/Collections", api(collections::store));
         route.post("/Collections/{collectionId}/Items", api(collections::add));
         route.delete("/Collections/{collectionId}/Items", api(collections::remove));

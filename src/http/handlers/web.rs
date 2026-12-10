@@ -151,12 +151,12 @@ pub async fn logout(auth: Auth<User>, inertia: Inertia, request: Request) -> lar
 /// Pages read their data from the Jellyfin API with the session's token. A page loaded in full is sent with what it shows
 /// first, named as the page reads it; a visit inside the app goes without: the page has it from its preload, or asks.
 #[laravel::auth::page(home)]
-pub async fn home(me: Authenticated<User>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
+pub async fn home(me: Authenticated<User>, request: Request) -> laravel::Result<Page> {
     let sent = if visit(&request) { Sent::new() } else {
         let (user, display, views) = tokio::join!(
-            users::show(me.clone(), Params(me.0.id.simple().to_string()), server.clone()),
+            users::show(me.clone(), Params(me.0.id.simple().to_string())),
             display(&me),
-            items::user_views(me.clone(), server),
+            items::user_views(me.clone()),
         );
         sent([("user", answer(user).await), ("display", answer(display).await), ("views", answer(views).await)])
     };
@@ -164,22 +164,22 @@ pub async fn home(me: Authenticated<User>, server: Section<Server>, request: Req
 }
 
 /// A library page, sent with the library and the display preferences its view starts from.
-pub async fn library(me: Authenticated<User>, Params(id): Params<Uuid>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
+pub async fn library(me: Authenticated<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
-        let (view, display) = tokio::join!(items::show(me.clone(), Params(id.clone()), server, request), display(&me));
+        let (view, display) = tokio::join!(items::show(me.clone(), Params(id.clone()), request), display(&me));
         sent([("view", answer(view).await), ("display", answer(display).await)])
     };
     Ok(inertia::render("Library", props! { id => id, sent => sent }))
 }
 
 /// The item page, sent with the item and its similar items.
-pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, server: Section<Server>, request: Request) -> laravel::Result<Page> {
+pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
         let (item, similar) = tokio::join!(
-            items::show(me.clone(), Params(id.clone()), server.clone(), request),
-            browse::similar(me.clone(), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default()), server),
+            items::show(me.clone(), Params(id.clone()), request),
+            browse::similar(me.clone(), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default())),
         );
         sent([("item", answer(item).await), ("similar", answer(similar).await)])
     };

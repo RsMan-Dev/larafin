@@ -5,7 +5,6 @@ use crate::openapi::UseApi;
 use std::path::Path;
 
 use laravel::axum::body::Bytes;
-use laravel::config::Section;
 use laravel::db;
 use laravel::http::NoContent;
 use laravel::prelude::*;
@@ -13,7 +12,7 @@ use laravel::str::Uuid;
 use laravel::storage;
 use serde::Serialize;
 
-use crate::config::server::Server;
+use crate::config::server::server_id;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::scoped::Scoped;
@@ -80,37 +79,37 @@ pub struct LyricLine {
 }
 
 /// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
-pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
-    of_item(&user, &server.id, item, query.limit, shape).await
+    of_item(&user, server_id(), item, query.limit, shape).await
 }
 
 /// `GET /playlists/{id}/instant_mix`: Jellyfin looks the id up as a `Playlist`, so any other item is a 404.
-pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     if item.kind != "Playlist" {
         return Err(laravel::abort(404));
     }
-    of_item(&user, &server.id, item, query.limit, shape).await
+    of_item(&user, server_id(), item, query.limit, shape).await
 }
 
 /// `GET /artists/instant_mix?id=`.
-pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     let item = super::access::find_visible(parse_id(&query.id.or_abort(400)?).or_abort(400)?, &user).await?.or_abort(404)?;
-    of_item(&user, &server.id, item, query.limit, shape).await
+    of_item(&user, server_id(), item, query.limit, shape).await
 }
 
 /// `GET /music_genres/{name}/instant_mix`.
-pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     // An unknown name mixes nothing, as Jellyfin's empty genre.
     let genres = Genre::query().filter(Genre::name.eq(name)).pluck(Genre::id).await?;
-    mix(&user, &server.id, None, genres, query.limit, shape).await
+    mix(&user, server_id(), None, genres, query.limit, shape).await
 }
 
 /// `GET /music_genres/instant_mix?id=`.
-pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
-    mix(&user, &server.id, None, vec![genre.id], query.limit, shape).await
+    mix(&user, server_id(), None, vec![genre.id], query.limit, shape).await
 }
 
 async fn of_item(user: &User, server_id: &str, item: Item, limit: u64, shape: Shape) -> laravel::Result<Scoped<ItemView, Page>> {
