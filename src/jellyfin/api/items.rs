@@ -460,8 +460,29 @@ pub(crate) fn by_score(items: db::Builder<Item>, term: &str) -> db::Builder<Item
         .order_by(db::expr(Item::search_name.starts_with(&key) | Item::search_name.contains(format!("{key} "))).desc())
 }
 
+/// What a `ParentId` names, read once: its id, its kind when it is a BoxSet or a Playlist, and the library it is or lies in.
+pub(crate) struct Parent {
+    id: Uuid,
+    special: Vec<String>,
+    library: Option<(Library, Option<String>)>,
+}
+
+pub(crate) async fn parent_of(id: Uuid) -> laravel::Result<Parent> {
+    let (kinds, library) = tokio::try_join!(Item::query().filter(Item::id.eq(id)).pluck(Item::kind), library_of(id))?;
+    Ok(Parent { id, special: kinds.into_iter().filter(|k| k == "BoxSet" || k == "Playlist").collect(), library })
+}
+
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
+    let parent = match query.parent_id.as_deref().and_then(parse_id) {
+        Some(id) => Some(parent_of(id).await?),
+        None => None,
+    };
+    conditions_with(user, query, parent).await
+}
+
+/// `conditions` with the parent already read by `parent_of`.
+pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<Vec<Condition>> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
     // As Jellyfin, extras have no top parent so only a query by ids reaches them.
     if query.ids.is_none() {
@@ -470,9 +491,8 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
             conds.push(boxsets);
         }
     }
-    if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
+    if let Some(Parent { id, special, library }) = parent {
         let recursive = query.recursive;
-        let (special, library) = tokio::try_join!(Item::query().filter(Item::id.eq(id) & Item::kind.is_in(["BoxSet", "Playlist"])).pluck(Item::kind), library_of(id))?;
         let (boxset, playlist) = (special.iter().any(|k| k == "BoxSet"), special.iter().any(|k| k == "Playlist"));
         let library = library.map(|(l, _)| l.id);
         // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
@@ -807,20 +827,26 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     // Bounded: the scan below reads pages until `limit` shows are found.
     let limit = query.limit.unwrap_or(20).min(1_000) as usize;
     let grouped = query.group_items;
-    let mut conds = conditions(&user, &query).await?;
+    let parent = match query.parent_id.as_deref().and_then(parse_id) {
+        Some(id) => Some(parent_of(id).await?),
+        None => None,
+    };
+    // The kind of the parent library, read with the conditions: a library's own id only, as `Library::find` did.
+    let parent_kind = parent.as_ref().and_then(|p| p.library.as_ref().filter(|(l, _)| l.id == p.id).map(|(l, _)| l.kind.clone()));
+    let has_parent = parent.is_some();
+    let mut conds = conditions_with(&user, &query, parent).await?;
     if query.include_item_types.is_none() {
         conds.push(Item::kind.is_in(["Movie", "Episode", "Video", "MusicVideo", "Trailer"]));
     }
-    let kind = match query.parent_id.as_deref().and_then(parse_id) {
-        Some(id) => Library::find(id).await?.map(|l| l.kind),
-        None => {
-            let excluded: Vec<Uuid> = config.latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect();
-            if !excluded.is_empty() {
-                conds.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
-            }
-            let libraries = Library::query().order_by(Library::name).get().await?;
-            libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
+    let kind = if has_parent {
+        parent_kind
+    } else {
+        let excluded: Vec<Uuid> = config.latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect();
+        if !excluded.is_empty() {
+            conds.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
         }
+        let libraries = Library::query().order_by(Library::name).get().await?;
+        libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
     };
     let base = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c));
     let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
@@ -848,7 +874,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
         }
     }
     let ids: Vec<Uuid> = groups.iter().filter(|g| g.1.len() > 1).filter_map(|g| g.0).collect();
-    let mut series: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect();
+    let mut series: HashMap<Uuid, Item> = if ids.is_empty() { HashMap::new() } else { Item::query().filter(Item::id.is_in(&ids)).get().await?.into_iter().map(|i| (i.id, i)).collect() };
     let mut counts: HashMap<Uuid, u64> = HashMap::new();
     let mut items = Vec::new();
     for (container, mut members) in groups {
