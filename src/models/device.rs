@@ -7,13 +7,11 @@ use crate::models::User;
 
 impl Hooks for Device {
     async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget();
-        Ok(())
+        crate::jellyfin::auth::forget_around_write().await
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget();
-        Ok(())
+        crate::jellyfin::auth::forget_around_write().await
     }
 }
 

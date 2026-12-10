@@ -18,6 +18,9 @@ static TOUCHED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<S
 static CACHE: std::sync::LazyLock<std::sync::RwLock<std::collections::HashMap<String, (User, Device, Instant)>>> = std::sync::LazyLock::new(Default::default);
 /// Bumped by [`forget`]: a lookup that read before a write is not stored after it.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
+/// Model hooks call [`forget`] before their write lands: nothing is stored until this instant has passed.
+static QUIET_UNTIL: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+const QUIET: Duration = Duration::from_secs(2);
 const TTL: Duration = Duration::from_secs(30);
 /// Dropped, not evicted, past this many tokens.
 const MAX_ENTRIES: usize = 4096;
@@ -98,8 +101,9 @@ async fn resolve(hash: String) -> laravel::Result<Option<(User, Device)>> {
     let generation = GENERATION.load(Ordering::SeqCst);
     let Some(device) = Device::first_where(Device::access_token.eq(hash.clone())).await? else { return Ok(None) };
     let Some(user) = User::find(device.user_id).await? else { return Ok(None) };
+    let quiet = QUIET_UNTIL.lock().unwrap().is_some_and(|until| Instant::now() < until);
     let mut cache = CACHE.write().unwrap();
-    if GENERATION.load(Ordering::SeqCst) == generation {
+    if !quiet && GENERATION.load(Ordering::SeqCst) == generation {
         if cache.len() >= MAX_ENTRIES {
             cache.clear();
         }
@@ -117,8 +121,19 @@ fn cached(hash: &str) -> Option<(User, Device)> {
 /// Drops every cached token. Call it after a write to `users` or `devices` has committed, so that a read
 /// made before the write cannot be kept after it.
 pub fn forget() {
+    *QUIET_UNTIL.lock().unwrap() = Some(Instant::now() + QUIET);
     GENERATION.fetch_add(1, Ordering::SeqCst);
     CACHE.write().unwrap().clear();
+}
+
+/// For model hooks, which run before the write: forget now, and again once the surrounding transaction commits.
+pub async fn forget_around_write() -> laravel::Result<()> {
+    forget();
+    laravel::db::after_commit(|| async {
+        forget();
+        Ok(())
+    })
+    .await
 }
 
 pub fn hash(token: &str) -> String {

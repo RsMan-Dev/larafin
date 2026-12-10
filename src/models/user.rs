@@ -72,14 +72,13 @@ impl Hooks for User {
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
         // The token cache keeps the user; the guard's own activity stamps leave it alone.
         if changes.columns().any(|column| !matches!(column, "last_activity_at" | "updated_at")) {
-            crate::jellyfin::auth::forget();
+            crate::jellyfin::auth::forget_around_write().await?;
         }
         Ok(())
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget();
-        Ok(())
+        crate::jellyfin::auth::forget_around_write().await
     }
 }
 
