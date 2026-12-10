@@ -138,7 +138,7 @@ impl Channel {
             key: self.id.hyphenated().to_string(), ..name_user_data("TvChannel", &self.name, &id, favorites.contains(&id))
         });
         let image_tags = self.logo.iter().map(|logo| (Text::borrowed("Primary"), logo_tag(logo))).collect();
-        BaseItem { location_type: Some("Remote"), image_tags: Some(image_tags), user_data, ..BaseItem::new("TvChannel", id, self.name.as_str(), &view.server_id, "Video") }
+        BaseItem { location_type: Some("Remote"), image_tags: Some(image_tags), user_data, ..BaseItem::new("TvChannel", id, self.name.as_str(), view.server_id.clone(), "Video") }
     }
 
     #[append]
@@ -205,7 +205,7 @@ impl Program {
         let media_type = if view.channel_names.is_some() { "Video" } else { "Unknown" };
         let image_tags = self.image_url.iter().map(|url| (Text::borrowed("Primary"), logo_tag(url))).collect();
         BaseItem { channel_id: Some(self.channel_id.simple().to_string()), image_tags: Some(image_tags), user_data: Some(user_data),
-            ..BaseItem::new("Program", self.id.simple().to_string(), self.title.as_str(), &view.server_id, media_type) }
+            ..BaseItem::new("Program", self.id.simple().to_string(), self.title.as_str(), view.server_id.clone(), media_type) }
     }
 
     #[append(when)]

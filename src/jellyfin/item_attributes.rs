@@ -11,7 +11,7 @@ use crate::jellyfin::api::recordings::Live;
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::base_item::BaseItem;
+use crate::jellyfin::base_item::{BaseItem, Id};
 use crate::models::{ImageRef, Item, PhotoInfo, Text, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
@@ -80,25 +80,25 @@ pub(crate) fn ticks_text(time: &Timestamp) -> String {
 #[serde(rename_all = "PascalCase")]
 pub struct NameRef<'a> {
     name: Text<'a>,
-    id: String,
+    id: Id<'a>,
 }
 
 /// The images an item shows of its series.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct ParentImages {
+pub struct ParentImages<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     series_primary_image_tag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    parent_backdrop_item_id: Option<String>,
+    parent_backdrop_item_id: Option<Id<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parent_backdrop_image_tags: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    parent_logo_item_id: Option<String>,
+    parent_logo_item_id: Option<Id<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parent_logo_image_tag: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    parent_thumb_item_id: Option<String>,
+    parent_thumb_item_id: Option<Id<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     parent_thumb_image_tag: Option<String>,
 }
@@ -287,7 +287,7 @@ impl Item {
 
     #[append(when)]
     pub fn genre_items(&self) -> Vec<NameRef<'_>> {
-        self.genres_in_order().into_iter().map(|g| NameRef { name: Text::borrowed(&g.name), id: g.id.simple().to_string() }).collect()
+        self.genres_in_order().into_iter().map(|g| NameRef { name: Text::borrowed(&g.name), id: Id::from(g.id) }).collect()
     }
 
     #[append(when, rename = "Tags")]
@@ -298,7 +298,7 @@ impl Item {
     #[append(when, rename = "Studios")]
     pub fn studio_refs(&self) -> Vec<NameRef<'_>> {
         let names: Vec<Text<'_>> = self.studios.as_ref().map_or_else(Vec::new, |studios| studios.borrow(|v| v.iter().map(|s| Text::borrowed(s)).collect()));
-        names.into_iter().map(|name| NameRef { id: resources::studio_id(&name), name }).collect()
+        names.into_iter().map(|name| NameRef { id: resources::studio_id(&name).into(), name }).collect()
     }
 
     #[append(when, rename = "ProviderIds")]
@@ -308,10 +308,10 @@ impl Item {
 
     /// What sits at a library's top has its physical folder for parent, as Jellyfin's.
     #[append(when, rename = "ParentId")]
-    pub fn parent_ref(&self) -> Option<String> {
+    pub fn parent_ref(&self) -> Option<Id<'_>> {
         let library = self.library.try_loaded().and_then(Option::as_ref);
         let physical = || library.and_then(|l| crate::jellyfin::api::listing::physical_parent(self, std::slice::from_ref(l)));
-        self.parent_id.or_else(physical).or(self.library_id).map(|id| id.simple().to_string())
+        self.parent_id.or_else(physical).or(self.library_id).map(Id::from)
     }
 
     #[append]
@@ -325,8 +325,8 @@ impl Item {
     }
 
     #[append]
-    pub fn season_id(&self) -> Option<String> {
-        self.season().map(|s| s.id.simple().to_string())
+    pub fn season_id(&self) -> Option<Id<'_>> {
+        self.season().map(|s| Id::from(s.id))
     }
 
     #[append]
@@ -335,9 +335,9 @@ impl Item {
     }
 
     #[append(flatten)]
-    pub fn parent_images(&self, view: &ItemView) -> ParentImages {
+    pub fn parent_images(&self, view: &ItemView) -> ParentImages<'_> {
         let series = self.series_row();
-        let id = || series.map(|s| s.id.simple().to_string());
+        let id = || series.map(|s| Id::from(s.id));
         let tags = series.map(|s| resources::parent_tags(s, &view.shape));
         let (backdrops, logo, thumb, primary) = tags.map_or((Vec::new(), None, None, None), |t| (t.backdrops, t.logo, t.thumb, t.primary));
         ParentImages {
@@ -378,7 +378,7 @@ impl Item {
 
     /// What every item has, as Jellyfin's `BaseItemDto`: no item comes from a channel, so `ChannelId` is always null.
     #[append(extends)]
-    pub fn base(&self, view: &ItemView) -> BaseItem<'_> {
+    pub fn base<'json>(&'json self, view: &'json ItemView) -> BaseItem<'json> {
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
         let mut image_blur_hashes: BTreeMap<Text<'_>, BTreeMap<String, Text<'_>>> = BTreeMap::new();
         let limit = view.shape.image_limit("Backdrop");
@@ -402,7 +402,7 @@ impl Item {
         let backdrop_image_tags = view.visible("BackdropImageTags").then_some(backdrop_image_tags);
         let user_data = view.visible("UserData").then(|| self.user_data_resource(view));
         BaseItem { location_type: Some("FileSystem"), image_tags, backdrop_image_tags, image_blur_hashes, user_data, child_count: self.child_count(view),
-            ..BaseItem::new(self.json_type(view), self.id.simple().to_string(), self.json_name(view), &view.server_id, self.media_type()) }
+            ..BaseItem::new(self.json_type(view), self.id, self.json_name(view), &view.server_id, self.media_type()) }
     }
 
     #[append(when)]
@@ -567,8 +567,8 @@ impl Item {
     }
 
     #[append(when)]
-    pub fn display_preferences_id(&self) -> String {
-        self.id.simple().to_string()
+    pub fn display_preferences_id(&self) -> Id<'_> {
+        Id::from(self.id)
     }
 
     #[append(rename = "Status")]
@@ -678,8 +678,8 @@ impl Item {
     }
 
     #[append]
-    pub fn album_id(&self) -> Option<String> {
-        self.named_album().map(|a| a.id.simple().to_string())
+    pub fn album_id(&self) -> Option<Id<'_>> {
+        self.named_album().map(|a| Id::from(a.id))
     }
 
     #[append]

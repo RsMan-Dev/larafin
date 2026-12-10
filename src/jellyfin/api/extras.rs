@@ -51,8 +51,8 @@ pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params
         .filter(laravel::db::col("year").eq(year) & laravel::db::col("kind").is_in(related))
         .group_by(["kind"]).select(("kind", laravel::db::col("*").count().alias("total"))).get::<(String, i64)>().await?;
     let resource = year_resource(year, &server.id);
-    let tally = HashMap::from([(resource.base.id.clone(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
-    let resource = Named { counts: browse::NameCounts::of(Some(&tally), &resource.base.id), ..resource };
+    let tally = HashMap::from([(resource.base.id.to_string(), rows.into_iter().map(|(kind, n)| (kind, n as u64)).collect())]);
+    let resource = Named { counts: browse::NameCounts::of(Some(&tally), &resource.base.id.to_string()), ..resource };
     Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 

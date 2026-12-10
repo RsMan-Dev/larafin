@@ -70,7 +70,7 @@ pub struct Named {
 
 impl Named {
     pub(crate) fn new(kind: &'static str, id: String, name: &str, server_id: &str, user_data: Option<UserDataResource>) -> Self {
-        let base = BaseItem { location_type: Some("FileSystem"), user_data, ..BaseItem::new(kind, id, name.to_owned(), server_id, "Unknown") };
+        let base = BaseItem { location_type: Some("FileSystem"), user_data, ..BaseItem::new(kind, id, name.to_owned(), server_id.to_owned(), "Unknown") };
         Named { base, counts: NameCounts::default() }
     }
 }
@@ -101,7 +101,7 @@ impl Person {
         let image_blur_hashes = primary.and_then(|i| Some((resources::image_tag(i), Text::borrowed(i.blurhash.as_deref()?))))
             .map(|(tag, hash)| BTreeMap::from([(Text::borrowed("Primary"), BTreeMap::from([(tag, hash)]))])).unwrap_or_default();
         BaseItem { location_type: Some("FileSystem"), user_data, image_tags: Some(image_tags), image_blur_hashes,
-            ..BaseItem::new("Person", id, self.name.as_str(), &view.server_id, "Unknown") }
+            ..BaseItem::new("Person", id, self.name.as_str(), view.server_id.clone(), "Unknown") }
     }
 
     #[append(flatten)]

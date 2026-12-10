@@ -3,21 +3,76 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::fmt::{self, Display};
 
 use schemars::transform::Transform;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+
+use laravel::str::Uuid;
 
 use crate::jellyfin::resources::UserDataResource;
 use crate::models::Text;
+
+/// An id as Jellyfin writes it: a UUID in its simple form, written without a `String`, or any other text.
+pub enum Id<'a> {
+    Uuid(Uuid),
+    Text(Cow<'a, str>),
+}
+
+impl Serialize for Id<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Id::Uuid(id) => serializer.collect_str(&id.simple()),
+            Id::Text(text) => serializer.serialize_str(text),
+        }
+    }
+}
+
+impl JsonSchema for Id<'_> {
+    fn schema_name() -> Cow<'static, str> {
+        String::schema_name()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        String::json_schema(generator)
+    }
+}
+
+impl Display for Id<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Id::Uuid(id) => write!(f, "{}", id.simple()),
+            Id::Text(text) => f.write_str(text),
+        }
+    }
+}
+
+impl From<Uuid> for Id<'_> {
+    fn from(id: Uuid) -> Self {
+        Id::Uuid(id)
+    }
+}
+
+impl<'a> From<&'a str> for Id<'a> {
+    fn from(text: &'a str) -> Self {
+        Id::Text(Cow::Borrowed(text))
+    }
+}
+
+impl From<String> for Id<'_> {
+    fn from(text: String) -> Self {
+        Id::Text(Cow::Owned(text))
+    }
+}
 
 /// The fields Jellyfin's `BaseItemDto` gives every item; each schema that extends it names its `Type`s through `Kinds`.
 #[derive(Serialize, JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct BaseItem<'a> {
-    pub id: String,
+    pub id: Id<'a>,
     pub name: Cow<'a, str>,
-    pub server_id: String,
+    pub server_id: Cow<'a, str>,
     #[serde(rename = "Type")]
     pub kind: Cow<'a, str>,
     pub channel_id: Option<String>,
@@ -37,8 +92,8 @@ pub struct BaseItem<'a> {
 
 impl<'a> BaseItem<'a> {
     /// An item of that kind with no image, user data or count yet.
-    pub fn new(kind: impl Into<Cow<'a, str>>, id: String, name: impl Into<Cow<'a, str>>, server_id: &str, media_type: &'static str) -> Self {
-        BaseItem { id, name: name.into(), server_id: server_id.to_owned(), kind: kind.into(), channel_id: None, location_type: None, media_type,
+    pub fn new(kind: impl Into<Cow<'a, str>>, id: impl Into<Id<'a>>, name: impl Into<Cow<'a, str>>, server_id: impl Into<Cow<'a, str>>, media_type: &'static str) -> Self {
+        BaseItem { id: id.into(), name: name.into(), server_id: server_id.into(), kind: kind.into(), channel_id: None, location_type: None, media_type,
             image_tags: Some(BTreeMap::new()), backdrop_image_tags: Some(Vec::new()), image_blur_hashes: BTreeMap::new(), user_data: None, child_count: None }
     }
 }

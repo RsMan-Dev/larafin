@@ -266,7 +266,7 @@ fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str
 pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
     let user_data = resources::UserDataResource::untouched(id.clone(), parse_id(&id).unwrap_or_default());
     let base = BaseItem { location_type: Some("FileSystem"), user_data: Some(user_data), child_count: Some(children.max(0) as u64),
-        ..BaseItem::new(kind, id.clone(), name.to_owned(), server_id, "Unknown") };
+        ..BaseItem::new(kind, id.clone(), name.to_owned(), server_id.to_owned(), "Unknown") };
     View {
         base,
         date_created: Some(created_at),
@@ -312,8 +312,8 @@ pub async fn user_views(Authenticated(user): Authenticated<User>, server: Sectio
     let mut merged = Vec::new();
     for (kind, id, members) in grouped(&user).await? {
         let members: Vec<String> = members.iter().map(|l| l.simple().to_string()).collect();
-        let children = items.iter().filter(|v| members.contains(&v.base.id)).filter_map(|v| v.base.child_count).sum::<u64>();
-        items.retain(|v| !members.contains(&v.base.id));
+        let children = items.iter().filter(|v| members.contains(&v.base.id.to_string())).filter_map(|v| v.base.child_count).sum::<u64>();
+        items.retain(|v| !members.contains(&v.base.id.to_string()));
         merged.push(folder(id.simple().to_string(), group_name(&kind), "UserView", Some(kind.as_str()), user.created_at.to_string(), children as i64, &server.id));
     }
     // As Jellyfin 12, the collections and playlists views show once the user can see one of their items.
@@ -725,7 +725,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             if id == playlists_id() || id == user.id || id == playlists_view_id(&user) {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)).into_response().into());
             }
-            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.base.id == id.simple().to_string()) {
+            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.base.id.to_string() == id.simple().to_string()) {
                 return Ok(Json(Detail::Library(live)).into_response().into());
             }
             if let Some(channel) = Channel::find(id).await? {
