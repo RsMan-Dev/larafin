@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use laravel::time::tz::TimeZone;
 
 use super::{Counts, exif, prune};
-use crate::models::{Image, Item, Library, PhotoInfo, media_file};
+use crate::models::{Image, Item, LazyJson, Library, PhotoInfo, media_file};
 
 const EXTENSIONS: [&str; 9] = ["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "tif", "tiff"];
 
@@ -55,7 +55,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
             Some(at) => at,
             None => super::modified_at(file).await,
         };
-        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then_some(db::Json(facts.info)) }).await?;
+        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(db::Json(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then_some(LazyJson::from(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
         items.push(photo);

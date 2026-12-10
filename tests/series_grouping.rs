@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, LazyJson};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 /// A series with one season and one episode, both under the series' Tvdb id.
 async fn show(library: &Library, tvdb: &str, season: i32, episode: &str) -> laravel::Result<Item> {
     let ids = BTreeMap::from([("Tvdb".to_string(), tvdb.to_string())]);
-    let series = create!(Item { kind: "Series", name: "Show", sort_name: "Show", library_id: Some(library.id), provider_ids: Some(db::Json(ids)) }).await?;
+    let series = create!(Item { kind: "Series", name: "Show", sort_name: "Show", library_id: Some(library.id), provider_ids: Some(LazyJson::from(ids)) }).await?;
     let season_item = create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: format!("Season {season}"), sort_name: format!("Season {season}"), index_number: season }).await?;
     create!(Item { parent_id: season_item.id, series_id: series.id, kind: "Episode", name: episode, sort_name: episode, index_number: 1, parent_index_number: season }).await?;
     Ok(series)
@@ -89,7 +89,7 @@ async fn a_hidden_series_stays_out_of_the_group(app: Application) -> laravel::Re
     let library = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec!["/media/shows".into()]) }).await?;
     let a = show(&library, "81356", 1, "A1").await?;
     let mut b = show(&library, "81356", 2, "B1").await?;
-    laravel::model::update!(b { tags: Some(db::Json(vec!["adult".into()])) }).await?;
+    laravel::model::update!(b { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
     let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;

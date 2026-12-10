@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::models::{Item, User};
-use laravel::db;
+use app::models::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -42,7 +41,7 @@ async fn tmdb_pictures_are_filtered_sorted_and_typed(app: Application) -> larave
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     app.post("/Startup/Configuration").header("authorization", auth(&t)).json(json!({ "PreferredMetadataLanguage": "fr" })).await.assert_no_content();
-    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
 
     let primary = app.get(format!("/Items/{id}/RemoteImages?type=Primary")).header("authorization", auth(&t)).await.assert_ok().json();
@@ -77,7 +76,7 @@ async fn a_provider_filter_skips_the_others_and_a_failing_provider_gives_none(ap
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
 
     let only = app.get(format!("/Items/{id}/RemoteImages?providerName=themoviedb")).header("authorization", auth(&t)).await.assert_ok().json();

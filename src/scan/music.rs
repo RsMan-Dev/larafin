@@ -12,7 +12,7 @@ use super::embedded::flag;
 use super::probe::Probe;
 use super::{Counts, below, digits, media_from_probe, probe, prune};
 use crate::jellyfin::api::edit::sync_genres;
-use crate::models::{Image, Item, Library, MediaStream, media_file};
+use crate::models::{Image, Item, LazyJson, Library, MediaStream, media_file};
 
 const AUDIO_EXTENSIONS: [&str; 16] = ["mp3", "flac", "m4a", "m4b", "mka", "aac", "ogg", "oga", "opus", "wav", "wma", "ape", "wv", "alac", "aiff", "dsf"];
 const COVERS: [&str; 5] = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"];
@@ -65,7 +65,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                     }
                     None => None,
                 };
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(db::Json(vec![album_artist.clone()])), album_artist_list: Some(db::Json(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(LazyJson::from(vec![album_artist.clone()])), album_artist_list: Some(LazyJson::from(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -81,7 +81,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             }
         }
         let created = super::modified_at(file).await;
-        let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(db::Json(artists)), normalization_gain: tags.track_gain }).await?;
+        let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(LazyJson::from(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
         touched.insert(album);
@@ -121,7 +121,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         }
         tracks.sort_by(|a, b| (a.index_number, &a.name).cmp(&(b.index_number, &b.name)));
         let mut artists: Vec<String> = Vec::new();
-        for name in tracks.iter().flat_map(|t| t.artists.iter().flat_map(|a| a.0.iter())) {
+        for name in tracks.iter().flat_map(|t| t.artists.iter().flat_map(|a| a.value().iter())) {
             if !artists.contains(name) {
                 artists.push(name.clone());
             }
@@ -130,13 +130,13 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         let runtimes: Vec<i32> = tracks.iter().filter_map(|t| t.runtime_seconds).collect();
         let runtime = (!runtimes.is_empty()).then(|| runtimes.iter().sum::<i32>());
         let Some(album) = items.iter_mut().find(|i| i.id == id) else { continue };
-        update!(album { artists: Some(db::Json(artists)), runtime_seconds: runtime }).await?;
+        update!(album { artists: Some(LazyJson::from(artists)), runtime_seconds: runtime }).await?;
         sync_genres(album, &genres).await?;
     }
     if counts.removed > 0 {
         // A guest artist has no album of its own: it stays while a track or an album names it.
         let left = Item::query().filter(Item::library_id.eq(library.id) & Item::kind.is_in(["Audio", "MusicAlbum"])).get().await?;
-        let cited: HashSet<&String> = left.iter().flat_map(|i| i.artists.iter().chain(&i.album_artist_list).flat_map(|a| a.0.iter())).collect();
+        let cited: HashSet<&String> = left.iter().flat_map(|i| i.artists.iter().chain(&i.album_artist_list).flat_map(|a| a.value().iter())).collect();
         let kept: HashSet<Uuid> = items.iter().filter(|i| i.kind == "MusicArtist" && cited.contains(&i.name)).map(|i| i.id).collect();
         prune(library, "MusicArtist", &kept).await?;
     }
@@ -180,9 +180,9 @@ pub(super) struct Tags {
 
 impl Tags {
     /// The MusicBrainz ids found, as provider ids; `None` without any.
-    fn ids(&self, keys: &[(&str, &Option<String>)]) -> Option<db::Json<BTreeMap<String, String>>> {
+    fn ids(&self, keys: &[(&str, &Option<String>)]) -> Option<LazyJson<BTreeMap<String, String>>> {
         let ids: BTreeMap<String, String> = keys.iter().filter_map(|(k, v)| Some((k.to_string(), (*v).clone()?))).collect();
-        (!ids.is_empty()).then_some(db::Json(ids))
+        (!ids.is_empty()).then_some(LazyJson::from(ids))
     }
 }
 

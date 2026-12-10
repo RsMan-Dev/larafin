@@ -54,8 +54,8 @@ async fn a_musicvideos_library_makes_clips_with_their_artists(app: Application) 
     assert_eq!(scan(&library, probe.to_str().unwrap()).await?.added, 2);
     let clips = items(&library).await?;
     assert_eq!(clips.iter().map(|i| (i.name.as_str(), i.kind.as_str())).collect::<Vec<_>>(), [("Artiste - Titre", "MusicVideo"), ("Seul", "MusicVideo")]);
-    assert_eq!((clips[0].year, clips[0].artists.as_ref().map(|a| a.0.clone())), (Some(1999), Some(vec!["Premier".to_owned(), "Second".to_owned()])));
-    assert_eq!((clips[1].year, clips[1].artists.as_ref().map(|a| a.0.clone())), (Some(2005), Some(vec!["Tag Artiste".to_owned()])));
+    assert_eq!((clips[0].year, clips[0].artists.as_ref().map(|a| a.value().clone())), (Some(1999), Some(vec!["Premier".to_owned(), "Second".to_owned()])));
+    assert_eq!((clips[1].year, clips[1].artists.as_ref().map(|a| a.value().clone())), (Some(2005), Some(vec!["Tag Artiste".to_owned()])));
     assert_eq!((clips[0].album.as_deref(), clips[1].album.as_deref()), (Some("Disque"), Some("Tag Album")));
     Ok(())
 }

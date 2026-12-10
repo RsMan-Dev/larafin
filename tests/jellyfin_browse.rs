@@ -1,5 +1,4 @@
-use app::models::{Genre, Item, ItemPerson, Library, Person, User, UserItem};
-use laravel::db;
+use app::models::{Genre, Item, ItemPerson, Library, Person, User, UserItem, LazyJson};
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 
@@ -49,8 +48,8 @@ async fn similar_ranks_a_shared_director_first_and_skips_episodes(app: Applicati
     let mann = create!(Person { name: "Michael Mann" }).await?;
     let genre_only = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
     let same_director = create!(Item { library_id: library.id, kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let other = create!(Item { library_id: library.id, kind: "Series", name: "Lost", sort_name: "Lost", tags: db::Json(vec!["mystery".to_owned()]) }).await?;
-    update!(series { tags: Some(db::Json(vec!["mystery".to_owned()])) }).await?;
+    let other = create!(Item { library_id: library.id, kind: "Series", name: "Lost", sort_name: "Lost", tags: LazyJson::from(vec!["mystery".to_owned()]) }).await?;
+    update!(series { tags: Some(LazyJson::from(vec!["mystery".to_owned()])) }).await?;
     movie.genres().attach(&drama).await?;
     genre_only.genres().attach(&drama).await?;
     movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
@@ -113,8 +112,8 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
 #[laravel::test]
 async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::Result<()> {
     let (user, _, mut movie, mut series, _) = seed().await?;
-    update!(movie { studios: db::Json(vec!["Warner Bros.".to_owned()]) }).await?;
-    update!(series { studios: db::Json(vec!["Apple TV+".to_owned(), "Warner Bros.".to_owned()]) }).await?;
+    update!(movie { studios: LazyJson::from(vec!["Warner Bros.".to_owned()]) }).await?;
+    update!(series { studios: LazyJson::from(vec!["Apple TV+".to_owned(), "Warner Bros.".to_owned()]) }).await?;
     let token = token(&app, &user).await;
     let studios = app.get("/Studios").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
@@ -164,7 +163,7 @@ async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> lara
 #[laravel::test]
 async fn search_hints_include_people_genres_studios_and_episode_fields(app: Application) -> laravel::Result<()> {
     let (user, library, _, series, episode) = seed().await?;
-    create!(Item { library_id: library.id, kind: "Movie", name: "Studio Film", sort_name: "Studio Film", studios: db::Json(vec!["Warner Bros".to_owned()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Studio Film", sort_name: "Studio Film", studios: LazyJson::from(vec!["Warner Bros".to_owned()]) }).await?;
     create!(Person { name: "Goodman Actor" }).await?;
     create!(Person { name: "Zoé Néel" }).await?;
     create!(Genre { name: "Goodness" }).await?;
@@ -192,7 +191,7 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
 #[laravel::test]
 async fn user_data_keys_follow_provider_ids_as_jellyfin(app: Application) -> laravel::Result<()> {
     let (user, _, mut movie, mut series, episode) = seed().await?;
-    let ids = |pairs: &[(&str, &str)]| Some(db::Json(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()));
+    let ids = |pairs: &[(&str, &str)]| Some(LazyJson::from(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<std::collections::BTreeMap<_, _>>()));
     update!(series { provider_ids: ids(&[("Tvdb", "95011"), ("Imdb", "tt11280740")]) }).await?;
     update!(movie { provider_ids: ids(&[("Imdb", "tt0113277"), ("Tmdb", "949")]) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
@@ -205,8 +204,8 @@ async fn user_data_keys_follow_provider_ids_as_jellyfin(app: Application) -> lar
 #[laravel::test]
 async fn music_user_data_keys_follow_jellyfin(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
-    let ids = |pairs: &[(&str, &str)]| Some(db::Json(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()));
-    let by = |name: &str| Some(db::Json(vec![name.to_owned()]));
+    let ids = |pairs: &[(&str, &str)]| Some(LazyJson::from(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<std::collections::BTreeMap<_, _>>()));
+    let by = |name: &str| Some(LazyJson::from(vec![name.to_owned()]));
     let mut artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Björk", sort_name: "bjork" }).await?;
     let mut album = create!(Item { library_id: library.id, parent_id: artist.id, kind: "MusicAlbum", name: "Debut", sort_name: "debut", artists: by("Björk") }).await?;
     let track = create!(Item { library_id: library.id, parent_id: album.id, kind: "Audio", name: "Human Behaviour", sort_name: "human", index_number: 2, parent_index_number: 1, artists: by("Björk") }).await?;
@@ -233,9 +232,9 @@ async fn name_lists_count_items_and_carry_jellyfin_fields(app: Application) -> l
     for item in [&movie, &series, &episode] {
         item.genres().attach(&drama).await?;
     }
-    update!(movie { studios: db::Json(vec!["A24".to_owned()]) }).await?;
-    update!(series { studios: db::Json(vec!["A24".to_owned()]) }).await?;
-    update!(episode { studios: db::Json(vec!["A24".to_owned()]) }).await?;
+    update!(movie { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
+    update!(series { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
+    update!(episode { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
     create!(Person { name: "Ana de Armas" }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     let counted = app.get("/Genres?includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().json();

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use app::jobs::ScanLibrary;
-use app::models::{Image, Item, Library, Person, User};
+use app::models::{Image, Item, Library, Person, User, LazyJson};
 use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
@@ -81,7 +81,7 @@ async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> 
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))) }).await?;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
@@ -123,7 +123,7 @@ async fn refresh_with_replace_all_metadata_keeps_existing_images(app: Applicatio
     let t = token(&app, &admin).await;
     let old = Image { kind: "Primary".into(), disk: "local".into(), path: "images/uploads/old.png".into(), ..Default::default() };
     create!(Person { name: "Sigourney Weaver", images: Some(db::Json(vec![old.clone()])) }).await?;
-    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))),
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))),
         images: Some(db::Json(vec![old])) }).await?;
     let id = movie.id.simple().to_string();
 

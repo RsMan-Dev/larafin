@@ -16,7 +16,7 @@ use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::socket;
 use crate::jellyfin::strings;
-use crate::models::{Image, Item, ItemPerson, Library, LibraryNotice, Media, Person, SeriesProgress, Trailer, media_file};
+use crate::models::{Image, Item, ItemPerson, LazyJson, Library, LibraryNotice, Media, Person, SeriesProgress, Trailer, media_file};
 
 mod artwork;
 pub mod books;
@@ -498,9 +498,9 @@ async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
     let year = nfo.year.or(item.year);
     let premiere = nfo.premiere.or(item.premiere_date);
     let runtime = nfo.runtime_minutes.map(|m| m * 60).or(item.runtime_seconds);
-    let studios = (!nfo.studios.is_empty()).then(|| db::Json(nfo.studios.clone()));
-    let provider_ids = (!nfo.provider_ids.is_empty()).then(|| db::Json(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
-    let trailers = item.remote_trailers.take().or_else(|| nfo.trailer.map(|url| db::Json(vec![Trailer { url, name: Some("Trailer".to_owned()), language: None }])));
+    let studios = (!nfo.studios.is_empty()).then(|| LazyJson::from(nfo.studios.clone()));
+    let provider_ids = (!nfo.provider_ids.is_empty()).then(|| LazyJson::from(nfo.provider_ids.iter().cloned().collect::<BTreeMap<_, _>>()));
+    let trailers = item.remote_trailers.take().or_else(|| nfo.trailer.map(|url| LazyJson::from(vec![Trailer { url, name: Some("Trailer".to_owned()), language: None }])));
     update!(item { name: name, sort_name: sort_name, year: year, premiere_date: premiere, runtime_seconds: runtime, original_title: nfo.original_title, original_language: nfo.original_language, overview: nfo.overview, tagline: nfo.tagline, community_rating: nfo.rating, official_rating: nfo.official_rating, studios: studios, provider_ids: provider_ids, remote_trailers: trailers, airs_before_season: nfo.airs_before_season, airs_after_season: nfo.airs_after_season, airs_before_episode: nfo.airs_before_episode }).await?;
     sync_genres(&item, &nfo.genres).await?;
     attach_cast(&item, &nfo.actors).await?;

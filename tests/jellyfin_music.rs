@@ -1,4 +1,4 @@
-use app::models::{Genre, Item, Library, User};
+use app::models::{Genre, Item, Library, User, LazyJson};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -16,9 +16,9 @@ async fn seed() -> laravel::Result<(User, Item, Item)> {
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
     let electronic = create!(Genre { name: "Electronic" }).await?;
     let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Daft Punk", sort_name: "daft punk" }).await?;
-    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Discovery", sort_name: "discovery", artists: Some(db::Json(vec!["Daft Punk".into()])) }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Discovery", sort_name: "discovery", artists: Some(LazyJson::from(vec!["Daft Punk".into()])) }).await?;
     for (number, title) in [(1, "One More Time"), (2, "Aerodynamic")] {
-        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, index_number: number, parent_index_number: 1, artists: Some(db::Json(vec!["Daft Punk".into()])) }).await?;
+        let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, index_number: number, parent_index_number: 1, artists: Some(LazyJson::from(vec!["Daft Punk".into()])) }).await?;
         track.genres().attach(&electronic).await?;
     }
     Ok((user, artist, album))
@@ -61,8 +61,8 @@ async fn a_compilation_artist_counts_the_tracks_of_its_albums(app: Application) 
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
     let various = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Various Artists", sort_name: "various artists" }).await?;
-    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: various.id, name: "Hits", sort_name: "hits", artists: Some(db::Json(vec!["Singer".into()])), album_artist_list: Some(db::Json(vec!["Various Artists".into()])) }).await?;
-    create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: "Song", sort_name: "song", artists: Some(db::Json(vec!["Singer".into()])) }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: various.id, name: "Hits", sort_name: "hits", artists: Some(LazyJson::from(vec!["Singer".into()])), album_artist_list: Some(LazyJson::from(vec!["Various Artists".into()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: "Song", sort_name: "song", artists: Some(LazyJson::from(vec!["Singer".into()])) }).await?;
     let token = token(&app, &user).await;
     // Jellyfin gives a track its album's artists, so the compilation artist counts it.
     app.get("/Artists/Various%20Artists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -75,9 +75,9 @@ async fn artists_carry_the_run_time_of_their_tracks(app: Application) -> laravel
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
     let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Timed", sort_name: "timed" }).await?;
-    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Clock", sort_name: "clock", artists: Some(db::Json(vec!["Timed".into()])) }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Clock", sort_name: "clock", artists: Some(LazyJson::from(vec!["Timed".into()])) }).await?;
     for (title, ticks) in [("Tick", 50_000_000), ("Tock", 100_000_000)] {
-        create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, duration_ticks: Some(ticks), artists: Some(db::Json(vec!["Timed".into()])) }).await?;
+        create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, duration_ticks: Some(ticks), artists: Some(LazyJson::from(vec!["Timed".into()])) }).await?;
     }
     let token = token(&app, &user).await;
     // Jellyfin sums the tracks' run times in the list, and writes zeros in the detail.

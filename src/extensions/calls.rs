@@ -112,7 +112,7 @@ pub async fn brief(item: &Item) -> laravel::Result<Brief> {
         None => Vec::new(),
     };
     let series_provider_ids = match item.series_id {
-        Some(id) => Item::find(id).await?.and_then(|s| s.provider_ids.map(|p| p.0)).unwrap_or_default(),
+        Some(id) => Item::find(id).await?.and_then(|s| s.provider_ids.map(|p| p.value().clone())).unwrap_or_default(),
         None => BTreeMap::new(),
     };
     let simple = |id: Uuid| id.simple().to_string();
@@ -126,7 +126,7 @@ pub async fn brief(item: &Item) -> laravel::Result<Brief> {
         index_number: item.index_number,
         production_year: item.year,
         run_time_ticks: item.duration_ticks,
-        provider_ids: item.provider_ids.clone().map(|p| p.0).unwrap_or_default(),
+        provider_ids: item.provider_ids.clone().map(|p| p.value().clone()).unwrap_or_default(),
         series_provider_ids,
         chapters: chapters.into_iter().map(|c| BriefChapter { start_position_ticks: (c.start_seconds * 10_000_000.0) as i64, name: c.name }).collect(),
     })

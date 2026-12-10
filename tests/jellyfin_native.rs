@@ -1,4 +1,4 @@
-use app::models::{Item, Library, SeriesProgress, Stored, User, UserItem};
+use app::models::{Item, Library, SeriesProgress, Stored, User, UserItem, LazyJson};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -189,7 +189,7 @@ async fn display_preferences_keep_null_custom_values(app: Application) -> larave
 async fn search_hints_list_artists(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    create!(Item { kind: "Audio", name: "Heroes", sort_name: "Heroes", artists: laravel::db::Json(vec!["David Bowie".to_owned()]) }).await?;
+    create!(Item { kind: "Audio", name: "Heroes", sort_name: "Heroes", artists: LazyJson::from(vec!["David Bowie".to_owned()]) }).await?;
     create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
 
     let hints = app.get("/Search/Hints?searchTerm=He").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();

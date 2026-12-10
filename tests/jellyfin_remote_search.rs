@@ -1,4 +1,4 @@
-use app::models::{Item, User};
+use app::models::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -92,7 +92,7 @@ async fn applying_a_music_match_replaces_the_item_ids(app: Application) -> larav
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let ids = std::collections::BTreeMap::from([("AudioDbArtist".to_owned(), "old".to_owned())]);
-    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?), provider_ids: Some(laravel::db::Json(ids)) }).await?;
+    let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?), provider_ids: Some(LazyJson::from(ids)) }).await?;
     let id = artist.id.simple().to_string();
 
     app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "ProviderIds": { "MusicBrainzArtist": "mb-1" } })).await.assert_no_content();

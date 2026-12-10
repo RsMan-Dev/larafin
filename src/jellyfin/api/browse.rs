@@ -16,7 +16,7 @@ use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
-use crate::models::{Genre, Image, Item, Library, NameFavorite, Person, User};
+use crate::models::{Genre, Image, Item, LazyJson, Library, NameFavorite, Person, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
@@ -241,9 +241,9 @@ pub(crate) async fn studio_counts(user: &User, query: &ItemQuery, names: &[Strin
     let rows = conds.clone().into_iter().fold(db::table("items"), |q, c| q.filter(c))
         .filter(!col("studios").is_null())
         .select(["id", "kind", "series_id", "studios"])
-        .get::<(Uuid, String, Option<Uuid>, db::Json<Vec<String>>)>().await?;
+        .get::<(Uuid, String, Option<Uuid>, LazyJson<Vec<String>>)>().await?;
     let wanted: HashSet<&String> = names.iter().collect();
-    let own = |studios: &db::Json<Vec<String>>| studios.0.iter().filter(|n| wanted.contains(n)).cloned().collect::<BTreeSet<String>>();
+    let own = |studios: &LazyJson<Vec<String>>| studios.iter().filter(|n| wanted.contains(n)).cloned().collect::<BTreeSet<String>>();
     let series: HashMap<Uuid, BTreeSet<String>> = rows.iter().filter(|r| r.1 == "Series").map(|r| (r.0, own(&r.3))).collect();
     let mut tally = Tally::new();
     let mut add = |name: &str, kind: &str, n: u64| *tally.entry(resources::studio_id(name)).or_default().entry(kind.to_owned()).or_default() += n;
@@ -402,7 +402,7 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     } else {
         // Jellyfin's artists are those of the tracks; an album's `Various Artists` is no artist of its own.
         // No `distinct()`: a JSON column has no equality in Postgres, so the names are deduplicated here.
-        let names: HashSet<String> = Item::query().filter(Item::kind.eq("Audio")).pluck(Item::artists).await?.into_iter().flatten().flat_map(|j| j.0).collect();
+        let names: HashSet<String> = Item::query().filter(Item::kind.eq("Audio")).pluck(Item::artists).await?.into_iter().flatten().flat_map(|j| j.value().clone()).collect();
         conds.push(Item::name.is_in(names.into_iter().collect::<Vec<String>>()));
     }
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
@@ -419,14 +419,14 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
     let mut view = listing::view(&mut artists, user, server_id, shape).await?;
     // One pass over the tracks: each artist of a track gets its run time, as Jellyfin sums it.
     let of_page = artists.iter().map(|a| Item::artists.json_contains(a.name.as_str())).reduce(|a, b| a | b);
-    type TrackRow = (Option<db::Json<Vec<String>>>, Option<i64>);
+    type TrackRow = (Option<LazyJson<Vec<String>>>, Option<i64>);
     let tracks: Vec<TrackRow> = match of_page {
         Some(of_page) => Item::query().filter(Item::kind.eq("Audio") & of_page).get().await?.into_iter().map(|t| (t.artists, t.duration_ticks)).collect(),
         None => Vec::new(),
     };
     let mut run_ticks: HashMap<String, i64> = HashMap::new();
     for (names, ticks) in tracks {
-        for name in names.into_iter().flat_map(|j| j.0) {
+        for name in names.into_iter().flat_map(|j| j.value().clone()) {
             *run_ticks.entry(name).or_default() += ticks.unwrap_or(0);
         }
     }
@@ -528,7 +528,7 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
         "Movie" | "Trailer" => ranked(&item, &user, limit).await?,
         "Series" | "MusicAlbum" | "MusicArtist" | "Audio" => {
             let own: Vec<Uuid> = db::table("genre_item").filter(col("item_id").eq(id)).pluck("genre_id").await?;
-            let tags = item.tags.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+            let tags = item.tags.as_ref().map(|t| t.value().clone()).unwrap_or_default();
             let mut shared = (!own.is_empty()).then(|| Item::id.is_in(db::table("genre_item").select(["item_id"]).filter(col("genre_id").is_in(own))));
             for tag in &tags {
                 let has = Item::tags.json_contains(tag.as_str());
@@ -562,7 +562,7 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     }
     // One query per column: the items sharing any value, then 5 per value they share.
     for (values, column, name) in [(&item.tags, Item::tags, "tags"), (&item.studios, Item::studios, "studios")] {
-        let values = values.as_ref().map(|v| v.0.as_slice()).unwrap_or_default();
+        let values = values.as_ref().map(|v| v.value().as_slice()).unwrap_or_default();
         let Some(any) = values.iter().map(|v| column.json_contains(v.as_str())).reduce(|a, b| a | b) else { continue };
         let rows: Vec<(Uuid, Option<db::Json<Vec<String>>>)> = db::table("items").filter(kinds() & any).select(["id", name]).get().await?;
         for (id, theirs) in rows {
@@ -658,7 +658,7 @@ impl SearchHint {
         };
         hint.is_folder = (!super::listing::leaf(item)).then_some(true);
         hint.thumb_image_tag = tag("Thumb");
-        hint.artists = item.artists.as_ref().map(|a| a.0.clone()).unwrap_or_default();
+        hint.artists = item.artists.as_ref().map(|a| a.value().clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");
         hint.series = series;
         hint.run_time_ticks = resources::run_time_ticks(item);
@@ -707,13 +707,13 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let genres: Vec<String> = Genre::query().filter(tagging(matching.clone(), &query)).order_by(Genre::name).pluck(Genre::name).await?;
     let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null() & !Item::official_rating.eq("")).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
-    let tag_lists: Vec<Option<db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
+    let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
     let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
     Ok(Json(Filters { genres, tags: distinct_tags(&tag_lists), official_ratings: ratings, years }))
 }
 
 /// Jellyfin groups tags by clean value and shows the smallest spelling of each, sorted.
-pub(crate) fn distinct_tags(lists: &[Option<db::Json<Vec<String>>>]) -> Vec<String> {
+pub(crate) fn distinct_tags(lists: &[Option<LazyJson<Vec<String>>>]) -> Vec<String> {
     let mut tags = std::collections::BTreeMap::<String, String>::new();
     for tag in lists.iter().flatten().flat_map(|list| list.iter()) {
         tags.entry(Item::search_key(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
@@ -725,7 +725,7 @@ pub(crate) fn distinct_tags(lists: &[Option<db::Json<Vec<String>>>]) -> Vec<Stri
 
 /// Distinct studio names of the items matching `query`, sorted.
 pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
-    let lists: Vec<Option<db::Json<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).pluck(Item::studios).await?;
+    let lists: Vec<Option<LazyJson<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).pluck(Item::studios).await?;
     Ok(lists.iter().flatten().flat_map(|names| names.iter()).cloned().collect())
 }
 

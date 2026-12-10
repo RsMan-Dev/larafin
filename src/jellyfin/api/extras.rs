@@ -21,7 +21,7 @@ use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::resources::{self, NameId, parse_id};
 use crate::jellyfin::{auth, media, strings};
-use crate::models::{Activity, Event, Genre, Item, Library, Playback, User, UserItem};
+use crate::models::{Activity, Event, Genre, Item, LazyJson, Library, Playback, User, UserItem};
 
 /// A year as a `Named`, with the placeholder user data Jellyfin gives it.
 pub(crate) fn year_resource(year: i32, server_id: &str) -> Named {
@@ -268,7 +268,7 @@ pub struct LanguageRef {
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let media = matching.clone();
-    let tag_lists: Vec<Option<laravel::db::Json<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
+    let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
     let tags = browse::distinct_tags(&tag_lists);
     let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();

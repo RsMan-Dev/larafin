@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::models::{Item, User};
-use laravel::db;
+use app::models::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -86,7 +85,7 @@ async fn an_album_is_found_by_its_release_group_and_keeps_what_it_has(app: Appli
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let ids = BTreeMap::from([("MusicBrainzReleaseGroup".to_owned(), "rg-1".to_owned())]);
-    let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", library_id: Some(music().await?), overview: Some("Mine.".to_owned()), provider_ids: Some(db::Json(ids)) }).await?;
+    let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", library_id: Some(music().await?), overview: Some("Mine.".to_owned()), provider_ids: Some(LazyJson::from(ids)) }).await?;
     let id = album.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh?MetadataRefreshMode=FullRefresh")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();

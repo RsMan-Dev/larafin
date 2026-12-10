@@ -1,4 +1,4 @@
-use app::models::User;
+use app::models::{User, LazyJson};
 use laravel::testing::prelude::*;
 
 async fn token(app: &Application, user: &User) -> String {
@@ -91,7 +91,7 @@ async fn external_updates_rescan_only_the_libraries_holding_the_item(app: Applic
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/m/films".to_owned()]) }).await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/m/shows".to_owned()]) }).await?;
-    let ids = |k: &str, v: &str| Some(laravel::db::Json([(k.to_owned(), v.to_owned())].into_iter().collect()));
+    let ids = |k: &str, v: &str| Some(LazyJson::from([(k.to_owned(), v.to_owned())].into_iter().collect::<std::collections::BTreeMap<_, _>>()));
     create!(Item { library_id: films.id, kind: "Movie", name: "A", sort_name: "a", path: "/m/films/a.mkv", provider_ids: ids("Imdb", "tt1") }).await?;
     create!(Item { library_id: shows.id, kind: "Series", name: "B", sort_name: "b", path: "/m/shows/b", provider_ids: ids("Tvdb", "42") }).await?;
     let scanned = |q: &laravel::queue::QueueFake| q.pushed::<app::jobs::ScanLibrary>().iter().map(|p| p.job().library_id).collect::<Vec<_>>();

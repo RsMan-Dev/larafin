@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, LazyJson};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -16,10 +16,10 @@ async fn track_artists_list_apart_from_the_album_artist(app: Application) -> lar
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
     let various = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Various Artists", sort_name: "various artists" }).await?;
-    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: various.id, name: "Compilation Test", sort_name: "compilation test", artists: Some(db::Json(vec!["A".into(), "B".into()])), album_artist_list: Some(db::Json(vec!["Various Artists".into()])) }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: various.id, name: "Compilation Test", sort_name: "compilation test", artists: Some(LazyJson::from(vec!["A".into(), "B".into()])), album_artist_list: Some(LazyJson::from(vec!["Various Artists".into()])) }).await?;
     for (number, name) in [(1, "A"), (2, "B")] {
         create!(Item { library_id: library.id, kind: "MusicArtist", name: name, sort_name: name.to_lowercase() }).await?;
-        create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: name, sort_name: name, index_number: number, artists: Some(db::Json(vec![name.into()])) }).await?;
+        create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: name, sort_name: name, index_number: number, artists: Some(LazyJson::from(vec![name.into()])) }).await?;
     }
     let token = token(&app, &user).await;
     app.get("/Artists").header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok()

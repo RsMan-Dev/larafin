@@ -1,5 +1,4 @@
-use app::models::{Genre, Item, Library, Person, User};
-use laravel::db;
+use app::models::{Genre, Item, Library, Person, User, LazyJson};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -67,7 +66,7 @@ async fn a_studio_and_a_genre_favorite_are_listed_and_removed(app: Application) 
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    update!(movie { studios: db::Json(vec!["Warner Bros.".to_owned()]) }).await?;
+    update!(movie { studios: LazyJson::from(vec!["Warner Bros.".to_owned()]) }).await?;
     movie.genres().attach(&create!(Genre { name: "Drama" }).await?).await?;
     let token = token(&app, &user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);

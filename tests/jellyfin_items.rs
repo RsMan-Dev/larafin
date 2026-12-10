@@ -1,4 +1,4 @@
-use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, User, UserItem};
+use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, User, UserItem, LazyJson};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 
@@ -82,7 +82,7 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
 #[laravel::test]
 async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> laravel::Result<()> {
     let (mut user, _library, movie, mut series, episode) = seed().await?;
-    laravel::model::update!(series { tags: Some(laravel::db::Json(vec!["adult".into()])) }).await?;
+    laravel::model::update!(series { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
     let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
@@ -101,8 +101,8 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
 #[laravel::test]
 async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Result<()> {
     let (mut user, library, mut movie, ..) = seed().await?;
-    laravel::model::update!(movie { tags: Some(laravel::db::Json(vec!["horreur".into()])) }).await?;
-    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", tags: Some(laravel::db::Json(vec!["Hôrreur".into()])) }).await?;
+    laravel::model::update!(movie { tags: Some(LazyJson::from(vec!["horreur".into()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", tags: Some(LazyJson::from(vec!["Hôrreur".into()])) }).await?;
     let free = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true&tags=HORREUR!|Western").header("authorization", &free).await.assert_ok().assert_json_count_at("Items", 2);
     let policy = app::models::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
@@ -325,8 +325,8 @@ async fn items_sort_by_every_field_given(app: Application) -> laravel::Result<()
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
     let music = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
-    let zulu = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Zulu", sort_name: "zulu", year: 2001, album_artist_list: Some(laravel::db::Json(vec!["Abba".to_owned()])) }).await?;
-    let alpha = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Alpha", sort_name: "alpha", year: 2001, album_artist_list: Some(laravel::db::Json(vec!["Muse".to_owned()])) }).await?;
+    let zulu = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Zulu", sort_name: "zulu", year: 2001, album_artist_list: Some(LazyJson::from(vec!["Abba".to_owned()])) }).await?;
+    let alpha = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Alpha", sort_name: "alpha", year: 2001, album_artist_list: Some(LazyJson::from(vec!["Muse".to_owned()])) }).await?;
     for (album, name, sort) in [(&zulu, "Un", "0001 - un"), (&alpha, "Deux", "0002 - deux"), (&alpha, "Trois", "0001 - trois")] {
         create!(Item { library_id: music.id, parent_id: album.id, kind: "Audio", name: name, sort_name: sort }).await?;
     }

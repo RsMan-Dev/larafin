@@ -99,7 +99,7 @@ async fn match_id(item: &Item, tmdb: &Tmdb, language: &str) -> laravel::Result<O
         return Ok(Some(id));
     }
     let (name, year) = scan::title_and_year(&item.name);
-    let ids: BTreeMap<String, String> = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
+    let ids: BTreeMap<String, String> = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
     let info = remote_search::search_info(Some(name), item.year.or(year), ids);
     let found = remote_search::tmdb_search(&item.kind, tmdb, &info, language).await?;
     Ok(found.first().and_then(|r| r.provider_ids().get("Tmdb").cloned()))

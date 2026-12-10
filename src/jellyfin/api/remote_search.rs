@@ -5,7 +5,6 @@ use laravel::validation::Valid;
 use std::collections::BTreeMap;
 
 use laravel::config::Section;
-use laravel::db;
 use laravel::http::{client, NoContent};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -17,7 +16,7 @@ use crate::jellyfin::api::providers::enabled;
 use crate::jellyfin::api::{metadata, music_providers};
 use crate::jellyfin::defaults;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Item, Library, User};
+use crate::models::{Item, LazyJson, Library, User};
 use crate::policies::AdminPolicy;
 
 const TMDB: &str = "TheMovieDb";
@@ -393,7 +392,7 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     user.authorize(AdminPolicy::manage, ()).await?;
     let mut item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let ids: BTreeMap<String, String> = chosen.provider_ids.into_iter().filter(|(k, v)| !k.is_empty() && !k.contains('=') && !v.trim().is_empty()).map(|(k, v)| (k, v.trim().to_owned())).collect();
-    item.update().provider_ids(Some(db::Json(ids.clone()))).await?;
+    item.update().provider_ids(Some(LazyJson::from(ids.clone()))).await?;
     if item.lock_data {
         return Ok(NoContent);
     }

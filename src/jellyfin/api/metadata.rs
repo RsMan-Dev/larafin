@@ -16,7 +16,7 @@ use crate::config::services::Tmdb;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::api::{dashboard, edit, music_providers};
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Image, Item, Person, Trailer, User};
+use crate::models::{Image, Item, LazyJson, Person, Trailer, User};
 use crate::policies::AdminPolicy;
 
 const PROVIDER: &str = "TheMovieDb";
@@ -131,14 +131,14 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &query).await?;
     let date = found.get("release_date").or(found.get("first_air_date")).cloned().unwrap_or(Value::Null);
     let premiere: Option<laravel::time::civil::Date> = date.as_str().and_then(|d| d.parse().ok());
-    let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
+    let mut ids = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
     ids.insert("Tmdb".into(), tmdb_id.into());
     if let Some(imdb) = found["external_ids"]["imdb_id"].as_str().or(found["imdb_id"].as_str()).filter(|i| !i.is_empty()) {
         ids.insert("Imdb".into(), imdb.into());
     }
     let name = if keep || item.locked("Name") { item.name.clone() } else { found.get("title").or(found.get("name")).and_then(Value::as_str).unwrap_or(&item.name).to_owned() };
     let studios: Vec<String> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect();
-    let studios = if item.locked("Studios") || (keep && item.studios.as_ref().is_some_and(|s| !s.is_empty())) { item.studios.clone() } else { Some(db::Json(studios)) };
+    let studios = if item.locked("Studios") || (keep && item.studios.as_ref().is_some_and(|s| !s.is_empty())) { item.studios.clone() } else { Some(LazyJson::from(studios)) };
     let runtime = if item.locked("Runtime") { item.runtime_seconds } else { item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60)) };
     let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number) };
     let original_title = kept(keep, item.original_title.clone(), found.get("original_title").or(found.get("original_name")).and_then(Value::as_str).map(str::to_owned));
@@ -157,7 +157,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         found_trailers = youtube("Teaser");
     }
     let has_trailers = item.remote_trailers.as_ref().is_some_and(|t| !t.is_empty());
-    let remote_trailers = if item.locked("RemoteTrailers") || (keep && has_trailers) || found_trailers.is_empty() { item.remote_trailers.clone() } else { Some(db::Json(found_trailers)) };
+    let remote_trailers = if item.locked("RemoteTrailers") || (keep && has_trailers) || found_trailers.is_empty() { item.remote_trailers.clone() } else { Some(LazyJson::from(found_trailers)) };
     item.update()
         .remote_trailers(remote_trailers)
         .sort_name(sort_name)
@@ -171,7 +171,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         .community_rating(rating)
         .runtime_seconds(runtime)
         .studios(studios)
-        .provider_ids(Some(db::Json(ids)))
+        .provider_ids(Some(LazyJson::from(ids.clone())))
         .await?;
     let genres: Vec<String> = found["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str().map(str::to_owned)).collect();
     if !item.locked("Genres") && (!keep || !db::table("genre_item").filter(db::col("item_id").eq(item.id)).exists().await?) {
@@ -218,7 +218,7 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
     };
     let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of("Episode", &name, item.parent_index_number, item.index_number) };
     let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
-    let mut ids = item.provider_ids.clone().map(|ids| ids.0).unwrap_or_default();
+    let mut ids = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
     if let Some(id) = found["id"].as_i64() {
         ids.insert("Tmdb".into(), id.to_string());
     }
@@ -231,7 +231,7 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
         .premiere_date(premiere)
         .year(release_year)
         .community_rating(rating)
-        .provider_ids(Some(db::Json(ids)))
+        .provider_ids(Some(LazyJson::from(ids.clone())))
         .await?;
     if let (Some(url), false) = (image(&found["still_path"], "original"), has_kind(item, "Primary")) {
         download_into(item, "Primary", &url).await?;

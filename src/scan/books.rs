@@ -11,7 +11,7 @@ use super::opf::{self, BookMeta};
 use super::{Counts, attach_people, covers, media_from_probe, music, probe};
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::api::images::store_bytes;
-use crate::models::{Item, Library, media_file};
+use crate::models::{Item, Library, LazyJson, media_file};
 
 /// The book extensions of Jellyfin's `BookResolver`.
 const EXTENSIONS: [&str; 9] = ["azw", "azw3", "cb7", "cbr", "cbt", "cbz", "epub", "mobi", "pdf"];
@@ -95,8 +95,8 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
 async fn apply(mut item: Item, meta: &BookMeta) -> laravel::Result<Item> {
     let name = meta.name.clone().unwrap_or_else(|| item.name.clone());
     let sort_name = meta.sort_name.clone().unwrap_or_else(|| Item::sort_key(&name));
-    let studios = (!meta.studios.is_empty()).then(|| db::Json(meta.studios.clone()));
-    let provider_ids = (!meta.provider_ids.is_empty()).then(|| db::Json(meta.provider_ids.clone()));
+    let studios = (!meta.studios.is_empty()).then(|| LazyJson::from(meta.studios.clone()));
+    let provider_ids = (!meta.provider_ids.is_empty()).then(|| LazyJson::from(meta.provider_ids.clone()));
     update!(item { name: name, sort_name: sort_name, year: meta.year, premiere_date: meta.premiere, overview: meta.overview.clone(), original_language: meta.original_language.clone(), original_title: meta.original_title.clone(), index_number: meta.index_number, community_rating: meta.community_rating, studios: studios, provider_ids: provider_ids }).await?;
     Ok(item)
 }

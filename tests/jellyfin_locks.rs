@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::models::{Item, User};
-use laravel::db;
+use app::models::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -51,12 +50,12 @@ async fn a_locked_item_is_not_refreshed(app: Application) -> laravel::Result<()>
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let auth = format!("MediaBrowser Token=\"{t}\"");
-    let tmdb = || Some(db::Json(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())])));
+    let tmdb = || Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())])));
     let locked = create!(Item { kind: "Movie", name: "Locked", sort_name: "locked", provider_ids: tmdb(), lock_data: true }).await?;
     app.post(format!("/Items/{}/Refresh?ReplaceAllMetadata=true", locked.id.simple())).header("authorization", &auth).await.assert_no_content();
     http.assert_nothing_sent();
 
-    let free = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: tmdb(), locked_fields: Some(db::Json(vec!["Name".to_owned()])) }).await?;
+    let free = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: tmdb(), locked_fields: Some(LazyJson::from(vec!["Name".to_owned()])) }).await?;
     app.post(format!("/Items/{}/Refresh?ReplaceAllMetadata=true", free.id.simple())).header("authorization", &auth).await.assert_no_content();
     http.assert_sent(|r| r.url().contains("tmdb.test/3/movie/348"));
     let shown = app.get(format!("/Items/{}", free.id.simple())).header("authorization", &auth).await.assert_ok().json();

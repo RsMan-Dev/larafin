@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use app::models::{Activity, Item, ItemPerson, Library, Person, Stored, User, UserItem};
+use app::models::{Activity, Item, ItemPerson, Library, Person, Stored, User, UserItem, LazyJson};
 use laravel::db;
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
@@ -135,7 +135,7 @@ async fn items_filter_by_exact_audio_and_subtitle_languages(app: Application) ->
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     film(&library, "Heat", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "fre" }, { "index": 2, "type": "Subtitle", "language": "eng" }])).await?;
     let mut thief = film(&library, "Thief", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "eng" }])).await?;
-    update!(thief { tags: Some(db::Json(vec!["Néo-noir".into(), "heist".into(), "Heist".into()])) }).await?;
+    update!(thief { tags: Some(LazyJson::from(vec!["Néo-noir".into(), "heist".into(), "Heist".into()])) }).await?;
     film(&library, "Collateral", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "und" }])).await?;
     let token = token(&app, &user).await;
 
@@ -241,7 +241,7 @@ async fn an_item_sends_its_links_and_empty_lists_and_a_series_only_a_stored_stat
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let mut heat = film(&library, "Heat", json!([])).await?;
     let ids = BTreeMap::from([("Imdb".to_owned(), "tt0113277".to_owned()), ("Tmdb".to_owned(), "949".to_owned())]);
-    update!(heat { provider_ids: Some(db::Json(ids)) }).await?;
+    update!(heat { provider_ids: Some(LazyJson::from(ids)) }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let token = token(&app, &user).await;
 

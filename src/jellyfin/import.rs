@@ -13,7 +13,7 @@ use self::data::ItemData;
 use self::extras::{Extra, extras};
 use self::libraries::{Library, libraries};
 use crate::config::services::Jellyfin;
-use crate::models::{Media, SeriesProgress};
+use crate::models::{LazyJson, Media, SeriesProgress};
 
 mod accounts;
 mod data;
@@ -305,7 +305,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         original_title: b.OriginalTitle,
         original_language: x.languages.get(&b.Id).cloned(),
         lock_data: x.locked.contains(&b.Id),
-        locked_fields: x.locked_fields.get(&b.Id).cloned().map(db::Json),
+        locked_fields: x.locked_fields.get(&b.Id).cloned().map(LazyJson::from),
         overview: b.Overview,
         tagline: b.Tagline,
         path: path,
@@ -323,15 +323,15 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         airs_after_season: x.airs.get(&b.Id).and_then(|a| a[1]),
         airs_before_episode: x.airs.get(&b.Id).and_then(|a| a[2]),
         size: b.Size,
-        studios: list(b.Studios).map(db::Json),
+        studios: list(b.Studios).map(LazyJson::from),
         clean_tags: tags.as_deref().map(crate::models::Item::clean_tags_of),
-        tags: tags.map(db::Json),
-        artists: list(b.Artists).map(db::Json),
-        album_artist_list: list(b.AlbumArtists).map(db::Json),
+        tags: tags.map(LazyJson::from),
+        artists: list(b.Artists).map(LazyJson::from),
+        album_artist_list: list(b.AlbumArtists).map(LazyJson::from),
         album: b.Album,
         open_access: open_access,
-        provider_ids: x.providers.get(&b.Id).cloned().map(db::Json),
-        remote_trailers: x.trailers.get(&b.Id).cloned().map(db::Json),
+        provider_ids: x.providers.get(&b.Id).cloned().map(LazyJson::from),
+        remote_trailers: x.trailers.get(&b.Id).cloned().map(LazyJson::from),
         images: x.images.get(&b.Id).cloned().map(db::Json),
         created_at: created(b.DateCreated.as_deref()),
         refreshed_at: b.DateLastRefreshed.as_deref().and_then(instant),

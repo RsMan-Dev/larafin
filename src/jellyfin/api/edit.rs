@@ -21,7 +21,7 @@ use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization::{self, Country, Culture, ParentalRating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
-use crate::models::{Genre, Image, Item, ItemGenre, User};
+use crate::models::{Genre, Image, Item, ItemGenre, LazyJson, User};
 use crate::policies::AdminPolicy;
 
 /// The fields of the client's item the editor can change; the client sends the whole item back.
@@ -96,7 +96,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
     let studios: Vec<String> = input.studios.into_iter().filter_map(|s| s.name).collect();
     let lock_data = input.lock_data.unwrap_or(false);
     let locked_fields = match input.locked_fields {
-        Some(fields) => Some(db::Json(fields.into_iter().filter(|f| Item::LOCKABLE.contains(&f.as_str())).collect::<Vec<String>>())),
+        Some(fields) => Some(LazyJson::from(fields.into_iter().filter(|f| Item::LOCKABLE.contains(&f.as_str())).collect::<Vec<String>>())),
         None => item.locked_fields.clone(),
     };
     let lock_changed = lock_data != item.lock_data;
@@ -116,9 +116,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .community_rating(input.community_rating)
         .critic_rating(input.critic_rating)
         .official_rating(blank(input.official_rating))
-        .tags(Some(db::Json(input.tags)))
-        .studios(Some(db::Json(studios)))
-        .provider_ids(input.provider_ids.map(db::Json))
+        .tags(Some(LazyJson::from(input.tags)))
+        .studios(Some(LazyJson::from(studios)))
+        .provider_ids(input.provider_ids.map(LazyJson::from))
         .lock_data(lock_data)
         .locked_fields(locked_fields)
         .await?;

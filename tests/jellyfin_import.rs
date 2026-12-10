@@ -1,3 +1,4 @@
+use app::models::LazyJson;
 use app::jellyfin::auth::hash;
 use app::jellyfin::import::run;
 use laravel::db::{self, col};
@@ -346,9 +347,9 @@ async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
     run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
     let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
-    assert_eq!((alien.lock_data, alien.locked_fields.as_ref().map(|f| f.0.clone())), (true, Some(vec!["Name".to_owned(), "Overview".to_owned()])));
+    assert_eq!((alien.lock_data, alien.locked_fields.as_ref().map(|f| f.value().clone())), (true, Some(vec!["Name".to_owned(), "Overview".to_owned()])));
 
-    alien.update().lock_data(false).locked_fields(Some(db::Json(vec!["Genres".to_owned()]))).await?;
+    alien.update().lock_data(false).locked_fields(Some(LazyJson::from(vec!["Genres".to_owned()]))).await?;
     let counts = app::jellyfin::export::run().await?;
     assert!(counts.locks > 0, "our items are written with their locks");
     let jellyfin_id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien")).value("Id").await?.expect("the film is in Jellyfin");
@@ -376,7 +377,7 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     let horror = laravel::model::create!(app::models::Genre { name: "Horreur" }).await?;
     alien.genres().attach(&horror).await?;
     let providers = std::collections::BTreeMap::from([("Imdb".to_owned(), "tt0078748".to_owned())]);
-    alien.update().name("Alien (1979)".to_owned()).overview(Some("x".to_owned())).official_rating(Some("R".to_owned())).tags(Some(db::Json(vec!["culte".to_owned()]))).studios(Some(db::Json(vec!["Fox".to_owned()]))).provider_ids(Some(db::Json(providers))).refreshed_at(Some("2026-01-02T03:04:05Z".parse::<laravel::time::Timestamp>().unwrap())).await?;
+    alien.update().name("Alien (1979)".to_owned()).overview(Some("x".to_owned())).official_rating(Some("R".to_owned())).tags(Some(LazyJson::from(vec!["culte".to_owned()]))).studios(Some(LazyJson::from(vec!["Fox".to_owned()]))).provider_ids(Some(LazyJson::from(providers))).refreshed_at(Some("2026-01-02T03:04:05Z".parse::<laravel::time::Timestamp>().unwrap())).await?;
     let counts = app::jellyfin::export::run().await?;
     assert!(counts.metadata > 0, "our items are written with their metadata");
     let id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien (1979)")).value("Id").await?.expect("the film is in Jellyfin");

@@ -13,7 +13,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Document, Genre, Image, Library, Media, Person, Stored, UserItem};
+use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, Stored, UserItem};
 
 #[larafin_macros::extend_serialize]
 #[model(searchable, hooks)]
@@ -72,32 +72,32 @@ pub struct Item {
     #[serde(skip)]
     pub size: Option<i64>,
     #[serde(skip)]
-    pub studios: Option<db::Json<Vec<String>>>,
+    pub studios: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
-    pub tags: Option<db::Json<Vec<String>>>,
+    pub tags: Option<LazyJson<Vec<String>>>,
     /// `tags` through `search_key`, kept by the hooks: what blocked and allowed tags are matched against.
     #[serde(skip)]
-    pub clean_tags: Option<db::Json<Vec<String>>>,
+    pub clean_tags: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
-    pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
+    pub provider_ids: Option<LazyJson<BTreeMap<String, String>>>,
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
     #[default]
     #[serde(skip)]
     pub lock_data: bool,
     /// Jellyfin's `LockedFields`: the metadata fields no provider rewrites.
     #[serde(skip)]
-    pub locked_fields: Option<db::Json<Vec<String>>>,
+    pub locked_fields: Option<LazyJson<Vec<String>>>,
     /// When the item was last refreshed or identified; null until then. `AutomaticRefreshIntervalDays` reads it.
     #[serde(skip)]
     pub refreshed_at: Option<Timestamp>,
     /// Jellyfin's `RemoteTrailers` of a movie or series, kept by the import; null when there are none.
     #[default]
     #[serde(skip)]
-    pub remote_trailers: Option<db::Json<Vec<Trailer>>>,
+    pub remote_trailers: Option<LazyJson<Vec<Trailer>>>,
     /// A photo's EXIF facts, kept by the scan; null when the file has none.
     #[default]
     #[serde(skip)]
-    pub photo: Option<db::Json<PhotoInfo>>,
+    pub photo: Option<LazyJson<PhotoInfo>>,
     #[serde(skip)]
     pub images: Option<db::Json<Vec<Image>>>,
     /// The document holding the probe's `Media`, read through `media`.
@@ -150,11 +150,11 @@ pub struct Item {
     /// The artists of a track, or of an album (music libraries only).
     #[default]
     #[serde(skip)]
-    pub artists: Option<db::Json<Vec<String>>>,
+    pub artists: Option<LazyJson<Vec<String>>>,
     /// An album's own artists (its `AlbumArtist`), where `artists` is the union of its tracks'.
     #[default]
     #[serde(skip)]
-    pub album_artist_list: Option<db::Json<Vec<String>>>,
+    pub album_artist_list: Option<LazyJson<Vec<String>>>,
     /// A track's or an album's ReplayGain in dB (`REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN`).
     #[default]
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_f32")]
@@ -286,7 +286,7 @@ impl Hooks for Item {
             item.set(Item::search_name, key);
         }
         if let Some(Some(tags)) = item.get(Item::tags) {
-            item.set(Item::clean_tags, Some(Item::clean_tags_of(tags)));
+            item.set(Item::clean_tags, Some(Item::clean_tags_of(tags).into()));
         }
         Ok(())
     }
@@ -296,7 +296,7 @@ impl Hooks for Item {
             self.search_name = Item::search_key(&self.name);
         }
         if changes.has(Item::tags) {
-            self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags));
+            self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags).into());
         }
         Ok(())
     }

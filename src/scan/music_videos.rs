@@ -2,7 +2,6 @@
 
 use std::collections::HashSet;
 
-use laravel::db;
 use laravel::model::update;
 use serde_json::Value;
 
@@ -10,7 +9,7 @@ use super::music::tags;
 use super::probe::Probe;
 use super::nfo::read_nfo;
 use super::is_video;
-use crate::models::{Item, Library, media_file};
+use crate::models::{Item, LazyJson, Library, media_file};
 
 /// The kind of a video of a library: a clip is a `MusicVideo`, a file at the root of a mixed library a `Video`, else a `Movie`.
 pub(super) fn kind(library: &Library, at_root: bool) -> &'static str {
@@ -46,7 +45,7 @@ pub(super) async fn enrich(mut item: Item, info: &Probe, options: &Value, nfo_pa
     let artists = if nfo.artists.is_empty() { tags.artists } else { nfo.artists };
     let year = item.year.or(tags.year);
     let album = nfo.album.or(tags.album);
-    update!(item { artists: (!artists.is_empty()).then_some(db::Json(artists)), year: year, album: album }).await?;
+    update!(item { artists: (!artists.is_empty()).then_some(LazyJson::from(artists)), year: year, album: album }).await?;
     Ok(item)
 }
 

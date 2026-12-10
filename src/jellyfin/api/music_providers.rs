@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::edit::{add_image, sync_genres};
 use super::images::store_bytes;
 use super::providers::enabled;
-use crate::models::{Item, Library};
+use crate::models::{Item, LazyJson, Library};
 
 /// The key Jellyfin ships for TheAudioDB (`AudioDbArtistProvider.ApiKey`).
 const AUDIODB: &str = "https://www.theaudiodb.com/api/v1/json/195003";
@@ -131,7 +131,7 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
         false => first(&url, &[]).await?,
     };
     let Some(found) = found else {
-        item.update().provider_ids(Some(db::Json(ids))).await?;
+        item.update().provider_ids(Some(LazyJson::from(ids))).await?;
         return Ok(());
     };
     let (prefix, year, images): (&str, &str, &[(&str, &str)]) = if artist { ("strBiography", "intFormedYear", ARTIST_PICTURES) } else { ("strDescription", "intYearReleased", ALBUM_PICTURES) };
@@ -143,7 +143,7 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
     }
     let overview = found.localized(prefix, language).filter(|_| !item.locked("Overview") && (replace || item.overview.is_none())).or(item.overview.clone());
     let year = found.text(year).and_then(|y| y.parse().ok()).filter(|_| replace || item.year.is_none()).or(item.year);
-    item.update().provider_ids(Some(db::Json(ids))).overview(overview).year(year).await?;
+    item.update().provider_ids(Some(LazyJson::from(ids))).overview(overview).year(year).await?;
     let genres: Vec<String> = ["strGenre", "strSubGenre"].iter().filter_map(|g| found.text(g)).map(str::to_owned).collect();
     if !genres.is_empty() && !item.locked("Genres") && (replace || item.genres().get().await?.is_empty()) {
         sync_genres(&item, &genres).await?;

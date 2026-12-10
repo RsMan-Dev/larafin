@@ -43,8 +43,8 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
         for item in &ours {
             let mut fields = Values::new();
             let genres: Vec<String> = item.genres.try_loaded().into_iter().flatten().map(|g| g.name.clone()).collect();
-            let studios: Vec<String> = item.studios.as_ref().map(|s| s.0.clone()).unwrap_or_default();
-            let tags: Vec<String> = item.tags.as_ref().map(|t| t.0.clone()).unwrap_or_default();
+            let studios: Vec<String> = item.studios.as_ref().map(|s| s.value().clone()).unwrap_or_default();
+            let tags: Vec<String> = item.tags.as_ref().map(|t| t.value().clone()).unwrap_or_default();
             put(&mut fields, &columns, "Name", item.name.as_str());
             put(&mut fields, &columns, "SortName", item.sort_name.as_str());
             put(&mut fields, &columns, "OriginalTitle", item.original_title.clone());
@@ -79,7 +79,7 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
             table("BaseItemProviders").filter(col("ItemId").is_in(texts.clone())).delete().await?;
             let mut rows = Vec::new();
             for item in &ours {
-                for (provider, value) in item.provider_ids.iter().flat_map(|p| p.0.iter()) {
+                for (provider, value) in item.provider_ids.iter().flat_map(|p| p.value().iter()) {
                     rows.push(values! { ItemId: items[&item.id].as_str(), ProviderId: provider.as_str(), ProviderValue: value.as_str() });
                 }
             }
@@ -95,8 +95,8 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
             for item in &ours {
                 let text = items[&item.id].clone();
                 let named: Vec<(i64, String)> = item.genres.try_loaded().into_iter().flatten().map(|g| (2, g.name.clone()))
-                    .chain(item.studios.iter().flat_map(|s| s.0.iter().map(|n| (3, n.clone()))))
-                    .chain(item.tags.iter().flat_map(|t| t.0.iter().map(|n| (4, n.clone())))).collect();
+                    .chain(item.studios.iter().flat_map(|s| s.value().iter().map(|n| (3, n.clone()))))
+                    .chain(item.tags.iter().flat_map(|t| t.value().iter().map(|n| (4, n.clone())))).collect();
                 for (kind, name) in named {
                     let id = match by_name.get(&(kind, name.clone())) {
                         Some(id) => id.clone(),
