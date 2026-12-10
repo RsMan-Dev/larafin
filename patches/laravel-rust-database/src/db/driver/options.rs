@@ -439,7 +439,10 @@ mod tests {
         assert_eq!((options.pipeline_lanes, options.pipeline_per_task), (8, true));
 
         let options = parse_postgres_url("postgres://u@h/db").unwrap();
-        assert_eq!((options.pipeline_lanes, options.pipeline_per_task), (0, false));
+        assert_eq!((options.pipeline_lanes, options.pipeline_per_task), (32, true));
+
+        let options = parse_postgres_url("postgres://u@h/db?pipeline_lanes=0").unwrap();
+        assert_eq!(options.pipeline_lanes, 0);
 
         assert!(parse_postgres_url("postgres://u@h/db?pipeline_lanes=x").is_err());
         assert!(parse_postgres_url("postgres://u@h/db?pipeline_per_task=yes").is_err());

@@ -583,9 +583,9 @@ pub struct PostgresOptions {
     /// Maximum prepared statements cached per physical connection. Defaults to `100`.
     /// Set to `0` for transaction-mode poolers that don't support named prepared statements.
     pub statement_cache_capacity: usize,
-    /// Connections that plain reads outside transactions share for pipelining. Defaults to `0`, which turns it off.
+    /// Connections that plain reads outside transactions share for pipelining. Defaults to `32`; `0` turns it off.
     pub pipeline_lanes: usize,
-    /// Keeps one task's reads on one lane, so they pipeline on one socket. Defaults to `false`.
+    /// Keeps one task's reads on one lane, so they pipeline on one socket. Defaults to `true`.
     pub pipeline_per_task: bool,
 }
 
@@ -615,8 +615,8 @@ impl PostgresOptions {
             application_name: None,
             options: None,
             statement_cache_capacity: 100,
-            pipeline_lanes: 0,
-            pipeline_per_task: false,
+            pipeline_lanes: 32,
+            pipeline_per_task: true,
         }
     }
 

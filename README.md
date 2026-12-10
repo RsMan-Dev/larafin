@@ -87,7 +87,7 @@ services:
       APP_URL: ${APP_URL:-http://localhost:8096}
       DB_CONNECTION: postgres
       # Through PostgreSQL's Unix socket, shared by the `pgsocket` volume: no TCP stack per query.
-      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql&pipeline_lanes=32&pipeline_per_task=true
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql
     # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
     entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
