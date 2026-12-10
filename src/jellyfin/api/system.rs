@@ -79,7 +79,20 @@ pub struct Info {
 
 /// The wizard runs until the first account exists.
 pub async fn public_info(server: Section<Server>) -> laravel::Result<Json<PublicInfo>> {
-    Ok(Json(public_info_of(&server, User::query().count().await? > 0)))
+    Ok(Json(public_info_of(&server, wizard_completed().await?)))
+}
+
+/// Clients ping this constantly: once an account exists, remembered for a minute instead of counting users each time.
+async fn wizard_completed() -> laravel::Result<bool> {
+    let memory = laravel::cache::store("memory")?;
+    if memory.get::<bool>("jellyfin.wizard_completed").await?.unwrap_or(false) {
+        return Ok(true);
+    }
+    let done = User::query().count().await? > 0;
+    if done {
+        memory.put("jellyfin.wizard_completed", true, 1.minutes()).await?;
+    }
+    Ok(done)
 }
 
 pub async fn info(Authenticated(_): Authenticated<User>, server: Section<Server>) -> Json<Info> {
