@@ -218,11 +218,11 @@ function codecProfiles(s: Settings): CodecProfile[] {
     const interlaced = notInterlaced ? [cond('IsInterlaced', 'NotEquals', 'true')] : [];
     const cap = videoCap();
     const bitrate = cap ? [cond('VideoBitrate', 'LessThanEqual', String(cap), true)] : [];
-    if (safari && s.hi10p) out.push({ Type: 'Video', Container: 'hls', SubContainer: 'mp4', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', `${l.h264Profiles}|high 10`)] });
     const h264 = [cond('VideoProfile', 'EqualsAny', l.h264Profiles), cond('VideoRangeType', 'EqualsAny', sdr), cond('VideoLevel', 'LessThanEqual', String(l.h264Level)), ...notAnamorphic, ...interlaced, ...bitrate];
-    out.push({ Type: 'Video', Codec: 'h264', Conditions: h264 });
     // On iOS 12 and older, the TS and fMP4 H.264 stop at level 4.2.
     if (ios && b.iosVersion < 13) for (const Container of ['ts', 'mp4']) out.push({ Type: 'Video', Codec: 'h264', Container, Conditions: [...h264.filter((c) => c.Property !== 'VideoLevel'), cond('VideoLevel', 'LessThanEqual', '42')] });
+    if (safari && s.hi10p) out.push({ Type: 'Video', Container: 'hls', SubContainer: 'mp4', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', `${l.h264Profiles}|high 10`)] });
+    out.push({ Type: 'Video', Codec: 'h264', Conditions: h264 });
     if (web0s && b.doVi) out.push({ Type: 'Video', Container: `-${(b.web0sVersion >= 25 ? ['mp4', 'ts', 'mkv'] : ['mp4', 'ts']).join(',')}`, Codec: 'hevc', Conditions: [cond('VideoRangeType', 'EqualsAny', hevcRanges.split('|').filter((v) => !v.startsWith('DOVI')).join('|'))] });
     const safariHevc = safari ? [cond('VideoCodecTag', 'EqualsAny', 'hvc1|dvh1', true), cond('VideoFramerate', 'LessThanEqual', '60', true)] : [];
     out.push({ Type: 'Video', Codec: 'hevc', Conditions: [cond('VideoProfile', 'EqualsAny', l.hevcProfiles), cond('VideoRangeType', 'EqualsAny', hevcRanges), cond('VideoLevel', 'LessThanEqual', String(l.hevcLevel)), ...notAnamorphic, ...interlaced, ...safariHevc, ...bitrate] });
