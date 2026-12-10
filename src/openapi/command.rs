@@ -4,8 +4,7 @@ use laravel::console::{Console, command};
 /// Print the OpenAPI document of the routes whose handlers are wrapped in `api`.
 #[command("route:openapi")]
 async fn route_openapi(
-    /// The document's version, in its `info` object.
-    #[arg(long, default_value = "1.0.0")]
+    #[arg(long, default_value = "1.0.0", help = "The document's version, in its `info` object.")]
     api_version: String,
     app: &Application,
     console: &mut Console,

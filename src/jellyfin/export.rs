@@ -87,8 +87,7 @@ async fn write() -> laravel::Result<Counts> {
 /// Going back to Jellyfin: run it with Jellyfin stopped, then with `--server` once it runs, then stopped again for the reading state.
 #[command("jellyfin:export")]
 async fn export(
-    /// Jellyfin's URL: takes back the settings, libraries, collections and playlists through its API, and scans.
-    #[arg(long)]
+    #[arg(long, help = "Jellyfin's URL: takes back the settings, libraries, collections and playlists through its API, and scans.")]
     server: Option<String>,
     console: &mut Console,
 ) -> laravel::Result<u8> {

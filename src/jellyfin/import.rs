@@ -158,8 +158,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
 
 #[command("jellyfin:import")]
 async fn import(
-    /// Replace the users and reading state already imported.
-    #[arg(long)]
+    #[arg(long, help = "Replace the users and reading state already imported.")]
     fresh: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {

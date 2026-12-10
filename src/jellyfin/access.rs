@@ -87,7 +87,8 @@ fn remote_allowed(ip: IpAddr, net: &serde_json::Value) -> bool {
 type Stamp = Option<(std::time::SystemTime, u64)>;
 
 /// The sections read, by file, with the date and size they were read at.
-static SAVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, (Stamp, std::sync::Arc<serde_json::Value>)>>> = std::sync::LazyLock::new(Default::default);
+type Section = (Stamp, std::sync::Arc<serde_json::Value>);
+static SAVED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, Section>>> = std::sync::LazyLock::new(Default::default);
 
 /// A dashboard section as saved, parsed again only when its file changes: some callers ask on every request, and the
 /// worker sees what the web process writes.
