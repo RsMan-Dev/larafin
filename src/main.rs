@@ -5,7 +5,7 @@ use std::process::ExitCode;
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
-    app::config::server::draw_id();
+    app::config::server::server_id();
     let code = app::configure().run();
     if app::jellyfin::api::maintenance::restarting() {
         if let Err(error) = app::jellyfin::api::backup::restore_pending() {

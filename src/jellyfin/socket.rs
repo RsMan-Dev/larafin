@@ -5,14 +5,12 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
-use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
-use crate::config::server::Server;
 use crate::models::Device;
 
 /// Open sockets by session (device row) id, with their user.
@@ -59,20 +57,19 @@ pub fn connected(session: i64) -> bool {
 }
 
 /// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
-pub async fn open(server: Section<Server>, upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
+pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
     let device = crate::jellyfin::auth::device(&request).await?;
     // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the database.
     let (hand, socket) = tokio::sync::oneshot::channel();
-    let server = (*server).clone();
     laravel::task::spawn(async move {
         if let Ok(socket) = socket.await {
-            serve(socket, device, server).await;
+            serve(socket, device).await;
         }
     });
     Ok(Response::from_http(upgrade.on_upgrade(move |socket| async move { drop(hand.send(socket)) })))
 }
 
-async fn serve(mut socket: WebSocket, device: Device, server: Server) {
+async fn serve(mut socket: WebSocket, device: Device) {
     let (out, mut outbox) = unbounded_channel::<String>();
     OPEN.lock().unwrap_or_else(PoisonError::into_inner).insert(device.id, (device.user_id, out.clone()));
     let mut sessions: Option<tokio::task::JoinHandle<()>> = None;
@@ -89,7 +86,7 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
                     Some("KeepAlive") => drop(out.send(message("KeepAlive", ()))),
                     Some("SessionsStart") => {
                         let every = msg["Data"].as_str().and_then(|d| d.split(',').nth(1)?.parse().ok()).unwrap_or(1500u64).max(500);
-                        if let Some(t) = sessions.replace(laravel::task::spawn(push_sessions(device.user_id, out.clone(), every, server.clone()))) { t.abort() }
+                        if let Some(t) = sessions.replace(laravel::task::spawn(push_sessions(device.user_id, out.clone(), every))) { t.abort() }
                     }
                     Some("SessionsStop") => drop(sessions.take().map(|t| t.abort())),
                     _ => {}
@@ -108,10 +105,10 @@ async fn serve(mut socket: WebSocket, device: Device, server: Server) {
 }
 
 /// The dashboard's live session list, as `GET /sessions` would answer it.
-async fn push_sessions(user: Uuid, out: UnboundedSender<String>, every_ms: u64, server: Server) {
+async fn push_sessions(user: Uuid, out: UnboundedSender<String>, every_ms: u64) {
     loop {
         if let Ok(Some(me)) = crate::models::User::find(user).await
-            && let Ok((view, list)) = crate::jellyfin::api::dashboard::session_list(&me, None, &server).await
+            && let Ok((view, list)) = crate::jellyfin::api::dashboard::session_list(&me, None).await
             && out.send(view.scope(|| message("Sessions", list))).is_err()
         {
             return;

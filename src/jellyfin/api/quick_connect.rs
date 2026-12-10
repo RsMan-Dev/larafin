@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use laravel::cache;
-use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::ValidRequest;
@@ -192,9 +191,9 @@ pub struct SecretInput {
 }
 
 /// `POST /users/authenticate_with_quick_connect`: signs in once, then the secret is spent.
-pub async fn authenticate(server: Section<Server>, input: ValidRequest<SecretInput>) -> laravel::Result<Scoped<UserView, SignIn>> {
+pub async fn authenticate(input: ValidRequest<SecretInput>) -> laravel::Result<Scoped<UserView, SignIn>> {
     let user = redeem(&input.secret).await?.or_abort(401)?;
-    sign_in(&user, input.request(), &server).await
+    sign_in(&user, input.request()).await
 }
 
 /// The enabled user who approved `secret`, once: the secret is then spent.

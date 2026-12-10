@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-use crate::config::server::Server;
+use crate::config::server::{Server, server_id};
 use crate::jellyfin::configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
@@ -37,7 +37,7 @@ pub fn public_info_of(server: &Server, startup_wizard_completed: bool) -> Public
         version: VERSION,
         product_name: "Jellyfin Server",
         operating_system: "",
-        id: server.id.clone(),
+        id: server_id().to_owned(),
         startup_wizard_completed,
     }
 }

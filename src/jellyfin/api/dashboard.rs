@@ -20,7 +20,7 @@ use serde_json::Value;
 
 use crate::jellyfin::configuration::{BrandingOptions, BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
 use crate::jellyfin::scoped::Scoped;
-use crate::config::server::Server;
+use crate::config::server::{Server, server_id};
 use crate::jellyfin::{auth, resources};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::socket;
@@ -350,8 +350,8 @@ pub struct Session {
 }
 
 /// `GET /Sessions?deviceId=`: one session per signed-in device; we keep no playback state for remote control.
-pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Vec<Session>>> {
-    let (view, mut list) = session_list(&me, q.active_within_seconds, &server).await?;
+pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Scoped<ItemView, Vec<Session>>> {
+    let (view, mut list) = session_list(&me, q.active_within_seconds).await?;
     if let Some(device) = q.device_id {
         list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
     }
@@ -370,7 +370,7 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
 pub static BOOTED: std::sync::LazyLock<i64> = std::sync::LazyLock::new(|| laravel::now().timestamp().as_second());
 
 /// The sessions `me` may see, as Jellyfin's in-memory list: devices active since the server started.
-pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server: &Server) -> laravel::Result<(ItemView, Vec<Session>)> {
+pub async fn session_list(me: &User, active_within_seconds: Option<i64>) -> laravel::Result<(ItemView, Vec<Session>)> {
     let now = laravel::now().timestamp().as_second();
     let admin = AdminPolicy::manage(me);
     let users = user_names().await?;
@@ -386,12 +386,12 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>, server:
     let (mut shown_ids, added, reported, mut playing) = super::remote::session_state(&ids).await?;
     shown_ids.extend(playing.iter().map(|p| p.as_ref().map(|p| p.item)));
     // One query renders both the viewed and the played items.
-    let (view, mut viewing) = super::remote::now_viewing_of(&shown_ids, me, server).await?;
+    let (view, mut viewing) = super::remote::now_viewing_of(&shown_ids, me).await?;
     let now_playing = viewing.split_off(ids.len());
     let states = playing.iter_mut().map(|p| p.take().map(|p| (p.state, p.checked_in, p.queue, p.playlist_item_id)).unwrap_or_else(|| (PlayState::default(), resources::NEVER.to_owned(), Vec::new(), None)));
     let list = visible.into_iter().zip(viewing).zip(added).zip(reported).zip(now_playing.into_iter().zip(states)).map(|(((((d, user), now_viewing_item), additional_users), capabilities), (now_playing_item, (play_state, last_playback_check_in, now_playing_queue, playlist_item_id)))| Session {
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
-        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server.id.clone(),
+        device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server_id().to_owned(),
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
         is_active: true, supports_media_control: capabilities.supports_media_control && socket::connected(d.id),
         supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,

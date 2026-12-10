@@ -177,7 +177,7 @@ async fn import(
     console.line(format!("{counts:?}"));
     // The clients know the server by Jellyfin's ServerId: a new one makes them sign in again.
     if let Some(id) = crate::config::server::jellyfin_id(Path::new(&jellyfin.config_dir))
-        && id != config.section::<crate::config::server::Server>().id
+        && id != crate::config::server::server_id()
     {
         crate::config::server::keep_id(&id)?;
         console.line(format!("ServerId kept from Jellyfin: {id}. If SERVER_ID is set in the environment or .env, set it to this value."));
