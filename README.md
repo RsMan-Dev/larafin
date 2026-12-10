@@ -147,6 +147,8 @@ Then run `docker compose pull && docker compose up -d`.
 
 Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#results) show both engines.
 
+PostgreSQL trades memory for speed on the heavier routes (searches, sorted listings, Similar): its planner and indexes do those faster, while SQLite stays as fast on the many small reads. Larafin pipelines its reads over 32 shared PostgreSQL connections by default, about 600 MiB of PostgreSQL memory under load. On a small machine, add `&pipeline_lanes=8` to `DATABASE_URL` (about 170 MiB, around a third less throughput), or stay on SQLite.
+
 ### First start
 
 On a new database Larafin creates no account. The Compose file runs `larafin migrate --force` before the server starts, then `/web` opens the setup wizard: language, first administrator, libraries, settings, remote access, and finish. Until the first account exists, `/web` and `/web/login` redirect to the wizard, and anyone who can reach the port can create the administrator. Finish setup before you expose the port, or publish it on loopback only (`127.0.0.1:8096:8096`).
