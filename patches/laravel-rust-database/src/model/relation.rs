@@ -599,19 +599,22 @@ impl<M: Model, N: Model> Loader<M> for Eager<M, N> {
 
     fn fetch<'a>(
         &'a self,
-        models: &'a [&mut M],
+        models: &mut [&mut M],
+        missing: bool,
         location: &'static Location<'static>,
     ) -> Option<BoxFuture<'a, Result<Box<dyn Any + Send>>>> {
-        self.relation.fetch(models, self.related.query.clone(), location)
+        self.relation
+            .fetch(models, self.related.query.clone(), missing, location)
     }
 
     fn attach<'a>(
         &'a self,
         models: &'a mut [&mut M],
         fetched: Box<dyn Any + Send>,
+        missing: bool,
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
-        self.relation.attach(models, fetched, location)
+        self.relation.attach(models, fetched, missing, location)
     }
 
     fn load_missing<'a>(
@@ -646,12 +649,24 @@ struct Aggregated<M: Model, N: Model> {
     aggregate: Aggregate,
 }
 
-impl<M: Model, N: Model> Loader<M> for Aggregated<M, N> {
-    fn load<'a>(&'a self, models: &'a mut [&mut M], location: &'static Location<'static>) -> BoxFuture<'a, Result<()>> {
+impl<M: Model, N: Model> Aggregated<M, N> {
+    async fn run(&self, models: &mut [&mut M], missing: bool, location: &'static Location<'static>) -> Result<()> {
         let query = self.eager.related.query.clone();
+        let fetched = self
+            .eager
+            .relation
+            .aggregate_fetch(models, query, &self.aggregate, missing, location)
+            .await?;
         self.eager
             .relation
-            .aggregate(models, query, &self.aggregate, false, location)
+            .aggregate_attach(models, fetched, &self.aggregate, location)
+            .await
+    }
+}
+
+impl<M: Model, N: Model> Loader<M> for Aggregated<M, N> {
+    fn load<'a>(&'a self, models: &'a mut [&mut M], location: &'static Location<'static>) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.run(models, false, location))
     }
 
     fn load_missing<'a>(
@@ -659,10 +674,33 @@ impl<M: Model, N: Model> Loader<M> for Aggregated<M, N> {
         models: &'a mut [&mut M],
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.run(models, true, location))
+    }
+
+    fn fetch<'a>(
+        &'a self,
+        models: &mut [&mut M],
+        missing: bool,
+        location: &'static Location<'static>,
+    ) -> Option<BoxFuture<'a, Result<Box<dyn Any + Send>>>> {
         let query = self.eager.related.query.clone();
+        Some(
+            self.eager
+                .relation
+                .aggregate_fetch(models, query, &self.aggregate, missing, location),
+        )
+    }
+
+    fn attach<'a>(
+        &'a self,
+        models: &'a mut [&mut M],
+        fetched: Box<dyn Any + Send>,
+        _missing: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<()>> {
         self.eager
             .relation
-            .aggregate(models, query, &self.aggregate, true, location)
+            .aggregate_attach(models, fetched, &self.aggregate, location)
     }
 
     fn merge(&self, later: &dyn Loader<M>) -> Option<Arc<dyn Loader<M>>> {
@@ -935,21 +973,43 @@ impl<M: Model> Builder<M> {
     }
 }
 
-/// Runs each loader over `models`.
+/// Runs each loader over `models`, or over the models that lack its relation when `missing` is
+/// set. Every loader that can split reads its rows at once, then each loader puts them in order.
 pub(super) async fn load_all<M>(
     loaders: &[Arc<dyn Loader<M>>],
     models: &mut [M],
     location: &'static Location<'static>,
 ) -> Result<()> {
+    let mut models: Vec<&mut M> = models.iter_mut().collect();
+    load_phased(loaders, &mut models, false, location).await
+}
+
+/// Runs each loader over `models` like `load_all`, or like `load_missing` when `missing` is set.
+pub(super) async fn load_phased<M>(
+    loaders: &[Arc<dyn Loader<M>>],
+    models: &mut [&mut M],
+    missing: bool,
+    location: &'static Location<'static>,
+) -> Result<()> {
     if models.is_empty() {
         return Ok(());
     }
-    let mut models: Vec<&mut M> = models.iter_mut().collect();
-    let shared: &[&mut M] = &models;
+    // Concurrent reads only pay on pipelined connections; a pool or SQLite runs them one after another.
+    // shortcut: one switch for every connection, from DB_PIPELINE_LANES; per connection once several drivers mix.
+    if !crate::db::pipelined() {
+        for loader in loaders {
+            if missing {
+                loader.load_missing(models, location).await?;
+            } else {
+                loader.load(models, location).await?;
+            }
+        }
+        return Ok(());
+    }
     let (indices, fetches): (Vec<usize>, Vec<_>) = loaders
         .iter()
         .enumerate()
-        .filter_map(|(index, loader)| loader.fetch(shared, location).map(|fetch| (index, fetch)))
+        .filter_map(|(index, loader)| loader.fetch(models, missing, location).map(|fetch| (index, fetch)))
         .unzip();
     let fetched = try_join_all(fetches).await?;
     let mut results: Vec<Option<Box<dyn Any + Send>>> = loaders.iter().map(|_| None).collect();
@@ -957,9 +1017,10 @@ pub(super) async fn load_all<M>(
         results[index] = Some(rows);
     }
     for (loader, rows) in loaders.iter().zip(results) {
-        match rows {
-            Some(rows) => loader.attach(&mut models, rows, location).await?,
-            None => loader.load(&mut models, location).await?,
+        match (rows, missing) {
+            (Some(rows), _) => loader.attach(models, rows, missing, location).await?,
+            (None, true) => loader.load_missing(models, location).await?,
+            (None, false) => loader.load(models, location).await?,
         }
     }
 
@@ -1144,15 +1205,8 @@ impl<M: Model> ModelList<M> for [M] {
         let location = Location::caller();
         let loaders = relations.__with(__query::<M>()).eager;
         Box::pin(async move {
-            if self.is_empty() {
-                return Ok(());
-            }
             let mut models: Vec<&mut M> = self.iter_mut().collect();
-            for loader in &loaders {
-                loader.load_missing(&mut models, location).await?;
-            }
-
-            Ok(())
+            load_phased(&loaders, &mut models, true, location).await
         })
     }
 
@@ -1229,22 +1283,25 @@ pub trait AnyRelation<P: Model, N: Model>: Send + Sync + 'static {
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>>;
 
-    /// Reads the rows that `load` would put into `parents`, without changing them, for
-    /// [`attach`](Self::attach). `None` when the relation can't split.
+    /// Reads the rows that `load` would put into `parents`, for the parents that `missing`
+    /// selects, without keeping them, for [`attach`](Self::attach). `None` when the relation can't
+    /// split.
     fn fetch<'a>(
         &'a self,
-        _parents: &'a [&mut P],
+        _parents: &mut [&mut P],
         _query: Builder<N>,
+        _missing: bool,
         _location: &'static Location<'static>,
     ) -> Option<BoxFuture<'a, Result<Box<dyn Any + Send>>>> {
         None
     }
 
-    /// Puts the rows that [`fetch`](Self::fetch) read into `parents`.
+    /// Puts the rows that [`fetch`](Self::fetch) read into the parents that it selected.
     fn attach<'a>(
         &'a self,
         _parents: &'a mut [&mut P],
         _fetched: Box<dyn Any + Send>,
+        _missing: bool,
         _location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(std::future::ready(Err(crate::error::fail(
@@ -1252,14 +1309,24 @@ pub trait AnyRelation<P: Model, N: Model>: Send + Sync + 'static {
         ))))
     }
 
-    /// Computes `aggregate` from the related rows of `parents`. When `missing` is set, it only
-    /// computes it for the parents that don't hold it yet.
-    fn aggregate<'a>(
+    /// Reads what [`aggregate_attach`](Self::aggregate_attach) puts for `aggregate`, for the parents
+    /// that `missing` selects.
+    fn aggregate_fetch<'a>(
+        &'a self,
+        parents: &mut [&mut P],
+        query: Builder<N>,
+        aggregate: &Aggregate,
+        missing: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<Box<dyn Any + Send>>>;
+
+    /// Puts the aggregate that [`aggregate_fetch`](Self::aggregate_fetch) read into the parents it
+    /// selected.
+    fn aggregate_attach<'a>(
         &'a self,
         parents: &'a mut [&mut P],
-        query: Builder<N>,
+        fetched: Box<dyn Any + Send>,
         aggregate: &'a Aggregate,
-        missing: bool,
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>>;
 
@@ -2073,12 +2140,19 @@ where
             .collect()
     }
 
-    /// Returns the parents whose field doesn't meet `holds`.
-    fn lacking<'p>(&self, parents: &'p mut [&mut P], holds: impl Fn(&mut S) -> bool) -> Vec<&'p mut P> {
+    /// Returns the indices of the parents that a load writes to, with the parents themselves: all
+    /// of them, or when `missing` is set, those whose field doesn't meet `holds`.
+    fn targets<'p>(
+        &self,
+        parents: &'p mut [&mut P],
+        missing: bool,
+        holds: impl Fn(&mut S) -> bool,
+    ) -> (Vec<usize>, Vec<&'p mut P>) {
         parents
             .iter_mut()
-            .filter_map(|parent| (!holds((self.field)(parent))).then_some(&mut **parent))
-            .collect()
+            .enumerate()
+            .filter_map(|(index, parent)| (!missing || !holds((self.field)(parent))).then_some((index, &mut **parent)))
+            .unzip()
     }
 
     /// Puts each parent's related models into its field. Parents that share a key get copies.
@@ -2111,28 +2185,80 @@ where
         Ok(())
     }
 
-    /// Reads the relation's rows for `parents` without changing them.
-    async fn fetch_into(
+    /// Reads the rows of `query` for `keys`, the keys of the parents that a load writes to.
+    async fn fetch_related(
         &self,
-        parents: &[&mut P],
+        keys: Vec<K>,
         query: Builder<N>,
         location: &'static Location<'static>,
     ) -> Result<Vec<(K, N, S::Join)>> {
-        let keys = self.keys(parents);
-        let query = self.joined(on_parents(query, parents), self.intermediate());
         let pick = |chunk: Builder, keys: &[K]| self.apply_pick(chunk, Some(keys));
         related_rows::<N, K, S::Join>(query, self.through_column(), keys, pick, location).await
     }
 
-    /// Loads the relation into `parents`.
-    async fn load_into(
-        &self,
+    /// Reads the relation's rows for the parents that `missing` selects, without changing them. The
+    /// nested relations of `query` wait for `attach_rows`, when `missing` is set.
+    fn fetch_rows<'a>(
+        &'a self,
         parents: &mut [&mut P],
-        query: Builder<N>,
+        mut query: Builder<N>,
+        missing: bool,
         location: &'static Location<'static>,
-    ) -> Result<()> {
-        let rows = self.fetch_into(parents, query, location).await?;
-        self.distribute(parents, rows).map_err(|error| error.at(location))
+    ) -> BoxFuture<'a, Result<Box<dyn Any + Send>>> {
+        let nested = if missing {
+            std::mem::take(&mut query.eager)
+        } else {
+            Vec::new()
+        };
+        let (indices, targets) = self.targets(parents, missing, |field| field.loaded_mut().is_some());
+        let keys = self.keys(&targets);
+        let query = self.joined(on_parents(query, &targets), self.intermediate());
+        Box::pin(async move {
+            let rows = self.fetch_related(keys, query, location).await?;
+            Ok(Box::new((indices, nested, rows)) as Box<dyn Any + Send>)
+        })
+    }
+
+    /// Puts the rows that `fetch_rows` read into the parents it selected. When `missing` is set,
+    /// the nested relations then load into every related model, as `load_missing` does.
+    fn attach_rows<'a>(
+        &'a self,
+        parents: &'a mut [&mut P],
+        fetched: Box<dyn Any + Send>,
+        missing: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let (indices, nested, rows) = *fetched
+                .downcast::<Fetched<N, K, S::Join>>()
+                .map_err(|_| crate::error::fail("a relation was attached with another relation's rows"))?;
+            self.distribute(&mut select(parents, &indices), rows)
+                .map_err(|error| error.at(location))?;
+            if missing {
+                let mut related: Vec<&mut N> = parents
+                    .iter_mut()
+                    .filter_map(|parent| (self.field)(parent).loaded_mut())
+                    .flatten()
+                    .collect();
+                load_phased(&nested, &mut related, true, location).await?;
+            }
+
+            Ok(())
+        })
+    }
+
+    /// Loads the relation into the parents that `missing` selects, in one step.
+    fn load_split<'a>(
+        &'a self,
+        parents: &'a mut [&mut P],
+        query: Builder<N>,
+        missing: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let fetched = self.fetch_rows(parents, query, missing, location).await?;
+            self.attach_rows(parents, fetched, missing, location).await
+        })
     }
 
     /// Prepares `query` to aggregate its related rows, dropping ordering, limit, and offset.
@@ -2144,102 +2270,80 @@ where
         related
     }
 
-    /// Computes `aggregate` from the related rows of `parents`.
+    /// Plans the queries that compute `aggregate` from the related rows of `parents`, which
+    /// `aggregate_fetch` runs.
     ///
     /// One parent's value comes from a query of its related rows alone, when
     /// [`per_parent`](Self::per_parent) has one. More parents' values come from a query of the
     /// parent table with that query correlated to each row, or else from one query that groups
     /// the related rows by key, for each chunk of keys.
-    async fn aggregate_into(
+    fn aggregate_plan(
         &self,
-        parents: &mut [&mut P],
+        parents: &[&mut P],
+        keys: &[K],
         query: Builder<N>,
         aggregate: &Aggregate,
         location: &'static Location<'static>,
-    ) -> Result<()> {
-        let keys = self.keys(parents);
-        let rows = if keys.is_empty() {
-            HashMap::new()
-        } else {
-            let through = self.through_column();
-            let related = self.aggregate_query(on_parents(query, parents));
-
-            if let [key] = keys.as_slice()
-                && let Some(single) = self.per_parent(&related, &through, aggregate, location)?
-            {
-                let single = single
-                    .filter(through.eq(key.clone()))
-                    .retyped::<()>()
-                    .called_at(location);
-                if matches!(aggregate, Aggregate::Exists) {
-                    let found = single.exists().await?;
-                    for parent in parents {
-                        let exists = (self.parent_key)(parent).is_some() && found;
-                        Aggregate::put_exists((self.field)(parent).aggregates_mut(), exists);
-                    }
-                    return Ok(());
-                }
-                single
-                    .into_query()
-                    .select()
-                    .await?
-                    .into_iter()
-                    .next()
-                    .map(|row| (key.clone(), row))
-                    .into_iter()
-                    .collect()
-            } else {
-                self.aggregate_chunks(parents, &keys, related, through, aggregate, location)
-                    .await?
-            }
-        };
-        for parent in parents {
-            let row = (self.parent_key)(parent).and_then(|key| rows.get(key));
-            aggregate
-                .put((self.field)(parent).aggregates_mut(), row)
-                .map_err(|error| error.at(location))?;
+    ) -> Result<AggregatePlan<K>> {
+        if keys.is_empty() {
+            return Ok(AggregatePlan::Empty);
         }
+        let through = self.through_column();
+        let related = self.aggregate_query(on_parents(query, parents));
 
-        Ok(())
+        if let [key] = keys
+            && let Some(single) = self.per_parent(&related, &through, aggregate, location)?
+        {
+            let single = single
+                .filter(through.eq(key.clone()))
+                .retyped::<()>()
+                .called_at(location);
+            return Ok(if matches!(aggregate, Aggregate::Exists) {
+                AggregatePlan::Exists(single)
+            } else {
+                AggregatePlan::First(key.clone(), single)
+            });
+        }
+        let owners = on_parents(__query::<P>(), parents).retyped::<()>().called_at(location);
+        Ok(AggregatePlan::Chunks(self.aggregate_chunks(
+            owners, keys, related, through, aggregate, location,
+        )?))
     }
 
-    /// Runs `aggregate` over `keys` in chunks, either correlated against the parent table or
-    /// grouped over the related rows, returning each result row keyed by its parent key.
-    async fn aggregate_chunks(
+    /// Returns the queries that run `aggregate` over `keys` in chunks, either correlated against
+    /// the parent table through `owners` or grouped over the related rows.
+    fn aggregate_chunks(
         &self,
-        parents: &[&mut P],
+        mut owners: Builder,
         keys: &[K],
         related: Builder<N>,
         through: Expr,
         aggregate: &Aggregate,
         location: &'static Location<'static>,
-    ) -> Result<HashMap<K, Row>> {
-        let mut rows = HashMap::new();
-        let mut owners = on_parents(__query::<P>(), parents).retyped::<()>().called_at(location);
+    ) -> Result<Vec<Builder>> {
         if let Some(value) = self.correlated_aggregate(&related, &owners.on, &through, aggregate, location)? {
             if self.parent_column != P::META.key.name() {
                 owners.select.group_by = vec![self.parent_column()];
             }
             owners.select.columns = vec![self.parent_column().alias(THROUGH), value.alias(AGGREGATE)];
-            for keys in keys.chunks(CHUNK) {
-                let chunk = owners.clone().filter(self.parent_column().is_in(keys.iter().cloned()));
-                collect_rows(chunk, &mut rows).await?;
-            }
-            return Ok(rows);
+            return Ok(keys
+                .chunks(CHUNK)
+                .map(|keys| owners.clone().filter(self.parent_column().is_in(keys.iter().cloned())))
+                .collect());
         }
 
         let mut grouped = related.retyped::<()>().called_at(location);
         grouped.select.columns = vec![through.clone().alias(THROUGH), aggregate.select()];
         grouped.select.group_by = vec![through.clone()];
-        for keys in keys.chunks(CHUNK) {
-            let chunk = self.apply_pick(
-                grouped.clone().filter(through.clone().is_in(keys.iter().cloned())),
-                Some(keys),
-            );
-            collect_rows(chunk, &mut rows).await?;
-        }
-
-        Ok(rows)
+        Ok(keys
+            .chunks(CHUNK)
+            .map(|keys| {
+                self.apply_pick(
+                    grouped.clone().filter(through.clone().is_in(keys.iter().cloned())),
+                    Some(keys),
+                )
+            })
+            .collect())
     }
 
     /// Returns `related` reduced to `aggregate` over the rows of the one parent that a caller
@@ -2363,50 +2467,76 @@ where
         query: Builder<N>,
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.load_into(parents, query, location))
+        self.load_split(parents, query, false, location)
     }
 
     fn fetch<'a>(
         &'a self,
-        parents: &'a [&mut P],
+        parents: &mut [&mut P],
         query: Builder<N>,
+        missing: bool,
         location: &'static Location<'static>,
     ) -> Option<BoxFuture<'a, Result<Box<dyn Any + Send>>>> {
-        Some(Box::pin(async move {
-            let rows = self.fetch_into(parents, query, location).await?;
-            Ok(Box::new(rows) as Box<dyn Any + Send>)
-        }))
+        Some(self.fetch_rows(parents, query, missing, location))
     }
 
     fn attach<'a>(
         &'a self,
         parents: &'a mut [&mut P],
         fetched: Box<dyn Any + Send>,
-        location: &'static Location<'static>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            let rows = fetched
-                .downcast::<Vec<(K, N, S::Join)>>()
-                .map_err(|_| crate::error::fail("a relation was attached with another relation's rows"))?;
-            self.distribute(parents, *rows).map_err(|error| error.at(location))
-        })
-    }
-
-    fn aggregate<'a>(
-        &'a self,
-        parents: &'a mut [&mut P],
-        query: Builder<N>,
-        aggregate: &'a Aggregate,
         missing: bool,
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
+        self.attach_rows(parents, fetched, missing, location)
+    }
+
+    fn aggregate_fetch<'a>(
+        &'a self,
+        parents: &mut [&mut P],
+        query: Builder<N>,
+        aggregate: &Aggregate,
+        missing: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<Box<dyn Any + Send>>> {
+        let (indices, targets) = self.targets(parents, missing, |field| aggregate.held_by(field.aggregates()));
+        let keys = self.keys(&targets);
+        let plan = self.aggregate_plan(&targets, &keys, query, aggregate, location);
         Box::pin(async move {
-            if missing {
-                let mut lacking = self.lacking(parents, |field| aggregate.held_by(field.aggregates()));
-                self.aggregate_into(&mut lacking, query, aggregate, location).await
-            } else {
-                self.aggregate_into(parents, query, aggregate, location).await
+            let found = plan?.run().await?;
+            Ok(Box::new((indices, found)) as Box<dyn Any + Send>)
+        })
+    }
+
+    fn aggregate_attach<'a>(
+        &'a self,
+        parents: &'a mut [&mut P],
+        fetched: Box<dyn Any + Send>,
+        aggregate: &'a Aggregate,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async move {
+            let (indices, found) = *fetched
+                .downcast::<(Vec<usize>, AggregateFound<K>)>()
+                .map_err(|_| crate::error::fail("an aggregate was attached with another aggregate's rows"))?;
+            let mut targets = select(parents, &indices);
+            match found {
+                AggregateFound::Exists(found) => {
+                    for parent in &mut targets {
+                        let exists = (self.parent_key)(parent).is_some() && found;
+                        Aggregate::put_exists((self.field)(parent).aggregates_mut(), exists);
+                    }
+                }
+                AggregateFound::Rows(rows) => {
+                    for parent in &mut targets {
+                        let row = (self.parent_key)(parent).and_then(|key| rows.get(key));
+                        aggregate
+                            .put((self.field)(parent).aggregates_mut(), row)
+                            .map_err(|error| error.at(location))?;
+                    }
+                }
             }
+
+            Ok(())
         })
     }
 
@@ -2464,27 +2594,10 @@ where
     fn load_missing<'a>(
         &'a self,
         parents: &'a mut [&mut P],
-        mut query: Builder<N>,
+        query: Builder<N>,
         location: &'static Location<'static>,
     ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async move {
-            // The nested relations load into the related models that were already loaded too, so...
-            // they load after this relation, into every related model...
-            let nested = std::mem::take(&mut query.eager);
-            let mut missing = self.lacking(parents, |field| field.loaded_mut().is_some());
-            self.load_into(&mut missing, query, location).await?;
-
-            let mut related: Vec<&mut N> = parents
-                .iter_mut()
-                .filter_map(|parent| (self.field)(parent).loaded_mut())
-                .flatten()
-                .collect();
-            for loader in &nested {
-                loader.load_missing(&mut related, location).await?;
-            }
-
-            Ok(())
-        })
+        self.load_split(parents, query, true, location)
     }
 
     fn exists(&self, query: Builder<N>) -> Condition {
@@ -2583,6 +2696,61 @@ async fn collect_rows<K: Eq + Hash + Decode>(query: Builder, rows: &mut HashMap<
         rows.insert(row.try_get::<K>(THROUGH)?, row);
     }
     Ok(())
+}
+
+/// What a relation's `fetch` read: the indices of the parents it loads into, the nested loaders
+/// for the related models, and the related rows.
+type Fetched<N, K, J> = (Vec<usize>, Vec<Arc<dyn Loader<N>>>, Vec<(K, N, J)>);
+
+/// The parents at `indices`, which are ascending, from `parents`.
+fn select<'p, P>(parents: &'p mut [&mut P], indices: &[usize]) -> Vec<&'p mut P> {
+    let mut indices = indices.iter().peekable();
+    parents
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(index, parent)| indices.next_if(|&&next| next == index).map(|_| &mut **parent))
+        .collect()
+}
+
+/// The queries that compute an aggregate, which [`AggregatePlan::run`] runs together.
+enum AggregatePlan<K> {
+    Empty,
+    Exists(Builder),
+    First(K, Builder),
+    Chunks(Vec<Builder>),
+}
+
+/// What an aggregate's queries found, which `aggregate_attach` puts into the parents.
+enum AggregateFound<K> {
+    Exists(bool),
+    Rows(HashMap<K, Row>),
+}
+
+impl<K: Eq + Hash + Decode> AggregatePlan<K> {
+    async fn run(self) -> Result<AggregateFound<K>> {
+        Ok(match self {
+            Self::Empty => AggregateFound::Rows(HashMap::new()),
+            Self::Exists(query) => AggregateFound::Exists(query.exists().await?),
+            Self::First(key, query) => AggregateFound::Rows(
+                query
+                    .into_query()
+                    .select()
+                    .await?
+                    .into_iter()
+                    .next()
+                    .map(|row| (key, row))
+                    .into_iter()
+                    .collect(),
+            ),
+            Self::Chunks(queries) => {
+                let mut rows = HashMap::new();
+                for query in queries {
+                    collect_rows(query, &mut rows).await?;
+                }
+                AggregateFound::Rows(rows)
+            }
+        })
+    }
 }
 
 /// Returns the condition that `query` returns a row whose `through` column holds

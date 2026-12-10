@@ -666,7 +666,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
         }
     }
     // SortName settles ties.
-    let items = items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() });
+    let items = listing::eager(items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() }), &shape, &user);
     let mut items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
         None => items.offset(start_index),
@@ -711,7 +711,7 @@ fn sort_keys(field: &str, user: &User) -> Vec<db::Expr> {
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
-    let mut item = match Item::query().with(Item::genres).with(Item::people).with(Item::media).find(id).await? {
+    let mut item = match listing::eager(Item::query(), &Shape::full(), &user).find(id).await? {
         Some(item) if may_see(&user, &item).await? => item,
         Some(_) => return Err(laravel::abort(404)),
         None => {

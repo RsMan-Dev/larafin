@@ -42,6 +42,17 @@ use self::diagnostics::Diagnostics;
 use self::driver::DriverOptions;
 #[cfg(feature = "database-postgres")]
 use self::lanes::Lanes;
+
+/// Whether PostgreSQL reads share pipelining lanes (`DB_PIPELINE_LANES`), so that one task's reads may run together.
+pub(crate) fn pipelined() -> bool {
+    #[cfg(feature = "database-postgres")]
+    {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| Lanes::from_env().is_some())
+    }
+    #[cfg(not(feature = "database-postgres"))]
+    false
+}
 use self::migrations::refresh::Refresh;
 use self::pools::{Lifecycle, Mode, Pools};
 use self::routing::RoutingState;

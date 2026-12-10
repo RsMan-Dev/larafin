@@ -41,6 +41,51 @@ pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape
     Ok(view)
 }
 
+/// `query` with the relations `shape` shows whatever the items are, read in the same round as the items; `view`
+/// then only loads what depends on the items found.
+pub fn eager(mut query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Builder<Item> {
+    if shape.has("Genres") {
+        query = query.with(Item::genres);
+    }
+    if shape.has("People") {
+        query = query.with(Item::people);
+    }
+    if wants_media(shape) {
+        query = query.with(Item::media);
+    }
+    query = query.with((Item::series, Item::parent));
+    if wants_user_data(shape) {
+        let uid = user.id;
+        query = query.with(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid))));
+    }
+    if wants_versions(shape) {
+        query = query.with(Item::versions.query(|q| q.with(Item::media).order_by(Item::name)));
+    }
+    if wants_extras(shape) {
+        query = query.with(Item::extras);
+    }
+    query
+}
+
+// Media documents only for the fields that show more of them than the item's own columns.
+fn wants_media(shape: &Shape) -> bool {
+    ["MediaSources", "MediaStreams", "Chapters", "Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f))
+}
+
+// The default tracks of the sources need the user's data even when it is not shown.
+fn wants_user_data(shape: &Shape) -> bool {
+    shape.user_data() || shape.has("MediaSources")
+}
+
+// Trickplay is keyed by source too, so it needs the versions.
+fn wants_versions(shape: &Shape) -> bool {
+    shape.has("MediaSources") || shape.has("Trickplay") || shape.has("MediaSourceCount")
+}
+
+fn wants_extras(shape: &Shape) -> bool {
+    shape.has("SpecialFeatureCount") || shape.has("LocalTrailerCount")
+}
+
 async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) -> laravel::Result<ItemView> {
     let mut view = ItemView { server_id: server_id.to_owned(), config: user.configuration.clone().unwrap_or_default(), admin: user.is_admin, ..ItemView::default() };
     if items.is_empty() {
@@ -56,19 +101,16 @@ async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) ->
     if shape.has("People") {
         items.load_missing(Item::people).await?;
     }
-    // Media documents only for the fields that show more of them than the item's own columns.
-    if ["MediaSources", "MediaStreams", "Chapters", "Width", "Height", "IsHD", "Trickplay"].iter().any(|f| shape.has(f)) {
+    if wants_media(&shape) {
         items.load_missing(Item::media).await?;
     }
     // An episode's series and season, a track's album.
     items.load_missing((Item::series, Item::parent)).await?;
     let uid = user.id;
-    // The default tracks of the sources need the user's data even when it is not shown.
-    if shape.user_data() || sources {
+    if wants_user_data(&shape) {
         items.load_missing(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid)))).await?;
     }
-    // Trickplay is keyed by source too, so it needs the versions.
-    if sources || shape.has("Trickplay") || shape.has("MediaSourceCount") {
+    if wants_versions(&shape) {
         items.load_missing(Item::versions.query(|q| q.with(Item::media).order_by(Item::name))).await?;
         if items.iter().any(|i| i.owner_id.is_some()) {
             items.load_missing(Item::owner).await?;
@@ -77,7 +119,7 @@ async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) ->
     if sources || shape.has("MediaStreams") {
         view.culture = resources::server_culture().await?;
     }
-    if shape.has("SpecialFeatureCount") || shape.has("LocalTrailerCount") {
+    if wants_extras(&shape) {
         items.load_missing(Item::extras).await?;
     }
     if shape.has("ChildCount") && items.iter().any(|i| !leaf(i)) {
