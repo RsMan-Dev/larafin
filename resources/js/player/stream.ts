@@ -5,7 +5,8 @@ import { Playback_stopEncoding } from '../api/apis/Playback';
 import { LiveTv_playbackInfoPost } from '../api/apis/LiveTv';
 import { deviceProfile } from './profile';
 import { bandwidth } from './bitrate';
-import { maxBitrate, maxWidth } from './prefs';
+import { maxBitrate, playbackSettings } from './prefs';
+import { localPref } from '../lib/prefs';
 import { keyed, tokenHeader } from '../lib/framed';
 
 export type Stream = NonNullable<Item['MediaStreams']>[number];
@@ -14,6 +15,7 @@ type StreamOptions = {
     video: () => HTMLVideoElement;
     itemId: string;
     forceBurn: () => boolean;
+    runTimeTicks?: () => number | null | undefined;
     fail: (e: unknown) => void;
     // Told before a direct play falls back to HLS, so the page keeps the position reached.
     fallback?: () => void;
@@ -29,16 +31,17 @@ export function createStream(opts: StreamOptions) {
     const [subtitle, setSubtitle] = createSignal(-1);
     const [playSession, setPlaySession] = createSignal<string | undefined>();
     const [forceHls, setForceHls] = createSignal(false);
+    // The server burns the chosen subtitle into the video: the page must not draw it as well.
+    const [burned, setBurned] = createSignal(false);
     // The lower of the user's cap and the measured bandwidth (Infinity when neither is known).
     const limit = () => Math.min(maxBitrate() > 0 ? maxBitrate() : Infinity, bandwidth() ?? Infinity);
     // What shapes the decision: a change of it asks the server again.
-    const key = () => [audio(), subtitle(), limit(), maxWidth(), opts.forceBurn(), forceHls()].join('/');
+    const key = () => [audio(), subtitle(), limit(), opts.forceBurn(), forceHls()].join('/');
     const [url, setUrl] = createSignal('');
     let asked = 0;
     // As jellyfin-web: the device profile goes to PlaybackInfo, and the answer (direct play, or the transcoding URL) is followed.
     const decide = async (): Promise<string> => {
-        const profile = deviceProfile();
-        if (maxWidth() > 0) profile.CodecProfiles = [...(profile.CodecProfiles ?? []), { Type: 'Video', Conditions: [{ Condition: 'LessThanEqual', Property: 'Width', Value: String(maxWidth()), IsRequired: false }] }];
+        const profile = deviceProfile(await playbackSettings(opts.runTimeTicks?.()));
         // A text track the page cannot draw is asked burned in: no external subtitle format is offered.
         if (opts.forceBurn()) profile.SubtitleProfiles = [];
         const body: PlaybackInfoBody = {
@@ -50,11 +53,13 @@ export function createStream(opts: StreamOptions) {
             EnableDirectPlay: !forceHls(),
             EnableDirectStream: !forceHls(),
             EnableTranscoding: true,
+            AlwaysBurnInSubtitleWhenTranscoding: localPref('alwaysBurnInSubtitleWhenTranscoding') === 'true',
         };
         const data = await LiveTv_playbackInfoPost({ path: { itemId: opts.itemId }, body });
         const same = (id: string) => id.replace(/-/g, '') === opts.itemId.replace(/-/g, '');
         const chosen = data?.MediaSources.find((m) => same(m.Id)) ?? data?.MediaSources[0];
         if (!chosen) throw new Error('no playable source');
+        setBurned(chosen.MediaStreams?.find((m) => m.Type === 'Subtitle' && m.Index === subtitle())?.DeliveryMethod === 'Encode');
         if (chosen.SupportsDirectPlay || chosen.SupportsDirectStream) return `/web/items/${opts.itemId}/stream`;
         if (chosen.TranscodingUrl) return chosen.TranscodingUrl;
         throw new Error('no playable stream');
@@ -191,5 +196,5 @@ export function createStream(opts: StreamOptions) {
         }
     };
 
-    return { audio, setAudio, subtitle, setSubtitle, key, url, reload, load, destroy, playSession, keyframe };
+    return { audio, setAudio, subtitle, setSubtitle, key, url, reload, load, destroy, playSession, keyframe, burned };
 }

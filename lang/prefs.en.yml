@@ -74,6 +74,9 @@ playback:
   maxBitrateInternet: Maximum bitrate on the internet
   maxChromecastBitrate: Maximum Chromecast bitrate
   maxResolution: Maximum resolution
+  screenResolution: Screen resolution
+  limitSupportedResolution: Limit supported video resolution
+  limitSupportedResolutionHelp: Treat the maximum resolution as a limit of what this device can play, not only of what is transcoded.
   musicQuality: Music quality
   autoPlayNext: Automatically play the next episode
   cinemaMode: Cinema mode
@@ -95,6 +98,7 @@ playback:
   limitSegmentLength: Limit segment length
   alwaysRemuxFlac: Always remux FLAC
   alwaysRemuxMp3: Always remux MP3
+  disableVbrAudio: Disable VBR audio encoding
   transcodeVideoCodec: Preferred video codec for transcoding
   transcodeAudioCodec: Preferred audio codec for transcoding
 subtitles:

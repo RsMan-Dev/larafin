@@ -6,7 +6,7 @@ import type { Field } from './fields';
 const MBPS = [120, 80, 60, 40, 20, 15, 10, 8, 6, 4, 3, 2, 1.5, 1];
 const BITRATES = (): [string, string][] => [['', t('prefs.options.auto')], ...MBPS.map((m): [string, string] => [String(m * 1e6), `${m} Mb/s`]), ['720000', '720 kb/s'], ['420000', '420 kb/s']];
 const MUSIC = (): [string, string][] => [['', t('prefs.options.auto')], ['320000', '320 kb/s'], ['256000', '256 kb/s'], ['192000', '192 kb/s'], ['128000', '128 kb/s'], ['96000', '96 kb/s']];
-const WIDTHS = (): [string, string][] => [['', t('prefs.options.auto')], ['3840', '4K'], ['1920', '1080p'], ['1280', '720p'], ['854', '480p']];
+const WIDTHS = (): [string, string][] => [['0', t('prefs.options.auto')], ['-1', t('prefs.playback.screenResolution')], ['640', '360p'], ['852', '480p'], ['1280', '720p'], ['1920', '1080p'], ['3840', '4K'], ['7680', '8K']];
 const CHANNELS = (): [string, string][] => [['-1', t('prefs.options.auto')], ['2', t('prefs.playback.channels.stereo')], ['6', '5.1']];
 const SKIPS: [string, string][] = [['5000', '5 s'], ['10000', '10 s'], ['15000', '15 s'], ['30000', '30 s'], ['60000', '60 s']];
 const ACTIONS = (): [string, string][] => [['None', t('prefs.playback.actions.none')], ['AskToSkip', t('prefs.playback.actions.askToSkip')], ['Skip', t('prefs.playback.actions.skip')]];
@@ -25,6 +25,7 @@ const fields = (): Field[] => [
     { key: 'maxBitrateInternet', where: 'local', type: 'select', label: t('prefs.playback.maxBitrateInternet'), options: BITRATES() },
     { key: 'maxChromecastBitrate', where: 'local', type: 'select', label: t('prefs.playback.maxChromecastBitrate'), options: BITRATES() },
     { key: 'maxVideoWidth', where: 'local', type: 'select', label: t('prefs.playback.maxResolution'), options: WIDTHS() },
+    { key: 'limitSupportedVideoResolution', where: 'local', type: 'check', label: t('prefs.playback.limitSupportedResolution'), help: t('prefs.playback.limitSupportedResolutionHelp') },
     { key: 'maxMusicBitrate', where: 'local', type: 'select', label: t('prefs.playback.musicQuality'), options: MUSIC() },
     { key: 'EnableNextEpisodeAutoPlay', where: 'user', type: 'check', heading: t('prefs.playback.headings.playback'), label: t('prefs.playback.autoPlayNext') },
     { key: 'enableCinemaMode', where: 'display', type: 'check', label: t('prefs.playback.cinemaMode'), help: t('prefs.playback.cinemaModeHelp') },
@@ -38,10 +39,11 @@ const fields = (): Field[] => [
     { key: 'enableDts', where: 'local', type: 'check', heading: t('prefs.playback.headings.advanced'), label: t('prefs.playback.enableDts') },
     { key: 'enableTrueHd', where: 'local', type: 'check', label: t('prefs.playback.enableTrueHd') },
     { key: 'enableHi10p', where: 'local', type: 'check', label: t('prefs.playback.allowHi10p') },
-    { key: 'preferFmp4HlsContainer', where: 'local', type: 'check', label: t('prefs.playback.preferFmp4') },
+    { key: 'preferFmp4HlsContainer', where: 'local', type: 'check', label: t('prefs.playback.preferFmp4'), def: true },
     { key: 'limitSegmentLength', where: 'local', type: 'check', label: t('prefs.playback.limitSegmentLength') },
     { key: 'alwaysRemuxFlac', where: 'local', type: 'check', label: t('prefs.playback.alwaysRemuxFlac') },
     { key: 'alwaysRemuxMp3', where: 'local', type: 'check', label: t('prefs.playback.alwaysRemuxMp3') },
+    { key: 'disableVbrAudio', where: 'local', type: 'check', label: t('prefs.playback.disableVbrAudio') },
     { key: 'preferredTranscodeVideoCodec', where: 'local', type: 'select', label: t('prefs.playback.transcodeVideoCodec'), options: VIDEO_CODEC() },
     { key: 'preferredTranscodeVideoAudioCodec', where: 'local', type: 'select', label: t('prefs.playback.transcodeAudioCodec'), options: AUDIO_CODEC() },
 ];

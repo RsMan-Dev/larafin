@@ -135,14 +135,15 @@ export default function Player(props: PlayerProps) {
     const streams = () =>
         (media() as Pick<Item, 'MediaStreams'> | undefined)?.MediaStreams ?? info()?.MediaStreams ?? [];
     const tracks = (type: string) => streams().filter((s) => s.Type === type);
-    const subStream = () => (forceBurn() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
+    const subStream = () => (forceBurn() || burned() ? undefined : tracks('Subtitle').find((s) => s.Index === subtitle()));
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
-    const { audio, setAudio, subtitle, setSubtitle, key, url, reload, load, destroy, playSession, keyframe } = createStream({
+    const { audio, setAudio, subtitle, setSubtitle, key, url, reload, load, destroy, playSession, keyframe, burned } = createStream({
         video: () => video,
         itemId: src(),
         forceBurn,
+        runTimeTicks: () => playable()?.RunTimeTicks,
         fail,
         fallback: () => (startAt = video.currentTime || startAt),
     });

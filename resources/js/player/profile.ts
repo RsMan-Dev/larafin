@@ -1,4 +1,4 @@
-import type { CodecProfile, DeviceProfile, DirectPlayProfile, ProfileCondition, TranscodingProfile } from '../api/types.gen';
+import type { CodecProfile, SubtitleProfile, DeviceProfile, DirectPlayProfile, ProfileCondition, TranscodingProfile } from '../api/types.gen';
 import * as b from './browser';
 
 // jellyfin-web's browserDeviceProfile.js: the server decides for this screen as it does for Jellyfin's own web client.
@@ -6,7 +6,22 @@ const cond = (Property: string, Condition: string, Value: string, IsRequired = f
 const { tizen, web0s, safari, edge, firefox, chrome, mobile, ios, android } = b;
 const macOs = /Macintosh/.test(b.ua);
 
-function audioCodecs() {
+/** The user settings jellyfin-web's profile reads (its app and user settings). */
+export type Settings = {
+    dts: boolean; trueHd: boolean; channels: number; pgs: boolean; burnIn: string; limitSegment: boolean;
+    remuxFlac: boolean; remuxMp3: boolean; noVbr: boolean; hi10p: boolean; fmp4: boolean;
+    width: number; limitRes: boolean; preferVideo: string; preferAudio: string; runTicks?: number | null;
+};
+
+// jellyfin-web's enableHlsJsPlayer: where hls.js carries the stream, its MSE cannot take some audio codecs in HLS.
+function hlsJs(ticks?: number | null) {
+    if (window.MediaSource == null || ios || tizen || web0s) return false;
+    if (b.nativeHls) return android || chrome || edge || !ticks;
+    return true;
+}
+
+
+function audioCodecs(s: Settings) {
     const direct: string[] = [];
     const mkv: string[] = [];
     const ts: string[] = [];
@@ -25,8 +40,9 @@ function audioCodecs() {
     if (mp2) all(direct, 'mp2'), all(ts, 'mp2'), all(fmp4, 'mp2'), tizen && mkv.push('mp2');
     // DTS is played where the engine says so, and not by the TV generations that dropped it.
     const noDts = b.tizenVersion >= 4 || (b.web0sVersion >= 5 && b.web0sVersion < 23);
-    if (!noDts && (b.can('video/mp4; codecs="dts-"') || b.can('video/mp4; codecs="dts+"'))) all(direct, 'dca', 'dts'), all(mkv, 'dca', 'dts');
+    if (s.dts || (!noDts && (b.can('video/mp4; codecs="dts-"') || b.can('video/mp4; codecs="dts+"')))) all(direct, 'dca', 'dts'), all(mkv, 'dca', 'dts');
     if (tizen || web0s) all(direct, 'pcm_s16le', 'pcm_s24le'), all(mkv, 'pcm_s16le', 'pcm_s24le');
+    if (s.trueHd) all(direct, 'truehd'), all(mkv, 'truehd');
     if (tizen) all(direct, 'aac_latm'), all(mkv, 'aac_latm');
     const webm = ['vorbis'];
     if (b.audioFormat('opus')) {
@@ -36,6 +52,8 @@ function audioCodecs() {
     if (b.audioFormat('flac') && !tizen) all(direct, 'flac'), all(mkv, 'flac'), all(fmp4, 'flac');
     if (b.audioFormat('alac')) all(direct, 'alac'), all(mkv, 'alac'), all(fmp4, 'alac');
     if ((!safari && b.vp8) || tizen) all(direct, 'vorbis'), all(mkv, 'vorbis');
+    const off = hlsJs(s.runTicks) ? [...(edge ? [] : ['ac3', 'eac3']), ...(chrome || edge || firefox ? [] : ['opus'])] : [];
+    for (const l of [ts, fmp4]) l.splice(0, l.length, ...l.filter((c) => !off.includes(c)));
     return { direct, mkv, ts, fmp4, webm };
 }
 
@@ -80,7 +98,7 @@ function containerProfile(container: string, audio: string[]): DirectPlayProfile
 
 const secondaryAudio = !!(b.video as { audioTracks?: unknown }).audioTracks && !firefox && (b.tizenVersion >= 5.5 && b.tizenVersion < 8 || !tizen) && (b.web0sVersion >= 4 || !web0s);
 
-function directPlay(audio: ReturnType<typeof audioCodecs>, video: ReturnType<typeof videoCodecs>): DirectPlayProfile[] {
+function directPlay(s: Settings, audio: ReturnType<typeof audioCodecs>, video: ReturnType<typeof videoCodecs>): DirectPlayProfile[] {
     const out: DirectPlayProfile[] = [];
     if (video.webm.length) out.push({ Container: 'webm', Type: 'Video', VideoCodec: video.webm.join(','), AudioCodec: audio.webm.join(',') });
     if (video.mp4.length) out.push({ Container: 'mp4,m4v', Type: 'Video', VideoCodec: video.mp4.join(','), AudioCodec: audio.direct.join(',') });
@@ -91,36 +109,38 @@ function directPlay(audio: ReturnType<typeof audioCodecs>, video: ReturnType<typ
     }
     for (const f of ['opus', 'mp3', 'mp2', 'aac', 'flac', 'alac', 'webma', 'wma', 'wav', 'ogg', 'oga'].filter(b.audioFormat)) {
         if (f === 'mp3' && !b.mp3Hls) out.push({ Container: 'ts', AudioCodec: 'mp3', Type: 'Audio' });
-        out.push({ Container: f, Type: 'Audio' });
+        if (f === 'flac' && s.remuxFlac) out.push({ Container: 'mp4', AudioCodec: 'flac', Type: 'Audio' });
+        else if (f !== 'mp3' || !s.remuxMp3) out.push({ Container: f, Type: 'Audio' });
         if (f === 'opus' || f === 'webma') out.push({ Container: 'webm', AudioCodec: f, Type: 'Audio' });
         if (f === 'aac' || f === 'alac') out.push({ Container: 'm4a', AudioCodec: f, Type: 'Audio' }, { Container: 'm4b', AudioCodec: f, Type: 'Audio' });
     }
+    if (safari && b.major >= 17 && b.can('audio/x-caf; codecs="opus"', b.audioEl)) out.push({ Container: 'mp4', AudioCodec: 'opus', Type: 'Audio' });
     return out;
 }
 
-function transcoding(audio: ReturnType<typeof audioCodecs>, video: ReturnType<typeof videoCodecs>, direct: DirectPlayProfile[]): TranscodingProfile[] {
+function transcoding(s: Settings, audio: ReturnType<typeof audioCodecs>, video: ReturnType<typeof videoCodecs>, direct: DirectPlayProfile[]): TranscodingProfile[] {
     const out: TranscodingProfile[] = [];
     const breakOnNonKeyFrames = ios || macOs || edge || !b.nativeHls;
-    const channels = String(b.channels);
+    const channels = String(channels0(s));
     const minSegments = ios || macOs ? 2 : 1;
     // Where the TV's own HLS plays fMP4, or the engine's MSE does (hls.js).
-    const fmp4 = !((safari || tizen || web0s) && !(b.tizenVersion >= 5 || b.web0sVersion >= 3.5 || ios || macOs)) && !(firefox && b.major === 149);
-    if (b.hls) out.push({ Container: fmp4 ? 'mp4' : 'ts', Type: 'Audio', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames, EnableAudioVbrEncoding: true });
+    const fmp4 = s.fmp4 && !((safari || tizen || web0s) && !(b.tizenVersion >= 5 || b.web0sVersion >= 3.5 || ios || macOs)) && !(firefox && b.major === 149);
+    if (b.hls) out.push({ Container: fmp4 ? 'mp4' : 'ts', Type: 'Audio', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames, EnableAudioVbrEncoding: !s.noVbr });
     for (const f of ['aac', 'mp3', 'opus', 'wav'].filter(b.audioFormat)) out.push({ Container: f, Type: 'Audio', AudioCodec: f, Context: 'Streaming', Protocol: 'http', MaxAudioChannels: channels });
     for (const f of ['opus', 'mp3', 'aac', 'wav'].filter(b.audioFormat)) out.push({ Container: f, Type: 'Audio', AudioCodec: f, Context: 'Static', Protocol: 'http', MaxAudioChannels: channels });
     if (!b.hls) return out;
     const hlsProfile = (Container: string, v: string[], a: string[]) => {
         direct.push({ Container: 'hls', Type: 'Video', VideoCodec: v.join(','), AudioCodec: a.join(',') });
-        out.push({ Container, Type: 'Video', AudioCodec: a.join(','), VideoCodec: v.join(','), Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames });
+        out.push({ Container, Type: 'Video', AudioCodec: a.join(','), VideoCodec: v.join(','), Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames, SegmentLength: s.limitSegment ? 1 : undefined });
     };
     if (video.fmp4.length && audio.fmp4.length && fmp4) hlsProfile('mp4', video.fmp4, audio.fmp4);
     if (video.ts.length && audio.ts.length) hlsProfile('ts', video.ts, audio.ts);
     // webOS plays FLAC, Safari Opus, in two channels only: a profile of their own.
     const narrow = (codec: string) => {
         const cond2 = [cond('AudioChannels', 'LessThanEqual', '2')];
-        const split: TranscodingProfile[] = [];
+        const split: (TranscodingProfile & { ApplyConditions?: ProfileCondition[] })[] = [];
         for (const t of out.filter((o) => o.Type === 'Video' && o.AudioCodec?.split(',').includes(codec))) {
-            split.push({ ...t, AudioCodec: codec, Conditions: [...(t.Conditions ?? []), ...cond2] });
+            split.push({ ...t, AudioCodec: codec, ApplyConditions: cond2 });
             t.AudioCodec = t.AudioCodec!.split(',').filter((c) => c !== codec).join(',');
         }
         out.push(...split);
@@ -129,6 +149,17 @@ function transcoding(audio: ReturnType<typeof audioCodecs>, video: ReturnType<ty
     if (safari && b.major >= 17 && b.can('audio/x-caf; codecs="opus"', b.audioEl)) narrow('opus');
     return out;
 }
+
+// Tizen TVs with a Full HD panel cap the video bitrate, as jellyfin-web asks the platform.
+const tizenFhd = () => {
+    try {
+        return tizen && !(window as unknown as { webapis: { productinfo: { isUdPanelSupported(): boolean } } }).webapis.productinfo.isUdPanelSupported();
+    } catch {
+        return false;
+    }
+};
+
+const channels0 = (s: Settings) => (s.channels > 0 ? s.channels : b.channels);
 
 function levels() {
     let h264Level = 42;
@@ -147,14 +178,17 @@ function levels() {
     return { h264Level, h264Profiles, hevcLevel, hevcProfiles, av1Level };
 }
 
-function codecProfiles(): CodecProfile[] {
+function codecProfiles(s: Settings): CodecProfile[] {
     const out: CodecProfile[] = [];
     const aac = [
         ...(b.can('video/mp4; codecs="avc1.640029, mp4a.40.5"') ? [] : [cond('AudioProfile', 'NotEquals', 'HE-AAC')]),
         ...(secondaryAudio ? [] : [cond('IsSecondaryAudio', 'Equals', 'false')]),
     ];
     if (aac.length) out.push({ Type: 'VideoAudio', Codec: 'aac', Conditions: aac });
-    if (!secondaryAudio) out.push({ Type: 'VideoAudio', Conditions: [cond('IsSecondaryAudio', 'Equals', 'false')] });
+    const channels = s.channels > 0 ? [cond('AudioChannels', 'LessThanEqual', String(channels0(s)))] : [];
+    if (channels.length) out.push({ Type: 'Audio', Conditions: channels });
+    const globalAudio = [...channels, ...(secondaryAudio ? [] : [cond('IsSecondaryAudio', 'Equals', 'false')])];
+    if (globalAudio.length) out.push({ Type: 'VideoAudio', Conditions: globalAudio });
     const twoChannels = [cond('AudioChannels', 'LessThanEqual', '2')];
     if (web0s) out.push({ Type: 'VideoAudio', Codec: 'flac', Conditions: twoChannels });
     if (safari && b.major >= 17) out.push({ Type: 'VideoAudio', Codec: 'opus', Conditions: twoChannels });
@@ -181,27 +215,64 @@ function codecProfiles(): CodecProfile[] {
     const notInterlaced = !tizen && !web0s;
     const notAnamorphic = anamorphic ? [] : [cond('IsAnamorphic', 'NotEquals', 'true')];
     const interlaced = notInterlaced ? [cond('IsInterlaced', 'NotEquals', 'true')] : [];
-    out.push({ Type: 'Video', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', l.h264Profiles), cond('VideoRangeType', 'EqualsAny', sdr), cond('VideoLevel', 'LessThanEqual', String(l.h264Level)), ...notAnamorphic, ...interlaced] });
+    const bitrate = tizenFhd() ? [cond('VideoBitrate', 'LessThanEqual', '20000000', true)] : [];
+    if (safari && s.hi10p) out.push({ Type: 'Video', Container: 'hls', SubContainer: 'mp4', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', `${l.h264Profiles}|high 10`)] });
+    out.push({ Type: 'Video', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', l.h264Profiles), cond('VideoRangeType', 'EqualsAny', sdr), cond('VideoLevel', 'LessThanEqual', String(l.h264Level)), ...notAnamorphic, ...interlaced, ...bitrate] });
+    if (web0s && b.doVi) out.push({ Type: 'Video', Container: `-${(b.web0sVersion >= 25 ? ['mp4', 'ts', 'mkv'] : ['mp4', 'ts']).join(',')}`, Codec: 'hevc', Conditions: [cond('VideoRangeType', 'EqualsAny', hevcRanges.split('|').filter((v) => !v.startsWith('DOVI')).join('|'))] });
     const safariHevc = safari ? [cond('VideoCodecTag', 'EqualsAny', 'hvc1|dvh1', true), cond('VideoFramerate', 'LessThanEqual', '60', true)] : [];
-    out.push({ Type: 'Video', Codec: 'hevc', Conditions: [cond('VideoProfile', 'EqualsAny', l.hevcProfiles), cond('VideoRangeType', 'EqualsAny', hevcRanges), cond('VideoLevel', 'LessThanEqual', String(l.hevcLevel)), ...notAnamorphic, ...interlaced, ...safariHevc] });
+    out.push({ Type: 'Video', Codec: 'hevc', Conditions: [cond('VideoProfile', 'EqualsAny', l.hevcProfiles), cond('VideoRangeType', 'EqualsAny', hevcRanges), cond('VideoLevel', 'LessThanEqual', String(l.hevcLevel)), ...notAnamorphic, ...interlaced, ...safariHevc, ...bitrate] });
     out.push({ Type: 'Video', Codec: 'vp9', Conditions: [cond('VideoRangeType', 'EqualsAny', vp9Ranges)] });
-    out.push({ Type: 'Video', Codec: 'av1', Conditions: [cond('VideoProfile', 'EqualsAny', 'main'), cond('VideoRangeType', 'EqualsAny', av1Ranges), cond('VideoLevel', 'LessThanEqual', String(l.av1Level)), ...notAnamorphic] });
+    out.push({ Type: 'Video', Codec: 'av1', Conditions: [cond('VideoProfile', 'EqualsAny', 'main'), cond('VideoRangeType', 'EqualsAny', av1Ranges), cond('VideoLevel', 'LessThanEqual', String(l.av1Level)), ...notAnamorphic, ...bitrate] });
+    if (bitrate.length) out.push({ Type: 'Video', Conditions: [cond('VideoBitrate', 'LessThanEqual', '20000000')] });
     return out;
 }
 
+// Burn-in settings shrink what the page draws itself: vtt, then ass and ssa, then PGS and VobSub when the canvas renders them.
+function subtitleProfiles(s: Settings, text: boolean): SubtitleProfile[] {
+    const burn = s.burnIn.toLowerCase();
+    if (burn === 'all') return [];
+    const out: SubtitleProfile[] = text ? [{ Format: 'vtt', Method: 'External' }] : [];
+    if (burn !== 'allcomplexformats') out.push({ Format: 'ass', Method: 'External' }, { Format: 'ssa', Method: 'External' });
+    if (s.pgs && !!document.createElement('canvas').getContext?.('2d') && burn !== 'allcomplexformats' && burn !== 'onlyimageformats') {
+        out.push({ Format: 'pgssub', Method: 'External' }, { Format: 'vobsub', Container: 'mks', Method: 'External' });
+    }
+    return out;
+}
+
+// jellyfin-web's apphost.js: the width cap, then the preferred transcode codecs first.
+type Profile = DeviceProfile & { MaxStaticBitrate?: number; MusicStreamingTranscodingBitrate?: number; ResponseProfiles?: { Type: string; Container: string; MimeType: string }[] };
+
+function adjust(s: Settings, profile: Profile) {
+    if (s.width) {
+        const width = cond('Width', 'LessThanEqual', String(s.width));
+        if (s.limitRes) profile.CodecProfiles?.push({ Type: 'Video', Conditions: [width] });
+        for (const t of profile.TranscodingProfiles ?? []) if (t.Type === 'Video') t.Conditions = [...(t.Conditions ?? []).filter((c) => c.Property !== 'Width'), width];
+    }
+    const first = (list: string | null | undefined, codec: string) => (codec && list?.split(',').includes(codec) ? [codec, ...list.split(',').filter((c) => c !== codec)].join(',') : list);
+    for (const t of profile.TranscodingProfiles ?? []) {
+        if (t.Type !== 'Video') continue;
+        t.VideoCodec = first(t.VideoCodec, s.preferVideo);
+        t.AudioCodec = first(t.AudioCodec, s.preferAudio);
+    }
+    return profile;
+}
+
 /** The profile this screen sends with its PlaybackInfo request. */
-export function deviceProfile(): DeviceProfile {
-    const audio = audioCodecs();
+export function deviceProfile(s: Settings): Profile {
+    const audio = audioCodecs(s);
     const video = videoCodecs();
-    const DirectPlayProfiles = directPlay(audio, video);
-    const TranscodingProfiles = transcoding(audio, video, DirectPlayProfiles);
+    const DirectPlayProfiles = directPlay(s, audio, video);
+    const TranscodingProfiles = transcoding(s, audio, video, DirectPlayProfiles);
     const text = tizen || (b.video as { textTracks?: unknown }).textTracks != null;
-    return {
+    return adjust(s, {
         MaxStreamingBitrate: 120000000,
+        MaxStaticBitrate: 100000000,
+        MusicStreamingTranscodingBitrate: 384000,
         DirectPlayProfiles,
         TranscodingProfiles,
         ContainerProfiles: b.tizenVersion < 6.5 && tizen ? [{ Type: 'Video', Conditions: [cond('NumStreams', 'LessThanEqual', '32')] }] : [],
-        CodecProfiles: codecProfiles(),
-        SubtitleProfiles: [...(text ? [{ Format: 'vtt', Method: 'External' }] : []), { Format: 'ass', Method: 'External' }, { Format: 'ssa', Method: 'External' }],
-    };
+        CodecProfiles: codecProfiles(s),
+        SubtitleProfiles: subtitleProfiles(s, text),
+        ResponseProfiles: [{ Type: 'Video', Container: 'm4v', MimeType: 'video/mp4' }],
+    });
 }

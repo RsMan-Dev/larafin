@@ -2,6 +2,7 @@ import { userId } from '../lib/api';
 import { MediaSegments_index } from '../api/apis/MediaSegments';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { localPref } from '../lib/prefs';
+import type { Settings } from './profile';
 
 /** Writes a browser-local setting, under the same key as `localPref` reads. */
 export const setLocalPref = (key: string, value: string) => localStorage.setItem(`larafin-${userId()}-${key}`, value);
@@ -40,4 +41,18 @@ export function cueCss(p: Record<string, string>): string {
 
 /** Max streaming bitrate this browser allows (0 = no limit), as set in the playback preferences. */
 export const maxBitrate = (): number => Number(localPref('maxBitrateHome')) || 0;
-export const maxWidth = (): number => Number(localPref('maxVideoWidth')) || 0;
+const flag = (key: string, def = false) => (localPref(key) ? localPref(key) === 'true' : def);
+
+/** The settings jellyfin-web's device profile reads, from this browser and the user's display preferences. */
+export async function playbackSettings(runTicks?: number | null): Promise<Settings> {
+    const shown = Number(localPref('maxVideoWidth')) || 0;
+    const screenMax = Math.floor(Math.max(screen.width, screen.height) * devicePixelRatio);
+    return {
+        dts: flag('enableDts'), trueHd: flag('enableTrueHd'), hi10p: flag('enableHi10p'), fmp4: flag('preferFmp4HlsContainer', true),
+        limitSegment: flag('limitSegmentLength'), remuxFlac: flag('alwaysRemuxFlac'), remuxMp3: flag('alwaysRemuxMp3'), noVbr: flag('disableVbrAudio'),
+        pgs: flag('enablePgsRendering', true), burnIn: localPref('subtitleBurnIn'),
+        channels: Number(((await customPrefs()) as Record<string, string | null>).allowedAudioChannels) || 0,
+        width: shown < 0 ? screenMax : shown, limitRes: flag('limitSupportedVideoResolution'),
+        preferVideo: localPref('preferredTranscodeVideoCodec'), preferAudio: localPref('preferredTranscodeVideoAudioCodec'), runTicks,
+    };
+}
