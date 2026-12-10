@@ -1,8 +1,8 @@
 use std::process::ExitCode;
 
-// mimalloc handles a server's many small, short-lived allocations across threads faster than the system allocator...
+// jemalloc with background threads hands idle pages back without a call; see Cargo.toml.
 #[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
     app::config::server::draw_id();

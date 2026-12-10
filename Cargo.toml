@@ -19,8 +19,8 @@ laravel-rust = { version = "0.3.0", features = ["database-sqlite", "database-pos
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
 # remove with src/openapi when laravel-rust describes its routes itself.
 aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
-# override: SQLite's C allocations go through mimalloc too (episodes +17 %, less RSS than glibc).
-mimalloc = { version = "0.1", features = ["override"] }
+# background_threads returns idle memory without a call: otherwise peak RSS is a ratchet.
+tikv-jemallocator = { version = "0.7", features = ["unprefixed_malloc_on_supported_platforms", "background_threads"] }
 larafin-macros = { path = "macros" }
 serde = { version = "1", features = ["derive"] }
 percent-encoding = "2"
