@@ -789,9 +789,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, &server.id))).into_response().into());
         }
     };
-    // Independent reads: the deletion check takes its own copy, as the view borrows the item mutably.
-    let probe = item.clone();
-    let (deletable, mut view) = tokio::try_join!(super::deletion::can_delete(&user, &probe), listing::view(std::slice::from_mut(&mut item), &user, &server.id, Shape::full()))?;
+    let deletable = super::deletion::can_delete(&user, &item).await?;
+    let mut view = listing::view(std::slice::from_mut(&mut item), &user, &server.id, Shape::full()).await?;
     view.culture = resources::culture(&request).await?;
     view.detail = true;
     if deletable {
