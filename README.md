@@ -31,9 +31,10 @@ One rule guides every change: **nothing may be slow, everything must stay compat
 - **Strict compatibility with Jellyfin 12.4.** Routes, query keys, JSON shapes and authentication follow the Jellyfin API, so existing apps work unchanged. Everything Jellyfin-specific lives in one module (`src/jellyfin/`); the rest of the code has its own domain model.
 - **Fast and frugal.** Rust, one database request per need, and responses serialized straight from the models, with no intermediate DTO layer.
 - **Idiomatic framework code.** Larafin follows the conventions of `laravel-rust` first (handlers, models, migrations, console commands, queues, tests) and adds no home-made layer where the framework already has an answer.
+- **Simple, safe code.** Built on `laravel-rust`; every query goes through its ORM and query builder, with no hand-written SQL in the application (migrations use SQL only for partial indexes and data backfills). No `unsafe` code, no source file over 1,000 lines, and libraries rather than home-made code. The whole project is about 75,000 lines, web interface and tests included (see [Code size](#code-size)).
 - **A light web interface.** SolidJS with UnoCSS and a flat DOM, made for TVs and modest devices. It is served under `/web`, like Jellyfin's.
 - **Isolated extensions, reloaded live.** Extensions are WebAssembly components with declared permissions. They extend the web interface and the server, and reload when their folder changes, without a restart. See [Extensions](#extensions).
-- **SQLite or PostgreSQL.** Migrations use the schema builder only, so they run on both.
+- **SQLite or PostgreSQL.** The same code and migrations run on both.
 - **A way in and a way out.** `jellyfin:import` adopts an existing Jellyfin installation. `jellyfin:export` rebuilds a Jellyfin installation from Larafin's data, so trying Larafin is not a one-way trip.
 
 Not every Jellyfin feature exists yet. If an app calls something Larafin does not do, please open an issue.
@@ -348,7 +349,7 @@ Larafin logs through the framework, to stderr:
 
 ## Architecture
 
-Larafin is one Rust crate, `larafin`, with helper crates in `macros/` and `extensions/`. Everything that speaks Jellyfin lives in `src/jellyfin/`; the rest of the code has its own domain model (items, libraries, users, live TV) and follows the framework's conventions: handlers, models, migrations, jobs and console commands. Migrations use the schema builder, so they run on SQLite and PostgreSQL. The web interface is SolidJS pages rendered through Inertia.
+Larafin is one Rust crate, `larafin`, with helper crates in `macros/` and `extensions/`. Everything that speaks Jellyfin lives in `src/jellyfin/`; the rest of the code has its own domain model (items, libraries, users, live TV) and follows the framework's conventions: handlers, models, migrations, jobs and console commands. Migrations use the schema builder, with SQL only for partial indexes and data backfills, and run on SQLite and PostgreSQL. The web interface is SolidJS pages rendered through Inertia.
 
 ```
 src/             the server: app.rs (setup), routes/, http/ (web handlers, middleware), models/, config/
@@ -390,6 +391,14 @@ Copy `.env.example` to `.env`, set `APP_KEY`, then run:
 The extensions are built to WebAssembly (`wasm32-wasip2`) with `extensions/build.sh`. Run the tests with `cargo test`.
 
 Prebuilt binaries are attached to each release on GitHub (Linux x86_64 and arm64, macOS x86_64 and arm64, Windows x86_64). The Docker image is multi-architecture.
+
+## Bugs are expected
+
+Larafin is young, and the Jellyfin API is large. You will find bugs: a screen that does not load, an app that behaves differently, a route that is slower than it should be. That is expected at this stage, and every report helps.
+
+- **Report it.** Open an issue with what you did, what happened, what you expected, the Larafin version, and the app you used (with its version). For a difference with Jellyfin, say what Jellyfin does in the same case. Logs and the failing request help a lot.
+- **Slow is a bug too.** If a screen or a request feels slow, report it like any other bug, with the route and the size of your library.
+- **Or fix it.** Pull requests are welcome; see [Contributing](#contributing).
 
 ## Contributing
 
