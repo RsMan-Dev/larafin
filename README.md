@@ -42,7 +42,7 @@ Larafin is in beta. Its aim is to serve the Jellyfin 12.4 API, so the apps you a
 
 ## Running with Docker Compose
 
-The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured. Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP.
+The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured. Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP. The migrations turn off `synchronous_commit` for the database: commits do not wait for the disk, so a power cut can lose the last instant of writes (under a second) but never corrupts the database.
 
 1. Clone the repository:
 
