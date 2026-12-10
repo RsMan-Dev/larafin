@@ -124,7 +124,7 @@ async fn refresh_with_replace_all_metadata_keeps_existing_images(app: Applicatio
     let old = Image { kind: "Primary".into(), disk: "local".into(), path: "images/uploads/old.png".into(), ..Default::default() };
     create!(Person { name: "Sigourney Weaver", images: Some(db::Json(vec![old.clone()])) }).await?;
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))),
-        images: Some(db::Json(vec![old])) }).await?;
+        images: Some(LazyJson::from(vec![old])) }).await?;
     let id = movie.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh?ReplaceAllMetadata=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();

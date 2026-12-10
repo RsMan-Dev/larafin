@@ -9,6 +9,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::Serialize;
 
 use crate::jellyfin::resources::UserDataResource;
+use crate::models::Text;
 
 /// The fields Jellyfin's `BaseItemDto` gives every item; each schema that extends it names its `Type`s through `Kinds`.
 #[derive(Serialize, JsonSchema)]
@@ -24,10 +25,10 @@ pub struct BaseItem<'a> {
     pub location_type: Option<&'static str>,
     pub media_type: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub image_tags: Option<BTreeMap<&'a str, String>>,
+    pub image_tags: Option<BTreeMap<Text<'a>, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop_image_tags: Option<Vec<String>>,
-    pub image_blur_hashes: BTreeMap<&'a str, BTreeMap<String, String>>,
+    pub image_blur_hashes: BTreeMap<Text<'a>, BTreeMap<String, Text<'a>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub user_data: Option<UserDataResource>,
     #[serde(skip_serializing_if = "Option::is_none")]

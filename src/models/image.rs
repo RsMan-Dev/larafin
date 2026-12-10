@@ -3,6 +3,29 @@
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
+use crate::models::Text;
+
+/// The fields a response reads of an `Image`, borrowed from the stored `images` text.
+#[derive(Deserialize)]
+pub struct ImageRef<'a> {
+    #[serde(rename = "type", borrow)]
+    pub kind: Text<'a>,
+    #[serde(borrow)]
+    pub disk: Text<'a>,
+    #[serde(borrow)]
+    pub path: Text<'a>,
+    #[serde(borrow, default)]
+    pub blurhash: Option<Text<'a>>,
+    #[serde(default)]
+    pub modified: Option<i64>,
+}
+
+impl<'a> From<&'a Image> for ImageRef<'a> {
+    fn from(image: &'a Image) -> Self {
+        Self { kind: Text::borrowed(&image.kind), disk: Text::borrowed(&image.disk), path: Text::borrowed(&image.path), blurhash: image.blurhash.as_deref().map(Text::borrowed), modified: image.modified }
+    }
+}
+
 /// A picture at `path` on `disk`; `modified` (epoch seconds) changes with the file, so clients cache it by its tag.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]
 pub struct Image {

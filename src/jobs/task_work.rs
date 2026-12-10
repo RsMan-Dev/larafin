@@ -142,11 +142,11 @@ async fn delete_cache_files(server: &Server, progress: &mut Progress) -> laravel
 /// Resized images in the cache whose source changed or is gone (a tag no image has any more), or named the old way.
 async fn delete_orphan_images(server: &Server) -> laravel::Result<()> {
     let Ok(entries) = std::fs::read_dir(disk_file("local", "images")?) else { return Ok(()) };
-    let mut sources: Vec<Image> = Item::query().filter(!Item::images.is_null()).pluck(Item::images).await?.into_iter().flatten().flat_map(|j| j.0).collect();
+    let mut sources: Vec<Image> = Item::query().filter(!Item::images.is_null()).pluck(Item::images).await?.into_iter().flatten().flat_map(|j| j.value().clone()).collect();
     sources.extend(Person::query().filter(!Person::images.is_null()).pluck(Person::images).await?.into_iter().flatten().flat_map(|j| j.0));
     sources.extend(User::query().pluck(User::image).await?.into_iter().flatten());
     sources.extend(resources::as_image(&section("splashscreen", server).await?));
-    let live: HashSet<String> = sources.iter().map(resources::image_tag).collect();
+    let live: HashSet<String> = sources.iter().map(|i| resources::image_tag(&i)).collect();
     // Only `{tag}-…` files are cache: `uploads/` holds originals; a file written in the last hour may be a source not yet saved.
     let hour_ago = SystemTime::now() - Duration::from_secs(3600);
     for entry in entries.flatten() {

@@ -277,9 +277,9 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
     }).collect();
     for item in items.iter_mut() {
         if let (Some((series, dir)), Some(number)) = (seasons.get(&item.id), item.index_number) {
-            let images = artwork::merge(artwork::season_images(listed, series, dir.as_deref(), number), item.images.as_ref().map(|j| j.0.as_slice()));
-            if images.as_ref() != item.images.as_ref().map(|j| &j.0) {
-                update!(item { images: images.map(db::Json) }).await?;
+            let images = artwork::merge(artwork::season_images(listed, series, dir.as_deref(), number), item.images.as_deref().map(Vec::as_slice));
+            if images.as_ref() != item.images.as_deref() {
+                update!(item { images: images.map(LazyJson::from) }).await?;
             }
             continue;
         }
@@ -296,9 +296,9 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
             }
             _ => continue,
         };
-        let images = artwork::merge(pictures, item.images.as_ref().map(|j| j.0.as_slice()));
-        if images.as_ref() != item.images.as_ref().map(|j| &j.0) {
-            update!(item { images: images.map(db::Json) }).await?;
+        let images = artwork::merge(pictures, item.images.as_deref().map(Vec::as_slice));
+        if images.as_ref() != item.images.as_deref() {
+            update!(item { images: images.map(LazyJson::from) }).await?;
         }
     }
     Ok(())
@@ -340,7 +340,7 @@ async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, numbe
     // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
     let zero = library.options.as_ref().and_then(|o| o["SeasonZeroDisplayName"].as_str()).filter(|n| !n.trim().is_empty());
     let name = if number == 0 { zero.unwrap_or("Specials").to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
-    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(db::Json) }).await?;
+    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(LazyJson::from) }).await?;
     let id = season.id;
     items.push(season);
     Ok(id)
@@ -395,7 +395,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             Some(id) => id,
             None => {
                 let (name, year) = naming::tv::resolve_series(&series_path);
-                let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(db::Json);
+                let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(LazyJson::from);
                 let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
                 let series = apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")])).await?;
                 let id = series.id;
@@ -412,7 +412,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let created = modified_at(file).await;
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(db::Json), created_at: created }).await?;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -425,7 +425,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     let name = title.unwrap_or(name);
     // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
-    let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(db::Json);
+    let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(LazyJson::from);
     let created = modified_at(file).await;
     let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
@@ -648,7 +648,7 @@ async fn prune(library: &Library, kind: &str, kept: &HashSet<Uuid>) -> laravel::
 
 /// Deletes items, and the files of the pictures uploaded or downloaded for them, which nothing else would remove.
 pub(crate) async fn destroy(items: Vec<&Item>) -> laravel::Result<u64> {
-    let images: Vec<Image> = items.iter().flat_map(|i| i.images.as_ref().map_or(&[][..], |j| j.0.as_slice())).cloned().collect();
+    let images: Vec<Image> = items.iter().flat_map(|i| i.images.as_deref().map_or(&[][..], Vec::as_slice)).cloned().collect();
     let removed = Item::destroy(items.iter().map(|i| i.id).collect::<Vec<_>>()).await?;
     for image in &images {
         crate::jellyfin::api::images::forget(image).await?;

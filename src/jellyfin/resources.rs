@@ -100,9 +100,13 @@ pub async fn server_culture() -> laravel::Result<String> {
 
 /// Changes when the file changes, so clients can cache images by it. The key is the JSON text of its fields, as it was hashed before.
 pub fn image_tag(image: &Image) -> String {
-    let mut key = Vec::with_capacity(image.disk.len() + image.path.len() + 24);
+    tag_of(&image.disk, &image.path, image.modified)
+}
+
+pub fn tag_of(disk: &str, path: &str, modified: Option<i64>) -> String {
+    let mut key = Vec::with_capacity(disk.len() + path.len() + 24);
     // Writing two strings and a number into a Vec cannot fail.
-    let _ = serde_json::to_writer(&mut key, &image.disk).and(serde_json::to_writer(&mut key, &image.path)).and(serde_json::to_writer(&mut key, &image.modified));
+    let _ = serde_json::to_writer(&mut key, disk).and(serde_json::to_writer(&mut key, path)).and(serde_json::to_writer(&mut key, &modified));
     hex::encode(&Sha256::digest(key)[..16])
 }
 
@@ -191,7 +195,7 @@ pub(crate) fn people(item: &Item, primary: bool) -> Vec<PersonRef> {
 }
 
 fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> PersonRef {
-    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(image_tag)).flatten() }
+    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(|i| image_tag(i))).flatten() }
 }
 
 /// Studios have no table: their id is Jellyfin's, derived from the name, so filters can map it back.

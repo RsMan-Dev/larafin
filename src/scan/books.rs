@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use laravel::db;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
@@ -69,7 +68,7 @@ async fn add_book(library: &Library, listed: &HashSet<&str>, file: &str) -> lara
         None => None,
     };
     if let Some(image) = cover {
-        update!(book { images: Some(db::Json(vec![image])) }).await?;
+        update!(book { images: Some(LazyJson::from(vec![image])) }).await?;
     }
     Ok(book)
 }

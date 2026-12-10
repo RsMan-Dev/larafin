@@ -19,7 +19,7 @@ use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 
 use crate::jellyfin::{media, resources};
-use crate::models::{Channel, Image, Item, Person, Program, User};
+use crate::models::{Channel, Image, Item, LazyJson, Person, Program, User};
 use crate::policies::AdminPolicy;
 
 #[laravel::query]
@@ -51,7 +51,7 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
     let images = match Item::find(id).await? {
         Some(item) => item.images,
         None => match Person::find(id).await? {
-            Some(person) => person.images,
+            Some(person) => person.images.map(LazyJson::from),
             None => return library_or_logo(id, &kind, query).await.map(Into::into),
         },
     };
@@ -238,7 +238,7 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     };
     let quality = quality(&query);
     let cache = storage::disk("local")?;
-    let stem = stem(&resources::image_tag(image), bounds, quality);
+    let stem = stem(&resources::image_tag(&image), bounds, quality);
     if let Some(key) = find(&cache, &stem).await? {
         return serve_fitted(&cache, &key, &stem, versioned);
     }

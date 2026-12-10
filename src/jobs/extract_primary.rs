@@ -1,5 +1,4 @@
 use laravel::config::Section;
-use laravel::db;
 use laravel::prelude::*;
 use laravel::model::update;
 use laravel::process::Process;
@@ -8,7 +7,7 @@ use laravel::str::Uuid;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::images::store_bytes;
-use crate::models::Item;
+use crate::models::{Item, LazyJson};
 
 /// A frame at 10 % of the runtime as the Primary image of a video that has none, as Jellyfin's VideoImageProvider does.
 #[derive(Queueable)]
@@ -43,7 +42,7 @@ impl ExtractPrimary {
         let Ok(bytes) = bytes else { return Ok(()) };
         let entry = store_bytes(bytes, "Primary", &item.id.simple().to_string()).await?;
         images.insert(0, entry);
-        update!(item { images: Some(db::Json(images)) }).await?;
+        update!(item { images: Some(LazyJson::from(images)) }).await?;
         Ok(())
     }
 }

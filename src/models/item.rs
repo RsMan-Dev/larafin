@@ -99,7 +99,7 @@ pub struct Item {
     #[serde(skip)]
     pub photo: Option<LazyJson<PhotoInfo>>,
     #[serde(skip)]
-    pub images: Option<db::Json<Vec<Image>>>,
+    pub images: Option<LazyJson<Vec<Image>>>,
     /// The document holding the probe's `Media`, read through `media`.
     #[serde(skip)]
     pub media_id: Option<i64>,

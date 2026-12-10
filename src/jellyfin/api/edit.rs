@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 
 use laravel::axum::body::Bytes;
 use laravel::config::Section;
-use laravel::db;
 use laravel::model::{joined, row};
 use laravel::http::NoContent;
 use laravel::prelude::*;
@@ -228,7 +227,7 @@ pub async fn image_index(Authenticated(user): Authenticated<User>, Params(id): P
             Ok(disk) => disk.size(&i.path).await.unwrap_or(0),
             Err(_) => 0,
         };
-        infos.push(ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone(), size });
+        infos.push(ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(&i), width: i.width, height: i.height, blur_hash: i.blurhash.clone(), size });
     }
     Ok(Json(infos))
 }
@@ -252,7 +251,7 @@ pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<
         list.retain(|i| i.kind != entry.kind);
     }
     list.push(entry);
-    item.update().images(Some(db::Json(list))).await?;
+    item.update().images(Some(LazyJson::from(list))).await?;
     local_metadata::save(item.id).await;
     Ok(())
 }
@@ -276,7 +275,7 @@ pub async fn image_move(Authenticated(user): Authenticated<User>, Params((id, ki
     (index < same.len() && to.new_index < same.len()).then_some(()).or_abort(400)?;
     let moved = same.remove(index);
     same.insert(to.new_index, moved);
-    item.update().images(Some(db::Json(other.into_iter().chain(same).collect()))).await?;
+    item.update().images(Some(LazyJson::from(other.into_iter().chain(same).collect::<Vec<_>>()))).await?;
     local_metadata::save(item.id).await;
     Ok(NoContent)
 }
@@ -288,7 +287,7 @@ pub async fn image_destroy(Authenticated(user): Authenticated<User>, Params((id,
     let at = list.iter().enumerate().filter(|(_, i)| i.kind == kind.as_str()).nth(index.unwrap_or(0)).map(|(at, _)| at).or_abort(404)?;
     let removed = list.remove(at);
     images::forget(&removed).await?;
-    item.update().images(Some(db::Json(list))).await?;
+    item.update().images(Some(LazyJson::from(list))).await?;
     local_metadata::remove(item.id, &removed).await;
     local_metadata::save(item.id).await;
     Ok(NoContent)

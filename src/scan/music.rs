@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use laravel::db;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
@@ -65,7 +64,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                     }
                     None => None,
                 };
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(LazyJson::from(vec![album_artist.clone()])), album_artist_list: Some(LazyJson::from(vec![album_artist.clone()])), images: cover.map(|c| db::Json(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(LazyJson::from(vec![album_artist.clone()])), album_artist_list: Some(LazyJson::from(vec![album_artist.clone()])), images: cover.map(|c| LazyJson::from(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -91,12 +90,12 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
 
     // A cover stored before its size could be read gets the size on a later scan.
     for album in items.iter_mut().filter(|i| i.kind == "MusicAlbum") {
-        let Some(mut images) = album.images.as_ref().map(|j| j.0.clone()) else { continue };
+        let Some(mut images) = album.images.as_deref().cloned() else { continue };
         let Some(cover) = images.iter_mut().find(|i| i.kind == "Primary" && i.width.is_none()) else { continue };
         let Some((width, height)) = dimensions(&cover.path).await else { continue };
         cover.width = Some(width);
         cover.height = Some(height);
-        update!(album { images: Some(db::Json(images)) }).await?;
+        update!(album { images: Some(LazyJson::from(images)) }).await?;
     }
 
     // An unmounted share lists nothing: only roots that listed a file may lose tracks.

@@ -12,7 +12,7 @@ use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::base_item::BaseItem;
-use crate::models::{Item, PhotoInfo, UserConfiguration, UserItem};
+use crate::models::{ImageRef, Item, PhotoInfo, Text, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
 /// What a response shows of its items: the request's shape, and what the accessors read once per request.
@@ -79,7 +79,7 @@ pub(crate) fn ticks_text(time: &Timestamp) -> String {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct NameRef<'a> {
-    name: &'a str,
+    name: Text<'a>,
     id: String,
 }
 
@@ -287,22 +287,23 @@ impl Item {
 
     #[append(when)]
     pub fn genre_items(&self) -> Vec<NameRef<'_>> {
-        self.genres_in_order().into_iter().map(|g| NameRef { name: &g.name, id: g.id.simple().to_string() }).collect()
+        self.genres_in_order().into_iter().map(|g| NameRef { name: Text::borrowed(&g.name), id: g.id.simple().to_string() }).collect()
     }
 
     #[append(when, rename = "Tags")]
-    pub fn tag_names(&self) -> &[String] {
-        self.tags.as_deref().map_or(&[], Vec::as_slice)
+    pub fn tag_names(&self) -> Vec<Text<'_>> {
+        self.tags.as_ref().map_or_else(Vec::new, |tags| tags.borrow(|v| v.iter().map(|s| Text::borrowed(s)).collect()))
     }
 
     #[append(when, rename = "Studios")]
     pub fn studio_refs(&self) -> Vec<NameRef<'_>> {
-        self.studios.iter().flat_map(|s| s.iter()).map(|name| NameRef { name, id: resources::studio_id(name) }).collect()
+        let names: Vec<Text<'_>> = self.studios.as_ref().map_or_else(Vec::new, |studios| studios.borrow(|v| v.iter().map(|s| Text::borrowed(s)).collect()));
+        names.into_iter().map(|name| NameRef { id: resources::studio_id(&name), name }).collect()
     }
 
     #[append(when, rename = "ProviderIds")]
-    pub fn provider_map(&self) -> BTreeMap<String, String> {
-        self.provider_ids.as_deref().cloned().unwrap_or_default()
+    pub fn provider_map(&self) -> BTreeMap<Text<'_>, Text<'_>> {
+        self.provider_ids.as_ref().map_or_else(BTreeMap::new, |ids| ids.borrow(|m| m.iter().map(|(k, v)| (Text::borrowed(k), Text::borrowed(v))).collect()))
     }
 
     /// What sits at a library's top has its physical folder for parent, as Jellyfin's.
@@ -379,18 +380,19 @@ impl Item {
     #[append(extends)]
     pub fn base(&self, view: &ItemView) -> BaseItem<'_> {
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
-        let mut image_blur_hashes = BTreeMap::<&str, BTreeMap<String, String>>::new();
+        let mut image_blur_hashes: BTreeMap<Text<'_>, BTreeMap<String, Text<'_>>> = BTreeMap::new();
         let limit = view.shape.image_limit("Backdrop");
-        for image in self.images.as_deref().into_iter().flatten() {
-            let kind = image.kind.as_str();
-            if view.shape.image_limit(kind) == 0 || (kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
+        let images: Vec<ImageRef<'_>> = self.images.as_ref().map_or_else(Vec::new, |images| images.borrow(|v| v.iter().map(ImageRef::from).collect()));
+        for image in images {
+            let kind = image.kind;
+            if view.shape.image_limit(&kind) == 0 || (&*kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
                 continue;
             }
-            let tag = resources::image_tag(image);
-            if let Some(hash) = &image.blurhash {
-                image_blur_hashes.entry(kind).or_default().insert(tag.clone(), hash.clone());
+            let tag = resources::tag_of(&image.disk, &image.path, image.modified);
+            if let Some(hash) = image.blurhash {
+                image_blur_hashes.entry(kind.clone()).or_default().insert(tag.clone(), hash);
             }
-            if kind == "Backdrop" {
+            if &*kind == "Backdrop" {
                 backdrop_image_tags.push(tag);
             } else {
                 image_tags.entry(kind).or_insert(tag);

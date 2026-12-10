@@ -12,7 +12,7 @@ use crate::jellyfin::item_attributes::ticks_text;
 use crate::jellyfin::base_item::BaseItem;
 use crate::jellyfin::media_stream::MediaStreamJson;
 use crate::jellyfin::resources::{ChapterJson, MediaAttachmentJson, UserDataResource};
-use crate::models::{Channel, Program, SeriesTimer, Timer};
+use crate::models::{Channel, Program, SeriesTimer, Text, Timer};
 
 /// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.
 #[derive(Default)]
@@ -137,7 +137,7 @@ impl Channel {
         let user_data = view.favorites.as_ref().map(|favorites| UserDataResource {
             key: self.id.hyphenated().to_string(), ..name_user_data("TvChannel", &self.name, &id, favorites.contains(&id))
         });
-        let image_tags = self.logo.iter().map(|logo| ("Primary", logo_tag(logo))).collect();
+        let image_tags = self.logo.iter().map(|logo| (Text::borrowed("Primary"), logo_tag(logo))).collect();
         BaseItem { location_type: Some("Remote"), image_tags: Some(image_tags), user_data, ..BaseItem::new("TvChannel", id, self.name.as_str(), &view.server_id, "Video") }
     }
 
@@ -203,7 +203,7 @@ impl Program {
             ..name_user_data("Program", &self.title, &self.id.simple().to_string(), false)
         };
         let media_type = if view.channel_names.is_some() { "Video" } else { "Unknown" };
-        let image_tags = self.image_url.iter().map(|url| ("Primary", logo_tag(url))).collect();
+        let image_tags = self.image_url.iter().map(|url| (Text::borrowed("Primary"), logo_tag(url))).collect();
         BaseItem { channel_id: Some(self.channel_id.simple().to_string()), image_tags: Some(image_tags), user_data: Some(user_data),
             ..BaseItem::new("Program", self.id.simple().to_string(), self.title.as_str(), &view.server_id, media_type) }
     }

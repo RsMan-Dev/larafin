@@ -16,7 +16,7 @@ use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
-use crate::models::{Genre, Image, Item, LazyJson, Library, NameFavorite, Person, User};
+use crate::models::{Genre, Image, Item, LazyJson, Library, NameFavorite, Person, Text, User};
 
 /// Paging and the name search, read from the same query string as `ItemQuery`.
 #[laravel::query]
@@ -97,9 +97,9 @@ impl Person {
         let id = self.id.simple().to_string();
         let user_data = view.visible("UserData").then(|| name_user_data("Person", &self.name, &id, view.favorites.contains(&id)));
         let primary = self.primary();
-        let image_tags = primary.map(|i| ("Primary", resources::image_tag(i))).into_iter().collect();
-        let image_blur_hashes = primary.and_then(|i| Some((resources::image_tag(i), i.blurhash.clone()?)))
-            .map(|(tag, hash)| BTreeMap::from([("Primary", BTreeMap::from([(tag, hash)]))])).unwrap_or_default();
+        let image_tags = primary.map(|i| (Text::borrowed("Primary"), resources::image_tag(i))).into_iter().collect();
+        let image_blur_hashes = primary.and_then(|i| Some((resources::image_tag(i), Text::borrowed(i.blurhash.as_deref()?))))
+            .map(|(tag, hash)| BTreeMap::from([(Text::borrowed("Primary"), BTreeMap::from([(tag, hash)]))])).unwrap_or_default();
         BaseItem { location_type: Some("FileSystem"), user_data, image_tags: Some(image_tags), image_blur_hashes,
             ..BaseItem::new("Person", id, self.name.as_str(), &view.server_id, "Unknown") }
     }
@@ -646,7 +646,7 @@ impl SearchHint {
     }
 
     fn of(item: &Item, series: Option<String>) -> Self {
-        let tag = |kind| resources::image(item, kind, 0).map(resources::image_tag);
+        let tag = |kind| resources::image(item, kind, 0).map(|i| resources::image_tag(&i));
         let mut hint = Self::named(item.id.simple().to_string(), &item.name, &item.kind, tag("Primary"));
         hint.production_year = item.year;
         hint.index_number = item.index_number;
@@ -684,7 +684,7 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
     let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
     let hints: Vec<SearchHint> = found.into_iter().map(|c| match c.hit {
         Hit::Item(i) => SearchHint::of(&i, i.series_id.and_then(|id| series.get(&id).cloned())),
-        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag)),
+        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(|i| resources::image_tag(&i))),
         Hit::Genre(id, name) => SearchHint::named(id.simple().to_string(), &name, "Genre", None),
         Hit::Studio(name) => SearchHint::named(resources::studio_id(&name), &name, "Studio", None),
     }).collect();

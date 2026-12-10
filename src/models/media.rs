@@ -1,14 +1,10 @@
 //! The `media` column of an item: what ffprobe found in its file(s), as stored and as read back.
 
-use std::fmt;
-use std::ops::{Deref, DerefMut};
-use std::sync::OnceLock;
-
 use laravel::db;
 use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
 
 use crate::jobs::trickplay::{INTERVAL_MS, TILES};
+use crate::models::LazyJson;
 
 /// The container, streams and chapters of a file, its stacked parts and its seek thumbnails.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]
@@ -171,60 +167,7 @@ impl Trickplay {
 }
 
 /// A `media` column as read: kept as its JSON until a field is used, so a list of items decodes only what it shows.
-#[derive(Clone, Default, db::Json)]
-pub struct Stored {
-    raw: Option<Box<RawValue>>,
-    media: OnceLock<Media>,
-}
-
-impl From<Media> for Stored {
-    fn from(media: Media) -> Self {
-        Self { raw: None, media: OnceLock::from(media) }
-    }
-}
-
-impl Deref for Stored {
-    type Target = Media;
-
-    fn deref(&self) -> &Media {
-        self.media.get_or_init(|| self.raw.as_ref().and_then(|raw| serde_json::from_str(raw.get()).ok()).unwrap_or_default())
-    }
-}
-
-impl DerefMut for Stored {
-    fn deref_mut(&mut self) -> &mut Media {
-        let _ = &**self;
-        self.raw = None;
-        self.media.get_mut().expect("decoded just above")
-    }
-}
-
-impl Serialize for Stored {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match (self.media.get(), &self.raw) {
-            (None, Some(raw)) => raw.serialize(serializer),
-            _ => (**self).serialize(serializer),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Stored {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(Self { raw: Some(Box::<RawValue>::deserialize(deserializer)?), media: OnceLock::new() })
-    }
-}
-
-impl PartialEq for Stored {
-    fn eq(&self, other: &Self) -> bool {
-        **self == **other
-    }
-}
-
-impl fmt::Debug for Stored {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        (**self).fmt(f)
-    }
-}
+pub type Stored = LazyJson<Media>;
 
 #[cfg(test)]
 mod tests {

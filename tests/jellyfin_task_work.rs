@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 use app::jellyfin::api::dashboard::save;
 use app::jobs::task_work::{self, execute};
 use app::jellyfin::resources::image_tag;
+use app::models::LazyJson;
 use app::models::{Activity, Image, Item, ItemPerson, Library, Person, User, disk_file};
 use laravel::db;
 use laravel::model::{create, joined, update};
@@ -120,7 +121,7 @@ async fn delete_cache_files_takes_month_old_cache_and_day_old_larafin_temp(_app:
 async fn delete_cache_files_unlinks_resized_images_no_image_owns(_app: Application) -> laravel::Result<()> {
     let cover = Image { kind: "Primary".into(), disk: "local".into(), path: "images/uploads/cover.png".into(), modified: Some(1), ..Default::default() };
     let tag = image_tag(&cover);
-    create!(Item { kind: "Movie", name: "Cover", sort_name: "Cover", images: Some(db::Json(vec![cover])) }).await?;
+    create!(Item { kind: "Movie", name: "Cover", sort_name: "Cover", images: Some(LazyJson::from(vec![cover])) }).await?;
     let at = |rel: &str| disk_file("local", rel).unwrap();
     let (kept, legacy) = (format!("images/{tag}-box10x0-q90.jpg"), format!("images/{tag}-10x5-90.jpg"));
     let (orphan, fresh) = (format!("images/{}-box10x0-q90.jpg", "a".repeat(32)), format!("images/{}-box20x0-q90.jpg", "b".repeat(32)));

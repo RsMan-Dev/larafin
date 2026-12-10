@@ -17,7 +17,7 @@ use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
 use crate::jellyfin::scoped::Scoped;
-use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, SeriesProgress, Trailer, TunerHost, User, UserItem};
+use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, SeriesProgress, Text, Trailer, TunerHost, User, UserItem};
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
 /// A folder as Jellyfin writes it in full: a library, the user's root or playlists folder, a library's physical folder.
@@ -358,7 +358,7 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
     for library in &libraries {
         let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id);
         if let Some(cover) = super::images::cover(library.id).await? {
-            folder.base.image_tags = Some([("Primary", resources::image_tag(&cover))].into_iter().collect());
+            folder.base.image_tags = Some([(Text::borrowed("Primary"), resources::image_tag(&cover))].into_iter().collect());
         }
         views.push(folder);
     }

@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use laravel::db;
 use laravel::http::client;
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -151,7 +150,7 @@ pub async fn refresh(mut item: Item, language: &str, replace: bool, replace_imag
     let had: Vec<String> = item.images.as_deref().into_iter().flatten().map(|i| i.kind.clone()).collect();
     if replace_images && images.iter().any(|(k, f)| *k == "Backdrop" && found.text(f).is_some()) {
         let kept: Vec<_> = item.images.as_deref().into_iter().flatten().filter(|i| i.kind != "Backdrop").cloned().collect();
-        item.update().images(Some(db::Json(kept))).await?;
+        item.update().images(Some(LazyJson::from(kept))).await?;
     }
     for (kind, field) in images {
         let Some(url) = found.text(field).filter(|_| replace_images || !had.iter().any(|h| h == kind)) else { continue };

@@ -1,3 +1,4 @@
+use app::models::LazyJson;
 use app::models::{Image, Item, Library};
 use laravel::db;
 use laravel::model::create;
@@ -11,7 +12,7 @@ fn cover() -> Image {
 #[laravel::test]
 async fn a_video_with_a_primary_image_and_an_album_are_left_alone(_app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
-    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "/media/films/heat.mkv", runtime_seconds: 5400, images: Some(db::Json(vec![cover()])) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "/media/films/heat.mkv", runtime_seconds: 5400, images: Some(LazyJson::from(vec![cover()])) }).await?;
     let album = create!(Item { library_id: library.id, kind: "MusicAlbum", name: "Live", sort_name: "Live", runtime_seconds: 600 }).await?;
 
     app::jobs::ExtractPrimary { item_id: film.id }.dispatch_sync().await?;

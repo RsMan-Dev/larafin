@@ -30,7 +30,7 @@ fn two_roots_app() -> Application {
 async fn a_vanished_root_keeps_its_items_and_season_pictures(_app: Application) -> laravel::Result<()> {
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into(), "tv2".into()]) }).await?;
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 2);
-    let season = || async { Item::query().filter(Item::kind.eq("Season") & Item::path.is_null()).get().await.map(|s| s.into_iter().filter(|s| s.images.as_ref().is_some_and(|i| !i.0.is_empty())).count()) };
+    let season = || async { Item::query().filter(Item::kind.eq("Season") & Item::path.is_null()).get().await.map(|s| s.into_iter().filter(|s| s.images.as_ref().is_some_and(|i| !i.is_empty())).count()) };
     assert_eq!(season().await?, 1);
 
     let (on, off) = (root("roots").join("tv2"), root("roots").join("tv2-off"));
@@ -114,7 +114,7 @@ async fn a_removed_book_takes_its_stored_cover_along(_app: Application) -> larav
     let books = create!(Library { name: "Books", kind: "books", paths: laravel::db::Json(vec!["books".into()]) }).await?;
     assert_eq!(scan(&books, "/nonexistent/ffprobe").await?.added, 2);
     let book = Item::query().filter(Item::name.eq("Comic")).first_or_fail().await?;
-    let cover = book.images.as_ref().and_then(|i| i.0.first()).expect("a cover").path.clone();
+    let cover = book.images.as_ref().and_then(|i| i.first()).expect("a cover").path.clone();
     let disk = laravel::storage::disk("local")?;
     assert!(disk.exists(&cover).await?);
 

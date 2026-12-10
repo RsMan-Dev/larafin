@@ -1,6 +1,7 @@
 use std::io::Cursor;
 
 use app::jellyfin::resources::image_tag;
+use app::models::LazyJson;
 use app::models::{Image, Item, Library, Person, User};
 use laravel::db;
 use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
@@ -22,7 +23,7 @@ async fn item_with_cover() -> laravel::Result<Item> {
         kind: "Movie",
         name: "Cover",
         sort_name: "Cover",
-        images: Some(db::Json(vec![cover])),
+        images: Some(LazyJson::from(vec![cover])),
     })
     .await
 }
@@ -34,7 +35,7 @@ async fn an_image_without_a_size_is_served_as_stored(app: Application) -> larave
     let response = app.get(format!("/items/{}/images/Primary", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/png").assert_header("cache-control", "public, max-age=31536000");
     assert_eq!(response.text(), String::from_utf8_lossy(&png()?).into_owned());
-    let person = create!(Person { name: "Cover", images: item.images.clone() }).await?;
+    let person = create!(Person { name: "Cover", images: item.images.as_ref().map(|j| db::Json(j.to_vec())) }).await?;
     app.get(format!("/Items/{}/Images/Primary", person.id.simple())).await.assert_ok();
     // HEAD answers with the headers of GET and no body, on items and on the name images alike.
     let head = app.request(http::Method::HEAD, format!("/Items/{}/Images/Primary", item.id.simple())).await;
@@ -98,7 +99,7 @@ async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> lar
     RgbaImage::from_pixel(40, 20, Rgba([255, 255, 255, 0])).write_to(&mut bytes, ImageFormat::Png)?;
     storage::disk("jellyfin")?.put("data/logo.png", bytes.into_inner()).await?;
     let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/logo.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
-    let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(db::Json(vec![logo])) }).await?;
+    let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(LazyJson::from(vec![logo])) }).await?;
     let key = format!("images/resized/{}-box10x0-q90.png", image_tag(&item.images.as_ref().unwrap()[0]));
     for _ in 0..2 {
         let response = app.get(format!("/Items/{}/Images/Logo?maxWidth=10", item.id.simple())).await;
@@ -123,10 +124,10 @@ async fn a_library_shows_the_backdrop_of_its_newest_item(app: Application) -> la
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
     storage::disk("jellyfin")?.put("data/old.png", png()?).await?;
     let primary = Image { kind: "Primary".into(), disk: "jellyfin".into(), path: "data/old.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
-    let old = create!(Item { library_id: library.id, kind: "Movie", name: "Old", sort_name: "Old", images: Some(db::Json(vec![primary])) }).await?;
+    let old = create!(Item { library_id: library.id, kind: "Movie", name: "Old", sort_name: "Old", images: Some(LazyJson::from(vec![primary])) }).await?;
     storage::disk("jellyfin")?.put("data/backdrop.jpg", b"backdrop".to_vec()).await?;
     let backdrop = Image { kind: "Backdrop".into(), disk: "jellyfin".into(), path: "data/backdrop.jpg".into(), modified: Some(2), ..Default::default() };
-    create!(Item { library_id: library.id, kind: "Movie", name: "New", sort_name: "New", images: Some(db::Json(vec![backdrop.clone()])) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "New", sort_name: "New", images: Some(LazyJson::from(vec![backdrop.clone()])) }).await?;
     // The older item is aged so that the newer one is the last added, whatever the clock resolution.
     let days_ago = laravel::time::Timestamp::from_second(laravel::time::Timestamp::now().as_second() - 3 * 86_400).unwrap();
     db::table("items").filter(db::col("id").is_in(vec![old.id])).update(db::values! { created_at: days_ago }).await?;

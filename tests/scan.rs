@@ -41,7 +41,7 @@ async fn scans_new_and_removed_files(_app: Application) -> laravel::Result<()> {
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 0);
 
     // A season poster added then removed on disk shows on the next rescans, as Jellyfin's.
-    let kinds = || async { Item::query().filter(Item::kind.eq("Season")).first_or_fail().await.map(|s| s.images.map(|j| j.0.into_iter().map(|i| i.kind).collect::<Vec<_>>())) };
+    let kinds = || async { Item::query().filter(Item::kind.eq("Season")).first_or_fail().await.map(|s| s.images.map(|j| j.iter().map(|i| i.kind.clone()).collect::<Vec<_>>())) };
     std::fs::write(root().join("tv/Show/season01-poster.jpg"), b"")?;
     scan(&shows, "/nonexistent/ffprobe").await?;
     assert_eq!(kinds().await?, Some(vec!["Primary".to_owned()]));
