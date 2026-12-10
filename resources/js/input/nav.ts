@@ -306,7 +306,12 @@ window.addEventListener('keydown', (e) => e.key in DIRS && delete document.docum
 window.addEventListener('pointerdown', () => ((pressed = true), pointing()), true);
 // A move without displacement (a layout change under a still mouse) is not the mouse taking over.
 window.addEventListener('pointermove', (e) => (e.movementX || e.movementY) && pointing(), { capture: true, passive: true });
-export function installNav() {
+let navPath = '';
+export function installNav(url: string) {
+    // A visit that keeps its page (a search being typed, a filter) must leave the focus where it is.
+    const path = url.split('?')[0];
+    if (path === navPath) return;
+    navPath = path;
     // Here, not at import: the layout preference is per user, known only once the page's props are read.
     if (isTv()) installCursor();
     clearTimeout(timer);

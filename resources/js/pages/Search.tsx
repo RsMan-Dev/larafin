@@ -48,7 +48,7 @@ function Results(props: { term: () => string; kind: () => string }) {
     return (
         <>
             <For each={rows}>
-                {(r) => <Row title={t(r.title)} shape={r.shape} items={r.res.loading ? [] : (r.res() ?? [])} />}
+                {(r) => <Row title={t(r.title)} shape={r.shape} items={r.res.latest ?? []} />}
             </For>
             {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">{t('app.search.noResults')}</p>}
         </>

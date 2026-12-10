@@ -90,8 +90,10 @@ export default function Row(props: {
     // On TV a row builds its cards only near the screen: after a held key, the rows flown past would otherwise all fill at once.
     // Its first card comes from further away, even while the remote moves: the page glides behind a held key, and an empty row
     // has nothing to land on, so the move would skip it.
-    const near = isTv() ? createVisibilityObserver({ rootMargin: '100% 0px' })(() => box) : () => true;
-    const ahead = isTv() ? createVisibilityObserver({ rootMargin: '200% 0px' })(() => box) : () => true;
+    // A signal, not `box`: the section remounts when the row empties and fills again, and the observers must follow its new scroller.
+    const [scroller, setScroller] = createSignal<HTMLDivElement>();
+    const near = isTv() ? createVisibilityObserver({ rootMargin: '100% 0px' })(scroller) : () => true;
+    const ahead = isTv() ? createVisibilityObserver({ rootMargin: '200% 0px' })(scroller) : () => true;
     const fill = (now: number) => {
         grow = 0;
         const first = shown() === 0 && ahead();
@@ -152,6 +154,7 @@ export default function Row(props: {
                 <div
                     ref={(el) => {
                         box = el;
+                        setScroller(el);
                         el.addEventListener('keydown', () => isTv() && measure(), true);
                         el.addEventListener('focusout', (e) => isTv() && !across(e.relatedTarget) && keep(e), true);
                         // Measured once its cards are laid out, not as it is created empty.

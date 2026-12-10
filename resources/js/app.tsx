@@ -42,7 +42,7 @@ void start(document.getElementById('app')!, async (name, page) => {
     setPrefsUser(shared.api?.user_id);
     applyAppearance(name);
     // Arrow keys reach every page; on TV the new page's main action takes the focus.
-    installNav();
+    installNav(page.url);
     if (!languaged && shared.api?.user_id) {
         languaged = true;
         language();
