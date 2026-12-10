@@ -17,8 +17,10 @@ Larafin is an independent project. It is not affiliated with or endorsed by the 
 
 - **Want to try it?** See [Running with Docker Compose](#running-with-docker-compose).
 - **Coming from Jellyfin?** See [Importing a Jellyfin installation](#importing-a-jellyfin-installation) and the [way back](#going-back-to-jellyfin).
-- **How fast is it?** See [Performance](#performance).
+- **How fast is it?** See [Results](#results).
+- **What works?** See [Feature status](#feature-status).
 - **Want to build it?** See [Building from source](#building-from-source).
+- **Want to contribute?** See [Contributing](#contributing).
 
 ## Why Larafin
 
@@ -33,6 +35,10 @@ Jellyfin is a great media server, and its apps are the reason to stay compatible
 - **A way in and a way out.** `jellyfin:import` adopts an existing Jellyfin installation. `jellyfin:export` rebuilds a Jellyfin installation from Larafin's data, so trying Larafin is not a one-way trip.
 
 Not every Jellyfin feature exists yet. If an app calls something Larafin does not do, please open an issue.
+
+## About this project
+
+Larafin is in beta. Its aim is to serve the Jellyfin 12.4 API, so the apps you already use keep working, and to do it fast on small machines. It is written in Rust on [laravel-rust](https://github.com/laravel/rust-framework). The [Feature status](#feature-status) table says what works today and what does not yet.
 
 ## Running with Docker Compose
 
@@ -139,7 +145,20 @@ Then run `docker compose pull && docker compose up -d`.
 
 ### SQLite
 
-Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#performance) show both engines.
+Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#results) show both engines.
+
+### First start
+
+On a new database Larafin creates no account. The Compose file runs `larafin migrate --force` before the server starts, then `/web` opens the setup wizard: language, first administrator, libraries, settings, remote access, and finish. Until the first account exists, `/web` and `/web/login` redirect to the wizard, and anyone who can reach the port can create the administrator. Finish setup before you expose the port, or publish it on loopback only (`127.0.0.1:8096:8096`).
+
+Importing a Jellyfin installation creates the accounts instead, so the wizard does not appear (see below).
+
+For a headless install there is no password variable. Create the first account over HTTP before anyone else does, then close the wizard:
+
+```sh
+curl -X POST http://localhost:8096/Startup/User -H 'Content-Type: application/json' -d '{"Name": "admin", "Password": "<choose-a-password>"}'
+curl -X POST http://localhost:8096/Startup/Complete
+```
 
 ## Importing a Jellyfin installation
 
@@ -212,9 +231,15 @@ Extensions are WebAssembly components. They can add to the web interface (script
 | `subtitle-presets` | Ready-made subtitle styles |
 | `trailer` | Plays the YouTube trailer inside a card |
 
-## Performance
+## Results
 
 Larafin is measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin), another Rust implementation of Jellyfin built on the same idea. The numbers show an order of magnitude. They are not a ranking.
+
+### Speed and memory against Jellyfin and Ferrofin
+
+<!-- BENCH:screens -->
+
+### Per-route throughput (wrk)
 
 **Method.** AMD Ryzen 9 9950X3D. The servers are pinned to 16 cores and `wrk` runs on the other 16. 32 connections, 5 seconds per route after 2 seconds of warm-up, authenticated JSON responses, the same real catalogue of about 33,000 items. Each figure is the mean of 2 rounds. Versions: Jellyfin 12.4.0 (official image), Ferrofin v1.5.3 (official image, on the same adopted Jellyfin 12.4 database), Larafin v0.1.0 on `laravel-rust` 0.3.0 built with ThinLTO, on SQLite and on PostgreSQL 18.
 
@@ -243,9 +268,92 @@ Median latency (lower is better):
 **Caveats.**
 
 - The watch states in the Larafin database were slightly older than those in the Jellyfin database, so "next up" and "resume" do not return exactly the same number of items on every server.
-- Memory use is not compared: it was not measured the same way for each server.
+- Memory use is not measured in this table.
 - A synthetic benchmark does not tell the whole story. Real apps mix requests, images and playback, and a library of another shape gives other numbers.
 - Ferrofin is a serious project with the same goal as Larafin, and its numbers are far above Jellyfin's. We cite it with respect.
+
+### Adopting an existing Jellyfin database
+
+`jellyfin:import` reads a Jellyfin 10.11 or 12 database; the code handles both layouts in [`src/jellyfin/import/`](src/jellyfin/import). The fields it takes over are listed in [docs/IMPORT.md](docs/IMPORT.md). The repository has no adoption matrix per version yet. The round trip with Jellyfin 12.4 (import, then `jellyfin:export` back) is logged in [docs/PROGRESS.md](docs/PROGRESS.md) with 53 of 54 checks identical. The log records no import check against a Jellyfin 10.11 database.
+
+### Answering like Jellyfin
+
+[`tools/fidelity`](tools/fidelity) is a bench that replays reads, streams and actions against a reference Jellyfin 12.4 server and against Larafin, then reports the differences. [`tools/fidelity/run.sh`](tools/fidelity/run.sh) runs it. It needs both servers, the reference's admin key file, ffmpeg and ffprobe, and it writes its report to a folder that git ignores. The run logged on 2026-12-04 in [docs/PROGRESS.md](docs/PROGRESS.md) records 327 reads, 44 streams and 55 actions identical on SQLite and PostgreSQL. The differences that remain are classified in [`tools/fidelity/rules.json`](tools/fidelity/rules.json).
+
+## Feature status
+
+Done: the code is there and reachable through the API or the web interface. Partial: some of it is missing. Not yet: no code.
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Setup wizard and first account | Done | `src/jellyfin/api/startup.rs`, `resources/js/pages/Wizard` |
+| Sign-in, device tokens, API keys | Done | `src/jellyfin/auth.rs`, `src/jellyfin/api/users.rs` |
+| Quick Connect | Done | `src/jellyfin/api/quick_connect.rs` |
+| Forgotten password | Done | PIN file on the server, local network only, as in Jellyfin |
+| Users and policies | Done | `src/jellyfin/api/users.rs`, `src/policies/` |
+| Libraries, scan, real-time folder monitoring | Done | `src/scan.rs`, `src/monitor.rs`, `library:scan` |
+| Browse, search and filters | Done | `src/jellyfin/api/browse.rs`, `src/jellyfin/api/search.rs` |
+| Images | Partial | Items and users; genre, studio and music genre images return none |
+| Direct play | Done | `/Videos/{id}/stream`, `/Audio/{id}/stream` |
+| HLS transcoding | Done | `src/hls.rs`, ffmpeg through `FFMPEG` |
+| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF in `src/hls/hardware.rs`, tested with a fake ffmpeg; RKMPP, VideoToolbox and V4L2M2M not implemented |
+| Live TV: M3U, XMLTV, HDHomeRun | Done | `src/jellyfin/live_tv/` |
+| DVR: timers, series timers, recordings | Done | `src/jellyfin/live_tv/recorder.rs`, `src/jellyfin/api/recordings.rs` |
+| Sessions, playstate, remote control | Done | `src/jellyfin/api/remote.rs`, `GET /socket` in `src/jellyfin/socket.rs` |
+| SyncPlay | Done | `src/jellyfin/syncplay.rs`; groups live in memory, as in Jellyfin |
+| Trickplay | Done | `src/jellyfin/api/trickplay.rs`, `src/jobs/trickplay.rs` |
+| Subtitles: external, uploaded | Done | `src/jellyfin/api/subtitles.rs`; remote search returns nothing, as Jellyfin has no built-in provider |
+| Lyrics | Done | `.lrc` or `.txt` beside the track, or uploaded; no remote lyric provider, as in Jellyfin |
+| Chapters | Partial | Chapter images from `src/jobs/chapter_images.rs`; the chapter list is not verified |
+| Media segments (intros, credits) | Done | Through the `segments-chapters` and `segments-video` extensions |
+| Music: artists, albums, songs | Done | `src/scan/music.rs`, `src/jellyfin/api/music.rs` |
+| Music metadata: TheAudioDB, MusicBrainz | Done | `src/jellyfin/api/music_providers.rs` |
+| Movie metadata: TMDB, OMDb | Done | `src/config/services.rs`, `src/jellyfin/api/metadata.rs` |
+| Metadata: TheTVDB, fanart.tv | Not yet | Only ids and names in the code |
+| Local metadata: NFO, sidecar images, OPF | Done | `src/scan/nfo.rs`, `src/scan/sidecar.rs`, `src/scan/opf.rs`, `src/xml.rs` |
+| Photos and books | Done | `src/scan/photos.rs`, `src/scan/books.rs`, `Slideshow` and `Reader` pages |
+| Playlists and collections | Done | `src/jellyfin/api/playlists.rs`, `src/jellyfin/api/collections.rs` |
+| Scheduled tasks | Done | `src/jellyfin/api/tasks.rs`; the library scan runs every 12 hours |
+| Backup and restore | Done | `src/jellyfin/api/backup.rs` |
+| Jellyfin import and export | Done | `src/jellyfin/import/`, `src/jellyfin/export/` |
+| Extensions (WebAssembly) | Done | `src/extensions/`, `wit/extension.wit`, `extensions/` |
+| Jellyfin .NET plugins | Not yet | `/Plugins` answers an empty list; extensions take their place |
+| LDAP authentication | Not yet | No code |
+| DLNA and SSDP discovery | Not yet | UDP auto-discovery on port 7359 is done (`src/jellyfin/discovery.rs`) |
+
+Empty answers: `/Plugins`, `/Packages`, `/Repositories`, `/web/ConfigurationPages` and `/Channels/Features` return empty lists. The Jellyfin routes are declared in [`src/jellyfin/routes.rs`](src/jellyfin/routes.rs).
+
+## Observability
+
+Larafin logs through the framework, to stderr:
+
+- `LOG_LEVEL` sets the level (default `info`) and takes filters such as `info,app=debug`.
+- `LOG_FORMAT=json` writes one JSON object per line for a log collector. The default is `text`.
+- There is no metrics endpoint: no `/metrics` route. `enable_metrics` exists only as a Jellyfin setting.
+- OpenTelemetry: the framework can export spans behind its `opentelemetry` feature, which this build does not enable. The commented `OTEL_*` lines in `.env.example` have no effect yet.
+
+## Architecture
+
+Larafin is one Rust crate, `larafin`, with helper crates in `macros/` and `extensions/`. Everything that speaks Jellyfin lives in `src/jellyfin/`; the rest of the code has its own domain model (items, libraries, users, live TV) and follows the framework's conventions: handlers, models, migrations, jobs and console commands. Migrations use the schema builder, so they run on SQLite and PostgreSQL. The web interface is SolidJS pages rendered through Inertia.
+
+```
+src/             the server: app.rs (setup), routes/, http/ (web handlers, middleware), models/, config/
+src/jellyfin/    the Jellyfin adapter: API, auth, import, export, live TV
+src/scan/        library scanning: files, NFO, artwork, music, photos, books
+src/hls/         HLS transcoding through ffmpeg, and hardware encoder selection
+src/extensions/  host for WebAssembly extensions
+src/jobs/        queued jobs: scans, trickplay, guide refresh
+src/openapi/     the API description (route:openapi)
+resources/js/    SolidJS pages and components (atoms, molecules, organisms, templates)
+database/        migrations, schema and seeders
+extensions/      bundled WebAssembly extensions, and sdk, the Rust SDK to write them
+wit/             extension.wit, the contract between the server and an extension
+macros/          larafin-macros: attribute macros for model serialization
+patches/         local fixes to laravel-rust, listed in patches/README.md
+lang/            interface translations (en, fr)
+tools/           fidelity bench, OpenAPI client generation, i18n check
+storage/         runtime data: database, caches, transcodes, extensions (git-ignored)
+```
 
 ## Building from source
 
@@ -268,6 +376,16 @@ Copy `.env.example` to `.env`, set `APP_KEY`, then run:
 The extensions are built to WebAssembly (`wasm32-wasip2`) with `extensions/build.sh`. Run the tests with `cargo test`.
 
 Prebuilt binaries are attached to each release on GitHub (Linux x86_64 and arm64, macOS x86_64 and arm64, Windows x86_64). The Docker image is multi-architecture.
+
+## Contributing
+
+Larafin is in beta.
+
+- Open an issue before a pull request, describing the change or the Jellyfin behaviour it touches. Pull requests need an issue first.
+- Before a pull request, run `cargo fmt`, `cargo clippy --all-targets` and `cargo test`. The integration tests build into one binary (`tests/main.rs`); filter them by name, for example `cargo test --test suite jellyfin_items`.
+- For the web interface, run `npm run check` and `npm run types:check`.
+- Read [AGENTS.md](AGENTS.md) and [docs/PLAN.md](docs/PLAN.md) first. Jellyfin-specific code stays in `src/jellyfin/`.
+- If Larafin behaves differently from Jellyfin, open an issue with the current and expected behaviour, the Jellyfin version and the app you used.
 
 ## License
 
