@@ -11,8 +11,8 @@ use futures_util::stream::BoxStream;
 
 use super::compile::{Conflict, Returning, Sql, Statement, compile, whole_table};
 use super::expr::{
-    Aggregate, ColumnName, ColumnRef, Direction, Expr, ExprKind, IntoColumn, IntoExpr, Order, Selection, Source,
-    SourceKind, Values, col,
+    Aggregate, ColumnName, ColumnRef, Direction, Expr, ExprKind, IntoColumn, IntoExpr, Order, Quoted, Selection,
+    Source, SourceKind, Values, col,
 };
 use super::{Builder, Select};
 use crate::Result;
@@ -52,18 +52,19 @@ impl Execution {
         probe.joins.clone_from(&select.joins);
         let mut expanded = Vec::new();
         let implicit = [Selection::from("*")];
-        let columns = if select.columns.is_empty() {
-            &implicit[..]
+        let columns: Vec<&Selection> = if select.has_columns() {
+            select.selections().collect()
         } else {
-            &select.columns
+            implicit.iter().collect()
         };
         for item in columns {
             let ExprKind::Column(ColumnRef {
                 qualifiers,
                 name: ColumnName::Star,
+                ..
             }) = &item.expr.0
             else {
-                expanded.push(item.clone());
+                expanded.push((*item).clone());
                 continue;
             };
             let sources = if qualifiers.is_empty() {
@@ -82,21 +83,22 @@ impl Execution {
                     })
                     .collect::<Result<Vec<_>>>()?
             } else {
-                vec![qualifiers.clone()]
+                vec![qualifiers.to_vec()]
             };
             for qualifiers in sources {
                 let column = |name| {
                     Expr(ExprKind::Column(ColumnRef {
-                        qualifiers: qualifiers.clone(),
+                        qualifiers: Arc::from(qualifiers.clone()),
                         name,
+                        quoted: Quoted::default(),
                     }))
                 };
-                probe.columns = vec![column(ColumnName::Star).into()];
+                probe.extra_columns = vec![column(ColumnName::Star).into()];
                 let names = self.query(Statement::Select(&probe)).column_names().await?;
                 expanded.extend(
                     names
                         .into_iter()
-                        .map(|name| Selection::from(column(ColumnName::Named(name)))),
+                        .map(|name| Selection::from(column(ColumnName::Named(name.into())))),
                 );
             }
         }
@@ -258,13 +260,15 @@ impl Builder {
         let mut query = self.select.clone();
         if let Some((index, name)) = self.pluck_column(&column) {
             let location = Location::caller();
+            let list = query.columns_mut();
             if name.is_none() {
-                query.columns[index].expr = column.expr;
+                list[index].expr = column.expr;
             }
             // A star or raw select before a qualified column can expand to several result columns...
-            let read_last = name.is_none() && query.columns[..index].iter().any(|item| item.output_name().is_none());
+            let read_last = name.is_none() && list[..index].iter().any(|item| item.output_name().is_none());
             if read_last {
-                query.columns.push(query.columns[index].clone());
+                let item = list[index].clone();
+                list.push(item);
             }
             let query = self.prepare(Statement::Select(&query));
             return Box::pin(async move {
@@ -281,7 +285,7 @@ impl Builder {
                     .collect()
             });
         }
-        query.columns = vec![column];
+        query.set_columns(vec![column]);
         let query = self.prepare(Statement::Select(&query));
         Box::pin(async move { query.select_as::<T>().await })
     }
@@ -292,7 +296,7 @@ impl Builder {
         };
         let name = requested.named()?;
         let by_name = requested.qualifiers.is_empty();
-        let index = selected_column(&self.select.columns, requested)?;
+        let index = selected_column(self.select.selections(), requested)?;
         Some((index, by_name.then(|| name.to_owned())))
     }
 }
@@ -312,7 +316,7 @@ impl<M> Builder<M> {
         Box::pin(async move {
             let execution = execution?;
             let columns = execution.expanded_columns(&select).await?;
-            let Some(index) = selected_column(&columns, &key) else {
+            let Some(index) = selected_column(columns.iter(), &key) else {
                 let table = key.qualifiers.join(".");
                 let name = key.named().unwrap_or("*");
                 return Err(
@@ -326,7 +330,7 @@ impl<M> Builder<M> {
                 .any(|item| item.alias.is_none() && matches!(item.expr.0, ExprKind::Raw(_)))
             {
                 let mut prefix = select;
-                prefix.columns = columns[..=index].to_vec();
+                prefix.set_columns(columns[..=index].to_vec());
                 prefix.order_by.clear();
                 let names = execution.query(Statement::Select(&prefix)).column_names().await?;
                 return Ok(Some(names.len() - 1));
@@ -344,8 +348,8 @@ impl<M> Builder<M> {
         let mut query = self.select.clone();
         query.order_by.clear();
         // A grouped `select *` names ungrouped columns, which PostgreSQL and MySQL reject...
-        if query.columns.is_empty() {
-            query.columns = query.group_by.iter().cloned().map(Selection::from).collect();
+        if !query.has_columns() {
+            query.set_columns(query.group_by.iter().cloned().map(Selection::from).collect());
         }
         let query = self.prepare(Statement::Exists(&query));
         async move { Ok(query.scalar::<bool>().await?.unwrap_or(false)) }
@@ -919,11 +923,12 @@ impl<M> Builder<M> {
     #[track_caller]
     pub(crate) fn insert_returning(&self, row: &Values) -> impl Future<Output = Result<(Row, RowReader)>> + use<M> {
         let location = Location::caller();
+        let columns: Vec<Selection> = self.select.selections().cloned().collect();
         let query = self.prepare(Statement::Insert {
             table: &self.select.from,
             rows: std::slice::from_ref(row),
             conflict: Conflict::Fail,
-            returning: Returning::Row(&self.select.columns),
+            returning: Returning::Row(&columns),
         });
         let reader = query.row_reader();
         async move {
@@ -1143,16 +1148,16 @@ impl<M> Builder<M> {
             resolve_union_columns(&execution, &mut query, &mut expr).await?;
             if derived || lock_subquery {
                 if lock_subquery {
-                    query.columns.clear();
+                    query.set_columns(Vec::new());
                 }
                 // A model query returns its table's columns, so distinct rows are distinct models...
                 if query.distinct
                     && query.group_by.is_empty()
                     && let Some(table) = model_table
                 {
-                    query.columns.insert(0, col(format!("{table}.*")).into());
+                    query.columns_mut().insert(0, col(format!("{table}.*")).into());
                 }
-                if query.columns.is_empty() && (!query.distinct || !query.group_by.is_empty()) {
+                if !query.has_columns() && (!query.distinct || !query.group_by.is_empty()) {
                     // Each group already contributes one row. Repeating a bound grouping expression...
                     // in the select list would give PostgreSQL two different parameters...
                     query.distinct = false;
@@ -1161,15 +1166,16 @@ impl<M> Builder<M> {
                     } else {
                         expr.clone()
                     };
-                    query.columns.push(value.alias("aggregate_value"));
+                    query.columns_mut().push(value.alias("aggregate_value"));
                     if !matches!(aggregate, Aggregate::Count) {
                         expr = col("aggregate_value");
                     }
                 } else {
-                    if has_wildcard(&query) && (!query.joins.is_empty() || query.columns.len() > 1) {
-                        query.columns = execution.expanded_columns(&query).await?;
+                    if has_wildcard(&query) && (!query.joins.is_empty() || query.selections().count() > 1) {
+                        let expanded = execution.expanded_columns(&query).await?;
+                        query.set_columns(expanded);
                     }
-                    unique_output_names(&mut query.columns);
+                    unique_output_names(query.columns_mut());
                     map_columns(&mut expr, &|column| resolve_output(&query, column));
                 }
                 if query.limit.is_none() && query.offset.is_none() {
@@ -1180,7 +1186,9 @@ impl<M> Builder<M> {
                     alias: "aggregate_table".into(),
                 }));
             }
-            query.columns = vec![Expr(ExprKind::Aggregate(aggregate, Box::new(expr))).alias("aggregate")];
+            query.set_columns(vec![
+                Expr(ExprKind::Aggregate(aggregate, Box::new(expr))).alias("aggregate"),
+            ]);
             query.order_by.clear();
             Ok(execution.query(Statement::Select(&query)))
         }
@@ -1190,6 +1198,11 @@ impl<M> Builder<M> {
 /// When `query` reads a union, give the union's rows unique column names, and point the qualified
 /// columns of `query` and `expr` at them.
 async fn resolve_union_columns(execution: &Execution, query: &mut Select, expr: &mut Expr) -> Result<()> {
+    if !matches!(query.from.0, SourceKind::Union { .. }) {
+        return Ok(());
+    }
+    // Copies the model's own columns, if any, before `queries` borrows `query.from`.
+    query.columns_mut();
     let SourceKind::Union { queries, .. } = &mut query.from.0 else {
         return Ok(());
     };
@@ -1198,10 +1211,11 @@ async fn resolve_union_columns(execution: &Execution, query: &mut Select, expr: 
     };
     for member in std::iter::once(&mut *first).chain(rest.iter_mut()) {
         if has_wildcard(member) && (!member.joins.is_empty() || member.from.qualifier().is_some()) {
-            Arc::make_mut(member).columns = execution.expanded_columns(member).await?;
+            let expanded = execution.expanded_columns(member).await?;
+            Arc::make_mut(member).set_columns(expanded);
         }
     }
-    unique_output_names(&mut Arc::make_mut(first).columns);
+    unique_output_names(Arc::make_mut(first).columns_mut());
     if query.joins.is_empty() {
         let source = super::expr::union_alias(std::slice::from_ref(first));
         let resolve = |column: &mut ColumnRef| {
@@ -1210,14 +1224,15 @@ async fn resolve_union_columns(execution: &Execution, query: &mut Select, expr: 
             }
             let position = std::iter::once(&*first)
                 .chain(rest.iter())
-                .find_map(|member| selected_column(&member.columns, column));
-            if let Some(name) = position.and_then(|index| first.columns.get(index)?.output_name()) {
-                column.name = ColumnName::Named(name.to_owned());
-                column.qualifiers = vec![source.to_owned()];
+                .find_map(|member| selected_column(member.selections(), column));
+            if let Some(name) = position.and_then(|index| first.selections().nth(index)?.output_name()) {
+                column.name = ColumnName::Named(name.into());
+                column.qualifiers = Arc::from([source.to_owned()]);
+                column.quoted = Quoted::default();
             }
         };
         map_columns(expr, &resolve);
-        for item in &mut query.columns {
+        for item in &mut query.extra_columns {
             let name = item.output_name().map(str::to_owned);
             map_columns(&mut item.expr, &resolve);
             if item.output_name() != name.as_deref() {
@@ -1233,19 +1248,18 @@ async fn resolve_union_columns(execution: &Execution, query: &mut Select, expr: 
 }
 
 fn has_wildcard(query: &Select) -> bool {
-    query.columns.is_empty()
+    !query.has_columns()
         || query
-            .columns
-            .iter()
+            .selections()
             .any(|item| matches!(&item.expr.0, ExprKind::Column(column) if column.named().is_none()))
 }
 
-fn selected_column(columns: &[Selection], column: &ColumnRef) -> Option<usize> {
+fn selected_column<'a>(mut columns: impl Iterator<Item = &'a Selection>, column: &ColumnRef) -> Option<usize> {
     let name = column.named()?;
     if column.qualifiers.is_empty() {
-        return columns.iter().position(|item| item.output_name() == Some(name));
+        return columns.position(|item| item.output_name() == Some(name));
     }
-    columns.iter().position(|item| match &item.expr.0 {
+    columns.position(|item| match &item.expr.0 {
         ExprKind::Column(source) => {
             source.name == column.name
                 && (source.qualifiers.is_empty() || source.qualifiers.ends_with(&column.qualifiers))
@@ -1255,12 +1269,16 @@ fn selected_column(columns: &[Selection], column: &ColumnRef) -> Option<usize> {
 }
 
 fn resolve_output(query: &Select, column: &mut ColumnRef) {
-    if let Some(name) = selected_column(&query.columns, column).and_then(|i| query.columns[i].output_name()) {
-        column.name = ColumnName::Named(name.to_owned());
-        column.qualifiers.clear();
+    if let Some(name) =
+        selected_column(query.selections(), column).and_then(|i| query.selections().nth(i)?.output_name())
+    {
+        column.name = ColumnName::Named(name.into());
+        column.qualifiers = Arc::from(Vec::new());
+        column.quoted = Quoted::default();
     } else if has_wildcard(query) {
         // Multi-source wildcards have already been expanded; this row has only one source...
-        column.qualifiers.clear();
+        column.qualifiers = Arc::from(Vec::new());
+        column.quoted = Quoted::default();
     }
 }
 

@@ -444,7 +444,7 @@ fn single_table<M: Model>(query: Builder<M>) -> Builder<M> {
     }
     let key = format!("{}.{}", M::META.table, M::META.key.name());
     let mut keys = query.retyped::<()>();
-    keys.select.columns = vec![col(key.as_str()).alias("laravel_key")];
+    keys.select.set_columns(vec![col(key.as_str()).alias("laravel_key")]);
     let keys = keys.wrapped("laravel_keys").select(["laravel_key"]);
     query.reading(M::META.table).filter(col(key).is_in(keys))
 }

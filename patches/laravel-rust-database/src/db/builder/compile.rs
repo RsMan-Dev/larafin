@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use super::expr::{
     Aggregate, Arithmetic, Case, ColumnName, ColumnRef, Condition, ConditionKind, Escape, Expr, ExprKind, Function,
-    JsonKey, JsonPath, List, Operator, Order, Raw, RawPart, Search, SearchMode, Selection, Source, SourceKind, Target,
-    Values, union_alias,
+    JsonKey, JsonPath, List, Operator, Order, Quoted, Raw, RawPart, Search, SearchMode, Selection, Source, SourceKind,
+    Target, Values, union_alias,
 };
 use super::{Direction, JoinKind, Lock, Select, Strength, Wait};
 use crate::Result;
@@ -227,10 +227,10 @@ impl Compiler<'_> {
     fn select_body(&mut self, query: &Select) -> Result<()> {
         self.sql
             .push_str(if query.distinct { "select distinct " } else { "select " });
-        if query.columns.is_empty() {
+        if !query.has_columns() {
             self.sql.push('*');
         }
-        for (index, selection) in query.columns.iter().enumerate() {
+        for (index, selection) in query.selections().enumerate() {
             self.separator(index, ", ");
             self.expr(&selection.expr)?;
             if let Some(alias) = &selection.alias {
@@ -285,8 +285,9 @@ impl Compiler<'_> {
             }
             match &order.expr.0 {
                 ExprKind::Column(column) if union => self.column_name(&ColumnRef {
-                    qualifiers: Vec::new(),
+                    qualifiers: Arc::from(Vec::new()),
                     name: column.name.clone(),
+                    quoted: Quoted::default(),
                 }),
                 _ => self.expr(&order.expr)?,
             }
@@ -831,13 +832,15 @@ impl Compiler<'_> {
     }
 
     fn column_name(&mut self, column: &ColumnRef) {
-        for qualifier in &column.qualifiers {
-            self.identifier(qualifier);
-            self.sql.push('.');
-        }
-        match &column.name {
-            ColumnName::Star => self.sql.push('*'),
-            ColumnName::Named(name) => self.identifier(name),
+        let quote = usize::from(self.driver != Driver::Postgres);
+        let driver = self.driver;
+        match column.quoted.get(quote, || {
+            let mut sql = String::new();
+            write_column(&mut sql, driver, column);
+            sql
+        }) {
+            Some(text) => self.sql.push_str(text),
+            None => write_column(&mut self.sql, driver, column),
         }
     }
 
@@ -1398,7 +1401,8 @@ impl Compiler<'_> {
                     self.driver
                 )));
             }
-            self.returning_columns(&query.columns);
+            let columns: Vec<Selection> = query.selections().cloned().collect();
+            self.returning_columns(&columns);
         }
 
         Ok(())
@@ -1517,6 +1521,18 @@ fn assigned_name(column: &ColumnRef) -> Result<&str> {
     column
         .named()
         .ok_or_else(|| crate::error::fail("can't assign a value to `*`"))
+}
+
+/// A column reference written as `[qualifier.]...name` for `driver`, with each part quoted.
+fn write_column(sql: &mut String, driver: Driver, column: &ColumnRef) {
+    for qualifier in column.qualifiers.iter() {
+        push_quoted(sql, driver, qualifier);
+        sql.push('.');
+    }
+    match &column.name {
+        ColumnName::Star => sql.push('*'),
+        ColumnName::Named(name) => push_quoted(sql, driver, name),
+    }
 }
 
 fn json_insert() -> crate::Error {
@@ -1683,8 +1699,59 @@ fn returned_names(columns: &[Selection]) -> Option<Vec<&str>> {
                     ..
                 }),
                 None,
-            ) => Some(name.as_str()),
+            ) => Some(&**name),
             _ => None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::builder::Join;
+    use crate::db::builder::expr::{Condition, Source, col};
+
+    /// A model's columns shared as `model_columns` compile to the same SQL as the same columns
+    /// listed in `extra_columns`, on every dialect, on the first and on a repeated compile.
+    #[test]
+    fn shared_model_columns_compile_like_listed_columns() {
+        let names = ["id", "title", "owner_id", "created_at"];
+        let model: &'static [Selection] = Box::leak(
+            names
+                .iter()
+                .map(|name| Expr::qualified("items", name).into())
+                .collect::<Vec<Selection>>()
+                .into_boxed_slice(),
+        );
+        let build = |shared: bool| {
+            let mut select = Select::new(Source::from("items"));
+            let mut listed: Vec<Selection> = names.iter().map(|name| Expr::qualified("items", name).into()).collect();
+            listed.push(col("owners.total").sum().alias("laravel_aggregate_0"));
+            if shared {
+                select.model_columns = model;
+                select.extra_columns.push(listed.pop().expect("the aggregate"));
+            } else {
+                select.extra_columns = listed;
+            }
+            select.joins.push(Join {
+                source: Source::from("owners"),
+                kind: JoinKind::Inner(Condition::from(col("items.owner_id").eq(col("owners.id")))),
+            });
+            select
+        };
+        for (driver, quote) in [(Driver::Postgres, '"'), (Driver::Sqlite, '`'), (Driver::MySql, '`')] {
+            let listed = compile(driver, Statement::Select(&build(false)))
+                .expect("compiles")
+                .text;
+            let shared = build(true);
+            let first = compile(driver, Statement::Select(&shared)).expect("compiles").text;
+            let second = compile(driver, Statement::Select(&shared)).expect("compiles").text;
+            assert_eq!(first, listed, "{driver:?}");
+            assert_eq!(second, listed, "{driver:?}");
+            assert!(
+                first.starts_with(&format!("select {quote}items{quote}.{quote}id{quote}, ")),
+                "{first}"
+            );
+        }
+    }
 }

@@ -746,7 +746,7 @@ impl<N: Model, J: JoinRow> JoinedQuery<N, J> {
     /// Returns the query of the related rows with the join row's columns.
     fn rows(&self) -> Builder {
         let mut rows = self.query.model_rows();
-        <J as JoinItem<N>>::__select(&mut rows.select.columns);
+        <J as JoinItem<N>>::__select(&mut rows.select.extra_columns);
         rows
     }
 }

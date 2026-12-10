@@ -2069,7 +2069,9 @@ where
                 Direction::Desc => value.max(),
                 Direction::Asc => value.min(),
             };
-            grouped.select.columns = vec![partition.clone().alias(PARTITION), value.alias(EXTREME)];
+            grouped
+                .select
+                .set_columns(vec![partition.clone().alias(PARTITION), value.alias(EXTREME)]);
             grouped.select.group_by = vec![partition.clone()];
             only_keys(grouped, partition)
         };
@@ -2109,9 +2111,13 @@ where
             order.insert(0, column.order(of_many.direction));
         }
         let mut ranked = only_keys(tied, &partition);
-        ranked.select.columns = vec![key.into(), row_number(vec![partition], order).alias(ROW)];
+        ranked
+            .select
+            .set_columns(vec![key.into(), row_number(vec![partition], order).alias(ROW)]);
         let mut first = ranked.wrapped(RANKED).filter(col(format!("{RANKED}.{ROW}")).eq(1));
-        first.select.columns = vec![col(format!("{RANKED}.{}", N::META.key.name())).into()];
+        first
+            .select
+            .set_columns(vec![col(format!("{RANKED}.{}", N::META.key.name())).into()]);
 
         query.filter(target_key.is_in(first))
     }
@@ -2154,7 +2160,9 @@ where
         parents
             .iter_mut()
             .enumerate()
-            .filter_map(|(index, parent)| (!missing || !holds(&*(self.field)(parent))).then_some((index, &mut **parent)))
+            .filter_map(|(index, parent)| {
+                (!missing || !holds(&*(self.field)(parent))).then_some((index, &mut **parent))
+            })
             .unzip()
     }
 
@@ -2362,7 +2370,9 @@ where
             if self.parent_column != P::META.key.name() {
                 owners.select.group_by = vec![self.parent_column()];
             }
-            owners.select.columns = vec![self.parent_column().alias(THROUGH), value.alias(AGGREGATE)];
+            owners
+                .select
+                .set_columns(vec![self.parent_column().alias(THROUGH), value.alias(AGGREGATE)]);
             return Ok(keys
                 .chunks(CHUNK)
                 .map(|keys| owners.clone().filter(self.parent_column().is_in(keys.iter().cloned())))
@@ -2370,7 +2380,9 @@ where
         }
 
         let mut grouped = related.retyped::<()>().called_at(location);
-        grouped.select.columns = vec![through.clone().alias(THROUGH), aggregate.select()];
+        grouped
+            .select
+            .set_columns(vec![through.clone().alias(THROUGH), aggregate.select()]);
         grouped.select.group_by = vec![through.clone()];
         Ok(keys
             .chunks(CHUNK)
@@ -2402,8 +2414,10 @@ where
         }
         let mut query = related.clone();
         if matches!(aggregate, Aggregate::Exists) {
-            if !query.select.group_by.is_empty() && query.select.columns.is_empty() {
-                query.select.columns = query.select.group_by.iter().cloned().map(Selection::from).collect();
+            if !query.select.group_by.is_empty() && !query.select.has_columns() {
+                query
+                    .select
+                    .set_columns(query.select.group_by.iter().cloned().map(Selection::from).collect());
             }
             return Ok(Some(query));
         }
@@ -2423,14 +2437,14 @@ where
         // MySQL and MariaDB don't apply their min/max index optimization inside correlated...
         // subqueries, so the query reads the first row in the column's order instead...
         if matches!(driver, Driver::MySql | Driver::MariaDb) {
-            query.select.columns = vec![column.clone().alias(AGGREGATE)];
+            query.select.set_columns(vec![column.clone().alias(AGGREGATE)]);
             query = query
                 .filter(column.clone().is_not_null())
                 .order_by(through.clone().order(direction))
                 .order_by(column.clone().order(direction))
                 .limit(1);
         } else {
-            query.select.columns = vec![aggregate.select()];
+            query.select.set_columns(vec![aggregate.select()]);
         }
 
         Ok(Some(query))
@@ -2624,7 +2638,7 @@ where
             P::META.table,
             self.parent_column(),
         );
-        counting.select.columns = vec![col("*").count().into()];
+        counting.select.set_columns(vec![col("*").count().into()]);
         counting.into_expr()
     }
 
@@ -2828,8 +2842,8 @@ where
     }
     let loaders = query.eager.clone();
     let mut rows = query.model_rows().called_at(location);
-    rows.select.columns.push(through.clone().alias(THROUGH));
-    J::__select(&mut rows.select.columns);
+    rows.select.extra_columns.push(through.clone().alias(THROUGH));
+    J::__select(&mut rows.select.extra_columns);
     let per_parent = rows.select.limit.is_some() || rows.select.offset.is_some();
 
     let mut related = Vec::new();
@@ -2867,7 +2881,10 @@ fn ranked<N: Model>(mut query: Builder, through: Expr) -> Builder {
     if order.is_empty() {
         order.push(N::META.key.asc());
     }
-    query.select.columns.push(row_number(vec![through], order).alias(ROW));
+    query
+        .select
+        .extra_columns
+        .push(row_number(vec![through], order).alias(ROW));
 
     let row = col(format!("{RANKED}.{ROW}"));
     query

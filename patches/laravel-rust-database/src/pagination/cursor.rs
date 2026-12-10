@@ -503,8 +503,9 @@ mod query {
             column
                 .qualifiers
                 .iter()
-                .chain([name])
-                .cloned()
+                .map(String::as_str)
+                .chain([&**name])
+                .map(str::to_owned)
                 .collect::<Vec<_>>()
                 .join("."),
         )
@@ -519,7 +520,7 @@ mod query {
         if ordered.qualifiers.is_empty() {
             return Ok(());
         }
-        let other = query.select.columns.iter().find(|selection| {
+        let other = query.select.selections().find(|selection| {
             let same = matches!(
                 &selection.expr.0,
                 ExprKind::Column(selected)
@@ -541,7 +542,7 @@ mod query {
     /// How to put `column` in each row, when the query's rows lack it: order by the alias the
     /// query selects it under, or select it.
     fn missing<M>(query: &Builder<M>, column: &str) -> String {
-        let alias = query.select.columns.iter().find_map(|selection| {
+        let alias = query.select.selections().find_map(|selection| {
             let alias = selection.alias.as_deref()?;
             let selected = Selection::from(selection.expr.clone());
             (selected.output_name() == Some(column)).then_some(alias)
@@ -572,9 +573,8 @@ mod query {
 
         query
             .select
-            .columns
-            .iter()
-            .find(|selection| selection.alias.as_deref() == Some(name.as_str()))
+            .selections()
+            .find(|selection| selection.alias.as_deref() == Some(&**name))
             .map(|selection| selection.expr.clone())
     }
 

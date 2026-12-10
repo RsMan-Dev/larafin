@@ -1,8 +1,9 @@
 //! Queries that return models, through the methods of `Builder<M>` that run the query.
 
+use std::any::TypeId;
 use std::borrow::Borrow;
 use std::panic::Location;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use futures_util::TryStreamExt;
 use futures_util::future::BoxFuture;
@@ -13,7 +14,7 @@ use super::{Column, ComparableTo, InlineColumn, Loader, Model, ModelNotFound, Qu
 use crate::Result;
 use crate::db::{
     Builder, ColumnName, Condition, Decode, Expr, ExprKind, IntoColumn, IntoExpr, MultipleRecordsFound, On,
-    RecordNotFound, Row, Source, col, read,
+    RecordNotFound, Row, Selection, Source, col, read,
 };
 use crate::error::ErrorInternals as _;
 use crate::pagination::{CursorPaginator, Paginate, Paginator, SimplePaginator};
@@ -153,7 +154,7 @@ fn select_joined_orders<M: Model>(query: &mut Builder<M>) {
             continue;
         }
         let alias = format!("{table}_{name}");
-        query.select.columns.push(order.expr.clone().alias(alias.clone()));
+        query.select.extra_columns.push(order.expr.clone().alias(alias.clone()));
         order.expr = col(alias);
     }
 }
@@ -558,7 +559,7 @@ fn prepared_rows<M: Model>(query: &Builder<M>, location: &'static Location<'stat
         };
         match loader.inline(query, alias, location)? {
             Some(column) => {
-                rows.select.columns.push(column.selection.clone());
+                rows.select.extra_columns.push(column.selection.clone());
                 inlined.push(column);
             }
             None => loaders.push(Arc::clone(loader)),
@@ -589,13 +590,32 @@ fn with_model_columns<M: Model>(mut query: Builder) -> Builder {
     // names, such as `id`. Named rather than `table.*`, so a column that a migration adds while...
     // the application runs doesn't change a statement a connection already prepared, which...
     // PostgreSQL refuses to run ("cached plan must not change result type")...
+    query.select.model_columns = model_columns::<M>();
+    query
+}
+
+/// `M`'s columns as selections, built once per process: the list is shared, never copied.
+fn model_columns<M: Model>() -> &'static [Selection] {
+    static CACHE: RwLock<Vec<(TypeId, &'static [Selection])>> = RwLock::new(Vec::new());
+    let id = TypeId::of::<M>();
+    let find =
+        |cache: &[(TypeId, &'static [Selection])]| cache.iter().find(|(key, _)| *key == id).map(|(_, list)| *list);
+    if let Some(list) = find(&CACHE.read().unwrap_or_else(PoisonError::into_inner)) {
+        return list;
+    }
+    let mut cache = CACHE.write().unwrap_or_else(PoisonError::into_inner);
+    if let Some(list) = find(&cache) {
+        return list;
+    }
     let table = M::META.table;
-    let columns = M::META
+    let columns: Vec<Selection> = M::META
         .columns
         .iter()
-        .map(|field| Expr::qualified(table, field.name).into());
-    query.select.columns.splice(0..0, columns);
-    query
+        .map(|field| Expr::qualified(table, field.name).into())
+        .collect();
+    let list: &'static [Selection] = Box::leak(columns.into_boxed_slice());
+    cache.push((id, list));
+    list
 }
 
 impl<M: Model> Builder<M> {

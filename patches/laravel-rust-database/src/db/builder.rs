@@ -223,8 +223,11 @@ impl On {
 #[derive(Clone, Debug)]
 pub(crate) struct Select {
     pub(crate) distinct: bool,
-    /// Empty means `*`.
-    pub(crate) columns: Vec<Selection>,
+    /// A model's own columns, shared by every read of the model, so the list is never copied. They
+    /// come before `extra_columns`.
+    pub(crate) model_columns: &'static [Selection],
+    /// Empty, with no `model_columns`, means `*`.
+    pub(crate) extra_columns: Vec<Selection>,
     pub(crate) from: Source,
     pub(crate) joins: Vec<Join>,
     /// A conjunction. Nothing appends an `or` at this level.
@@ -278,17 +281,44 @@ impl Select {
     /// Whether the query only reads its source's rows, so a union compiles without a derived table.
     pub(crate) fn only_reads_from(&self) -> bool {
         !self.distinct
-            && self.columns.is_empty()
+            && !self.has_columns()
             && self.joins.is_empty()
             && self.filter.is_empty()
             && self.group_by.is_empty()
             && self.having.is_empty()
     }
 
+    /// The selected columns, the model's own first.
+    pub(crate) fn selections(&self) -> impl Iterator<Item = &Selection> + Clone {
+        self.model_columns.iter().chain(&self.extra_columns)
+    }
+
+    pub(crate) fn has_columns(&self) -> bool {
+        !self.model_columns.is_empty() || !self.extra_columns.is_empty()
+    }
+
+    /// Replaces the selected columns, which then don't come from a model.
+    pub(crate) fn set_columns(&mut self, columns: Vec<Selection>) {
+        self.model_columns = &[];
+        self.extra_columns = columns;
+    }
+
+    /// The selected columns to edit in place: the model's own are copied into `extra_columns` first.
+    pub(crate) fn columns_mut(&mut self) -> &mut Vec<Selection> {
+        if !self.model_columns.is_empty() {
+            let mut all = self.model_columns.to_vec();
+            all.append(&mut self.extra_columns);
+            self.extra_columns = all;
+            self.model_columns = &[];
+        }
+        &mut self.extra_columns
+    }
+
     fn new(from: Source) -> Self {
         Self {
             distinct: false,
-            columns: Vec::new(),
+            model_columns: &[],
+            extra_columns: Vec::new(),
             from,
             joins: Vec::new(),
             filter: Vec::new(),
@@ -312,7 +342,7 @@ impl Builder {
     ///
     /// A model query has no `select`, because a model needs every column.
     pub fn select(mut self, columns: impl IntoSelections) -> Self {
-        self.select.columns = columns.into_selections();
+        self.select.set_columns(columns.into_selections());
         self
     }
 
@@ -329,15 +359,15 @@ impl Builder {
     pub fn add_select(mut self, columns: impl IntoSelections) -> Self {
         let columns = columns.into_selections();
         // A subquery is a column added to a row, so the row keeps the columns `*` selected...
-        if self.select.columns.is_empty() && columns.iter().any(|item| matches!(item.expr.0, ExprKind::Subquery(_))) {
+        if !self.select.has_columns() && columns.iter().any(|item| matches!(item.expr.0, ExprKind::Subquery(_))) {
             let all = self
                 .select
                 .from
                 .qualifier()
                 .map_or_else(|| "*".into(), |table| format!("{table}.*"));
-            self.select.columns.push(col(all).into());
+            self.select.extra_columns.push(col(all).into());
         }
-        self.select.columns.extend(columns);
+        self.select.extra_columns.extend(columns);
         self
     }
 }

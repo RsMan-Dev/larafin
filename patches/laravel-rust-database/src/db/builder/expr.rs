@@ -2,7 +2,7 @@
 
 use std::any::Any;
 use std::str::FromStr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use super::{Builder, JoinKind, Select};
 use crate::db::Value;
@@ -344,17 +344,44 @@ pub fn excluded(column: impl Into<String>) -> Expr {
     Expr(ExprKind::Excluded(column.into()))
 }
 
-/// A column reference: `[schema.][table.]column` or `[table.]*`.
-#[derive(Clone, Debug, PartialEq)]
+/// A column reference: `[schema.][table.]column` or `[table.]*`. Its parts are shared, so cloning
+/// one copies no text. A change to `qualifiers` or `name` must also reset `quoted`.
+#[derive(Clone, Debug)]
 pub(crate) struct ColumnRef {
-    pub(crate) qualifiers: Vec<String>,
+    pub(crate) qualifiers: Arc<[String]>,
     pub(crate) name: ColumnName,
+    pub(crate) quoted: Quoted,
+}
+
+impl PartialEq for ColumnRef {
+    fn eq(&self, other: &Self) -> bool {
+        self.qualifiers == other.qualifiers && self.name == other.name
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ColumnName {
     Star,
-    Named(String),
+    Named(Arc<str>),
+}
+
+/// The SQL text of a column reference for each quote character, built by the first compile that
+/// reads it. Shared by clones of the reference, so a model's columns are quoted once per process.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Quoted(Option<Arc<[OnceLock<Box<str>>; 2]>>);
+
+impl Quoted {
+    /// A reference that remembers its text for each of the two quote characters.
+    pub(crate) fn shared() -> Self {
+        Self(Some(Arc::new([OnceLock::new(), OnceLock::new()])))
+    }
+
+    /// The remembered text for `quote`, built with `build` the first time, or `None` when this
+    /// reference doesn't remember its text.
+    pub(crate) fn get(&self, quote: usize, build: impl FnOnce() -> String) -> Option<&str> {
+        let slots = self.0.as_deref()?;
+        Some(slots[quote].get_or_init(|| build().into_boxed_str()))
+    }
 }
 
 /// A path into a JSON column, as in `options->languages[0]`. It has at least one key.
@@ -387,12 +414,13 @@ impl Target {
         let mut qualifiers: Vec<String> = base.split('.').map(str::to_owned).collect();
         let name = qualifiers.pop().unwrap_or_default();
         let column = ColumnRef {
-            qualifiers,
+            qualifiers: qualifiers.into(),
             name: if name == "*" {
                 ColumnName::Star
             } else {
-                ColumnName::Named(name)
+                ColumnName::Named(name.into())
             },
+            quoted: Quoted::default(),
         };
         match column.name {
             ColumnName::Named(_) if !keys.is_empty() => Self::Json(JsonPath { column, keys }),
@@ -411,12 +439,13 @@ impl Expr {
         }
 
         Self(ExprKind::Column(ColumnRef {
-            qualifiers: vec![table.to_owned()],
+            qualifiers: Arc::from([table.to_owned()]),
             name: if column == "*" {
                 ColumnName::Star
             } else {
-                ColumnName::Named(column.to_owned())
+                ColumnName::Named(column.into())
             },
+            quoted: Quoted::shared(),
         }))
     }
 }
@@ -449,7 +478,7 @@ pub(crate) struct Requalify<'a> {
 
 impl Requalify<'_> {
     pub(crate) fn select(&self, query: &mut Select) {
-        for selection in &mut query.columns {
+        for selection in query.columns_mut() {
             self.expr(&mut selection.expr);
         }
         self.source(&mut query.from);
@@ -474,8 +503,9 @@ impl Requalify<'_> {
     }
 
     fn column(&self, column: &mut ColumnRef) {
-        if column.qualifiers == self.table {
-            column.qualifiers = vec![self.alias.to_owned()];
+        if *column.qualifiers == *self.table {
+            column.qualifiers = Arc::from([self.alias.to_owned()]);
+            column.quoted = Quoted::default();
         }
     }
 
