@@ -23,7 +23,7 @@ impl RequestGuard for DeviceTokens {
         let hash = hash(&token);
         // One read: the user whose device holds this token. A token with no device finds nobody.
         let owner = db::table("devices").select(["user_id"]).filter(col("access_token").eq(hash.clone()));
-        let Some(mut user) = User::first_where(User::id.is_in(owner)).await? else { return Ok(None) };
+        let Some(user) = User::first_where(User::id.is_in(owner)).await? else { return Ok(None) };
         let now = laravel::now().timestamp();
         // The dashboard's sessions list reads the device's date; once a minute per token (and after a boot) is precise enough, and costs no read.
         let stale = {
@@ -36,23 +36,17 @@ impl RequestGuard for DeviceTokens {
         };
         if stale {
             // Off the request: the commit waits for a disk flush (3 to 17 ms), and a lost timestamp is harmless.
+            // SessionManager.LogSessionActivity: the user's own date moves with the device's, so at most once a minute per token.
+            let mut account = user.clone();
             laravel::task::background(async move {
                 Device::query().filter(Device::access_token.eq(hash)).update().last_activity_at(Some(now)).await?;
+                laravel::model::update!(account { last_activity_at: Some(now) }).await?;
                 Ok(())
             })?;
         }
         // Jellyfin checks the account on every request: disabled, remote access, parental schedule.
         if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
             return Ok(None);
-        }
-        // SessionManager.LogSessionActivity: the user's own date moves at most once a minute.
-        if user.last_activity_at.is_none_or(|t| now.as_second() - t.as_second() > 60) {
-            user.last_activity_at = Some(now);
-            let mut stale = user.clone();
-            laravel::task::background(async move {
-                laravel::model::update!(stale { last_activity_at: Some(now) }).await?;
-                Ok(())
-            })?;
         }
         Ok(Some(user))
     }
