@@ -383,7 +383,13 @@ impl DatabaseManager {
     /// enabled.
     #[track_caller]
     pub fn default_connection(&self) -> Result<Connection> {
-        self.connection(&self.default_connection_name())
+        match defaults::name(self.id) {
+            Some(name) => self.connection(&name),
+            None => {
+                let registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
+                Ok(Connection::new(Self::lookup(&registry, &registry.default)?))
+            }
+        }
     }
 
     /// Return a handle to the connection registered under `name`, without opening it.
@@ -398,7 +404,10 @@ impl DatabaseManager {
 
     #[track_caller]
     fn entry(&self, name: &str) -> Result<Arc<Entry>> {
-        let registry = self.registry.lock().unwrap_or_else(PoisonError::into_inner);
+        Self::lookup(&self.registry.lock().unwrap_or_else(PoisonError::into_inner), name)
+    }
+
+    fn lookup(registry: &Registry, name: &str) -> Result<Arc<Entry>> {
         match registry.connections.get(name) {
             Some(Registered::Ready(entry)) => Ok(Arc::clone(entry)),
             Some(Registered::Unsupported { .. }) => Err(crate::error::fail(format!(
