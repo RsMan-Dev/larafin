@@ -472,9 +472,9 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive;
-        let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
-        let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
-        let library = library_of(id).await?.map(|(l, _)| l.id);
+        let (special, library) = tokio::try_join!(Item::query().filter(Item::id.eq(id) & Item::kind.is_in(["BoxSet", "Playlist"])).pluck(Item::kind), library_of(id))?;
+        let (boxset, playlist) = (special.iter().any(|k| k == "BoxSet"), special.iter().any(|k| k == "Playlist"));
+        let library = library.map(|(l, _)| l.id);
         // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
         if let Some((_, _, members)) = grouped(user.clone()).await?.into_iter().find(|g| g.1 == id) {
             conds.push(Item::library_id.is_in(members));
