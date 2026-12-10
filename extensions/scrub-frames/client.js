@@ -1,14 +1,11 @@
-// Small pictures of the video: before and after the position the arrows aim at, and a strip of the whole video under the controls.
+// Small pictures of the video, before and after the position aimed at on the bar.
 // One sheet holds the whole video; the server makes it the first time an item is played, so it asks again until it is there.
 const SIDE = 0.6;
 const COLUMNS = 10;
-const STRIP_CELL = 96;
 const RETRY_MS = 15000;
 let conf = { step: 10, count: 2, width: 160 };
 // The sheet of the item being played: a promise of { url, w, h, count } (the cell's size), or of null when there is none.
 let sheet = { item: null, ready: Promise.resolve(null), timer: 0 };
-// The strip under the controls, built once per item and width: the context changes every second while playing.
-let strip = { key: '', ready: null, node: null, cells: [], span: 0, seconds: 0 };
 
 function load(host, item) {
     if (sheet.item === item) return;
@@ -62,41 +59,13 @@ function box(seconds, width, cls) {
     return el;
 }
 
-function mark(s) {
-    const here = Math.floor(s.seconds / s.span);
-    s.cells.forEach((c, i) => c.classList.toggle('scrub-frames-here', i === here));
-}
-
-function timeline(el, ctx, item) {
-    const width = el.clientWidth;
-    if (!width) return;
-    const key = `${item}:${ctx.total}:${width}`;
-    if (strip.key !== key || strip.ready !== sheet.ready) {
-        const current = (strip = { key, ready: sheet.ready, node: document.createElement('div'), cells: [], span: 0, seconds: 0 });
-        current.node.className = 'scrub-frames-strip';
-        // Filled once the sheet is there: an empty strip takes no room under the controls.
-        void sheet.ready.then((s) => {
-            if (!s || strip !== current) return;
-            const count = Math.max(1, Math.floor(width / (STRIP_CELL + 4)));
-            const cell = (width - 4 * (count - 1)) / count;
-            current.span = ctx.total / count;
-            for (let i = 0; i < count; i++) current.cells.push(current.node.appendChild(box((i + 0.5) * current.span, cell, 'scrub-frames-box')));
-            mark(current);
-        });
-    }
-    strip.seconds = ctx.seconds;
-    mark(strip);
-    el.append(strip.node);
-}
-
 export default function (host) {
     // The server makes the sheet from the same settings: read before any picture is placed.
     void host.settings().then((s) => {
         const n = (v, d, min, max) => (Number(v) >= min && Number(v) <= max ? Number(v) : d);
         conf = { step: n(s.step, 10, 1, 600), count: n(s.count, 2, 0, 10), width: n(s.width, 160, 32, 640) };
         host.slot('player.preview', (el, ctx) => {
-            // A pointer shows the bar's own frame where it stands: the pictures only follow the arrows.
-            if (!ctx || !ctx.keys || !ctx.total) return;
+            if (!ctx || !ctx.total) return;
             load(host, ctx.itemId.replace(/-/g, ''));
             const at = Math.round(ctx.seconds / conf.step) * conf.step;
             // Without the server's trickplay, the picture of the position itself comes from here too.
@@ -113,12 +82,6 @@ export default function (host) {
                 }
                 el.append(row);
             }
-        });
-        host.slot('player.timeline', (el, ctx) => {
-            if (!ctx || !ctx.total) return;
-            const item = ctx.itemId.replace(/-/g, '');
-            load(host, item);
-            timeline(el, ctx, item);
         });
     });
 }

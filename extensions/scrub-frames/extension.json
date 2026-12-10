@@ -1,9 +1,9 @@
 {
     "id": "scrub-frames",
     "name": "Frames of the video",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "api": 1,
-    "description": "Small pictures of the video: before and after the position the arrows aim at, as on Netflix, and a strip of the whole video under the player's controls. They are kept as one tiny AV1 video per item (about 170 KB an hour), made the first time the item is played, one video at a time.",
+    "description": "Small pictures of the video, before and after the position aimed at on the bar, as on Netflix. They are kept as one tiny AV1 video per item (about 170 KB an hour), made the first time the item is played, one video at a time.",
     "permissions": ["api", "media"],
     "hooks": ["routes", "tasks"],
     "tasks": [{ "name": "strips", "title": "Make the pictures asked for", "hours": 0 }],

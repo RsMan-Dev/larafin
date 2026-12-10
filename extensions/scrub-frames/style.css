@@ -25,17 +25,3 @@
 .scrub-frames-side {
     opacity: 0.6;
 }
-.scrub-frames-strip {
-    display: flex;
-    margin-top: 8px;
-}
-.scrub-frames-strip > * + * {
-    margin-left: 4px;
-}
-.scrub-frames-strip > .scrub-frames-box {
-    opacity: 0.5;
-}
-.scrub-frames-strip > .scrub-frames-here {
-    opacity: 1;
-    box-shadow: 0 0 0 2px #fff;
-}

@@ -165,8 +165,8 @@ export function createStream(opts: StreamOptions) {
             }
             // Segments are encoded on request: the first byte may come later than hls.js's 10 s default.
             const frag = Hls.DefaultConfig.fragLoadPolicy.default;
-            // Small buffers at high bitrates on the browsers that keep them in memory.
-            const buffer = limit() >= 25000000 && /Chrome|Edg|Firefox/.test(navigator.userAgent) ? 6 : 30;
+            // Small buffers at high bitrates on the browsers that keep them in memory; as Jellyfin's browser.js, a TV's WebView is no Chrome.
+            const buffer = limit() >= 25000000 && /Chrome|Edg|Firefox/.test(navigator.userAgent) && !/Web0S|Tizen/.test(navigator.userAgent) ? 6 : 30;
             const player = new Hls({
                 xhrSetup: (xhr) => Object.entries(tokenHeader()).forEach(([k, v]) => xhr.setRequestHeader(k, v)),
                 fragLoadPolicy: { default: { ...frag, maxTimeToFirstByteMs: 30000 } },
