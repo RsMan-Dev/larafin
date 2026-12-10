@@ -315,7 +315,8 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
     };
     let played = version.as_ref().unwrap_or(&item);
     let source = played.id;
-    let stream = if played.browser_playable() { format!("/web/items/{source}/stream") } else { format!("/web/items/{source}/hls/main.m3u8") };
+    // The page asks PlaybackInfo with its device profile and follows the answer; this is only the direct URL.
+    let stream = format!("/web/items/{source}/stream");
     Ok(inertia::render("Player", props! { item, stream, position_seconds, next, previous, source }).into_response())
 }
 

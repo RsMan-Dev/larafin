@@ -139,12 +139,9 @@ export default function Player(props: PlayerProps) {
 
     const fail = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
     const [forceBurn, setForceBurn] = createSignal(false);
-    const { audio, setAudio, subtitle, setSubtitle, source, load, destroy, playSession, keyframe } = createStream({
+    const { audio, setAudio, subtitle, setSubtitle, key, url, reload, load, destroy, playSession, keyframe } = createStream({
         video: () => video,
         itemId: src(),
-        direct: props.stream,
-        container: () => (media() as Pick<Item, 'Container'> | undefined)?.Container,
-        tracks,
         forceBurn,
         fail,
         fallback: () => (startAt = video.currentTime || startAt),
@@ -257,7 +254,7 @@ export default function Player(props: PlayerProps) {
     const startAsked = player.takeStart(props.item.Id);
     let startAt = startAsked ? startAsked / TICKS_PER_SECOND : props.position_seconds;
     const pick = (a: number | null, s: number) => {
-        const before = source();
+        const before = key();
         setAudio(a);
         setSubtitle(s);
         subs.show(subStream(), (media() as { MediaAttachments?: Attachment[] } | undefined)?.MediaAttachments ?? []);
@@ -266,18 +263,18 @@ export default function Player(props: PlayerProps) {
         if (!picked()) return;
         // Reported at once, as jellyfin-web does: a stop report does not store tracks.
         report();
-        if (source() === before) return;
+        if (key() === before) return;
         startAt = video.currentTime || startAt;
-        load(source(), startAt);
+        void reload(startAt);
     };
     const qualities = () => qualityOptions((tracks('Video')[0] as { BitRate?: number } | undefined)?.BitRate ?? 0, maxBitrate());
     // Auto is stored as '', the value Preferences > Lecture shows for it.
     const pickBitrate = (bitrate: number) => {
-        const before = source();
+        const before = key();
         setLocalPref('maxBitrateHome', bitrate ? String(bitrate) : ''), setOpenMenu(null);
-        if (source() === before) return;
+        if (key() === before) return;
         startAt = video.currentTime || startAt;
-        load(source(), startAt);
+        void reload(startAt);
     };
     const hideLater = debounce(() => (openMenu() || video.paused || pending() !== null ? wake() : setVisible(false)), HIDE_AFTER_MS);
     const wake = () => {
@@ -435,7 +432,7 @@ export default function Player(props: PlayerProps) {
         measure();
         // On TV the OSD fading out hands OK to the skip button, the one control still on screen.
         if (isTv()) createEffect(on(visible, (v) => !v && skipBtn?.isConnected && skipBtn.focus(), { defer: true }));
-        createEffect(on(() => bandwidth() !== undefined && picked(), (ready) => ready && (props.live ? load(props.stream) : load(source(), startAt))));
+        createEffect(on(() => bandwidth() !== undefined && picked(), (ready) => ready && (props.live ? load(props.stream) : void reload(startAt))));
         applyAspect(video, localPref('aspectRatio', 'auto'));
         subs.setAspect(localPref('aspectRatio', 'auto'));
         // `autoplay` alone waits for a gesture in some WebViews; a refused play leaves the OSD's play button.
@@ -663,7 +660,7 @@ export default function Player(props: PlayerProps) {
                     </button>
                 </div>
             )}
-            {showStats() && <Stats video={video} item={info()} url={source()} onClose={() => (setShowStats(false), focusOpener())} />}
+            {showStats() && <Stats video={video} item={info()} url={url()} onClose={() => (setShowStats(false), focusOpener())} />}
             {showOffset() && <SubtitleSync value={subOffset()} onChange={setOffset} onClose={() => (setShowOffset(false), focusOpener())} />}
             <Show when={error()}>
                 {(msg) => (
@@ -680,7 +677,7 @@ export default function Player(props: PlayerProps) {
                                     class="primary"
                                     onClick={() => {
                                         setError(null);
-                                        load(source(), startAt);
+                                        void reload(startAt);
                                     }}
                                 >
                                     {t('player.error.retry')}
