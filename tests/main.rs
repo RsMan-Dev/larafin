@@ -51,6 +51,7 @@ mod jellyfin_stream_decision;
 mod jellyfin_syncplay;
 mod jellyfin_system;
 mod jellyfin_task_work;
+mod task_affinity;
 mod jellyfin_userdata;
 mod jellyfin_versions;
 mod jellyfin_wire;

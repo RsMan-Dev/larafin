@@ -1,8 +1,8 @@
 //! Managed database connection handles.
 
 use std::fmt;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, PoisonError, Weak};
 
 use crate::config::database::ConnectionConfig;
 use crate::context::Internals;
@@ -11,7 +11,7 @@ use crate::{Error, Result};
 use super::callbacks::Enclosing;
 use super::driver::DatabaseError;
 use super::pools::{Lease, Pools};
-use super::query::Source;
+use super::query::{Checkout, Source};
 use super::routing::RoutingState;
 use super::transaction::Joined;
 use super::{Driver, Entry, Query, SqlSafeStr, Transaction};
@@ -179,7 +179,40 @@ impl Connection {
         })
     }
 
-    pub(super) async fn acquire_read(&self, state: Option<&RoutingState>, force_write: bool) -> Result<Lease> {
+    /// A read's connection. Reads that one task runs at the same time share one lease: the first takes it,
+    /// the others queue on it. Sequential reads don't share, since the lease returns to the pool when the
+    /// last read drops it. Pools with readers keep one lease per read, because a shared lease could send
+    /// a read to the wrong side.
+    // One connection per task without pipelining: sibling reads of a request queue on it instead of taking more of the pool, so a request never holds several connections under load, on a small pool or few cores.
+    pub(super) async fn acquire_read(&self, state: Option<&RoutingState>, force_write: bool) -> Result<Checkout> {
+        let Some(task) = tokio::task::try_id().filter(|_| self.entry.pools().reader.is_none()) else {
+            return Ok(Checkout::Owned(self.acquire_plain_read(state, force_write).await?));
+        };
+        let (cell, creator) = {
+            let mut shared = self.entry.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            shared.retain(|_, cell| cell.strong_count() > 0);
+            match shared.get(&task).and_then(Weak::upgrade) {
+                Some(cell) => (cell, None),
+                None => {
+                    let cell = Arc::new(tokio::sync::Mutex::new(None));
+                    let guard = Arc::clone(&cell).try_lock_owned().expect("a new lock is free");
+                    shared.insert(task, Arc::downgrade(&cell));
+                    (cell, Some(guard))
+                }
+            }
+        };
+        let mut guard = match creator {
+            Some(guard) => guard,
+            None => cell.lock_owned().await,
+        };
+        if guard.is_none() {
+            *guard = Some(self.acquire_plain_read(state, force_write).await?);
+        }
+        Ok(Checkout::Shared(guard))
+    }
+
+    /// A lease of its own for a read: a reader when the connection has readers and the read may use one.
+    pub(super) async fn acquire_plain_read(&self, state: Option<&RoutingState>, force_write: bool) -> Result<Lease> {
         if self.entry.pools().reader.is_some() && !self.uses_writer(state, force_write) {
             return self.acquire_from_pools(Side::Reader(state)).await;
         }

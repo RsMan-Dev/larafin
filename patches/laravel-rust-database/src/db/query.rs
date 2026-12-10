@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::{Deref, DerefMut};
 use std::panic::Location;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,6 +11,7 @@ use std::time::Instant;
 use futures_util::TryStreamExt as _;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
+use tokio::sync::OwnedMutexGuard;
 use tracing::Instrument as _;
 
 use crate::context::Internals as _;
@@ -37,8 +39,43 @@ pub(super) enum Source<'c> {
     },
 }
 
+/// A read's connection: its own lease, or the lease its task's concurrent reads share.
+pub(super) enum Checkout {
+    Owned(Lease),
+    Shared(OwnedMutexGuard<Option<Lease>>),
+}
+
+impl Checkout {
+    /// Drop a shared lease that a failed statement may have left unusable, so the next read takes its own.
+    fn discard(&mut self) {
+        if let Self::Shared(guard) = self {
+            **guard = None;
+        }
+    }
+}
+
+impl Deref for Checkout {
+    type Target = Lease;
+
+    fn deref(&self) -> &Lease {
+        match self {
+            Self::Owned(lease) => lease,
+            Self::Shared(guard) => guard.as_ref().expect("a shared lease is set while its read runs"),
+        }
+    }
+}
+
+impl DerefMut for Checkout {
+    fn deref_mut(&mut self) -> &mut Lease {
+        match self {
+            Self::Owned(lease) => lease,
+            Self::Shared(guard) => guard.as_mut().expect("a shared lease is set while its read runs"),
+        }
+    }
+}
+
 enum Session {
-    Pooled(Lease),
+    Pooled(Checkout),
     Transaction(Locked),
 }
 
@@ -142,7 +179,7 @@ impl QueryOp {
 }
 
 impl Session {
-    const fn in_transaction(&self) -> bool {
+    fn in_transaction(&self) -> bool {
         match self {
             Self::Pooled(connection) => connection.base_tx_depth() > 0,
             Self::Transaction(_) => true,
@@ -163,6 +200,8 @@ impl Session {
                 let result = op.execute(connection, sql, params, precision, in_tx).await;
                 if result.as_ref().err().is_none_or(DatabaseError::finished) {
                     connection.mark_clean();
+                } else {
+                    connection.discard();
                 }
                 result.map_err(|error| pooled_error(info, error))
             }
@@ -203,14 +242,21 @@ impl Source<'_> {
         matches!(self, Self::Transaction { joined: true, .. })
     }
 
-    async fn acquire(self, read: bool, force_write: bool) -> Result<(Session, Option<Arc<RoutingState>>)> {
+    /// `share` lets a read join its task's shared lease; a streaming cursor holds its connection
+    /// too long for that, so it passes `false`.
+    async fn acquire(
+        self,
+        read: bool,
+        force_write: bool,
+        share: bool,
+    ) -> Result<(Session, Option<Arc<RoutingState>>)> {
         match self {
             Self::Connection(connection) => {
                 let state = connection.entry.routing();
-                let physical = if read {
-                    connection.acquire_read(state.as_deref(), force_write).await?
-                } else {
-                    connection.lease().await?
+                let physical = match (read, share) {
+                    (true, true) => connection.acquire_read(state.as_deref(), force_write).await?,
+                    (true, false) => Checkout::Owned(connection.acquire_plain_read(state.as_deref(), force_write).await?),
+                    (false, _) => Checkout::Owned(connection.lease().await?),
                 };
                 Ok((Session::Pooled(physical), state))
             }
@@ -819,7 +865,7 @@ impl<'c> Query<'c> {
                     }
                 }
                 source => CursorExecution::Streaming(
-                    source.acquire(true, ready.force_write).await.map_err(|error| info.locate(error))?.0
+                    source.acquire(true, ready.force_write, false).await.map_err(|error| info.locate(error))?.0
                 ),
             };
 
@@ -1068,7 +1114,7 @@ async fn run_query(mut ready: ReadyQuery<'_>, op: QueryOp) -> Result<QueryOutput
 
     let (mut session, state) = ready
         .source
-        .acquire(read, ready.force_write)
+        .acquire(read, ready.force_write, true)
         .await
         .map_err(|error| info.locate(error))?;
     if op.marks_write_before()
@@ -1089,7 +1135,7 @@ async fn run_query(mut ready: ReadyQuery<'_>, op: QueryOp) -> Result<QueryOutput
                 return Err(error);
             }
             let (mut session, _) = Source::Connection(connection)
-                .acquire(read, ready.force_write)
+                .acquire(read, ready.force_write, true)
                 .await
                 .map_err(|error| info.locate(error))?;
             let started = Instant::now();
