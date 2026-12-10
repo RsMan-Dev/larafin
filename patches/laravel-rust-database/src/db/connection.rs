@@ -54,6 +54,16 @@ impl Connection {
         self
     }
 
+    /// Whether plain reads on this connection share pipelining lanes (`pipeline_lanes`).
+    pub(crate) fn pipelined(&self) -> bool {
+        #[cfg(feature = "database-postgres")]
+        {
+            self.entry.lanes.is_some()
+        }
+        #[cfg(not(feature = "database-postgres"))]
+        false
+    }
+
     /// Return the name the connection is registered under, or `on-demand` for one from
     /// [`DatabaseManager::connect`](super::DatabaseManager::connect).
     #[must_use]

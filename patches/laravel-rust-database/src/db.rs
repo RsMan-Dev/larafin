@@ -43,16 +43,6 @@ use self::driver::DriverOptions;
 #[cfg(feature = "database-postgres")]
 use self::lanes::Lanes;
 
-/// Whether PostgreSQL reads share pipelining lanes (`DB_PIPELINE_LANES`), so that one task's reads may run together.
-pub(crate) fn pipelined() -> bool {
-    #[cfg(feature = "database-postgres")]
-    {
-        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ON.get_or_init(|| Lanes::from_env().is_some())
-    }
-    #[cfg(not(feature = "database-postgres"))]
-    false
-}
 use self::migrations::refresh::Refresh;
 use self::pools::{Lifecycle, Mode, Pools};
 use self::routing::RoutingState;
@@ -174,8 +164,9 @@ impl Entry {
         // Test modes hold a transaction on their pinned connection, which lanes would bypass.
         #[cfg(feature = "database-postgres")]
         let lanes = (driver == Driver::Postgres && matches!(mode, Mode::Configured))
-            .then(Lanes::from_env)
-            .flatten();
+            .then(|| lanes::write_options(&name, &config, &manager.base_path).ok())
+            .flatten()
+            .and_then(|options| Lanes::new(&options));
         let pools = Pools::new(mode, &config);
         Arc::new(Self {
             id: id.unwrap_or_else(|| NEXT_ID.fetch_add(1, Ordering::Relaxed)),

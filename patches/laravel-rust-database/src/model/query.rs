@@ -127,7 +127,7 @@ pub fn query_of<M: Model>(model: &M) -> Builder<M> {
 }
 
 /// Loads the relations of `loaders` into `models`.
-async fn loaded<M>(
+async fn loaded<M: Model>(
     loaders: Vec<Arc<dyn Loader<M>>>,
     mut models: Vec<M>,
     location: &'static Location<'static>,

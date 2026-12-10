@@ -284,6 +284,22 @@ pub(crate) fn parse_postgres_url(raw: &str) -> Result<PostgresOptions> {
                     .parse()
                     .map_err(|_| crate::error::fail(format!("invalid `statement_cache_capacity` value `{value}`")))?;
             }
+            "pipeline_lanes" | "pipeline-lanes" => {
+                options.pipeline_lanes = value
+                    .parse()
+                    .map_err(|_| crate::error::fail(format!("invalid `pipeline_lanes` value `{value}`")))?;
+            }
+            "pipeline_per_task" | "pipeline-per-task" => {
+                options.pipeline_per_task = match value.as_ref() {
+                    "true" | "1" => true,
+                    "false" | "0" => false,
+                    _ => {
+                        return Err(crate::error::fail(format!(
+                            "invalid `pipeline_per_task` value `{value}`"
+                        )));
+                    }
+                };
+            }
             _ => {}
         }
     }
@@ -411,4 +427,21 @@ pub(crate) fn parse_sqlite_url(raw: &str) -> Result<SqliteOptions> {
     }
 
     Ok(options)
+}
+
+#[cfg(all(test, feature = "database-postgres"))]
+mod tests {
+    use super::parse_postgres_url;
+
+    #[test]
+    fn postgres_url_reads_pipeline_options() {
+        let options = parse_postgres_url("postgres://u@h/db?pipeline_lanes=8&pipeline_per_task=true").unwrap();
+        assert_eq!((options.pipeline_lanes, options.pipeline_per_task), (8, true));
+
+        let options = parse_postgres_url("postgres://u@h/db").unwrap();
+        assert_eq!((options.pipeline_lanes, options.pipeline_per_task), (0, false));
+
+        assert!(parse_postgres_url("postgres://u@h/db?pipeline_lanes=x").is_err());
+        assert!(parse_postgres_url("postgres://u@h/db?pipeline_per_task=yes").is_err());
+    }
 }

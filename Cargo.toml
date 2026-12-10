@@ -68,3 +68,4 @@ codegen-units = 1
 [patch.crates-io]
 laravel-rust = { path = "patches/laravel-rust" }
 laravel-rust-database = { path = "patches/laravel-rust-database" }
+laravel-rust-core = { path = "patches/laravel-rust-core" }

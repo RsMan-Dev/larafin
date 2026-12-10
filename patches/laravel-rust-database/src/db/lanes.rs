@@ -1,12 +1,13 @@
-//! Pipelining lanes: shared PostgreSQL connections for plain reads, enabled by `DB_PIPELINE_LANES`.
+//! Pipelining lanes: shared PostgreSQL connections for plain reads, enabled by `pipeline_lanes`.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::time::Instant;
 
 use crate::Result;
-use crate::config::database::{Host, Source};
+use crate::config::database::{ConnectionConfig, Host, PostgresOptions, Source};
 
 use super::Entry;
 use super::diagnostics::QueryInfo;
@@ -20,17 +21,11 @@ pub(crate) struct Lanes {
 }
 
 impl Lanes {
-    pub(crate) fn from_env() -> Option<Self> {
-        let count = std::env::var("DB_PIPELINE_LANES")
-            .ok()?
-            .trim()
-            .parse::<usize>()
-            .ok()
-            .filter(|count| *count > 0)?;
-        Some(Self {
-            slots: (0..count).map(|_| Mutex::new(None)).collect(),
+    pub(crate) fn new(options: &PostgresOptions) -> Option<Self> {
+        (options.pipeline_lanes > 0).then(|| Self {
+            slots: (0..options.pipeline_lanes).map(|_| Mutex::new(None)).collect(),
             next: AtomicUsize::new(0),
-            per_task: std::env::var("DB_PIPELINE_PER_TASK").is_ok_and(|value| value == "1"),
+            per_task: options.pipeline_per_task,
         })
     }
 
@@ -61,20 +56,25 @@ impl Lanes {
     }
 }
 
-/// Opens the connection the writer pool would open: its first write host, the same deadline and init SQL.
-async fn connect(entry: &Entry, info: &QueryInfo) -> Result<PgConn> {
-    let config = &entry.config;
+/// The options of the writer's first host, the endpoint that the writer pool and the lanes connect to.
+pub(super) fn write_options(name: &str, config: &ConnectionConfig, base_path: &Path) -> Result<PostgresOptions> {
     let (source, host) = match config.write.as_ref().and_then(|write| write.hosts.first()) {
         Some(Host::Url(url)) => (Source::Url(url.clone()), None),
         Some(Host::Address(address)) => (config.source.clone(), Some(address.as_str())),
         None => (config.source.clone(), None),
     };
-    let DriverOptions::Postgres(options) = DriverOptions::resolve(&source, &entry.base_path, host)? else {
+    let DriverOptions::Postgres(options) = DriverOptions::resolve(&source, base_path, host)? else {
         return Err(crate::error::fail(format!(
-            "database endpoint for `{}` doesn't use PostgreSQL",
-            entry.name
+            "database endpoint for `{name}` doesn't use PostgreSQL"
         )));
     };
+    Ok(options)
+}
+
+/// Opens the connection the writer pool would open: its first write host, the same deadline and init SQL.
+async fn connect(entry: &Entry, info: &QueryInfo) -> Result<PgConn> {
+    let config = &entry.config;
+    let options = write_options(&entry.name, config, &entry.base_path)?;
     let deadline = Instant::now() + *config.acquire_timeout;
     let mut conn = PgConn::connect(&options, deadline)
         .await

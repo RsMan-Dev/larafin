@@ -975,7 +975,7 @@ impl<M: Model> Builder<M> {
 
 /// Runs each loader over `models`, or over the models that lack its relation when `missing` is
 /// set. Every loader that can split reads its rows at once, then each loader puts them in order.
-pub(super) async fn load_all<M>(
+pub(super) async fn load_all<M: Model>(
     loaders: &[Arc<dyn Loader<M>>],
     models: &mut [M],
     location: &'static Location<'static>,
@@ -985,7 +985,7 @@ pub(super) async fn load_all<M>(
 }
 
 /// Runs each loader over `models` like `load_all`, or like `load_missing` when `missing` is set.
-pub(super) async fn load_phased<M>(
+pub(super) async fn load_phased<M: Model>(
     loaders: &[Arc<dyn Loader<M>>],
     models: &mut [&mut M],
     missing: bool,
@@ -995,8 +995,11 @@ pub(super) async fn load_phased<M>(
         return Ok(());
     }
     // Concurrent reads only pay on pipelined connections; a pool or SQLite runs them one after another.
-    // shortcut: one switch for every connection, from DB_PIPELINE_LANES; per connection once several drivers mix.
-    if !crate::db::pipelined() {
+    // shortcut: decided by the parent's connection; per relation if a relation reads another connection.
+    let pipelined = super::query::on::<M>()
+        .connection()
+        .is_ok_and(|connection| connection.pipelined());
+    if !pipelined {
         for loader in loaders {
             if missing {
                 loader.load_missing(models, location).await?;
