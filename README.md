@@ -45,7 +45,7 @@ Larafin is in beta. Its aim is to serve the Jellyfin 12.4 API, so the apps you a
 
 ## Running with Docker Compose
 
-The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured. Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP. The migrations turn off `synchronous_commit` for the database: commits do not wait for the disk, so a power cut can lose the last instant of writes (under a second) but never corrupts the database.
+Larafin runs with a queue worker (scans, refreshes and scheduled tasks are queued jobs), on SQLite or PostgreSQL, and searches either through its database or through [Meilisearch](https://www.meilisearch.com/). The `compose.yaml` of this repository is PostgreSQL with database search. The four combinations are below: copy the one you want into `compose.yaml`.
 
 1. Clone the repository:
 
@@ -60,9 +60,10 @@ The `compose.yaml` of this repository runs three services: Larafin, a queue work
    APP_KEY=base64:<output of: openssl rand -base64 32>
    DB_PASSWORD=<a password of your choice>
    MEDIA_DIR=/path/to/your/media
+   MEILI_MASTER_KEY=<output of: openssl rand -hex 16>
    ```
 
-   `APP_KEY` is `base64:` followed by 32 random bytes in base64, which `openssl rand -base64 32` prints. `MEDIA_DIR` is the folder that holds your media; it is mounted at `/media`. Optional: `PORT` (default `8096`) and `APP_URL` (default `http://localhost:8096`).
+   `APP_KEY` is `base64:` followed by 32 random bytes in base64, which `openssl rand -base64 32` prints. `DB_PASSWORD` is only read with PostgreSQL, `MEILI_MASTER_KEY` only with Meilisearch. `MEDIA_DIR` is the folder that holds your media; it is mounted at `/media`. Optional: `PORT` (default `8096`) and `APP_URL` (default `http://localhost:8096`).
 
 3. Start it:
 
@@ -74,7 +75,55 @@ The `compose.yaml` of this repository runs three services: Larafin, a queue work
 
 4. Open <http://localhost:8096> and create the first account in the setup wizard. Libraries are folders under `/media`.
 
-The compose file:
+<details>
+<summary>SQLite, database search</summary>
+
+No extra service: the database is a file in the `storage` volume.
+
+```yaml
+# Builds larafin from this repository and runs it on SQLite.
+# Needs a .env beside it with APP_KEY; MEDIA_DIR points at the media library.
+services:
+  larafin: &larafin
+    build: .
+    environment:
+      APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8096}
+      DB_CONNECTION: sqlite
+      DATABASE_URL: sqlite://storage/app/database.sqlite?mode=rwc
+      # jemalloc: 8 arenas returning freed pages after 1 s keep the peak memory about 40 % lower than its defaults, at the same throughput from a
+      # small server to a busy one. `dirty_decay_ms:0` lowers it further for about a fifth less throughput.
+      MALLOC_CONF: ${MALLOC_CONF:-narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0}
+    # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
+    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
+    command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
+    ports:
+      - "${PORT:-8096}:8096"
+    volumes:
+      - storage:/app/storage
+      - ${MEDIA_DIR:-./media}:/media
+    restart: unless-stopped
+
+  # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
+  worker:
+    <<: *larafin
+    depends_on:
+      larafin:
+        condition: service_started
+    entrypoint: ["larafin"]
+    command: ["queue:work"]
+    ports: []
+
+volumes:
+  storage:
+```
+
+</details>
+
+<details open>
+<summary>PostgreSQL, database search (this repository's <code>compose.yaml</code>)</summary>
+
+Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP. The migrations turn off `synchronous_commit` for the database: commits do not wait for the disk, so a power cut can lose the last instant of writes (under a second) but never corrupts the database.
 
 ```yaml
 # Builds larafin from this repository and runs it on PostgreSQL.
@@ -91,6 +140,9 @@ services:
       DB_CONNECTION: postgres
       # Through PostgreSQL's Unix socket, shared by the `pgsocket` volume: no TCP stack per query.
       DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql
+      # jemalloc: 8 arenas returning freed pages after 1 s keep the peak memory about 40 % lower than its defaults, at the same throughput from a
+      # small server to a busy one. `dirty_decay_ms:0` lowers it further for about a fifth less throughput.
+      MALLOC_CONF: ${MALLOC_CONF:-narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0}
     # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
     entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
@@ -114,6 +166,9 @@ services:
 
   db:
     image: postgres:18
+    # Lighter than PostgreSQL's defaults at the same throughput: the OS page cache holds the data, and nothing replicates this database.
+    # wal_level=minimal rules out streaming replication and point-in-time recovery: back up with pg_dump.
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "wal_level=minimal", "-c", "max_wal_senders=0"]
     environment:
       POSTGRES_USER: larafin
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
@@ -133,6 +188,184 @@ volumes:
   pgsocket:
 ```
 
+</details>
+
+<details>
+<summary>SQLite, Meilisearch</summary>
+
+Search moves out of the database into Meilisearch, which adds a service and its index.
+
+The server creates the indexes at start, and every change to an item, person or genre updates them. After a Jellyfin import, or when turning Meilisearch on for an existing library, fill them once:
+
+```sh
+docker compose run --rm larafin search:import Item
+docker compose run --rm larafin search:import Person
+docker compose run --rm larafin search:import Genre
+```
+
+A search through Meilisearch keeps at most the 1000 best-matching items.
+
+```yaml
+# Builds larafin from this repository and runs it on SQLite, searching through Meilisearch.
+# Needs a .env beside it with APP_KEY and MEILI_MASTER_KEY; MEDIA_DIR points at the media library.
+services:
+  larafin: &larafin
+    build: .
+    depends_on:
+      meilisearch:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8096}
+      DB_CONNECTION: sqlite
+      DATABASE_URL: sqlite://storage/app/database.sqlite?mode=rwc
+      SEARCH_ENGINE: meilisearch
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      # jemalloc: 8 arenas returning freed pages after 1 s keep the peak memory about 40 % lower than its defaults, at the same throughput from a
+      # small server to a busy one. `dirty_decay_ms:0` lowers it further for about a fifth less throughput.
+      MALLOC_CONF: ${MALLOC_CONF:-narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0}
+    # Migrates and creates the search indexes, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
+    entrypoint: ["sh", "-c", "larafin migrate --force && larafin search:index && exec larafin \"$$@\"", "larafin"]
+    command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
+    ports:
+      - "${PORT:-8096}:8096"
+    volumes:
+      - storage:/app/storage
+      - ${MEDIA_DIR:-./media}:/media
+    restart: unless-stopped
+
+  # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
+  worker:
+    <<: *larafin
+    depends_on:
+      larafin:
+        condition: service_started
+    entrypoint: ["larafin"]
+    command: ["queue:work"]
+    ports: []
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.60
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:7700/health"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  storage:
+  meili:
+```
+
+</details>
+
+<details>
+<summary>PostgreSQL, Meilisearch</summary>
+
+Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP. The migrations turn off `synchronous_commit` for the database: commits do not wait for the disk, so a power cut can lose the last instant of writes (under a second) but never corrupts the database.
+
+The server creates the indexes at start, and every change to an item, person or genre updates them. After a Jellyfin import, or when turning Meilisearch on for an existing library, fill them once:
+
+```sh
+docker compose run --rm larafin search:import Item
+docker compose run --rm larafin search:import Person
+docker compose run --rm larafin search:import Genre
+```
+
+A search through Meilisearch keeps at most the 1000 best-matching items.
+
+```yaml
+# Builds larafin from this repository and runs it on PostgreSQL, searching through Meilisearch.
+# Needs a .env beside it with APP_KEY, DB_PASSWORD and MEILI_MASTER_KEY; MEDIA_DIR points at the media library.
+services:
+  larafin: &larafin
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY:?set APP_KEY in .env}
+      APP_URL: ${APP_URL:-http://localhost:8096}
+      DB_CONNECTION: postgres
+      # Through PostgreSQL's Unix socket, shared by the `pgsocket` volume: no TCP stack per query.
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql
+      SEARCH_ENGINE: meilisearch
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      # jemalloc: 8 arenas returning freed pages after 1 s keep the peak memory about 40 % lower than its defaults, at the same throughput from a
+      # small server to a busy one. `dirty_decay_ms:0` lowers it further for about a fifth less throughput.
+      MALLOC_CONF: ${MALLOC_CONF:-narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0}
+    # Migrates and creates the search indexes, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
+    entrypoint: ["sh", "-c", "larafin migrate --force && larafin search:index && exec larafin \"$$@\"", "larafin"]
+    command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
+    ports:
+      - "${PORT:-8096}:8096"
+    volumes:
+      - storage:/app/storage
+      - ${MEDIA_DIR:-./media}:/media
+      - pgsocket:/var/run/postgresql
+    restart: unless-stopped
+
+  # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
+  worker:
+    <<: *larafin
+    depends_on:
+      larafin:
+        condition: service_started
+    entrypoint: ["larafin"]
+    command: ["queue:work"]
+    ports: []
+
+  db:
+    image: postgres:18
+    # Lighter than PostgreSQL's defaults at the same throughput: the OS page cache holds the data, and nothing replicates this database.
+    # wal_level=minimal rules out streaming replication and point-in-time recovery: back up with pg_dump.
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "wal_level=minimal", "-c", "max_wal_senders=0"]
+    environment:
+      POSTGRES_USER: larafin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: larafin
+    volumes:
+      - db:/var/lib/postgresql
+      - pgsocket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "larafin", "-d", "larafin"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.60
+    environment:
+      MEILI_ENV: production
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:7700/health"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  storage:
+  db:
+  pgsocket:
+  meili:
+```
+
+</details>
+
 ### Using the prebuilt image
 
 Each release publishes a multi-architecture image on `ghcr.io/rsman-dev/larafin`. To use it instead of building, replace `build: .` in the `larafin` service. The worker inherits it.
@@ -146,7 +379,7 @@ services:
 
 Then run `docker compose pull && docker compose up -d`.
 
-### SQLite
+### Choosing the database
 
 Without Docker, Larafin defaults to SQLite (`DB_CONNECTION=sqlite` in `.env.example`). The [numbers below](#results) show both engines.
 
