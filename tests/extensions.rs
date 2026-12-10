@@ -19,6 +19,9 @@ fn extensions_app() -> Application {
     std::fs::write(root.join("hello/extension.json"), MANIFEST).unwrap();
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/extensions/hello.wasm"), root.join("hello/server.wasm")).unwrap();
     std::fs::write(root.join("hello/client.js"), "export default () => {}").unwrap();
+    // Needs a service of its own: off until the admin turns it on.
+    std::fs::create_dir_all(root.join("standby")).unwrap();
+    std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
     app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
 }
 
@@ -37,6 +40,11 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     extensions::load_all().await?;
     let hello = extensions::get("hello").expect("loaded");
     assert_eq!(hello.error, None);
+    assert!(hello.enabled);
+    let standby = extensions::get("standby").expect("loaded");
+    assert_eq!((standby.error.as_deref(), standby.enabled), (None, false));
+    extensions::set_enabled("standby", true).await?;
+    assert!(extensions::get("standby").expect("loaded").enabled);
     let (root, guest) = (token(&app, "root").await, token(&app, "guest").await);
 
     // Its route runs as the caller, with the store and the settings' defaults.

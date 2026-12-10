@@ -6,6 +6,7 @@
     "description": "Seerr's rows on the home page, its results beside the search, its request status on posters, and its recommendations and filmography beside movies, shows and people.",
     "permissions": ["http", "api"],
     "hooks": ["routes"],
+    "disabled_by_default": true,
     "settings": [
         { "key": "url", "label": "Seerr address", "kind": "text", "default": "", "help": "http://seerr:5055" },
         { "key": "api_key", "label": "Seerr API key", "kind": "secret", "default": "" },

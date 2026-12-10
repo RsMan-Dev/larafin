@@ -35,6 +35,8 @@ pub struct Manifest {
     pub hooks: Vec<String>,
     pub tasks: Vec<TaskSpec>,
     pub settings: Vec<Setting>,
+    /// Off until the admin turns it on, for an extension that needs a service of its own.
+    pub disabled_by_default: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -239,7 +241,7 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
         },
         None => None,
     };
-    let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().is_none_or(|v| v != b"0");
+    let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().map_or(!manifest.disabled_by_default, |v| v != b"0");
     let files = dir.clone();
     let (stamp, langs, client, style) = laravel::task::spawn_blocking(move || {
         let langs = std::fs::read_dir(&files).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
