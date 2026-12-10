@@ -17,7 +17,8 @@ pub async fn response_time(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let elapsed = started.elapsed().as_millis();
     response.headers_mut().insert("x-response-time-ms", http::HeaderValue::from(elapsed as u64));
-    if slow_after().is_some_and(|limit| elapsed > limit) {
+    // Nothing is slower than a limit when it took under a millisecond: the settings are read only past it.
+    if elapsed > 0 && slow_after().is_some_and(|limit| elapsed > limit) {
         tracing::warn!(%method, path = uri.path(), %ip, elapsed_ms = elapsed as u64, status = response.status().as_u16(), "slow HTTP response");
     }
     response

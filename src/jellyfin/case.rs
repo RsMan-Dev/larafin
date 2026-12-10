@@ -162,8 +162,8 @@ impl Tree {
             out.push('?');
             out.push_str(&pairs.join("&"));
         }
-        let original = if query.is_empty() { path.to_owned() } else { format!("{path}?{query}") };
-        (out != original).then_some(out)
+        let unchanged = if query.is_empty() { out == path } else { out.strip_prefix(path).and_then(|rest| rest.strip_prefix('?')) == Some(query) };
+        (!unchanged).then_some(out)
     }
 }
 
