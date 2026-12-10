@@ -137,7 +137,7 @@ type BeforeTransaction = Arc<dyn Fn(&str, usize) -> Result<()> + Send + Sync>;
 
 #[derive(Default)]
 struct Hooks {
-    listeners: Vec<Listener>,
+    listeners: Arc<[Listener]>,
     before: Vec<Before>,
     before_transaction: Vec<BeforeTransaction>,
 }
@@ -151,7 +151,9 @@ impl Diagnostics {
     }
 
     fn listen(&self, callback: impl Fn(&QueryInfo) + Send + Sync + 'static) {
-        self.hooks().listeners.push(Arc::new(callback));
+        let mut hooks = self.hooks();
+        let listener: Listener = Arc::new(callback);
+        hooks.listeners = hooks.listeners.iter().cloned().chain([listener]).collect();
     }
 
     fn before(&self, callback: impl Fn(&QueryInfo) -> Result<()> + Send + Sync + 'static) {
@@ -179,8 +181,11 @@ impl Entry {
     }
 
     pub(super) fn record_query(&self, info: &QueryInfo) {
-        for listener in self.hooks(|hooks| &hooks.listeners) {
-            listener(info);
+        for diagnostics in [&self.global_diagnostics, &self.diagnostics] {
+            let listeners = diagnostics.hooks().listeners.clone();
+            for listener in listeners.iter() {
+                listener(info);
+            }
         }
     }
 
