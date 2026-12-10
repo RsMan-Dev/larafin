@@ -56,6 +56,10 @@ boxsets; homevideos→photos; mixed or missing→movies). options = `options.xml
 Each `*.xml` of `JELLYFIN_SETTINGS_DIR` (default `<JELLYFIN_CONFIG_DIR>/config`) becomes the section of the same name
 (`system`, `encoding`, `network`…), typed by its default values, written to `jellyfin/configuration/<name>.json`.
 
+## Sign-ins and ServerId
+Devices (with their access token, stored hashed), API keys and the PBKDF2 password hashes are imported as they are: a client signed in to Jellyfin stays signed in, and a password is checked against the Jellyfin hash then re-hashed on its first use.
+The ServerId is read from `<JELLYFIN_CONFIG_DIR>/data/device.txt` and kept in `storage/app/server_id`; when it differs from `SERVER_ID`, the import says so: set `SERVER_ID` to that value so that clients keep their server identity.
+
 ## Return to Jellyfin (`jellyfin:export`)
 
 `JELLYFIN_DATABASE_URL` points to the database of a new Jellyfin, started once then stopped, with the same data and media paths as the old one: the ids of collections and playlists depend on them.
