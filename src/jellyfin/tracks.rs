@@ -10,14 +10,33 @@ pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceJson])
     if sources.is_empty() {
         return Ok(());
     }
-    let data = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
-    let parent = match (item.kind.as_str(), item.series_id, item.owner_id) {
+    Context::of(item, user).await?.apply(item, &user.configuration.clone().unwrap_or_default(), sources);
+    Ok(())
+}
+
+/// What `for_user` reads from the database, to set the tracks of several sources of one item with one pair of queries.
+pub struct Context {
+    data: Option<UserItem>,
+    parent: Option<Item>,
+}
+
+impl Context {
+    pub async fn of(item: &Item, user: &User) -> laravel::Result<Self> {
+        let (data, parent) = tokio::try_join!(UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)), parent_of(item))?;
+        Ok(Self { data, parent })
+    }
+
+    pub fn apply(&self, item: &Item, config: &UserConfiguration, sources: &mut [MediaSourceJson]) {
+        with(item, config, self.data.as_ref(), self.parent.as_ref(), sources);
+    }
+}
+
+async fn parent_of(item: &Item) -> laravel::Result<Option<Item>> {
+    Ok(match (item.kind.as_str(), item.series_id, item.owner_id) {
         ("Episode" | "Season", Some(series), _) => Item::find(series).await?,
         (_, _, Some(owner)) => Item::find(owner).await?,
         _ => None,
-    };
-    with(item, &user.configuration.clone().unwrap_or_default(), data.as_ref(), parent.as_ref(), sources);
-    Ok(())
+    })
 }
 
 /// `for_user` with the user's data on the item and its parent (series, or owner of an extra) already loaded.

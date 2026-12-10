@@ -19,6 +19,13 @@ pub async fn of(item: &Item) -> laravel::Result<Vec<Item>> {
     Ok(all)
 }
 
+/// `of` from the versions already loaded on the item (with their media), without asking the database again.
+pub fn loaded(item: &Item) -> Vec<&Item> {
+    let mut all: Vec<&Item> = std::iter::once(item).chain(item.versions.try_loaded().into_iter().flatten()).collect();
+    all.sort_by_key(|v| std::cmp::Reverse(width(v)));
+    all
+}
+
 /// The version a client asked for with `MediaSourceId`, else the item.
 pub async fn pick(item: Item, source: Option<&str>) -> laravel::Result<Item> {
     match source.and_then(resources::parse_id).filter(|id| *id != item.id) {

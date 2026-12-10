@@ -30,6 +30,18 @@ pub fn leaf(item: &Item) -> bool {
 /// Loads on `items` the relations and counts that `shape` shows, in one query each for the page, and returns the view
 /// their JSON is written with (`view.scope`).
 pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape) -> laravel::Result<ItemView> {
+    // The recordings are asked for at the same time as the relations: their query does not depend on them.
+    let files: Vec<(Uuid, String)> = if items.iter().any(|i| matches!(i.kind.as_str(), "Episode" | "Movie" | "Video")) {
+        items.iter().filter_map(|i| Some((i.id, i.path.clone()?))).collect()
+    } else {
+        Vec::new()
+    };
+    let (live, mut view) = tokio::try_join!(async { if files.is_empty() { Ok(Default::default()) } else { super::recordings::active(&files).await } }, load(items, user, server_id, shape))?;
+    view.live = live;
+    Ok(view)
+}
+
+async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) -> laravel::Result<ItemView> {
     let mut view = ItemView { server_id: server_id.to_owned(), config: user.configuration.clone().unwrap_or_default(), admin: user.is_admin, ..ItemView::default() };
     if items.is_empty() {
         view.shape = shape;
@@ -38,9 +50,6 @@ pub async fn view(items: &mut [Item], user: &User, server_id: &str, shape: Shape
     let kinds: std::collections::HashSet<String> = items.iter().map(|i| i.kind.clone()).collect();
     let any = |kind: &str| kinds.contains(kind);
     let sources = shape.has("MediaSources");
-    if any("Episode") || any("Movie") || any("Video") {
-        view.live = super::recordings::active(items).await?;
-    }
     if shape.has("Genres") {
         items.load_missing(Item::genres).await?;
     }

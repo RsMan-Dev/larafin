@@ -697,11 +697,11 @@ pub struct Live {
 }
 
 /// The items among `items` whose file a recording is still writing, as `ItemView::live` keeps them.
-pub async fn active(items: &[Item]) -> laravel::Result<HashMap<Uuid, Live>> {
+pub async fn active(files: &[(Uuid, String)]) -> laravel::Result<HashMap<Uuid, Live>> {
     let mut live = HashMap::new();
     for recording in Recording::query().filter(Recording::status.eq("InProgress")).get().await? {
-        if let Some(item) = items.iter().find(|i| i.path.as_deref() == Some(recording.path.as_str())) {
-            live.insert(item.id, shown(&recording).await?);
+        if let Some((id, _)) = files.iter().find(|(_, path)| *path == recording.path) {
+            live.insert(*id, shown(&recording).await?);
         }
     }
     Ok(live)

@@ -756,9 +756,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
         view.deletable.insert(item.id);
     }
     let media = if item.media_data().is_some() {
-        let versions = super::versions::of(&item).await?;
+        let versions = super::versions::loaded(&item);
         let mut sources: Vec<resources::MediaSourceJson> = versions.iter().map(|v| resources::listed_media_source(v, &view.culture)).collect();
-        crate::jellyfin::tracks::for_user(&item, &user, &mut sources).await?;
+        crate::jellyfin::tracks::with(&item, &view.config, item.user_data.try_loaded().and_then(Option::as_ref), item.series.try_loaded().and_then(Option::as_ref).or_else(|| item.owner.try_loaded().and_then(Option::as_ref)), &mut sources);
         if user.is_admin {
             sources.iter_mut().zip(&versions).for_each(|(s, v)| s.path = resources::server_path(v));
         }

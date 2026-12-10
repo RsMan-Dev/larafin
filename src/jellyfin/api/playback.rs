@@ -124,7 +124,13 @@ pub struct PlaybackInfo {
 
 pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, input: ValidRequest<PlaybackInfoBody>) -> laravel::Result<Json<PlaybackInfo>> {
     let id = resources::parse_id(&id).or_abort(404)?;
-    let mut item = crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
+    let item = crate::jellyfin::api::items::find_visible(id, &user).await?;
+    info_for(item, user, choice, input).await
+}
+
+/// `info` for the item already looked up (`None`: not found or not visible).
+pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, input: ValidRequest<PlaybackInfoBody>) -> laravel::Result<Json<PlaybackInfo>> {
+    let mut item = item.or_abort(404)?;
     item.load(Item::media).await?;
     // Jellyfin answers 400 (ArgumentException) for the sources of an item that cannot have any.
     if !item.has_media_sources() {
@@ -143,11 +149,13 @@ pub async fn info(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());
     let mut sources = Vec::new();
+    // The user's data and the parent are the same for every version: asked once.
+    let tracks = crate::jellyfin::tracks::Context::of(&item, &user).await?;
     for version in super::versions::of(&item).await? {
         if asked.as_deref().and_then(resources::parse_id).is_none_or(|a| a == version.id) {
             let mut source = resources::media_source(&version, &culture);
             source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
-            crate::jellyfin::tracks::for_user(&item, &user, std::slice::from_mut(&mut source)).await?;
+            tracks.apply(&item, &config, std::slice::from_mut(&mut source));
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
             let source = match &body.device_profile {
                 Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
