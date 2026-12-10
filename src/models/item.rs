@@ -3,7 +3,7 @@ use std::path::{Component, Path, PathBuf};
 
 use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
-use laravel::db;
+use laravel::db::{self, values};
 
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, create, join_row, model, update};
 use laravel::prelude::*;
@@ -298,6 +298,9 @@ impl Hooks for Item {
         if changes.has(Item::tags) {
             self.clean_tags = self.tags.as_ref().map(|tags| Item::clean_tags_of(tags).into());
         }
+        if changes.has(Item::tags) || changes.has(Item::studios) {
+            self.sync_values().await?;
+        }
         Ok(())
     }
 }
@@ -428,6 +431,19 @@ impl Item {
     /// `tags` as `search_key` cleans them.
     pub fn clean_tags_of(tags: &[String]) -> db::Json<Vec<String>> {
         db::Json(tags.iter().map(|t| Item::search_key(t)).collect())
+    }
+
+    /// Replaces the item's `item_values` rows with its tags and studios, one row per value, which Similar counts.
+    pub async fn sync_values(&self) -> laravel::Result<()> {
+        db::table("item_values").filter(db::col("item_id").eq(self.id)).delete().await?;
+        let rows: Vec<_> = [("tag", &self.tags), ("studio", &self.studios)]
+            .into_iter()
+            .flat_map(|(kind, list)| list.iter().flat_map(move |list| list.iter().map(move |value| values! { item_id: self.id, kind: kind, value: value.clone() })))
+            .collect();
+        if !rows.is_empty() {
+            db::table("item_values").insert(rows).await?;
+        }
+        Ok(())
     }
 
     /// The file on this server, for tools such as ffmpeg that need a path.

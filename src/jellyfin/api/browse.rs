@@ -555,26 +555,16 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     // Jellyfin ranks only the wanted kinds: episodes sharing an actor would crowd the movies out.
     let kinds = || Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null();
     let pool = || Item::query().filter(kinds()).select_column(Item::id);
-    // One row per element of a JSON array column; studios are text on PostgreSQL.
-    let postgres = db::default_connection()?.driver() == db::Driver::Postgres;
-    let tag_rows = if postgres { db::raw!("items, jsonb_array_elements_text(items.tags::jsonb) as e(value)") } else { db::raw!("items, json_each(items.tags) as e") };
-    let studio_rows = if postgres { db::raw!("items, jsonb_array_elements_text(items.studios::jsonb) as e(value)") } else { db::raw!("items, json_each(items.studios) as e") };
     let mut branches = vec![
         db::table("genre_item").filter(col("genre_id").is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(item.id))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("10").alias("w")]),
         db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Director"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("50").alias("w")]),
         db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Actor", "GuestStar"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("15").alias("w")]),
     ];
-    // On PostgreSQL, `@> any` narrows the candidates through the GIN index before their elements are expanded.
-    let json = |values: &[String]| -> Vec<String> { values.iter().filter_map(|v| serde_json::to_string(v).ok()).collect() };
     if let Some(tags) = item.tags.as_ref().map(|t| t.value().clone()).filter(|t| !t.is_empty()) {
-        let encoded = json(&tags);
-        let narrow = if postgres { db::raw!("items.tags @> any(array[{...encoded}]::jsonb[])") } else { db::raw!("true") };
-        branches.push(db::table(tag_rows).filter(narrow & col("e.value").is_in(tags) & kinds()).select([col("items.id").alias("cand"), db::raw!("5").alias("w")]));
+        branches.push(db::table("item_values").filter(col("kind").eq("tag") & col("value").is_in(tags) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
     }
     if let Some(studios) = item.studios.as_ref().map(|s| s.value().clone()).filter(|s| !s.is_empty()) {
-        let encoded = json(&studios);
-        let narrow = if postgres { db::raw!("items.studios::jsonb @> any(array[{...encoded}]::jsonb[])") } else { db::raw!("true") };
-        branches.push(db::table(studio_rows).filter(narrow & col("e.value").is_in(studios) & kinds()).select([col("items.id").alias("cand"), db::raw!("5").alias("w")]));
+        branches.push(db::table("item_values").filter(col("kind").eq("studio") & col("value").is_in(studios) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
     }
     let best: Vec<Uuid> = db::table(db::sub(db::union_all(branches), "scored"))
         .select([col("scored.cand").alias("id"), db::raw!("sum(scored.w)").alias("score")])

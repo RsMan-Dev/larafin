@@ -65,6 +65,25 @@ async fn similar_ranks_a_shared_director_first_and_skips_episodes(app: Applicati
 }
 
 #[laravel::test]
+async fn similar_follows_an_edited_tag(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let mut other = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
+    update!(movie { tags: Some(LazyJson::from(vec!["heist".to_owned()])) }).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    let similar = format!("/Items/{}/Similar", movie.id.simple());
+    app.get(&similar).header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    update!(other { tags: Some(LazyJson::from(vec!["heist".to_owned()])) }).await?;
+    app.get(&similar).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Collateral").assert_json_count_at("Items", 1);
+    update!(other { tags: Some(LazyJson::from(vec!["noir".to_owned()])) }).await?;
+    app.get(&similar).header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}
+
+#[laravel::test]
 async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     let token = token(&app, &user).await;
