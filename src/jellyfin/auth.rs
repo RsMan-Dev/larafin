@@ -2,11 +2,15 @@
 
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::jellyfin::api::dashboard;
 use crate::models::{Device, User};
+
+/// When each token's device last had its date written, in seconds.
+static TOUCHED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
 
 #[singleton]
 pub struct DeviceTokens;
@@ -16,18 +20,27 @@ impl RequestGuard for DeviceTokens {
 
     async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
         let Some(token) = token(request, dashboard::legacy_authorization().await?) else { return Ok(None) };
-        let Some(mut device) = device_of(hash(&token)).await? else { return Ok(None) };
-        let user_id = device.user_id;
-        // The dashboard's sessions list reads this; once a minute is precise enough and spares a write per request.
+        let hash = hash(&token);
+        // One read: the user whose device holds this token. A token with no device finds nobody.
+        let owner = db::table("devices").select(["user_id"]).filter(col("access_token").eq(hash.clone()));
+        let Some(mut user) = User::first_where(User::id.is_in(owner)).await? else { return Ok(None) };
         let now = laravel::now().timestamp();
-        if device.last_activity_at.is_none_or(|t| now.as_second() - t.as_second() > 60 || t.as_second() < *dashboard::BOOTED) {
+        // The dashboard's sessions list reads the device's date; once a minute per token (and after a boot) is precise enough, and costs no read.
+        let stale = {
+            let mut touched = TOUCHED.lock().unwrap();
+            let fresh = touched.get(&hash).is_some_and(|t| now.as_second() - t <= 60);
+            if !fresh {
+                touched.insert(hash.clone(), now.as_second());
+            }
+            !fresh
+        };
+        if stale {
             // Off the request: the commit waits for a disk flush (3 to 17 ms), and a lost timestamp is harmless.
             laravel::task::background(async move {
-                laravel::model::update!(device { last_activity_at: Some(now) }).await?;
+                Device::query().filter(Device::access_token.eq(hash)).update().last_activity_at(Some(now)).await?;
                 Ok(())
             })?;
         }
-        let Some(mut user) = User::first_where(User::id.eq(user_id)).await? else { return Ok(None) };
         // Jellyfin checks the account on every request: disabled, remote access, parental schedule.
         if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
             return Ok(None);
