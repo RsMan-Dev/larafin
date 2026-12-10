@@ -39,12 +39,12 @@ pub(super) fn copy_run(
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
     audio(&mut args, plan, cut.start, None);
-    // The segment muxer counts from the run's first packet, and a hair before each key frame keeps a rounded time from
+    // The segment muxer counts from the pts of the run's first packet, and a hair before each key frame keeps a rounded time from
     // leaving it to the next segment.
     let times: Vec<String> = cuts
         .iter()
         .skip(first + 1)
-        .map(|c| format!("{:.4}", c.start - cut.start - 0.0005))
+        .map(|c| format!("{:.4}", c.start - cut.lead - 0.0005))
         .collect();
     args.extend(
         [
