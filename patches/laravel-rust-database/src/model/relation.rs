@@ -524,6 +524,26 @@ impl<M: Model, N: Model> IntoEager<M> for Eager<M, N> {
     }
 }
 
+/// A query built with `with` passes its loaders on, so conditional relations gather in one call.
+impl<M: Model> IntoEager<M> for Builder<M> {
+    fn __with(self, mut query: Builder<M>) -> Builder<M> {
+        for loader in self.eager {
+            add(&mut query.eager, loader);
+        }
+        query
+    }
+}
+
+/// A query built with `with_count` passes its counts on; they carry their own aggregate, so `aggregate` is unused.
+impl<M: Model> IntoCount<M> for Builder<M> {
+    fn __aggregate(self, mut query: Builder<M>, _aggregate: &Aggregate) -> Builder<M> {
+        for loader in self.eager {
+            add(&mut query.eager, loader);
+        }
+        query
+    }
+}
+
 impl<M: Model, N: Model> IntoCount<M> for Eager<M, N> {
     fn __aggregate(self, mut query: Builder<M>, aggregate: &Aggregate) -> Builder<M> {
         add(
