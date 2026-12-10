@@ -435,7 +435,7 @@ async fn the_header_of_a_copied_video_comes_from_the_running_run_not_one_at_segm
     assert_eq!(runs.len(), 1);
     // Copied AC-3 packets must be parsed before the moov can be written.
     assert!(
-        runs[0].contains("+skip_sidx+delay_moov:avoid_negative_ts=disabled"),
+        runs[0].contains("+skip_sidx+delay_moov:use_editlist=0:avoid_negative_ts=disabled"),
         "{}",
         runs[0]
     );

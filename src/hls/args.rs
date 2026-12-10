@@ -67,9 +67,9 @@ pub(super) fn copy_run(
         .map(OsString::from),
     );
     // Without avoid_negative_ts the child muxer shifts a first run whose first dts is negative (B-frames), overlapping
-    // segments 0 and 1. AC-3 and E-AC-3 packets (copied or encoded) must be parsed before the moov can be written.
+    // segments 0 and 1. AC-3 and E-AC-3 packets must be parsed before the moov can be written (delay_moov), which adds an edit list shifting video against audio: use_editlist=0.
     let options = if plan.fmp4 {
-        "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx+delay_moov:avoid_negative_ts=disabled"
+        "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx+delay_moov:use_editlist=0:avoid_negative_ts=disabled"
     } else {
         "avoid_negative_ts=disabled"
     };
