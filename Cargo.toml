@@ -63,3 +63,7 @@ inherits = "release"
 lto = true
 codegen-units = 1
 
+
+# Local fixes to laravel-rust, removable once upstream ships them: see patches/README.md.
+[patch.crates-io]
+laravel-rust = { path = "patches/laravel-rust" }
