@@ -97,6 +97,28 @@ async fn similar_finds_an_item_created_with_tags(app: Application) -> laravel::R
 }
 
 #[laravel::test]
+async fn similar_limit_counts_only_movies_and_episodes_do_not_take_its_slots(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let drama = create!(Genre { name: "Drama" }).await?;
+    let pacino = create!(Person { name: "Al Pacino" }).await?;
+    let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let collateral = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
+    heat.genres().attach(&drama).await?;
+    collateral.genres().attach(&drama).await?;
+    heat.people().attach([(&pacino, joined!(ItemPerson { kind: "Actor" }))]).await?;
+    // Each episode outscores the movie (15 against 10), but the kind filter must run before the limit keeps 3 candidates.
+    for name in ["Pilot", "Two", "Three"] {
+        let episode = create!(Item { library_id: library.id, kind: "Episode", name, sort_name: name }).await?;
+        episode.people().attach([(&pacino, joined!(ItemPerson { kind: "Actor" }))]).await?;
+    }
+    let token = token(&app, &user).await;
+    app.get(format!("/Items/{}/Similar?limit=1", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("Items.0.Name", "Collateral").assert_json_count_at("Items", 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     let token = token(&app, &user).await;
