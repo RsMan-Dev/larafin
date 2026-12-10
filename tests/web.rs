@@ -89,7 +89,7 @@ async fn the_web_player_keeps_to_the_user_libraries(app: Application) -> laravel
     let movie = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let mut user = User::factory().create().await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![shows.id.simple().to_string()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(policy) }).await?;
+    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let id = movie.id.simple();
     for path in ["play", "stream", "hls/main.m3u8", "hls/0", "live.m3u8"] {
         app.get(format!("/web/items/{id}/{path}")).acting_as(&user).await.assert_not_found();
@@ -116,7 +116,7 @@ async fn the_player_remembers_its_tracks_unless_the_user_asked_not_to(app: Appli
     assert_eq!(tracks().await?, Some((Some(2), Some(-1))));
     // Not remembering subtitles: reporting one clears both.
     let configuration = app::models::UserConfiguration { remember_subtitle_selections: false, ..Default::default() };
-    laravel::model::update!(user { configuration: Some(configuration) }).await?;
+    laravel::model::update!(user { configuration: Some(app::models::LazyJson::from(configuration)) }).await?;
     progress(&user, serde_json::json!({ "position_seconds": 40, "audio_stream_index": 1, "subtitle_stream_index": 4 })).await.assert_no_content();
     assert_eq!(tracks().await?, Some((None, None)));
     // Not remembering a kind keeps it empty while the other is stored.

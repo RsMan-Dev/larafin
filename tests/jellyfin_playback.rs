@@ -104,7 +104,7 @@ async fn media_files_need_a_token_and_the_library(app: Application) -> laravel::
     app.get("/GetUtcTime").await.assert_ok();
     let mut user = User::factory().create().await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
-    update!(user { policy: Some(policy) }).await?;
+    update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let key = token(&app, &user).await;
     // Live TV refuses a user without its permission before looking the id up.
     for path in &paths[..14] {
@@ -113,7 +113,7 @@ async fn media_files_need_a_token_and_the_library(app: Application) -> laravel::
     }
     let mut viewer = User::factory().create().await?;
     let policy = app::models::UserPolicy { enable_media_playback: false, ..Default::default() };
-    update!(viewer { policy: Some(policy) }).await?;
+    update!(viewer { policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let muted = token(&app, &viewer).await;
     app.get(format!("/Videos/{id}/stream?ApiKey={muted}")).await.assert_forbidden();
     Ok(())
@@ -185,7 +185,7 @@ async fn a_report_on_a_hidden_item_is_refused(app: Application) -> laravel::Resu
     let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
-    update!(user { policy: Some(policy) }).await?;
+    update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     let report = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000 });
     app.post("/sessions/playing").header("authorization", &auth).json(report).await.assert_not_found();
@@ -236,7 +236,7 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
     // The same track, for a user kept out of its library.
     let mut stranger = User::factory().create().await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![], ..Default::default() };
-    update!(stranger { policy: Some(policy) }).await?;
+    update!(stranger { policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let other = token(&app, &stranger).await;
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={other}")).await.assert_not_found();
     Ok(())

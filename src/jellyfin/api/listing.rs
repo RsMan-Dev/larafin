@@ -87,7 +87,7 @@ fn wants_extras(shape: &Shape) -> bool {
 }
 
 async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) -> laravel::Result<ItemView> {
-    let mut view = ItemView { server_id: server_id.to_owned(), config: user.configuration.clone().unwrap_or_default(), admin: user.is_admin, ..ItemView::default() };
+    let mut view = ItemView { server_id: server_id.to_owned(), config: user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default(), admin: user.is_admin, ..ItemView::default() };
     if items.is_empty() {
         view.shape = shape;
         return Ok(view);

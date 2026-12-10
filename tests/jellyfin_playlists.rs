@@ -85,7 +85,7 @@ async fn a_playlist_neither_takes_nor_shows_hidden_items(app: Application) -> la
     let open = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/movies".into()]) }).await?;
     let closed = create!(Library { name: "Adults", kind: "movies", paths: laravel::db::Json(vec!["/media/adults".into()]) }).await?;
     let policy = UserPolicy { enable_all_folders: false, enabled_folders: vec![open.id.simple().to_string()], ..Default::default() };
-    let owner = create!(User { name: "kid", password: "password", policy: Some(policy) }).await?;
+    let owner = create!(User { name: "kid", password: "password", policy: Some(app::models::LazyJson::from(policy)) }).await?;
     let heat = create!(Item { library_id: open.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let secret = create!(Item { library_id: closed.id, kind: "Movie", name: "Secret", sort_name: "Secret" }).await?;
     let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &owner).await);

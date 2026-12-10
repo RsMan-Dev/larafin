@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Map, Value};
 
-use crate::models::{Image, UserConfiguration, UserPolicy};
+use crate::models::{Image, LazyJson, UserConfiguration, UserPolicy};
 
 /// The snake_case keys of the policy and configuration documents, and the name each one has now.
 const RENAMES: [(&str, &str); 58] = [
@@ -44,12 +44,12 @@ pub struct User {
     #[default]
     #[serde(skip_serializing)]
     pub is_disabled: bool,
-    #[serde(skip_serializing)]
-    pub policy: Option<UserPolicy>,
-    #[serde(skip_serializing)]
-    pub configuration: Option<UserConfiguration>,
-    #[serde(skip_serializing)]
-    pub image: Option<Image>,
+    #[serde(skip)]
+    pub policy: Option<LazyJson<UserPolicy>>,
+    #[serde(skip)]
+    pub configuration: Option<LazyJson<UserConfiguration>>,
+    #[serde(skip)]
+    pub image: Option<LazyJson<Image>>,
     #[serde(skip_serializing)]
     pub last_login_at: Option<Timestamp>,
     #[serde(skip_serializing)]

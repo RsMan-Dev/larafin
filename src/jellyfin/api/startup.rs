@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::auth::DeviceTokens;
-use crate::models::{User, UserPolicy};
+use crate::models::{LazyJson, User, UserPolicy};
 
 #[laravel::input]
 #[derive(schemars::JsonSchema)]
@@ -143,7 +143,7 @@ async fn create_first(server: &Server, name: &str, password: &str) -> laravel::R
     }
     // Jellyfin's first user may delete media and control other users' sessions.
     let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
-    let mut user = create!(User { name: name, password: password, is_admin: true, policy: policy }).await?;
+    let mut user = create!(User { name: name, password: password, is_admin: true, policy: LazyJson::from(policy) }).await?;
     crate::jellyfin::password::keep(&mut user, password).await?;
     mark_running(server, true).await
 }

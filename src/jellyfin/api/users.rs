@@ -12,7 +12,7 @@ use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
 use crate::jellyfin::strings;
-use crate::models::{Activity, Device, User, UserConfiguration, UserPolicy};
+use crate::models::{Activity, Device, LazyJson, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
 
 /// What a user's JSON needs from the request: the server's id.
@@ -56,7 +56,7 @@ impl User {
 
     #[append(rename = "Configuration")]
     fn json_configuration(&self) -> UserConfiguration {
-        self.configuration.clone().unwrap_or_default()
+        self.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default()
     }
 
     #[append(rename = "Policy")]
@@ -76,7 +76,7 @@ impl User {
 
     #[append]
     fn primary_image_tag(&self) -> Option<String> {
-        self.image.as_ref().map(resources::image_tag)
+        self.image.as_ref().map(|i| resources::image_tag(i.value()))
     }
 }
 
@@ -170,7 +170,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     if crate::jellyfin::access::refusal(user, request.ip()).await?.is_some() {
         return refused(&user.name, request).await;
     }
-    let policy = user.policy.clone().unwrap_or_default();
+    let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
     // Jellyfin's `CanAccessDevice`: "User is not allowed access from this device."
     if !policy.enable_all_devices && !policy.enabled_devices.iter().any(|d| *d == field("DeviceId")) {
         return Err(laravel::abort(403));
@@ -480,7 +480,7 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
     // An account enabled again starts with no failed attempt, or the next wrong password would lock it at once.
     let kept = user.policy.as_ref().map_or(0, |p| p.invalid_login_attempt_count);
     policy.invalid_login_attempt_count = if user.is_disabled && !is_disabled { 0 } else { kept };
-    update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
+    update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(LazyJson::from(policy)) }).await?;
     Ok(NoContent)
 }
 
@@ -500,6 +500,6 @@ async fn save_configuration(me: &User, id: Option<&str>, mut configuration: User
     if !RECEIVERS.iter().any(|r| configuration.cast_receiver_id.as_deref() == Some(r.id)) {
         configuration.cast_receiver_id = user.configuration.as_ref().and_then(|c| c.cast_receiver_id.clone()).or_else(|| Some(RECEIVERS[0].id.into()));
     }
-    update!(user { configuration: Some(configuration) }).await?;
+    update!(user { configuration: Some(LazyJson::from(configuration)) }).await?;
     Ok(NoContent)
 }

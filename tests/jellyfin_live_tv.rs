@@ -234,9 +234,9 @@ async fn programmes_sort_filter_and_count_as_jellyfin_does(app: Application) -> 
 
 #[laravel::test]
 async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Application) -> laravel::Result<()> {
-    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() }) }).await?;
+    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::LazyJson::from(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() })) }).await?;
     let viewer = User::factory().create().await?;
-    let manager = create!(User { name: "manager", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_management: true, ..Default::default() }) }).await?;
+    let manager = create!(User { name: "manager", password: "password", policy: Some(app::models::LazyJson::from(app::models::UserPolicy { enable_live_tv_management: true, ..Default::default() })) }).await?;
     let (b, v, m) = (token(&app, &blocked).await, token(&app, &viewer).await, token(&app, &manager).await);
     let auth = |t: &str| format!("MediaBrowser Token=\"{}\"", t);
     for path in ["/LiveTv/Channels", "/LiveTv/Programs", "/LiveTv/Timers", "/LiveTv/Info"] {
@@ -281,7 +281,7 @@ async fn items_serve_a_programme_by_id_and_the_channels_by_type(app: Application
     app.get("/Items?IncludeItemTypes=TvChannel").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     app.get(format!("/Items?Ids={program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Type", "Program").assert_json_path("Items.0.Id", program.as_str());
-    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() }) }).await?;
+    let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::LazyJson::from(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() })) }).await?;
     let b = token(&app, &blocked).await;
     app.get(format!("/Items?Ids={program}")).header("authorization", format!("MediaBrowser Token=\"{}\"", b)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())

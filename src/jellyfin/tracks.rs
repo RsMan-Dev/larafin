@@ -10,7 +10,7 @@ pub async fn for_user(item: &Item, user: &User, sources: &mut [MediaSourceJson])
     if sources.is_empty() {
         return Ok(());
     }
-    Context::of(item, user).await?.apply(item, &user.configuration.clone().unwrap_or_default(), sources);
+    Context::of(item, user).await?.apply(item, &user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default(), sources);
     Ok(())
 }
 

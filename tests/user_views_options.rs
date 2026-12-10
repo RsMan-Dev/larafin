@@ -68,7 +68,7 @@ async fn grouped_libraries_of_one_kind_merge_into_one_view(app: Application) -> 
     film(&films, "Heat").await?;
     film(&extra, "Thief").await?;
     let config = UserConfiguration { grouped_folders: vec![films.id.simple().to_string(), extra.id.simple().to_string()], ..Default::default() };
-    laravel::model::update!(user { configuration: Some(config) }).await?;
+    laravel::model::update!(user { configuration: Some(app::models::LazyJson::from(config)) }).await?;
     let token = token(&app, &user).await;
     let header = format!("MediaBrowser Token=\"{}\"", token);
     let views = app.get("/UserViews").header("authorization", &header).await.assert_ok().json();

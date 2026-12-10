@@ -47,5 +47,5 @@ async fn the_dashboard_network_settings_hold(app: Application) -> laravel::Resul
 }
 
 async fn with_remote_off(user: &mut User) -> laravel::Result<()> {
-    update!(user { policy: Some(UserPolicy { enable_remote_access: false, ..Default::default() }) }).await
+    update!(user { policy: Some(app::models::LazyJson::from(UserPolicy { enable_remote_access: false, ..Default::default() })) }).await
 }

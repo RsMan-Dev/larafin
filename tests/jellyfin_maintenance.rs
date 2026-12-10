@@ -44,7 +44,7 @@ fn lone_app() -> Application {
 #[laravel::test(app = lone_app)]
 async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(app::models::LazyJson::from(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() })) }).await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/Heat (1995)/heat.mkv" }).await?;
     let deleter = token(&app, &deleter).await;
@@ -73,7 +73,7 @@ async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application)
 async fn deleting_items_follows_the_content_deletion_policy(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let viewer = User::factory().create().await?;
-    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(app::models::LazyJson::from(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() })) }).await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
     let id = film.id.simple().to_string();
@@ -172,7 +172,7 @@ fn episodes_app() -> Application {
 #[laravel::test(app = episodes_app)]
 async fn deleting_an_episode_keeps_the_double_episode_sharing_its_name(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
+    let deleter = create!(User { name: "del", password: "password", policy: Some(app::models::LazyJson::from(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() })) }).await?;
     let library = create!(Library { name: "Séries", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
     let episode = create!(Item { library_id: library.id, kind: "Episode", name: "Pilot", sort_name: "Pilot", path: "tv/Show/Season 1/S01E01.mkv" }).await?;
     let deleter = token(&app, &deleter).await;

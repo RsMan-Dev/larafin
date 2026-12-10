@@ -145,7 +145,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
     let token = auth::token(&request, legacy).unwrap_or_default();
     let device_id = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid")).unwrap_or_default();
-    let config = user.configuration.clone().unwrap_or_default();
+    let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());
     let mut sources = Vec::new();
@@ -322,7 +322,7 @@ async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> lara
     if let Ok(device) = auth::session(request).await {
         output.device_id = Some(device.device_id);
     }
-    let policy = user.policy.clone().unwrap_or_default();
+    let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
     output.force_copy = !policy.enable_video_playback_transcoding;
     // A local viewer has no limit: segments read the system settings only for a remote one.
     if crate::jellyfin::access::local(request.ip()).await? {

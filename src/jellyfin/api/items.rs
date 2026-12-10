@@ -367,7 +367,7 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
 
 /// The user's GroupedFolders by kind (`movies` or `tvshows`): the merged view's id and the libraries, when there are two or more.
 async fn grouped(user: &User) -> laravel::Result<Vec<(String, Uuid, Vec<Uuid>)>> {
-    let ids: Vec<Uuid> = user.configuration.clone().unwrap_or_default().grouped_folders.iter().filter_map(|id| parse_id(id)).collect();
+    let ids: Vec<Uuid> = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default().grouped_folders.iter().filter_map(|id| parse_id(id)).collect();
     let mut groups: Vec<(String, Uuid, Vec<Uuid>)> = Vec::new();
     if ids.is_empty() {
         return Ok(groups);
@@ -778,7 +778,7 @@ pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(S
 /// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
 /// the newest versions, no library both. Episodes of one series then show as the series, counted in ChildCount.
 pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>, server: Section<Server>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
-    let config = user.configuration.clone().unwrap_or_default();
+    let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     if config.hide_played_in_latest {
         query.is_played = query.is_played.or(Some(false));
     }

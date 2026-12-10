@@ -137,7 +137,7 @@ pub async fn refusal(user: &User, ip: IpAddr) -> laravel::Result<Option<&'static
     if user.is_disabled {
         return Ok(Some("disabled"));
     }
-    let policy = user.policy.clone().unwrap_or_default();
+    let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
     if !policy.enable_remote_access && !local(ip).await? {
         return Ok(Some("remote access"));
     }

@@ -110,7 +110,7 @@ impl UserItem {
         if report.event == Event::Progress {
             // SessionManager.UpdatePlaybackSettings: only progress reports touch the tracks; a kind the user does not remember is cleared,
             // and reporting one that is not remembered clears both (ResetPlaybackStreamSelections).
-            let config = crate::models::User::find(user_id).await?.and_then(|u| u.configuration).unwrap_or_default();
+            let config = crate::models::User::find(user_id).await?.and_then(|u| u.configuration).map(|c| c.value().clone()).unwrap_or_default();
             audio = if config.remember_audio_selections { report.audio_stream_index.or(audio) } else { None };
             subtitle = if config.remember_subtitle_selections { report.subtitle_stream_index.or(subtitle) } else { None };
             if (!config.remember_audio_selections && report.audio_stream_index.is_some()) || (!config.remember_subtitle_selections && report.subtitle_stream_index.is_some()) {
