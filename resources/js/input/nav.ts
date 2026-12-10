@@ -48,8 +48,10 @@ const refocus = (layer: HTMLElement) =>
     });
 
 // checkVisibility also leaves out a row skipped by content-visibility, without forcing its layout as reading its rects would.
+// Chrome 105-120 (webOS 24's WebView) knows only the old name `checkVisibilityCSS`, and would count a closed drawer's links as shown.
+const SHOWN = { contentVisibilityAuto: true, visibilityProperty: true, checkVisibilityCSS: true } as CheckVisibilityOptions;
 const visible = (el: HTMLElement) =>
-    el.checkVisibility ? el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }) : el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    el.checkVisibility ? el.checkVisibility(SHOWN) : el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
 // Content the browser skips (content-visibility: auto, far from the screen) is marked as it goes: its controls are left out unmeasured.
 document.addEventListener('contentvisibilityautostatechange', (e) => (e.target as Element).toggleAttribute('data-skipped', (e as Event & { skipped: boolean }).skipped), true);
