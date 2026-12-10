@@ -224,10 +224,6 @@ impl<T> StatementCache<T> {
         }
     }
 
-    pub(crate) const fn is_enabled(&self) -> bool {
-        self.capacity > 0
-    }
-
     pub(crate) fn get(&mut self, sql: &str, params: &[Value<'_>]) -> Option<&T> {
         let kinds = ParamKinds::from_values(params);
         let lookup = LookupKey(sql, kinds.as_slice());
