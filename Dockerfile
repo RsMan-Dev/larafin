@@ -47,8 +47,9 @@ COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public
 COPY resources/views resources/views
 COPY --from=extensions /src/storage/extensions resources/extensions
-# SERVER_PORT matches the served port: extensions call the API back through it.
-ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 \
+# SERVER_PORT matches the served port: extensions call the API back through it. SESSION_LIFETIME (minutes idle, 30 days) keeps browsers signed in
+# across deployments, as Jellyfin device tokens never expire.
+ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 SESSION_LIFETIME=43200 \
     FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
 VOLUME /app/storage
