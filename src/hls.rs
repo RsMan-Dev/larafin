@@ -146,6 +146,8 @@ struct Cut {
     end: f64,
     seek: f64,
     packets: usize,
+    /// How far past `start` the run's first packet really is (a Matroska file's first frame sits at 0.010 s): ffmpeg counts its cuts from it.
+    lead: f64,
 }
 
 /// Jellyfin's `CanStreamCopyVideo` and `CanStreamCopyAudio`, then the encoder settings of `EncodingHelper`.
@@ -568,6 +570,7 @@ fn equal_cuts(runtime: f64, length: f64) -> Vec<Cut> {
     (0..count)
         .map(|n| (n, n as f64 * length))
         .map(|(n, start)| Cut {
+            lead: 0.0,
             start,
             end: if n + 1 == count { runtime } else { start + length }.max(start + 0.1),
             seek: start,
@@ -622,6 +625,7 @@ fn split(keys: &[(f64, usize)], packets: usize, duration: f64, length: f64) -> V
                 from + (0.75 * (next - from)).min(0.5)
             };
             Cut {
+                lead: if n == 0 { keys.first().map_or(0.0, |k| k.0) } else { 0.0 },
                 start: from,
                 end,
                 seek,
@@ -649,11 +653,14 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
     let file = item.local_path()?;
     if let Some(keys) = index(&file).await? {
         let key = format!("hls:span:{}:{}", file.display(), stamp(&file).await);
-        let (start, duration) = cache::store("memory")?
+        let (start, duration, first) = cache::store("memory")?
             .remember(&key, 1.days(), || cues::span(ffprobe, &file))
             .await?;
         let keys: Vec<(f64, usize)> = keys.into_iter().map(|t| (t - start, 0)).collect();
-        return Ok(split(&keys, 0, duration, plan.segment_ms as f64 / 1000.0));
+        let mut cuts = split(&keys, 0, duration, plan.segment_ms as f64 / 1000.0);
+        // The index rounds the first key frame to 0; the packet itself decides where ffmpeg starts counting.
+        cuts[0].lead = first - start;
+        return Ok(cuts);
     }
     let key = keyframes(ffprobe, item).await?;
     Ok(keyframe_cuts(

@@ -649,10 +649,12 @@ async fn a_copied_matroska_is_cut_on_its_index(app: Application) -> laravel::Res
     );
     // No ffprobe reads every packet of the file: only its header, and none for the segment asked.
     assert!(calls(&["ffprobe", "indexed.mkv", "packet=pts_time,flags:format"]).is_empty());
+    // Only the one-packet read of the playlist (the first frame's real pts): the segment asked adds none.
+    let first = calls(&["ffprobe", "indexed.mkv", "-read_intervals"]).len();
     app.get(format!("/Videos/{id}/hls1/main/1.ts?{query}"))
         .await
         .assert_ok();
-    assert!(calls(&["ffprobe", "indexed.mkv", "-read_intervals"]).is_empty());
+    assert_eq!(calls(&["ffprobe", "indexed.mkv", "-read_intervals"]).len(), first);
     let call = calls(&["indexed.mkv", "mpegts"]).concat();
     assert!(
         call.contains("-ss 7.500000 -i") && call.contains("-f segment") && call.contains("-c:v copy"),

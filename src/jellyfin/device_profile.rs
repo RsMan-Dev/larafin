@@ -67,9 +67,12 @@ pub struct TranscodingProfile {
     /// Jellyfin defaults this to true, so a missing key must not mean false.
     #[serde(default = "default_true")]
     pub enable_audio_vbr_encoding: bool,
-    pub min_segments: i64,
+    /// Sent as a string by jellyfin-web (`'2'`), like MaxAudioChannels.
+    pub min_segments: Option<String>,
     pub segment_length: i64,
     pub conditions: Vec<ProfileCondition>,
+    /// The audio the profile is only for (jellyfin-web keeps FLAC and Opus to two channels).
+    pub apply_conditions: Vec<ProfileCondition>,
 }
 
 fn eight_megabits() -> Option<i64> {

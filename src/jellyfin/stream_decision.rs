@@ -505,7 +505,11 @@ fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option
         return None;
     }
     let p = c.profile;
-    let streaming = |t: &&TranscodingProfile| t.kind.eq_ignore_ascii_case("Video") && t.context.as_deref().is_none_or(|x| x.eq_ignore_ascii_case("Streaming"));
+    let streaming = |t: &&TranscodingProfile| {
+        t.kind.eq_ignore_ascii_case("Video")
+            && t.context.as_deref().is_none_or(|x| x.eq_ignore_ascii_case("Streaming"))
+            && audio.is_none_or(|a| t.apply_conditions.iter().all(|c| dp::video_audio_condition_ok(c, a, Some(false))))
+    };
     p.transcoding_profiles.iter().filter(streaming).min_by_key(|t| {
         let container = t.container.as_deref();
         let mut rank = (3, 3);
@@ -540,7 +544,7 @@ fn from_transcoding_profile(source: &mut MediaSourceJson, plan: &mut Plan, t: &T
     plan.enable_subtitles_in_manifest = t.enable_subtitles_in_manifest;
     plan.enable_mpegts_m2ts_mode = t.enable_mpegts_m2ts_mode;
     plan.enable_audio_vbr_encoding = t.enable_audio_vbr_encoding;
-    plan.min_segments = Some(t.min_segments).filter(|&m| m > 0);
+    plan.min_segments = t.min_segments.as_deref().and_then(|m| m.trim().parse().ok()).filter(|&m| m > 0);
     plan.segment_length = Some(t.segment_length).filter(|&l| l > 0);
 }
 

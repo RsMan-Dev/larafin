@@ -2277,9 +2277,10 @@ export type TranscodingProfile = {
      * Jellyfin defaults this to true, so a missing key must not mean false.
      */
     EnableAudioVbrEncoding?: boolean;
-    MinSegments?: number;
+    MinSegments?: string;
     SegmentLength?: number;
     Conditions?: Array<ProfileCondition>;
+    ApplyConditions?: Array<ProfileCondition>;
 };
 
 export type ProfileCondition = {

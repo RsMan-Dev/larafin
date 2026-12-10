@@ -8,6 +8,7 @@ import { bandwidth } from './bitrate';
 import { maxBitrate, playbackSettings } from './prefs';
 import { localPref } from '../lib/prefs';
 import { keyed, tokenHeader } from '../lib/framed';
+import { enableHlsJsPlayer } from './browser';
 
 export type Stream = NonNullable<Item['MediaStreams']>[number];
 
@@ -16,6 +17,7 @@ type StreamOptions = {
     itemId: string;
     forceBurn: () => boolean;
     runTimeTicks?: () => number | null | undefined;
+    vp9Source?: () => boolean;
     fail: (e: unknown) => void;
     // Told before a direct play falls back to HLS, so the page keeps the position reached.
     fallback?: () => void;
@@ -136,15 +138,16 @@ export function createStream(opts: StreamOptions) {
             if (start !== undefined) on(video, 'loadedmetadata', () => (video.currentTime = start), { once: true });
             return;
         }
-        // As Jellyfin, hls.js wherever MSE exists: the native HLS of Android WebViews seeks and switches badly.
+        // As Jellyfin: the element's own HLS where enableHlsJsPlayer says so. It fetches without our header: the URL carries ApiKey.
+        const native = () => {
+            video.src = keyed(src);
+            if (start !== undefined) on(video, 'loadedmetadata', () => (video.currentTime = start), { once: true });
+        };
+        if (!enableHlsJsPlayer(opts.runTimeTicks?.(), opts.vp9Source?.() ?? false)) return native();
         const mine = gen;
         void import('hls.js').then(({ default: Hls }) => {
             if (mine !== gen) return;
-            if (!Hls.isSupported()) {
-                // shortcut: native HLS fetches its segments without the token, so a cross-site HTTP frame without MSE cannot play.
-                video.src = keyed(src);
-                return;
-            }
+            if (!Hls.isSupported()) return native();
             // Segments are encoded on request: the first byte may come later than hls.js's 10 s default.
             const frag = Hls.DefaultConfig.fragLoadPolicy.default;
             // Small buffers at high bitrates on the browsers that keep them in memory; as Jellyfin's browser.js, a TV's WebView is no Chrome.

@@ -7,6 +7,9 @@ export const web0sVersion = /Web0S|webOS/i.test(ua) ? webOsVersion() : 0;
 export const tizen = tizenVersion > 0;
 export const web0s = web0sVersion > 0;
 export const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const ps4 = /PlayStation 4/.test(ua);
+// The iOS of a Safari that hides it as a Mac (iPadOS 13+) is at least 13.
+export const iosVersion = ios ? version(/OS (\d+)[_.]\d/) || 13 : 0;
 export const edge = /Edg\//.test(ua);
 export const firefox = /Firefox\//.test(ua);
 export const safari = /Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\/|Android/.test(ua) && !tizen && !web0s;
@@ -69,3 +72,14 @@ export const doVi = safari && (ios || /Macintosh/.test(ua));
 export const mpeg2 = tizen || web0s;
 export const vc1 = tizen || web0s || can('video/mp4; codecs="vc-1"');
 
+
+// jellyfin-web's htmlMediaHelper.enableHlsJsPlayer(ForCodecs): hls.js, or the element's own HLS (iOS, TVs, simple playback of a known length).
+export const enableHlsJsPlayer = (runTimeTicks: number | null | undefined, vp9Source: boolean) => {
+    if (!ios && safari && vp9Source) return true;
+    if (window.MediaSource == null || ios || tizen || web0s) return false;
+    if (can('application/x-mpegURL') || can('application/vnd.apple.mpegURL')) {
+        if (android || chrome || edge || /OPR\//.test(ua)) return true;
+        if (runTimeTicks) return false;
+    }
+    return true;
+};

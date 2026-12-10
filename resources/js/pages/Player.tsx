@@ -144,6 +144,7 @@ export default function Player(props: PlayerProps) {
         itemId: src(),
         forceBurn,
         runTimeTicks: () => playable()?.RunTimeTicks,
+        vp9Source: () => !!playable()?.MediaStreams?.some((m) => m.Codec === 'vp9'),
         fail,
         fallback: () => (startAt = video.currentTime || startAt),
     });

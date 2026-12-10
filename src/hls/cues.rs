@@ -149,20 +149,32 @@ pub(super) fn keyframes(file: &Path) -> Option<Vec<f64>> {
     (!times.is_empty()).then_some(times)
 }
 
-/// ffprobe's `start_time` and `duration` of `file`, read from its headers.
-pub(super) async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f64)> {
+/// ffprobe's `start_time` and `duration` of `file`, and the pts of its first video packet.
+pub(super) async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f64, f64)> {
     let args = [
         "-v",
         "error",
+        "-select_streams",
+        "v:0",
+        "-read_intervals",
+        "%+#1",
         "-show_entries",
-        "format=start_time,duration",
+        "packet=pts_time:format=start_time,duration",
         "-of",
         "csv",
     ];
     let out = run(ffprobe, &args, file).await?;
-    let format = out.lines().find_map(|l| l.strip_prefix("format,")).or_abort(500)?;
-    let mut fields = format.split(',').map(|v| v.parse().unwrap_or(0.0));
-    Ok((fields.next().unwrap_or(0.0), fields.next().unwrap_or(0.0)))
+    let number = |prefix: &str, n: usize| {
+        out.lines()
+            .find_map(|l| l.strip_prefix(prefix))
+            .and_then(|l| l.split(',').nth(n)?.parse().ok())
+    };
+    let start = number("format,", 0).unwrap_or(0.0);
+    Ok((
+        start,
+        number("format,", 1).unwrap_or(0.0),
+        number("packet,", 0).unwrap_or(start),
+    ))
 }
 
 async fn run(ffprobe: &str, args: &[&str], file: &Path) -> laravel::Result<String> {

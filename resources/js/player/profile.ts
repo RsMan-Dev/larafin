@@ -125,13 +125,13 @@ function transcoding(s: Settings, audio: ReturnType<typeof audioCodecs>, video: 
     const minSegments = ios || macOs ? 2 : 1;
     // Where the TV's own HLS plays fMP4, or the engine's MSE does (hls.js).
     const fmp4 = s.fmp4 && !((safari || tizen || web0s) && !(b.tizenVersion >= 5 || b.web0sVersion >= 3.5 || ios || macOs)) && !(firefox && b.major === 149);
-    if (b.hls) out.push({ Container: fmp4 ? 'mp4' : 'ts', Type: 'Audio', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames, EnableAudioVbrEncoding: !s.noVbr });
+    if (b.hls) out.push({ Container: fmp4 ? 'mp4' : 'ts', Type: 'Audio', AudioCodec: 'aac', Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: String(minSegments), BreakOnNonKeyFrames: breakOnNonKeyFrames, EnableAudioVbrEncoding: !s.noVbr });
     for (const f of ['aac', 'mp3', 'opus', 'wav'].filter(b.audioFormat)) out.push({ Container: f, Type: 'Audio', AudioCodec: f, Context: 'Streaming', Protocol: 'http', MaxAudioChannels: channels });
     for (const f of ['opus', 'mp3', 'aac', 'wav'].filter(b.audioFormat)) out.push({ Container: f, Type: 'Audio', AudioCodec: f, Context: 'Static', Protocol: 'http', MaxAudioChannels: channels });
     if (!b.hls) return out;
     const hlsProfile = (Container: string, v: string[], a: string[]) => {
         direct.push({ Container: 'hls', Type: 'Video', VideoCodec: v.join(','), AudioCodec: a.join(',') });
-        out.push({ Container, Type: 'Video', AudioCodec: a.join(','), VideoCodec: v.join(','), Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: minSegments, BreakOnNonKeyFrames: breakOnNonKeyFrames, SegmentLength: s.limitSegment ? 1 : undefined });
+        out.push({ Container, Type: 'Video', AudioCodec: a.join(','), VideoCodec: v.join(','), Context: 'Streaming', Protocol: 'hls', MaxAudioChannels: channels, MinSegments: String(minSegments), BreakOnNonKeyFrames: breakOnNonKeyFrames, SegmentLength: s.limitSegment ? 1 : undefined });
     };
     if (video.fmp4.length && audio.fmp4.length && fmp4) hlsProfile('mp4', video.fmp4, audio.fmp4);
     if (video.ts.length && audio.ts.length) hlsProfile('ts', video.ts, audio.ts);
@@ -150,12 +150,13 @@ function transcoding(s: Settings, audio: ReturnType<typeof audioCodecs>, video: 
     return out;
 }
 
-// Tizen TVs with a Full HD panel cap the video bitrate, as jellyfin-web asks the platform.
-const tizenFhd = () => {
+// The PS4 and Tizen TVs with a Full HD panel cap the video bitrate, as jellyfin-web asks the platform.
+const videoCap = () => {
+    if (b.ps4) return 8000000;
     try {
-        return tizen && !(window as unknown as { webapis: { productinfo: { isUdPanelSupported(): boolean } } }).webapis.productinfo.isUdPanelSupported();
+        return tizen && !(window as unknown as { webapis: { productinfo: { isUdPanelSupported(): boolean } } }).webapis.productinfo.isUdPanelSupported() ? 20000000 : 0;
     } catch {
-        return false;
+        return 0;
     }
 };
 
@@ -215,15 +216,19 @@ function codecProfiles(s: Settings): CodecProfile[] {
     const notInterlaced = !tizen && !web0s;
     const notAnamorphic = anamorphic ? [] : [cond('IsAnamorphic', 'NotEquals', 'true')];
     const interlaced = notInterlaced ? [cond('IsInterlaced', 'NotEquals', 'true')] : [];
-    const bitrate = tizenFhd() ? [cond('VideoBitrate', 'LessThanEqual', '20000000', true)] : [];
+    const cap = videoCap();
+    const bitrate = cap ? [cond('VideoBitrate', 'LessThanEqual', String(cap), true)] : [];
     if (safari && s.hi10p) out.push({ Type: 'Video', Container: 'hls', SubContainer: 'mp4', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', `${l.h264Profiles}|high 10`)] });
-    out.push({ Type: 'Video', Codec: 'h264', Conditions: [cond('VideoProfile', 'EqualsAny', l.h264Profiles), cond('VideoRangeType', 'EqualsAny', sdr), cond('VideoLevel', 'LessThanEqual', String(l.h264Level)), ...notAnamorphic, ...interlaced, ...bitrate] });
+    const h264 = [cond('VideoProfile', 'EqualsAny', l.h264Profiles), cond('VideoRangeType', 'EqualsAny', sdr), cond('VideoLevel', 'LessThanEqual', String(l.h264Level)), ...notAnamorphic, ...interlaced, ...bitrate];
+    out.push({ Type: 'Video', Codec: 'h264', Conditions: h264 });
+    // On iOS 12 and older, the TS and fMP4 H.264 stop at level 4.2.
+    if (ios && b.iosVersion < 13) for (const Container of ['ts', 'mp4']) out.push({ Type: 'Video', Codec: 'h264', Container, Conditions: [...h264.filter((c) => c.Property !== 'VideoLevel'), cond('VideoLevel', 'LessThanEqual', '42')] });
     if (web0s && b.doVi) out.push({ Type: 'Video', Container: `-${(b.web0sVersion >= 25 ? ['mp4', 'ts', 'mkv'] : ['mp4', 'ts']).join(',')}`, Codec: 'hevc', Conditions: [cond('VideoRangeType', 'EqualsAny', hevcRanges.split('|').filter((v) => !v.startsWith('DOVI')).join('|'))] });
     const safariHevc = safari ? [cond('VideoCodecTag', 'EqualsAny', 'hvc1|dvh1', true), cond('VideoFramerate', 'LessThanEqual', '60', true)] : [];
     out.push({ Type: 'Video', Codec: 'hevc', Conditions: [cond('VideoProfile', 'EqualsAny', l.hevcProfiles), cond('VideoRangeType', 'EqualsAny', hevcRanges), cond('VideoLevel', 'LessThanEqual', String(l.hevcLevel)), ...notAnamorphic, ...interlaced, ...safariHevc, ...bitrate] });
     out.push({ Type: 'Video', Codec: 'vp9', Conditions: [cond('VideoRangeType', 'EqualsAny', vp9Ranges)] });
     out.push({ Type: 'Video', Codec: 'av1', Conditions: [cond('VideoProfile', 'EqualsAny', 'main'), cond('VideoRangeType', 'EqualsAny', av1Ranges), cond('VideoLevel', 'LessThanEqual', String(l.av1Level)), ...notAnamorphic, ...bitrate] });
-    if (bitrate.length) out.push({ Type: 'Video', Conditions: [cond('VideoBitrate', 'LessThanEqual', '20000000')] });
+    if (cap) out.push({ Type: 'Video', Conditions: [cond('VideoBitrate', 'LessThanEqual', String(cap))] });
     return out;
 }
 
