@@ -170,7 +170,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request, server: &Server) -> 
     if crate::jellyfin::access::refusal(user, request.ip()).await?.is_some() {
         return refused(&user.name, request).await;
     }
-    let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
+    let policy = user.policy.clone().unwrap_or_default();
     // Jellyfin's `CanAccessDevice`: "User is not allowed access from this device."
     if !policy.enable_all_devices && !policy.enabled_devices.iter().any(|d| *d == field("DeviceId")) {
         return Err(laravel::abort(403));
@@ -480,7 +480,7 @@ pub async fn policy(Authenticated(me): Authenticated<User>, Params(id): Params<S
     // An account enabled again starts with no failed attempt, or the next wrong password would lock it at once.
     let kept = user.policy.as_ref().map_or(0, |p| p.invalid_login_attempt_count);
     policy.invalid_login_attempt_count = if user.is_disabled && !is_disabled { 0 } else { kept };
-    update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(LazyJson::from(policy)) }).await?;
+    update!(user { is_admin: is_admin, is_disabled: is_disabled, policy: Some(policy) }).await?;
     Ok(NoContent)
 }
 

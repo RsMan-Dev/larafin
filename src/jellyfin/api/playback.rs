@@ -322,7 +322,7 @@ async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> lara
     if let Ok(device) = auth::session(request).await {
         output.device_id = Some(device.device_id);
     }
-    let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
+    let policy = user.policy.clone().unwrap_or_default();
     output.force_copy = !policy.enable_video_playback_transcoding;
     // A local viewer has no limit: segments read the system settings only for a remote one.
     if crate::jellyfin::access::local(request.ip()).await? {

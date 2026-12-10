@@ -40,7 +40,7 @@ async fn a_user_limited_to_other_folders_sees_none_of_the_library(app: Applicati
     let (mut user, library, movie, series, _) = seed().await?;
     let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/user_views").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
@@ -65,7 +65,7 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
     mine.members().attach(vec![movie.id]).await?;
     theirs.members().attach(vec![foreign.id]).await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![library.id.simple().to_string()], enable_collection_management: true, ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_ok();
     app.get(format!("/items/{}", theirs.id.simple())).header("authorization", &auth).await.assert_not_found();
@@ -84,7 +84,7 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
     let (mut user, _library, movie, mut series, episode) = seed().await?;
     laravel::model::update!(series { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
     let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
@@ -92,7 +92,7 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
     app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
     app.get(format!("/shows/{}/seasons", series.id.simple())).header("authorization", &auth).await.assert_not_found();
     let policy = app::models::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
     Ok(())
@@ -106,7 +106,7 @@ async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Resu
     let free = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true&tags=HORREUR!|Western").header("authorization", &free).await.assert_ok().assert_json_count_at("Items", 2);
     let policy = app::models::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
@@ -118,7 +118,7 @@ async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: App
     laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
     laravel::model::update!(series { official_rating: Some("TV-MA".to_string()) }).await?;
     let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
@@ -126,7 +126,7 @@ async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: App
     app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
     laravel::model::update!(movie { official_rating: None::<String> }).await?;
     let policy = app::models::UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
     Ok(())
@@ -144,7 +144,7 @@ async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: App
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.Id", empty.id.simple().to_string().as_str());

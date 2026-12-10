@@ -44,8 +44,8 @@ pub struct User {
     #[default]
     #[serde(skip_serializing)]
     pub is_disabled: bool,
-    #[serde(skip)]
-    pub policy: Option<LazyJson<UserPolicy>>,
+    #[serde(skip_serializing)]
+    pub policy: Option<UserPolicy>,
     #[serde(skip)]
     pub configuration: Option<LazyJson<UserConfiguration>>,
     #[serde(skip)]

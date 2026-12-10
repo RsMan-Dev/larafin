@@ -89,7 +89,7 @@ async fn the_web_player_keeps_to_the_user_libraries(app: Application) -> laravel
     let movie = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let mut user = User::factory().create().await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![shows.id.simple().to_string()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     let id = movie.id.simple();
     for path in ["play", "stream", "hls/main.m3u8", "hls/0", "live.m3u8"] {
         app.get(format!("/web/items/{id}/{path}")).acting_as(&user).await.assert_not_found();

@@ -473,7 +473,7 @@ async fn a_recording_gets_a_nfo_and_the_guide_image_so_its_genres_filter_it(app:
 #[laravel::test(app = fake_app)]
 async fn deleting_a_recorded_item_drops_its_recording(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let admin = create!(User { name: "root", password: "password", is_admin: true, policy: Some(app::models::LazyJson::from(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() })) }).await?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true, policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
     let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;

@@ -86,7 +86,7 @@ pub(super) async fn users() -> laravel::Result<u64> {
     for user in &users {
         // Jellyfin keeps its Guid columns as upper-case text and looks them up the same way.
         let id = user.id.hyphenated().to_string().to_uppercase();
-        let policy = user.policy.as_ref().map(|p| p.value().clone()).unwrap_or_default();
+        let policy = user.policy.clone().unwrap_or_default();
         let configuration = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
         for table in ["Permissions", "Preferences", "AccessSchedules"] {
             jellyfin(table).filter(col("UserId").eq(id.as_str())).delete().await?;

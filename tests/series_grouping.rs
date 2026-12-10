@@ -91,7 +91,7 @@ async fn a_hidden_series_stays_out_of_the_group(app: Application) -> laravel::Re
     let mut b = show(&library, "81356", 2, "B1").await?;
     laravel::model::update!(b { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
     let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await?;
+    laravel::model::update!(user { policy: Some(policy) }).await?;
     app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     let token = token(&app, &user).await;
 

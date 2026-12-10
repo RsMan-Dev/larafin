@@ -14,7 +14,7 @@ async fn sign_in(app: &Application, name: &str, pw: &str, device: &str) -> larav
 }
 
 async fn with_policy(user: &mut User, policy: UserPolicy) -> laravel::Result<()> {
-    update!(user { policy: Some(app::models::LazyJson::from(policy)) }).await
+    update!(user { policy: Some(policy) }).await
 }
 
 #[laravel::test]

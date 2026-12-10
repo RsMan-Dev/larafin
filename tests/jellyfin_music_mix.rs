@@ -65,7 +65,7 @@ async fn lyrics_are_uploaded_by_admins_read_and_deleted(app: Application) -> lar
     app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(403);
     // EnableLyricManagement grants it without being an administrator.
     let mut user = user;
-    laravel::model::update!(user { policy: Some(app::models::LazyJson::from(app::models::UserPolicy { enable_lyric_management: true, ..Default::default() })) }).await?;
+    laravel::model::update!(user { policy: Some(app::models::UserPolicy { enable_lyric_management: true, ..Default::default() }) }).await?;
     app.post(format!("{path}?fileName=x.lrc")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).body("[00:12.50]Hello").await.assert_ok();
     let remote = app.get(format!("/Audio/{}/RemoteSearch/Lyrics", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     assert!(remote.json().as_array().is_some_and(|a| a.is_empty()));
@@ -79,7 +79,7 @@ async fn instant_mix_keeps_to_the_libraries_the_user_may_open(app: Application) 
     let hidden = create!(Item { library_id: other.id, kind: "Audio", name: "Hidden", sort_name: "Hidden" }).await?;
     hidden.genres().attach(&Genre::first_where(Genre::name.eq("Electronic")).await?.unwrap()).await?;
     let music = album.library_id.unwrap().simple().to_string();
-    update!(user { policy: Some(app::models::LazyJson::from(UserPolicy { enable_all_folders: false, enabled_folders: vec![music], ..Default::default() })) }).await?;
+    update!(user { policy: Some(UserPolicy { enable_all_folders: false, enabled_folders: vec![music], ..Default::default() }) }).await?;
     let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get(format!("/Songs/{}/InstantMix", first.id.simple())).header("authorization", bearer.as_str()).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     app.get(format!("/Songs/{}/InstantMix", hidden.id.simple())).header("authorization", bearer.as_str()).await.assert_not_found();
