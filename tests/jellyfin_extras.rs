@@ -77,6 +77,7 @@ async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()
     let trailers = get(format!("/Items/{id}/LocalTrailers")).await.assert_ok().json();
     let names: Vec<&str> = trailers.as_array().unwrap().iter().map(|t| t["Name"].as_str().unwrap()).collect();
     assert_eq!(names, ["teaser", "Trailer"]);
+    get("/Items/00000000000000000000000000000001/LocalTrailers".into()).await.assert_not_found();
     assert_eq!((trailers[1]["Type"].as_str(), trailers[1]["ExtraType"].as_str(), trailers[1]["MediaType"].as_str()), (Some("Trailer"), Some("Trailer"), Some("Video")));
     get(format!("/Users/{}/Items/{id}/SpecialFeatures", user.id.simple())).await.assert_ok()
         .assert_json_path("0.Name", "Making of").assert_json_path("0.ExtraType", "Featurette").assert_json_path("0.Type", "Video");

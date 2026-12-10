@@ -418,8 +418,15 @@ pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)):
 
 /// The extras of a visible item matching `kind`, with every field as Jellyfin's default options.
 async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
-    let owner = visible(user, id).await?;
-    let mut extras = listing::eager(Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name), &Shape::full(), user).get().await?;
+    let uid = parse_id(id).or_abort(404)?;
+    let extras = async {
+        let access = items::visible(user).await?;
+        listing::eager(Item::query().filter(Item::owner_id.eq(uid) & kind & access).order_by(Item::sort_name), &Shape::full(), user).get().await
+    };
+    // Both run at once; visible's 404 wins over an error of the extras query.
+    let (owner, extras) = tokio::join!(visible(user, id), extras);
+    owner?;
+    let mut extras = extras?;
     let view = listing::view(&mut extras, user, server_id, Shape::full()).await?;
     Ok(Scoped(view, extras))
 }
