@@ -304,8 +304,8 @@ window.addEventListener('keydown', () => (pressed = true), true);
 const pointing = () => (document.documentElement.dataset.pointer = '');
 window.addEventListener('keydown', (e) => e.key in DIRS && delete document.documentElement.dataset.pointer, true);
 window.addEventListener('pointerdown', () => ((pressed = true), pointing()), true);
-// A move without displacement (a layout change under a still mouse) is not the mouse taking over.
-window.addEventListener('pointermove', (e) => (e.movementX || e.movementY) && pointing(), { capture: true, passive: true });
+// A move without displacement (a layout change under a still mouse) is not the mouse taking over; on TV a Magic Remote shaking in the hand moves its pointer between arrows.
+window.addEventListener('pointermove', (e) => (e.movementX || e.movementY) && !isTv() && pointing(), { capture: true, passive: true });
 let navPath = '';
 export function installNav(url: string) {
     // A visit that keeps its page (a search being typed, a filter) must leave the focus where it is.
