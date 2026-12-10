@@ -100,6 +100,23 @@ impl Job {
         }
     }
 
+    /// Notes the end of ffmpeg once it ran out; the watch loop and a request waiting for the last segment both call it.
+    async fn reap(&self) {
+        let mut process = self.process.lock().await;
+        match process.take() {
+            None => {}
+            Some(running) if !running.running() => {
+                let error = match running.wait().await {
+                    Ok(result) if result.failed() => Some(result.error_output().into_owned()),
+                    Ok(_) => None,
+                    Err(error) => Some(error.to_string()),
+                };
+                self.ended.lock().unwrap().get_or_insert(error);
+            }
+            Some(running) => *process = Some(running),
+        }
+    }
+
     async fn kill(&self) {
         if let Some(process) = self.process.lock().await.take() {
             // A paused ffmpeg must run again to handle the stop.
@@ -132,7 +149,9 @@ pub async fn segment(
 ) -> laravel::Result<Made> {
     // Jellyfin empties its transcode folder on start: runs of a former process are gone.
     static CLEARED: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-    CLEARED.get_or_init(|| async { drop(tokio::fs::remove_dir_all(root).await) }).await;
+    CLEARED
+        .get_or_init(|| async { drop(tokio::fs::remove_dir_all(root).await) })
+        .await;
     // One run per player: two players of one film (two tabs, two devices) restarted each other's run at every segment.
     let player = owner.session.as_deref().or(owner.device.as_deref()).unwrap_or_default();
     let key = &format!("{key}#{player}");
@@ -199,27 +218,45 @@ pub async fn segment(
     let since = Instant::now();
     loop {
         job.touch();
+        // A copied run's last segment is whole once ffmpeg ended: noticed here, not at the next tick of the watch loop.
+        if job.lagged && job.ended().is_none() {
+            job.reap().await;
+        }
         let ended = job.ended();
+        // The header of a copied run is the head of its first segment; a transcoded run writes it as segment -1.
+        let at = if n < 0 && job.lagged { job.start } else { n };
         // `temp_file` does not cover the fMP4 header: ffmpeg creates it empty and fills it with the first segment.
-        let whole = if n < 0 {
+        let whole = if n < 0 && !job.lagged {
             tokio::fs::try_exists(job.files.at(job.start)).await.unwrap_or(false)
         } else if job.lagged {
-            matches!(ended, Some(None)) || tokio::fs::try_exists(job.files.at(n + 1)).await.unwrap_or(false)
+            matches!(ended, Some(None)) || tokio::fs::try_exists(job.files.at(at + 1)).await.unwrap_or(false)
         } else {
             true
         };
-        if whole && let Ok(bytes) = tokio::fs::read(job.files.at(n)).await {
+        if whole && let Ok(bytes) = tokio::fs::read(job.files.at(at)).await {
             if since.elapsed() > Duration::from_millis(500) {
                 // What a slow segment lacked: an encoder ahead of the player (`ahead` >= 1) answers at once.
                 let (start, ahead, paused) = (job.start, job.written() - n, job.paused.load(Relaxed));
-                tracing::warn!(segment = n, start, ahead, paused, waited_ms = since.elapsed().as_millis() as u64, "slow segment");
+                tracing::warn!(
+                    segment = n,
+                    start,
+                    ahead,
+                    paused,
+                    waited_ms = since.elapsed().as_millis() as u64,
+                    "slow segment"
+                );
             }
             return Ok(Made::Segment(bytes));
         }
         match ended {
             Some(Some(error)) => return Ok(Made::Failed(error)),
             // Restarted for a later segment: the header comes from the run that took its place.
-            Some(None) => match JOBS.lock().unwrap().get(key).filter(|next| n < 0 && !Arc::ptr_eq(next, &job)) {
+            Some(None) => match JOBS
+                .lock()
+                .unwrap()
+                .get(key)
+                .filter(|next| n < 0 && !Arc::ptr_eq(next, &job))
+            {
                 Some(next) => job = next.clone(),
                 None => return Ok(Made::Stopped),
             },
@@ -240,21 +277,7 @@ async fn watch(key: String, job: Arc<Job>, length: f64, throttle: Option<f64>) {
             // Stopped by a seek or by the player.
             return;
         }
-        {
-            let mut process = job.process.lock().await;
-            match process.take() {
-                None => {}
-                Some(running) if !running.running() => {
-                    let error = match running.wait().await {
-                        Ok(result) if result.failed() => Some(result.error_output().into_owned()),
-                        Ok(_) => None,
-                        Err(error) => Some(error.to_string()),
-                    };
-                    job.ended.lock().unwrap().get_or_insert(error);
-                }
-                Some(running) => *process = Some(running),
-            }
-        }
+        job.reap().await;
         if job.touched.lock().unwrap().elapsed() > IDLE {
             job.kill().await;
             break;

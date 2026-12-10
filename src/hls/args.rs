@@ -17,10 +17,23 @@ pub(super) fn copy_run(
 ) -> laravel::Result<Vec<OsString>> {
     let first = usize::try_from(from).unwrap_or_default();
     let cut = &cuts[first];
-    let mut args: Vec<OsString> = [ffmpeg, "-nostdin", "-v", "error", "-copyts", "-start_at_zero", "-noaccurate_seek"]
-        .map(OsString::from)
-        .into();
-    args.extend(["-ss".into(), format!("{:.6}", cut.seek).into(), "-i".into(), file.into()]);
+    let mut args: Vec<OsString> = [
+        ffmpeg,
+        "-nostdin",
+        "-v",
+        "error",
+        "-copyts",
+        "-start_at_zero",
+        "-noaccurate_seek",
+    ]
+    .map(OsString::from)
+    .into();
+    args.extend([
+        "-ss".into(),
+        format!("{:.6}", cut.seek).into(),
+        "-i".into(),
+        file.into(),
+    ]);
     args.extend(["-map", "0:v:0", "-c:v", "copy"].map(OsString::from));
     if plan.hevc && plan.fmp4 {
         args.extend(["-tag:v".into(), "hvc1".into()]);
@@ -28,15 +41,38 @@ pub(super) fn copy_run(
     audio(&mut args, plan, cut.start, None);
     // The segment muxer counts from the run's first packet, and a hair before each key frame keeps a rounded time from
     // leaving it to the next segment.
-    let times: Vec<String> = cuts.iter().skip(first + 1).map(|c| format!("{:.4}", c.start - cut.start - 0.0005)).collect();
-    args.extend(["-avoid_negative_ts", "disabled", "-map_metadata", "-1", "-map_chapters", "-1"].map(OsString::from));
-    args.extend(["-f", "segment", "-segment_format", if plan.fmp4 { "mp4" } else { "mpegts" }].map(OsString::from));
-    if plan.fmp4 {
-        args.extend(
-            ["-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx:avoid_negative_ts=disabled"]
-                .map(OsString::from),
-        );
-    }
+    let times: Vec<String> = cuts
+        .iter()
+        .skip(first + 1)
+        .map(|c| format!("{:.4}", c.start - cut.start - 0.0005))
+        .collect();
+    args.extend(
+        [
+            "-avoid_negative_ts",
+            "disabled",
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+        ]
+        .map(OsString::from),
+    );
+    args.extend(
+        [
+            "-f",
+            "segment",
+            "-segment_format",
+            if plan.fmp4 { "mp4" } else { "mpegts" },
+        ]
+        .map(OsString::from),
+    );
+    // Without it the child muxer shifts a first run whose first dts is negative (B-frames), overlapping segments 0 and 1.
+    let options = if plan.fmp4 {
+        "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx:avoid_negative_ts=disabled"
+    } else {
+        "avoid_negative_ts=disabled"
+    };
+    args.extend(["-segment_format_options", options].map(OsString::from));
     args.extend(["-segment_start_number".into(), from.to_string().into()]);
     if !times.is_empty() {
         args.extend(["-segment_times".into(), times.join(",").into()]);
@@ -81,7 +117,17 @@ pub(super) fn continuous(
     audio(&mut args, plan, cut.start, None);
     // No chapter track nor tags, as Jellyfin: the mp4 muxer adds the chapters as a third track, timed from zero, and an
     // init segment differing from one run to the next.
-    args.extend(["-avoid_negative_ts", "disabled", "-map_metadata", "-1", "-map_chapters", "-1"].map(OsString::from));
+    args.extend(
+        [
+            "-avoid_negative_ts",
+            "disabled",
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+        ]
+        .map(OsString::from),
+    );
     let (length, from) = (length.to_string(), from.to_string());
     let segments = format!("{}/%d.{}", files.dir.display(), files.ext);
     let playlist = format!("{}/job.m3u8", files.dir.display());
@@ -137,14 +183,14 @@ fn audio(args: &mut Vec<OsString>, plan: &Plan, start: f64, end: Option<f64>) {
     add(&["-map", &plan.audio_map]);
     let (from, to) = (format!("{start:.6}"), end.map(|e| format!("{e:.6}")));
     match plan.audio_codec {
-        // Copied packets are whole: those of the segments around are dropped by time.
+        // Copied packets are whole: those ending before the segment are dropped by time, the one that spans its start stays.
         None => {
             let past = to.map_or(String::new(), |to| format!("+gte(pts*tb\\,{to})"));
             add(&[
                 "-c:a",
                 "copy",
                 "-bsf:a",
-                &format!("noise=drop=lt(pts*tb\\,{from}){past}"),
+                &format!("noise=drop=lt((pts+duration)*tb\\,{from}){past}"),
             ]);
         }
         Some(codec) => {

@@ -1,28 +1,60 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
-use super::{hardware, plan, text, video_bitrate, Output, Plan};
-use crate::models::video_color_range;
+use super::{Output, Plan, hardware, plan, text, video_bitrate};
 use crate::jellyfin::resources::MediaStreamJson;
+use crate::models::video_color_range;
 use crate::models::{Item, MediaStream};
 
 /// The master playlist for `query`, the client's query string as sent; `token` signs the subtitle playlists, and a
 /// `remote` client may get lower bitrate variants.
-pub async fn master_playlist(item: &Item, output: &Output, query: &str, token: &str, culture: &str, remote: bool) -> laravel::Result<String> {
-    Ok(build(item, output, query, &hardware::options().await?, token, culture, remote))
+pub async fn master_playlist(
+    item: &Item,
+    output: &Output,
+    query: &str,
+    token: &str,
+    culture: &str,
+    remote: bool,
+) -> laravel::Result<String> {
+    Ok(build(
+        item,
+        output,
+        query,
+        &hardware::options().await?,
+        token,
+        culture,
+        remote,
+    ))
 }
 
-fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token: &str, culture: &str, remote: bool) -> String {
+fn build(
+    item: &Item,
+    o: &Output,
+    raw: &str,
+    options: &hardware::Options,
+    token: &str,
+    culture: &str,
+    remote: bool,
+) -> String {
     let plan = plan(item, o, options);
     let streams = item.media_data().map_or(&[][..], |m| m.streams.as_slice());
     let video = streams.iter().find(|s| s.kind == "Video");
     let mut query = Query::parse(raw);
     if plan.audio.is_some() {
-        let out = if plan.audio_codec.is_none() { "copy" } else { plan.audio_out.as_str() };
-        if !query.get("AudioCodec").is_some_and(|asked| asked.eq_ignore_ascii_case(out)) {
+        let out = if plan.audio_codec.is_none() {
+            "copy"
+        } else {
+            plan.audio_out.as_str()
+        };
+        if !query
+            .get("AudioCodec")
+            .is_some_and(|asked| asked.eq_ignore_ascii_case(out))
+        {
             query.set("AudioCodec", out);
         }
     }
-    let bitrate = plan.audio_param + o.video_bit_rate.map_or(0, |asked| video_bitrate(asked, video, plan.hevc));
+    let bitrate = plan.audio_param
+        + o.video_bit_rate
+            .map_or(0, |asked| video_bitrate(asked, video, plan.hevc));
     let method = o.subtitle_method.as_deref().unwrap_or_default();
     let subtitles: Vec<_> = streams.iter().filter(|s| s.kind == "Subtitle" && text(s)).collect();
     let group = !subtitles.is_empty()
@@ -31,7 +63,9 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
     let mut lines = vec!["#EXTM3U".to_owned()];
     if group {
         let selected = o.subtitle_stream_index.filter(|_| method.eq_ignore_ascii_case("hls"));
-        let source = query.get("MediaSourceId").unwrap_or_else(|| item.id.simple().to_string());
+        let source = query
+            .get("MediaSourceId")
+            .unwrap_or_else(|| item.id.simple().to_string());
         let mpegts = if plan.fmp4 { 0 } else { 900_000 };
         lines.extend(subtitles.iter().map(|s| {
             let index = s.index.unwrap_or_default();
@@ -44,7 +78,14 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
             )
         }));
     }
-    let variant = Variant { plan: &plan, o, query: &query, video, bitrate, group };
+    let variant = Variant {
+        plan: &plan,
+        o,
+        query: &query,
+        video,
+        bitrate,
+        group,
+    };
     let out = match video.and_then(|v| v.codec.as_deref()) {
         Some(source) if plan.copy_video => source,
         _ if plan.hevc => "hevc",
@@ -52,8 +93,15 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
     };
     if let Some(v) = video.filter(|v| plan.copy_video && video_color_range(v).1 == "DOVI") {
         let codec = v.codec.as_deref().unwrap_or_default();
-        let asked = query.get("VideoRangeType").or_else(|| query.get(&format!("{codec}-rangetype"))).unwrap_or_default();
-        if let (Some(profile), Some(level), true) = (v.dv_profile, v.dv_level, asked.split(['|', ',']).any(|r| r.eq_ignore_ascii_case("DOVI"))) {
+        let asked = query
+            .get("VideoRangeType")
+            .or_else(|| query.get(&format!("{codec}-rangetype")))
+            .unwrap_or_default();
+        if let (Some(profile), Some(level), true) = (
+            v.dv_profile,
+            v.dv_level,
+            asked.split(['|', ',']).any(|r| r.eq_ignore_ascii_case("DOVI")),
+        ) {
             // `AppendDoviPlaylist`: the dvh1/dav1 entrance first, for a base layer no other codec string describes.
             lines.push(variant.entry(true, out, None, &query.url(), Some(dovi_codec(profile, level, out))));
         }
@@ -64,7 +112,10 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
         if hdr(v) {
             // The SDR entrances, encoded; Jellyfin keeps changing one query for all of them.
             let mut sdr = query.clone();
-            for (codec, allowed) in [("av1", options.allow_av1_encoding), ("hevc", options.allow_hevc_encoding)] {
+            for (codec, allowed) in [
+                ("av1", options.allow_av1_encoding),
+                ("hevc", options.allow_hevc_encoding),
+            ] {
                 if allowed && source == codec {
                     sdr.set("VideoCodec", codec);
                     sdr.set(&format!("{codec}-profile"), "main");
@@ -80,7 +131,13 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
         }
     }
     // `EnableAdaptiveBitrateStreaming`: two lower rates, for an encoded video and audio outside the local network.
-    if let Some(asked) = o.video_bit_rate.filter(|_| remote && o.enable_adaptive_bitrate_streaming == Some(true) && !plan.copy_video && plan.audio_codec.is_some() && video.is_some()) {
+    if let Some(asked) = o.video_bit_rate.filter(|_| {
+        remote
+            && o.enable_adaptive_bitrate_streaming == Some(true)
+            && !plan.copy_video
+            && plan.audio_codec.is_some()
+            && video.is_some()
+    }) {
         let mut lower = query.clone();
         let step = match bitrate {
             10_000_000.. => 2_000_000,
@@ -94,7 +151,13 @@ fn build(item: &Item, o: &Output, raw: &str, options: &hardware::Options, token:
         };
         for step in [step, step * 2] {
             lower.set("VideoBitrate", &(asked - step).to_string());
-            lines.push(Variant { bitrate: bitrate - step, ..variant }.line(false, out, None, &lower.url()));
+            lines.push(
+                Variant {
+                    bitrate: bitrate - step,
+                    ..variant
+                }
+                .line(false, out, None, &lower.url()),
+            );
         }
     }
     // shortcut: no EnableTrickplay image playlists, until a client reads EXT-X-IMAGE-STREAM-INF.
@@ -121,22 +184,39 @@ impl Variant<'_> {
         let mut line = format!("#EXT-X-STREAM-INF:BANDWIDTH={0},AVERAGE-BANDWIDTH={0}", self.bitrate);
         let ranges = self.video.map(video_color_range);
         if let (Some(v), Some((range, kind))) = (self.video, ranges) {
-            let hlg = matches!(kind, "HLG" | "DOVIWithHLG") || kind == "DOVIInvalid" && v.color_transfer.as_deref() == Some("arib-std-b67");
+            let hlg = matches!(kind, "HLG" | "DOVIWithHLG")
+                || kind == "DOVIInvalid" && v.color_transfer.as_deref() == Some("arib-std-b67");
             line += match (copy, range) {
                 (true, "HDR") if hlg => ",VIDEO-RANGE=HLG",
                 (true, "HDR") => ",VIDEO-RANGE=PQ",
                 _ => ",VIDEO-RANGE=SDR",
             };
         }
-        let video = self.video.map(|v| video_codecs(self.query, v, copy, codec, level)).unwrap_or_default();
-        let audio = self.plan.audio.as_ref().map(|a| self.audio_codecs(a)).unwrap_or_default();
-        let codecs = [dovi.unwrap_or_else(|| video.clone()), audio].into_iter().filter(|c| !c.is_empty()).collect::<Vec<_>>().join(",");
+        let video = self
+            .video
+            .map(|v| video_codecs(self.query, v, copy, codec, level))
+            .unwrap_or_default();
+        let audio = self
+            .plan
+            .audio
+            .as_ref()
+            .map(|a| self.audio_codecs(a))
+            .unwrap_or_default();
+        let codecs = [dovi.unwrap_or_else(|| video.clone()), audio]
+            .into_iter()
+            .filter(|c| !c.is_empty())
+            .collect::<Vec<_>>()
+            .join(",");
         if codecs.len() > 1 {
             line += &format!(",CODECS=\"{codecs}\"");
         }
         if let (Some(v), Some((_, kind)), true) = (self.video, ranges, copy) {
             // `AppendPlaylistSupplementalCodecsField`; shortcut: larafin never strips dynamic metadata, so no removal plan.
-            let dv = match kind { "DOVIWithHDR10" | "DOVIWithHDR10Plus" => "db1p", "DOVIWithHLG" => "db4h", _ => "" };
+            let dv = match kind {
+                "DOVIWithHDR10" | "DOVIWithHDR10Plus" => "db1p",
+                "DOVIWithHLG" => "db4h",
+                _ => "",
+            };
             if kind.starts_with("DOVI") {
                 if let (Some(profile), Some(level), false) = (v.dv_profile, v.dv_level, dv.is_empty()) {
                     line += &format!(",SUPPLEMENTAL-CODECS=\"{}/{dv}\"", dovi_codec(profile, level, codec));
@@ -151,7 +231,11 @@ impl Variant<'_> {
                 line += &format!(",RESOLUTION={w}x{h}");
             }
             let reference = v.average_frame_rate.filter(|r| *r < 1000.0).or(v.real_frame_rate);
-            let target = if copy { reference } else { self.o.max_framerate.or(self.o.framerate) };
+            let target = if copy {
+                reference
+            } else {
+                self.o.max_framerate.or(self.o.framerate)
+            };
             if let Some(fps) = target.or(v.real_frame_rate) {
                 line += &format!(",FRAME-RATE={}", (fps * 1000.0).round_ties_even() / 1000.0);
             }
@@ -167,8 +251,16 @@ impl Variant<'_> {
         let copy = self.plan.audio_codec.is_none();
         match self.plan.audio_out.as_str() {
             "aac" => {
-                let profile = if copy { a.profile.clone() } else { requested_profile(self.query, "aac") };
-                if profile.is_some_and(|p| p.eq_ignore_ascii_case("he-aac")) { "mp4a.40.5" } else { "mp4a.40.2" }
+                let profile = if copy {
+                    a.profile.clone()
+                } else {
+                    requested_profile(self.query, "aac")
+                };
+                if profile.is_some_and(|p| p.eq_ignore_ascii_case("he-aac")) {
+                    "mp4a.40.5"
+                } else {
+                    "mp4a.40.2"
+                }
             }
             "mp3" => "mp4a.40.34",
             "ac3" => "ac-3",
@@ -182,12 +274,13 @@ impl Variant<'_> {
         }
         .to_owned()
     }
-
 }
 
 /// `GetRequestedProfiles(codec).FirstOrDefault()`.
 fn requested_profile(query: &Query, codec: &str) -> Option<String> {
-    let list = query.get("Profile").or_else(|| query.get(&format!("{codec}-profile")))?;
+    let list = query
+        .get("Profile")
+        .or_else(|| query.get(&format!("{codec}-profile")))?;
     list.split(['|', ',']).find(|p| !p.is_empty()).map(str::to_owned)
 }
 
@@ -204,10 +297,16 @@ fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: 
             };
             let asked = asked.unwrap_or_else(|| default.to_owned());
             let parsed: f64 = asked.parse().ok()?;
-            if parsed < 0.0 || parsed >= cap { Some(cap as i64) } else { asked.parse().ok() }
+            if parsed < 0.0 || parsed >= cap {
+                Some(cap as i64)
+            } else {
+                asked.parse().ok()
+            }
         }
     });
-    let Some(level) = level.filter(|l| *l != 0) else { return String::new() };
+    let Some(level) = level.filter(|l| *l != 0) else {
+        return String::new();
+    };
     let profile = v
         .profile
         .clone()
@@ -217,12 +316,28 @@ fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: 
         .to_ascii_lowercase();
     match codec {
         "h264" => {
-            let p = match profile.as_str() { "high" => "6400", "main" => "4D40", "baseline" => "42E0", _ => "4240" };
+            let p = match profile.as_str() {
+                "high" => "6400",
+                "main" => "4D40",
+                "baseline" => "42E0",
+                _ => "4240",
+            };
             format!("avc1.{p}{level:02X}")
         }
-        "hevc" | "h265" => format!("hvc1.{}.L{level}.B0", if matches!(profile.as_str(), "main10" | "main 10") { "2.4" } else { "1.4" }),
+        "hevc" | "h265" => format!(
+            "hvc1.{}.L{level}.B0",
+            if matches!(profile.as_str(), "main10" | "main 10") {
+                "2.4"
+            } else {
+                "1.4"
+            }
+        ),
         "av1" => {
-            let p = match profile.as_str() { "high" => 1, "professional" => 2, _ => 0 };
+            let p = match profile.as_str() {
+                "high" => 1,
+                "professional" => 2,
+                _ => 0,
+            };
             let level = if (1..=31).contains(&level) { level } else { 19 };
             let depth = v.bit_depth.filter(|d| copy && matches!(d, 8 | 10 | 12)).unwrap_or(8);
             format!("av01.{p}.{level:02}M.{depth:02}")
@@ -231,7 +346,6 @@ fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: 
         _ => String::new(),
     }
 }
-
 
 fn yes(on: bool) -> &'static str {
     if on { "YES" } else { "NO" }
@@ -243,7 +357,14 @@ fn hdr(v: &MediaStream) -> bool {
 
 /// `HlsCodecStringHelpers.GetDoviString`: "dvh1.08.06", or "dav1.10.06" for AV1.
 fn dovi_codec(profile: i64, level: i64, codec: &str) -> String {
-    format!("{}.{profile:02}.{level:02}", if codec.eq_ignore_ascii_case("av1") { "dav1" } else { "dvh1" })
+    format!(
+        "{}.{profile:02}.{level:02}",
+        if codec.eq_ignore_ascii_case("av1") {
+            "dav1"
+        } else {
+            "dvh1"
+        }
+    )
 }
 
 /// `DrawingUtils.Resize` with only the maximum sides, as larafin reads no `Width` nor `Height`.
@@ -266,12 +387,24 @@ struct Query(Vec<(String, String)>);
 
 impl Query {
     fn parse(raw: &str) -> Self {
-        let pairs = raw.split('&').filter(|p| !p.is_empty()).map(|p| p.split_once('=').unwrap_or((p, "")));
-        Self(pairs.filter(|(k, _)| !k.eq_ignore_ascii_case("StartTimeTicks")).map(|(k, v)| (k.to_owned(), v.to_owned())).collect())
+        let pairs = raw
+            .split('&')
+            .filter(|p| !p.is_empty())
+            .map(|p| p.split_once('=').unwrap_or((p, "")));
+        Self(
+            pairs
+                .filter(|(k, _)| !k.eq_ignore_ascii_case("StartTimeTicks"))
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .collect(),
+        )
     }
 
     fn get(&self, key: &str) -> Option<String> {
-        self.0.iter().find(|(k, _)| decode(k).eq_ignore_ascii_case(key)).map(|(_, v)| decode(v)).filter(|v| !v.is_empty())
+        self.0
+            .iter()
+            .find(|(k, _)| decode(k).eq_ignore_ascii_case(key))
+            .map(|(_, v)| decode(v))
+            .filter(|v| !v.is_empty())
     }
 
     fn set(&mut self, key: &str, value: &str) {
@@ -309,7 +442,12 @@ mod tests {
     use super::*;
 
     fn stream(kind: &str, codec: &str) -> MediaStream {
-        MediaStream { kind: kind.into(), codec: Some(codec.into()), index: Some(0), ..Default::default() }
+        MediaStream {
+            kind: kind.into(),
+            codec: Some(codec.into()),
+            index: Some(0),
+            ..Default::default()
+        }
     }
 
     #[test]

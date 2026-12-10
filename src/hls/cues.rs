@@ -12,7 +12,6 @@ use std::path::Path;
 use laravel::prelude::*;
 use laravel::process::Process;
 
-
 const EBML: u32 = 0x1A45_DFA3;
 const SEGMENT: u32 = 0x1853_8067;
 const SEEK_HEAD: u32 = 0x114D_9B74;
@@ -41,7 +40,11 @@ fn vint(bytes: &[u8], id: bool) -> Option<(u64, usize)> {
     if len > 8 || bytes.len() < len {
         return None;
     }
-    let head = if id { u64::from(first) } else { u64::from(first) & (0xFF >> len) };
+    let head = if id {
+        u64::from(first)
+    } else {
+        u64::from(first) & (0xFF >> len)
+    };
     Some((bytes[1..len].iter().fold(head, |v, &b| v << 8 | u64::from(b)), len))
 }
 
@@ -148,7 +151,14 @@ pub(super) fn keyframes(file: &Path) -> Option<Vec<f64>> {
 
 /// ffprobe's `start_time` and `duration` of `file`, read from its headers.
 pub(super) async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f64)> {
-    let args = ["-v", "error", "-show_entries", "format=start_time,duration", "-of", "csv"];
+    let args = [
+        "-v",
+        "error",
+        "-show_entries",
+        "format=start_time,duration",
+        "-of",
+        "csv",
+    ];
     let out = run(ffprobe, &args, file).await?;
     let format = out.lines().find_map(|l| l.strip_prefix("format,")).or_abort(500)?;
     let mut fields = format.split(',').map(|v| v.parse().unwrap_or(0.0));
@@ -156,7 +166,12 @@ pub(super) async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f6
 }
 
 async fn run(ffprobe: &str, args: &[&str], file: &Path) -> laravel::Result<String> {
-    let args: Vec<OsString> = [ffprobe].iter().chain(args).map(OsString::from).chain([file.into()]).collect();
+    let args: Vec<OsString> = [ffprobe]
+        .iter()
+        .chain(args)
+        .map(OsString::from)
+        .chain([file.into()])
+        .collect();
     let run = Process::new(args).timeout(2.minutes()).run().await?;
     Ok(String::from_utf8_lossy(run.ensure_successful()?.output_bytes()).into_owned())
 }

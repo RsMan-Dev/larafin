@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use crate::models::video_color_range;
 use crate::models::MediaStream;
+use crate::models::video_color_range;
 
 /// The fields of Jellyfin's `EncodingOptions` that shape an encoding.
 #[derive(Debug, Clone, Default, Deserialize, schemars::JsonSchema)]
@@ -533,14 +533,39 @@ mod tests {
 
     #[test]
     fn dolby_vision_5_is_tone_mapped_and_interlaced_sources_deinterlaced() {
-        let caps = Caps { filters: " tonemapx ".into(), ..Default::default() };
-        let dovi = MediaStream { kind: "Video".into(), codec: Some("hevc".into()), bit_depth: Some(10), dv_profile: Some(5), rpu_present_flag: Some(1), bl_present_flag: Some(1), dv_bl_signal_compatibility_id: Some(0), ..Default::default() };
+        let caps = Caps {
+            filters: " tonemapx ".into(),
+            ..Default::default()
+        };
+        let dovi = MediaStream {
+            kind: "Video".into(),
+            codec: Some("hevc".into()),
+            bit_depth: Some(10),
+            dv_profile: Some(5),
+            rpu_present_flag: Some(1),
+            bl_present_flag: Some(1),
+            dv_bl_signal_compatibility_id: Some(0),
+            ..Default::default()
+        };
         let chain = Video::choose(&options("none"), &caps, Some(&dovi), false, false, false).chain("1280", "ih");
-        assert!(chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,"), "{chain}");
-        assert!(chain.contains("tonemapx=") && chain.contains(":format=yuv420p"), "{chain}");
-        let interlaced = MediaStream { codec: Some("mpeg2video".into()), is_interlaced: Some(true), ..Default::default() };
+        assert!(
+            chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,"),
+            "{chain}"
+        );
+        assert!(
+            chain.contains("tonemapx=") && chain.contains(":format=yuv420p"),
+            "{chain}"
+        );
+        let interlaced = MediaStream {
+            codec: Some("mpeg2video".into()),
+            is_interlaced: Some(true),
+            ..Default::default()
+        };
         let chain = Video::choose(&options("none"), &caps, Some(&interlaced), false, false, false).chain("1280", "ih");
-        assert!(chain.starts_with("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,yadif=0:-1:0,"), "{chain}");
+        assert!(
+            chain.starts_with("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,yadif=0:-1:0,"),
+            "{chain}"
+        );
     }
 
     #[test]

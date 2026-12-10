@@ -16,7 +16,11 @@ pub(super) struct Turn {
 
 pub(super) async fn turn(turns: &'static Turns, key: String) -> Turn {
     let lock = turns.lock().unwrap().entry(key.clone()).or_default().clone();
-    Turn { turns, key, _held: lock.lock_owned().await }
+    Turn {
+        turns,
+        key,
+        _held: lock.lock_owned().await,
+    }
 }
 
 impl Drop for Turn {

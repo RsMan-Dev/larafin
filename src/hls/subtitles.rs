@@ -57,12 +57,22 @@ pub async fn subtitles(
     };
     let key = track(ffmpeg, file, item, index, texts, format).await?;
     // A PGS track holds pictures: tens of megabytes, over the disk's default read limit.
-    Ok(storage::disk("local")?.get_with_limit(&key, super::CACHED_SEGMENT_LIMIT).await?.to_vec())
+    Ok(storage::disk("local")?
+        .get_with_limit(&key, super::CACHED_SEGMENT_LIMIT)
+        .await?
+        .to_vec())
 }
 
 /// The cache key of embedded track `index` as `format`, extracted first if needed; the key holds the file's size and
 /// date, so a replaced file is read again. Concurrent requests wait for one ffmpeg run.
-pub async fn track(ffmpeg: &str, file: &Path, item: Uuid, index: u32, texts: &[u32], format: &str) -> laravel::Result<String> {
+pub async fn track(
+    ffmpeg: &str,
+    file: &Path,
+    item: Uuid,
+    index: u32,
+    texts: &[u32],
+    format: &str,
+) -> laravel::Result<String> {
     let muxer = muxer_of(format).or_abort(404)?;
     let cache = storage::disk("local")?;
     let stamp = super::stamp(file).await;
@@ -71,16 +81,21 @@ pub async fn track(ffmpeg: &str, file: &Path, item: Uuid, index: u32, texts: &[u
         return Ok(key);
     }
     let lock = laravel::cache::lock(&format!("subtitles-{}-{stamp}-{format}", item.simple()), 10.minutes())?;
-    lock.block(10.minutes()).get(|| async {
-        if cache.exists(&key).await? {
-            return Ok(());
-        }
-        let mut tracks = texts.to_vec();
-        if !tracks.contains(&index) {
-            tracks.push(index);
-        }
-        extract(ffmpeg, file, muxer, format, &tracks, &cache, |t| subtitle_key(item, &stamp, t, format)).await
-    }).await?;
+    lock.block(10.minutes())
+        .get(|| async {
+            if cache.exists(&key).await? {
+                return Ok(());
+            }
+            let mut tracks = texts.to_vec();
+            if !tracks.contains(&index) {
+                tracks.push(index);
+            }
+            extract(ffmpeg, file, muxer, format, &tracks, &cache, |t| {
+                subtitle_key(item, &stamp, t, format)
+            })
+            .await
+        })
+        .await?;
     Ok(key)
 }
 
@@ -115,16 +130,9 @@ async fn extract(
         file.as_os_str(),
     ];
     for (map, out) in &outs {
-        args.extend([
-            OsStr::new("-map"),
-            OsStr::new(map),
-        ]);
+        args.extend([OsStr::new("-map"), OsStr::new(map)]);
         args.extend(copy_of(muxer).iter().map(OsStr::new));
-        args.extend([
-            OsStr::new("-f"),
-            OsStr::new(muxer),
-            OsStr::new(out),
-        ]);
+        args.extend([OsStr::new("-f"), OsStr::new(muxer), OsStr::new(out)]);
     }
     Process::new(args)
         .timeout(10.minutes())
@@ -132,9 +140,7 @@ async fn extract(
         .await?
         .ensure_successful()?;
     for (track, (_, out)) in tracks.iter().zip(&outs) {
-        cache
-            .put(&key(*track), tokio::fs::read(out).await?)
-            .await?;
+        cache.put(&key(*track), tokio::fs::read(out).await?).await?;
     }
     Ok(())
 }

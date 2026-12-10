@@ -11,7 +11,9 @@ use sha2::{Digest, Sha256};
 
 use super::job::{self, Made};
 use super::turn::turn;
-use super::{CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cuts, hardware, plan, runtime_of, stamp};
+use super::{
+    CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cuts, hardware, plan, runtime_of, stamp,
+};
 use crate::config::transcoding::Transcoding;
 use crate::models::Item;
 
@@ -59,7 +61,9 @@ pub async fn segment(
         ));
     }
     let cuts = cuts(&transcoding.ffprobe, item, &plan).await?;
-    cuts.get(usize::try_from(n.max(0)).unwrap_or_default()).filter(|_| n >= 0 || plan.fmp4).or_abort(404)?;
+    cuts.get(usize::try_from(n.max(0)).unwrap_or_default())
+        .filter(|_| n >= 0 || plan.fmp4)
+        .or_abort(404)?;
     if !plan.copy_video {
         let mut made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
         if let (Made::Failed(error), true) = (&made, plan.video.hardware()) {
@@ -88,8 +92,9 @@ pub async fn segment(
         purge(&cache).await?;
         return Ok((bytes, mime));
     }
-    // A copied video is cut by a run of the whole file too: the fMP4 header is the head of the first segment's file.
-    let made = transcode(transcoding, &dir, item, &plan, &cuts, n.max(0), output).await?;
+    // A copied video is cut by a run of the whole file too: the fMP4 header is the head of the run's first segment, so
+    // a request for it joins the running run (`job::segment`) instead of starting one at segment 0.
+    let made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
     let bytes = match made {
         Made::Segment(bytes) => bytes,
         Made::Failed(error) => return Err(laravel::Error::msg(error)),
@@ -101,7 +106,10 @@ pub async fn segment(
     } else {
         (None, bytes)
     };
-    cache.put(&key(&dir, n.max(0)), body.clone()).await?;
+    // The head of a run's first segment is not that of segment 0 when the run started later: only the header is kept.
+    if n >= 0 {
+        cache.put(&key(&dir, n), body.clone()).await?;
+    }
     if let Some(header) = &header {
         cache.put(&key(&dir, -1), header.clone()).await?;
     }
@@ -220,7 +228,11 @@ async fn prune(
 fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, existing: &[i64]) -> Vec<i64> {
     let keep = if keep_seconds <= 0 { 720 } else { keep_seconds };
     let floor = requested as f64 - keep as f64 / segment_seconds;
-    existing.iter().copied().filter(|&n| n >= 0 && (n as f64) < floor).collect()
+    existing
+        .iter()
+        .copied()
+        .filter(|&n| n >= 0 && (n as f64) < floor)
+        .collect()
 }
 
 #[cfg(test)]

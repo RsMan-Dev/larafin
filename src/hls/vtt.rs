@@ -7,7 +7,9 @@ pub fn from_srt(srt: &str) -> String {
     let mut out = String::from("WEBVTT\n");
     for block in srt.split("\n\n").map(str::trim).filter(|b| !b.is_empty()) {
         let lines: Vec<&str> = block.lines().collect();
-        let Some(at) = lines.iter().position(|l| l.contains("-->")) else { continue };
+        let Some(at) = lines.iter().position(|l| l.contains("-->")) else {
+            continue;
+        };
         let text = lines[at + 1..].join("\n");
         let mut cue = format!("\n{}", lines[at].replace(',', "."));
         if let Some(settings) = settings(&text) {
@@ -65,7 +67,9 @@ fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (i, c) in text.char_indices() {
         let after = &text[i + c.len_utf8()..];
-        let entity = after.split_once(';').map(|(e, _)| e).filter(|e| !e.is_empty() && e.len() <= 8 && e.trim_start_matches('#').chars().all(|c| c.is_ascii_alphanumeric()));
+        let entity = after.split_once(';').map(|(e, _)| e).filter(|e| {
+            !e.is_empty() && e.len() <= 8 && e.trim_start_matches('#').chars().all(|c| c.is_ascii_alphanumeric())
+        });
         if c == '&' && entity.is_none() {
             out.push_str("&amp;");
         } else {
@@ -82,12 +86,21 @@ mod tests {
     #[test]
     fn keeps_the_position_and_simple_styles() {
         let srt = "1\r\n00:00:01,000 --> 00:00:04,000\r\n<font face=\"Sans\" size=\"20\"><i>Bas</i> & fin</font>\r\n\r\n2\r\n00:00:08,000 --> 00:00:12,000\r\n<font color=\"#ffff00\"><b>{\\an8}Haut</b></font>\r\n";
-        assert_eq!(from_srt(srt), "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<i>Bas</i> &amp; fin\n\n00:00:08.000 --> 00:00:12.000 line:20%\n<b>Haut</b>\n");
+        assert_eq!(
+            from_srt(srt),
+            "WEBVTT\n\n00:00:01.000 --> 00:00:04.000\n<i>Bas</i> &amp; fin\n\n00:00:08.000 --> 00:00:12.000 line:20%\n<b>Haut</b>\n"
+        );
     }
 
     #[test]
     fn keeps_entities_and_skips_blocks_without_timing() {
-        assert_eq!(from_srt("junk\n\n00:00:01,000 --> 00:00:02,000\nA &amp; B\nC\n"), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA &amp; B\nC\n");
-        assert_eq!(from_srt("1\n00:00:01,000 --> 00:00:02,000\nDeuxième & écran\n"), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nDeuxième &amp; écran\n");
+        assert_eq!(
+            from_srt("junk\n\n00:00:01,000 --> 00:00:02,000\nA &amp; B\nC\n"),
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA &amp; B\nC\n"
+        );
+        assert_eq!(
+            from_srt("1\n00:00:01,000 --> 00:00:02,000\nDeuxième & écran\n"),
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nDeuxième &amp; écran\n"
+        );
     }
 }
