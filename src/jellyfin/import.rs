@@ -153,13 +153,6 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
     crate::jellyfin::episode_order::rebuild(crate::models::Item::kind.eq("Episode")).await?;
     SeriesProgress::rebuild().await?;
     crate::scan::refresh_statistics().await?;
-    // Bulk-written rows are invisible to the planner until sampled: a missing ANALYZE made it estimate 131 rows for 29 000.
-    let connection = db::default_connection()?;
-    if connection.driver() == db::Driver::Postgres {
-        if let Err(error) = db::query!(connection, "ANALYZE").statement().await {
-            tracing::warn!("ANALYZE after the import: {error}");
-        }
-    }
     Ok(counts)
 }
 

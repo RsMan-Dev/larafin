@@ -186,7 +186,8 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
 /// Fresh planner statistics; without them SQLite reads every episode to find one series'. Postgres keeps its own through autovacuum.
 pub async fn refresh_statistics() -> laravel::Result<()> {
     let connection = db::default_connection()?;
-    if connection.driver() == db::Driver::Sqlite {
+    // Bulk-written rows are invisible to the planner until sampled: Postgres estimated 131 rows for 29 000 after an import.
+    if matches!(connection.driver(), db::Driver::Sqlite | db::Driver::Postgres) {
         db::query!(connection, "ANALYZE").statement().await?;
     }
     Ok(())
