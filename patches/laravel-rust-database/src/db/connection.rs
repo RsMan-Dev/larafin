@@ -115,13 +115,12 @@ impl Connection {
     /// which fails every wait on them, so a closed wait moves to the new pools.
     pub(super) async fn acquire_from_pools(&self, side: Side<'_>) -> Result<Lease> {
         let pools = self.entry.pools();
-        let acquired = self.acquire_in(&pools, side).await;
-        let current = self.entry.pools();
-        match acquired {
-            Err(error)
-                if !Arc::ptr_eq(&pools, &current)
-                    && matches!(error.downcast_ref::<DatabaseError>(), Some(DatabaseError::PoolClosed)) =>
-            {
+        match self.acquire_in(&pools, side).await {
+            Err(error) if matches!(error.downcast_ref::<DatabaseError>(), Some(DatabaseError::PoolClosed)) => {
+                let current = self.entry.pools();
+                if Arc::ptr_eq(&pools, &current) {
+                    return Err(error);
+                }
                 self.acquire_in(&current, side).await
             }
             acquired => acquired,

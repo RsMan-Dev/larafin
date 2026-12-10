@@ -13,3 +13,4 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | laravel-rust-database | parents with one key share the one related model of a `belongs_to`/`has_one` field, held in an `Arc` (upstream PR laravel/rust-framework#929); `DerefMut` copies a shared model first, so it needs `T: Clone` |
 | laravel-rust-database | PostgreSQL rows read a column by name with one comparison when the result's column names are distinct and read in column order (cursor per row); otherwise the same scan as before |
 | laravel-rust-database | a model's own select columns are one list built once per model and read in place (`Select::model_columns`), not copied into each query; each column's quoted text is kept once per quote character |
+| laravel-rust-database | PostgreSQL statement cache's on/off flag is read without its lock, and a pool checkout reads the pools once unless it retries on closed ones |

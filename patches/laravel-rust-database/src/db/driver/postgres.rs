@@ -64,6 +64,8 @@ where
 pub(crate) struct PgConn {
     client: Client,
     statements: Mutex<StatementCache<Statement>>,
+    /// Whether the statement cache is on, read without its lock on every query.
+    cache_enabled: bool,
     conn_error: Arc<Mutex<Option<DatabaseError>>>,
     task: Option<JoinHandle<()>>,
 }
@@ -134,6 +136,7 @@ impl PgConn {
         let mut conn = Self {
             client,
             statements: Mutex::new(StatementCache::new(options.statement_cache_capacity)),
+            cache_enabled: options.statement_cache_capacity > 0,
             conn_error,
             task: Some(task),
         };
@@ -257,7 +260,7 @@ impl PgConn {
         in_transaction: bool,
     ) -> Result<DriverResult, DatabaseError> {
         validate_pg_params(params)?;
-        let cached = persistent && self.statements().is_enabled();
+        let cached = persistent && self.cache_enabled;
         let mut retried = false;
         loop {
             let outcome = if cached {
@@ -353,7 +356,7 @@ impl PgConn {
         in_transaction: bool,
     ) -> Result<BoxStream<'a, Result<DriverRow, DatabaseError>>, DatabaseError> {
         validate_pg_params(params)?;
-        let cached = self.statements().is_enabled();
+        let cached = self.cache_enabled;
         let mut retried = false;
         loop {
             match self.start_row_stream(sql, params, time_precision, cached).await? {
@@ -392,7 +395,7 @@ impl PgConn {
         Fut: Future<Output = Result<T, tokio_postgres::Error>>,
     {
         validate_pg_params(params)?;
-        let cached = persistent && self.statements().is_enabled();
+        let cached = persistent && self.cache_enabled;
         let mut retried = false;
         loop {
             let outcome = match self.start_row_stream(sql, params, time_precision, cached).await? {
