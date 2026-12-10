@@ -553,21 +553,22 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
 pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {
     // Jellyfin ranks only the wanted kinds: episodes sharing an actor would crowd the movies out.
     let kinds = || Item::kind.is_in(["Movie", "Trailer", "LiveTvProgram"]) & Item::primary_version_id.is_null();
-    let pool = || Item::query().filter(kinds()).select_column(Item::id);
     let mut branches = vec![
-        db::table("genre_item").filter(col("genre_id").is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(item.id))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("10").alias("w")]),
-        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Director"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("50").alias("w")]),
-        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Actor", "GuestStar"]))) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("15").alias("w")]),
+        db::table("genre_item").filter(col("genre_id").is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").eq(item.id)))).select([col("item_id").alias("cand"), db::raw!("10").alias("w")]),
+        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Director"])))).select([col("item_id").alias("cand"), db::raw!("50").alias("w")]),
+        db::table("item_person").filter(col("person_id").is_in(db::table("item_person").select(["person_id"]).filter(col("item_id").eq(item.id) & col("kind").is_in(["Actor", "GuestStar"])))).select([col("item_id").alias("cand"), db::raw!("15").alias("w")]),
     ];
     if let Some(tags) = item.tags.as_ref().map(|t| t.value().clone()).filter(|t| !t.is_empty()) {
-        branches.push(db::table("item_values").filter(col("kind").eq("tag") & col("value").is_in(tags) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
+        branches.push(db::table("item_values").filter(col("kind").eq("tag") & col("value").is_in(tags)).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
     }
     if let Some(studios) = item.studios.as_ref().map(|s| s.value().clone()).filter(|s| !s.is_empty()) {
-        branches.push(db::table("item_values").filter(col("kind").eq("studio") & col("value").is_in(studios) & col("item_id").is_in(pool())).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
+        branches.push(db::table("item_values").filter(col("kind").eq("studio") & col("value").is_in(studios)).select([col("item_id").alias("cand"), db::raw!("5").alias("w")]));
     }
+    // The kind filter joins before the grouping: the LIMIT must count only candidates of the wanted kinds.
     let best: Vec<Uuid> = db::table(db::sub(db::union_all(branches), "scored"))
+        .join("items", col("items.id").eq(col("scored.cand")))
         .select([col("scored.cand").alias("id"), db::raw!("sum(scored.w)").alias("score")])
-        .filter(col("scored.cand").ne(item.id))
+        .filter(kinds() & col("scored.cand").ne(item.id))
         .group_by(["scored.cand"])
         .order_by(db::raw!("sum(scored.w)").desc())
         .order_by(col("scored.cand"))
