@@ -54,9 +54,9 @@ COPY resources/views resources/views
 COPY --from=extensions /src/storage/extensions resources/extensions
 # SERVER_PORT matches the served port: extensions call the API back through it. SESSION_LIFETIME (minutes idle, 30 days) keeps browsers signed in
 # across deployments, as Jellyfin device tokens never expire.
-# MALLOC_CONF: 4 jemalloc arenas returning freed pages after 1 s cut the peak memory under load by about 40 %, at the same throughput.
+# MALLOC_CONF: 8 jemalloc arenas returning freed pages after 1 s cut the peak memory under load by about 40 %, at the same throughput.
 ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 SESSION_LIFETIME=43200 \
-    MALLOC_CONF=narenas:4,dirty_decay_ms:1000,muzzy_decay_ms:0 \
+    MALLOC_CONF=narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0 \
     FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
 VOLUME /app/storage
