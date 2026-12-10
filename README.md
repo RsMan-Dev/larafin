@@ -36,7 +36,7 @@ Not every Jellyfin feature exists yet. If an app calls something Larafin does no
 
 ## Running with Docker Compose
 
-The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured.
+The `compose.yaml` of this repository runs three services: Larafin, a queue worker (scans, refreshes and scheduled tasks are queued jobs), and PostgreSQL 18, already configured. Larafin reaches PostgreSQL through its Unix socket, shared by a volume, which serves more requests per second than TCP.
 
 1. Clone the repository:
 
@@ -68,6 +68,8 @@ The `compose.yaml` of this repository runs three services: Larafin, a queue work
 The compose file:
 
 ```yaml
+# Builds larafin from this repository and runs it on PostgreSQL.
+# Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
     build: .
@@ -78,21 +80,27 @@ services:
       APP_KEY: ${APP_KEY:?set APP_KEY in .env}
       APP_URL: ${APP_URL:-http://localhost:8096}
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/larafin
-    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin serve --host 0.0.0.0 --port 8096"]
+      # Through PostgreSQL's Unix socket, shared by the `pgsocket` volume: no TCP stack per query.
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql
+    # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
+    entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
+    command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
+      - pgsocket:/var/run/postgresql
     restart: unless-stopped
 
+  # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
   worker:
     <<: *larafin
     depends_on:
       larafin:
         condition: service_started
-    entrypoint: ["larafin", "queue:work"]
+    entrypoint: ["larafin"]
+    command: ["queue:work"]
     ports: []
 
   db:
@@ -103,6 +111,7 @@ services:
       POSTGRES_DB: larafin
     volumes:
       - db:/var/lib/postgresql
+      - pgsocket:/var/run/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "larafin", "-d", "larafin"]
       interval: 2s
@@ -112,6 +121,7 @@ services:
 volumes:
   storage:
   db:
+  pgsocket:
 ```
 
 ### Using the prebuilt image

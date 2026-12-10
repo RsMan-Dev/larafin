@@ -10,7 +10,8 @@ services:
       APP_KEY: ${APP_KEY:?set APP_KEY in .env}
       APP_URL: ${APP_URL:-http://localhost:8096}
       DB_CONNECTION: postgres
-      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/larafin
+      # Through PostgreSQL's Unix socket, shared by the `pgsocket` volume: no TCP stack per query.
+      DATABASE_URL: postgres://larafin:${DB_PASSWORD:?set DB_PASSWORD in .env}@localhost/larafin?host=/var/run/postgresql
     # Migrates, then runs the command: `docker compose run --rm larafin jellyfin:import` works too.
     entrypoint: ["sh", "-c", "larafin migrate --force && exec larafin \"$$@\"", "larafin"]
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
@@ -19,6 +20,7 @@ services:
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
+      - pgsocket:/var/run/postgresql
     restart: unless-stopped
 
   # Scans, refreshes and scheduled tasks are queued jobs: the server only dispatches them.
@@ -39,6 +41,7 @@ services:
       POSTGRES_DB: larafin
     volumes:
       - db:/var/lib/postgresql
+      - pgsocket:/var/run/postgresql
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "larafin", "-d", "larafin"]
       interval: 2s
@@ -48,3 +51,4 @@ services:
 volumes:
   storage:
   db:
+  pgsocket:
