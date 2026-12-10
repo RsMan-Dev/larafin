@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::config::Section;
 use laravel::db::{self, Condition, IntoExpr, col};
+use laravel::stream::{StreamExt, TryStreamExt};
 use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -307,23 +308,29 @@ pub async fn views(server: Section<Server>) -> laravel::Result<Json<Page<View>>>
 
 /// `GET /UserViews`: one entry per library the user may open, the grouped libraries merged by kind.
 pub async fn user_views(Authenticated(user): Authenticated<User>, server: Section<Server>) -> laravel::Result<Json<Page<View>>> {
-    let mut items = library_views(&server.id, Some(&user)).await?;
+    // Independent reads, pipelined on the connection: one round trip for all of them.
+    let (mut items, groups, kinds, live) = tokio::try_join!(
+        library_views(&server.id, Some(user.clone())),
+        grouped(user.clone()),
+        kind_counts(user.clone()),
+        live_tv_view(user.clone(), &server.id),
+    )?;
+    let boxsets = kinds.get("BoxSet").is_some_and(|n| *n > 0);
+    let playlists = kinds.get("Playlist").copied().unwrap_or(0);
     let libraries = items.len() as i64;
     let mut merged = Vec::new();
-    for (kind, id, members) in grouped(&user).await? {
+    for (kind, id, members) in groups {
         let members: Vec<String> = members.iter().map(|l| l.simple().to_string()).collect();
         let children = items.iter().filter(|v| members.contains(&v.base.id.to_string())).filter_map(|v| v.base.child_count).sum::<u64>();
         items.retain(|v| !members.contains(&v.base.id.to_string()));
         merged.push(folder(id.simple().to_string(), group_name(&kind), "UserView", Some(kind.as_str()), user.created_at.to_string(), children as i64, &server.id));
     }
     // As Jellyfin 12, the collections and playlists views show once the user can see one of their items.
-    let boxsets = Item::query().filter(Item::kind.eq("BoxSet") & visible(&user).await?).exists().await?;
     items.retain(|v| boxsets || v.collection_type.as_deref() != Some("boxsets"));
-    let playlists = Item::query().filter(Item::kind.eq("Playlist") & visible(&user).await?).count().await? as i64;
     let playlists = (playlists > 0).then(|| folder(playlists_view_id(&user).simple().to_string(), "Playlists", "UserView", Some("playlists"), user.created_at.to_string(), playlists, &server.id));
     let folders = crate::jellyfin::access::saved("system")["EnableFolderView"].as_bool().unwrap_or(false)
         .then(|| folder(folders_view_id().simple().to_string(), "Folders", "UserView", Some("folders"), user.created_at.to_string(), libraries, &server.id));
-    let extra = merged.into_iter().map(Some).chain([live_tv_view(&user, &server.id).await?, playlists, folders]).flatten();
+    let extra = merged.into_iter().map(Some).chain([live, playlists, folders]).flatten();
     for view in extra {
         items.insert(items.partition_point(|v| v.sort_name < view.sort_name), view);
     }
@@ -332,20 +339,27 @@ pub async fn user_views(Authenticated(user): Authenticated<User>, server: Sectio
 }
 
 /// Jellyfin's internal Live TV folder: a view for the users with Live TV access, once a tuner exists.
-async fn live_tv_view(user: &User, server_id: &str) -> laravel::Result<Option<View>> {
+async fn live_tv_view(user: User, server_id: &str) -> laravel::Result<Option<View>> {
     let first = TunerHost::query().order_by(TunerHost::created_at).first().await?;
-    let Some(tuner) = first.filter(|_| resources::policy(user).enable_live_tv_access) else { return Ok(None) };
+    let Some(tuner) = first.filter(|_| resources::policy(&user).enable_live_tv_access) else { return Ok(None) };
     let id = crate::jellyfin::name_id::name_id("UserView", "livetv").simple().to_string();
     let name = crate::jellyfin::strings::server("HeaderLiveTV", &[]).await?;
     Ok(Some(folder(id, &name, "UserView", Some("livetv"), crate::jellyfin::item_attributes::ticks_text(&tuner.created_at), 0, server_id)))
 }
 
-/// One `CollectionFolder` per library, by name.
-async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<Vec<View>> {
-    let mut libraries = Library::query().order_by(Library::name).get().await?;
-    libraries.retain(|l| user.is_none_or(|u| library_allowed(u, Some(l.id))));
-    // The grouped count: the model query has no group_by or aggregate select.
-    let counts: HashMap<Uuid, i64> = db::table("items")
+/// The visible BoxSets and Playlists of the user, counted by kind in one query.
+async fn kind_counts(user: User) -> laravel::Result<HashMap<String, i64>> {
+    let rows: Vec<KindCount> = db::table("items").select(("kind", col("*").count().alias("total"))).filter(Item::kind.is_in(["BoxSet", "Playlist"]) & visible(&user).await?).group_by(["kind"]).get().await?;
+    Ok(rows.into_iter().map(|r| (r.kind, r.total)).collect())
+}
+
+async fn libraries_by_name() -> laravel::Result<Vec<Library>> {
+    Library::query().order_by(Library::name).get().await
+}
+
+/// The number of top-level children per library: the model query has no group_by or aggregate select.
+async fn library_children() -> laravel::Result<HashMap<Uuid, i64>> {
+    Ok(db::table("items")
         .select(("library_id", col("*").count().alias("children")))
         .filter(col("parent_id").is_null() & col("owner_id").is_null() & !col("library_id").is_null())
         .group_by(["library_id"])
@@ -353,20 +367,27 @@ async fn library_views(server_id: &str, user: Option<&User>) -> laravel::Result<
         .await?
         .into_iter()
         .map(|c| (c.library_id, c.children))
-        .collect();
-    let mut views = Vec::new();
-    for library in &libraries {
+        .collect())
+}
+
+/// One `CollectionFolder` per library, by name.
+async fn library_views(server_id: &str, user: Option<User>) -> laravel::Result<Vec<View>> {
+    let (mut libraries, counts) = tokio::try_join!(libraries_by_name(), library_children())?;
+    libraries.retain(|l| user.as_ref().is_none_or(|u| library_allowed(u, Some(l.id))));
+    // One cover read per library, pipelined together rather than one after another.
+    let ids: Vec<Uuid> = libraries.iter().map(|l| l.id).collect();
+    let covers = laravel::stream::iter(ids.clone().into_iter().map(super::images::cover)).buffered(ids.len().max(1)).try_collect::<Vec<_>>().await?;
+    Ok(libraries.iter().zip(covers).map(|(library, cover)| {
         let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id);
-        if let Some(cover) = super::images::cover(library.id).await? {
+        if let Some(cover) = cover {
             folder.base.image_tags = Some([(Text::borrowed("Primary"), resources::image_tag(&cover))].into_iter().collect());
         }
-        views.push(folder);
-    }
-    Ok(views)
+        folder
+    }).collect())
 }
 
 /// The user's GroupedFolders by kind (`movies` or `tvshows`): the merged view's id and the libraries, when there are two or more.
-async fn grouped(user: &User) -> laravel::Result<Vec<(String, Uuid, Vec<Uuid>)>> {
+async fn grouped(user: User) -> laravel::Result<Vec<(String, Uuid, Vec<Uuid>)>> {
     let ids: Vec<Uuid> = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default().grouped_folders.iter().filter_map(|id| parse_id(id)).collect();
     let mut groups: Vec<(String, Uuid, Vec<Uuid>)> = Vec::new();
     if ids.is_empty() {
@@ -378,7 +399,7 @@ async fn grouped(user: &User) -> laravel::Result<Vec<(String, Uuid, Vec<Uuid>)>>
         }
         match groups.iter_mut().find(|g| g.0 == library.kind) {
             Some(group) => group.2.push(library.id),
-            None => groups.push((library.kind.clone(), grouped_view_id(user, &library.kind), vec![library.id])),
+            None => groups.push((library.kind.clone(), grouped_view_id(&user, &library.kind), vec![library.id])),
         }
     }
     groups.retain(|g| g.2.len() > 1);
@@ -451,11 +472,11 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
     }
     if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
         let recursive = query.recursive;
-        let boxset = Item::query().filter(Item::id.eq(id) & Item::kind.eq("BoxSet")).exists().await?;
-        let playlist = Item::query().filter(Item::id.eq(id) & Item::kind.eq("Playlist")).exists().await?;
-        let library = library_of(id).await?.map(|(l, _)| l.id);
+        let (special, library) = tokio::try_join!(Item::query().filter(Item::id.eq(id) & Item::kind.is_in(["BoxSet", "Playlist"])).pluck(Item::kind), library_of(id))?;
+        let (boxset, playlist) = (special.iter().any(|k| k == "BoxSet"), special.iter().any(|k| k == "Playlist"));
+        let library = library.map(|(l, _)| l.id);
         // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
-        if let Some((_, _, members)) = grouped(user).await?.into_iter().find(|g| g.1 == id) {
+        if let Some((_, _, members)) = grouped(user.clone()).await?.into_iter().find(|g| g.1 == id) {
             conds.push(Item::library_id.is_in(members));
             if !recursive {
                 conds.push(Item::parent_id.is_null());
@@ -623,7 +644,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     // The Folders view (EnableFolderView) lists the libraries too, without the playlists folder.
     let folders = query.parent_id.as_deref().and_then(parse_id) == Some(folders_view_id());
     if folders || (query.parent_id.as_deref().and_then(parse_id).is_none() && !query.recursive && query.ids.is_none() && !query.has_filters()) {
-        let mut items = library_views(&server.id, Some(&user)).await?;
+        let mut items = library_views(&server.id, Some(user.clone())).await?;
         if !folders {
             items.push(playlists_folder(&user, &server.id).await?);
         }
@@ -725,7 +746,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
             if id == playlists_id() || id == user.id || id == playlists_view_id(&user) {
                 return Ok(Json(Detail::Library(playlists_folder(&user, &server.id).await?)).into_response().into());
             }
-            if let Some(live) = live_tv_view(&user, &server.id).await?.filter(|v| v.base.id.to_string() == id.simple().to_string()) {
+            if let Some(live) = live_tv_view(user.clone(), &server.id).await?.filter(|v| v.base.id.to_string() == id.simple().to_string()) {
                 return Ok(Json(Detail::Library(live)).into_response().into());
             }
             if let Some(channel) = Channel::find(id).await? {
@@ -994,4 +1015,10 @@ pub async fn resume(Authenticated(user): Authenticated<User>, server: Section<Se
 struct LibraryCount {
     library_id: Uuid,
     children: i64,
+}
+
+#[derive(db::FromRow)]
+struct KindCount {
+    kind: String,
+    total: i64,
 }
