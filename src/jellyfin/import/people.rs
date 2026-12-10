@@ -55,8 +55,18 @@ pub(super) async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>,
     let by_name: HashMap<String, Uuid> = links.iter().map(|l| (names[&l.1].clone(), id_of(&l.1))).collect();
     let mut seen = HashSet::new();
     let genres = by_name.iter().filter(|(_, id)| seen.insert(**id)).map(|(name, id)| values! { id: *id, name: name.clone() }).collect();
-    let pairs: HashSet<(Uuid, Uuid)> = links.iter().map(|(item, value)| (*item, id_of(value))).collect();
-    let genre_items = pairs.into_iter().map(|(item, genre)| values! { genre_id: genre, item_id: item }).collect();
+    // Position follows the source order, so an item's genres come back in the same order on every backend.
+    let mut seen_pairs = HashSet::new();
+    let mut next: HashMap<Uuid, i32> = HashMap::new();
+    let mut genre_items = Vec::new();
+    for (item, value) in &links {
+        let genre = id_of(value);
+        if seen_pairs.insert((*item, genre)) {
+            let position = next.entry(*item).or_insert(0);
+            genre_items.push(values! { genre_id: genre, item_id: *item, position: *position });
+            *position += 1;
+        }
+    }
     Ok((genres, genre_items, by_name))
 }
 
