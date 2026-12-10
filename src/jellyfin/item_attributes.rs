@@ -388,7 +388,7 @@ impl Item {
             if view.shape.image_limit(&kind) == 0 || (&*kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
                 continue;
             }
-            let tag = resources::tag_of(&image.disk, &image.path, image.modified);
+            let tag = image.tag.as_deref().map_or_else(|| resources::tag_of(&image.disk, &image.path, image.modified), str::to_owned);
             if let Some(hash) = image.blurhash {
                 image_blur_hashes.entry(kind.clone()).or_default().insert(tag.clone(), hash);
             }

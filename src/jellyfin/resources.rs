@@ -98,9 +98,9 @@ pub async fn server_culture() -> laravel::Result<String> {
         .await
 }
 
-/// Changes when the file changes, so clients can cache images by it. The key is the JSON text of its fields, as it was hashed before.
+/// Changes when the file changes, so clients can cache images by it. Stored at save time; rows saved before that are hashed here.
 pub fn image_tag(image: &Image) -> String {
-    tag_of(&image.disk, &image.path, image.modified)
+    image.tag.clone().unwrap_or_else(|| tag_of(&image.disk, &image.path, image.modified))
 }
 
 pub fn tag_of(disk: &str, path: &str, modified: Option<i64>) -> String {

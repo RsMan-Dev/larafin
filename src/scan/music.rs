@@ -60,7 +60,9 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                 let cover = match COVERS.iter().map(|c| format!("{}/{c}", place.album_path)).find(|p| listed.contains(p.as_str())) {
                     Some(path) => {
                         let (width, height) = dimensions(&path).await.unzip();
-                        Some(Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, width, height, ..Default::default() })
+                        let mut image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path, width, height, ..Default::default() };
+                        image.stamp();
+                        Some(image)
                     }
                     None => None,
                 };

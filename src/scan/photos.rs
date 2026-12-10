@@ -48,7 +48,8 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         let size = disk.size(file).await? as i64;
         let name = super::stem_of(file).to_owned();
         let facts = facts_of(file).await;
-        let image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path: file.clone(), width: facts.width, height: facts.height, ..Default::default() };
+        let mut image = Image { kind: "Primary".to_owned(), disk: "media".to_owned(), path: file.clone(), width: facts.width, height: facts.height, ..Default::default() };
+        image.stamp();
         let taken = facts.taken.map(|t| t.to_zoned_datetime(TimeZone::UTC));
         let created = match facts.taken {
             Some(at) => at,

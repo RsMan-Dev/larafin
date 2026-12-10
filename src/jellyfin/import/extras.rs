@@ -190,7 +190,7 @@ fn group<T>(rows: impl IntoIterator<Item = (Uuid, T)>) -> HashMap<Uuid, Vec<T>> 
 
 fn image(r: &ImageRow) -> Option<Image> {
     let (disk, path) = location(&r.Path)?;
-    Some(Image {
+    let mut image = Image {
         kind: IMAGE_TYPES.get(r.ImageType as usize)?.to_string(),
         disk: disk.to_owned(),
         path,
@@ -198,7 +198,10 @@ fn image(r: &ImageRow) -> Option<Image> {
         width: Some(r.Width),
         height: Some(r.Height),
         modified: r.DateModified.as_deref().and_then(instant).map(|t| t.as_second()),
-    })
+        tag: None,
+    };
+    image.stamp();
+    Some(image)
 }
 
 /// Disk and path of a Jellyfin image file, or `None` when we don't keep it.

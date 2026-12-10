@@ -82,7 +82,9 @@ fn pictures(listed: &HashSet<&str>, bases: Vec<(&str, String)>) -> Vec<Image> {
             continue;
         }
         if let Some(path) = EXTENSIONS.iter().map(|e| format!("{base}.{e}")).find(|p| listed.contains(p.as_str())) {
-            out.push(Image { kind: kind.to_owned(), disk: "media".to_owned(), path, ..Default::default() });
+            let mut image = Image { kind: kind.to_owned(), disk: "media".to_owned(), path, ..Default::default() };
+            image.stamp();
+            out.push(image);
         }
     }
     out

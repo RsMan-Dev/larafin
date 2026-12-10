@@ -120,6 +120,8 @@ pub async fn save_image(facts: &Facts<'_>, path: &str) -> Option<Image> {
     let saved = format!("{dir}/{name}.{}", format.extensions_str()[0]);
     std::fs::write(disk_file("media", &saved).ok()?, bytes).ok()?;
     let modified = laravel::now().timestamp().as_second();
-    Some(Image { kind: "Primary".into(), disk: "media".into(), path: saved, blurhash: None, width: Some(width.into()), height: Some(height.into()), modified: Some(modified) })
+    let mut image = Image { kind: "Primary".into(), disk: "media".into(), path: saved, blurhash: None, width: Some(width.into()), height: Some(height.into()), modified: Some(modified), tag: None };
+    image.stamp();
+    Some(image)
 }
 
