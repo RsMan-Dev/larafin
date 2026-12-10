@@ -41,10 +41,12 @@ pub(super) fn copy_run(
     audio(&mut args, plan, cut.start, None);
     // The segment muxer counts from the pts of the run's first packet, and a hair before each key frame keeps a rounded time from
     // leaving it to the next segment.
+    // From 0 the first packet's pts is not 0 (0.010 s in a Matroska file): the muxer counts from it, so the margin is wider.
+    let hair = if first == 0 { 0.1 } else { 0.0005 };
     let times: Vec<String> = cuts
         .iter()
         .skip(first + 1)
-        .map(|c| format!("{:.4}", c.start - cut.lead - 0.0005))
+        .map(|c| format!("{:.4}", c.start - cut.start - hair))
         .collect();
     args.extend(
         [

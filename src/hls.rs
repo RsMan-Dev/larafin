@@ -145,8 +145,6 @@ struct Cut {
     start: f64,
     end: f64,
     seek: f64,
-    /// The time of the segment's first key frame: `start`, but for the first segment, which starts at 0 before it.
-    lead: f64,
     packets: usize,
 }
 
@@ -573,7 +571,6 @@ fn equal_cuts(runtime: f64, length: f64) -> Vec<Cut> {
             start,
             end: if n + 1 == count { runtime } else { start + length }.max(start + 0.1),
             seek: start,
-            lead: start,
             packets: 0,
         })
         .collect()
@@ -628,11 +625,6 @@ fn split(keys: &[(f64, usize)], packets: usize, duration: f64, length: f64) -> V
                 start: from,
                 end,
                 seek,
-                lead: if n == 0 {
-                    keys.first().map_or(0.0, |k| k.0)
-                } else {
-                    from
-                },
                 packets: last - first,
             }
         })
