@@ -280,22 +280,15 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
         }
 
         const _: () = {
+            ::scoped_tls::scoped_thread_local!(static VIEW: #view);
             ::std::thread_local! {
-                static VIEW: ::core::cell::Cell<*const #view> = const { ::core::cell::Cell::new(::core::ptr::null()) };
                 static DEFAULT: #view = <#view as ::core::default::Default>::default();
             }
 
             impl #view {
                 /// Runs `f` with this view given to the models it serializes, as `Json` does in `into_response`.
                 pub fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
-                    struct Restore(*const #view);
-                    impl Drop for Restore {
-                        fn drop(&mut self) {
-                            VIEW.set(self.0);
-                        }
-                    }
-                    let _restore = Restore(VIEW.replace(self));
-                    f()
+                    VIEW.set(self, f)
                 }
             }
 
@@ -303,12 +296,10 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
 
             impl ::serde::Serialize for #model {
                 fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
-                    let view = VIEW.get();
-                    if view.is_null() {
+                    if !VIEW.is_set() {
                         return DEFAULT.with(|view| #json::new(self, view).serialize(serializer));
                     }
-                    // SAFETY: `scope` set it from a borrow that outlives `f`, and restores the previous one when `f` ends.
-                    #json::new(self, unsafe { &*view }).serialize(serializer)
+                    VIEW.with(|view| #json::new(self, view).serialize(serializer))
                 }
             }
         };
