@@ -89,7 +89,7 @@ fn announce(library: Uuid, counts: &Counts) {
 
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
-    let counts = scan_library(library, ffprobe).await?;
+    let counts = Box::pin(scan_library(library, ffprobe)).await?;
     // A queue worker scans without the sessions' sockets: the server relays the change.
     if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty() && counts.removed_ids.is_empty()) {
         create!(LibraryNotice { library_id: library.id, added: db::Json(counts.added_ids.clone()), updated: db::Json(counts.updated_ids.clone()), removed: db::Json(counts.removed_ids.clone()) }).await?;

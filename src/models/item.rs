@@ -73,6 +73,9 @@ pub struct Item {
     pub size: Option<i64>,
     #[serde(skip)]
     pub studios: Option<LazyJson<Vec<String>>>,
+    /// TMDB's alternative and translated titles, kept by `apply_details`: what a search term is matched against too.
+    #[serde(skip)]
+    pub alternative_titles: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
     pub tags: Option<LazyJson<Vec<String>>>,
     /// `tags` through `search_key`, kept by the hooks: what blocked and allowed tags are matched against.

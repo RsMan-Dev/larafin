@@ -37,6 +37,8 @@ pub(crate) struct ItemDocument {
     sort_name: String,
     #[search]
     original_title: Option<String>,
+    #[search]
+    alternative_titles: String,
     #[search(filterable)]
     year: Option<i32>,
     #[search(filterable)]
@@ -82,13 +84,14 @@ impl From<&Item> for ItemDocument {
             search_name: item.search_name.clone(),
             sort_name: item.sort_name.clone(),
             original_title: item.original_title.clone(),
+            alternative_titles: alternative_titles(item),
             year: item.year,
             lock_data: item.lock_data,
             open_access: item.open_access,
             primary_version_id: item.primary_version_id,
             owner_id: item.owner_id,
             // The database engine matches the original title by substring too.
-            suffixes: suffixes(&format!("{} {}", item.search_name, item.original_title.as_deref().map(Item::search_key).unwrap_or_default())),
+            suffixes: suffixes(&format!("{} {} {}", item.search_name, item.original_title.as_deref().map(Item::search_key).unwrap_or_default(), alternative_titles(item))),
             initial: initial_code(&item.sort_name),
             studios: item.studios.as_deref().cloned().unwrap_or_default(),
             clean_tags: item.clean_tags.as_deref().cloned().unwrap_or_default(),
@@ -100,6 +103,11 @@ impl From<&Item> for ItemDocument {
             collections: item.collections.try_loaded().into_iter().flatten().map(|set| set.id).collect(),
         }
     }
+}
+
+/// The alternative titles through `search_key`, joined by spaces: what a search term is matched against.
+fn alternative_titles(item: &Item) -> String {
+    item.alternative_titles.as_deref().into_iter().flatten().map(|t| Item::search_key(t)).collect::<Vec<_>>().join(" ")
 }
 
 /// An album's artists, and an album's tracks' artists: the album's own, and its album's for a track.
