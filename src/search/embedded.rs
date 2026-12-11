@@ -50,11 +50,22 @@ struct Shard {
     names: Mutex<HashMap<SegmentId, Decoded>>,
 }
 
+/// A process that ends between two ticks, such as `search:import`, still keeps its last writes.
+impl Drop for Shard {
+    fn drop(&mut self) {
+        if *self.dirty.get_mut() && let Ok(writer) = self.writer.get_mut() && let Err(error) = writer.commit() {
+            tracing::error!("the embedded search could not commit: {error}");
+        }
+    }
+}
+
 /// A segment's names, cleaned by `Item::search_key`, and keys, by ordinal.
 #[derive(Clone, Default)]
 struct Decoded {
     names: Arc<Vec<Box<str>>>,
     keys: Arc<Vec<Box<str>>>,
+    /// The text fields a search sorted by, decoded on that first sort.
+    sorted: HashMap<String, Arc<Vec<Box<str>>>>,
 }
 
 #[derive(Clone)]
@@ -350,14 +361,7 @@ struct Sorted {
 enum Reader {
     Int(Column<i64>),
     Float(Column<f64>),
-    Text(StrColumn),
-}
-
-fn read_text(column: &StrColumn, doc: DocId) -> Option<String> {
-    let mut text = String::new();
-    let ord = column.ords().first(doc)?;
-    column.ord_to_str(ord, &mut text).ok()?;
-    Some(text)
+    Text(StrColumn, Arc<Vec<Box<str>>>),
 }
 
 /// The names of a segment by ordinal, read in one pass: a lookup per hit would decode a dictionary block each time.
@@ -376,14 +380,17 @@ fn decode_column(column: &StrColumn) -> Vec<Box<str>> {
 }
 
 /// The names of each segment `searcher` reads, decoded on their first search; the merged-away segments are dropped.
-fn segment_names(shard: &Shard, searcher: &Searcher) -> laravel::Result<HashMap<SegmentId, Decoded>> {
+fn segment_names(shard: &Shard, searcher: &Searcher, sorted: &[Sorted]) -> laravel::Result<HashMap<SegmentId, Decoded>> {
     let mut cache = shard.names.lock().map_err(|_| laravel::Error::msg("the embedded search names are poisoned"))?;
     let live: HashMap<SegmentId, Decoded> = searcher
         .segment_readers()
         .iter()
         .map(|segment| {
             let id = segment.segment_id();
-            let decoded = cache.get(&id).cloned().unwrap_or_else(|| Decoded { names: decode(segment, NAME), keys: decode(segment, KEY) });
+            let mut decoded = cache.get(&id).cloned().unwrap_or_else(|| Decoded { names: decode(segment, NAME), keys: decode(segment, KEY), sorted: HashMap::new() });
+            for field in sorted.iter().filter(|sorted| matches!(sorted.kind, Kind::Text | Kind::Id)) {
+                decoded.sorted.entry(field.name.clone()).or_insert_with(|| decode(segment, &field.name));
+            }
             (id, decoded)
         })
         .collect();
@@ -408,10 +415,10 @@ fn name_rank(name: &str, key: &str) -> u8 {
     }
 }
 
-fn open(segment: &SegmentReader, sorted: &Sorted) -> Option<Reader> {
+fn open(segment: &SegmentReader, sorted: &Sorted, decoded: Option<&Decoded>) -> Option<Reader> {
     let fields = segment.fast_fields();
     Some(match sorted.kind {
-        Kind::Text | Kind::Id => Reader::Text(fields.str(&sorted.name).ok()??),
+        Kind::Text | Kind::Id => Reader::Text(fields.str(&sorted.name).ok()??, decoded?.sorted.get(&sorted.name)?.clone()),
         Kind::Float => Reader::Float(fields.f64(&sorted.name).ok()?),
         Kind::Integer | Kind::Bool | Kind::Timestamp | Kind::Date => Reader::Int(fields.i64(&sorted.name).ok()?),
     })
@@ -426,7 +433,7 @@ fn cell(reader: Option<&Reader>, doc: DocId) -> Cell {
     match reader {
         Some(Reader::Int(column)) => Cell::Int(column.first(doc)),
         Some(Reader::Float(column)) => Cell::Float(column.first(doc)),
-        Some(Reader::Text(column)) => Cell::Text(read_text(column, doc)),
+        Some(Reader::Text(column, texts)) => Cell::Text(column.ords().first(doc).and_then(|ord| texts.get(ord as usize)).map(|text| text.to_string())),
         None => Cell::Int(None),
     }
 }
@@ -555,7 +562,6 @@ impl Engine for Embedded {
             commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
-            let names = segment_names(&shard, &searcher)?;
             let query = query(index, &schema, &search)?;
             let key = Item::search_key(&search.terms);
             let sorted: Vec<Sorted> = search
@@ -563,6 +569,7 @@ impl Engine for Embedded {
                 .iter()
                 .map(|sort| column(index, &sort.field).map(|(name, kind, _, _)| Sorted { name, kind, descending: sort.descending }))
                 .collect::<laravel::Result<_>>()?;
+            let names = segment_names(&shard, &searcher, &sorted)?;
             let ranked = sorted.is_empty();
             let limit = search.limit.unwrap_or(DEFAULT_LIMIT);
             let count = Count;
@@ -576,7 +583,7 @@ impl Engine for Embedded {
                 let column = fields.str(NAME).ok().flatten().filter(|_| ranked);
                 let decoded = segments.get(&segment.segment_id()).map(|decoded| decoded.names.clone()).unwrap_or_default();
                 let (high, low) = (fields.u64(KEY_HIGH).ok(), fields.u64(KEY_LOW).ok());
-                let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
+                let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted, segments.get(&segment.segment_id()))).collect();
                 let (key, sorted) = (key.clone(), sorted.clone());
                 move |doc: DocId, score: f32| {
                     let matched = if ranked { score.round() as u32 } else { 0 };

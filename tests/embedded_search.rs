@@ -280,6 +280,10 @@ async fn listing() -> laravel::Result<User> {
     create!(Item { id: uid(400), library_id: films, kind: "Playlist", name: "Night", sort_name: Item::sort_key("Night"), open_access: true }).await?;
     create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(306), position: 1 }).await?;
     create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(309), position: 2 }).await?;
+    // A set kept in another library, which the films' library lists for its member.
+    create!(Library { id: uid(2), name: "Sets", kind: "boxsets", paths: laravel::db::Json(vec!["/media/sets".into()]) }).await?;
+    let set = create!(Item { id: uid(500), library_id: uid(2), kind: "BoxSet", name: "Classics", sort_name: Item::sort_key("Classics") }).await?;
+    set.members().attach(vec![uid(300)]).await?;
     Ok(user)
 }
 
@@ -302,6 +306,8 @@ async fn embedded_listing_matches_sql(app: Application) -> laravel::Result<()> {
             "/Items?Recursive=true&Filters=IsResumable&Limit=5".to_owned(),
             "/Items?Recursive=true&Years=1979,2000&Limit=5".to_owned(),
             format!("/Items?Recursive=true&ParentId={playlist}&Limit=5"),
+            format!("/Items?Recursive=true&ParentId={}&SortBy=SortName,ProductionYear&Limit=20", uid(1)),
+            format!("/Items?Recursive=true&ParentId={}&IncludeItemTypes=Movie&SortBy=SortName&Limit=20", uid(1)),
         ] {
             same(&app, &sql, &tokens, &path).await;
         }

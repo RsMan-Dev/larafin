@@ -505,6 +505,12 @@ fn initial_of(bound: &str) -> Option<i64> {
 }
 
 /// The SQL conditions, the ones the search engine runs too, and whether the engine's are all of the SQL ones but `visible`.
+/// Whether the `IncludeItemTypes` and `ExcludeItemTypes` of `query` let items of `kind` through.
+fn lists_kind(query: &ItemQuery, kind: &str) -> bool {
+    let named = |kinds: Option<&str>| kinds.is_some_and(|kinds| resources::csv(kinds).iter().any(|k| k == kind));
+    (query.include_item_types.is_none() || named(query.include_item_types.as_deref())) && !named(query.exclude_item_types.as_deref())
+}
+
 async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Vec<Condition>, bool)> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
     // The conditions the search engine runs itself, so that it returns only the keys that can pass.
@@ -542,8 +548,18 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
                 }
                 // Jellyfin lists under a library the collections holding one of its items.
                 // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
-                (Some(id), true) => conds.push(Item::library_id.eq(id)
-                    | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id))))),
+                // A listing whose types leave the BoxSets out skips that lookup, as the films screen.
+                (Some(id), true) if !lists_kind(query, "BoxSet") => both(&mut conds, &mut engine, Item::library_id.eq(id)),
+                (Some(id), true) => {
+                    let sets = db::table("collection_item").filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)));
+                    if dedicated {
+                        // The engine has no join: the sets are read first, so the whole listing can still run in it.
+                        let sets: Vec<Uuid> = sets.distinct().pluck("collection_id").await?;
+                        both(&mut conds, &mut engine, Item::library_id.eq(id) | Item::id.is_in(sets));
+                    } else {
+                        conds.push(Item::library_id.eq(id) | Item::id.is_in(sets.select(["collection_id"])));
+                    }
+                }
                 (Some(id), false) => both(&mut conds, &mut engine, Item::library_id.eq(id) & Item::parent_id.is_null()),
                 (None, true) => both(&mut conds, &mut engine, Item::parent_id.eq(id) | Item::series_id.eq(id)),
                 (None, false) => both(&mut conds, &mut engine, Item::parent_id.eq(id)),
@@ -789,8 +805,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
             }
         }
     }
-    // SortName settles ties.
-    let items = listing::eager(items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() }), &shape, &user);
+    // SortName settles ties, then the id, as the engine does, so that the pages never overlap.
+    let items = listing::eager(items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() }).order_by(Item::id.asc()), &shape, &user);
     let mut items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
         None => items.offset(start_index),
@@ -806,7 +822,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
 fn engine_sort(field: &str) -> Option<&'static [&'static str]> {
     Some(match field {
         "SortName" | "Name" => &["sort_name"],
-        "DateCreated" => &["created_at"],
+        "DateCreated" => &["created_micros"],
         "PremiereDate" => &["year", "premiere_date"],
         "ProductionYear" => &["year"],
         "CommunityRating" => &["community_rating"],

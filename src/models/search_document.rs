@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 
 use laravel::search;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
 use crate::models::{Item, Person, UserItem};
@@ -43,8 +42,9 @@ pub(crate) struct ItemDocument {
     alternative_titles: String,
     #[search(filterable, sortable)]
     year: Option<i32>,
+    /// `created_at` to the microsecond, as SQL orders: the engine keeps a timestamp to the second.
     #[search(sortable)]
-    created_at: Timestamp,
+    created_micros: i64,
     #[search(sortable)]
     premiere_date: Option<Date>,
     #[search(sortable)]
@@ -114,7 +114,7 @@ impl From<&Item> for ItemDocument {
             original_title: item.original_title.clone(),
             alternative_titles: alternative_titles(item),
             year: item.year,
-            created_at: item.created_at,
+            created_micros: item.created_at.as_microsecond(),
             premiere_date: item.premiere_date,
             community_rating: item.community_rating,
             critic_rating: item.critic_rating,
