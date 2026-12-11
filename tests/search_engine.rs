@@ -14,7 +14,7 @@ fn uid(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
-fn app_with(engine: &str, mut envs: Vec<(&'static str, String)>) -> Application {
+pub(crate) fn app_with(engine: &str, mut envs: Vec<(&'static str, String)>) -> Application {
     let file = database_file(engine);
     let _ = std::fs::remove_file(&file);
     envs.extend([
@@ -33,11 +33,11 @@ fn meili_app() -> Application {
     app_with("meilisearch", vec![("MEILISEARCH_HOST", std::env::var("MEILISEARCH_HOST").unwrap_or_default())])
 }
 
-fn sql_app() -> Application {
+pub(crate) fn sql_app() -> Application {
     app_with("database", Vec::new())
 }
 
-async fn token(app: &Application, user: &User) -> String {
+pub(crate) async fn token(app: &Application, user: &User) -> String {
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
         .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
@@ -103,7 +103,7 @@ async fn seed() -> laravel::Result<(User, User)> {
     Ok((a, b))
 }
 
-async fn exercise(meili: &Application, sql: &Application) -> laravel::Result<()> {
+pub(crate) async fn exercise(meili: &Application, sql: &Application) -> laravel::Result<()> {
     let (meili_users, sql_users) = (meili.scope(seed).await?, sql.scope(seed).await?);
     meili.command("search:index Item").await.assert_successful();
     meili.command("search:import Item").await.assert_successful();

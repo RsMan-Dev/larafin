@@ -27,7 +27,7 @@ pub(crate) struct Candidate {
 }
 
 /// Jellyfin's search score of a name for a term, both as search keys: exact 100, prefix 80, word prefix 75, else 50.
-fn score(name: &str, key: &str) -> u8 {
+pub(crate) fn score(name: &str, key: &str) -> u8 {
     let name = Item::search_key(name);
     if name == key {
         100

@@ -1,0 +1,486 @@
+//! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
+use std::cmp::{Ordering, Reverse};
+use std::collections::HashMap;
+use std::ops::Bound;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use laravel::container::Container;
+use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search};
+use serde_json::Value as Json;
+use tantivy::collector::{Count, TopDocs};
+use tantivy::query::{AllQuery, BooleanQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
+use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
+use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
+use tantivy::columnar::{Column, StrColumn};
+use tantivy::{DocId, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
+
+use crate::config::search::EmbeddedSearch;
+use crate::jellyfin::api::search::score;
+use crate::models::Item;
+
+const KEY: &str = "__key";
+const NAME: &str = "__name";
+const ANALYZER: &str = "embedded";
+const WRITER_BYTES: usize = 50_000_000;
+/// The framework's default window when a search has no limit.
+const DEFAULT_LIMIT: u64 = 1_000;
+
+/// The engine's state: the folder of the indexes, and each open index with its writer and reader.
+struct State {
+    root: PathBuf,
+    shards: Mutex<HashMap<String, Arc<Shard>>>,
+}
+
+struct Shard {
+    index: Tantivy,
+    writer: Mutex<IndexWriter>,
+    reader: IndexReader,
+}
+
+#[derive(Clone)]
+pub struct Embedded(Arc<State>);
+
+/// The factory the application registers as `embedded`, reading the folder from `SEARCH_EMBEDDED_PATH`.
+pub async fn engine(_: Container, _: EngineDefinition) -> laravel::Result<Embedded> {
+    let root = PathBuf::from(laravel::config().section::<EmbeddedSearch>().path.clone());
+    Ok(Embedded(Arc::new(State { root, shards: Mutex::new(HashMap::new()) })))
+}
+
+fn analyzer() -> TextAnalyzer {
+    TextAnalyzer::builder(SimpleTokenizer::default()).filter(LowerCaser).filter(AsciiFoldingFilter).build()
+}
+
+/// The words of `text` as the text fields index them, so a term matches a field the way the field was written.
+fn words(text: &str) -> Vec<String> {
+    let mut analyzer = analyzer();
+    let mut stream = analyzer.token_stream(text);
+    let mut words = Vec::new();
+    while stream.advance() {
+        words.push(stream.token().text.clone());
+    }
+    words
+}
+
+/// The tantivy field of a marked text field, named apart from its filter and sort field of the same name.
+fn text_name(name: &str) -> String {
+    format!("text:{name}")
+}
+
+/// The marked field that holds the document's name for the score: the first text field, as Jellyfin's name.
+fn name_field(index: &Index) -> Option<&Field> {
+    index.fields.iter().find(|field| field.text.is_some())
+}
+
+/// The schema of an index: the key, the score's name, and each marked field as its text, its filter and its sort.
+fn schema(index: &Index) -> Schema {
+    let mut builder = Schema::builder();
+    builder.add_text_field(KEY, STRING | STORED | FAST);
+    if name_field(index).is_some() {
+        builder.add_text_field(NAME, STRING | FAST);
+    }
+    let text = TextOptions::default().set_indexing_options(TextFieldIndexing::default().set_tokenizer(ANALYZER).set_index_option(IndexRecordOption::WithFreqs));
+    for field in index.fields {
+        if field.text.is_some() {
+            builder.add_text_field(&text_name(field.name), text.clone());
+        }
+        if field.filter || field.sort {
+            match field.kind {
+                Kind::Text | Kind::Id => {
+                    builder.add_text_field(field.name, STRING | FAST);
+                }
+                Kind::Float => {
+                    builder.add_f64_field(field.name, INDEXED | FAST);
+                }
+                Kind::Integer | Kind::Bool | Kind::Timestamp | Kind::Date => {
+                    builder.add_i64_field(field.name, INDEXED | FAST);
+                }
+            }
+        }
+    }
+    builder.build()
+}
+
+fn key_text(key: &Json) -> String {
+    match key {
+        Json::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The tantivy name of an index field, and its kind: the key is an ID.
+fn column(index: &Index, name: &str) -> laravel::Result<(String, Kind, bool, bool)> {
+    if name == index.key {
+        return Ok((KEY.to_owned(), Kind::Id, false, false));
+    }
+    let field = index.field(name).ok_or_else(|| laravel::Error::msg(format!("`{name}` is not a marked field of `{}`", index.model)))?;
+    Ok((name.to_owned(), field.kind, field.optional, field.array))
+}
+
+fn add_value(document: &mut TantivyDocument, schema: &Schema, name: &str, kind: Kind, value: &Json) -> laravel::Result<()> {
+    let field = schema.get_field(name)?;
+    match kind {
+        Kind::Text | Kind::Id => {
+            if let Some(text) = value.as_str() {
+                document.add_text(field, text);
+            }
+        }
+        Kind::Float => {
+            if let Some(number) = value.as_f64() {
+                document.add_f64(field, number);
+            }
+        }
+        Kind::Bool => {
+            if let Some(flag) = value.as_bool() {
+                document.add_i64(field, i64::from(flag));
+            }
+        }
+        Kind::Integer | Kind::Timestamp | Kind::Date => {
+            if let Some(number) = value.as_i64() {
+                document.add_i64(field, number);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn document(index: &Index, schema: &Schema, source: &Document) -> laravel::Result<TantivyDocument> {
+    let mut out = TantivyDocument::default();
+    out.add_text(schema.get_field(KEY)?, key_text(&source.key));
+    if let Some(name) = name_field(index) {
+        let text = source.fields.get(name.name).and_then(Json::as_str).unwrap_or_default();
+        out.add_text(schema.get_field(NAME)?, text);
+    }
+    for field in index.fields {
+        if let Some(text) = source.fields.get(field.name).and_then(Json::as_str) {
+            if field.text.is_some() {
+                out.add_text(schema.get_field(&text_name(field.name))?, text);
+            }
+        }
+        if !(field.filter || field.sort) {
+            continue;
+        }
+        match source.fields.get(field.name) {
+            None | Some(Json::Null) => {}
+            Some(Json::Array(values)) => {
+                for value in values {
+                    add_value(&mut out, schema, field.name, field.kind, value)?;
+                }
+            }
+            Some(value) => add_value(&mut out, schema, field.name, field.kind, value)?,
+        }
+    }
+    Ok(out)
+}
+
+/// The term of a value in a field of `kind`, as the index stores it.
+fn term(field: TantivyField, kind: Kind, value: &Json) -> laravel::Result<Term> {
+    let mismatch = || laravel::Error::msg(format!("the value {value} doesn't fit a field of kind {kind:?}"));
+    Ok(match kind {
+        Kind::Text | Kind::Id => Term::from_field_text(field, value.as_str().ok_or_else(mismatch)?),
+        Kind::Float => Term::from_field_f64(field, value.as_f64().ok_or_else(mismatch)?),
+        Kind::Bool => Term::from_field_i64(field, i64::from(value.as_bool().ok_or_else(mismatch)?)),
+        Kind::Integer | Kind::Timestamp | Kind::Date => Term::from_field_i64(field, value.as_i64().ok_or_else(mismatch)?),
+    })
+}
+
+fn all_except(query: Box<dyn Query>) -> Box<dyn Query> {
+    Box::new(BooleanQuery::new(vec![(Occur::Must, Box::new(AllQuery)), (Occur::MustNot, query)]))
+}
+
+/// A comparison as a query. Negations (`ne`, `not_in`) keep a document without the field, as the
+/// other engines do, and an array matches when one of its values does.
+fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Result<Box<dyn Query>> {
+    let (name, kind, _, _) = column(index, &filter.field)?;
+    let field = schema.get_field(&name)?;
+    let exists = || -> Box<dyn Query> { Box::new(ExistsQuery::new(name.clone(), false)) };
+    let negated = |query: Box<dyn Query>| all_except(query);
+    let terms = |value: &Json| -> laravel::Result<Vec<Term>> {
+        value.as_array().map_or_else(|| Ok(vec![term(field, kind, value)?]), |values| values.iter().map(|value| term(field, kind, value)).collect())
+    };
+    let in_set = |value: &Json| -> laravel::Result<Box<dyn Query>> { Ok(Box::new(TermSetQuery::new(terms(value)?))) };
+    Ok(match (filter.operator, &filter.value) {
+        (Operator::Eq, Json::Null) => all_except(exists()),
+        (Operator::Ne, Json::Null) => exists(),
+        (Operator::Eq, value) => Box::new(TermQuery::new(term(field, kind, value)?, IndexRecordOption::Basic)),
+        (Operator::Ne, value) => negated(Box::new(TermQuery::new(term(field, kind, value)?, IndexRecordOption::Basic))),
+        (Operator::Lt, value) => Box::new(RangeQuery::new(Bound::Unbounded, Bound::Excluded(term(field, kind, value)?))),
+        (Operator::Le, value) => Box::new(RangeQuery::new(Bound::Unbounded, Bound::Included(term(field, kind, value)?))),
+        (Operator::Gt, value) => Box::new(RangeQuery::new(Bound::Excluded(term(field, kind, value)?), Bound::Unbounded)),
+        (Operator::Ge, value) => Box::new(RangeQuery::new(Bound::Included(term(field, kind, value)?), Bound::Unbounded)),
+        (Operator::In, value) => in_set(value)?,
+        (Operator::NotIn, value) => negated(in_set(value)?),
+        _ => return Err(laravel::Error::msg(format!("the embedded engine has no `{:?}` comparison", filter.operator))),
+    })
+}
+
+/// Each word must match some text field. The last word is a prefix; the typos allowed grow with its length.
+fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Result<Box<dyn Query>> {
+    let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| schema.get_field(&text_name(field.name))).collect::<Result<Vec<_>, _>>()?;
+    let last = words.len() - 1;
+    let mut per_word: Vec<Box<dyn Query>> = Vec::new();
+    for (at, word) in words.iter().enumerate() {
+        let distance = match word.chars().count() {
+            0..=4 => 0,
+            5..=8 => 1,
+            _ => 2,
+        };
+        let per_field = fields.iter().map(|&field| {
+            let term = Term::from_field_text(field, word);
+            let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
+            query
+        });
+        per_word.push(Box::new(BooleanQuery::union(per_field.collect())));
+    }
+    Ok(Box::new(BooleanQuery::intersection(per_word)))
+}
+
+fn query(index: &Index, schema: &Schema, search: &Search) -> laravel::Result<Box<dyn Query>> {
+    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    let words = words(&search.terms);
+    if !words.is_empty() {
+        clauses.push((Occur::Must, text_query(index, schema, &words)?));
+    }
+    for filter in &search.filters {
+        clauses.push((Occur::Must, filter_query(index, schema, filter)?));
+    }
+    if let Some(expression) = &search.expression {
+        clauses.push((Occur::Must, expression_query(index, schema, expression)?));
+    }
+    Ok(if clauses.is_empty() { Box::new(AllQuery) } else { Box::new(BooleanQuery::new(clauses)) })
+}
+
+/// A search's `&`, `|` and `!` tree: `All` holds when each part does, `Any` when one does.
+fn expression_query(index: &Index, schema: &Schema, expression: &Expression) -> laravel::Result<Box<dyn Query>> {
+    let parts = |items: &[Expression], occur: Occur| -> laravel::Result<Box<dyn Query>> {
+        let clauses = items.iter().map(|item| Ok((occur, expression_query(index, schema, item)?))).collect::<laravel::Result<Vec<_>>>()?;
+        Ok(Box::new(BooleanQuery::new(clauses)))
+    };
+    Ok(match expression {
+        Expression::Filter(filter) => filter_query(index, schema, filter)?,
+        // An empty `All` holds for every document and an empty `Any` for none, as the framework reads them.
+        Expression::All(items) if items.is_empty() => Box::new(AllQuery),
+        Expression::All(items) => parts(items, Occur::Must)?,
+        Expression::Any(items) => parts(items, Occur::Should)?,
+        _ => return Err(laravel::Error::msg("the embedded engine has no such expression")),
+    })
+}
+
+/// One value of a sort key: the score, or a field of a document.
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
+enum Cell {
+    Int(Option<i64>),
+    Float(Option<f64>),
+    Text(Option<String>),
+}
+
+/// A value of a sort key, where a descending value sorts first in the collector, which takes the largest first.
+#[derive(Clone, Debug, PartialEq)]
+struct Key {
+    value: Cell,
+    descending: bool,
+}
+
+impl PartialOrd for Key {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        let order = self.value.partial_cmp(&other.value)?;
+        Some(if self.descending { order } else { order.reverse() })
+    }
+}
+
+/// The collector's sort key: the score, then each order's values, then the key, smallest first.
+type Rank = (u8, Vec<Key>, Reverse<String>);
+
+/// A field to order by, read from each segment's fast fields.
+#[derive(Clone)]
+struct Sorted {
+    name: String,
+    kind: Kind,
+    descending: bool,
+}
+
+enum Reader {
+    Int(Column<i64>),
+    Float(Column<f64>),
+    Text(StrColumn),
+}
+
+fn read_text(column: &StrColumn, doc: DocId) -> Option<String> {
+    let mut text = String::new();
+    let ord = column.ords().first(doc)?;
+    column.ord_to_str(ord, &mut text).ok()?;
+    Some(text)
+}
+
+fn open(segment: &SegmentReader, sorted: &Sorted) -> Option<Reader> {
+    let fields = segment.fast_fields();
+    Some(match sorted.kind {
+        Kind::Text | Kind::Id => Reader::Text(fields.str(&sorted.name).ok()??),
+        Kind::Float => Reader::Float(fields.f64(&sorted.name).ok()?),
+        Kind::Integer | Kind::Bool | Kind::Timestamp | Kind::Date => Reader::Int(fields.i64(&sorted.name).ok()?),
+    })
+}
+
+fn cell(reader: Option<&Reader>, doc: DocId) -> Cell {
+    match reader {
+        Some(Reader::Int(column)) => Cell::Int(column.first(doc)),
+        Some(Reader::Float(column)) => Cell::Float(column.first(doc)),
+        Some(Reader::Text(column)) => Cell::Text(read_text(column, doc)),
+        None => Cell::Int(None),
+    }
+}
+
+impl Embedded {
+    fn shard(&self, index: &Index, create: bool) -> laravel::Result<Option<Arc<Shard>>> {
+        let mut shards = self.0.shards.lock().map_err(|_| laravel::Error::msg("the embedded search lock is poisoned"))?;
+        if let Some(shard) = shards.get(&index.name) {
+            return Ok(Some(shard.clone()));
+        }
+        let dir = self.0.root.join(&index.name);
+        let built = if dir.join("meta.json").exists() {
+            Tantivy::open_in_dir(&dir)?
+        } else if create {
+            std::fs::create_dir_all(&dir)?;
+            Tantivy::create_in_dir(&dir, schema(index))?
+        } else {
+            return Ok(None);
+        };
+        built.tokenizers().register(ANALYZER, analyzer());
+        let writer = built.writer_with_num_threads(1, WRITER_BYTES)?;
+        let reader = built.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
+        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader });
+        shards.insert(index.name.clone(), shard.clone());
+        Ok(Some(shard))
+    }
+
+    /// Run `work` on a blocking thread, with the shard of `index` when it exists or `create` makes it.
+    async fn run<T: Send + 'static>(&self, index: &Index, create: bool, work: impl FnOnce(Option<Arc<Shard>>, &Index) -> laravel::Result<T> + Send + 'static) -> laravel::Result<T> {
+        let (engine, index) = (self.clone(), index.clone());
+        tokio::task::spawn_blocking(move || {
+            let shard = engine.shard(&index, create)?;
+            work(shard, &index)
+        })
+        .await
+        .map_err(|error| laravel::Error::msg(error.to_string()))?
+    }
+}
+
+fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
+    let mut writer = shard.writer.lock().map_err(|_| laravel::Error::msg("the embedded search writer is poisoned"))?;
+    change(&mut writer)?;
+    writer.commit()?;
+    drop(writer);
+    shard.reader.reload()?;
+    Ok(())
+}
+
+impl Engine for Embedded {
+    fn supports_expressions(&self) -> bool {
+        true
+    }
+
+    async fn upsert(&self, index: &Index, documents: &[Document]) -> laravel::Result<()> {
+        let documents = documents.to_vec();
+        self.run(index, true, move |shard, index| {
+            let shard = shard.ok_or_else(|| laravel::Error::msg("the index was not created"))?;
+            let schema = shard.index.schema();
+            let key = schema.get_field(KEY)?;
+            let rows = documents.iter().map(|source| document(index, &schema, source)).collect::<laravel::Result<Vec<_>>>()?;
+            commit(&shard, |writer| {
+                for (source, row) in documents.iter().zip(rows) {
+                    writer.delete_term(Term::from_field_text(key, &key_text(&source.key)));
+                    writer.add_document(row)?;
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn delete(&self, index: &Index, keys: &[Json]) -> laravel::Result<()> {
+        let keys: Vec<String> = keys.iter().map(key_text).collect();
+        self.run(index, false, move |shard, _| {
+            let Some(shard) = shard else { return Ok(()) };
+            let key = shard.index.schema().get_field(KEY)?;
+            commit(&shard, |writer| {
+                keys.iter().for_each(|text| {
+                    writer.delete_term(Term::from_field_text(key, text));
+                });
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn search(&self, index: &Index, search: &Search) -> laravel::Result<Hits> {
+        if !matches!(search.ranking, Ranking::Text) {
+            return Err(laravel::Error::msg("the embedded engine searches text only: a semantic or hybrid search needs a meilisearch or typesense engine"));
+        }
+        let search = search.clone();
+        self.run(index, false, move |shard, index| {
+            let Some(shard) = shard else { return Ok(Hits::new(Vec::new(), 0)) };
+            let schema = shard.index.schema();
+            let searcher = shard.reader.searcher();
+            let query = query(index, &schema, &search)?;
+            let key = Item::search_key(&search.terms);
+            let sorted: Vec<Sorted> = search
+                .sort
+                .iter()
+                .map(|sort| column(index, &sort.field).map(|(name, kind, _, _)| Sorted { name, kind, descending: sort.descending }))
+                .collect::<laravel::Result<_>>()?;
+            let ranked = sorted.is_empty();
+            let limit = search.limit.unwrap_or(DEFAULT_LIMIT);
+            let count = Count;
+            if limit == 0 {
+                let total = searcher.search(&query, &count)?;
+                return Ok(Hits::new(Vec::new(), total as u64));
+            }
+            let top = TopDocs::with_limit(limit as usize).and_offset(search.offset as usize).tweak_score(move |segment: &SegmentReader| {
+                let fields = segment.fast_fields();
+                let names = fields.str(NAME).ok().flatten();
+                let keys = fields.str(KEY).ok().flatten();
+                let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
+                let (key, sorted) = (key.clone(), sorted.clone());
+                move |doc: DocId, _score| {
+                    let rank = match names.as_ref().filter(|_| ranked) {
+                        Some(names) => score(&read_text(names, doc).unwrap_or_default(), &key),
+                        None => 0,
+                    };
+                    let order = sorted.iter().zip(&readers).map(|(sorted, reader)| Key { value: cell(reader.as_ref(), doc), descending: sorted.descending }).collect();
+                    let text = keys.as_ref().and_then(|column| read_text(column, doc)).unwrap_or_default();
+                    (rank, order, Reverse(text)) as Rank
+                }
+            });
+            let (total, hits) = searcher.search(&query, &(count, top))?;
+            let keys = hits.into_iter().map(|((_, _, Reverse(key)), _)| Json::String(key)).collect();
+            Ok(Hits::new(keys, total as u64))
+        })
+        .await
+    }
+
+    async fn flush(&self, index: &Index) -> laravel::Result<()> {
+        self.run(index, false, move |shard, _| {
+            let Some(shard) = shard else { return Ok(()) };
+            commit(&shard, |writer| {
+                writer.delete_all_documents()?;
+                Ok(())
+            })
+        })
+        .await
+    }
+
+    async fn sync_index(&self, index: &Index) -> laravel::Result<()> {
+        self.run(index, true, |_, _| Ok(())).await
+    }
+
+    async fn delete_index(&self, name: &str) -> laravel::Result<bool> {
+        let mut shards = self.0.shards.lock().map_err(|_| laravel::Error::msg("the embedded search lock is poisoned"))?;
+        shards.remove(name);
+        let dir = self.0.root.join(name);
+        let existed = dir.exists();
+        if existed {
+            std::fs::remove_dir_all(&dir)?;
+        }
+        Ok(existed)
+    }
+}

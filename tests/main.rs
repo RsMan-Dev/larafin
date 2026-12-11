@@ -75,6 +75,7 @@ mod user_settings_keys;
 mod user_views_options;
 mod web_android;
 mod web;
+mod embedded_search;
 mod search_engine;
 mod search_logic;
 mod web_wrappers;

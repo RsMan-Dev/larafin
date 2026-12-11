@@ -15,7 +15,7 @@ pub use self::engine::{Drivers, Engine, EngineDefinition, Engines, Hits, Ranking
 pub use self::filter::{Expression, Filter, Operator, Sort};
 #[doc(hidden)]
 pub use self::index::{
-    __Checked, __Declared, __Document, __FieldType, __SearchText, __Values, __is_key, __is_text, __text,
+    __Checked, __Declared, __Document, __FieldType, __SearchText, __Values, __is_key, __is_text, __sortable, __text,
 };
 pub use self::index::{Document, EMBEDDING_COLUMN, Field, Index, Kind, Text};
 pub use self::query::Query;
