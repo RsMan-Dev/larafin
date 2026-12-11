@@ -262,3 +262,45 @@ async fn embedded_matches_sql_and_the_extra_cases(app: Application) -> laravel::
     app.command("search:delete-index Rung").await.assert_successful();
     outcome
 }
+
+/// The median of five runs of a search, in µs, and its number of keys.
+async fn median(term: &str) -> laravel::Result<(f64, usize)> {
+    let mut micros = Vec::new();
+    let mut found = 0;
+    for _ in 0..5 {
+        let started = Instant::now();
+        found = Item::search(term).limit(100).keys().await?.len();
+        micros.push(started.elapsed().as_nanos() as f64 / 1_000.0);
+    }
+    micros.sort_by(f64::total_cmp);
+    Ok((micros[2], found))
+}
+
+/// The same 8000 films in the embedded engine and in a meilisearch at `MEILISEARCH_HOST`, a few searches each.
+#[laravel::test(app = embedded_app)]
+#[ignore = "a comparison: MEILISEARCH_HOST=... cargo test --release --test suite embedded_against_meilisearch -- --ignored --nocapture"]
+async fn embedded_against_meilisearch(app: Application) -> laravel::Result<()> {
+    let host = std::env::var("MEILISEARCH_HOST").unwrap_or_default();
+    let meili = app_with("meilisearch", vec![("MEILISEARCH_HOST", host.clone())]);
+    for engine in [&app, &meili] {
+        engine.scope(seed_bench).await?;
+        engine.command("search:import Item").await.assert_successful();
+    }
+    // Meilisearch indexes in the background: wait for its queue to empty.
+    loop {
+        let tasks = laravel::http::client::get(format!("{host}/tasks?statuses=enqueued,processing&limit=1")).await.map_err(|_| laravel::abort(502))?.json::<serde_json::Value>().map_err(|_| laravel::abort(502))?;
+        if tasks["total"].as_u64() == Some(0) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    for term in ["ma", "matrix", "matirx", "the dark", "secret garden", "zzzz"] {
+        let (embedded, hits) = app.scope(|| median(term)).await?;
+        let (other, other_hits) = meili.scope(|| median(term)).await?;
+        println!("{term:<14} embedded {embedded:>8.0} µs ({hits:>3} keys)  meilisearch {other:>8.0} µs ({other_hits:>3} keys)");
+    }
+    for engine in [&app, &meili] {
+        engine.command("search:delete-index Item").await.assert_successful();
+    }
+    Ok(())
+}
