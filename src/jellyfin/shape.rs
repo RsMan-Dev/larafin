@@ -43,7 +43,7 @@ impl Shape {
     /// Images per type: 0 without images or outside a non-empty `EnableImageTypes`, else `ImageTypeLimit`.
     pub fn image_limit(&self, kind: &str) -> usize {
         let types = self.enable_image_types.as_str();
-        if !self.images() || (!types.is_empty() && !resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case(kind))) {
+        if !self.images() || (!types.is_empty() && !types.split(',').any(|t| t.trim().eq_ignore_ascii_case(kind))) {
             return 0;
         }
         self.image_type_limit.unwrap_or(usize::MAX)

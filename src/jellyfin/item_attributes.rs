@@ -382,7 +382,8 @@ impl Item {
         let (mut image_tags, mut backdrop_image_tags) = (BTreeMap::new(), Vec::new());
         let mut image_blur_hashes: BTreeMap<Text<'_>, BTreeMap<String, Text<'_>>> = BTreeMap::new();
         let limit = view.shape.image_limit("Backdrop");
-        let images: Vec<ImageRef<'_>> = self.images.as_ref().map_or_else(Vec::new, |images| images.borrow(|v| v.iter().map(ImageRef::from).collect()));
+        // Parsed once and kept: `PrimaryImageAspectRatio` reads the same images.
+        let images: Vec<ImageRef<'_>> = self.images.as_ref().map_or_else(Vec::new, |images| images.iter().map(ImageRef::from).collect());
         for image in images {
             let kind = image.kind;
             if view.shape.image_limit(&kind) == 0 || (&*kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
