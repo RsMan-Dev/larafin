@@ -58,7 +58,7 @@ pub use self::builder::{
 /// What the framework's search crate reads from conditions, orders, and queries. `laravel`
 /// doesn't export them.
 pub use self::builder::{
-    BuilderInternals, ColumnTest, ConditionInternals, ExprInternals, Operator, OrderInternals, Test,
+    BuilderInternals, ColumnTest, ConditionInternals, ExprInternals, Logic, Operator, OrderInternals, Test,
 };
 pub(crate) use self::builder::{ColumnName, ExprKind, On, Requalify, SourceKind, row_number};
 pub(crate) use self::builder::{Creates, Entries, InlineColumn, Loader, Timestamps};

@@ -36,11 +36,25 @@ pub enum Test<'a> {
     },
 }
 
+/// How a [`Condition`] combines others, as [`ConditionInternals::logic`] reads it.
+#[derive(Debug, Clone, Copy)]
+pub enum Logic<'a> {
+    /// `&`, or `all`: each condition holds. Empty means true.
+    All(&'a [Condition]),
+    /// `|`, or `any`: one condition holds. Empty means false.
+    Any(&'a [Condition]),
+    /// `!`: the condition doesn't hold.
+    Not(&'a Condition),
+}
+
 /// Reads a [`Condition`] on one column.
 pub trait ConditionInternals {
     /// The condition as a test of one column against values, or `None` for any other
     /// condition, such as `like`, `has`, `db::raw!`, or a combination with `&`, `|`, or `!`.
     fn column_test(&self) -> Option<ColumnTest<'_>>;
+
+    /// The condition as a combination of others, or `None` for a condition on its own.
+    fn logic(&self) -> Option<Logic<'_>>;
 }
 
 /// Builds the text matches of an [`Expr`].
@@ -111,6 +125,16 @@ impl ConditionInternals for Condition {
             column,
             test,
         })
+    }
+
+    fn logic(&self) -> Option<Logic<'_>> {
+        match &self.0 {
+            ConditionKind::All(items) => Some(Logic::All(items)),
+            ConditionKind::Any(items) => Some(Logic::Any(items)),
+            ConditionKind::Not(condition) => Some(Logic::Not(condition)),
+            ConditionKind::Typed(condition, _) => condition.logic(),
+            _ => None,
+        }
     }
 }
 

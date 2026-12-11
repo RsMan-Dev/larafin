@@ -2589,8 +2589,6 @@ dependencies = [
 [[package]]
 name = "laravel-rust-model-macros"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8977bf107243e280ee0e85ac6aafb1049159852f0e865aac9fbc521469bc38f"
 dependencies = [
  "laravel-rust-macro-support",
  "pluralizer",
@@ -2714,8 +2712,6 @@ dependencies = [
 [[package]]
 name = "laravel-rust-search"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91558603c67370758f4048bc5a2df0ee937cad38733b9367fba9ff877e1ffadd"
 dependencies = [
  "futures-util",
  "hex",

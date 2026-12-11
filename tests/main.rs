@@ -75,6 +75,7 @@ mod user_settings_keys;
 mod user_views_options;
 mod web_android;
 mod web;
+mod search_logic;
 mod web_wrappers;
 
 /// The loaded extensions are a process-wide registry: the tests that load some take turns.

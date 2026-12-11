@@ -70,3 +70,5 @@ codegen-units = 1
 laravel-rust = { path = "patches/laravel-rust" }
 laravel-rust-database = { path = "patches/laravel-rust-database" }
 laravel-rust-core = { path = "patches/laravel-rust-core" }
+laravel-rust-search = { path = "patches/laravel-rust-search" }
+laravel-rust-model-macros = { path = "patches/laravel-rust-model-macros" }

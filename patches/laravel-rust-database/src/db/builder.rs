@@ -22,7 +22,7 @@ pub use self::expr::{
     Operator, Order, OrderColumn, Raw, Search, Selection, Source, Values, Vector, all, any, col, excluded, exists,
     expr, random, search, vector,
 };
-pub use self::internals::{BuilderInternals, ColumnTest, ConditionInternals, ExprInternals, OrderInternals, Test};
+pub use self::internals::{BuilderInternals, ColumnTest, ConditionInternals, ExprInternals, Logic, OrderInternals, Test};
 pub(crate) use self::model::{Creates, Entries, InlineColumn, Loader, Timestamps};
 
 pub(crate) use self::expr::{ColumnName, ExprKind, Requalify, SourceKind, row_number};
