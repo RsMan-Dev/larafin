@@ -441,3 +441,24 @@ async fn embedded_orders_by_year(app: Application) -> laravel::Result<()> {
     })
     .await
 }
+
+/// `order_by` a name sorts across segments: each create is its own commit, so the names of two segments interleave,
+/// one name is in both, and an item with no name sorts first.
+#[laravel::test(app = embedded_app)]
+async fn embedded_orders_by_name_across_segments(app: Application) -> laravel::Result<()> {
+    app.scope(|| async {
+        create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+        for (n, name) in [(401, "Delta"), (402, "Bravo"), (403, "Echo")] {
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+        }
+        for (n, name) in [(404, "Charlie"), (405, "Bravo"), (406, "Alpha"), (407, "")] {
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+        }
+        let asc = Item::search("").order_by(Item::sort_name.asc()).keys().await?;
+        assert_eq!(asc, [uid(407), uid(406), uid(402), uid(405), uid(404), uid(401), uid(403)]);
+        let desc = Item::search("").order_by(Item::sort_name.desc()).keys().await?;
+        assert_eq!(desc, [uid(403), uid(401), uid(404), uid(402), uid(405), uid(406), uid(407)]);
+        Ok(())
+    })
+    .await
+}
