@@ -65,7 +65,8 @@ impl From<&Item> for ItemDocument {
             open_access: item.open_access,
             primary_version_id: item.primary_version_id,
             owner_id: item.owner_id,
-            suffixes: suffixes(&item.search_name),
+            // The database engine matches the original title by substring too.
+            suffixes: suffixes(&format!("{} {}", item.search_name, item.original_title.as_deref().map(Item::search_key).unwrap_or_default())),
             initial: initial_code(&item.sort_name),
         }
     }
