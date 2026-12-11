@@ -1,5 +1,4 @@
 //! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
-use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 use std::ops::Bound;
@@ -29,7 +28,6 @@ const ANALYZER: &str = "embedded";
 const WRITER_BYTES: usize = 50_000_000;
 /// The framework's default window when a search has no limit.
 const DEFAULT_LIMIT: u64 = 1_000;
-const COMMIT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
 /// Text fields matched by prefix or exact term only: their dictionaries are large, a typo there matches too much.
 const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
 
@@ -43,20 +41,9 @@ struct Shard {
     index: Tantivy,
     writer: Mutex<IndexWriter>,
     reader: IndexReader,
-    /// Writes not committed yet: a commit per write costs an fsync and a segment, so they wait for the next search or tick.
-    dirty: AtomicBool,
     /// Each live segment's names and keys, decoded once: a segment never changes, and a lookup in its
     /// dictionary decompresses a whole block, where an array is read in nanoseconds.
     names: Mutex<HashMap<SegmentId, Decoded>>,
-}
-
-/// A process that ends between two ticks, such as `search:import`, still keeps its last writes.
-impl Drop for Shard {
-    fn drop(&mut self) {
-        if *self.dirty.get_mut() && let Ok(writer) = self.writer.get_mut() && let Err(error) = writer.commit() {
-            tracing::error!("the embedded search could not commit: {error}");
-        }
-    }
 }
 
 /// A segment's names, cleaned by `Item::search_key`, and keys, by ordinal.
@@ -456,17 +443,8 @@ impl Embedded {
         built.tokenizers().register(ANALYZER, analyzer());
         let writer = built.writer_with_num_threads(1, WRITER_BYTES)?;
         let reader = built.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, dirty: AtomicBool::new(false), names: Mutex::new(HashMap::new()) });
+        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, names: Mutex::new(HashMap::new()) });
         shards.insert(index.name.clone(), shard.clone());
-        // Commits the pending writes twice a second, so a write reaches the disk without waiting for a search.
-        let pending = Arc::downgrade(&shard);
-        std::thread::spawn(move || loop {
-            std::thread::sleep(COMMIT_EVERY);
-            let Some(shard) = pending.upgrade() else { break };
-            if let Err(error) = commit_pending(&shard) {
-                tracing::error!("the embedded search could not commit: {error}");
-            }
-        });
         Ok(Some(shard))
     }
 
@@ -486,32 +464,14 @@ fn writer(shard: &Shard) -> laravel::Result<std::sync::MutexGuard<'_, IndexWrite
     shard.writer.lock().map_err(|_| laravel::Error::msg("the embedded search writer is poisoned"))
 }
 
-/// Applies `change` and leaves it for the next commit.
-fn write(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
+/// Applies `change`, commits it and shows it to the searches before returning: the framework
+/// calls the engine once the database transaction commits, so the index follows it at once.
+fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
     let mut writer = writer(shard)?;
     change(&mut writer)?;
-    shard.dirty.store(true, AtomicOrdering::Release);
+    writer.commit()?;
+    shard.reader.reload()?;
     Ok(())
-}
-
-/// Commits the pending writes, if any, and shows them to the searches.
-fn commit_pending(shard: &Shard) -> laravel::Result<()> {
-    if !shard.dirty.load(AtomicOrdering::Acquire) {
-        return Ok(());
-    }
-    let mut writer = writer(shard)?;
-    // Cleared only once the searches see the commit: a search that finds it clear may skip the lock.
-    if shard.dirty.load(AtomicOrdering::Acquire) {
-        writer.commit()?;
-        shard.reader.reload()?;
-        shard.dirty.store(false, AtomicOrdering::Release);
-    }
-    Ok(())
-}
-
-fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
-    write(shard, change)?;
-    commit_pending(shard)
 }
 
 impl Engine for Embedded {
@@ -526,7 +486,7 @@ impl Engine for Embedded {
             let schema = shard.index.schema();
             let key = schema.get_field(KEY)?;
             let rows = documents.iter().map(|source| document(index, &schema, source)).collect::<laravel::Result<Vec<_>>>()?;
-            write(&shard, |writer| {
+            commit(&shard, |writer| {
                 for (source, row) in documents.iter().zip(rows) {
                     writer.delete_term(Term::from_field_text(key, &key_text(&source.key)));
                     writer.add_document(row)?;
@@ -542,7 +502,7 @@ impl Engine for Embedded {
         self.run(index, false, move |shard, _| {
             let Some(shard) = shard else { return Ok(()) };
             let key = shard.index.schema().get_field(KEY)?;
-            write(&shard, |writer| {
+            commit(&shard, |writer| {
                 keys.iter().for_each(|text| {
                     writer.delete_term(Term::from_field_text(key, text));
                 });
@@ -559,7 +519,6 @@ impl Engine for Embedded {
         let search = search.clone();
         self.run(index, false, move |shard, index| {
             let Some(shard) = shard else { return Ok(hits(Vec::new(), 0)) };
-            commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
             let query = query(index, &schema, &search)?;
@@ -571,7 +530,8 @@ impl Engine for Embedded {
                 .collect::<laravel::Result<_>>()?;
             let names = segment_names(&shard, &searcher, &sorted)?;
             let ranked = sorted.is_empty();
-            let limit = search.limit.unwrap_or(DEFAULT_LIMIT);
+            // A window wider than the index holds nothing more: tantivy sizes its heap by the limit.
+            let limit = search.limit.unwrap_or(DEFAULT_LIMIT).min(searcher.num_docs());
             let count = Count;
             if limit == 0 {
                 let total = searcher.search(&query, &count)?;
@@ -594,11 +554,13 @@ impl Engine for Embedded {
                 }
             });
             let (total, found) = searcher.search(&query, &(count, top))?;
+            // One key column per segment: opening it reads its header, too slow to repeat per hit.
+            let columns: Vec<Option<StrColumn>> = searcher.segment_readers().iter().map(|segment| segment.fast_fields().str(KEY).ok().flatten()).collect();
             let keys: Vec<Json> = found
                 .into_iter()
                 .map(|(_, at)| {
                     let segment = searcher.segment_reader(at.segment_ord);
-                    let column = segment.fast_fields().str(KEY).ok().flatten();
+                    let column = columns[at.segment_ord as usize].as_ref();
                     let ord = column.and_then(|column| column.ords().first(at.doc_id));
                     let key = names.get(&segment.segment_id()).zip(ord).and_then(|(decoded, ord)| decoded.keys.get(ord as usize));
                     Json::String(key.map(|key| key.to_string()).unwrap_or_default())
