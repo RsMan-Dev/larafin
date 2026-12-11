@@ -15,6 +15,11 @@ pub(crate) fn suffixes(key: &str) -> String {
     words.into_iter().collect::<Vec<_>>().join(" ")
 }
 
+/// The code of the first character, 0 for an empty name: the search engine compares it with `initial`, a number.
+pub(crate) fn initial_code(sort_name: &str) -> i64 {
+    sort_name.chars().next().map_or(0, |c| i64::from(u32::from(c)))
+}
+
 /// The marks of `Item` move here: a model with a search document carries none.
 #[derive(search::Document)]
 pub(crate) struct ItemDocument {
@@ -42,6 +47,8 @@ pub(crate) struct ItemDocument {
     owner_id: Option<Uuid>,
     #[search]
     suffixes: String,
+    #[search(filterable)]
+    initial: i64,
 }
 
 impl From<&Item> for ItemDocument {
@@ -59,6 +66,7 @@ impl From<&Item> for ItemDocument {
             primary_version_id: item.primary_version_id,
             owner_id: item.owner_id,
             suffixes: suffixes(&item.search_name),
+            initial: initial_code(&item.sort_name),
         }
     }
 }
@@ -82,7 +90,7 @@ impl From<&Person> for PersonDocument {
 
 #[cfg(test)]
 mod tests {
-    use super::suffixes;
+    use super::{initial_code, suffixes};
 
     #[test]
     fn suffixes_index_the_word_ends() {
@@ -97,5 +105,12 @@ mod tests {
         assert_eq!(suffixes(""), "");
         assert_eq!(suffixes("été"), "");
         assert_eq!(suffixes("aaaa aaa"), "aaa");
+    }
+
+    #[test]
+    fn initial_is_the_first_character_code() {
+        assert_eq!(initial_code("sarah"), 's' as i64);
+        assert_eq!(initial_code("été"), 'é' as i64);
+        assert_eq!(initial_code(""), 0);
     }
 }

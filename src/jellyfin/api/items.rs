@@ -9,6 +9,7 @@ use serde::Serialize;
 
 use crate::config::server::server_id;
 use crate::jellyfin::api::browse::{PersonView, favorite_names};
+use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::defaults;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::base_item::{BaseItem, extends};
@@ -494,6 +495,15 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
     Ok(split_conditions(user, query, parent).await?.0)
 }
 
+/// The code of the one letter that a name bound compares as exactly as SQL does: the engine's `initial` is the
+/// first character's, and sort names compare by bytes (Postgres's column is "C"); `None` for any other bound.
+fn initial_of(bound: &str) -> Option<i64> {
+    let sort = Item::sort_filter(bound);
+    let mut chars = sort.chars();
+    let letter = chars.next().filter(|_| chars.next().is_none() && sort == bound.to_lowercase())?;
+    Some(i64::from(u32::from(letter)))
+}
+
 /// The SQL conditions, the ones the search engine runs too, and whether the engine's are all of the SQL ones but `visible`.
 async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Vec<Condition>, bool)> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
@@ -584,15 +594,27 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(ids) = query.exclude_item_ids.as_deref() {
         both(&mut conds, &mut engine, Item::id.is_not_in(csv_ids(ids)));
     }
+    // Dedicated engines only: `database` can't filter on `initial`, which is not a column.
+    let dedicated = !matches!(engine_driver().as_str(), "database" | "discard");
+    let letter = |bound: &str| initial_of(bound).filter(|_| dedicated);
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
+        if let Some(code) = letter(prefix) {
+            engine.push(col("initial").eq(code));
+        }
     }
     // Jellyfin compares these bounds, normalized as its SortName, with that SortName.
     if let Some(bound) = query.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
         conds.push(Item::sort_name.ge(Item::sort_filter(bound)));
+        if let Some(code) = letter(bound) {
+            engine.push(col("initial").ge(code));
+        }
     }
     if let Some(bound) = query.name_less_than.as_deref().filter(|n| !n.is_empty()) {
         conds.push(Item::sort_name.lt(Item::sort_filter(bound)));
+        if let Some(code) = letter(bound) {
+            engine.push(col("initial").lt(code));
+        }
     }
     if let Some(list) = query.years.as_deref() {
         both(&mut conds, &mut engine, Item::year.is_in(resources::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));

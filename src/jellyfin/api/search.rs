@@ -48,7 +48,7 @@ fn wants(query: &ItemQuery, kind: &str) -> bool {
 }
 
 /// The configured search engine's driver, such as `meilisearch`; `database` and `discard` answer with SQL.
-fn engine_driver() -> String {
+pub(crate) fn engine_driver() -> String {
     laravel::config().section::<laravel::config::search::Search>().engine.driver().to_owned()
 }
 

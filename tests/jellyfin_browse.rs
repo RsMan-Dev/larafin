@@ -322,6 +322,28 @@ async fn name_lists_count_items_and_carry_jellyfin_fields(app: Application) -> l
 }
 
 #[laravel::test]
+async fn name_bounds_with_a_term_keep_their_results(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    for name in ["Star Wars", "Stargate", "The Star", "Alien Star", "2001 Star"] {
+        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+    }
+    let token = token(&app, &user).await;
+    let names = |path: &str| {
+        let (app, token) = (&app, &token);
+        let path = path.to_owned();
+        async move {
+            let body = app.get(path).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().json();
+            body["Items"].as_array().unwrap().iter().map(|i| i["Name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(names("/Items?Recursive=true&SearchTerm=star&NameStartsWith=S&SortBy=SortName").await, ["Star Wars", "Stargate", "The Star"]);
+    assert_eq!(names("/Items?Recursive=true&SearchTerm=star&NameLessThan=A&SortBy=SortName").await, ["2001 Star"]);
+    assert_eq!(names("/Items?Recursive=true&SearchTerm=star&NameStartsWithOrGreater=s&SortBy=SortName").await, ["Star Wars", "Stargate", "The Star"]);
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_year_and_name_bounds_and_sort_by_critic_rating(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
