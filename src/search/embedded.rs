@@ -1,5 +1,4 @@
 //! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
-use std::cell::OnceCell;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
@@ -15,7 +14,8 @@ use tantivy::query::{AllQuery, BooleanQuery, ExistsQuery, FuzzyTermQuery, Occur,
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
-use tantivy::{DocId, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
+use tantivy::index::SegmentId;
+use tantivy::{DocId, Searcher, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
 
 use crate::config::search::EmbeddedSearch;
 use crate::models::Item;
@@ -45,6 +45,16 @@ struct Shard {
     reader: IndexReader,
     /// Writes not committed yet: a commit per write costs an fsync and a segment, so they wait for the next search or tick.
     dirty: AtomicBool,
+    /// Each live segment's names and keys, decoded once: a segment never changes, and a lookup in its
+    /// dictionary decompresses a whole block, where an array is read in nanoseconds.
+    names: Mutex<HashMap<SegmentId, Decoded>>,
+}
+
+/// A segment's names, cleaned by `Item::search_key`, and keys, by ordinal.
+#[derive(Clone, Default)]
+struct Decoded {
+    names: Arc<Vec<Box<str>>>,
+    keys: Arc<Vec<Box<str>>>,
 }
 
 #[derive(Clone)]
@@ -347,15 +357,35 @@ fn read_text(column: &StrColumn, doc: DocId) -> Option<String> {
     Some(text)
 }
 
-/// The rank of each name of a segment, by its ordinal: the dictionary read in one pass, where a lookup per hit decodes a block.
-fn name_ranks(column: &StrColumn, key: &str) -> Vec<u8> {
-    let mut ranks = Vec::with_capacity(column.num_terms());
+/// The names of a segment by ordinal, read in one pass: a lookup per hit would decode a dictionary block each time.
+fn decode(segment: &SegmentReader, field: &str) -> Arc<Vec<Box<str>>> {
+    Arc::new(segment.fast_fields().str(field).ok().flatten().map(|column| decode_column(&column)).unwrap_or_default())
+}
+
+fn decode_column(column: &StrColumn) -> Vec<Box<str>> {
+    let mut out = Vec::with_capacity(column.num_terms());
     if let Ok(mut names) = column.dictionary().stream() {
         while names.advance() {
-            ranks.push(name_rank(std::str::from_utf8(names.key()).unwrap_or_default(), key));
+            out.push(String::from_utf8_lossy(names.key()).into());
         }
     }
-    ranks
+    out
+}
+
+/// The names of each segment `searcher` reads, decoded on their first search; the merged-away segments are dropped.
+fn segment_names(shard: &Shard, searcher: &Searcher) -> laravel::Result<HashMap<SegmentId, Decoded>> {
+    let mut cache = shard.names.lock().map_err(|_| laravel::Error::msg("the embedded search names are poisoned"))?;
+    let live: HashMap<SegmentId, Decoded> = searcher
+        .segment_readers()
+        .iter()
+        .map(|segment| {
+            let id = segment.segment_id();
+            let decoded = cache.get(&id).cloned().unwrap_or_else(|| Decoded { names: decode(segment, NAME), keys: decode(segment, KEY) });
+            (id, decoded)
+        })
+        .collect();
+    *cache = live.clone();
+    Ok(live)
 }
 
 /// Jellyfin's `score` for a name the index holds already cleaned by `Item::search_key`, without its allocations.
@@ -407,7 +437,7 @@ impl Embedded {
         built.tokenizers().register(ANALYZER, analyzer());
         let writer = built.writer_with_num_threads(1, WRITER_BYTES)?;
         let reader = built.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, dirty: AtomicBool::new(false) });
+        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, dirty: AtomicBool::new(false), names: Mutex::new(HashMap::new()) });
         shards.insert(index.name.clone(), shard.clone());
         // Commits the pending writes twice a second, so a write reaches the disk without waiting for a search.
         let pending = Arc::downgrade(&shard);
@@ -513,6 +543,7 @@ impl Engine for Embedded {
             commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
+            let names = segment_names(&shard, &searcher)?;
             let query = query(index, &schema, &search)?;
             let key = Item::search_key(&search.terms);
             let sorted: Vec<Sorted> = search
@@ -527,19 +558,16 @@ impl Engine for Embedded {
                 let total = searcher.search(&query, &count)?;
                 return Ok(Hits::new(Vec::new(), total as u64));
             }
+            let segments = names.clone();
             let top = TopDocs::with_limit(limit as usize).and_offset(search.offset as usize).tweak_score(move |segment: &SegmentReader| {
                 let fields = segment.fast_fields();
-                let names = fields.str(NAME).ok().flatten().filter(|_| ranked);
+                let column = fields.str(NAME).ok().flatten().filter(|_| ranked);
+                let decoded = segments.get(&segment.segment_id()).map(|decoded| decoded.names.clone()).unwrap_or_default();
                 let (high, low) = (fields.u64(KEY_HIGH).ok(), fields.u64(KEY_LOW).ok());
                 let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
                 let (key, sorted) = (key.clone(), sorted.clone());
-                // Built at the segment's first hit, so a segment without one reads no name.
-                let ranks = OnceCell::new();
                 move |doc: DocId, _score| {
-                    let rank = names.as_ref().map_or(0, |names| {
-                        let ranks = ranks.get_or_init(|| name_ranks(names, &key));
-                        names.ords().first(doc).and_then(|ord| ranks.get(ord as usize).copied()).unwrap_or(50)
-                    });
+                    let rank = column.as_ref().map_or(0, |column| column.ords().first(doc).and_then(|ord| decoded.get(ord as usize)).map_or(50, |name| name_rank(name, &key)));
                     let order = sorted.iter().zip(&readers).map(|(sorted, reader)| Key { value: cell(reader.as_ref(), doc), descending: sorted.descending }).collect();
                     let half = |column: &Option<Column<u64>>| column.as_ref().and_then(|column| column.first(doc)).unwrap_or(0);
                     (rank, order, Reverse((half(&high), half(&low)))) as Rank
@@ -549,8 +577,11 @@ impl Engine for Embedded {
             let keys = hits
                 .into_iter()
                 .map(|(_, at)| {
-                    let column = searcher.segment_reader(at.segment_ord).fast_fields().str(KEY).ok().flatten();
-                    Json::String(column.and_then(|column| read_text(&column, at.doc_id)).unwrap_or_default())
+                    let segment = searcher.segment_reader(at.segment_ord);
+                    let column = segment.fast_fields().str(KEY).ok().flatten();
+                    let ord = column.and_then(|column| column.ords().first(at.doc_id));
+                    let key = names.get(&segment.segment_id()).zip(ord).and_then(|(decoded, ord)| decoded.keys.get(ord as usize));
+                    Json::String(key.map(|key| key.to_string()).unwrap_or_default())
                 })
                 .collect();
             Ok(Hits::new(keys, total as u64))
