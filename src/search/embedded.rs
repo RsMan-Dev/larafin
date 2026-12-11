@@ -1,5 +1,5 @@
 //! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
-use std::cell::RefCell;
+use std::cell::OnceCell;
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
@@ -22,13 +22,14 @@ use crate::models::Item;
 
 const KEY: &str = "__key";
 const NAME: &str = "__name";
+/// The key as a 128-bit number in two halves: ties break on it without reading a string per hit.
+const KEY_HIGH: &str = "__key_high";
+const KEY_LOW: &str = "__key_low";
 const ANALYZER: &str = "embedded";
 const WRITER_BYTES: usize = 50_000_000;
 /// The framework's default window when a search has no limit.
 const DEFAULT_LIMIT: u64 = 1_000;
 const COMMIT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
-/// Keys tie-break as fixed arrays, so a key longer than this is refused rather than misordered.
-const KEY_BYTES: usize = 64;
 /// Text fields matched by prefix or exact term only: their dictionaries are large, a typo there matches too much.
 const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
 
@@ -84,6 +85,8 @@ fn name_field(index: &Index) -> Option<&Field> {
 fn schema(index: &Index) -> Schema {
     let mut builder = Schema::builder();
     builder.add_text_field(KEY, STRING | STORED | FAST);
+    builder.add_u64_field(KEY_HIGH, FAST);
+    builder.add_u64_field(KEY_LOW, FAST);
     if name_field(index).is_some() {
         builder.add_text_field(NAME, STRING | FAST);
     }
@@ -107,6 +110,25 @@ fn schema(index: &Index) -> Schema {
         }
     }
     builder.build()
+}
+
+/// The key's order as a number: a UUID's 128 bits, an integer's value, otherwise its first 16 bytes.
+// shortcut: two string keys sharing their first 16 bytes tie, which no UUID or integer key does.
+fn key_order(key: &Json) -> u128 {
+    if let Some(n) = key.as_i64() {
+        return u128::from((n as u64) ^ (1 << 63)) << 64;
+    }
+    let text = key_text(key);
+    let hex: String = text.chars().filter(|c| *c != '-').collect();
+    if hex.len() == 32 {
+        if let Ok(n) = u128::from_str_radix(&hex, 16) {
+            return n;
+        }
+    }
+    let mut bytes = [0; 16];
+    let len = text.len().min(16);
+    bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
+    u128::from_be_bytes(bytes)
 }
 
 fn key_text(key: &Json) -> String {
@@ -154,11 +176,10 @@ fn add_value(document: &mut TantivyDocument, schema: &Schema, name: &str, kind: 
 
 fn document(index: &Index, schema: &Schema, source: &Document) -> laravel::Result<TantivyDocument> {
     let mut out = TantivyDocument::default();
-    let key = key_text(&source.key);
-    if key.len() > KEY_BYTES {
-        return Err(laravel::Error::msg(format!("the embedded engine keys are at most {KEY_BYTES} bytes, `{key}` is longer")));
-    }
-    out.add_text(schema.get_field(KEY)?, key);
+    out.add_text(schema.get_field(KEY)?, key_text(&source.key));
+    let order = key_order(&source.key);
+    out.add_u64(schema.get_field(KEY_HIGH)?, (order >> 64) as u64);
+    out.add_u64(schema.get_field(KEY_LOW)?, order as u64);
     if let Some(name) = name_field(index) {
         // Stored cleaned, as Jellyfin's score reads it, so a search compares without cleaning each document again.
         let text = source.fields.get(name.name).and_then(Json::as_str).map(Item::search_key).unwrap_or_default();
@@ -303,7 +324,7 @@ impl PartialOrd for Key {
 }
 
 /// The collector's sort key: the score, then each order's values, then the key, smallest first.
-type Rank = (u8, Vec<Key>, Reverse<[u8; KEY_BYTES]>);
+type Rank = (u8, Vec<Key>, Reverse<(u64, u64)>);
 
 /// A field to order by, read from each segment's fast fields.
 #[derive(Clone)]
@@ -326,12 +347,15 @@ fn read_text(column: &StrColumn, doc: DocId) -> Option<String> {
     Some(text)
 }
 
-/// The text of `doc` written into `out`, reusing its buffer: empty when the document has none.
-fn read_into(column: &StrColumn, doc: DocId, out: &mut String) {
-    out.clear();
-    if let Some(ord) = column.ords().first(doc) {
-        let _ = column.ord_to_str(ord, out);
+/// The rank of each name of a segment, by its ordinal: the dictionary read in one pass, where a lookup per hit decodes a block.
+fn name_ranks(column: &StrColumn, key: &str) -> Vec<u8> {
+    let mut ranks = Vec::with_capacity(column.num_terms());
+    if let Ok(mut names) = column.dictionary().stream() {
+        while names.advance() {
+            ranks.push(name_rank(std::str::from_utf8(names.key()).unwrap_or_default(), key));
+        }
     }
+    ranks
 }
 
 /// Jellyfin's `score` for a name the index holds already cleaned by `Item::search_key`, without its allocations.
@@ -427,13 +451,11 @@ fn commit_pending(shard: &Shard) -> laravel::Result<()> {
         return Ok(());
     }
     let mut writer = writer(shard)?;
-    if shard.dirty.swap(false, AtomicOrdering::AcqRel) {
-        if let Err(error) = writer.commit() {
-            shard.dirty.store(true, AtomicOrdering::Release);
-            return Err(error.into());
-        }
-        drop(writer);
+    // Cleared only once the searches see the commit: a search that finds it clear may skip the lock.
+    if shard.dirty.load(AtomicOrdering::Acquire) {
+        writer.commit()?;
         shard.reader.reload()?;
+        shard.dirty.store(false, AtomicOrdering::Release);
     }
     Ok(())
 }
@@ -507,33 +529,30 @@ impl Engine for Embedded {
             }
             let top = TopDocs::with_limit(limit as usize).and_offset(search.offset as usize).tweak_score(move |segment: &SegmentReader| {
                 let fields = segment.fast_fields();
-                let names = fields.str(NAME).ok().flatten();
-                let keys = fields.str(KEY).ok().flatten();
+                let names = fields.str(NAME).ok().flatten().filter(|_| ranked);
+                let (high, low) = (fields.u64(KEY_HIGH).ok(), fields.u64(KEY_LOW).ok());
                 let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
                 let (key, sorted) = (key.clone(), sorted.clone());
-                let (name, text) = (RefCell::new(String::new()), RefCell::new(String::new()));
+                // Built at the segment's first hit, so a segment without one reads no name.
+                let ranks = OnceCell::new();
                 move |doc: DocId, _score| {
-                    let rank = match names.as_ref().filter(|_| ranked) {
-                        Some(names) => {
-                            let mut name = name.borrow_mut();
-                            read_into(names, doc, &mut name);
-                            name_rank(&name, &key)
-                        }
-                        None => 0,
-                    };
+                    let rank = names.as_ref().map_or(0, |names| {
+                        let ranks = ranks.get_or_init(|| name_ranks(names, &key));
+                        names.ords().first(doc).and_then(|ord| ranks.get(ord as usize).copied()).unwrap_or(50)
+                    });
                     let order = sorted.iter().zip(&readers).map(|(sorted, reader)| Key { value: cell(reader.as_ref(), doc), descending: sorted.descending }).collect();
-                    let mut bytes = [0; KEY_BYTES];
-                    if let Some(column) = &keys {
-                        let mut text = text.borrow_mut();
-                        read_into(column, doc, &mut text);
-                        let len = text.len().min(KEY_BYTES);
-                        bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
-                    }
-                    (rank, order, Reverse(bytes)) as Rank
+                    let half = |column: &Option<Column<u64>>| column.as_ref().and_then(|column| column.first(doc)).unwrap_or(0);
+                    (rank, order, Reverse((half(&high), half(&low)))) as Rank
                 }
             });
             let (total, hits) = searcher.search(&query, &(count, top))?;
-            let keys = hits.into_iter().map(|((_, _, Reverse(bytes)), _)| Json::String(String::from_utf8_lossy(&bytes).trim_end_matches('\0').to_owned())).collect();
+            let keys = hits
+                .into_iter()
+                .map(|(_, at)| {
+                    let column = searcher.segment_reader(at.segment_ord).fast_fields().str(KEY).ok().flatten();
+                    Json::String(column.and_then(|column| read_text(&column, at.doc_id)).unwrap_or_default())
+                })
+                .collect();
             Ok(Hits::new(keys, total as u64))
         })
         .await

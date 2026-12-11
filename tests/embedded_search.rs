@@ -185,7 +185,7 @@ where
     Ok(())
 }
 
-/// 500 items: names of a small word list, a year and a genre, from a fixed sequence.
+/// 8000 items: names of a small word list, a year and a genre, from a fixed sequence.
 async fn seed_bench() -> laravel::Result<()> {
     const WORDS: [&str; 16] = ["The", "Dark", "Matrix", "Matrimony", "Night", "Road", "Star", "Lost", "City", "Ocean", "Red", "Garden", "Secret", "Silent", "Hunter", "Winter"];
     const GENRES: [&str; 4] = ["Sci-Fi", "Action", "Drama", "Comedy"];
@@ -199,7 +199,7 @@ async fn seed_bench() -> laravel::Result<()> {
         }
     };
     create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-    for n in 0..500u128 {
+    for n in 0..8000u128 {
         let count = 1 + next() % 3;
         let name = (0..count).map(|_| WORDS[next() % WORDS.len()]).collect::<Vec<_>>().join(" ");
         let year = 1950 + (next() % 75) as i32;
@@ -211,6 +211,7 @@ async fn seed_bench() -> laravel::Result<()> {
 
 async fn bench() -> laravel::Result<()> {
     for term in ["ma", "matr", "matrix", "matirx", "the dark", "zzzz"] {
+        println!("{term}: {} hits", Item::search(term).limit(10000).keys().await?.len());
         timed(term, || Item::search(term).limit(100).keys()).await?;
     }
     Ok(())
@@ -223,8 +224,8 @@ async fn embedded_bench(app: Application) -> laravel::Result<()> {
     app.scope(seed_bench).await?;
     println!("seed+index {:?}", started.elapsed());
     // Each create was written to the index without a commit of its own: the search commits them first.
-    let indexed = app.scope(|| Item::search("").limit(1000).keys()).await?;
-    assert_eq!(indexed.len(), 500);
+    let indexed = app.scope(|| Item::search("").limit(10000).keys()).await?;
+    assert_eq!(indexed.len(), 8000);
     let started = Instant::now();
     app.command("search:import Item").await.assert_successful();
     println!("import {:?}", started.elapsed());
