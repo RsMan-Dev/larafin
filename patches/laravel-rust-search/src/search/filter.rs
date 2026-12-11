@@ -77,8 +77,7 @@ pub enum Expression {
 }
 
 impl Operator {
-    /// The operator for a `!` pushed to a comparison. A null field fails `Eq`..`Ge` and `In`, so
-    /// only `Ne` and `NotIn` need the engine to exclude nulls.
+    /// The operator for a `!` pushed to a comparison.
     const fn negated(self) -> Self {
         match self {
             Self::Eq => Self::Ne,

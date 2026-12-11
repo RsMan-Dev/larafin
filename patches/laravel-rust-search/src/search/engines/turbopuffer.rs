@@ -441,8 +441,7 @@ fn expression_json(index: &Index, expression: &Expression) -> Json {
     }
 }
 
-/// A comparison. An array field matches when one of its values does, and `ne` and `is_not_in`
-/// also require the field not to be null, as SQL does.
+/// A comparison. An array field matches when one of its values does.
 fn comparison(index: &Index, filter: &Filter) -> Json {
     let name = if filter.field == index.key {
         "id"
@@ -464,12 +463,7 @@ fn comparison(index: &Index, filter: &Filter) -> Json {
         (Operator::Gt, _) => "Gt",
         (Operator::Ge, _) => "Gte",
     };
-    let condition = json!([name, operator, filter.value]);
-    if matches!(filter.operator, Operator::Ne | Operator::NotIn) {
-        json!(["And", [condition, [name, "NotEq", null]]])
-    } else {
-        condition
-    }
+    json!([name, operator, filter.value])
 }
 
 fn combine(operator: &str, mut items: Vec<Json>) -> Option<Json> {
@@ -521,9 +515,9 @@ mod tests {
         assert_eq!(
             expression_json(&index(), &expression),
             json!(["Or", [
-                ["And", [["x", "NotEq", 1], ["x", "NotEq", null]]],
+                ["x", "NotEq", 1],
                 ["tags", "Contains", 2],
-                ["And", [["tags", "NotContainsAny", [2]], ["tags", "NotEq", null]]],
+                ["tags", "NotContainsAny", [2]],
             ]])
         );
     }

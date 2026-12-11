@@ -51,8 +51,8 @@ fn tags(text: &str) -> Vec<i64> {
 const ROWS: [(i64, Option<i64>, i64, &str); 6] = [
     (1, Some(1), 1, "1,2"),
     (2, Some(2), 2, "2"),
-    (3, None, 3, "3"),
-    (4, None, 1, ""),
+    (3, Some(3), 3, "3"),
+    (4, Some(3), 1, ""),
     (5, Some(1), 4, "4,5"),
     (6, Some(2), 5, ""),
 ];

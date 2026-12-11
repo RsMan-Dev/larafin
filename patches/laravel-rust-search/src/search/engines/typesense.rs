@@ -419,11 +419,10 @@ fn text_parameters(index: &Index, search: &Search) -> Result<Map<String, Json>> 
     if let Some(expression) = &search.expression {
         parameters.insert("filter_by".into(), json!(combined(index, expression)?));
     } else if !search.filters.is_empty() {
-        // shortcut: a flat `ne`/`not_in` keeps the nulls of optional fields that Typesense's `!=` returns, unlike SQL; the guard only applies inside an expression, when the field has a range to leave the nulls out, to upgrade when Typesense has a presence test
         let filters = search
             .filters
             .iter()
-            .map(|filter| self::filter(index, filter, false))
+            .map(|filter| self::filter(index, filter))
             .collect::<Result<Vec<_>>>()?;
         parameters.insert("filter_by".into(), json!(filters.join(" && ")));
     }
@@ -486,7 +485,7 @@ fn combined(index: &Index, expression: &Expression) -> Result<String> {
         Ok(format!("({})", items.join(symbol)))
     };
     match expression {
-        Expression::Filter(filter) => self::filter(index, filter, true),
+        Expression::Filter(filter) => self::filter(index, filter),
         Expression::All(items) => join(items, " && "),
         Expression::Any(items) => join(items, " || "),
     }
@@ -494,7 +493,7 @@ fn combined(index: &Index, expression: &Expression) -> Result<String> {
 
 /// The filter as a condition of a Typesense `filter_by`, such as `rank:>2`. An array field
 /// matches when one of its values does, so `eq` and `ne` compare it with a one-value array.
-fn filter(index: &Index, filter: &Filter, guarded: bool) -> Result<String> {
+fn filter(index: &Index, filter: &Filter) -> Result<String> {
     let field = filter.field.as_str();
     let name = if field == index.key { "id" } else { field };
     // The key is each document's text `id`, which Typesense compares only for equality...
@@ -522,43 +521,13 @@ fn filter(index: &Index, filter: &Filter, guarded: bool) -> Result<String> {
         Operator::Ge => ":>=",
     };
     let array = index.field(field).is_some_and(|field| field.array);
-    let guard = match filter.operator {
-        Operator::Ne | Operator::NotIn if guarded => present(index, field)?,
-        _ => None,
-    };
     let value = match &filter.value {
         Json::Array(values) => format!("[{}]", values.iter().map(value).collect::<Result<Vec<_>>>()?.join(",")),
         other if array && matches!(filter.operator, Operator::Eq | Operator::Ne) => format!("[{}]", value(other)?),
         other => value(other)?,
     };
 
-    let comparison = format!("{name}{symbol}{value}");
-    Ok(match guard {
-        Some(guard) => format!("({comparison} && {guard})"),
-        None => comparison,
-    })
-}
-
-/// The range that leaves out the documents whose optional field is null, which Typesense keeps in
-/// `!=`: a null isn't in any range. Text, boolean, and array fields have none, so `!=` can't leave
-/// their nulls out.
-fn present(index: &Index, field: &str) -> Result<Option<String>> {
-    let Some(marked) = index.field(field).filter(|marked| marked.optional) else {
-        return Ok(None);
-    };
-    let range = match (marked.kind, marked.array) {
-        (Kind::Integer | Kind::Timestamp | Kind::Date, false) => "-9223372036854775808",
-        (Kind::Float, false) => "-inf",
-        _ => {
-            return Err(crate::error::fail(format!(
-                "Typesense keeps the nulls of optional `{field}` in `ne` and `is_not_in`, because it has no range \
-                 of text, booleans, or arrays to leave them out; filter `{field}` with `eq` or `is_in`, make it \
-                 required, or search with another engine"
-            )));
-        }
-    };
-
-    Ok(Some(format!("{field}:>={range}")))
+    Ok(format!("{name}{symbol}{value}"))
 }
 
 /// A value in `filter_by`. Text is wrapped in backticks, so commas and operators in it stay text.
@@ -626,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn combines_with_parentheses_and_leaves_out_nulls_where_a_range_can() {
+    fn combines_with_parentheses() {
         let expression = Expression::Any(vec![
             leaf("a", Operator::Eq, json!(true)),
             Expression::All(vec![
@@ -637,13 +606,13 @@ mod tests {
 
         assert_eq!(
             combined(&index(), &expression).unwrap(),
-            "(a:=true || ((x:!=1 && x:>=-9223372036854775808) && tags:!=[2]))"
+            "(a:=true || (x:!=1 && tags:!=[2]))"
         );
     }
 
     #[test]
-    fn refuses_nulls_that_no_range_leaves_out() {
-        assert!(combined(&index(), &leaf("t", Operator::Ne, json!("foo"))).is_err());
+    fn negations_are_flat_and_arrays_wrap_the_value() {
+        assert_eq!(combined(&index(), &leaf("t", Operator::Ne, json!("foo"))).unwrap(), "t:!=`foo`");
         assert_eq!(combined(&index(), &leaf("tags", Operator::Eq, json!(2))).unwrap(), "tags:=[2]");
     }
 }

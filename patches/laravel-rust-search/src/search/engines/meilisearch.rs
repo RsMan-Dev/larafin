@@ -341,8 +341,7 @@ fn combined(expression: &Expression) -> String {
     }
 }
 
-/// A comparison, such as `rank > 2`. Meilisearch matches `rank != 1` on a null or missing field,
-/// which SQL doesn't, so `ne` and `is_not_in` also require the field to exist and not be null.
+/// A comparison, such as `rank > 2`.
 fn comparison(filter: &Filter) -> String {
     match (filter.operator, &filter.value) {
         (Operator::Eq, Json::Null) => return format!("{} IS NULL", filter.field),
@@ -363,12 +362,7 @@ fn comparison(filter: &Filter) -> String {
         Json::Array(values) => format!("[{}]", values.iter().map(value).collect::<Vec<_>>().join(", ")),
         other => value(other),
     };
-    let field = &filter.field;
-    if matches!(filter.operator, Operator::Ne | Operator::NotIn) {
-        format!("({field} {symbol} {value} AND {field} IS NOT NULL AND {field} EXISTS)")
-    } else {
-        format!("{field} {symbol} {value}")
-    }
+    format!("{} {symbol} {value}", filter.field)
 }
 
 /// A value in a filter expression. Text is quoted, with `"` and `\` escaped.
@@ -394,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn combines_with_parentheses_and_keeps_nulls_out_of_negated_comparisons() {
+    fn combines_with_parentheses() {
         let expression = Expression::All(vec![
             Expression::Any(vec![
                 leaf("a", Operator::Eq, json!(true)),
@@ -406,7 +400,7 @@ mod tests {
 
         assert_eq!(
             combined(&expression),
-            "((a = true OR b = true) AND (x != 1 AND x IS NOT NULL AND x EXISTS) AND (tags NOT IN [2] AND tags IS NOT NULL AND tags EXISTS))"
+            "((a = true OR b = true) AND x != 1 AND tags NOT IN [2])"
         );
     }
 }
