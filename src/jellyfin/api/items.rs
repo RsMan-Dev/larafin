@@ -469,17 +469,33 @@ pub(crate) async fn parent_of(id: Uuid) -> laravel::Result<Parent> {
     Ok(Parent { id, special: kinds.into_iter().filter(|k| k == "BoxSet" || k == "Playlist").collect(), library })
 }
 
+async fn parent_in(query: &ItemQuery) -> laravel::Result<Option<Parent>> {
+    match query.parent_id.as_deref().and_then(parse_id) {
+        Some(id) => Ok(Some(parent_of(id).await?)),
+        None => Ok(None),
+    }
+}
+
 /// The user's filters as conditions on items, one per clause.
 pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Result<Vec<Condition>> {
-    let parent = match query.parent_id.as_deref().and_then(parse_id) {
-        Some(id) => Some(parent_of(id).await?),
-        None => None,
-    };
-    conditions_with(user, query, parent).await
+    conditions_with(user, query, parent_in(query).await?).await
+}
+
+/// The conditions the search engine runs for the query's filters without its term, when they cover all of the SQL
+/// ones but `visible`, and the user has no library or tag rule (SQL keeps those); `None` otherwise.
+pub(crate) async fn engine_conditions(user: &User, query: &ItemQuery) -> laravel::Result<Option<Vec<Condition>>> {
+    let query = ItemQuery { search_term: None, ..query.clone() };
+    let (_, engine, complete) = split_conditions(user, &query, parent_in(&query).await?).await?;
+    Ok((complete && !super::access::restricted(user)).then_some(engine))
 }
 
 /// `conditions` with the parent already read by `parent_of`.
 pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<Vec<Condition>> {
+    Ok(split_conditions(user, query, parent).await?.0)
+}
+
+/// The SQL conditions, the ones the search engine runs too, and whether the engine's are all of the SQL ones but `visible`.
+async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Vec<Condition>, bool)> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
     // The conditions the search engine runs itself, so that it returns only the keys that can pass.
     let mut engine = vec![Item::primary_version_id.is_null()];
@@ -598,7 +614,7 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
     }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        let mut found = engine.into_iter().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
+        let mut found = engine.iter().cloned().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
         // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
         // read apart so that an empty match leaves the filtered query nothing to scan.
         let shape = Item::sort_key(term);
@@ -626,7 +642,8 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
             _ => continue,
         });
     }
-    Ok(conds)
+    let complete = conds.len() == engine.len() + 1;
+    Ok((conds, engine, complete))
 }
 
 /// A condition that both SQL and the search engine run.

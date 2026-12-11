@@ -39,6 +39,7 @@ pub struct Item {
     #[default]
     #[serde(skip)]
     pub search_name: String,
+    #[search]
     #[serde(skip)]
     pub sort_name: String,
     #[search]
@@ -147,6 +148,7 @@ pub struct Item {
     /// A playlist anyone may read, not only those it is shared with.
     #[default]
     #[serde(skip)]
+    #[search(filterable)]
     pub open_access: bool,
     /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
     #[default]

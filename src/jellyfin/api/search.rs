@@ -1,15 +1,15 @@
 //! Jellyfin 12.4's search: its SQL provider's scored candidates, behind `/Items?SearchTerm` and `/Search/Hints`.
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::api::browse::{Named, PersonView, all_genres, all_studio_names, favorite_names, name_user_data};
-use crate::jellyfin::api::items::{ItemQuery, by_score, conditions};
+use crate::jellyfin::api::items::{ItemQuery, by_score, conditions, engine_conditions};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
-use crate::models::{Item, Person, User};
+use crate::models::{Item, Person, PlaylistUser, User};
 
 pub(crate) enum Hit {
     Item(Box<Item>),
@@ -47,30 +47,73 @@ fn wants(query: &ItemQuery, kind: &str) -> bool {
         && query.include_item_types.as_deref().is_none_or(|_| listed(&query.include_item_types))
 }
 
+/// The configured search engine's driver, such as `meilisearch`; `database` and `discard` answer with SQL.
+fn engine_driver() -> String {
+    laravel::config().section::<laravel::config::search::Search>().engine.driver().to_owned()
+}
+
+fn item_candidate(item: Item, key: &str) -> Candidate {
+    Candidate { score: score(&item.name, key), id: item.id.simple().to_string(), sort: item.sort_name.clone(), hit: Hit::Item(Box::new(item)) }
+}
+
+/// The engine's matches of `key` under `filters`, at most `limit`; the filters join by AND, as `filter` does.
+async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> laravel::Result<Vec<Item>> {
+    filters.into_iter().fold(Item::search(key), |search, c| search.filter(c)).limit(limit).get().await
+}
+
+/// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own.
+/// Playlists are searched apart, as their access rule is an OR that the engine's filters can't join.
+async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) -> laravel::Result<Vec<Candidate>> {
+    let with = |extra: Vec<Condition>| extra.into_iter().chain(engine.iter().cloned()).collect::<Vec<_>>();
+    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+    let owned = async {
+        if own.is_empty() { Ok(Vec::new()) } else { engine_search(key, with(vec![Item::kind.eq("Playlist"), Item::id.is_in(own)]), limit).await }
+    };
+    let (items, open, owned) = tokio::try_join!(
+        engine_search(key, with(vec![Item::kind.ne("Playlist")]), limit),
+        engine_search(key, with(vec![Item::kind.eq("Playlist"), Item::open_access.eq(true)]), limit),
+        owned,
+    )?;
+    let mut found: Vec<Candidate> = items.into_iter().chain(open).chain(owned).map(|i| item_candidate(i, key)).collect();
+    // A playlist both open and the user's comes back twice.
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found.dedup_by(|a, b| a.id == b.id);
+    Ok(found)
+}
+
 /// The provider's `limit` best matches of every kind: by score, ties by id, as `SqlSearchProvider` takes them.
 pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit: u64) -> laravel::Result<Vec<Candidate>> {
     let key = Item::search_key(term);
     if key.is_empty() {
         return Ok(Vec::new());
     }
-    let base = conditions(user, query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let items = by_score(base, term).order_by(Item::id).limit(limit).get().await?;
-    let mut found: Vec<Candidate> = items.into_iter().map(|i| Candidate { score: score(&i.name, &key), id: i.id.simple().to_string(), sort: i.sort_name.clone(), hit: Hit::Item(Box::new(i)) }).collect();
+    let engine = if matches!(engine_driver().as_str(), "database" | "discard") { None } else { engine_conditions(user, query).await? };
+    let mut found: Vec<Candidate> = match &engine {
+        Some(conds) => engine_items(user, &key, conds, limit).await?,
+        None => {
+            let base = conditions(user, query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
+            by_score(base, term).order_by(Item::id).limit(limit).get().await?.into_iter().map(|i| item_candidate(i, &key)).collect()
+        }
+    };
     // shortcut: the provider ranks before the other filters apply, here they narrow the items first; people, genres
     // and studios match none of them so they leave. Rank on the bare search if a client combines both.
     let mut bare = query.clone();
     (bare.search_term, bare.include_item_types, bare.exclude_item_types, bare.media_types) = (None, None, None, None);
     let narrowed = bare.has_filters();
     if !narrowed && wants(query, "Person") {
-        let people = Person::query()
-            .filter(Person::search_name.contains(&key) | Person::sort_name.contains(Item::sort_key(term)))
-            .order_by(db::expr(Person::search_name.eq(key.as_str())).desc())
-            .order_by(db::expr(Person::search_name.starts_with(&key)).desc())
-            .order_by(db::expr(Person::search_name.starts_with(&key) | Person::search_name.contains(format!("{key} "))).desc())
-            .order_by(Person::id)
-            .limit(limit)
-            .get()
-            .await?;
+        let people = if engine.is_some() {
+            Person::search(key.clone()).limit(limit).get().await?
+        } else {
+            Person::query()
+                .filter(Person::search_name.contains(&key) | Person::sort_name.contains(Item::sort_key(term)))
+                .order_by(db::expr(Person::search_name.eq(key.as_str())).desc())
+                .order_by(db::expr(Person::search_name.starts_with(&key)).desc())
+                .order_by(db::expr(Person::search_name.starts_with(&key) | Person::search_name.contains(format!("{key} "))).desc())
+                .order_by(Person::id)
+                .limit(limit)
+                .get()
+                .await?
+        };
         found.extend(people.into_iter().map(|p| Candidate { score: score(&p.name, &key), id: p.id.simple().to_string(), sort: p.name.clone(), hit: Hit::Person(p) }));
     }
     if !narrowed && wants(query, "Genre") {
