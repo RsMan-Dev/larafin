@@ -20,6 +20,8 @@ pub(crate) enum Hit {
 
 pub(crate) struct Candidate {
     pub(crate) score: u8,
+    /// The engine's place for the hit, which ranks exact words above typos within a score; 0 for SQL's.
+    pub(crate) rank: usize,
     id: String,
     /// Jellyfin's SortName: the item's, a person's own name, a genre's or studio's sort key.
     pub(crate) sort: String,
@@ -52,8 +54,8 @@ pub(crate) fn engine_driver() -> String {
     laravel::config().section::<laravel::config::search::Search>().engine.driver().to_owned()
 }
 
-fn item_candidate(item: Item, key: &str) -> Candidate {
-    Candidate { score: score(&item.name, key), id: item.id.simple().to_string(), sort: item.sort_name.clone(), hit: Hit::Item(Box::new(item)) }
+fn item_candidate(item: Item, key: &str, rank: usize) -> Candidate {
+    Candidate { score: score(&item.name, key), rank, id: item.id.simple().to_string(), sort: item.sort_name.clone(), hit: Hit::Item(Box::new(item)) }
 }
 
 /// The engine's matches of `key` under `filters`, at most `limit`; the filters join by AND, as `filter` does.
@@ -63,7 +65,9 @@ async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> larave
     if keys.is_empty() {
         return Ok(Vec::new());
     }
-    Item::query().filter(Item::id.is_in(keys)).get().await
+    let mut items = Item::query().filter(Item::id.is_in(keys.clone())).get().await?;
+    items.sort_by_key(|item| keys.iter().position(|k| *k == item.id));
+    Ok(items)
 }
 
 /// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own.
@@ -73,7 +77,7 @@ async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) 
     // An empty `id IN []` is left out rather than sent to the engine.
     let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
     let filters = std::iter::once(readable).chain(engine.iter().cloned()).collect();
-    Ok(engine_search(key, filters, limit).await?.into_iter().map(|i| item_candidate(i, key)).collect())
+    Ok(engine_search(key, filters, limit).await?.into_iter().enumerate().map(|(rank, i)| item_candidate(i, key, rank)).collect())
 }
 
 /// The provider's `limit` best matches of every kind: by score, ties by id, as `SqlSearchProvider` takes them.
@@ -87,7 +91,7 @@ pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit
         Some(conds) => engine_items(user, &key, conds, limit).await?,
         None => {
             let base = conditions(user, query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-            by_score(base, term).order_by(Item::id).limit(limit).get().await?.into_iter().map(|i| item_candidate(i, &key)).collect()
+            by_score(base, term).order_by(Item::id).limit(limit).get().await?.into_iter().map(|i| item_candidate(i, &key, 0)).collect()
         }
     };
     // shortcut: the provider ranks before the other filters apply, here they narrow the items first; people, genres
@@ -109,17 +113,18 @@ pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit
                 .get()
                 .await?
         };
-        found.extend(people.into_iter().map(|p| Candidate { score: score(&p.name, &key), id: p.id.simple().to_string(), sort: p.name.clone(), hit: Hit::Person(p) }));
+        let ranked = engine.is_some();
+        found.extend(people.into_iter().enumerate().map(|(at, p)| Candidate { score: score(&p.name, &key), rank: if ranked { at } else { 0 }, id: p.id.simple().to_string(), sort: p.name.clone(), hit: Hit::Person(p) }));
     }
     if !narrowed && wants(query, "Genre") {
         found.extend(all_genres().await?.into_iter().filter(|(_, name)| Item::search_key(name).contains(&key))
-            .map(|(id, name)| Candidate { score: score(&name, &key), id: id.simple().to_string(), sort: Item::sort_key(&name), hit: Hit::Genre(id, name) }));
+            .map(|(id, name)| Candidate { score: score(&name, &key), rank: 0, id: id.simple().to_string(), sort: Item::sort_key(&name), hit: Hit::Genre(id, name) }));
     }
     if !narrowed && wants(query, "Studio") {
         found.extend(all_studio_names().await?.into_iter().filter(|name| Item::search_key(name).contains(&key))
-            .map(|name| Candidate { score: score(&name, &key), id: resources::studio_id(&name), sort: Item::sort_key(&name), hit: Hit::Studio(name) }));
+            .map(|name| Candidate { score: score(&name, &key), rank: 0, id: resources::studio_id(&name), sort: Item::sort_key(&name), hit: Hit::Studio(name) }));
     }
-    found.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.id.cmp(&b.id)));
+    found.sort_by(|a, b| b.score.cmp(&a.score).then(a.rank.cmp(&b.rank)).then_with(|| a.id.cmp(&b.id)));
     found.truncate(limit as usize);
     Ok(found)
 }
@@ -157,7 +162,7 @@ pub enum Found {
 /// counted and paged after.
 pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Shape, server_id: &str) -> laravel::Result<(ItemView, PersonView, Page<Found>)> {
     let mut found = candidates(user, query, term, query.limit.map_or(100, |l| l * 3)).await?;
-    found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), collation_key(&c.sort)));
+    found.sort_by_cached_key(|c| (std::cmp::Reverse(c.score), c.rank, collation_key(&c.sort)));
     let total_record_count = found.len() as u64;
     let start_index = query.start_index;
     let window: Vec<Candidate> = found.into_iter().skip(start_index as usize).take(query.limit.map_or(usize::MAX, |l| l as usize)).collect();

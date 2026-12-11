@@ -158,7 +158,8 @@ async fn matrimony() -> laravel::Result<()> {
     Ok(())
 }
 
-/// A typo in the last word, as a prefix, finds Matrimony behind Matrix; `trix` finds Matrix inside a word.
+/// A typo in the last word, as a prefix, finds Matrimony last, behind Unmatrixed's exact word in the same score;
+/// `trix` finds Matrix inside a word.
 async fn typo_prefix(app: &Application, tokens: &Tokens) {
     let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=matrix&Recursive=true").await;
     assert_eq!(ids, [id(101), id(102), id(105), id(104)]);

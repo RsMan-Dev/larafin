@@ -11,7 +11,7 @@ use laravel::container::Container;
 use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search};
 use serde_json::Value as Json;
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
+use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, DisjunctionMaxQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
@@ -32,6 +32,9 @@ const WRITER_BYTES: usize = 50_000_000;
 const DEFAULT_LIMIT: u64 = 1_000;
 /// Text fields matched by prefix or exact term only: their dictionaries are large, a typo there matches too much.
 const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
+
+/// A word matched without a typo outweighs any sum of word lengths, so a hit's exact words count first.
+const EXACT: f32 = 100.0;
 
 tokio::task_local! {
     /// Set while an HTTP request runs: its writes stay in the writer until `commit_all` ends the request.
@@ -315,7 +318,8 @@ fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Res
 }
 
 /// Each word must match some text field, or half of them from three words on. The last word is a prefix; the
-/// typos allowed grow with its length. A hit scores the length of the words it matched, so `fellowship` outweighs `the`.
+/// typos allowed grow with its length. A word scores its length, so `fellowship` outweighs `the`, plus `EXACT` when it
+/// matched without a typo, minus one per typo: the words matched exactly rank first, the fewer typos next.
 fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Result<Box<dyn Query>> {
     let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| Ok((schema.get_field(&text_name(field.name))?, !EXACT_FIELDS.contains(&field.name)))).collect::<laravel::Result<Vec<_>>>()?;
     let last = words.len() - 1;
@@ -326,14 +330,18 @@ fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Resu
             5..=8 => 1,
             _ => 2,
         };
-        let per_field = fields.iter().map(|&(field, fuzzy)| {
-            let term = Term::from_field_text(field, word);
-            let distance = if fuzzy { typos } else { 0 };
-            let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
-            query
+        let length = word.chars().count() as f32;
+        // The best of: the word exactly in any field, or with up to `distance` typos in a fuzzy field.
+        let tiers = (0..=typos).map(|distance| {
+            let per_field = fields.iter().filter(|&&(_, fuzzy)| fuzzy || distance == 0).map(|&(field, _)| {
+                let term = Term::from_field_text(field, word);
+                let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
+                query
+            });
+            let score = if distance == 0 { EXACT + length } else { length - f32::from(distance) };
+            Box::new(ConstScoreQuery::new(Box::new(BooleanQuery::union(per_field.collect())), score)) as Box<dyn Query>
         });
-        let matched = Box::new(BooleanQuery::union(per_field.collect()));
-        per_word.push((Occur::Should, Box::new(ConstScoreQuery::new(matched, word.chars().count() as f32))));
+        per_word.push((Occur::Should, Box::new(DisjunctionMaxQuery::new(tiers.collect()))));
     }
     let required = if words.len() < 3 { words.len() } else { words.len().div_ceil(2) };
     Ok(Box::new(BooleanQuery::with_minimum_required_clauses(per_word, required)))

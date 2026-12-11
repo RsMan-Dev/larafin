@@ -676,8 +676,8 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
     let term = searched(&query).or_abort(400)?;
     let limit = page.limit.unwrap_or(20);
     let mut found = crate::jellyfin::api::search::candidates(&user, &query, term, limit).await?;
-    // Jellyfin keeps its item query's order, by sort name, within a score.
-    found.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.sort.cmp(&b.sort)));
+    // Jellyfin keeps its item query's order, by sort name, within a score; the engine's rank comes first.
+    found.sort_by(|a, b| b.score.cmp(&a.score).then(a.rank.cmp(&b.rank)).then_with(|| a.sort.cmp(&b.sort)));
     let series_ids: Vec<Uuid> = found.iter().filter_map(|c| match &c.hit { Hit::Item(i) => i.series_id, _ => None }).collect();
     let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
     let hints: Vec<SearchHint> = found.into_iter().map(|c| match c.hit {
