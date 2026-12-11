@@ -303,7 +303,14 @@ fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Res
     let terms = |value: &Json| -> laravel::Result<Vec<Term>> {
         value.as_array().map_or_else(|| Ok(vec![term(field, kind, value)?]), |values| values.iter().map(|value| term(field, kind, value)).collect())
     };
-    let in_set = |value: &Json| -> laravel::Result<Box<dyn Query>> { Ok(Box::new(TermSetQuery::new(terms(value)?))) };
+    // A few terms are looked up one by one: TermSetQuery builds an FST and walks the field's whole dictionary per segment.
+    let in_set = |value: &Json| -> laravel::Result<Box<dyn Query>> {
+        let terms = terms(value)?;
+        if terms.len() > 256 {
+            return Ok(Box::new(TermSetQuery::new(terms)));
+        }
+        Ok(Box::new(BooleanQuery::new(terms.into_iter().map(|term| (Occur::Should, Box::new(TermQuery::new(term, IndexRecordOption::Basic)) as Box<dyn Query>)).collect())))
+    };
     Ok(match (filter.operator, &filter.value) {
         (Operator::Eq, Json::Null) => all_except(exists()),
         (Operator::Ne, Json::Null) => exists(),

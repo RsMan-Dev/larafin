@@ -85,7 +85,7 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
     let ids = grouped_series(&series, &user).await?;
     let conds = vec![Item::parent_id.is_in(&ids) & Item::kind.eq("Season")];
     let sorts = vec![col("index_number").asc(), col("sort_name").asc()];
-    let mut seasons = match items::engine_keys(&user, conds, sorts, 0, u64::MAX).await? {
+    let mut seasons = match items::keys_without_playlists(&user, conds, sorts, 0, u64::MAX).await? {
         Some((keys, _)) => items::in_key_order(listing::eager_series(Item::query(), &shape, &user), keys).await?,
         None => listing::eager_series(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?,
     };
@@ -183,7 +183,7 @@ async fn engine_episodes(user: &User, ids: &[Uuid], season: &Option<Option<Item>
             (series & (Item::parent_id.eq(season.id) | number), vec![sort.asc()])
         }
     };
-    let Some((keys, _)) = items::engine_keys(user, vec![conds], sorts, 0, u64::MAX).await? else { return Ok(None) };
+    let Some((keys, _)) = items::keys_without_playlists(user, vec![conds], sorts, 0, u64::MAX).await? else { return Ok(None) };
     let mut listed = items::in_key_order(Item::query(), keys).await?;
     match (season, aired) {
         (None, _) => listed.retain(|e| e.listing_position.is_some()),
@@ -301,7 +301,7 @@ pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): 
     let limit = filters.limit.unwrap_or(48);
     let conds = vec![Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today())];
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
-    let mut episodes = match items::engine_keys(&user, conds, vec![col("premiere_date").asc()], 0, limit).await? {
+    let mut episodes = match items::keys_without_playlists(&user, conds, vec![col("premiere_date").asc()], 0, limit).await? {
         Some((keys, _)) => items::in_key_order(listing::eager(Item::query(), &shape, &user), keys).await?,
         None => listing::eager(query.order_by(Item::premiere_date).limit(limit), &shape, &user).get().await?,
     };

@@ -776,7 +776,7 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
     }
     let start_index = q.start_index;
     let limit = q.limit.unwrap_or(u64::MAX);
-    let engine_keys = if q.is_in_progress { None } else { items::engine_keys(&user, engine, vec![db::col("created_micros").desc()], start_index, limit).await? };
+    let engine_keys = if q.is_in_progress { None } else { items::keys_without_playlists(&user, engine, vec![db::col("created_micros").desc()], start_index, limit).await? };
     let (mut found, total_record_count) = match engine_keys {
         Some((keys, total)) => (items::in_key_order(super::listing::eager(Item::query(), &shape, &user), keys).await?, total),
         None => {

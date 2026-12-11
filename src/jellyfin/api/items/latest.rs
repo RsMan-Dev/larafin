@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::config::server::server_id;
-use crate::jellyfin::api::items::{self, ItemQuery, conditions_with, engine_conditions, library_allowed, parent_of, restricted, visible};
+use crate::jellyfin::api::items::{self, ItemQuery, conditions_and_engine, library_allowed, parent_of, restricted, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::item_attributes::ItemView;
@@ -34,12 +34,11 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     // The kind of the parent library, read with the conditions: a library's own id only, as `Library::find` did.
     let parent_kind = parent.as_ref().and_then(|p| p.library.as_ref().filter(|(l, _)| l.id == p.id).map(|(l, _)| l.kind.clone()));
     let has_parent = parent.is_some();
-    let mut conds = conditions_with(&user, &query, parent).await?;
+    // Named, so a library's collections are not read for a list that never holds one.
+    query.include_item_types.get_or_insert_with(|| "Movie,Episode,Video,MusicVideo,Trailer".into());
+    let (mut conds, engine) = conditions_and_engine(&user, &query, parent).await?;
     // The filters SQL and the engine both get: kept apart so the engine's list can take the same ones.
     let mut extra = Vec::new();
-    if query.include_item_types.is_none() {
-        extra.push(Item::kind.is_in(["Movie", "Episode", "Video", "MusicVideo", "Trailer"]));
-    }
     let kind = if has_parent {
         parent_kind
     } else {
@@ -55,7 +54,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
     let found = match (grouped, kind.as_deref()) {
         (true, Some("tvshows")) => latest_shows(&user, &conds, limit).await?,
-        (true, Some("movies" | "music")) => match engine_latest(&user, &query, &extra, vec![col("created_micros").desc(), col("sort_name").desc()], limit).await? {
+        (true, Some("movies" | "music")) => match engine_latest(&user, engine.clone(), &extra, vec![col("created_micros").desc(), col("sort_name").desc()], limit).await? {
             Some(found) => found,
             None => newest(base, limit).await?,
         },
@@ -67,7 +66,7 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             all.sort_by_key(|a| std::cmp::Reverse((a.created_at, a.id)));
             all
         }
-        _ => match engine_latest(&user, &query, &extra, vec![col("created_micros").desc(), col("sort_name").desc(), col("year").desc()], limit * 2).await? {
+        _ => match engine_latest(&user, engine, &extra, vec![col("created_micros").desc(), col("sort_name").desc(), col("year").desc()], limit * 2).await? {
             Some(found) => found,
             None => base.order_by(Item::created_at.desc()).order_by(Item::sort_name.desc()).order_by(Item::year.desc()).limit(limit as u64 * 2).get().await?,
         },
@@ -101,12 +100,12 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     Ok(Scoped(view, items))
 }
 
-/// The first `n` items of `query`'s filters in `sorts` from the engine, `None` when it can't run them (SQL then).
-async fn engine_latest(user: &User, query: &ItemQuery, extra: &[Condition], sorts: Vec<db::Order>, n: usize) -> laravel::Result<Option<Vec<Item>>> {
+/// The first `n` items of the engine conditions and `extra` in `sorts`, `None` when it can't run them (SQL then).
+async fn engine_latest(user: &User, engine: Option<Vec<Condition>>, extra: &[Condition], sorts: Vec<db::Order>, n: usize) -> laravel::Result<Option<Vec<Item>>> {
     if engine_driver() != "embedded" {
         return Ok(None);
     }
-    let Some(mut conds) = engine_conditions(user, query).await? else { return Ok(None) };
+    let Some(mut conds) = engine else { return Ok(None) };
     conds.extend(extra.iter().cloned());
     let Some((keys, _)) = items::engine_keys(user, conds, sorts, 0, n as u64).await? else { return Ok(None) };
     Ok(Some(items::in_key_order(Item::query(), keys).await?))

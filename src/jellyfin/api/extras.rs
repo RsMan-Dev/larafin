@@ -225,7 +225,7 @@ const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
 pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, _server_id: &str) -> laravel::Result<Page> {
     let mut owner = visible(user, id).await?;
     loop {
-        let themes = match items::engine_keys(user, vec![Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type)], vec![laravel::db::col("sort_name").asc()], 0, u64::MAX).await? {
+        let themes = match items::keys_without_playlists(user, vec![Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type)], vec![laravel::db::col("sort_name").asc()], 0, u64::MAX).await? {
             Some((keys, _)) => items::in_key_order(Item::query(), keys).await?,
             None => Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?,
         };
@@ -407,7 +407,7 @@ pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)):
 /// The extras of a visible item matching `kind`, with every field as Jellyfin's default options.
 async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
     let owner = visible(user, id).await?;
-    let mut extras = match items::engine_keys(user, vec![Item::owner_id.eq(owner.id), kind.clone()], vec![laravel::db::col("sort_name").asc()], 0, u64::MAX).await? {
+    let mut extras = match items::keys_without_playlists(user, vec![Item::owner_id.eq(owner.id), kind.clone()], vec![laravel::db::col("sort_name").asc()], 0, u64::MAX).await? {
         Some((keys, _)) => items::in_key_order(listing::eager(Item::query(), &Shape::full(), user), keys).await?,
         None => listing::eager(Item::query().filter(Item::owner_id.eq(owner.id) & kind & items::visible(user).await?).order_by(Item::sort_name), &Shape::full(), user).get().await?,
     };

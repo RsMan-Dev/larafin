@@ -491,6 +491,12 @@ pub(crate) async fn engine_conditions(user: &User, query: &ItemQuery) -> laravel
     Ok((complete && !super::access::restricted(user)).then_some(engine))
 }
 
+/// The SQL conditions and, when the engine can run them all, the engine's, from one reading of the parent.
+pub(crate) async fn conditions_and_engine(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Option<Vec<Condition>>)> {
+    let (conds, engine, complete) = split_conditions(user, query, parent).await?;
+    Ok((conds, (complete && query.search_term.is_none() && !super::access::restricted(user)).then_some(engine)))
+}
+
 /// `conditions` with the parent already read by `parent_of`.
 pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<Vec<Condition>> {
     Ok(split_conditions(user, query, parent).await?.0)
@@ -904,7 +910,15 @@ pub(crate) async fn engine_keys(user: &User, conds: Vec<Condition>, sorts: Vec<d
     let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
     let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
     let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
-    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c)).filter(readable);
+    let mut conds = conds;
+    conds.push(readable);
+    keys_without_playlists(user, conds, sorts, start, limit).await
+}
+
+/// `engine_keys` for a list that never holds a playlist, so without reading the user's playlists.
+pub(crate) async fn keys_without_playlists(user: &User, conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
+    if engine_driver() != "embedded" || super::access::restricted(user) { return Ok(None) }
+    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c));
     let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
     let hits: Hits = serde_json::from_value(search.limit(start.saturating_add(limit)).raw().await?)?;
     Ok(Some((hits.keys.into_iter().skip(start as usize).collect(), hits.total)))
