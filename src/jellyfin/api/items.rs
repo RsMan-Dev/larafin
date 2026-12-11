@@ -481,9 +481,11 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
 /// `conditions` with the parent already read by `parent_of`.
 pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<Vec<Condition>> {
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
+    // The conditions the search engine runs itself, so that it returns only the keys that can pass.
+    let mut engine = vec![Item::primary_version_id.is_null()];
     // As Jellyfin, extras have no top parent so only a query by ids reaches them.
     if query.ids.is_none() {
-        conds.push(Item::owner_id.is_null());
+        both(&mut conds, &mut engine, Item::owner_id.is_null());
         if query.parent_id.is_none() && let Some(boxsets) = super::access::listed_boxsets(user) {
             conds.push(boxsets);
         }
@@ -494,9 +496,9 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         let library = library.map(|(l, _)| l.id);
         // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
         if let Some((_, _, members)) = grouped(user.clone()).await?.into_iter().find(|g| g.1 == id) {
-            conds.push(Item::library_id.is_in(members));
+            both(&mut conds, &mut engine, Item::library_id.is_in(members));
             if !recursive {
-                conds.push(Item::parent_id.is_null());
+                both(&mut conds, &mut engine, Item::parent_id.is_null());
             }
         } else {
             conds.push(match (library, recursive) {
@@ -515,26 +517,15 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         }
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
-        conds.push(Item::kind.is_in(resources::csv(kinds)));
+        both(&mut conds, &mut engine, Item::kind.is_in(resources::csv(kinds)));
     }
     if let Some(kinds) = query.exclude_item_types.as_deref() {
-        conds.push(Item::kind.is_not_in(resources::csv(kinds)));
+        both(&mut conds, &mut engine, Item::kind.is_not_in(resources::csv(kinds)));
     }
     if let Some(types) = query.media_types.as_deref().filter(|t| !t.is_empty()) {
         // Only movies and episodes carry a media type here, and it is Video.
         let video = resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video"));
-        conds.push(Item::kind.is_in(if video { vec!["Movie", "Episode", "Video", "MusicVideo"] } else { Vec::new() }));
-    }
-    if let Some(term) = searched(query) {
-        // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        let mut found = Item::search(Item::search_key(term)).keys().await?;
-        // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
-        // read apart so that an empty match leaves the filtered query nothing to scan.
-        let shape = Item::sort_key(term);
-        if !shape.is_empty() {
-            found.extend(Item::query().filter(Item::sort_name.contains(shape)).pluck(Item::id).await?);
-        }
-        conds.push(Item::id.is_in(found));
+        both(&mut conds, &mut engine, Item::kind.is_in(if video { vec!["Movie", "Episode", "Video", "MusicVideo"] } else { Vec::new() }));
     }
     if let Some(ids) = query.person_ids.as_deref() {
         conds.push(Item::people.exists_where(Person::id.is_in(csv_ids(ids))));
@@ -554,7 +545,7 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         conds.push(with_artist(&names.split('|').map(String::from).collect::<Vec<_>>()));
     }
     if let Some(ids) = query.album_ids.as_deref() {
-        conds.push(Item::parent_id.is_in(csv_ids(ids)));
+        both(&mut conds, &mut engine, Item::parent_id.is_in(csv_ids(ids)));
     }
     if let Some(genres) = query.genres.as_deref() {
         conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
@@ -572,10 +563,10 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         conds.push(studios.iter().map(|n| Item::studios.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
     }
     if let Some(ids) = query.ids.as_deref() {
-        conds.push(Item::id.is_in(csv_ids(ids)));
+        both(&mut conds, &mut engine, Item::id.is_in(csv_ids(ids)));
     }
     if let Some(ids) = query.exclude_item_ids.as_deref() {
-        conds.push(Item::id.is_not_in(csv_ids(ids)));
+        both(&mut conds, &mut engine, Item::id.is_not_in(csv_ids(ids)));
     }
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
@@ -588,13 +579,13 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         conds.push(Item::sort_name.lt(Item::sort_filter(bound)));
     }
     if let Some(list) = query.years.as_deref() {
-        conds.push(Item::year.is_in(resources::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));
+        both(&mut conds, &mut engine, Item::year.is_in(resources::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));
     }
     // As Jellyfin, these flags describe programmes: other items are neither, unless a movie query asks for movies.
     let types = query.include_item_types.as_deref().unwrap_or("");
     let movie_types = resources::csv(types).iter().any(|t| t == "Movie" || t == "Trailer");
     if query.is_series == Some(true) || (query.is_movie == Some(true) && !types.is_empty() && !movie_types) {
-        conds.push(Item::id.is_in(Vec::<Uuid>::new()));
+        both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
     if let Some(list) = query.audio_languages.as_deref() {
         conds.push(with_languages("Audio", list).await?);
@@ -603,7 +594,18 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         conds.push(with_languages("Subtitle", list).await?);
     }
     if let Some(locked) = query.is_locked {
-        conds.push(Item::lock_data.eq(locked));
+        both(&mut conds, &mut engine, Item::lock_data.eq(locked));
+    }
+    if let Some(term) = searched(query) {
+        // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
+        let mut found = engine.into_iter().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
+        // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
+        // read apart so that an empty match leaves the filtered query nothing to scan.
+        let shape = Item::sort_key(term);
+        if !shape.is_empty() {
+            found.extend(Item::query().filter(Item::sort_name.contains(shape)).pluck(Item::id).await?);
+        }
+        conds.push(Item::id.is_in(found));
     }
     let mut flags = resources::csv(query.filters.as_deref().unwrap_or_default());
     match query.is_favorite {
@@ -625,6 +627,12 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
         });
     }
     Ok(conds)
+}
+
+/// A condition that both SQL and the search engine run.
+fn both(conds: &mut Vec<Condition>, engine: &mut Vec<Condition>, condition: Condition) {
+    engine.push(condition.clone());
+    conds.push(condition);
 }
 
 /// The names of the music artists with these ids.

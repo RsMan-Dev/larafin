@@ -22,12 +22,15 @@ pub struct Item {
     #[serde(skip_serializing)]
     pub id: Uuid,
     #[serde(skip)]
+    #[search(filterable)]
     pub library_id: Option<Uuid>,
     #[serde(skip)]
+    #[search(filterable)]
     pub parent_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_id")]
     pub series_id: Option<Uuid>,
     #[serde(rename = "Type", skip_serializing)]
+    #[search(filterable)]
     pub kind: String,
     #[serde(skip_serializing)]
     pub name: String,
@@ -50,6 +53,7 @@ pub struct Item {
     #[serde(skip)]
     pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "ProductionYear")]
+    #[search(filterable)]
     pub year: Option<i32>,
     #[serde(skip_serializing)]
     pub premiere_date: Option<Date>,
@@ -83,6 +87,7 @@ pub struct Item {
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
     #[default]
     #[serde(skip)]
+    #[search(filterable)]
     pub lock_data: bool,
     /// Jellyfin's `LockedFields`: the metadata fields no provider rewrites.
     #[serde(skip)]
@@ -146,6 +151,7 @@ pub struct Item {
     /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
     #[default]
     #[serde(skip)]
+    #[search(filterable)]
     pub primary_version_id: Option<Uuid>,
     /// The artists of a track, or of an album (music libraries only).
     #[default]
@@ -166,6 +172,7 @@ pub struct Item {
     /// The movie, episode or series an extra (trailer, featurette…) belongs to; extras stay out of listings.
     #[default]
     #[serde(skip)]
+    #[search(filterable)]
     pub owner_id: Option<Uuid>,
     /// Jellyfin's `ExtraType` of an extra: `Trailer`, `Featurette`, `Unknown`…
     #[default]

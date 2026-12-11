@@ -215,6 +215,17 @@ async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn items_search_keeps_only_the_requested_types(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Solaris Film", sort_name: "Solaris Film" }).await?;
+    create!(Item { library_id: library.id, kind: "Series", name: "Solaris Show", sort_name: "Solaris Show" }).await?;
+    let token = token(&app, &user).await;
+    app.get("/Items?searchTerm=solaris&Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Type", "Movie");
+    Ok(())
+}
+
+#[laravel::test]
 async fn search_hints_include_people_genres_studios_and_episode_fields(app: Application) -> laravel::Result<()> {
     let (user, library, _, series, episode) = seed().await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Studio Film", sort_name: "Studio Film", studios: LazyJson::from(vec!["Warner Bros".to_owned()]) }).await?;
