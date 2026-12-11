@@ -553,7 +553,8 @@ pub(crate) async fn attach_people(item: &Item, actors: &[(String, &'static str, 
         .enumerate()
         .filter_map(|(i, (name, kind, role))| Some((people.get(&name_id("Person", name))?, joined!(ItemPerson { kind: kind.to_string(), role: role.clone(), position: i as i32 }))))
         .collect();
-    item.people().attach(cast).await
+    item.people().attach(cast).await?;
+    laravel::search::sync(item).await
 }
 
 /// The first of `names` that the disk lists, read as a NFO file.

@@ -283,6 +283,7 @@ async fn people(item: &Item, found: &Value, replace_images: bool) -> laravel::Re
     if !rows.is_empty() {
         db::table("item_person").insert(rows).await?;
     }
+    laravel::search::sync(item).await?;
     Ok(())
 }
 

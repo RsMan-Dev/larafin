@@ -189,6 +189,10 @@ pub struct Item {
     #[belongs_to_many(table = "collection_item", foreign_join_key = "collection_id", related_join_key = "item_id")]
     #[serde(skip)]
     pub members: BelongsToMany<Item>,
+    /// The BoxSets an item is a member of, read by the search document.
+    #[belongs_to_many(table = "collection_item", foreign_join_key = "item_id", related_join_key = "collection_id")]
+    #[serde(skip)]
+    pub collections: BelongsToMany<Item>,
     #[belongs_to]
     #[serde(skip)]
     pub series: BelongsTo<Option<Item>>,
@@ -271,6 +275,11 @@ pub struct PhotoInfo {
 }
 
 impl laravel::search::Searchable for Item {
+    /// Loads what the search document reads, for syncs, imports and search results.
+    fn indexed(query: laravel::db::Builder<Self>) -> laravel::db::Builder<Self> {
+        query.with((Item::genres, Item::people, Item::parent, Item::collections))
+    }
+
     fn needs_reindex(&self, changes: &Changes<Self>) -> bool {
         // `name` feeds `search_name` in the hooks, which `changes` doesn't record
         changes.columns().any(|column| column == "name" || column == Self::META.key.name() || Self::__FIELDS.iter().any(|field| field.name == column))

@@ -57,6 +57,19 @@ pub(crate) struct ItemDocument {
     clean_tags: Vec<String>,
     #[search(filterable)]
     artists: Vec<String>,
+    #[search(filterable)]
+    genres: Vec<String>,
+    #[search(filterable)]
+    people: Vec<Uuid>,
+    #[search(filterable)]
+    album_artists: Vec<String>,
+    #[search(filterable)]
+    collections: Vec<Uuid>,
+}
+
+/// An album's own album artists, else its artists: what the album's tracks inherit.
+fn album_artists_of(album: &Item) -> Vec<String> {
+    album.album_artist_list.as_deref().or(album.artists.as_deref()).cloned().unwrap_or_default()
 }
 
 impl From<&Item> for ItemDocument {
@@ -80,8 +93,20 @@ impl From<&Item> for ItemDocument {
             studios: item.studios.as_deref().cloned().unwrap_or_default(),
             clean_tags: item.clean_tags.as_deref().cloned().unwrap_or_default(),
             artists: item.artists.as_deref().cloned().unwrap_or_default(),
+            // The relations are read as loaded by `Item::indexed`; an unloaded one gives no names.
+            genres: item.genres.try_loaded().into_iter().flatten().map(|genre| genre.name.clone()).collect(),
+            people: item.people.try_loaded().into_iter().flatten().map(|person| person.id).collect(),
+            album_artists: album_artists(item),
+            collections: item.collections.try_loaded().into_iter().flatten().map(|set| set.id).collect(),
         }
     }
+}
+
+/// An album's artists, and an album's tracks' artists: the album's own, and its album's for a track.
+fn album_artists(item: &Item) -> Vec<String> {
+    let own = if item.kind == "MusicAlbum" { album_artists_of(item) } else { Vec::new() };
+    let parent = item.parent.try_loaded().and_then(|parent| parent.as_ref()).filter(|parent| parent.kind == "MusicAlbum");
+    own.into_iter().chain(parent.map(album_artists_of).unwrap_or_default()).collect()
 }
 
 #[derive(search::Document)]

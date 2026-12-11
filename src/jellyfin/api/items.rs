@@ -509,6 +509,8 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
     // The conditions the search engine runs itself, so that it returns only the keys that can pass.
     let mut engine = vec![Item::primary_version_id.is_null()];
+    // Dedicated engines only: `database` can't filter on `initial`, nor on the document fields it has no column for.
+    let dedicated = !matches!(engine_driver().as_str(), "database" | "discard");
     // As Jellyfin, extras have no top parent so only a query by ids reaches them.
     if query.ids.is_none() {
         both(&mut conds, &mut engine, Item::owner_id.is_null());
@@ -530,7 +532,10 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
             match (library, recursive) {
                 // The playlists folder, also by the user's id it carried before.
                 _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => both(&mut conds, &mut engine, Item::kind.eq("Playlist")),
-                _ if boxset => conds.push(Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id)))),
+                _ if boxset => {
+                    conds.push(Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))));
+                    if dedicated { engine.push(col("collections").eq(id)); }
+                }
                 _ if playlist => conds.push(Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id))),
                 // Jellyfin lists under a library the collections holding one of its items.
                 // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
@@ -554,12 +559,15 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         both(&mut conds, &mut engine, Item::kind.is_in(if video { vec!["Movie", "Episode", "Video", "MusicVideo"] } else { Vec::new() }));
     }
     if let Some(ids) = query.person_ids.as_deref() {
-        conds.push(Item::people.exists_where(Person::id.is_in(csv_ids(ids))));
+        let ids = csv_ids(ids);
+        conds.push(Item::people.exists_where(Person::id.is_in(ids.clone())));
+        if dedicated { engine.push(col("people").is_in(ids)); }
     }
     // Artists are named on the tracks and albums; the ids are those of the MusicArtist items.
     if let Some(ids) = query.artist_ids.as_deref() {
         let names = artist_names(ids).await?;
         conds.push(with_artist(&names) | with_album_artist(&names));
+        if dedicated { engine.push(engine_any("artists", &names) | engine_any("album_artists", &names)); }
     }
     if let Some(ids) = query.contributing_artist_ids.as_deref() {
         let names = artist_names(ids).await?;
@@ -567,7 +575,9 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         engine.push(engine_any("artists", &names));
     }
     if let Some(ids) = query.album_artist_ids.as_deref() {
-        conds.push(with_album_artist(&artist_names(ids).await?));
+        let names = artist_names(ids).await?;
+        conds.push(with_album_artist(&names));
+        if dedicated { engine.push(engine_any("album_artists", &names)); }
     }
     if let Some(names) = query.artists.as_deref() {
         let names = names.split('|').map(String::from).collect::<Vec<_>>();
@@ -578,7 +588,9 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         both(&mut conds, &mut engine, Item::parent_id.is_in(csv_ids(ids)));
     }
     if let Some(genres) = query.genres.as_deref() {
-        conds.push(Item::genres.exists_where(Genre::name.is_in(genres.split('|').map(String::from).collect::<Vec<_>>())));
+        let names = genres.split('|').map(String::from).collect::<Vec<_>>();
+        conds.push(Item::genres.exists_where(Genre::name.is_in(names.clone())));
+        if dedicated { engine.push(engine_any("genres", &names)); }
     }
     // Jellyfin matches the item's own tags by CleanValue, not those it inherits.
     if let Some(tags) = query.tags.as_deref() {
@@ -601,8 +613,6 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(ids) = query.exclude_item_ids.as_deref() {
         both(&mut conds, &mut engine, Item::id.is_not_in(csv_ids(ids)));
     }
-    // Dedicated engines only: `database` can't filter on `initial`, which is not a column.
-    let dedicated = !matches!(engine_driver().as_str(), "database" | "discard");
     let letter = |bound: &str| initial_of(bound).filter(|_| dedicated);
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));

@@ -174,7 +174,8 @@ pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Resul
     let ids: std::collections::HashMap<String, Uuid> = Genre::query().filter(Genre::name.is_in(&names)).get().await?.into_iter().map(|g| (g.name, g.id)).collect();
     let ids: Vec<_> = names.iter().enumerate().filter_map(|(i, n)| Some((*ids.get(n)?, joined!(ItemGenre { position: i as i32 })))).collect();
     item.genres().sync(ids).await?;
-    Ok(())
+    // A relation write fires no model event, so the item's document is synced here.
+    laravel::search::sync(item).await
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

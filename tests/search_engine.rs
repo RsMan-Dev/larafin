@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use app::models::{Item, ItemPerson, Library, LazyJson, Person, PlaylistUser, User};
+use app::models::{Genre, Item, ItemGenre, ItemPerson, Library, LazyJson, Person, PlaylistUser, User};
 use laravel::model::{create, joined};
+use laravel::search::{Searchable, __Declared};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
@@ -41,6 +42,14 @@ async fn token(app: &Application, user: &User) -> String {
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
         .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
     login.assert_ok().json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+/// The genre added after the index's import, on an item the index already holds.
+async fn relink() -> laravel::Result<()> {
+    let drama = create!(Genre { id: uid(61), name: "Drama" }).await?;
+    let item = Item::find_or_fail(uid(24)).await?;
+    item.genres().attach([(&drama, joined!(ItemGenre { position: 0 }))]).await?;
+    laravel::search::sync(&item).await
 }
 
 /// Each row's `Id` (`ItemId` for a hint) and the response's total, for a request as `token`'s user.
@@ -79,6 +88,10 @@ async fn seed() -> laravel::Result<(User, User)> {
     create!(Item { id: uid(36), library_id: music, parent_id: uid(35), kind: "Audio", name: "Star Track", sort_name: Item::sort_key("Star Track"), artists: names(&["Joni Mitchell", "Miles Davis"]) }).await?;
     let person = create!(Person { id: uid(40), name: "Jesse Heat" }).await?;
     heat.people().attach([(&person, joined!(ItemPerson { kind: "Actor" }))]).await?;
+    let crime = create!(Genre { id: uid(60), name: "Crime" }).await?;
+    heat.genres().attach([(&crime, joined!(ItemGenre { position: 0 }))]).await?;
+    let set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Heat Set", sort_name: Item::sort_key("Heat Set") }).await?;
+    set.members().attach(vec![uid(10), uid(12)]).await?;
     create!(Item { id: uid(50), kind: "Playlist", name: "Heat Mix", sort_name: Item::sort_key("Heat Mix"), open_access: true }).await?;
     create!(Item { id: uid(51), kind: "Playlist", name: "Heat Private A", sort_name: Item::sort_key("Heat Private A") }).await?;
     create!(Item { id: uid(52), kind: "Playlist", name: "Heat Private B", sort_name: Item::sort_key("Heat Private B") }).await?;
@@ -96,10 +109,12 @@ async fn exercise(meili: &Application, sql: &Application) -> laravel::Result<()>
     meili.command("search:import Item").await.assert_successful();
     meili.command("search:index Person").await.assert_successful();
     meili.command("search:import Person").await.assert_successful();
+    meili.scope(relink).await?;
+    sql.scope(relink).await?;
     let studios = sql.get("/Studios").header("authorization", format!("MediaBrowser Token=\"{}\"", token(sql, &sql_users.0).await)).await.assert_ok().json();
     let warner = studios["Items"].as_array().unwrap().iter().find(|s| s["Name"] == "Warner Bros.").unwrap()["Id"].as_str().unwrap().to_owned();
     let (miles, joni, person) = (uid(30).simple(), uid(31).simple(), uid(40).simple());
-    let (films, series, season) = (uid(1).simple(), uid(20).simple(), uid(21).simple());
+    let (films, series, season, set) = (uid(1).simple(), uid(20).simple(), uid(21).simple(), uid(54).simple());
     let queries = [
         "/Items?searchTerm=heat&Recursive=true".to_owned(),
         "/Items?searchTerm=heat&Recursive=true&Limit=50".to_owned(),
@@ -115,6 +130,10 @@ async fn exercise(meili: &Application, sql: &Application) -> laravel::Result<()>
         format!("/Items?searchTerm=heat&Recursive=true&ContributingArtistIds={joni}"),
         format!("/Items?searchTerm=heat&Recursive=true&ArtistIds={miles}"),
         format!("/Items?searchTerm=heat&Recursive=true&AlbumArtistIds={joni}"),
+        format!("/Items?searchTerm=heat&Recursive=true&AlbumArtistIds={miles}"),
+        "/Items?searchTerm=heat&Recursive=true&Genres=Crime".to_owned(),
+        "/Items?searchTerm=heat&Recursive=true&Genres=Crime%7CDrama".to_owned(),
+        format!("/Items?searchTerm=heat&Recursive=true&ParentId={set}"),
         format!("/Items?searchTerm=heat&Recursive=true&PersonIds={person}"),
         "/Items?searchTerm=heat&Recursive=true&NameStartsWith=H".to_owned(),
         "/Items?searchTerm=heat&Recursive=true&NameLessThan=H".to_owned(),
@@ -172,4 +191,17 @@ async fn run(meili: Application) -> laravel::Result<()> {
 #[laravel::test(app = meili_app)]
 async fn engine_items_match_sql_items(app: Application) -> laravel::Result<()> {
     run(app).await
+}
+
+/// A document reads its relations as `Item::indexed` loads them, and reads none it doesn't load.
+#[laravel::test(app = sql_app)]
+async fn document_reads_only_loaded_relations(app: Application) -> laravel::Result<()> {
+    app.scope(seed).await?;
+    let query = || Item::query().filter(Item::id.eq(uid(10)));
+    let unloaded = query().get().await?.remove(0);
+    assert_eq!(unloaded.__fields()["genres"], serde_json::json!([]));
+    let loaded = Item::indexed(query()).get().await?.remove(0);
+    assert_eq!(loaded.__fields()["genres"], serde_json::json!(["Crime"]));
+    assert_eq!(loaded.__fields()["collections"], serde_json::json!([uid(54).to_string()]));
+    Ok(())
 }

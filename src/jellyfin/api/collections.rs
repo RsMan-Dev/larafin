@@ -24,6 +24,11 @@ pub struct CollectionQuery {
     ids: String,
 }
 
+/// Syncs the documents of the members whose sets changed: each one lists its sets.
+async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
+    laravel::search::sync(Item::query().filter(Item::id.is_in(ids))).await
+}
+
 fn ids(query: &CollectionQuery) -> Vec<Uuid> {
     csv_ids(&query.ids)
 }
@@ -50,7 +55,9 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         None => create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?,
     };
     let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name }).await?;
-    set.members().attach(ids(&query)).await?;
+    let members = ids(&query);
+    set.members().attach(members.clone()).await?;
+    reindex(members).await?;
     Ok(Json(Created { id: set.id.simple().to_string() }))
 }
 
@@ -58,13 +65,17 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
 pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
     let set = editable(&user, &id).await?;
     let present: Vec<Uuid> = set.members().query().pluck(Item::id).await?;
-    set.members().attach(ids(&query).into_iter().filter(|id| !present.contains(id)).collect::<Vec<_>>()).await?;
+    let added: Vec<Uuid> = ids(&query).into_iter().filter(|id| !present.contains(id)).collect();
+    set.members().attach(added.clone()).await?;
+    reindex(added).await?;
     Ok(NoContent)
 }
 
 /// `DELETE /collections/{id}/items?ids=`
 pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
-    editable(&user, &id).await?.members().detach(ids(&query)).await?;
+    let members = ids(&query);
+    editable(&user, &id).await?.members().detach(members.clone()).await?;
+    reindex(members).await?;
     Ok(NoContent)
 }
 
