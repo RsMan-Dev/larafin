@@ -659,11 +659,17 @@ pub async fn cancel_series_timer(Authenticated(me): Authenticated<User>, Params(
     Ok(NoContent)
 }
 
+const RECORDED_KINDS: [&str; 3] = ["Movie", "Episode", "Video"];
+
+/// The recordings libraries the user may open.
+async fn recorded_libraries(user: &User) -> laravel::Result<Vec<Uuid>> {
+    let libraries = Options::load().await?.ensure_libraries().await?;
+    Ok(libraries.iter().filter(|l| items::library_allowed(user, Some(l.id))).map(|l| l.id).collect())
+}
+
 /// The items of the recordings libraries the user may open.
 async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
-    let libraries = Options::load().await?.ensure_libraries().await?;
-    let ids: Vec<Uuid> = libraries.iter().filter(|l| items::library_allowed(user, Some(l.id))).map(|l| l.id).collect();
-    Ok(Item::query().filter(Item::library_id.is_in(ids) & Item::kind.is_in(["Movie", "Episode", "Video"])))
+    Ok(Item::query().filter(Item::library_id.is_in(recorded_libraries(user).await?) & Item::kind.is_in(RECORDED_KINDS)))
 }
 
 /// What Jellyfin's `AddInfoToRecordingDto` adds to an item whose file a recording is still writing.
@@ -746,32 +752,46 @@ async fn shown(recording: &Recording) -> laravel::Result<Live> {
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
 pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
-    let mut base = recorded(&user).await?;
+    let libraries = recorded_libraries(&user).await?;
+    let mut base = Item::query().filter(Item::library_id.is_in(libraries.clone()) & Item::kind.is_in(RECORDED_KINDS));
+    let mut engine = vec![Item::library_id.is_in(libraries), Item::kind.is_in(RECORDED_KINDS)];
     for (asked, kind) in [(q.is_movie, "Movie"), (q.is_series, "Episode")] {
-        match asked {
-            Some(true) => base = base.filter(Item::kind.eq(kind)),
-            Some(false) => base = base.filter(Item::kind.ne(kind)),
-            None => {}
-        }
+        let condition = match asked {
+            Some(true) => Item::kind.eq(kind),
+            Some(false) => Item::kind.ne(kind),
+            None => continue,
+        };
+        base = base.filter(condition.clone());
+        engine.push(condition);
     }
     // Jellyfin gathers the genres of both flags into one list: a recording with any of them matches.
     let genres: Vec<&str> = [(q.is_sports, &["Sports"][..]), (q.is_kids, &["Kids", "Children", "Family"][..])].into_iter().filter(|(asked, _)| *asked).flat_map(|(_, g)| g.iter().copied()).collect();
     if !genres.is_empty() {
-        base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres)));
+        base = base.filter(Item::genres.exists_where(Genre::name.is_in(genres.clone())));
+        engine.push(db::col("genres").is_in(genres));
     }
+    // The path of a recording in progress has no twin in the engine: that listing stays in SQL.
     if q.is_in_progress {
         base = base.filter(Item::path.is_in(Recording::query().filter(Recording::status.eq("InProgress")).select_column(Recording::path)));
     }
-    let counted = base.clone();
     let start_index = q.start_index;
-    let found = super::listing::eager(base.order_by(Item::created_at.desc()).offset(start_index), &shape, &user);
-    let mut found = match q.limit {
-        Some(limit) => found.limit(limit),
-        None => found,
-    }
-    .get()
-    .await?;
-    let total_record_count = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
+    let limit = q.limit.unwrap_or(u64::MAX);
+    let engine_keys = if q.is_in_progress { None } else { items::engine_keys(&user, engine, vec![db::col("created_micros").desc()], start_index, limit).await? };
+    let (mut found, total_record_count) = match engine_keys {
+        Some((keys, total)) => (items::in_key_order(super::listing::eager(Item::query(), &shape, &user), keys).await?, total),
+        None => {
+            let counted = base.clone();
+            let found = super::listing::eager(base.order_by(Item::created_at.desc()).offset(start_index), &shape, &user);
+            let found = match q.limit {
+                Some(limit) => found.limit(limit),
+                None => found,
+            }
+            .get()
+            .await?;
+            let total = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
+            (found, total)
+        }
+    };
     let view = super::listing::view(&mut found, &user, server_id(), shape).await?;
     Ok(Scoped(view, Page { items: found, total_record_count, start_index, owner_id: None }))
 }

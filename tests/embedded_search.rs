@@ -471,3 +471,77 @@ async fn embedded_orders_by_name_across_segments(app: Application) -> laravel::R
     })
     .await
 }
+
+/// A timestamp `day` days after 2023-11-14, so the episodes and extras have distinct `created_at`.
+fn stamp(day: i64) -> laravel::Result<laravel::time::Timestamp> {
+    Ok(laravel::time::Timestamp::from_second(1_700_000_000 + day * 86_400)?)
+}
+
+/// A show of two seasons and a specials season, with a special and two future premieres; a film with three extras.
+async fn shows_and_extras() -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    create!(Library { id: uid(3), name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    create!(Library { id: uid(4), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let show = create!(Item { id: uid(600), library_id: uid(3), kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
+    create!(Item { id: uid(601), library_id: uid(3), parent_id: show.id, series_id: show.id, kind: "Season", name: "Season 1", sort_name: "Season 01", index_number: Some(1) }).await?;
+    create!(Item { id: uid(602), library_id: uid(3), parent_id: show.id, series_id: show.id, kind: "Season", name: "Season 2", sort_name: "Season 02", index_number: Some(2) }).await?;
+    create!(Item { id: uid(603), library_id: uid(3), parent_id: show.id, series_id: show.id, kind: "Season", name: "Specials", sort_name: "Specials" }).await?;
+    let today = laravel::time::today();
+    let (soon, later) = (today.checked_add(3.days())?, today.checked_add(10.days())?);
+    create!(Item { id: uid(611), library_id: uid(3), parent_id: uid(601), series_id: show.id, kind: "Episode", name: "Pilot", sort_name: "Episode 01", index_number: Some(1), parent_index_number: Some(1), listing_position: Some(1), aired_position: Some(1), created_at: stamp(3)? }).await?;
+    create!(Item { id: uid(612), library_id: uid(3), parent_id: uid(601), series_id: show.id, kind: "Episode", name: "Second", sort_name: "Episode 02", index_number: Some(2), parent_index_number: Some(1), listing_position: Some(2), aired_position: Some(2), created_at: stamp(1)? }).await?;
+    create!(Item { id: uid(613), library_id: uid(3), parent_id: uid(602), series_id: show.id, kind: "Episode", name: "Third", sort_name: "Episode 03", index_number: Some(1), parent_index_number: Some(2), listing_position: Some(3), aired_position: Some(3), premiere_date: Some(soon), created_at: stamp(2)? }).await?;
+    create!(Item { id: uid(614), library_id: uid(3), parent_id: uid(602), series_id: show.id, kind: "Episode", name: "Fourth", sort_name: "Episode 04", index_number: Some(2), parent_index_number: Some(2), aired_position: Some(4), created_at: stamp(5)? }).await?;
+    create!(Item { id: uid(615), library_id: uid(3), parent_id: uid(603), series_id: show.id, kind: "Episode", name: "Special", sort_name: "Episode 05", index_number: Some(1), parent_index_number: Some(0), airs_before_season: Some(2), listing_position: Some(4), created_at: stamp(4)? }).await?;
+    create!(Item { id: uid(616), library_id: uid(3), parent_id: uid(602), series_id: show.id, kind: "Episode", name: "Fifth", sort_name: "Episode 06", index_number: Some(3), parent_index_number: Some(2), listing_position: Some(5), aired_position: Some(5), premiere_date: Some(later), created_at: stamp(6)? }).await?;
+    create!(Item { id: uid(620), library_id: uid(4), kind: "Movie", name: "Alien", sort_name: Item::sort_key("Alien"), year: 1979, created_at: stamp(0)? }).await?;
+    create!(Item { id: uid(621), library_id: uid(4), owner_id: uid(620), extra_type: "Featurette".to_owned(), kind: "Video", name: "Making of", sort_name: "making of", created_at: stamp(7)? }).await?;
+    create!(Item { id: uid(622), library_id: uid(4), owner_id: uid(620), extra_type: "ThemeSong".to_owned(), kind: "Audio", name: "Main Theme", sort_name: "main theme", created_at: stamp(8)? }).await?;
+    create!(Item { id: uid(623), library_id: uid(4), owner_id: uid(620), extra_type: "Trailer".to_owned(), kind: "Trailer", name: "Teaser", sort_name: "teaser", created_at: stamp(9)? }).await?;
+    Ok(user)
+}
+
+/// The ids a response lists: its array, or its `Items` when it is a page.
+async fn listed(app: &Application, token: &str, path: &str) -> Vec<String> {
+    let body = app.get(path).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().json();
+    let rows = body.as_array().or(body["Items"].as_array()).cloned().unwrap_or_default();
+    rows.iter().filter_map(|row| row["Id"].as_str().map(str::to_owned)).collect()
+}
+
+/// Both apps list the same ids for `path`, the order included, and the list is not empty.
+async fn same_list(app: &Application, sql: &Application, tokens: &Tokens, path: &str) {
+    let (embedded, truth) = (listed(app, &tokens.0, path).await, listed(sql, &tokens.1, path).await);
+    assert_eq!(embedded, truth, "{path}");
+    assert!(!embedded.is_empty(), "{path}");
+}
+
+/// The routes the embedded engine serves from its index answer as SQL does: shows, upcoming, latest and extras.
+#[laravel::test(app = embedded_app)]
+async fn embedded_routes_match_sql(app: Application) -> laravel::Result<()> {
+    let sql = sql_app();
+    let outcome: laravel::Result<()> = async {
+        let (user, sql_user) = (app.scope(shows_and_extras).await?, sql.scope(shows_and_extras).await?);
+        let tokens = (token(&app, &user).await, token(&sql, &sql_user).await);
+        app.command("search:index Item").await.assert_successful();
+        app.command("search:import Item").await.assert_successful();
+        let (show, film, season) = (id(600), id(620), id(602));
+        for path in [
+            format!("/Shows/{show}/Seasons"),
+            format!("/Shows/{show}/Episodes"),
+            format!("/Shows/{show}/Episodes?season=1"),
+            format!("/Shows/{show}/Episodes?seasonId={season}"),
+            "/Shows/Upcoming".to_owned(),
+            format!("/Items/Latest?ParentId={}&GroupItems=false", id(3)),
+            format!("/Items/Latest?ParentId={}&GroupItems=false", id(4)),
+            format!("/Items/{film}/SpecialFeatures"),
+            format!("/Items/{film}/LocalTrailers"),
+            format!("/Items/{film}/ThemeSongs"),
+        ] {
+            same_list(&app, &sql, &tokens, &path).await;
+        }
+        Ok(())
+    }
+    .await;
+    app.command("search:delete-index Item").await.assert_successful();
+    outcome
+}

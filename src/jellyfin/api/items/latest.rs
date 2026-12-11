@@ -6,8 +6,9 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::config::server::server_id;
-use crate::jellyfin::api::items::{ItemQuery, conditions_with, library_allowed, parent_of, restricted, visible};
+use crate::jellyfin::api::items::{self, ItemQuery, conditions_with, engine_conditions, library_allowed, parent_of, restricted, visible};
 use crate::jellyfin::api::listing::{self, Page};
+use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::scoped::Scoped;
@@ -34,24 +35,31 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     let parent_kind = parent.as_ref().and_then(|p| p.library.as_ref().filter(|(l, _)| l.id == p.id).map(|(l, _)| l.kind.clone()));
     let has_parent = parent.is_some();
     let mut conds = conditions_with(&user, &query, parent).await?;
+    // The filters SQL and the engine both get: kept apart so the engine's list can take the same ones.
+    let mut extra = Vec::new();
     if query.include_item_types.is_none() {
-        conds.push(Item::kind.is_in(["Movie", "Episode", "Video", "MusicVideo", "Trailer"]));
+        extra.push(Item::kind.is_in(["Movie", "Episode", "Video", "MusicVideo", "Trailer"]));
     }
     let kind = if has_parent {
         parent_kind
     } else {
         let excluded: Vec<Uuid> = config.latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect();
         if !excluded.is_empty() {
-            conds.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
+            extra.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
         }
         let libraries = Library::query().order_by(Library::name).get().await?;
         libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
     };
+    conds.extend(extra.iter().cloned());
     let base = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c));
     let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
     let found = match (grouped, kind.as_deref()) {
         (true, Some("tvshows")) => latest_shows(&user, &conds, limit).await?,
-        (true, Some("movies" | "music")) => newest(base, limit).await?,
+        (true, Some("movies" | "music")) => match engine_latest(&user, &query, &extra, vec![col("created_micros").desc(), col("sort_name").desc()], limit).await? {
+            Some(found) => found,
+            None => newest(base, limit).await?,
+        },
+        // latest_shows reads SQL tables, so this branch stays whole in SQL: no engine/SQL mix in one request.
         (true, None) => {
             // Jellyfin's `SeriesName == null`; written on the kind so SQLite walks the created_at index, not every series_id null.
             let mut all = newest(base.clone().filter(Item::kind.ne("Episode") | Item::series_id.is_null()), limit).await?;
@@ -59,7 +67,10 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
             all.sort_by_key(|a| std::cmp::Reverse((a.created_at, a.id)));
             all
         }
-        _ => base.order_by(Item::created_at.desc()).order_by(Item::sort_name.desc()).order_by(Item::year.desc()).limit(limit as u64 * 2).get().await?,
+        _ => match engine_latest(&user, &query, &extra, vec![col("created_micros").desc(), col("sort_name").desc(), col("year").desc()], limit * 2).await? {
+            Some(found) => found,
+            None => base.order_by(Item::created_at.desc()).order_by(Item::sort_name.desc()).order_by(Item::year.desc()).limit(limit as u64 * 2).get().await?,
+        },
     };
     let mut groups: Vec<(Option<Uuid>, Vec<Item>)> = Vec::new();
     for item in found {
@@ -88,6 +99,17 @@ pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): 
     let mut view = listing::view(&mut items, &user, server_id(), shape).await?;
     view.grouped = counts;
     Ok(Scoped(view, items))
+}
+
+/// The first `n` items of `query`'s filters in `sorts` from the engine, `None` when it can't run them (SQL then).
+async fn engine_latest(user: &User, query: &ItemQuery, extra: &[Condition], sorts: Vec<db::Order>, n: usize) -> laravel::Result<Option<Vec<Item>>> {
+    if engine_driver() != "embedded" {
+        return Ok(None);
+    }
+    let Some(mut conds) = engine_conditions(user, query).await? else { return Ok(None) };
+    conds.extend(extra.iter().cloned());
+    let Some((keys, _)) = items::engine_keys(user, conds, sorts, 0, n as u64).await? else { return Ok(None) };
+    Ok(Some(items::in_key_order(Item::query(), keys).await?))
 }
 
 #[derive(db::FromRow)]

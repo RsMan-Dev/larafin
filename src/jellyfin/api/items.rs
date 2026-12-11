@@ -885,15 +885,9 @@ async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::
         sorts.extend(columns.iter().map(|c| if descending(i) { col(*c).desc() } else { col(*c).asc() }));
     }
     sorts.push(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() });
-    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
-    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
-    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
-    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c)).filter(readable);
-    let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
-    let hits: Hits = serde_json::from_value(search.limit(query.start_index.saturating_add(limit)).raw().await?)?;
+    let Some((keys, hits_total)) = engine_keys(user, conds, sorts, query.start_index, limit).await? else { return Ok(None) };
     let start = query.start_index as usize;
-    let keys: Vec<Uuid> = hits.keys.into_iter().skip(start).collect();
-    let total = if shape.total() { hits.total } else { (start + keys.len()) as u64 };
+    let total = if shape.total() { hits_total } else { (start + keys.len()) as u64 };
     let rank: HashMap<Uuid, usize, BuildHasherDefault<UuidHasher>> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
     let items = listing::eager(Item::query().filter(Item::id.is_in(keys)), shape, user).get().await?;
     // The rows stay in SQL's order; `order` lists their indices in the engine's order, and the rows it lacks are skipped.
@@ -901,6 +895,27 @@ async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::
     for (i, item) in items.iter().enumerate() { if let Some(&n) = rank.get(&item.id) { slots[n] = i } }
     let order = slots.into_iter().filter(|&i| i != usize::MAX).collect();
     Ok(Some((items, order, total)))
+}
+
+/// The keys of the items passing `conds` that `user` may read, in the order of `sorts`, from `start` for `limit`,
+/// with the total: `None` when the engine isn't embedded or the user has access rules the engine can't run.
+pub(crate) async fn engine_keys(user: &User, conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
+    if engine_driver() != "embedded" || super::access::restricted(user) { return Ok(None) }
+    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
+    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c)).filter(readable);
+    let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
+    let hits: Hits = serde_json::from_value(search.limit(start.saturating_add(limit)).raw().await?)?;
+    Ok(Some((hits.keys.into_iter().skip(start as usize).collect(), hits.total)))
+}
+
+/// The rows of `query` among `keys`, in the order of `keys`; a key without a row is skipped.
+pub(crate) async fn in_key_order(query: db::Builder<Item>, keys: Vec<Uuid>) -> laravel::Result<Vec<Item>> {
+    let rank: HashMap<Uuid, usize, BuildHasherDefault<UuidHasher>> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
+    let mut items = query.filter(Item::id.is_in(keys)).get().await?;
+    items.sort_by_key(|item| rank.get(&item.id).copied().unwrap_or(usize::MAX));
+    Ok(items)
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
