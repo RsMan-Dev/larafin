@@ -17,3 +17,11 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
     response.headers_mut().entry(http::header::X_CONTENT_TYPE_OPTIONS).or_insert(http::HeaderValue::from_static("nosniff"));
     response
 }
+
+/// A request's search writes commit once, after its response, instead of once per row.
+#[middleware]
+pub async fn search_commits(request: Request, next: Next) -> Response {
+    let response = crate::search::embedded::deferring(next.run(request)).await;
+    tokio::spawn(crate::search::embedded::commit_all());
+    response
+}
