@@ -162,9 +162,16 @@ async fn matrimony() -> laravel::Result<()> {
 /// `trix` finds Matrix inside a word.
 async fn typo_prefix(app: &Application, tokens: &Tokens) {
     let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=matrix&Recursive=true").await;
-    assert_eq!(ids, [id(101), id(102), id(105), id(104)]);
+    assert_eq!(ids, [id(101), id(102), id(104), id(105)]);
     let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=trix&Recursive=true").await;
     assert!(ids.contains(&id(101)), "{ids:?}");
+}
+
+/// `matr` finds Matrix and Matrimony: the shorter suffix, Matrix, ranks first.
+async fn suffix_order(app: &Application, tokens: &Tokens) {
+    let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=matr&Recursive=true").await;
+    let at = |n| ids.iter().position(|hit| *hit == id(n));
+    assert!(matches!((at(101), at(105)), (Some(matrix), Some(matrimony)) if matrix < matrimony), "{ids:?}");
 }
 
 /// The engine's time per search: each query runs 200 times, and the average and 95th percentile are printed in µs.
@@ -255,6 +262,7 @@ async fn embedded_matches_sql_and_the_extra_cases(app: Application) -> laravel::
         app.scope(matrimony).await?;
         app.command("search:import Item").await.assert_successful();
         typo_prefix(&app, &tokens).await;
+        suffix_order(&app, &tokens).await;
         sorted().await
     }
     .await;

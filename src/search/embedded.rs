@@ -5,18 +5,20 @@ use std::ops::Bound;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering::{Acquire, Release};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 use laravel::container::Container;
 use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search};
+use levenshtein_automata::{DFA, Distance, LevenshteinAutomatonBuilder, SINK_STATE};
 use serde_json::Value as Json;
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, DisjunctionMaxQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
+use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, DisjunctionMaxQuery, EmptyQuery, ExistsQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
 use tantivy::index::SegmentId;
 use tantivy::{DocId, Searcher, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
+use tantivy_fst::Automaton;
 
 use crate::config::search::EmbeddedSearch;
 use crate::models::Item;
@@ -33,8 +35,8 @@ const DEFAULT_LIMIT: u64 = 1_000;
 /// Text fields matched by prefix or exact term only: their dictionaries are large, a typo there matches too much.
 const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
 
-/// A word matched without a typo outweighs any sum of word lengths, so a hit's exact words count first.
-const EXACT: f32 = 100.0;
+/// A word matched without a typo outweighs any typo match, which scores at most 10 per letter of the word.
+const EXACT: i32 = 1000;
 
 tokio::task_local! {
     /// Set while an HTTP request runs: its writes stay in the writer until `commit_all` ends the request.
@@ -317,41 +319,119 @@ fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Res
     })
 }
 
+/// Edit distances 0, 1 and 2: each builder costs more than a DFA, so they are built once.
+static BUILDERS: LazyLock<[LevenshteinAutomatonBuilder; 3]> = LazyLock::new(|| [0, 1, 2].map(|distance| LevenshteinAutomatonBuilder::new(distance, true)));
+
+/// A word's automaton over a term dictionary. `prefix` accepts the terms starting with a string within the distance,
+/// and its state keeps the best distance seen along the way. Not `FuzzyTermQuery`, which reports no distance, and whose
+/// prefix DFA misses terms (tantivy#3200): so the DFA comes from `build_dfa` and the prefix is handled here.
+struct Fuzzy {
+    dfa: DFA,
+    prefix: bool,
+}
+
+/// The DFA state, and the best distance met on a prefix (prefix mode only).
+type Cursor = (u32, Option<u8>);
+
+impl Fuzzy {
+    fn new(word: &str, distance: u8, prefix: bool) -> Fuzzy {
+        Fuzzy { dfa: BUILDERS[usize::from(distance)].build_dfa(word), prefix }
+    }
+
+    fn exact(&self, state: u32) -> Option<u8> {
+        match self.dfa.distance(state) {
+            Distance::Exact(distance) => Some(distance),
+            Distance::AtLeast(_) => None,
+        }
+    }
+
+    /// The distance of a term the dictionary yields: the stream does not expose the state, so the term is replayed.
+    fn distance(&self, term: &[u8]) -> Option<u8> {
+        let state = term.iter().fold(self.start(), |state, &byte| self.accept(&state, byte));
+        if self.prefix { state.1 } else { self.exact(state.0) }
+    }
+}
+
+impl Automaton for Fuzzy {
+    type State = Cursor;
+
+    fn start(&self) -> Cursor {
+        let initial = self.dfa.initial_state();
+        (initial, if self.prefix { self.exact(initial) } else { None })
+    }
+
+    fn is_match(&self, state: &Cursor) -> bool {
+        if self.prefix { state.1.is_some() } else { self.exact(state.0).is_some() }
+    }
+
+    fn can_match(&self, state: &Cursor) -> bool {
+        state.1.is_some() || state.0 != SINK_STATE
+    }
+
+    fn will_always_match(&self, state: &Cursor) -> bool {
+        state.1.is_some()
+    }
+
+    fn accept(&self, state: &Cursor, byte: u8) -> Cursor {
+        let next = self.dfa.transition(state.0, byte);
+        let best = if self.prefix { [state.1, self.exact(next)].into_iter().flatten().min() } else { None };
+        (next, best)
+    }
+}
+
 /// Each word must match some text field, or half of them from three words on. The last word is a prefix; the
-/// typos allowed grow with its length. A word scores its length, so `fellowship` outweighs `the`, plus `EXACT` when it
-/// matched without a typo, minus one per typo: the words matched exactly rank first, the fewer typos next.
-fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Result<Box<dyn Query>> {
+/// typos allowed grow with its length. A word takes its best term: a word matched exactly outweighs any typo, the
+/// fewer typos rank next, and for the last word the shorter the suffix the better. The terms come from `Fuzzy`, not
+/// `FuzzyTermQuery`, because the score needs each term's distance.
+fn text_query(index: &Index, schema: &Schema, searcher: &Searcher, words: &[String]) -> laravel::Result<Box<dyn Query>> {
     let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| Ok((schema.get_field(&text_name(field.name))?, !EXACT_FIELDS.contains(&field.name)))).collect::<laravel::Result<Vec<_>>>()?;
     let last = words.len() - 1;
     let mut per_word: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     for (at, word) in words.iter().enumerate() {
-        let typos = match word.chars().count() {
+        let prefix = at == last;
+        let typos: u8 = match word.chars().count() {
             0..=4 => 0,
             5..=8 => 1,
             _ => 2,
         };
-        let length = word.chars().count() as f32;
-        // The best of: the word exactly in any field, or with up to `distance` typos in a fuzzy field.
-        let tiers = (0..=typos).map(|distance| {
-            let per_field = fields.iter().filter(|&&(_, fuzzy)| fuzzy || distance == 0).map(|&(field, _)| {
-                let term = Term::from_field_text(field, word);
-                let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
-                query
-            });
-            let score = if distance == 0 { EXACT + length } else { length - f32::from(distance) };
-            Box::new(ConstScoreQuery::new(Box::new(BooleanQuery::union(per_field.collect())), score)) as Box<dyn Query>
-        });
-        per_word.push((Occur::Should, Box::new(DisjunctionMaxQuery::new(tiers.collect()))));
+        let length = word.chars().count() as i32;
+        let (exact, fuzzy) = (Fuzzy::new(word, 0, prefix), Fuzzy::new(word, typos, prefix));
+        let mut found: HashMap<Term, i32> = HashMap::new();
+        for &(field, fuzzy_field) in &fields {
+            let automaton = if fuzzy_field { &fuzzy } else { &exact };
+            for segment in searcher.segment_readers() {
+                let inverted = segment.inverted_index(field)?;
+                let mut stream = inverted.terms().search(automaton).into_stream()?;
+                while stream.advance() {
+                    let key = stream.key();
+                    let Some(distance) = automaton.distance(key) else { continue };
+                    let suffix = if prefix { (String::from_utf8_lossy(key).chars().count() as i32 - length).clamp(0, 9) } else { 0 };
+                    let score = if distance == 0 { EXACT + 10 * length - suffix } else { 10 * length - 10 * i32::from(distance) - suffix };
+                    found.insert(Term::from_field_bytes(field, key), score);
+                }
+            }
+        }
+        let mut groups: HashMap<i32, Vec<Term>> = HashMap::new();
+        for (term, score) in found {
+            groups.entry(score).or_default().push(term);
+        }
+        let word_query: Box<dyn Query> = if groups.is_empty() {
+            Box::new(EmptyQuery)
+        } else {
+            let tiers = groups.into_iter().map(|(score, terms)| Box::new(ConstScoreQuery::new(Box::new(TermSetQuery::new(terms)), score as f32)) as Box<dyn Query>);
+            Box::new(DisjunctionMaxQuery::new(tiers.collect()))
+        };
+        per_word.push((Occur::Should, word_query));
     }
     let required = if words.len() < 3 { words.len() } else { words.len().div_ceil(2) };
     Ok(Box::new(BooleanQuery::with_minimum_required_clauses(per_word, required)))
 }
 
-fn query(index: &Index, schema: &Schema, search: &Search) -> laravel::Result<Box<dyn Query>> {
+fn query(index: &Index, schema: &Schema, searcher: &Searcher, search: &Search) -> laravel::Result<Box<dyn Query>> {
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     let words = words(&search.terms);
     if !words.is_empty() {
-        clauses.push((Occur::Must, text_query(index, schema, &words)?));
+        clauses.push((Occur::Must, text_query(index, schema, searcher, &words)?));
     }
     for filter in &search.filters {
         clauses.push((Occur::Must, Box::new(ConstScoreQuery::new(filter_query(index, schema, filter)?, 0.0))));
@@ -647,7 +727,7 @@ impl Engine for Embedded {
             commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
-            let query = query(index, &schema, &search)?;
+            let query = query(index, &schema, &searcher, &search)?;
             let key = Item::search_key(&search.terms);
             let sorted: Vec<Sorted> = search
                 .sort
@@ -721,5 +801,68 @@ impl Engine for Embedded {
             std::fs::remove_dir_all(&dir)?;
         }
         Ok(existed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Restricted Damerau distance (optimal string alignment), the oracle of the automaton's costs.
+    fn osa(a: &str, b: &str) -> usize {
+        let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+        let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
+        for (i, row) in d.iter_mut().enumerate() {
+            row[0] = i;
+        }
+        d[0].iter_mut().enumerate().for_each(|(j, cell)| *cell = j);
+        for i in 1..=a.len() {
+            for j in 1..=b.len() {
+                let cost = usize::from(a[i - 1] != b[j - 1]);
+                d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+                if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                    d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
+                }
+            }
+        }
+        d[a.len()][b.len()]
+    }
+
+    /// The best distance from the word to a prefix of the term, the empty prefix included, up to 2.
+    fn best_prefix(word: &str, term: &str) -> Option<u8> {
+        let chars: Vec<char> = term.chars().collect();
+        let best = (0..=chars.len()).map(|n| osa(word, &chars[..n].iter().collect::<String>())).min()?;
+        (best <= 2).then_some(best as u8)
+    }
+
+    #[test]
+    fn prefix_at_distance_two_finds_what_the_prefix_dfa_misses() {
+        assert_eq!(Fuzzy::new("bacd", 2, true).distance(b"bdaa"), Some(2));
+    }
+
+    #[test]
+    fn whole_term_distances() {
+        let matrix = Fuzzy::new("matrix", 1, false);
+        assert_eq!(matrix.distance(b"matrix"), Some(0));
+        assert_eq!(matrix.distance(b"matrjx"), Some(1));
+        assert_eq!(matrix.distance(b"matrimony"), None);
+    }
+
+    #[test]
+    fn prefix_distance_of_a_partial_word() {
+        assert_eq!(Fuzzy::new("matri", 1, true).distance(b"matrimony"), Some(0));
+    }
+
+    #[test]
+    fn prefix_distance_matches_the_oracle() {
+        let pairs = [
+            ("bacd", "bdaa"), ("matrix", "matrix"), ("matrix", "matrjx"), ("matrix", "matrimony"), ("matri", "matrimony"),
+            ("matrix", "matrxi"), ("fellowship", "fellowsip"), ("the", "thee"), ("hobbit", "hobbt"), ("alpha", "alfa"),
+            ("kitten", "sitting"), ("abc", "xbcy"), ("ab", "ba"), ("saturday", "sunday"), ("matri", "mtri"),
+            ("bacd", "cabd"), ("lord", "lodr"), ("rings", "ring"), ("dune", "dnue"), ("azerty", "azerts"), ("ring", "rinng"),
+        ];
+        for (word, term) in pairs {
+            assert_eq!(Fuzzy::new(word, 2, true).distance(term.as_bytes()), best_prefix(word, term), "{word} / {term}");
+        }
     }
 }
