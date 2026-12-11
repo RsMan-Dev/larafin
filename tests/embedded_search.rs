@@ -5,12 +5,12 @@ use std::future::Future;
 use std::time::Instant;
 
 use laravel::db;
-use laravel::model::{create, model};
+use laravel::model::{create, model, update};
 use laravel::search::{self, Searchable};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
-use app::models::{Item, LazyJson, Library, User};
+use app::models::{Item, LazyJson, Library, User, UserItem};
 
 use crate::search_engine::{app_with, exercise, sql_app, token};
 
@@ -347,6 +347,41 @@ async fn embedded_partial_titles(app: Application) -> laravel::Result<()> {
             let found: Vec<&str> = keys.iter().map(|key| names[key]).collect();
             println!("{term:<44} → {}", found.join(" | "));
         }
+        Ok(())
+    })
+    .await
+}
+
+/// The played and favorite flags reach the search document: a filter follows each write to the user's row.
+#[laravel::test(app = embedded_app)]
+async fn embedded_user_flags(app: Application) -> laravel::Result<()> {
+    app.scope(|| async {
+        let user = User::factory().create().await?;
+        create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+        create!(Item { id: uid(201), library_id: uid(1), kind: "Movie", name: "First", sort_name: Item::sort_key("First"), year: 1999 }).await?;
+        create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Second", sort_name: Item::sort_key("Second"), year: 2003 }).await?;
+        create!(UserItem { user_id: user.id, item_id: uid(201), played: true, is_favorite: true, .. }).await?;
+        let found = |field: &str| Item::search("").filter(db::col(field).is_in(vec![user.id])).keys();
+        assert_eq!(found("played_by").await?, [uid(201)]);
+        assert_eq!(found("favorite_of").await?, [uid(201)]);
+        let mut row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(uid(201))).await?.expect("the user's row");
+        update!(row { played: false }).await?;
+        assert!(found("played_by").await?.is_empty());
+        Ok(())
+    })
+    .await
+}
+
+/// `order_by` a year sorts the films by it, the newest first.
+#[laravel::test(app = embedded_app)]
+async fn embedded_orders_by_year(app: Application) -> laravel::Result<()> {
+    app.scope(|| async {
+        create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+        for (n, name, year) in [(301, "Old", 1999), (302, "New", 2015), (303, "Mid", 2003)] {
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name), year: year }).await?;
+        }
+        let keys = Item::search("").order_by(Item::year.desc()).keys().await?;
+        assert_eq!(keys, [uid(302), uid(303), uid(301)]);
         Ok(())
     })
     .await

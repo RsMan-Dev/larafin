@@ -417,6 +417,11 @@ fn open(segment: &SegmentReader, sorted: &Sorted) -> Option<Reader> {
     })
 }
 
+/// The keys and the total of a search, with the same keys and total as the response, which `Item::search(..).raw()` returns.
+fn hits(keys: Vec<Json>, total: u64) -> Hits {
+    Hits::new(keys.clone(), total).raw(serde_json::json!({ "keys": keys, "total": total }))
+}
+
 fn cell(reader: Option<&Reader>, doc: DocId) -> Cell {
     match reader {
         Some(Reader::Int(column)) => Cell::Int(column.first(doc)),
@@ -546,7 +551,7 @@ impl Engine for Embedded {
         }
         let search = search.clone();
         self.run(index, false, move |shard, index| {
-            let Some(shard) = shard else { return Ok(Hits::new(Vec::new(), 0)) };
+            let Some(shard) = shard else { return Ok(hits(Vec::new(), 0)) };
             commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
@@ -563,7 +568,7 @@ impl Engine for Embedded {
             let count = Count;
             if limit == 0 {
                 let total = searcher.search(&query, &count)?;
-                return Ok(Hits::new(Vec::new(), total as u64));
+                return Ok(hits(Vec::new(), total as u64));
             }
             let segments = names.clone();
             let top = TopDocs::with_limit(limit as usize).and_offset(search.offset as usize).tweak_score(move |segment: &SegmentReader| {
@@ -581,8 +586,8 @@ impl Engine for Embedded {
                     (matched, rank, order, Reverse((half(&high), half(&low)))) as Rank
                 }
             });
-            let (total, hits) = searcher.search(&query, &(count, top))?;
-            let keys = hits
+            let (total, found) = searcher.search(&query, &(count, top))?;
+            let keys: Vec<Json> = found
                 .into_iter()
                 .map(|(_, at)| {
                     let segment = searcher.segment_reader(at.segment_ord);
@@ -592,7 +597,7 @@ impl Engine for Embedded {
                     Json::String(key.map(|key| key.to_string()).unwrap_or_default())
                 })
                 .collect();
-            Ok(Hits::new(keys, total as u64))
+            Ok(hits(keys, total as u64))
         })
         .await
     }

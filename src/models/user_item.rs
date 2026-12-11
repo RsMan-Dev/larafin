@@ -1,8 +1,9 @@
-use laravel::model::{create, model, update};
+use laravel::event::listener;
+use laravel::model::{Created, Deleted, Updated, create, model, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::SeriesProgress;
+use crate::models::{Item, SeriesProgress};
 
 #[model(table = "user_item")]
 pub struct UserItem {
@@ -78,6 +79,11 @@ fn play_state(kind: &str, position: i64, runtime: i64, resume: &Resume) -> (i64,
 }
 
 impl UserItem {
+    /// The flags the search document reads: played, favorite, and resumable.
+    fn flags(played: bool, favorite: bool, position_ms: i64) -> (bool, bool, bool) {
+        (played, favorite, position_ms > 0)
+    }
+
     /// Stores a report on the user's row for the item, creating it on first report, as Jellyfin's `SessionManager`:
     /// a start counts a play, a position goes through the resume thresholds, a stop without one counts as played.
     pub async fn record(user_id: Uuid, item: &crate::models::Item, report: Playback) -> laravel::Result<UserItem> {
@@ -123,6 +129,35 @@ impl UserItem {
         }
         Ok(row)
     }
+}
+
+/// The item's search document lists its played, favorite and resumable users: a row that changes one of them reindexes it.
+#[listener]
+pub async fn reindex_updated_user_item(event: laravel::event::Event<Updated<UserItem>>) -> laravel::Result<()> {
+    let row = &event.model;
+    let before = UserItem::flags(*event.changes.old(UserItem::played), *event.changes.old(UserItem::is_favorite), *event.changes.old(UserItem::position_ms));
+    if before != UserItem::flags(row.played, row.is_favorite, row.position_ms) {
+        Item::reindex_after_commit(vec![row.item_id]).await?;
+    }
+    Ok(())
+}
+
+#[listener]
+pub async fn reindex_created_user_item(event: laravel::event::Event<Created<UserItem>>) -> laravel::Result<()> {
+    let row = &event.model;
+    if UserItem::flags(row.played, row.is_favorite, row.position_ms) != (false, false, false) {
+        Item::reindex_after_commit(vec![row.item_id]).await?;
+    }
+    Ok(())
+}
+
+#[listener]
+pub async fn reindex_deleted_user_item(event: laravel::event::Event<Deleted<UserItem>>) -> laravel::Result<()> {
+    let row = &event.model;
+    if UserItem::flags(row.played, row.is_favorite, row.position_ms) != (false, false, false) {
+        Item::reindex_after_commit(vec![row.item_id]).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

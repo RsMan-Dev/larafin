@@ -15,7 +15,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::models::search_document::ItemDocument;
-use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, Stored, UserItem};
+use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, PlaylistEntry, Stored, UserItem};
 
 #[larafin_macros::extend_serialize]
 #[model(searchable(document = ItemDocument), hooks)]
@@ -196,6 +196,14 @@ pub struct Item {
     #[belongs_to_many(table = "collection_item", foreign_join_key = "item_id", related_join_key = "collection_id")]
     #[serde(skip)]
     pub collections: BelongsToMany<Item>,
+    /// The users' rows of an item, read by the search document: played, favorite and resumable.
+    #[has_many(foreign_key = "item_id")]
+    #[serde(skip)]
+    pub user_items: HasMany<UserItem>,
+    /// The playlists' entries of an item, read by the search document.
+    #[has_many(foreign_key = "item_id")]
+    #[serde(skip)]
+    pub playlist_entries: HasMany<PlaylistEntry>,
     #[belongs_to]
     #[serde(skip)]
     pub series: BelongsTo<Option<Item>>,
@@ -280,7 +288,7 @@ pub struct PhotoInfo {
 impl laravel::search::Searchable for Item {
     /// Loads what the search document reads, for syncs, imports and search results.
     fn indexed(query: laravel::db::Builder<Self>) -> laravel::db::Builder<Self> {
-        query.with((Item::genres, Item::people, Item::parent, Item::collections))
+        query.with((Item::genres, Item::people, Item::parent, Item::collections, Item::user_items, Item::playlist_entries))
     }
 
     fn needs_reindex(&self, changes: &Changes<Self>) -> bool {
@@ -323,6 +331,16 @@ impl Hooks for Item {
 }
 
 impl Item {
+    /// Syncs the search documents of `ids`, for the writes that skip the model events: bulk inserts, updates and deletes.
+    pub async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
+        laravel::search::sync(Item::query().filter(Item::id.is_in(ids))).await
+    }
+
+    /// `reindex`, once the surrounding transaction commits; at once outside one.
+    pub async fn reindex_after_commit(ids: Vec<Uuid>) -> laravel::Result<()> {
+        laravel::db::after_commit(move || Item::reindex(ids)).await
+    }
+
     /// The `container`, `has_subtitles`, `part_count` and `duration_ticks` columns of a `media` value.
     pub fn media_columns(media: Option<&Stored>) -> (Option<String>, bool, Option<i32>, Option<i64>) {
         let Some(media) = media else { return (None, false, None, None) };

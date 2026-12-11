@@ -2,8 +2,10 @@ use std::collections::BTreeSet;
 
 use laravel::search;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
+use laravel::time::civil::Date;
 
-use crate::models::{Item, Person};
+use crate::models::{Item, Person, UserItem};
 
 /// Meilisearch matches whole words and prefixes, so each word's suffixes are indexed for a term inside a word.
 pub(crate) fn suffixes(key: &str) -> String {
@@ -33,14 +35,32 @@ pub(crate) struct ItemDocument {
     kind: String,
     #[search]
     search_name: String,
-    #[search]
+    #[search(text, sortable)]
     sort_name: String,
     #[search]
     original_title: Option<String>,
     #[search]
     alternative_titles: String,
-    #[search(filterable)]
+    #[search(filterable, sortable)]
     year: Option<i32>,
+    #[search(sortable)]
+    created_at: Timestamp,
+    #[search(sortable)]
+    premiere_date: Option<Date>,
+    #[search(sortable)]
+    community_rating: Option<f64>,
+    #[search(sortable)]
+    critic_rating: Option<f64>,
+    #[search(sortable)]
+    official_rating: Option<String>,
+    #[search(sortable)]
+    runtime_seconds: Option<i32>,
+    #[search(sortable)]
+    duration_ticks: Option<i64>,
+    #[search(sortable)]
+    index_number: Option<i32>,
+    #[search(sortable)]
+    parent_index_number: Option<i32>,
     #[search(filterable)]
     lock_data: bool,
     #[search(filterable)]
@@ -67,6 +87,14 @@ pub(crate) struct ItemDocument {
     album_artists: Vec<String>,
     #[search(filterable)]
     collections: Vec<Uuid>,
+    #[search(filterable)]
+    played_by: Vec<Uuid>,
+    #[search(filterable)]
+    favorite_of: Vec<Uuid>,
+    #[search(filterable)]
+    resumable_for: Vec<Uuid>,
+    #[search(filterable)]
+    playlists: Vec<Uuid>,
 }
 
 /// An album's own album artists, else its artists: what the album's tracks inherit.
@@ -86,6 +114,15 @@ impl From<&Item> for ItemDocument {
             original_title: item.original_title.clone(),
             alternative_titles: alternative_titles(item),
             year: item.year,
+            created_at: item.created_at,
+            premiere_date: item.premiere_date,
+            community_rating: item.community_rating,
+            critic_rating: item.critic_rating,
+            official_rating: item.official_rating.clone(),
+            runtime_seconds: item.runtime_seconds,
+            duration_ticks: item.duration_ticks,
+            index_number: item.index_number,
+            parent_index_number: item.parent_index_number,
             lock_data: item.lock_data,
             open_access: item.open_access,
             primary_version_id: item.primary_version_id,
@@ -101,8 +138,17 @@ impl From<&Item> for ItemDocument {
             people: item.people.try_loaded().into_iter().flatten().map(|person| person.id).collect(),
             album_artists: album_artists(item),
             collections: item.collections.try_loaded().into_iter().flatten().map(|set| set.id).collect(),
+            played_by: user_rows(item).filter(|row| row.played).map(|row| row.user_id).collect(),
+            favorite_of: user_rows(item).filter(|row| row.is_favorite).map(|row| row.user_id).collect(),
+            resumable_for: user_rows(item).filter(|row| row.position_ms > 0).map(|row| row.user_id).collect(),
+            playlists: item.playlist_entries.try_loaded().into_iter().flatten().map(|entry| entry.playlist_id).collect(),
         }
     }
+}
+
+/// The users' rows of an item, as `Item::indexed` loads them.
+fn user_rows(item: &Item) -> impl Iterator<Item = &UserItem> {
+    item.user_items.try_loaded().into_iter().flatten()
 }
 
 /// The alternative titles through `search_key`, joined by spaces: what a search term is matched against.

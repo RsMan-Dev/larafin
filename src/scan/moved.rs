@@ -26,5 +26,5 @@ pub async fn keep_user_data(items: &[Item], gone: &[Uuid], added: &[Uuid]) -> la
             UserItem::query().filter(UserItem::item_id.eq(old.id)).update().item_id(found.id).await?;
         }
     }
-    Ok(())
+    Item::reindex(taken.into_iter().collect()).await
 }
