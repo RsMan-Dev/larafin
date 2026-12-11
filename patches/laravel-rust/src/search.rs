@@ -175,7 +175,7 @@ pub use laravel_search::search::{
 };
 #[doc(inline)]
 pub use laravel_search::search::{
-    Document, Drivers, EMBEDDING_COLUMN, Engine, EngineDefinition, Field, Filter, Hits, Index, IntoSync, Kind,
+    Document, Drivers, EMBEDDING_COLUMN, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, IntoSync, Kind,
     Operator, Query, Ranking, Search, Searchable, Sort, Text, sync, without_syncing,
 };
 
