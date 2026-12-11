@@ -21,7 +21,13 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
 /// A request's search writes commit once, after its response, instead of once per row.
 #[middleware]
 pub async fn search_commits(request: Request, next: Next) -> Response {
-    let response = crate::search::embedded::deferring(next.run(request)).await;
-    tokio::spawn(crate::search::embedded::commit_all());
-    response
+    // Dropped at the end or when the client hangs up mid-request: the commit runs either way.
+    struct Commit;
+    impl Drop for Commit {
+        fn drop(&mut self) {
+            tokio::spawn(crate::search::embedded::commit_all());
+        }
+    }
+    let _commit = Commit;
+    crate::search::embedded::deferring(next.run(request)).await
 }
