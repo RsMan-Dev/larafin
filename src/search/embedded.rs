@@ -1,4 +1,6 @@
 //! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 use std::ops::Bound;
@@ -16,7 +18,6 @@ use tantivy::columnar::{Column, StrColumn};
 use tantivy::{DocId, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
 
 use crate::config::search::EmbeddedSearch;
-use crate::jellyfin::api::search::score;
 use crate::models::Item;
 
 const KEY: &str = "__key";
@@ -25,6 +26,11 @@ const ANALYZER: &str = "embedded";
 const WRITER_BYTES: usize = 50_000_000;
 /// The framework's default window when a search has no limit.
 const DEFAULT_LIMIT: u64 = 1_000;
+const COMMIT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+/// Keys tie-break as fixed arrays, so a key longer than this is refused rather than misordered.
+const KEY_BYTES: usize = 64;
+/// Text fields matched by prefix or exact term only: their dictionaries are large, a typo there matches too much.
+const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
 
 /// The engine's state: the folder of the indexes, and each open index with its writer and reader.
 struct State {
@@ -36,6 +42,8 @@ struct Shard {
     index: Tantivy,
     writer: Mutex<IndexWriter>,
     reader: IndexReader,
+    /// Writes not committed yet: a commit per write costs an fsync and a segment, so they wait for the next search or tick.
+    dirty: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -146,9 +154,14 @@ fn add_value(document: &mut TantivyDocument, schema: &Schema, name: &str, kind: 
 
 fn document(index: &Index, schema: &Schema, source: &Document) -> laravel::Result<TantivyDocument> {
     let mut out = TantivyDocument::default();
-    out.add_text(schema.get_field(KEY)?, key_text(&source.key));
+    let key = key_text(&source.key);
+    if key.len() > KEY_BYTES {
+        return Err(laravel::Error::msg(format!("the embedded engine keys are at most {KEY_BYTES} bytes, `{key}` is longer")));
+    }
+    out.add_text(schema.get_field(KEY)?, key);
     if let Some(name) = name_field(index) {
-        let text = source.fields.get(name.name).and_then(Json::as_str).unwrap_or_default();
+        // Stored cleaned, as Jellyfin's score reads it, so a search compares without cleaning each document again.
+        let text = source.fields.get(name.name).and_then(Json::as_str).map(Item::search_key).unwrap_or_default();
         out.add_text(schema.get_field(NAME)?, text);
     }
     for field in index.fields {
@@ -216,17 +229,18 @@ fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Res
 
 /// Each word must match some text field. The last word is a prefix; the typos allowed grow with its length.
 fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Result<Box<dyn Query>> {
-    let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| schema.get_field(&text_name(field.name))).collect::<Result<Vec<_>, _>>()?;
+    let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| Ok((schema.get_field(&text_name(field.name))?, !EXACT_FIELDS.contains(&field.name)))).collect::<laravel::Result<Vec<_>>>()?;
     let last = words.len() - 1;
     let mut per_word: Vec<Box<dyn Query>> = Vec::new();
     for (at, word) in words.iter().enumerate() {
-        let distance = match word.chars().count() {
+        let typos = match word.chars().count() {
             0..=4 => 0,
             5..=8 => 1,
             _ => 2,
         };
-        let per_field = fields.iter().map(|&field| {
+        let per_field = fields.iter().map(|&(field, fuzzy)| {
             let term = Term::from_field_text(field, word);
+            let distance = if fuzzy { typos } else { 0 };
             let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
             query
         });
@@ -289,7 +303,7 @@ impl PartialOrd for Key {
 }
 
 /// The collector's sort key: the score, then each order's values, then the key, smallest first.
-type Rank = (u8, Vec<Key>, Reverse<String>);
+type Rank = (u8, Vec<Key>, Reverse<[u8; KEY_BYTES]>);
 
 /// A field to order by, read from each segment's fast fields.
 #[derive(Clone)]
@@ -310,6 +324,27 @@ fn read_text(column: &StrColumn, doc: DocId) -> Option<String> {
     let ord = column.ords().first(doc)?;
     column.ord_to_str(ord, &mut text).ok()?;
     Some(text)
+}
+
+/// The text of `doc` written into `out`, reusing its buffer: empty when the document has none.
+fn read_into(column: &StrColumn, doc: DocId, out: &mut String) {
+    out.clear();
+    if let Some(ord) = column.ords().first(doc) {
+        let _ = column.ord_to_str(ord, out);
+    }
+}
+
+/// Jellyfin's `score` for a name the index holds already cleaned by `Item::search_key`, without its allocations.
+fn name_rank(name: &str, key: &str) -> u8 {
+    if name == key {
+        100
+    } else if name.starts_with(key) {
+        80
+    } else if name.char_indices().any(|(at, _)| name[at..].starts_with(key) && name[at + key.len()..].starts_with(' ')) {
+        75
+    } else {
+        50
+    }
 }
 
 fn open(segment: &SegmentReader, sorted: &Sorted) -> Option<Reader> {
@@ -348,8 +383,17 @@ impl Embedded {
         built.tokenizers().register(ANALYZER, analyzer());
         let writer = built.writer_with_num_threads(1, WRITER_BYTES)?;
         let reader = built.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader });
+        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, dirty: AtomicBool::new(false) });
         shards.insert(index.name.clone(), shard.clone());
+        // Commits the pending writes twice a second, so a write reaches the disk without waiting for a search.
+        let pending = Arc::downgrade(&shard);
+        std::thread::spawn(move || loop {
+            std::thread::sleep(COMMIT_EVERY);
+            let Some(shard) = pending.upgrade() else { break };
+            if let Err(error) = commit_pending(&shard) {
+                tracing::error!("the embedded search could not commit: {error}");
+            }
+        });
         Ok(Some(shard))
     }
 
@@ -365,13 +409,38 @@ impl Embedded {
     }
 }
 
-fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
-    let mut writer = shard.writer.lock().map_err(|_| laravel::Error::msg("the embedded search writer is poisoned"))?;
+fn writer(shard: &Shard) -> laravel::Result<std::sync::MutexGuard<'_, IndexWriter>> {
+    shard.writer.lock().map_err(|_| laravel::Error::msg("the embedded search writer is poisoned"))
+}
+
+/// Applies `change` and leaves it for the next commit.
+fn write(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
+    let mut writer = writer(shard)?;
     change(&mut writer)?;
-    writer.commit()?;
-    drop(writer);
-    shard.reader.reload()?;
+    shard.dirty.store(true, AtomicOrdering::Release);
     Ok(())
+}
+
+/// Commits the pending writes, if any, and shows them to the searches.
+fn commit_pending(shard: &Shard) -> laravel::Result<()> {
+    if !shard.dirty.load(AtomicOrdering::Acquire) {
+        return Ok(());
+    }
+    let mut writer = writer(shard)?;
+    if shard.dirty.swap(false, AtomicOrdering::AcqRel) {
+        if let Err(error) = writer.commit() {
+            shard.dirty.store(true, AtomicOrdering::Release);
+            return Err(error.into());
+        }
+        drop(writer);
+        shard.reader.reload()?;
+    }
+    Ok(())
+}
+
+fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
+    write(shard, change)?;
+    commit_pending(shard)
 }
 
 impl Engine for Embedded {
@@ -386,7 +455,7 @@ impl Engine for Embedded {
             let schema = shard.index.schema();
             let key = schema.get_field(KEY)?;
             let rows = documents.iter().map(|source| document(index, &schema, source)).collect::<laravel::Result<Vec<_>>>()?;
-            commit(&shard, |writer| {
+            write(&shard, |writer| {
                 for (source, row) in documents.iter().zip(rows) {
                     writer.delete_term(Term::from_field_text(key, &key_text(&source.key)));
                     writer.add_document(row)?;
@@ -402,7 +471,7 @@ impl Engine for Embedded {
         self.run(index, false, move |shard, _| {
             let Some(shard) = shard else { return Ok(()) };
             let key = shard.index.schema().get_field(KEY)?;
-            commit(&shard, |writer| {
+            write(&shard, |writer| {
                 keys.iter().for_each(|text| {
                     writer.delete_term(Term::from_field_text(key, text));
                 });
@@ -419,6 +488,7 @@ impl Engine for Embedded {
         let search = search.clone();
         self.run(index, false, move |shard, index| {
             let Some(shard) = shard else { return Ok(Hits::new(Vec::new(), 0)) };
+            commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
             let query = query(index, &schema, &search)?;
@@ -441,18 +511,29 @@ impl Engine for Embedded {
                 let keys = fields.str(KEY).ok().flatten();
                 let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
                 let (key, sorted) = (key.clone(), sorted.clone());
+                let (name, text) = (RefCell::new(String::new()), RefCell::new(String::new()));
                 move |doc: DocId, _score| {
                     let rank = match names.as_ref().filter(|_| ranked) {
-                        Some(names) => score(&read_text(names, doc).unwrap_or_default(), &key),
+                        Some(names) => {
+                            let mut name = name.borrow_mut();
+                            read_into(names, doc, &mut name);
+                            name_rank(&name, &key)
+                        }
                         None => 0,
                     };
                     let order = sorted.iter().zip(&readers).map(|(sorted, reader)| Key { value: cell(reader.as_ref(), doc), descending: sorted.descending }).collect();
-                    let text = keys.as_ref().and_then(|column| read_text(column, doc)).unwrap_or_default();
-                    (rank, order, Reverse(text)) as Rank
+                    let mut bytes = [0; KEY_BYTES];
+                    if let Some(column) = &keys {
+                        let mut text = text.borrow_mut();
+                        read_into(column, doc, &mut text);
+                        let len = text.len().min(KEY_BYTES);
+                        bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
+                    }
+                    (rank, order, Reverse(bytes)) as Rank
                 }
             });
             let (total, hits) = searcher.search(&query, &(count, top))?;
-            let keys = hits.into_iter().map(|((_, _, Reverse(key)), _)| Json::String(key)).collect();
+            let keys = hits.into_iter().map(|((_, _, Reverse(bytes)), _)| Json::String(String::from_utf8_lossy(&bytes).trim_end_matches('\0').to_owned())).collect();
             Ok(Hits::new(keys, total as u64))
         })
         .await

@@ -1,13 +1,16 @@
 //! The embedded engine answers Jellyfin's item search as SQL does, and checks the cases SQL can't
 //! run: typos, the last word as a prefix, and multi-key sorts. Its index lives in a fresh folder.
 
+use std::future::Future;
+use std::time::Instant;
+
 use laravel::db;
 use laravel::model::{create, model};
 use laravel::search::{self, Searchable};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
-use app::models::{Item, LazyJson, User};
+use app::models::{Item, LazyJson, Library, User};
 
 use crate::search_engine::{app_with, exercise, sql_app, token};
 
@@ -23,7 +26,10 @@ fn id(n: u128) -> String {
 }
 
 fn embedded_app() -> Application {
-    let dir = std::env::temp_dir().join(format!("search-embedded-{}", std::process::id()));
+    // A folder per app: two apps on one folder would both open its index writer.
+    static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("search-embedded-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", dir.display().to_string())])
 }
@@ -146,6 +152,87 @@ async fn sorted() -> laravel::Result<()> {
     Ok(())
 }
 
+/// A word one typo from `matrix` in its prefix, added after the checks above: it comes after the exact match.
+async fn matrimony() -> laravel::Result<()> {
+    create!(Item { id: uid(105), library_id: uid(1), kind: "Movie", name: "Matrimony", sort_name: Item::sort_key("Matrimony"), year: 2011, tags: LazyJson::from(vec!["Comedy".to_string()]) }).await?;
+    Ok(())
+}
+
+/// A typo in the last word, as a prefix, finds Matrimony behind Matrix; `trix` finds Matrix inside a word.
+async fn typo_prefix(app: &Application, tokens: &Tokens) {
+    let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=matrix&Recursive=true").await;
+    assert_eq!(ids, [id(101), id(102), id(105), id(104)]);
+    let (_, ids) = ordered(app, &tokens.0, "/Items?searchTerm=trix&Recursive=true").await;
+    assert!(ids.contains(&id(101)), "{ids:?}");
+}
+
+/// The engine's time per search: each query runs 200 times, and the average and 95th percentile are printed in µs.
+async fn timed<T, F, Fut>(label: &str, mut run: F) -> laravel::Result<()>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = laravel::Result<T>>,
+{
+    let mut micros = Vec::with_capacity(200);
+    for _ in 0..200 {
+        let started = Instant::now();
+        run().await?;
+        micros.push(started.elapsed().as_nanos() as f64 / 1_000.0);
+    }
+    micros.sort_by(f64::total_cmp);
+    let mean = micros.iter().sum::<f64>() / micros.len() as f64;
+    let p95 = micros[(micros.len() * 95).div_ceil(100) - 1];
+    println!("{label:<12} avg {mean:>10.1} µs  p95 {p95:>10.1} µs");
+    Ok(())
+}
+
+/// 500 items: names of a small word list, a year and a genre, from a fixed sequence.
+async fn seed_bench() -> laravel::Result<()> {
+    const WORDS: [&str; 16] = ["The", "Dark", "Matrix", "Matrimony", "Night", "Road", "Star", "Lost", "City", "Ocean", "Red", "Garden", "Secret", "Silent", "Hunter", "Winter"];
+    const GENRES: [&str; 4] = ["Sci-Fi", "Action", "Drama", "Comedy"];
+    let mut next = {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % 1_000_000) as usize
+        }
+    };
+    create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    for n in 0..500u128 {
+        let count = 1 + next() % 3;
+        let name = (0..count).map(|_| WORDS[next() % WORDS.len()]).collect::<Vec<_>>().join(" ");
+        let year = 1950 + (next() % 75) as i32;
+        let genre = GENRES[next() % GENRES.len()].to_string();
+        create!(Item { id: uid(10_000 + n), library_id: uid(1), kind: "Movie", name: name.clone(), sort_name: Item::sort_key(&name), year, tags: LazyJson::from(vec![genre]) }).await?;
+    }
+    Ok(())
+}
+
+async fn bench() -> laravel::Result<()> {
+    for term in ["ma", "matr", "matrix", "matirx", "the dark", "zzzz"] {
+        timed(term, || Item::search(term).limit(100).keys()).await?;
+    }
+    Ok(())
+}
+
+#[laravel::test(app = embedded_app)]
+#[ignore = "a benchmark: cargo test --release --test suite embedded_bench -- --ignored --nocapture"]
+async fn embedded_bench(app: Application) -> laravel::Result<()> {
+    let started = Instant::now();
+    app.scope(seed_bench).await?;
+    println!("seed+index {:?}", started.elapsed());
+    // Each create was written to the index without a commit of its own: the search commits them first.
+    let indexed = app.scope(|| Item::search("").limit(1000).keys()).await?;
+    assert_eq!(indexed.len(), 500);
+    let started = Instant::now();
+    app.command("search:import Item").await.assert_successful();
+    println!("import {:?}", started.elapsed());
+    let outcome = app.scope(bench).await;
+    app.command("search:delete-index Item").await.assert_successful();
+    outcome
+}
+
 #[laravel::test(app = embedded_app)]
 async fn embedded_matches_sql_and_the_extra_cases(app: Application) -> laravel::Result<()> {
     let sql = sql_app();
@@ -163,6 +250,9 @@ async fn embedded_matches_sql_and_the_extra_cases(app: Application) -> laravel::
         arrays(&app, &sql, &tokens).await;
         negations(&app, &sql).await?;
         paging(&app, &sql, &tokens).await;
+        app.scope(matrimony).await?;
+        app.command("search:import Item").await.assert_successful();
+        typo_prefix(&app, &tokens).await;
         sorted().await
     }
     .await;
