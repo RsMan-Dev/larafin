@@ -5,7 +5,7 @@ use laravel::stream::{StreamExt, TryStreamExt};
 use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::server::server_id;
 use crate::jellyfin::api::browse::{PersonView, favorite_names};
@@ -15,7 +15,7 @@ use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
-use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, Program, Text, Trailer, TunerHost, User, UserItem};
+use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, Program, Text, Trailer, TunerHost, User, UserItem};
 pub mod latest;
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
 
@@ -536,7 +536,10 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
                     conds.push(Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))));
                     if dedicated { engine.push(col("collections").eq(id)); }
                 }
-                _ if playlist => conds.push(Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id))),
+                _ if playlist => {
+                    conds.push(Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)));
+                    if dedicated { engine.push(col("playlists").is_in(vec![id])); }
+                }
                 // Jellyfin lists under a library the collections holding one of its items.
                 // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
                 (Some(id), true) => conds.push(Item::library_id.eq(id)
@@ -665,21 +668,25 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     let mut flags = resources::csv(query.filters.as_deref().unwrap_or_default());
     match query.is_favorite {
         Some(true) => flags.push("IsFavorite".to_owned()),
-        Some(false) => conds.push(!user_item(user, UserItem::is_favorite.eq(true))),
+        Some(false) => {
+            conds.push(!user_item(user, UserItem::is_favorite.eq(true)));
+            if dedicated { engine.push(col("favorite_of").is_not_in(vec![user.id])); }
+        }
         None => {}
     }
     if let Some(played) = query.is_played {
         flags.push(if played { "IsPlayed" } else { "IsUnplayed" }.to_owned());
     }
     for flag in flags {
-        let flag = flag.as_str();
-        conds.push(match flag {
-            "IsFavorite" => user_item(user, UserItem::is_favorite.eq(true)),
-            "IsPlayed" => user_item(user, UserItem::played.eq(true)),
-            "IsUnplayed" => !user_item(user, UserItem::played.eq(true)),
-            "IsResumable" => user_item(user, UserItem::position_ms.gt(0)),
+        let (sql, document) = match flag.as_str() {
+            "IsFavorite" => (user_item(user, UserItem::is_favorite.eq(true)), col("favorite_of").is_in(vec![user.id])),
+            "IsPlayed" => (user_item(user, UserItem::played.eq(true)), col("played_by").is_in(vec![user.id])),
+            "IsUnplayed" => (!user_item(user, UserItem::played.eq(true)), col("played_by").is_not_in(vec![user.id])),
+            "IsResumable" => (user_item(user, UserItem::position_ms.gt(0)), col("resumable_for").is_in(vec![user.id])),
             _ => continue,
-        });
+        };
+        conds.push(sql);
+        if dedicated { engine.push(document); }
     }
     let complete = conds.len() == engine.len() + 1;
     Ok((conds, engine, complete))
@@ -760,6 +767,11 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
             return Ok(programs.into_response().into());
         }
     }
+    if let Some((mut items, total_record_count)) = engine_page(&user, &query, &shape).await? {
+        let start_index = query.start_index;
+        let view = listing::view(&mut items, &user, server_id(), shape).await?;
+        return Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index, owner_id: None })).into_response()).into());
+    }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
     let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
@@ -788,6 +800,52 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
     let view = listing::view(&mut items, &user, server_id(), shape).await?;
     Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index, owner_id: None })).into_response()).into())
+}
+
+/// The engine's sort columns of a `SortBy` field; `None` for the fields only SQL orders by.
+fn engine_sort(field: &str) -> Option<&'static [&'static str]> {
+    Some(match field {
+        "SortName" | "Name" => &["sort_name"],
+        "DateCreated" => &["created_at"],
+        "PremiereDate" => &["year", "premiere_date"],
+        "ProductionYear" => &["year"],
+        "CommunityRating" => &["community_rating"],
+        "CriticRating" => &["critic_rating"],
+        "OfficialRating" => &["official_rating"],
+        "Runtime" => &["runtime_seconds", "duration_ticks"],
+        "IndexNumber" => &["index_number"],
+        "ParentIndexNumber" => &["parent_index_number"],
+        _ => return None,
+    })
+}
+
+/// The page of `index` from the embedded engine, when it can filter, order and count the query: the engine returns the
+/// keys and the total, and SQL loads the page's rows by key. `None` leaves the query to SQL.
+async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::Result<Option<(Vec<Item>, u64)>> {
+    let Some(limit) = query.limit.filter(|_| engine_driver() == "embedded") else { return Ok(None) };
+    let Some(conds) = engine_conditions(user, query).await? else { return Ok(None) };
+    let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
+    let orders = resources::csv(query.sort_order.as_deref().unwrap_or_default());
+    let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
+    let mut sorts = Vec::new();
+    for (i, field) in fields.iter().enumerate() {
+        let Some(columns) = engine_sort(field) else { return Ok(None) };
+        sorts.extend(columns.iter().map(|c| if descending(i) { col(*c).desc() } else { col(*c).asc() }));
+    }
+    sorts.push(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() });
+    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
+    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c)).filter(readable);
+    let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
+    let hits: Hits = serde_json::from_value(search.limit(query.start_index + limit).raw().await?)?;
+    let start = query.start_index as usize;
+    let keys: Vec<Uuid> = hits.keys.into_iter().skip(start).collect();
+    let total = if shape.total() { hits.total } else { (start + keys.len()) as u64 };
+    let rank: HashMap<Uuid, usize> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
+    let mut items = listing::eager(Item::query().filter(Item::id.is_in(keys)), shape, user).get().await?;
+    items.sort_by_key(|item| rank.get(&item.id).copied());
+    Ok(Some((items, total)))
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
@@ -884,6 +942,13 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
 pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
     show(user, Params(id), request).await
+}
+
+/// What the embedded engine answers for a search: the keys of the page and the matches in all.
+#[derive(Deserialize)]
+struct Hits {
+    keys: Vec<Uuid>,
+    total: u64,
 }
 
 #[derive(db::FromRow)]

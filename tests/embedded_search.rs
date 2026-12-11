@@ -10,7 +10,7 @@ use laravel::search::{self, Searchable};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
-use app::models::{Item, LazyJson, Library, User, UserItem};
+use app::models::{Item, LazyJson, Library, PlaylistEntry, User, UserItem};
 
 use crate::search_engine::{app_with, exercise, sql_app, token};
 
@@ -260,6 +260,55 @@ async fn embedded_matches_sql_and_the_extra_cases(app: Application) -> laravel::
     app.command("search:delete-index Item").await.assert_successful();
     app.command("search:delete-index Person").await.assert_successful();
     app.command("search:delete-index Rung").await.assert_successful();
+    outcome
+}
+
+/// Films of varied names and years, a user who has seen, favourited or resumed some, and a playlist of two.
+async fn listing() -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    let films = uid(1);
+    create!(Library { id: films, name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let titles = [("Alien", 1979), ("Blade Runner", 1982), ("Dune", 2021), ("Gladiator", 2000), ("Heat", 1995), ("Memento", 2000), ("Arrival", 2016), ("Matrix", 1999), ("Zodiac", 2007), ("The Thing", 1982)];
+    for (n, (name, year)) in titles.into_iter().enumerate() {
+        create!(Item { id: uid(300 + n as u128), library_id: films, kind: "Movie", name: name.to_string(), sort_name: Item::sort_key(name), year }).await?;
+    }
+    create!(UserItem { user_id: user.id, item_id: uid(300), played: true }).await?;
+    create!(UserItem { user_id: user.id, item_id: uid(301), position_ms: 60_000 }).await?;
+    create!(UserItem { user_id: user.id, item_id: uid(302), is_favorite: true }).await?;
+    create!(UserItem { user_id: user.id, item_id: uid(304), played: true, is_favorite: true }).await?;
+    create!(UserItem { user_id: user.id, item_id: uid(307), position_ms: 1_000 }).await?;
+    create!(Item { id: uid(400), library_id: films, kind: "Playlist", name: "Night", sort_name: Item::sort_key("Night"), open_access: true }).await?;
+    create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(306), position: 1 }).await?;
+    create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(309), position: 2 }).await?;
+    Ok(user)
+}
+
+/// The engine's listing answers `/Items` with filters, sorts and pages as SQL does, the totals included.
+#[laravel::test(app = embedded_app)]
+async fn embedded_listing_matches_sql(app: Application) -> laravel::Result<()> {
+    let sql = sql_app();
+    let outcome: laravel::Result<()> = async {
+        let (user, sql_user) = (app.scope(listing).await?, sql.scope(listing).await?);
+        let tokens = (token(&app, &user).await, token(&sql, &sql_user).await);
+        app.command("search:index Item").await.assert_successful();
+        app.command("search:import Item").await.assert_successful();
+        let playlist = id(400);
+        for path in [
+            "/Items?IncludeItemTypes=Movie&Recursive=true&SortBy=SortName&Limit=5&StartIndex=3".to_owned(),
+            "/Items?Recursive=true&SortBy=ProductionYear&SortOrder=Descending&Limit=4".to_owned(),
+            "/Items?Recursive=true&Filters=IsPlayed&Limit=5".to_owned(),
+            "/Items?Recursive=true&Filters=IsUnplayed&Limit=5".to_owned(),
+            "/Items?Recursive=true&Filters=IsFavorite&Limit=5".to_owned(),
+            "/Items?Recursive=true&Filters=IsResumable&Limit=5".to_owned(),
+            "/Items?Recursive=true&Years=1979,2000&Limit=5".to_owned(),
+            format!("/Items?Recursive=true&ParentId={playlist}&Limit=5"),
+        ] {
+            same(&app, &sql, &tokens, &path).await;
+        }
+        Ok(())
+    }
+    .await;
+    app.command("search:delete-index Item").await.assert_successful();
     outcome
 }
 
