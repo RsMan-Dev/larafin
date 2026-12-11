@@ -12,12 +12,12 @@ use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Fil
 use levenshtein_automata::{DFA, Distance, LevenshteinAutomatonBuilder, SINK_STATE};
 use serde_json::Value as Json;
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, DisjunctionMaxQuery, EmptyQuery, ExistsQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
+use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, EnableScoring, ExistsQuery, Explanation, Occur, Query, RangeQuery, Scorer, TermQuery, TermSetQuery, Weight};
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
 use tantivy::index::SegmentId;
-use tantivy::{DocId, Searcher, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, SegmentReader, Term, TantivyDocument};
+use tantivy::{DocId, DocSet, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, Score, Searcher, SegmentReader, TERMINATED, TantivyDocument, Term};
 use tantivy_fst::Automaton;
 
 use crate::config::search::EmbeddedSearch;
@@ -379,6 +379,61 @@ impl Automaton for Fuzzy {
     }
 }
 
+/// A word's documents per segment, with their best score, as the dictionary walk found them.
+#[derive(Clone, Debug)]
+struct WordHits(Arc<HashMap<SegmentId, Arc<[(DocId, Score)]>>>);
+
+impl Query for WordHits {
+    fn weight(&self, _: EnableScoring<'_>) -> tantivy::Result<Box<dyn Weight>> {
+        Ok(Box::new(self.clone()))
+    }
+}
+
+impl WordHits {
+    fn segment(&self, reader: &SegmentReader) -> Arc<[(DocId, Score)]> {
+        self.0.get(&reader.segment_id()).cloned().unwrap_or_else(|| Arc::from([]))
+    }
+}
+
+impl Weight for WordHits {
+    fn scorer(&self, reader: &SegmentReader, boost: Score) -> tantivy::Result<Box<dyn Scorer>> {
+        Ok(Box::new(HitScorer { hits: self.segment(reader), at: 0, boost }))
+    }
+
+    fn explain(&self, reader: &SegmentReader, doc: DocId) -> tantivy::Result<Explanation> {
+        let hits = self.segment(reader);
+        let hit = hits.binary_search_by_key(&doc, |hit| hit.0).map_err(|_| tantivy::TantivyError::InvalidArgument(format!("document {doc} does not match")))?;
+        Ok(Explanation::new("word distance score", hits[hit].1))
+    }
+}
+
+struct HitScorer {
+    hits: Arc<[(DocId, Score)]>,
+    at: usize,
+    boost: Score,
+}
+
+impl DocSet for HitScorer {
+    fn advance(&mut self) -> DocId {
+        self.at += 1;
+        self.doc()
+    }
+
+    fn doc(&self) -> DocId {
+        self.hits.get(self.at).map_or(TERMINATED, |hit| hit.0)
+    }
+
+    fn size_hint(&self) -> u32 {
+        self.hits.len() as u32
+    }
+}
+
+impl Scorer for HitScorer {
+    fn score(&mut self) -> Score {
+        self.hits[self.at].1 * self.boost
+    }
+}
+
 /// Each word must match some text field, or half of them from three words on. The last word is a prefix; the
 /// typos allowed grow with its length. A word takes its best term: a word matched exactly outweighs any typo, the
 /// fewer typos rank next, and for the last word the shorter the suffix the better. The terms come from `Fuzzy`, not
@@ -396,10 +451,11 @@ fn text_query(index: &Index, schema: &Schema, searcher: &Searcher, words: &[Stri
         };
         let length = word.chars().count() as i32;
         let (exact, fuzzy) = (Fuzzy::new(word, 0, prefix), Fuzzy::new(word, typos, prefix));
-        let mut found: HashMap<Term, i32> = HashMap::new();
-        for &(field, fuzzy_field) in &fields {
-            let automaton = if fuzzy_field { &fuzzy } else { &exact };
-            for segment in searcher.segment_readers() {
+        let mut segments = HashMap::new();
+        for segment in searcher.segment_readers() {
+            let mut hits: Vec<(DocId, Score)> = Vec::new();
+            for &(field, fuzzy_field) in &fields {
+                let automaton = if fuzzy_field { &fuzzy } else { &exact };
                 let inverted = segment.inverted_index(field)?;
                 let mut stream = inverted.terms().search(automaton).into_stream()?;
                 while stream.advance() {
@@ -407,21 +463,20 @@ fn text_query(index: &Index, schema: &Schema, searcher: &Searcher, words: &[Stri
                     let Some(distance) = automaton.distance(key) else { continue };
                     let suffix = if prefix { (String::from_utf8_lossy(key).chars().count() as i32 - length).clamp(0, 9) } else { 0 };
                     let score = if distance == 0 { EXACT + 10 * length - suffix } else { 10 * length - 10 * i32::from(distance) - suffix };
-                    found.insert(Term::from_field_bytes(field, key), score);
+                    // The walk already holds the term's postings address: reading them here spares a second dictionary lookup.
+                    let mut postings = inverted.read_postings_from_terminfo(stream.value(), IndexRecordOption::Basic)?;
+                    while postings.doc() != TERMINATED {
+                        hits.push((postings.doc(), score as Score));
+                        postings.advance();
+                    }
                 }
             }
+            // Best score first within a document, so `dedup_by_key` keeps it.
+            hits.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+            hits.dedup_by_key(|hit| hit.0);
+            segments.insert(segment.segment_id(), Arc::from(hits));
         }
-        let mut groups: HashMap<i32, Vec<Term>> = HashMap::new();
-        for (term, score) in found {
-            groups.entry(score).or_default().push(term);
-        }
-        let word_query: Box<dyn Query> = if groups.is_empty() {
-            Box::new(EmptyQuery)
-        } else {
-            let tiers = groups.into_iter().map(|(score, terms)| Box::new(ConstScoreQuery::new(Box::new(TermSetQuery::new(terms)), score as f32)) as Box<dyn Query>);
-            Box::new(DisjunctionMaxQuery::new(tiers.collect()))
-        };
-        per_word.push((Occur::Should, word_query));
+        per_word.push((Occur::Should, Box::new(WordHits(Arc::new(segments))) as Box<dyn Query>));
     }
     let required = if words.len() < 3 { words.len() } else { words.len().div_ceil(2) };
     Ok(Box::new(BooleanQuery::with_minimum_required_clauses(per_word, required)))
