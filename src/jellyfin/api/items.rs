@@ -673,7 +673,9 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
-        let mut found = engine.iter().cloned().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
+        // The database engine's filters would repeat the outer query's and cost SQLite its covering index.
+        let filters = if dedicated { engine.as_slice() } else { &[] };
+        let mut found = filters.iter().cloned().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
         // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
         // read apart so that an empty match leaves the filtered query nothing to scan.
         let shape = Item::sort_key(term);
