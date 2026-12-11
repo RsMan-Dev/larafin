@@ -484,38 +484,65 @@ Larafin is measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf
 
 ### Speed and memory against Jellyfin and Ferrofin
 
-<!-- BENCH:screens -->
+**Method.** A scripted client opens the screens of the web app the way a person does (home, movie list, movie page, series page, search, start of playback) and replays every request of each screen. Three phases of 120 seconds each: 1, 5 and 25 screens per second. AMD Ryzen 9 9950X3D, each server pinned to 8 cores with an 8 GiB limit, test library of 691 movies, 170 series and 7,313 episodes. Versions: Jellyfin 12.4.0, Ferrofin v1.5.0, Larafin v0.1.0 run with the settings of its `compose.yaml` (jemalloc `MALLOC_CONF`, PostgreSQL 18 with `shared_buffers=32MB` and `wal_level=minimal`).
+
+Median time to display a screen at 5 screens per second, in milliseconds (lower is better):
+
+| Screen | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
+| --- | ---: | ---: | ---: | ---: |
+| Home | 53 | 14 | 6 | 5 |
+| Movies | 40 | 11 | 8 | 8 |
+| Movie page | 46 | 6 | 5 | 5 |
+| Series page | 46 | 8 | 5 | 6 |
+| Search | 63 | 7 | 4 | 3 |
+| Start of playback | 36 | 6 | 3 | 4 |
+
+| | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
+| --- | ---: | ---: | ---: | ---: |
+| Cold start (restart to first authenticated screen) | 3,351 ms | 312 ms | 54 ms | 107 ms |
+| CPU time per screen, at 5 screens per second | 145 ms | 18.5 ms | 9.9 ms | 8.9 ms |
+| Memory, peak under load | 283 MiB | 121 MiB | 82 MiB | 387 MiB |
+| Memory, idle | 211 MiB | 91 MiB | 63 MiB | 372 MiB |
+
+The PostgreSQL memory figures count Larafin and its PostgreSQL server together, as both run in the measured unit. Most of it is PostgreSQL: one backend per connection, 32 connections by default. `pipeline_lanes=8` lowers it (see [the settings](#choosing-the-database)).
+
+Larafin's responses differ slightly from Jellyfin's on some requests (some fields of an item, one extra episode in a list, the images a screen requests), so the bench marks those cells as not strictly identical work.
 
 ### Per-route throughput (wrk)
 
-**Method.** AMD Ryzen 9 9950X3D. The servers are pinned to 16 cores and `wrk` runs on the other 16. 32 connections, 5 seconds per route after 2 seconds of warm-up, authenticated JSON responses, the same real catalogue of about 33,000 items. Each figure is the mean of 2 rounds. Versions: Jellyfin 12.4.0 (official image), Ferrofin v1.5.3 (official image, on the same adopted Jellyfin 12.4 database), Larafin v0.1.0 on `laravel-rust` 0.3.0 built with ThinLTO, on SQLite and on PostgreSQL 18.
+**Method.** AMD Ryzen 9 9950X3D. The servers are pinned to 16 cores and `wrk` runs on the other 16; Meilisearch, when used, shares the servers' 16 cores. 32 connections, 5 seconds per route after 2 seconds of warm-up, authenticated JSON responses, a real catalogue of 8,705 items and 30,277 people. Each figure is the mean of 2 rounds, the second in reverse order. Versions: Jellyfin 12.4.0 (official image), Larafin v0.1.0 on `laravel-rust` 0.3.0 built with ThinLTO, on SQLite and on PostgreSQL 18, with the database search or with Meilisearch 1.60. The Ferrofin column (v1.5.3, official image, on the same adopted Jellyfin 12.4 database) was measured on 10 December 2026 with the same method, against an earlier Larafin build; its container is no longer available to measure again.
 
 Requests per second (higher is better):
 
-| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
-| --- | ---: | ---: | ---: | ---: |
-| Movie page, `/Items/{id}` | 58 | 6,100 | 18,350 | 13,670 |
-| 50 movies, `/Items?IncludeItemTypes=Movie&Limit=50` | 85 | 2,440 | 7,190 | 9,030 |
-| Latest additions, `/Items/Latest` | 56 | 222 | 3,355 | 4,689 |
-| Resume, `/UserItems/Resume` | 72 | 1,619 | 11,030 | 11,670 |
-| Next up, `/Shows/NextUp` | 213 | 806 | 14,410 | 15,070 |
-| All episodes of a show (about 1,100) | 64 | 324 | 483 | 550 |
-| Search, `/Search/Hints` | 203 | 1,050 | 2,296 | 4,166 |
-| PlaybackInfo | 1,356 | 19,190 | 30,500 | 23,550 |
-| Ping, `/System/Info/Public` | 38,540 | 176,300 | 218,500 | 131,500 |
+| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL | Larafin PostgreSQL + Meilisearch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Movie page, `/Items/{id}` | 51 | 6,100 | 32,740 | 34,860 | 34,500 |
+| 50 movies, `/Items?IncludeItemTypes=Movie&Limit=50` | 75 | 2,440 | 8,730 | 10,850 | 10,830 |
+| Latest additions, `/Items/Latest` | 53 | 222 | 5,285 | 7,325 | 7,210 |
+| Resume, `/UserItems/Resume` | 68 | 1,619 | 14,530 | 15,640 | 15,850 |
+| Next up, `/Shows/NextUp` | 227 | 806 | 19,790 | 27,220 | 26,920 |
+| All episodes of a show (about 1,100) | 69 | 324 | 995 | 1,217 | 1,207 |
+| Search "the", `/Search/Hints` | 189 | 1,050 | 2,430 | 3,226 | 1,935 |
+| Search "star", `/Search/Hints` | 190 | — | 2,891 | 14,970 | 8,590 |
+| Search "star" in movies and series, `/Items?searchTerm=` | 160 | — | 6,034 | 11,270 | 7,946 |
+| PlaybackInfo | 1,260 | 19,190 | 51,370 | 56,820 | 56,400 |
+| Ping, `/System/Info/Public` | 37,700 | 176,300 | 496,400 | 507,100 | 507,000 |
 
 Median latency (lower is better):
 
-| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL |
-| --- | ---: | ---: | ---: | ---: |
-| Movie page | 518 ms | 5.2 ms | 1.6 ms | 2.2 ms |
-| Latest additions | 520 ms | 142 ms | 9.3 ms | 6.7 ms |
-| All episodes of a show | 490 ms | 97 ms | 63 ms | 56 ms |
+| Route | Jellyfin | Ferrofin | Larafin SQLite | Larafin PostgreSQL | Larafin PostgreSQL + Meilisearch |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Movie page | 611 ms | 5.2 ms | 0.84 ms | 0.88 ms | 0.89 ms |
+| Latest additions | 551 ms | 142 ms | 5.9 ms | 4.0 ms | 4.1 ms |
+| All episodes of a show | 459 ms | 97 ms | 32 ms | 25 ms | 25 ms |
+| Search "star", `/Search/Hints` | 160 ms | — | 10.7 ms | 2.0 ms | 3.6 ms |
+
+**Meilisearch.** On a catalogue of this size, the database search is faster: it runs inside the database Larafin already queries, while Meilisearch adds a network round trip per search. With SQLite, Meilisearch gives about the same throughput as the database search on "star" (2,813 and 5,683 requests per second on the two search routes) and 1,555 on "the". Meilisearch brings typo tolerance and relevance ranking, and its index stays fast as the library grows. It used 122 to 144 MiB of memory during these runs. A common word such as "the" matches thousands of items; Larafin keeps the first 1,000 keys Meilisearch returns.
 
 **Caveats.**
 
 - The watch states in the Larafin database were slightly older than those in the Jellyfin database, so "next up" and "resume" do not return exactly the same number of items on every server.
-- Memory use is not measured in this table.
+- Memory use is not compared in this table; see the screen bench above.
 - A synthetic benchmark does not tell the whole story. Real apps mix requests, images and playback, and a library of another shape gives other numbers.
 - Ferrofin is a serious project with the same goal as Larafin, and its numbers are far above Jellyfin's. We cite it with respect.
 
