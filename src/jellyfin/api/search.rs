@@ -62,23 +62,13 @@ async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> larave
 }
 
 /// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own.
-/// Playlists are searched apart, as their access rule is an OR that the engine's filters can't join.
 async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) -> laravel::Result<Vec<Candidate>> {
-    let with = |extra: Vec<Condition>| extra.into_iter().chain(engine.iter().cloned()).collect::<Vec<_>>();
     let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
-    let owned = async {
-        if own.is_empty() { Ok(Vec::new()) } else { engine_search(key, with(vec![Item::kind.eq("Playlist"), Item::id.is_in(own)]), limit).await }
-    };
-    let (items, open, owned) = tokio::try_join!(
-        engine_search(key, with(vec![Item::kind.ne("Playlist")]), limit),
-        engine_search(key, with(vec![Item::kind.eq("Playlist"), Item::open_access.eq(true)]), limit),
-        owned,
-    )?;
-    let mut found: Vec<Candidate> = items.into_iter().chain(open).chain(owned).map(|i| item_candidate(i, key)).collect();
-    // A playlist both open and the user's comes back twice.
-    found.sort_by(|a, b| a.id.cmp(&b.id));
-    found.dedup_by(|a, b| a.id == b.id);
-    Ok(found)
+    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+    // An empty `id IN []` is left out rather than sent to the engine.
+    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
+    let filters = std::iter::once(readable).chain(engine.iter().cloned()).collect();
+    Ok(engine_search(key, filters, limit).await?.into_iter().map(|i| item_candidate(i, key)).collect())
 }
 
 /// The provider's `limit` best matches of every kind: by score, ties by id, as `SqlSearchProvider` takes them.

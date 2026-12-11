@@ -527,19 +527,19 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
                 both(&mut conds, &mut engine, Item::parent_id.is_null());
             }
         } else {
-            conds.push(match (library, recursive) {
+            match (library, recursive) {
                 // The playlists folder, also by the user's id it carried before.
-                _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => Item::kind.eq("Playlist"),
-                _ if boxset => Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id))),
-                _ if playlist => Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id)),
+                _ if id == playlists_id() || id == user.id || id == playlists_view_id(user) => both(&mut conds, &mut engine, Item::kind.eq("Playlist")),
+                _ if boxset => conds.push(Item::id.is_in(db::table("collection_item").select(["item_id"]).filter(col("collection_id").eq(id)))),
+                _ if playlist => conds.push(Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(id)).select_column(PlaylistEntry::item_id))),
                 // Jellyfin lists under a library the collections holding one of its items.
                 // shortcut: a physical folder of a library with several paths lists the whole library, split by path if one asks.
-                (Some(id), true) => Item::library_id.eq(id)
-                    | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id)))),
-                (Some(id), false) => Item::library_id.eq(id) & Item::parent_id.is_null(),
-                (None, true) => Item::parent_id.eq(id) | Item::series_id.eq(id),
-                (None, false) => Item::parent_id.eq(id),
-            });
+                (Some(id), true) => conds.push(Item::library_id.eq(id)
+                    | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(Item::query().filter(Item::library_id.eq(id)).select_column(Item::id))))),
+                (Some(id), false) => both(&mut conds, &mut engine, Item::library_id.eq(id) & Item::parent_id.is_null()),
+                (None, true) => both(&mut conds, &mut engine, Item::parent_id.eq(id) | Item::series_id.eq(id)),
+                (None, false) => both(&mut conds, &mut engine, Item::parent_id.eq(id)),
+            }
         }
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
@@ -562,13 +562,17 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         conds.push(with_artist(&names) | with_album_artist(&names));
     }
     if let Some(ids) = query.contributing_artist_ids.as_deref() {
-        conds.push(with_artist(&artist_names(ids).await?));
+        let names = artist_names(ids).await?;
+        conds.push(with_artist(&names));
+        engine.push(engine_any("artists", &names));
     }
     if let Some(ids) = query.album_artist_ids.as_deref() {
         conds.push(with_album_artist(&artist_names(ids).await?));
     }
     if let Some(names) = query.artists.as_deref() {
-        conds.push(with_artist(&names.split('|').map(String::from).collect::<Vec<_>>()));
+        let names = names.split('|').map(String::from).collect::<Vec<_>>();
+        conds.push(with_artist(&names));
+        engine.push(engine_any("artists", &names));
     }
     if let Some(ids) = query.album_ids.as_deref() {
         both(&mut conds, &mut engine, Item::parent_id.is_in(csv_ids(ids)));
@@ -578,7 +582,9 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     }
     // Jellyfin matches the item's own tags by CleanValue, not those it inherits.
     if let Some(tags) = query.tags.as_deref() {
-        conds.push(tags.split('|').map(|t| Item::clean_tags.json_contains(Item::search_key(t))).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
+        let keys = tags.split('|').map(Item::search_key).collect::<Vec<_>>();
+        conds.push(any_of(keys.iter().map(|t| Item::clean_tags.json_contains(t.as_str()))));
+        engine.push(engine_any("clean_tags", &keys));
     }
     let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
     if let Some(ids) = query.studio_ids.as_deref() {
@@ -586,7 +592,8 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         studios.extend(crate::jellyfin::api::browse::all_studio_names().await?.into_iter().filter(|n| wanted.contains(&resources::studio_id(n))));
     }
     if query.studios.is_some() || query.studio_ids.is_some() {
-        conds.push(studios.iter().map(|n| Item::studios.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new())));
+        conds.push(any_of(studios.iter().map(|n| Item::studios.json_contains(n.as_str()))));
+        engine.push(engine_any("studios", &studios));
     }
     if let Some(ids) = query.ids.as_deref() {
         both(&mut conds, &mut engine, Item::id.is_in(csv_ids(ids)));
@@ -680,9 +687,19 @@ async fn artist_names(ids: &str) -> laravel::Result<Vec<String>> {
     Item::query().filter(Item::kind.eq("MusicArtist") & Item::id.is_in(ids)).pluck(Item::name).await
 }
 
+/// The conditions ORed, or none when there are none: an empty list matches no item.
+fn any_of(conditions: impl Iterator<Item = Condition>) -> Condition {
+    conditions.reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()))
+}
+
+/// The engine's form of `any_of` over an array field: an element of `field` equals one of `values`.
+fn engine_any(field: &str, values: &[String]) -> Condition {
+    col(field).is_in(values.to_vec())
+}
+
 /// Items whose artists include one of these names; none when the list is empty.
 fn with_artist(names: &[String]) -> Condition {
-    names.iter().map(|n| Item::artists.json_contains(n.as_str())).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()))
+    any_of(names.iter().map(|n| Item::artists.json_contains(n.as_str())))
 }
 
 /// The albums of these artists, and their tracks; an album not migrated yet has its `artists` as album artists.

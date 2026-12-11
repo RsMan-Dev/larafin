@@ -28,6 +28,8 @@ pub(crate) struct ItemDocument {
     #[search(filterable)]
     parent_id: Option<Uuid>,
     #[search(filterable)]
+    series_id: Option<Uuid>,
+    #[search(filterable)]
     kind: String,
     #[search]
     search_name: String,
@@ -49,6 +51,12 @@ pub(crate) struct ItemDocument {
     suffixes: String,
     #[search(filterable)]
     initial: i64,
+    #[search(filterable)]
+    studios: Vec<String>,
+    #[search(filterable)]
+    clean_tags: Vec<String>,
+    #[search(filterable)]
+    artists: Vec<String>,
 }
 
 impl From<&Item> for ItemDocument {
@@ -56,6 +64,7 @@ impl From<&Item> for ItemDocument {
         Self {
             library_id: item.library_id,
             parent_id: item.parent_id,
+            series_id: item.series_id,
             kind: item.kind.clone(),
             search_name: item.search_name.clone(),
             sort_name: item.sort_name.clone(),
@@ -68,6 +77,9 @@ impl From<&Item> for ItemDocument {
             // The database engine matches the original title by substring too.
             suffixes: suffixes(&format!("{} {}", item.search_name, item.original_title.as_deref().map(Item::search_key).unwrap_or_default())),
             initial: initial_code(&item.sort_name),
+            studios: item.studios.as_deref().cloned().unwrap_or_default(),
+            clean_tags: item.clean_tags.as_deref().cloned().unwrap_or_default(),
+            artists: item.artists.as_deref().cloned().unwrap_or_default(),
         }
     }
 }
