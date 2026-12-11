@@ -171,7 +171,8 @@ use crate::foundation::ServiceProvider;
 pub use laravel_rust_model_macros::Document;
 #[doc(hidden)]
 pub use laravel_search::search::{
-    __Checked, __Declared, __Document, __FieldType, __Registration, __SearchText, __Values, __is_key, __is_text, __text,
+    __Checked, __Declared, __Document, __FieldType, __Registration, __SearchText, __Values, __is_key, __is_text, __sortable,
+    __text,
 };
 #[doc(inline)]
 pub use laravel_search::search::{
