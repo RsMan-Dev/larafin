@@ -304,3 +304,50 @@ async fn embedded_against_meilisearch(app: Application) -> laravel::Result<()> {
     }
     Ok(())
 }
+
+/// Real titles searched by part, with typos or a wrong word: the title meant comes first.
+#[laravel::test(app = embedded_app)]
+async fn embedded_partial_titles(app: Application) -> laravel::Result<()> {
+    const TITLES: [&str; 32] = [
+        "The Lord of the Rings: The Fellowship of the Ring", "The Lord of the Rings: The Two Towers", "The Lord of the Rings: The Return of the King",
+        "The Hobbit: An Unexpected Journey", "The Hobbit: The Desolation of Smaug", "The Dark Knight", "The Dark Knight Rises", "Batman Begins",
+        "The Dark Crystal", "Dark City", "Star Wars: The Empire Strikes Back", "Star Wars: Return of the Jedi", "Star Wars: A New Hope",
+        "Harry Potter and the Philosopher's Stone", "Harry Potter and the Chamber of Secrets", "Harry Potter and the Prisoner of Azkaban",
+        "The Matrix", "The Matrix Reloaded", "The Matrix Revolutions", "Pirates of the Caribbean: The Curse of the Black Pearl",
+        "Pirates of the Caribbean: Dead Man's Chest", "Back to the Future", "Back to the Future Part II", "Return to Oz", "The King's Speech",
+        "The Lion King", "King Kong", "Kingdom of Heaven", "The Ring", "Ring of Fire", "The Return", "Lord of War",
+    ];
+    app.scope(|| async {
+        create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+        for (n, name) in TITLES.iter().enumerate() {
+            create!(Item { id: uid(10 + n as u128), library_id: uid(1), kind: "Movie", name: name.to_string(), sort_name: Item::sort_key(name) }).await?;
+        }
+        let names: std::collections::HashMap<Uuid, &str> = TITLES.iter().enumerate().map(|(n, name)| (uid(10 + n as u128), *name)).collect();
+        let first = [
+            ("dark knight", "The Dark Knight"),
+            ("return king", "The Lord of the Rings: The Return of the King"),
+            ("harry poter azkaban", "Harry Potter and the Prisoner of Azkaban"),
+            ("pirates of the caribbean dead man", "Pirates of the Caribbean: Dead Man's Chest"),
+            ("lord of the rings return of the king batman", "The Lord of the Rings: The Return of the King"),
+            ("the ring", "The Ring"),
+        ];
+        for (term, title) in first {
+            let keys = Item::search(term).limit(1).keys().await?;
+            assert_eq!(keys.first().map(|key| names[key]), Some(title), "{term}");
+        }
+        let kings = Item::search("king").limit(4).keys().await?;
+        assert!(kings.iter().any(|key| names[key] == "The Lion King"), "a whole word at the end of a title ranks above a longer word");
+        for term in [
+            "lord rings", "fellowship ring", "lord of the ring", "return of the king", "return king", "dark knight", "the dark knight rises",
+            "empire strikes back", "star wars empire", "harry potter stone", "harry potter and the chamber", "harry poter azkaban",
+            "matrix revolution", "the matrix", "pirates caribbean pearl", "pirates of the caribbean dead man", "back to the future 2",
+            "lord of the rings return of the king batman", "king", "the ring",
+        ] {
+            let keys = Item::search(term).limit(4).keys().await?;
+            let found: Vec<&str> = keys.iter().map(|key| names[key]).collect();
+            println!("{term:<44} → {}", found.join(" | "));
+        }
+        Ok(())
+    })
+    .await
+}

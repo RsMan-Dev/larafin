@@ -10,7 +10,7 @@ use laravel::container::Container;
 use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search};
 use serde_json::Value as Json;
 use tantivy::collector::{Count, TopDocs};
-use tantivy::query::{AllQuery, BooleanQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
+use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, ExistsQuery, FuzzyTermQuery, Occur, Query, RangeQuery, TermQuery, TermSetQuery};
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
@@ -258,11 +258,12 @@ fn filter_query(index: &Index, schema: &Schema, filter: &Filter) -> laravel::Res
     })
 }
 
-/// Each word must match some text field. The last word is a prefix; the typos allowed grow with its length.
+/// Each word must match some text field, or half of them from three words on. The last word is a prefix; the
+/// typos allowed grow with its length. A hit scores the length of the words it matched, so `fellowship` outweighs `the`.
 fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Result<Box<dyn Query>> {
     let fields = index.fields.iter().filter(|field| field.text.is_some()).map(|field| Ok((schema.get_field(&text_name(field.name))?, !EXACT_FIELDS.contains(&field.name)))).collect::<laravel::Result<Vec<_>>>()?;
     let last = words.len() - 1;
-    let mut per_word: Vec<Box<dyn Query>> = Vec::new();
+    let mut per_word: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     for (at, word) in words.iter().enumerate() {
         let typos = match word.chars().count() {
             0..=4 => 0,
@@ -275,9 +276,11 @@ fn text_query(index: &Index, schema: &Schema, words: &[String]) -> laravel::Resu
             let query: Box<dyn Query> = if at == last { Box::new(FuzzyTermQuery::new_prefix(term, distance, true)) } else { Box::new(FuzzyTermQuery::new(term, distance, true)) };
             query
         });
-        per_word.push(Box::new(BooleanQuery::union(per_field.collect())));
+        let matched = Box::new(BooleanQuery::union(per_field.collect()));
+        per_word.push((Occur::Should, Box::new(ConstScoreQuery::new(matched, word.chars().count() as f32))));
     }
-    Ok(Box::new(BooleanQuery::intersection(per_word)))
+    let required = if words.len() < 3 { words.len() } else { words.len().div_ceil(2) };
+    Ok(Box::new(BooleanQuery::with_minimum_required_clauses(per_word, required)))
 }
 
 fn query(index: &Index, schema: &Schema, search: &Search) -> laravel::Result<Box<dyn Query>> {
@@ -287,10 +290,10 @@ fn query(index: &Index, schema: &Schema, search: &Search) -> laravel::Result<Box
         clauses.push((Occur::Must, text_query(index, schema, &words)?));
     }
     for filter in &search.filters {
-        clauses.push((Occur::Must, filter_query(index, schema, filter)?));
+        clauses.push((Occur::Must, Box::new(ConstScoreQuery::new(filter_query(index, schema, filter)?, 0.0))));
     }
     if let Some(expression) = &search.expression {
-        clauses.push((Occur::Must, expression_query(index, schema, expression)?));
+        clauses.push((Occur::Must, Box::new(ConstScoreQuery::new(expression_query(index, schema, expression)?, 0.0))));
     }
     Ok(if clauses.is_empty() { Box::new(AllQuery) } else { Box::new(BooleanQuery::new(clauses)) })
 }
@@ -334,7 +337,7 @@ impl PartialOrd for Key {
 }
 
 /// The collector's sort key: the score, then each order's values, then the key, smallest first.
-type Rank = (u8, Vec<Key>, Reverse<(u64, u64)>);
+type Rank = (u32, u8, Vec<Key>, Reverse<(u64, u64)>);
 
 /// A field to order by, read from each segment's fast fields.
 #[derive(Clone)]
@@ -390,12 +393,16 @@ fn segment_names(shard: &Shard, searcher: &Searcher) -> laravel::Result<HashMap<
 
 /// Jellyfin's `score` for a name the index holds already cleaned by `Item::search_key`, without its allocations.
 fn name_rank(name: &str, key: &str) -> u8 {
+    // A whole word ends the key: at the end of the name or before a space, so `king` ranks `The Lion King` above `Kingdom`.
+    let whole = |at: usize| name[at + key.len()..].is_empty() || name[at + key.len()..].starts_with(' ');
     if name == key {
         100
-    } else if name.starts_with(key) {
+    } else if name.starts_with(key) && whole(0) {
         80
-    } else if name.char_indices().any(|(at, _)| name[at..].starts_with(key) && name[at + key.len()..].starts_with(' ')) {
+    } else if name.match_indices(key).any(|(at, _)| name[..at].ends_with(' ') && whole(at)) {
         75
+    } else if name.starts_with(key) {
+        70
     } else {
         50
     }
@@ -566,11 +573,12 @@ impl Engine for Embedded {
                 let (high, low) = (fields.u64(KEY_HIGH).ok(), fields.u64(KEY_LOW).ok());
                 let readers: Vec<Option<Reader>> = sorted.iter().map(|sorted| open(segment, sorted)).collect();
                 let (key, sorted) = (key.clone(), sorted.clone());
-                move |doc: DocId, _score| {
+                move |doc: DocId, score: f32| {
+                    let matched = if ranked { score.round() as u32 } else { 0 };
                     let rank = column.as_ref().map_or(0, |column| column.ords().first(doc).and_then(|ord| decoded.get(ord as usize)).map_or(50, |name| name_rank(name, &key)));
                     let order = sorted.iter().zip(&readers).map(|(sorted, reader)| Key { value: cell(reader.as_ref(), doc), descending: sorted.descending }).collect();
                     let half = |column: &Option<Column<u64>>| column.as_ref().and_then(|column| column.first(doc)).unwrap_or(0);
-                    (rank, order, Reverse((half(&high), half(&low)))) as Rank
+                    (matched, rank, order, Reverse((half(&high), half(&low)))) as Rank
                 }
             });
             let (total, hits) = searcher.search(&query, &(count, top))?;
