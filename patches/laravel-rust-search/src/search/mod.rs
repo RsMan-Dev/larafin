@@ -12,7 +12,7 @@ mod sync;
 
 pub use self::commands::register as register_commands;
 pub use self::engine::{Drivers, Engine, EngineDefinition, Engines, Hits, Ranking, Search, engines};
-pub use self::filter::{Filter, Operator, Sort};
+pub use self::filter::{Expression, Filter, Operator, Sort};
 #[doc(hidden)]
 pub use self::index::{
     __Checked, __Declared, __Document, __FieldType, __SearchText, __Values, __is_key, __is_text, __text,
