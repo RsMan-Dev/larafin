@@ -19,6 +19,7 @@ mod playlist_entry;
 mod playlist_user;
 mod program;
 mod recording;
+mod search_document;
 mod series_progress;
 mod series_timer;
 mod timer;

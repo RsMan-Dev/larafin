@@ -5,7 +5,8 @@ use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
 use laravel::db::{self, values};
 
-use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, create, join_row, model, update};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, Model, create, join_row, model, update};
+use laravel::search::__Declared;
 use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::{Str, Uuid};
@@ -13,36 +14,31 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::models::search_document::ItemDocument;
 use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, Stored, UserItem};
 
 #[larafin_macros::extend_serialize]
-#[model(searchable, hooks)]
+#[model(searchable(document = ItemDocument), hooks)]
 #[serde(rename_all = "PascalCase")]
 pub struct Item {
     #[serde(skip_serializing)]
     pub id: Uuid,
     #[serde(skip)]
-    #[search(filterable)]
     pub library_id: Option<Uuid>,
     #[serde(skip)]
-    #[search(filterable)]
     pub parent_id: Option<Uuid>,
     #[serde(skip_serializing_if = "Option::is_none", serialize_with = "crate::models::wire::opt_id")]
     pub series_id: Option<Uuid>,
     #[serde(rename = "Type", skip_serializing)]
-    #[search(filterable)]
     pub kind: String,
     #[serde(skip_serializing)]
     pub name: String,
     /// `name` as `search_key` cleans it, kept by the hooks: what a search term is matched against.
-    #[search]
     #[default]
     #[serde(skip)]
     pub search_name: String,
-    #[search]
     #[serde(skip)]
     pub sort_name: String,
-    #[search]
     #[serde(skip)]
     pub original_title: Option<String>,
     #[serde(skip)]
@@ -54,7 +50,6 @@ pub struct Item {
     #[serde(skip)]
     pub path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "ProductionYear")]
-    #[search(filterable)]
     pub year: Option<i32>,
     #[serde(skip_serializing)]
     pub premiere_date: Option<Date>,
@@ -88,7 +83,6 @@ pub struct Item {
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
     #[default]
     #[serde(skip)]
-    #[search(filterable)]
     pub lock_data: bool,
     /// Jellyfin's `LockedFields`: the metadata fields no provider rewrites.
     #[serde(skip)]
@@ -148,12 +142,10 @@ pub struct Item {
     /// A playlist anyone may read, not only those it is shared with.
     #[default]
     #[serde(skip)]
-    #[search(filterable)]
     pub open_access: bool,
     /// Set on the other files of a movie merged with it (`POST /Videos/MergeVersions`).
     #[default]
     #[serde(skip)]
-    #[search(filterable)]
     pub primary_version_id: Option<Uuid>,
     /// The artists of a track, or of an album (music libraries only).
     #[default]
@@ -174,7 +166,6 @@ pub struct Item {
     /// The movie, episode or series an extra (trailer, featurette…) belongs to; extras stay out of listings.
     #[default]
     #[serde(skip)]
-    #[search(filterable)]
     pub owner_id: Option<Uuid>,
     /// Jellyfin's `ExtraType` of an extra: `Trailer`, `Featurette`, `Unknown`…
     #[default]
@@ -279,7 +270,12 @@ pub struct PhotoInfo {
     pub iso_speed_rating: Option<u32>,
 }
 
-impl laravel::search::Searchable for Item {}
+impl laravel::search::Searchable for Item {
+    fn needs_reindex(&self, changes: &Changes<Self>) -> bool {
+        // `name` feeds `search_name` in the hooks, which `changes` doesn't record
+        changes.columns().any(|column| column == "name" || column == Self::META.key.name() || Self::__FIELDS.iter().any(|field| field.name == column))
+    }
+}
 
 impl Hooks for Item {
     async fn creating(item: &mut Draft<Self>) -> laravel::Result<()> {

@@ -1,18 +1,19 @@
 use std::collections::BTreeMap;
 
 use laravel::db;
-use laravel::model::{Changes, Draft, Hooks, model};
+use laravel::model::{Changes, Draft, Hooks, Model, model};
+use laravel::search::__Declared;
 use laravel::str::Uuid;
 
 use crate::models::Image;
+use crate::models::search_document::PersonDocument;
 
 #[larafin_macros::extend_serialize]
-#[model(table = "people", searchable, hooks)]
+#[model(table = "people", searchable(document = PersonDocument), hooks)]
 #[serde(rename_all = "PascalCase")]
 pub struct Person {
     #[serde(skip_serializing)]
     pub id: Uuid,
-    #[search]
     #[serde(skip_serializing)]
     pub name: String,
     /// Jellyfin's SQL `lower()` of the name (ASCII only), the /Persons order.
@@ -27,7 +28,11 @@ pub struct Person {
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
 }
 
-impl laravel::search::Searchable for Person {}
+impl laravel::search::Searchable for Person {
+    fn needs_reindex(&self, changes: &Changes<Self>) -> bool {
+        changes.columns().any(|column| column == Self::META.key.name() || Self::__FIELDS.iter().any(|field| field.name == column))
+    }
+}
 
 impl Hooks for Person {
     async fn creating(person: &mut Draft<Self>) -> laravel::Result<()> {
