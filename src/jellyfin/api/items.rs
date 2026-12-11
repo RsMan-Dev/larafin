@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
 
 use laravel::db::{self, Condition, IntoExpr, col};
 use laravel::stream::{StreamExt, TryStreamExt};
@@ -783,10 +784,12 @@ pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query
             return Ok(programs.into_response().into());
         }
     }
-    if let Some((mut items, total_record_count)) = engine_page(&user, &query, &shape).await? {
+    if let Some((mut items, order, total_record_count)) = engine_page(&user, &query, &shape).await? {
         let start_index = query.start_index;
         let view = listing::view(&mut items, &user, server_id(), shape).await?;
-        return Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index, owner_id: None })).into_response()).into());
+        let ordered: Vec<&Item> = order.iter().map(|&i| &items[i]).collect();
+        // `Listing` is untagged, so `Page<&Item>` is the same JSON as its `Items` variant.
+        return Ok(view.scope(|| Json(Page { items: ordered, total_record_count, start_index, owner_id: None }).into_response()).into());
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
@@ -837,8 +840,39 @@ fn engine_sort(field: &str) -> Option<&'static [&'static str]> {
 
 /// The page of `index` from the embedded engine, when it can filter, order and count the query: the engine returns the
 /// keys and the total, and SQL loads the page's rows by key. `None` leaves the query to SQL.
-async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::Result<Option<(Vec<Item>, u64)>> {
-    let Some(limit) = query.limit.filter(|_| engine_driver() == "embedded") else { return Ok(None) };
+/// Hashes the keys of `engine_page`: they are already random UUIDs, so a multiply-fold is enough and SipHash is wasted.
+#[derive(Default)]
+struct UuidHasher(u64);
+
+impl UuidHasher {
+    fn mix(&mut self, word: u64) {
+        self.0 = (self.0 ^ word).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+impl std::hash::Hasher for UuidHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut block = [0u8; 8];
+            block[..chunk.len()].copy_from_slice(chunk);
+            self.mix(u64::from_le_bytes(block));
+        }
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.mix(n as u64);
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.mix(n);
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::Result<Option<(Vec<Item>, Vec<usize>, u64)>> {
+    if engine_driver() != "embedded" { return Ok(None) }
+    // Without a limit the whole list comes from the engine, which caps the window at its size.
+    let limit = query.limit.unwrap_or(u64::MAX);
     let Some(conds) = engine_conditions(user, query).await? else { return Ok(None) };
     let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
     let orders = resources::csv(query.sort_order.as_deref().unwrap_or_default());
@@ -854,14 +888,17 @@ async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::
     let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
     let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c)).filter(readable);
     let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
-    let hits: Hits = serde_json::from_value(search.limit(query.start_index + limit).raw().await?)?;
+    let hits: Hits = serde_json::from_value(search.limit(query.start_index.saturating_add(limit)).raw().await?)?;
     let start = query.start_index as usize;
     let keys: Vec<Uuid> = hits.keys.into_iter().skip(start).collect();
     let total = if shape.total() { hits.total } else { (start + keys.len()) as u64 };
-    let rank: HashMap<Uuid, usize> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
-    let mut items = listing::eager(Item::query().filter(Item::id.is_in(keys)), shape, user).get().await?;
-    items.sort_by_key(|item| rank.get(&item.id).copied());
-    Ok(Some((items, total)))
+    let rank: HashMap<Uuid, usize, BuildHasherDefault<UuidHasher>> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
+    let items = listing::eager(Item::query().filter(Item::id.is_in(keys)), shape, user).get().await?;
+    // The rows stay in SQL's order; `order` lists their indices in the engine's order, and the rows it lacks are skipped.
+    let mut slots = vec![usize::MAX; rank.len()];
+    for (i, item) in items.iter().enumerate() { if let Some(&n) = rank.get(&item.id) { slots[n] = i } }
+    let order = slots.into_iter().filter(|&i| i != usize::MAX).collect();
+    Ok(Some((items, order, total)))
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.
@@ -977,4 +1014,23 @@ struct LibraryCount {
 struct KindCount {
     kind: String,
     total: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::hash::BuildHasher;
+
+    use super::*;
+
+    #[test]
+    fn uuid_hasher_spreads_keys() {
+        let build = BuildHasherDefault::<UuidHasher>::default();
+        let keys: Vec<Uuid> = (1..=2u128).map(Uuid::from_u128).chain([Uuid::from_u128(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef)]).collect();
+        let rank: HashMap<Uuid, usize, BuildHasherDefault<UuidHasher>> = keys.iter().enumerate().map(|(n, key)| (*key, n)).collect();
+        assert_eq!(rank.get(&Uuid::from_u128(1)), Some(&0));
+        assert_eq!(rank.get(&Uuid::from_u128(2)), Some(&1));
+        assert_eq!(rank.get(&keys[2]), Some(&2));
+        let hashes: std::collections::HashSet<u64> = (0..10_000u128).map(|n| build.hash_one(Uuid::from_u128(n))).collect();
+        assert_eq!(hashes.len(), 10_000);
+    }
 }
