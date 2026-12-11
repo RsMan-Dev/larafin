@@ -58,7 +58,12 @@ fn item_candidate(item: Item, key: &str) -> Candidate {
 
 /// The engine's matches of `key` under `filters`, at most `limit`; the filters join by AND, as `filter` does.
 async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> laravel::Result<Vec<Item>> {
-    filters.into_iter().fold(Item::search(key), |search, c| search.filter(c)).limit(limit).get().await
+    // Keys, then the bare rows: `get` would eager-load the relations `indexed` loads for the search document.
+    let keys = filters.into_iter().fold(Item::search(key), |search, c| search.filter(c)).limit(limit).keys().await?;
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    Item::query().filter(Item::id.is_in(keys)).get().await
 }
 
 /// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own.
