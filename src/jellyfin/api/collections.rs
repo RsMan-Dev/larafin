@@ -57,6 +57,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
     let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name }).await?;
     let members = ids(&query);
     set.members().attach(members.clone()).await?;
+    Item::refresh_members(vec![set.id]).await?;
     reindex(members).await?;
     Ok(Json(Created { id: set.id.simple().to_string() }))
 }
@@ -67,6 +68,7 @@ pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<St
     let present: Vec<Uuid> = set.members().query().pluck(Item::id).await?;
     let added: Vec<Uuid> = ids(&query).into_iter().filter(|id| !present.contains(id)).collect();
     set.members().attach(added.clone()).await?;
+    Item::refresh_members(vec![set.id]).await?;
     reindex(added).await?;
     Ok(NoContent)
 }
@@ -74,7 +76,9 @@ pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<St
 /// `DELETE /collections/{id}/items?ids=`
 pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
     let members = ids(&query);
-    editable(&user, &id).await?.members().detach(members.clone()).await?;
+    let set = editable(&user, &id).await?;
+    set.members().detach(members.clone()).await?;
+    Item::refresh_members(vec![set.id]).await?;
     reindex(members).await?;
     Ok(NoContent)
 }

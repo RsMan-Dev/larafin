@@ -1,11 +1,12 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 
 use laravel::config::app::App;
 use laravel::config::filesystems::{DiskConfig, Filesystems};
 use laravel::db::{self, values};
 
-use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, Model, create, join_row, model, update};
+use laravel::event::{Event, listener};
+use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, Model, Updated, create, join_row, model, update};
 use laravel::search::__Declared;
 use laravel::prelude::*;
 use laravel::storage;
@@ -89,6 +90,13 @@ pub struct Item {
     pub inherited_rating_sub_value: Option<i32>,
     #[serde(skip)]
     pub inherited_tags: Option<LazyJson<Vec<String>>>,
+    /// A BoxSet's or playlist's least member rating, and its members' libraries, kept by the membership writes: what the access rules read.
+    #[serde(skip)]
+    pub members_rating_value: Option<i32>,
+    #[serde(skip)]
+    pub members_rating_sub_value: Option<i32>,
+    #[serde(skip)]
+    pub member_library_ids: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
     pub provider_ids: Option<LazyJson<BTreeMap<String, String>>>,
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
@@ -357,10 +365,58 @@ impl Hooks for Item {
         Ok(())
     }
 
-    /// Its children lose what it gave them.
+    /// Its children lose what it gave them, and its containers lose it: its memberships go with its row, after this hook.
     async fn deleting(&self) -> laravel::Result<()> {
-        propagate(&mut HashMap::from([(self.id, Inherited::default())]), vec![self.id]).await
+        propagate(&mut HashMap::from([(self.id, Inherited::default())]), vec![self.id]).await?;
+        Box::pin(write_members(containers_of(vec![self.id]).await?, Some(self.id))).await
     }
+}
+
+/// A container's least member rating, and its members' libraries, from each member's `(inherited_rating_value,
+/// inherited_rating_sub_value, library_id)`: NULL as soon as a member has no rating, or no library, which always passes.
+pub fn member_values(members: &[(Option<i32>, Option<i32>, Option<Uuid>)]) -> (Option<(i32, i32)>, Option<Vec<String>>) {
+    if members.is_empty() {
+        return (None, None);
+    }
+    let ratings: Option<Vec<(i32, i32)>> = members.iter().map(|(value, sub, _)| value.map(|value| (value, sub.unwrap_or(0)))).collect();
+    let libraries: Option<BTreeSet<String>> = members.iter().map(|(.., library)| library.map(|id| id.simple().to_string())).collect();
+    (ratings.and_then(|ratings| ratings.into_iter().min()), libraries.map(|ids| ids.into_iter().collect()))
+}
+
+/// Writes the members' values of the BoxSets and playlists `ids`; `leaving` is an item being deleted, still a member until its row goes.
+async fn write_members(ids: Vec<Uuid>, leaving: Option<Uuid>) -> laravel::Result<()> {
+    for set in Item::query().filter(Item::id.is_in(&ids)).get().await? {
+        let mut members: Vec<Uuid> = db::table("collection_item").filter(db::col("collection_id").eq(set.id)).pluck(db::col("item_id")).await?;
+        let entries: Vec<Uuid> = db::table("playlist_entries").filter(db::col("playlist_id").eq(set.id)).pluck(db::col("item_id")).await?;
+        members.extend(entries);
+        members.retain(|member| Some(*member) != leaving);
+        let rows = Item::query().filter(Item::id.is_in(&members)).get().await?;
+        let values: Vec<_> = rows.iter().map(|m| (m.inherited_rating_value, m.inherited_rating_sub_value, m.library_id)).collect();
+        let (rating, libraries) = member_values(&values);
+        let libraries: Option<LazyJson<Vec<String>>> = if set.kind == "BoxSet" { libraries.map(|ids| db::Json(ids).into()) } else { None };
+        Item::query().filter(Item::id.eq(set.id)).update().members_rating_value(rating.map(|r| r.0)).members_rating_sub_value(rating.map(|r| r.1)).member_library_ids(libraries).await?;
+    }
+    Item::reindex_after_commit(ids).await
+}
+
+/// The BoxSets and playlists holding any of `ids`.
+async fn containers_of(ids: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
+    let mut sets: Vec<Uuid> = db::table("collection_item").filter(db::col("item_id").is_in(&ids)).pluck(db::col("collection_id")).await?;
+    let playlists: Vec<Uuid> = db::table("playlist_entries").filter(db::col("item_id").is_in(&ids)).pluck(db::col("playlist_id")).await?;
+    sets.extend(playlists);
+    sets.sort();
+    sets.dedup();
+    Ok(sets)
+}
+
+/// The containers of an item whose rating or library changed. Runs after the write: `updating` runs before it, so the
+/// containers would read the old values.
+#[listener]
+pub async fn refresh_containers(event: Event<Updated<Item>>) -> laravel::Result<()> {
+    if event.changes.has(Item::inherited_rating_value) || event.changes.has(Item::inherited_rating_sub_value) || event.changes.has(Item::library_id) {
+        Box::pin(Item::refresh_members(containers_of(vec![event.model.id]).await?)).await?;
+    }
+    Ok(())
 }
 
 /// What an item inherits from its parent and series: the rating's score and sub-score, and the clean tags of all three.
@@ -464,7 +520,8 @@ async fn propagate(known: &mut HashMap<Uuid, Inherited>, mut level: Vec<Uuid>) -
         level = next;
     }
     if !changed.is_empty() {
-        Item::reindex_after_commit(changed).await?;
+        Item::reindex_after_commit(changed.clone()).await?;
+        Box::pin(Item::refresh_members(containers_of(changed).await?)).await?;
     }
     Ok(())
 }
@@ -486,7 +543,13 @@ impl Item {
         if !changed.is_empty() {
             Item::reindex(changed).await?;
         }
-        Ok(())
+        let containers = items.iter().filter(|item| item.kind == "BoxSet" || item.kind == "Playlist").map(|item| item.id).collect();
+        Item::refresh_members(containers).await
+    }
+
+    /// Recomputes the members' values of the BoxSets and playlists `ids`, for the writes that skip the model events: bulk inserts, updates and deletes.
+    pub async fn refresh_members(ids: Vec<Uuid>) -> laravel::Result<()> {
+        write_members(ids, None).await
     }
 
     /// Syncs the search documents of `ids`, for the writes that skip the model events: bulk inserts, updates and deletes.

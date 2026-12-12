@@ -165,6 +165,7 @@ async fn append(user: &User, list: &Item, ids: Vec<Uuid>, position: Option<i32>)
         PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.ge(at)).increment(PlaylistEntry::position, ids.len() as i32).await?;
         let rows = ids.iter().enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: *id, position: at + offset as i32 }));
         PlaylistEntry::insert(rows).await?;
+        Item::refresh_members(vec![list.id]).await?;
         Item::reindex_after_commit(ids).await?;
         Ok(())
     })
@@ -201,6 +202,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         db::transaction(async |_| {
             let before = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).pluck(PlaylistEntry::item_id).await?;
             PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id)).delete().await?;
+            Item::refresh_members(vec![list.id]).await?;
             Item::reindex_after_commit(before).await?;
             append(&user, &list, ids.iter().map(String::as_str).filter_map(parse_id).collect(), None).await
         })
@@ -270,6 +272,7 @@ pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params
     let gone = csv_ids(&query.entry_ids);
     let items = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::id.is_in(&gone)).pluck(PlaylistEntry::item_id).await?;
     PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::id.is_in(&gone)).delete().await?;
+    Item::refresh_members(vec![list.id]).await?;
     Item::reindex_after_commit(items).await?;
     store_order(ordered(&list).await?).await?;
     Ok(NoContent)

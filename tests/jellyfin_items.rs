@@ -64,6 +64,7 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
     let theirs = create!(Item { library_id: boxes.id, kind: "BoxSet", name: "Theirs", sort_name: "Theirs" }).await?;
     mine.members().attach(vec![movie.id]).await?;
     theirs.members().attach(vec![foreign.id]).await?;
+    Item::refresh_members(vec![mine.id, theirs.id]).await?;
     let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![library.id.simple().to_string()], enable_collection_management: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
@@ -212,6 +213,7 @@ async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: App
     let empty = create!(Item { kind: "BoxSet", name: "Empty", sort_name: "Empty" }).await?;
     let playlist = create!(Item { kind: "Playlist", name: "Mix", sort_name: "Mix", open_access: true }).await?;
     create!(app::models::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
+    Item::refresh_members(vec![hidden.id, playlist.id]).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
@@ -222,6 +224,73 @@ async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: App
     app.get(format!("/items/{}", hidden.id.simple())).header("authorization", &auth).await.assert_not_found();
     laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_collection_shows_while_one_of_its_members_passes_the_rating(app: Application) -> laravel::Result<()> {
+    let (mut user, library, mut movie, ..) = seed().await?;
+    laravel::model::update!(movie { official_rating: Some("TV-MA".to_string()) }).await?;
+    let plain = create!(Item { library_id: library.id, kind: "Movie", name: "Plain", sort_name: "Plain" }).await?;
+    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, enable_collection_management: true, ..Default::default() };
+    laravel::model::update!(user { is_admin: true, policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let set = app.post(format!("/Collections?name=Set&ids={}", movie.id.simple())).header("authorization", &auth).await.assert_ok().json()["Id"].as_str().unwrap().to_owned();
+    app.get(format!("/items/{set}")).header("authorization", &auth).await.assert_not_found();
+    app.post(format!("/Collections/{set}/Items?ids={}", plain.id.simple())).header("authorization", &auth).await.assert_no_content();
+    app.get(format!("/items/{set}")).header("authorization", &auth).await.assert_ok();
+    app.delete(format!("/Collections/{set}/Items?ids={}", plain.id.simple())).header("authorization", &auth).await.assert_no_content();
+    app.get(format!("/items/{set}")).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_collection_hides_once_its_only_member_is_rated_above_the_maximum(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, mut movie, ..) = seed().await?;
+    laravel::model::update!(movie { official_rating: Some("G".to_string()) }).await?;
+    let set = create!(Item { kind: "BoxSet", name: "Kids", sort_name: "Kids" }).await?;
+    set.members().attach(vec![movie.id]).await?;
+    Item::refresh_members(vec![set.id]).await?;
+    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
+    laravel::model::update!(movie { official_rating: Some("R".to_string()) }).await?;
+    app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_collection_shows_and_a_playlist_of_a_rated_member_does_not(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, mut movie, ..) = seed().await?;
+    laravel::model::update!(movie { official_rating: Some("TV-MA".to_string()) }).await?;
+    let empty = create!(Item { kind: "BoxSet", name: "Empty", sort_name: "Empty" }).await?;
+    let playlist = create!(Item { kind: "Playlist", name: "Mix", sort_name: "Mix", open_access: true }).await?;
+    create!(app::models::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
+    Item::refresh_members(vec![playlist.id]).await?;
+    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/items/{}", empty.id.simple())).header("authorization", &auth).await.assert_ok();
+    app.get(format!("/items/{}", playlist.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_collection_is_not_hidden_by_the_blocked_tags_of_its_members(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, mut movie, ..) = seed().await?;
+    laravel::model::update!(movie { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
+    let set = create!(Item { kind: "BoxSet", name: "Set", sort_name: "Set" }).await?;
+    set.members().attach(vec![movie.id]).await?;
+    Item::refresh_members(vec![set.id]).await?;
+    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], enable_all_folders: true, ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
+    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
     Ok(())
 }
 

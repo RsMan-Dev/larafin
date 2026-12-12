@@ -40,7 +40,7 @@ pub use media_segment::MediaSegment;
 pub use document::Document;
 pub use genre::Genre;
 pub use image::{Image, ImageRef};
-pub use item::{Item, ItemGenre, ItemPerson, Link, PhotoInfo, Trailer, disk_file, inherit_all, media_file};
+pub use item::{Item, ItemGenre, ItemPerson, Link, PhotoInfo, Trailer, disk_file, inherit_all, media_file, member_values};
 pub use lazy_json::{LazyJson, Text};
 pub use library::Library;
 pub use library_notice::LibraryNotice;

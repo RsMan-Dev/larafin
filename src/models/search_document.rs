@@ -84,6 +84,12 @@ pub(crate) struct ItemDocument {
     #[search(filterable)]
     inherited_tags: Vec<String>,
     #[search(filterable)]
+    members_rating_value: Option<i32>,
+    #[search(filterable)]
+    members_rating_sub_value: Option<i32>,
+    #[search(filterable)]
+    member_library_ids: Option<Vec<String>>,
+    #[search(filterable)]
     tags: Vec<String>,
     #[search(filterable)]
     artists: Vec<String>,
@@ -143,6 +149,9 @@ impl From<&Item> for ItemDocument {
             inherited_rating_value: item.inherited_rating_value,
             inherited_rating_sub_value: item.inherited_rating_sub_value,
             inherited_tags: item.inherited_tags.as_deref().cloned().unwrap_or_default(),
+            members_rating_value: item.members_rating_value,
+            members_rating_sub_value: item.members_rating_sub_value,
+            member_library_ids: item.member_library_ids.as_deref().cloned(),
             tags: item.tags.as_deref().cloned().unwrap_or_default(),
             artists: item.artists.as_deref().cloned().unwrap_or_default(),
             // The relations are read as loaded by `Item::indexed`; an unloaded one gives no names.
