@@ -222,17 +222,22 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
     // Like Jellyfin, no limit or a limit of 0 lists every show.
     let limit = filters.limit.filter(|limit| *limit > 0);
     let (ids, total): (Vec<Uuid>, u64) = if filters.enable_rewatching {
-        let mut rows: Vec<(Uuid, Timestamp)> = cursors.get().await?.into_iter().map(|row| (row.episode_id, row.last_played_at)).collect();
-        let again: Vec<(Uuid, Timestamp)> = SeriesProgress::rewatching(user.id, filters.series_id).await?.into_iter().map(|c| (c.2, c.5)).filter(|(_, at)| cutoff.is_none_or(|cut| *at >= cut)).collect();
-        let mut kept = Item::query().filter(Item::id.is_in(again.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
-        if let Some(parent) = filters.parent_id {
-            kept = kept.filter(Item::library_id.eq(parent));
+        let (own, again) = tokio::try_join!(cursors.get(), SeriesProgress::rewatching(user.id, filters.series_id))?;
+        let mut rows: Vec<(Uuid, Timestamp)> = own.into_iter().map(|row| (row.episode_id, row.last_played_at)).collect();
+        let mut again: Vec<(Uuid, Timestamp)> = again.into_iter().map(|c| (c.2, c.5)).filter(|(_, at)| cutoff.is_none_or(|cut| *at >= cut)).collect();
+        // The entries are the library's own items unless a parent or a restriction narrows them: only then are they read.
+        if filters.parent_id.is_some() || items::restricted(&user) {
+            let mut kept = Item::query().filter(Item::id.is_in(again.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+            if let Some(parent) = filters.parent_id {
+                kept = kept.filter(Item::library_id.eq(parent));
+            }
+            if items::restricted(&user) {
+                kept = kept.filter(items::visible(&user).await?);
+            }
+            let kept: HashSet<Uuid> = kept.pluck(Item::id).await?.into_iter().collect();
+            again.retain(|(id, _)| kept.contains(id));
         }
-        if items::restricted(&user) {
-            kept = kept.filter(items::visible(&user).await?);
-        }
-        let kept: HashSet<Uuid> = kept.pluck(Item::id).await?.into_iter().collect();
-        rows.extend(again.into_iter().filter(|(id, _)| kept.contains(id)));
+        rows.extend(again);
         rows.sort_by_key(|a| std::cmp::Reverse(a.1));
         let total = rows.len() as u64;
         (rows.into_iter().skip(start as usize).take(limit.map_or(usize::MAX, |l| l as usize)).map(|(id, _)| id).collect(), total)
