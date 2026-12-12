@@ -180,11 +180,14 @@ pub struct BitrateQuery {
     size: usize,
 }
 
+/// Random bytes as Jellyfin sends: a proxy that compresses would make zeros look fast. Built once at the largest size,
+/// not 1 MB repeated: a compressor's window would still find the repeats.
+static BITRATE_BYTES: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| (0..BITRATE_MAX.div_ceil(16)).flat_map(|_| *laravel::str::uuid().as_bytes()).collect());
+const BITRATE_MAX: usize = 10_000_000;
+
 /// `GET /playback/bitrate_test`: `size` bytes (at most 10 MB) the client times to estimate bandwidth.
 pub async fn bitrate_test(Authenticated(_): Authenticated<User>, Query(query): Query<BitrateQuery>) -> Vec<u8> {
-    let size = query.size.min(10_000_000);
-    // Random bytes as Jellyfin sends: a proxy that compresses would make zeros look fast.
-    (0..size.div_ceil(16)).flat_map(|_| *laravel::str::uuid().as_bytes()).take(size).collect()
+    BITRATE_BYTES[..query.size.min(BITRATE_MAX)].to_vec()
 }
 
 /// Display preferences as sent to clients; stored values are read back in snake_case.
