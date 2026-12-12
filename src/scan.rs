@@ -90,6 +90,7 @@ fn announce(library: Uuid, counts: &Counts) {
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
 pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     let counts = Box::pin(scan_library(library, ffprobe)).await?;
+    crate::jellyfin::api::items::forget_library_children().await?;
     // A queue worker scans without the sessions' sockets: the server relays the change.
     if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty() && counts.removed_ids.is_empty()) {
         create!(LibraryNotice { library_id: library.id, added: db::Json(counts.added_ids.clone()), updated: db::Json(counts.updated_ids.clone()), removed: db::Json(counts.removed_ids.clone()) }).await?;
@@ -116,6 +117,8 @@ pub async fn relay() -> laravel::Result<()> {
     for notice in LibraryNotice::query().order_by(LibraryNotice::id).get().await? {
         let counts = Counts { added_ids: notice.added.0.clone(), updated_ids: notice.updated.0.clone(), removed_ids: notice.removed.0.clone(), ..Default::default() };
         announce(notice.library_id, &counts);
+        // The worker that scanned forgot its own memory cache, not the server's.
+        crate::jellyfin::api::items::forget_library_children().await?;
         let changed = LibraryScanned { library: notice.library_id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
         crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
         LibraryNotice::query().filter(LibraryNotice::id.eq(notice.id)).delete().await?;

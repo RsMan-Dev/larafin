@@ -185,3 +185,23 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     std::fs::remove_dir_all(themes_root())?;
     Ok(())
 }
+
+#[laravel::test]
+async fn an_item_id_answers_a_year_only_when_an_item_has_that_year(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", year: 1995 }).await?;
+    // A version carries a year its primary does not: its year still answers.
+    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", year: 1979, primary_version_id: Some(heat.id) }).await?;
+    let token = token(&app, &admin).await;
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let year = |y: i32| app::jellyfin::name_id::name_id("Year", &y.to_string()).simple().to_string();
+
+    get(format!("/Items/{}", year(1995))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
+    get(format!("/Items/{}", year(1979))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1979");
+    get(format!("/Items/{}", year(2001))).await.assert_status(404);
+    get("/Items/0123456789abcdef0123456789abcdef".into()).await.assert_status(404);
+    get("/LiveTv/Channels/0123456789abcdef0123456789abcdef".into()).await.assert_status(404);
+    get("/LiveTv/Programs/0123456789abcdef0123456789abcdef".into()).await.assert_status(404);
+    Ok(())
+}

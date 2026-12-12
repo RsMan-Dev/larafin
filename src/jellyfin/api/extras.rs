@@ -55,13 +55,19 @@ pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params
     Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 
-/// The distinct years of the items `user` may see.
-pub(crate) async fn visible_years(user: &User) -> laravel::Result<Vec<i32>> {
-    let mut query = Item::query().filter(!Item::year.is_null());
+/// The year whose id is `id`, if `user` may see one of its items. A year's id is a hash of its name, so the years from
+/// the lowest to the highest are tried; the ends come from the year indexes, versions included, as a year may be on one alone.
+pub(crate) async fn visible_year(user: &User, id: Uuid) -> laravel::Result<Option<i32>> {
+    let ends = |filter: Condition| laravel::db::table("items").select([laravel::db::raw!("min(year)").alias("lo"), laravel::db::raw!("max(year)").alias("hi")]).filter(filter).get::<(Option<i32>, Option<i32>)>();
+    let (primary, versions) = tokio::try_join!(ends(laravel::db::col("primary_version_id").is_null()), ends(!laravel::db::col("primary_version_id").is_null()))?;
+    let bounds: Vec<i32> = primary.into_iter().chain(versions).flat_map(|(lo, hi)| [lo, hi]).flatten().collect();
+    let (Some(lo), Some(hi)) = (bounds.iter().min(), bounds.iter().max()) else { return Ok(None) };
+    let Some(year) = (*lo..=*hi).find(|y| name_id("Year", &y.to_string()) == id) else { return Ok(None) };
+    let mut visible = Item::query().filter(Item::year.eq(year));
     if restricted(user) {
-        query = query.filter(super::items::visible(user).await?);
+        visible = visible.filter(super::items::visible(user).await?);
     }
-    Ok(query.distinct().pluck(Item::year).await?.into_iter().flatten().collect())
+    Ok((visible.count().await? > 0).then_some(year))
 }
 
 /// What `GET /items/suggestions` reads: Jellyfin's `mediaType` and `type` filters, a window and whether to count.

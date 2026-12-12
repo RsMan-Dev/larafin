@@ -234,6 +234,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Virtu
         }
     }
     let library = create!(Library { name: name, kind: kind, paths: db::Json(paths), options: Some(serde_json::to_value(options)?) }).await?;
+    super::items::forget_library_children().await?;
     scan(&library, q.refresh_library).await?;
     Ok(NoContent)
 }
@@ -242,6 +243,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Virtu
 pub async fn destroy(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     by_name(q.name.as_deref().unwrap_or_default()).await?.remove().await?;
+    super::items::forget_library_children().await?;
     Ok(NoContent)
 }
 
