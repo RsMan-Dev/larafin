@@ -131,13 +131,17 @@ fn analyzer() -> TextAnalyzer {
     TextAnalyzer::builder(SimpleTokenizer::default()).filter(LowerCaser).filter(AsciiFoldingFilter).build()
 }
 
-/// The words of `text` as the text fields index them, so a term matches a field the way the field was written.
+/// The words of `text` as the text fields index them, so a term matches a field the way the field was written. A
+/// repeated word is kept once, at its last place so that the last word stays the prefix: twice, it would count as
+/// two of the words `text_query` requires ("2 fast 2 furious" found every "Episode 2").
 fn words(text: &str) -> Vec<String> {
     let mut analyzer = analyzer();
     let mut stream = analyzer.token_stream(text);
-    let mut words = Vec::new();
+    let mut words: Vec<String> = Vec::new();
     while stream.advance() {
-        words.push(stream.token().text.clone());
+        let word = stream.token().text.clone();
+        words.retain(|w| *w != word);
+        words.push(word);
     }
     words
 }
@@ -997,6 +1001,12 @@ mod tests {
         let chars: Vec<char> = term.chars().collect();
         let best = (0..=chars.len()).map(|n| osa(word, &chars[..n].iter().collect::<String>())).min()?;
         (best <= 2).then_some(best as u8)
+    }
+
+    #[test]
+    fn a_repeated_word_counts_once_and_the_last_word_stays_last() {
+        assert_eq!(words("2 Fast 2 Furious"), ["fast", "2", "furious"]);
+        assert_eq!(words("fast 2 fast"), ["2", "fast"]);
     }
 
     #[test]
