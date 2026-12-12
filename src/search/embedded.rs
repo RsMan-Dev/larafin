@@ -11,13 +11,13 @@ use laravel::container::Container;
 use laravel::search::{Document, Engine, EngineDefinition, Expression, Field, Filter, Hits, Index, Kind, Operator, Ranking, Search};
 use levenshtein_automata::{DFA, Distance, LevenshteinAutomatonBuilder, SINK_STATE};
 use serde_json::Value as Json;
-use tantivy::collector::{Count, TopDocs};
+use tantivy::collector::{Collector, Count, SegmentCollector, TopDocs};
 use tantivy::query::{AllQuery, BooleanQuery, ConstScoreQuery, EnableScoring, ExistsQuery, Explanation, Occur, Query, RangeQuery, Scorer, TermQuery, TermSetQuery, Weight};
 use tantivy::schema::{FAST, Field as TantivyField, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions};
 use tantivy::tokenizer::{AsciiFoldingFilter, LowerCaser, SimpleTokenizer, TextAnalyzer};
 use tantivy::columnar::{Column, StrColumn};
 use tantivy::index::SegmentId;
-use tantivy::{DocId, DocSet, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, Score, Searcher, SegmentReader, TERMINATED, TantivyDocument, Term};
+use tantivy::{DocId, DocSet, Index as Tantivy, IndexReader, IndexWriter, ReloadPolicy, Score, Searcher, SegmentOrdinal, SegmentReader, TERMINATED, TantivyDocument, Term};
 use tantivy_fst::Automaton;
 
 use crate::config::search::EmbeddedSearch;
@@ -649,8 +649,105 @@ fn open(segment: &SegmentReader, sorted: &Sorted, decoded: Option<&Decoded>) -> 
 }
 
 /// The keys and the total of a search, with the same keys and total as the response, which `Item::search(..).raw()` returns.
-fn hits(keys: Vec<Json>, total: u64) -> Hits {
-    Hits::new(keys.clone(), total).raw(serde_json::json!({ "keys": keys, "total": total }))
+fn hits(keys: Vec<Json>, total: u64, distribution: Option<Json>) -> Hits {
+    let mut raw = serde_json::json!({ "keys": keys, "total": total });
+    if let Some(distribution) = distribution {
+        raw["facetDistribution"] = distribution;
+    }
+    Hits::new(keys, total).raw(raw)
+}
+
+/// Counts, per field, the matching documents that hold each value: a text value by its term ordinal, a number by its bits.
+struct FacetCollector(Vec<(String, Kind)>);
+
+/// A field's column, and its counts in one segment; `None` when the segment has no column for it.
+type Facet = Option<(FacetValues, HashMap<u64, u64>)>;
+
+enum FacetValues {
+    Text(StrColumn, Arc<Vec<Box<str>>>),
+    Number(Column<i64>),
+}
+
+struct FacetSegment {
+    facets: Vec<Facet>,
+    seen: Vec<u64>,
+}
+
+impl Collector for FacetCollector {
+    type Fruit = Vec<HashMap<String, u64>>;
+    type Child = FacetSegment;
+
+    fn for_segment(&self, _: SegmentOrdinal, segment: &SegmentReader) -> tantivy::Result<FacetSegment> {
+        let fields = segment.fast_fields();
+        let facets = self.0.iter().map(|(name, kind)| match kind {
+            Kind::Text | Kind::Id => fields.str(name).ok().flatten().map(|column| (FacetValues::Text(column, decode(segment, name)), HashMap::new())),
+            _ => fields.i64(name).ok().map(|column| (FacetValues::Number(column), HashMap::new())),
+        }).collect();
+        Ok(FacetSegment { facets, seen: Vec::new() })
+    }
+
+    fn requires_scoring(&self) -> bool {
+        false
+    }
+
+    fn merge_fruits(&self, fruits: Vec<Self::Fruit>) -> tantivy::Result<Self::Fruit> {
+        Ok(fruits.into_iter().reduce(|mut total, fruit| {
+            for (sum, counts) in total.iter_mut().zip(fruit) {
+                for (value, n) in counts {
+                    *sum.entry(value).or_default() += n;
+                }
+            }
+            total
+        }).unwrap_or_else(|| vec![HashMap::new(); self.0.len()]))
+    }
+}
+
+impl SegmentCollector for FacetSegment {
+    type Fruit = Vec<HashMap<String, u64>>;
+
+    fn collect(&mut self, doc: DocId, _: Score) {
+        for (values, counts) in self.facets.iter_mut().flatten() {
+            self.seen.clear();
+            match values {
+                FacetValues::Text(column, _) => self.seen.extend(column.ords().values_for_doc(doc)),
+                FacetValues::Number(column) => self.seen.extend(column.values_for_doc(doc).map(|n| n as u64)),
+            }
+            // A document counts once per value, however many times a list repeats it.
+            self.seen.sort_unstable();
+            self.seen.dedup();
+            for key in &self.seen {
+                *counts.entry(*key).or_default() += 1;
+            }
+        }
+    }
+
+    fn harvest(self) -> Self::Fruit {
+        self.facets.into_iter().map(|facet| facet.map_or_else(HashMap::new, |(values, counts)| counts.into_iter().map(|(key, n)| {
+            let value = match &values {
+                FacetValues::Text(_, names) => names.get(key as usize).map_or_else(String::new, |name| name.to_string()),
+                FacetValues::Number(_) => (key as i64).to_string(),
+            };
+            (value, n)
+        }).collect())).collect()
+    }
+}
+
+/// The distinct values of `facets` among the documents `query` matches, with how many documents hold each one.
+fn facet_distribution(index: &Index, schema: &Schema, searcher: &Searcher, query: &dyn Query, facets: &[String]) -> laravel::Result<Json> {
+    let mut marks = Vec::new();
+    for name in facets {
+        let field = index.field(name).filter(|field| field.filter || field.sort).ok_or_else(|| laravel::Error::msg(format!("`{name}` is not a filterable field of `{}`", index.model)))?;
+        if !matches!(field.kind, Kind::Text | Kind::Id | Kind::Integer | Kind::Timestamp | Kind::Date) {
+            return Err(laravel::Error::msg(format!("facets count text and integer fields, not `{name}`")));
+        }
+        schema.get_field(name).map_err(|_| laravel::Error::msg(format!("the index has no column for `{name}`: rebuild it with search:index and search:import")))?;
+        marks.push((name.clone(), field.kind));
+    }
+    let counted = searcher.search(query, &FacetCollector(marks))?;
+    let distribution = facets.iter().zip(counted).map(|(name, values)| {
+        (name.clone(), Json::Object(values.into_iter().map(|(value, n)| (value, Json::from(n))).collect()))
+    });
+    Ok(Json::Object(distribution.collect()))
 }
 
 fn cell(reader: Option<&Reader>, doc: DocId) -> Cell {
@@ -785,7 +882,7 @@ impl Engine for Embedded {
         }
         let search = search.clone();
         self.run(index, false, move |shard, index| {
-            let Some(shard) = shard else { return Ok(hits(Vec::new(), 0)) };
+            let Some(shard) = shard else { return Ok(hits(Vec::new(), 0, None)) };
             commit_pending(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
@@ -801,9 +898,14 @@ impl Engine for Embedded {
             // A window wider than the index holds nothing more: tantivy sizes its heap by the limit.
             let limit = search.limit.unwrap_or(DEFAULT_LIMIT).min(searcher.num_docs());
             let count = Count;
+            // The facets count every match, not the window: a `limit` of 0 still gets them.
+            let distribution = match search.options.get("facets") {
+                Some(fields) => Some(facet_distribution(index, &schema, &searcher, query.as_ref(), &serde_json::from_value::<Vec<String>>(fields.clone())?)?),
+                None => None,
+            };
             if limit == 0 {
                 let total = searcher.search(&query, &count)?;
-                return Ok(hits(Vec::new(), total as u64));
+                return Ok(hits(Vec::new(), total as u64, distribution));
             }
             let segments = names.clone();
             let top = TopDocs::with_limit(limit as usize).and_offset(search.offset as usize).tweak_score(move |segment: &SegmentReader| {
@@ -834,7 +936,7 @@ impl Engine for Embedded {
                     Json::String(key.map(|key| key.to_string()).unwrap_or_default())
                 })
                 .collect();
-            Ok(hits(keys, total as u64))
+            Ok(hits(keys, total as u64, distribution))
         })
         .await
     }

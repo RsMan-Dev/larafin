@@ -18,3 +18,4 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | laravel-rust-search | `Model::search(..).filter(..)` takes `\|`, `&` and `!` over filterable fields (negation normal form, nulls left out of `ne`/`not_in`), and filters on `Vec` fields (`eq`/`is_in` match one element); Meilisearch and Typesense translate them, Turbopuffer by its JSON filters; other engines refuse them |
 | laravel-rust-search | Typesense text searches are a `multi_search` POST with a JSON body, not a GET, because Typesense refuses a query string over 4000 characters (a filter of about a hundred UUIDs overflowed it) |
 | laravel-rust-model-macros | `#[search]` fields carry their array flag and their sortability is checked at compile time (`Field::array`, `__sortable`) |
+| laravel-rust-search | Meilisearch index settings raise `faceting.maxValuesPerFacet` to 100000, so a `facets` search returns every value of a filterable field, not the first 100 |

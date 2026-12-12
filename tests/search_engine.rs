@@ -294,3 +294,67 @@ async fn restricted_parity(sql: &Application, dir: &std::path::Path) -> laravel:
     engine.command("search:delete-index Item").await.assert_successful();
     Ok(())
 }
+
+const FACET_PATHS: [&str; 4] = ["/Items/Filters?Recursive=true", "/Items/Filters2?Recursive=true", "/Genres?Recursive=true", "/Studios?Recursive=true"];
+
+async fn facet_body(app: &Application, token: &str, path: &str) -> serde_json::Value {
+    app.get(path).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok().json()
+}
+
+async fn seed_users() -> laravel::Result<Vec<User>> {
+    let (a, b) = seed().await?;
+    Ok(vec![a, b])
+}
+
+/// A row added after the index: its studio, tag, year and genre reach SQL only.
+async fn sentinel() -> laravel::Result<()> {
+    let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    create!(Item { id: uid(60), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: Item::sort_key("Sentinel"), year: 1812, studios: names(&["SentinelStudio"]), tags: names(&["SentinelTag"]) }).await?;
+    let genre = create!(Genre { id: uid(61), name: "SentinelGenre" }).await?;
+    Item::find_or_fail(uid(60)).await?.genres().attach([(&genre, joined!(ItemGenre { position: 0 }))]).await?;
+    Ok(())
+}
+
+/// The facet routes answer the same from the embedded index as from SQL before a row is added to SQL alone.
+#[laravel::test(app = sql_app)]
+async fn facet_routes_match_sql(sql: Application) -> laravel::Result<()> {
+    run_facets(&sql, seed_users, "facets").await
+}
+
+#[laravel::test(app = sql_app)]
+async fn restricted_facet_routes_match_sql(sql: Application) -> laravel::Result<()> {
+    run_facets(&sql, restricted_seed, "restricted-facets").await
+}
+
+async fn run_facets<F: std::future::Future<Output = laravel::Result<Vec<User>>>>(sql: &Application, users: fn() -> F, name: &str) -> laravel::Result<()> {
+    let dir = std::env::temp_dir().join(format!("search-engine-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = facet_parity(sql, &dir, users).await;
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(database_file("embedded"));
+    result
+}
+
+async fn facet_parity<F: std::future::Future<Output = laravel::Result<Vec<User>>>>(sql: &Application, dir: &std::path::Path, users: fn() -> F) -> laravel::Result<()> {
+    let engine = app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", dir.display().to_string())]);
+    let (engine_users, sql_users) = (engine.scope(users).await?, sql.scope(users).await?);
+    engine.command("search:index Item").await.assert_successful();
+    engine.command("search:import Item").await.assert_successful();
+    let mut before = Vec::new();
+    for user in &sql_users {
+        let token = token(sql, user).await;
+        for path in FACET_PATHS {
+            before.push(facet_body(sql, &token, path).await);
+        }
+    }
+    sql.scope(sentinel).await?;
+    for (n, engine_user) in engine_users.iter().enumerate() {
+        let engine_token = token(&engine, engine_user).await;
+        for (i, path) in FACET_PATHS.iter().enumerate() {
+            let want = &before[n * FACET_PATHS.len() + i];
+            assert_eq!(&facet_body(&engine, &engine_token, path).await, want, "user {n} {path}: the engine differs from SQL");
+        }
+    }
+    engine.command("search:delete-index Item").await.assert_successful();
+    Ok(())
+}

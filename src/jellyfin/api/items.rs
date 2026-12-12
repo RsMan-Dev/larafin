@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::BuildHasherDefault;
 
 use laravel::db::{self, Condition, IntoExpr, col};
@@ -912,11 +912,28 @@ pub(crate) async fn engine_keys(user: &User, conds: Vec<Condition>, sorts: Vec<d
     let mut conds = conds;
     // A restricted user's `visible` is added by `keys_without_playlists`, and it already holds the playlists `readable` checks.
     if !super::access::restricted(user) {
-        let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
-        let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
-        conds.push(if own.is_empty() { open } else { open | Item::id.is_in(own) });
+        conds.push(readable(user).await?);
     }
     keys_without_playlists(user, conds, sorts, start, limit).await
+}
+
+/// The playlists `user` may read: the open ones, and the user's own.
+async fn readable(user: &User) -> laravel::Result<Condition> {
+    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+    Ok(if own.is_empty() { open } else { open | Item::id.is_in(own) })
+}
+
+/// The distinct values of `fields` among the items `user` may read that match `query`, counted by the engine; `None`
+/// when the query or the engine can't count them, and SQL answers.
+pub(crate) async fn engine_facets(user: &User, query: &ItemQuery, fields: &[&str]) -> laravel::Result<Option<BTreeMap<String, Vec<String>>>> {
+    if query.search_term.is_some() || !crate::search::facets::counts() {
+        return Ok(None);
+    }
+    let Some(mut conds) = engine_conditions(user, query).await? else { return Ok(None) };
+    conds.push(if super::access::restricted(user) { visible(user).await? } else { readable(user).await? });
+    let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c));
+    crate::search::facets::facets(search, fields).await
 }
 
 /// `engine_keys` for a list that holds no playlist of its own; a restricted user's `visible` still applies.

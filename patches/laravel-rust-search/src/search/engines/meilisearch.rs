@@ -260,6 +260,9 @@ impl Meilisearch {
     }
 }
 
+/// The most values a facet returns: every distinct value of a library's field.
+const MAX_FACET_VALUES: u64 = 100_000;
+
 /// Meilisearch's ranking rules before an index's settings change them.
 const DEFAULT_RULES: [&str; 6] = ["words", "typo", "proximity", "attribute", "sort", "exactness"];
 
@@ -289,6 +292,8 @@ fn settings(index: &Index, embedder: Option<&MeilisearchEmbedder>) -> Map<String
     settings.insert("searchableAttributes".into(), json!(searchable));
     settings.insert("filterableAttributes".into(), json!(marked(|field| field.filter)));
     settings.insert("sortableAttributes".into(), json!(marked(|field| field.sort)));
+    // Facets count every value of a filterable field, not Meilisearch's default first 100.
+    settings.insert("faceting".into(), json!({ "maxValuesPerFacet": MAX_FACET_VALUES }));
     if let Some(dimensions) = index.dimensions {
         settings.insert(
             "embedders".into(),

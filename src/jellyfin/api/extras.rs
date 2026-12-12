@@ -14,7 +14,7 @@ use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
 use crate::jellyfin::api::browse::{self, Named, Paging, name_user_data};
-use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, restricted};
+use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, engine_facets, restricted};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::name_id::name_id;
@@ -267,9 +267,18 @@ pub struct LanguageRef {
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let media = matching.clone();
-    let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
-    let tags = browse::distinct_tags(&tag_lists);
-    let genres = Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?;
+    let (tags, genres) = match engine_facets(&user, &query, &["genres", "tags"]).await? {
+        Some(mut facets) => {
+            let tags = browse::distinct_tags(facets.remove("tags").unwrap_or_default().iter().map(String::as_str));
+            let genres = Genre::query().filter(Genre::name.is_in(facets.remove("genres").unwrap_or_default())).order_by(Genre::name).get().await?;
+            (tags, genres)
+        }
+        None => {
+            let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
+            let tags = browse::distinct_tags(tag_lists.iter().flatten().flat_map(|list| list.iter()).map(String::as_str));
+            (tags, Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?)
+        }
+    };
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
     let kinds = query.include_item_types.as_deref().unwrap_or("");

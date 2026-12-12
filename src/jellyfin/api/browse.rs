@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
-use crate::jellyfin::api::items::{ItemQuery, conditions, find_visible, restricted, searched, visible};
+use crate::jellyfin::api::items::{ItemQuery, conditions, engine_facets, find_visible, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
@@ -327,8 +327,11 @@ pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Qu
 
 async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, counted_asked: bool) -> laravel::Result<Json<Page<Named>>> {
     let (favorite, query) = query.take_favorite();
-    let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let mut base = Genre::query().filter(tagging(matching, &query));
+    let scope = match engine_facets(&user, &query, &["genres"]).await? {
+        Some(mut facets) => Genre::name.is_in(facets.remove("genres").unwrap_or_default()),
+        None => tagging(conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c)), &query),
+    };
+    let mut base = Genre::query().filter(scope);
     if let Some(favorite) = favorite {
         let ids = favorite_uuids(&favorite_names(&user).await?);
         base = base.filter(if favorite { Genre::id.is_in(ids) } else { Genre::id.is_not_in(ids) });
@@ -702,6 +705,16 @@ pub struct Filters {
 
 /// `GET /items/filters`: the genres, official ratings and years of the items under a parent.
 pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
+    if let Some(mut facets) = engine_facets(&user, &query, &["genres", "official_rating", "tags", "year"]).await? {
+        let mut values = |field: &str| facets.remove(field).unwrap_or_default();
+        // The genres come in the database's order, as SQL sorts them; the ratings and years by value.
+        let genres = Genre::query().filter(Genre::name.is_in(values("genres"))).order_by(Genre::name).pluck(Genre::name).await?;
+        let mut official_ratings: Vec<String> = values("official_rating").into_iter().filter(|r| !r.is_empty()).collect();
+        official_ratings.sort_unstable();
+        let mut years: Vec<i32> = values("year").iter().filter_map(|y| y.parse().ok()).filter(|y| *y > 0).collect();
+        years.sort_unstable();
+        return Ok(Json(Filters { genres, tags: distinct_tags(values("tags").iter().map(String::as_str)), official_ratings, years }));
+    }
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     // Independent reads: joined, they go down the connection's pipeline together.
     let (genres, ratings, tags, years) = tokio::try_join!(
@@ -712,16 +725,16 @@ pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Que
     )?;
     let ratings: Vec<String> = ratings.into_iter().flatten().collect();
     let years: Vec<i32> = years.into_iter().flatten().filter(|y| *y > 0).collect();
-    Ok(Json(Filters { genres, tags: distinct_tags(&tags), official_ratings: ratings, years }))
+    Ok(Json(Filters { genres, tags: distinct_tags(tags.iter().flatten().flat_map(|list| list.iter()).map(String::as_str)), official_ratings: ratings, years }))
 }
 
 /// Jellyfin groups tags by clean value and shows the smallest spelling of each, sorted.
-pub(crate) fn distinct_tags(lists: &[Option<LazyJson<Vec<String>>>]) -> Vec<String> {
-    let mut tags = std::collections::BTreeMap::<String, String>::new();
-    for tag in lists.iter().flatten().flat_map(|list| list.iter()) {
-        tags.entry(Item::search_key(tag)).and_modify(|t| if tag < t { tag.clone_into(t) }).or_insert_with(|| tag.clone());
+pub(crate) fn distinct_tags<'a>(tags: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut found = std::collections::BTreeMap::<String, String>::new();
+    for tag in tags {
+        found.entry(Item::search_key(tag)).and_modify(|t| if tag < t.as_str() { tag.clone_into(t) }).or_insert_with(|| tag.to_owned());
     }
-    let mut tags: Vec<String> = tags.into_values().collect();
+    let mut tags: Vec<String> = found.into_values().collect();
     tags.sort_unstable();
     tags
 }
@@ -748,10 +761,13 @@ pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
 /// `GET /studios`: studios of the items matching the filters, by name.
 pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
     let (favorite, query) = query.take_favorite();
-    let matching = conditions(&user, &query).await?;
+    let studios = match engine_facets(&user, &query, &["studios"]).await? {
+        Some(mut facets) => facets.remove("studios").unwrap_or_default().into_iter().collect(),
+        None => studio_names(conditions(&user, &query).await?).await?,
+    };
     let favorites = favorite_names(&user).await?;
     let term = page.search_term.as_deref().map(str::to_lowercase);
-    let names: Vec<String> = studio_names(matching).await?.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)))
+    let names: Vec<String> = studios.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)))
         .filter(|n| favorite.is_none_or(|f| favorites.contains(&resources::studio_id(n)) == f)).collect();
     let start_index = page.start_index;
     let window: Vec<String> = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).cloned().collect();
