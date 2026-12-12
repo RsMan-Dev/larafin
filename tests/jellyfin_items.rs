@@ -99,6 +99,22 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
 }
 
 #[laravel::test]
+async fn tag_added_by_metadata_update_hides_the_movie(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, movie, _series, _episode) = seed().await?;
+    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1)
+        .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post(format!("/Items/{}", movie.id.simple())).header("authorization", &admin_auth).json(serde_json::json!({ "Tags": ["adult"] })).await.assert_no_content();
+    app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}
+
+#[laravel::test]
 async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Result<()> {
     let (mut user, library, mut movie, ..) = seed().await?;
     laravel::model::update!(movie { tags: Some(LazyJson::from(vec!["horreur".into()])) }).await?;

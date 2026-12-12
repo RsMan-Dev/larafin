@@ -26,6 +26,7 @@ pub struct CollectionQuery {
 
 /// Syncs the documents of the members whose sets changed: each one lists its sets.
 async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
+    crate::jellyfin::api::access::forget_hidden();
     laravel::search::sync(Item::query().filter(Item::id.is_in(ids))).await
 }
 

@@ -313,7 +313,7 @@ impl Hooks for Item {
         if let Some(Some(tags)) = item.get(Item::tags) {
             item.set(Item::clean_tags, Some(Item::clean_tags_of(tags).into()));
         }
-        Ok(())
+        forget_access_after_commit().await
     }
 
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
@@ -326,13 +326,30 @@ impl Hooks for Item {
         if changes.has(Item::tags) || changes.has(Item::studios) {
             self.sync_values().await?;
         }
+        if changes.has(Item::tags) || changes.has(Item::library_id) || changes.has(Item::kind) || changes.has(Item::parent_id) || changes.has(Item::series_id) || changes.has(Item::official_rating) || changes.has(Item::open_access) {
+            forget_access_after_commit().await?;
+        }
         Ok(())
     }
+
+    async fn deleting(&self) -> laravel::Result<()> {
+        forget_access_after_commit().await
+    }
+}
+
+/// Forgets the cached access lists once the write commits: a model event fires no `Item::reindex`.
+async fn forget_access_after_commit() -> laravel::Result<()> {
+    laravel::db::after_commit(|| async {
+        crate::jellyfin::api::access::forget_hidden();
+        Ok(())
+    })
+    .await
 }
 
 impl Item {
     /// Syncs the search documents of `ids`, for the writes that skip the model events: bulk inserts, updates and deletes.
     pub async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
+        crate::jellyfin::api::access::forget_hidden();
         laravel::search::sync(Item::query().filter(Item::id.is_in(ids))).await
     }
 
