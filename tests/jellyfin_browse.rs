@@ -366,3 +366,19 @@ async fn items_filter_by_year_and_name_bounds_and_sort_by_critic_rating(app: App
     assert_eq!(names("/Items?Recursive=true&SortBy=CriticRating,SortName&SortOrder=Descending").await, ["Brazil", "Alien", "Zodiac", "Casino"]);
     Ok(())
 }
+
+#[laravel::test]
+async fn name_routes_count_episodes_through_their_series(app: Application) -> laravel::Result<()> {
+    let (user, _, movie, mut series, _) = seed().await?;
+    let drama = create!(Genre { name: "Drama" }).await?;
+    movie.genres().attach(&drama).await?;
+    series.genres().attach(&drama).await?;
+    update!(series { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    // The episode carries neither the genre nor the studio: it counts through its series.
+    let genre = app.get("/Genres/Drama").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((genre["MovieCount"].as_u64(), genre["SeriesCount"].as_u64(), genre["EpisodeCount"].as_u64()), (Some(1), Some(1), Some(1)));
+    let studio = app.get("/Studios/A24").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((studio["MovieCount"].as_u64(), studio["SeriesCount"].as_u64(), studio["EpisodeCount"].as_u64()), (Some(0), Some(1), Some(1)));
+    Ok(())
+}

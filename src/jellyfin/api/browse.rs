@@ -198,10 +198,13 @@ async fn scoped(user: &User, query: &ItemQuery) -> laravel::Result<Vec<db::Condi
     conditions(user, &clone).await
 }
 
-/// Visible episodes per series under the request's filters: what a series lends its genres and studios to.
-async fn episodes_per_series(conds: Vec<db::Condition>) -> laravel::Result<HashMap<Uuid, u64>> {
+/// Visible episodes per series of `series` under the request's filters: what a series lends its genres and studios to.
+async fn episodes_per_series(conds: Vec<db::Condition>, series: &[Uuid]) -> laravel::Result<HashMap<Uuid, u64>> {
+    if series.is_empty() {
+        return Ok(HashMap::new());
+    }
     let rows = conds.into_iter().fold(db::table("items"), |q, c| q.filter(c))
-        .filter(col("kind").eq("Episode") & !col("series_id").is_null())
+        .filter(col("kind").eq("Episode") & col("series_id").is_in(series))
         .group_by(["series_id"]).select(("series_id", col("*").count().alias("total")))
         .get::<(Uuid, i64)>().await?;
     Ok(rows.into_iter().map(|(s, n)| (s, n as u64)).collect())
@@ -216,7 +219,8 @@ pub(crate) async fn genre_counts(user: &User, query: &ItemQuery, ids: &[Uuid]) -
     let series: Vec<(Uuid, Uuid)> = db::table("genre_item").join("items", col("items.id").eq(col("genre_item.item_id")))
         .filter(col("items.kind").eq("Series") & col("genre_item.genre_id").is_in(ids))
         .select(["genre_item.genre_id", "genre_item.item_id"]).get().await?;
-    let episodes = episodes_per_series(conds).await?;
+    let series_ids: Vec<Uuid> = series.iter().map(|(_, s)| *s).collect();
+    let episodes = episodes_per_series(conds, &series_ids).await?;
     let mut tally = Tally::new();
     let mut own: HashMap<(Uuid, Uuid), u64> = HashMap::new();
     for (genre, kind, series_id, total) in direct {
@@ -237,8 +241,10 @@ pub(crate) async fn genre_counts(user: &User, query: &ItemQuery, ids: &[Uuid]) -
 /// Studio counts of `names`: the items that carry the name, and the episodes whose series carries it.
 pub(crate) async fn studio_counts(user: &User, query: &ItemQuery, names: &[String]) -> laravel::Result<Tally> {
     let conds = scoped(user, query).await?;
+    // The item_values rows of the names find the items to read, instead of every item's studios.
+    let linked = db::table("item_values").filter(col("item_values.kind").eq("studio") & col("item_values.value").is_in(names)).select(["item_id"]);
     let rows = conds.clone().into_iter().fold(db::table("items"), |q, c| q.filter(c))
-        .filter(!col("studios").is_null())
+        .filter(!col("studios").is_null() & col("id").is_in(linked))
         .select(["id", "kind", "series_id", "studios"])
         .get::<(Uuid, String, Option<Uuid>, LazyJson<Vec<String>>)>().await?;
     let wanted: HashSet<&String> = names.iter().collect();
@@ -253,7 +259,8 @@ pub(crate) async fn studio_counts(user: &User, query: &ItemQuery, names: &[Strin
             add(&name, kind, 1);
         }
     }
-    for (s, total) in episodes_per_series(conds).await? {
+    let series_ids: Vec<Uuid> = series.keys().copied().collect();
+    for (s, total) in episodes_per_series(conds, &series_ids).await? {
         for name in series.get(&s).into_iter().flatten() {
             add(name, "Episode", total);
         }
