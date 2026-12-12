@@ -31,7 +31,7 @@ async fn scoped(user: &User, engine: bool) -> laravel::Result<Condition> {
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
     // A blocked tag hides the item; NULL inherited tags (none) keep it, so the negation is not lost to NULL.
     let blocked = tagged(&policy.blocked_tags, engine).map(|tags| Item::inherited_tags.is_null() | !tags);
-    if let Some(blocked) = blocked.clone() {
+    if let Some(blocked) = blocked {
         cond &= blocked;
     }
     if let Some(allowed) = tagged(&policy.allowed_tags, engine) {
@@ -40,8 +40,9 @@ async fn scoped(user: &User, engine: bool) -> laravel::Result<Condition> {
     }
     if let Some(rating) = rating_rule(policy) {
         if policy.max_parental_rating.is_some() {
-            let allowed = match blocked {
-                Some(blocked) => rating.clone() & blocked,
+            // The members are read in SQL, so their tag test is the JSON one whatever engine lists the items.
+            let allowed = match tagged(&policy.blocked_tags, false) {
+                Some(tags) => rating.clone() & (Item::inherited_tags.is_null() | !tags),
                 None => rating.clone(),
             };
             cond &= with_allowed_member(allowed).await?;

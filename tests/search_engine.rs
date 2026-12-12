@@ -234,6 +234,7 @@ async fn restricted_seed() -> laravel::Result<Vec<User>> {
         UserPolicy { max_parental_rating: Some(13), ..Default::default() },
         UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() },
         UserPolicy { enable_all_folders: false, enabled_folders: vec![films.simple().to_string()], ..Default::default() },
+        UserPolicy { blocked_tags: vec!["adult".into()], max_parental_rating: Some(13), ..Default::default() },
     ];
     let mut users = Vec::new();
     for policy in policies {
