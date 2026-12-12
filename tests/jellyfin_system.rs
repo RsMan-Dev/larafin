@@ -75,10 +75,10 @@ async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Resul
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
     let response = app.get("/Playback/BitrateTest?size=1000").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
-    response.assert_ok();
+    response.assert_ok().assert_header("content-length", "1000");
     // The test response only reads text: random bytes come back lossy, zeros stay zeros.
     let body = response.text();
-    assert!(body.len() >= 1000 && body.chars().filter(|c| *c == '\0').count() < 50);
+    assert!(body.chars().filter(|c| *c == '\0').count() < 50);
     Ok(())
 }
 

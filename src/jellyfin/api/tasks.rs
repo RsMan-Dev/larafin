@@ -8,6 +8,7 @@ use laravel::config::Section;
 use laravel::db::{self, col};
 use laravel::http::NoContent;
 use laravel::prelude::*;
+use laravel::stream::{StreamExt, TryStreamExt};
 use serde::{Deserialize, Serialize};
 
 use super::dashboard::{save, section};
@@ -257,7 +258,10 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
         text => text.to_owned(),
     };
     let (name, category) = (strings::server(name, &[]).await?, strings::server(category, &[]).await?);
-    let progress: Option<f64> = laravel::cache::get(&task_work::progress_key(id)).await?;
+    let progress_key = task_work::progress_key(id);
+    let (progress, run_outcome) = tokio::try_join!(laravel::cache::get::<f64>(&progress_key), async {
+        if job == "RunTask" { laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await } else { Ok(None) }
+    })?;
     let queued = progress.is_some() || queued_payloads().await?.iter().any(|payload| of_task(payload, id, job));
     let state = match queued {
         false => "Idle",
@@ -275,7 +279,7 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
         None => Shown::Default(triggers),
     };
     let outcome = match job {
-        "RunTask" => laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await?,
+        "RunTask" => run_outcome,
         _ => stored.last_run.get(id).copied().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
             start_time_utc: at.to_string(),
             end_time_utc: at.to_string(),
@@ -301,14 +305,9 @@ pub struct Filter {
 pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<Filter>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let stored = load_state(&server).await?;
-    let mut list = Vec::new();
-    for spec in &TASKS {
-        let task = task(spec.id, &stored, &server).await?;
-        // Every task is enabled, as in Jellyfin.
-        if filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled {
-            list.push(task);
-        }
-    }
+    let tasks = laravel::stream::iter(TASKS.map(|spec| task(spec.id, &stored, &server))).buffered(TASKS.len()).try_collect::<Vec<_>>().await?;
+    // Every task is enabled, as in Jellyfin.
+    let list = tasks.into_iter().filter(|task| filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled).collect();
     Ok(Json(list))
 }
 
