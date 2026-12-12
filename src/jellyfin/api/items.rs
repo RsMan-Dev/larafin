@@ -356,17 +356,29 @@ async fn libraries_by_name() -> laravel::Result<Vec<Library>> {
     Library::query().order_by(Library::name).get().await
 }
 
-/// The number of top-level children per library: the model query has no group_by or aggregate select.
+const LIBRARY_CHILDREN_KEY: &str = "jellyfin.library_children";
+
+/// The number of top-level children per library: the model query has no group_by or aggregate select. Cached a minute;
+/// a scan or a library change forgets it.
 async fn library_children() -> laravel::Result<HashMap<Uuid, i64>> {
-    Ok(db::table("items")
-        .select(("library_id", col("*").count().alias("children")))
-        .filter(col("parent_id").is_null() & col("owner_id").is_null() & !col("library_id").is_null())
-        .group_by(["library_id"])
-        .get::<LibraryCount>()
-        .await?
-        .into_iter()
-        .map(|c| (c.library_id, c.children))
-        .collect())
+    let rows = laravel::cache::store("memory")?.remember(LIBRARY_CHILDREN_KEY, 1.minutes(), || async {
+        Ok(db::table("items")
+            .select(("library_id", col("*").count().alias("children")))
+            .filter(col("parent_id").is_null() & col("owner_id").is_null() & !col("library_id").is_null())
+            .group_by(["library_id"])
+            .get::<LibraryCount>()
+            .await?
+            .into_iter()
+            .map(|c| (c.library_id, c.children))
+            .collect::<Vec<_>>())
+    }).await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Forgets the child counts of the libraries, after a scan or a library created or removed.
+pub(crate) async fn forget_library_children() -> laravel::Result<()> {
+    laravel::cache::store("memory")?.forget(LIBRARY_CHILDREN_KEY).await?;
+    Ok(())
 }
 
 /// One `CollectionFolder` per library, by name.
@@ -1027,9 +1039,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
                 let detail = PersonDetail { person, movie_count: of_kind("Movie").count().await?, series_count: of_kind("Series").count().await?, episode_count: of_kind("Episode").count().await? };
                 return Ok(view.scope(|| Json(Detail::Person(detail)).into_response()).into());
             }
-            // A year's id is a hash of its name, so the years are matched one by one.
-            let year = super::extras::visible_years(&user).await?.into_iter().find(|y| crate::jellyfin::name_id::name_id("Year", &y.to_string()) == id);
-            return Ok(Json(Detail::Year(super::extras::year_resource(year.or_abort(404)?, server_id()))).into_response().into());
+            let year = super::extras::visible_year(&user, id).await?.or_abort(404)?;
+            return Ok(Json(Detail::Year(super::extras::year_resource(year, server_id()))).into_response().into());
         }
     };
     let deletable = super::deletion::can_delete(&user, &item).await?;

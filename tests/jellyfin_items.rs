@@ -542,3 +542,25 @@ async fn a_moved_episode_takes_its_tracks_to_its_new_series(app: Application) ->
     assert_eq!(found.json()["Items"][0]["Id"].as_str(), Some(other.id.simple().to_string().as_str()), "{}", series.id);
     Ok(())
 }
+
+fn media_app() -> Application {
+    let root = std::env::temp_dir().join(format!("child-counts-media-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("movies")).unwrap();
+    app::testing::configure().with_envs([("MEDIA_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = media_app)]
+async fn child_counts_of_the_libraries_follow_a_new_library(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let token = token(&app, &admin).await;
+    let films_children = || async { app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json()["Items"].as_array().unwrap().iter().find(|v| v["Name"] == "Films").unwrap()["ChildCount"].as_u64() };
+    assert_eq!(films_children().await, Some(1));
+    create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien" }).await?;
+    // Until a library changes or a scan ends, the count is the one read a minute ago.
+    app.post("/Library/VirtualFolders?name=Clips&collectionType=movies&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{token}\"")).json(serde_json::json!({ "LibraryOptions": { "PathInfos": [{ "Path": "/media/movies" }] } })).await.assert_no_content();
+    assert_eq!(films_children().await, Some(2));
+    Ok(())
+}
