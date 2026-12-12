@@ -117,6 +117,8 @@ pub async fn relay() -> laravel::Result<()> {
     for notice in LibraryNotice::query().order_by(LibraryNotice::id).get().await? {
         let counts = Counts { added_ids: notice.added.0.clone(), updated_ids: notice.updated.0.clone(), removed_ids: notice.removed.0.clone(), ..Default::default() };
         announce(notice.library_id, &counts);
+        // The worker that scanned forgot its own memory cache, not the server's.
+        crate::jellyfin::api::items::forget_library_children().await?;
         let changed = LibraryScanned { library: notice.library_id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
         crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
         LibraryNotice::query().filter(LibraryNotice::id.eq(notice.id)).delete().await?;
