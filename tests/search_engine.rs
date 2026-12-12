@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use app::models::{Genre, Item, ItemGenre, ItemPerson, Library, LazyJson, Person, PlaylistUser, User};
-use laravel::model::{create, joined};
+use app::models::{Genre, Item, ItemGenre, ItemPerson, Library, LazyJson, Person, PlaylistEntry, PlaylistUser, User, UserPolicy};
+use laravel::db;
+use laravel::model::{create, joined, update};
 use laravel::search::{Searchable, __Declared};
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -203,5 +204,93 @@ async fn document_reads_only_loaded_relations(app: Application) -> laravel::Resu
     let loaded = Item::indexed(query()).get().await?.remove(0);
     assert_eq!(loaded.__fields()["genres"], serde_json::json!(["Crime"]));
     assert_eq!(loaded.__fields()["collections"], serde_json::json!([uid(54).to_string()]));
+    Ok(())
+}
+
+/// Every rule of a restricted user over one library: a rated film, an unrated one, a TV-MA series with its unrated
+/// season and episode, a tagged artist with its album and track, BoxSets and playlists; one user per rule.
+async fn restricted_seed() -> laravel::Result<Vec<User>> {
+    let films = create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let shows = create!(Library { id: uid(2), name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let music = create!(Library { id: uid(3), name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let (films, shows, music) = (films.id, shows.id, music.id);
+    let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    create!(Item { id: uid(10), library_id: films, kind: "Movie", name: "Rated", sort_name: Item::sort_key("Rated"), official_rating: Some("R".to_string()) }).await?;
+    create!(Item { id: uid(11), library_id: films, kind: "Movie", name: "Plain", sort_name: Item::sort_key("Plain") }).await?;
+    create!(Item { id: uid(12), library_id: shows, kind: "Series", name: "Grown", sort_name: Item::sort_key("Grown"), official_rating: Some("TV-MA".to_string()) }).await?;
+    create!(Item { id: uid(13), library_id: shows, parent_id: uid(12), series_id: uid(12), kind: "Season", name: "Season 1", sort_name: Item::sort_key("Season 1"), index_number: 1 }).await?;
+    create!(Item { id: uid(14), library_id: shows, parent_id: uid(13), series_id: uid(12), kind: "Episode", name: "Pilot", sort_name: Item::sort_key("Pilot"), index_number: 1, parent_index_number: 1 }).await?;
+    create!(Item { id: uid(20), library_id: music, kind: "MusicArtist", name: "Artist", sort_name: Item::sort_key("Artist"), tags: names(&["adult"]) }).await?;
+    create!(Item { id: uid(21), library_id: music, parent_id: uid(20), kind: "MusicAlbum", name: "Album", sort_name: Item::sort_key("Album") }).await?;
+    create!(Item { id: uid(22), library_id: music, parent_id: uid(21), kind: "Audio", name: "Track", sort_name: Item::sort_key("Track"), index_number: 1 }).await?;
+    let rated_set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Rated Set", sort_name: Item::sort_key("Rated Set") }).await?;
+    rated_set.members().attach(vec![uid(10)]).await?;
+    let shows_set = create!(Item { id: uid(56), library_id: films, kind: "BoxSet", name: "Shows Set", sort_name: Item::sort_key("Shows Set") }).await?;
+    shows_set.members().attach(vec![uid(12)]).await?;
+    create!(Item { id: uid(55), library_id: films, kind: "BoxSet", name: "Empty Set", sort_name: Item::sort_key("Empty Set") }).await?;
+    let policies = [
+        UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() },
+        UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() },
+        UserPolicy { max_parental_rating: Some(13), ..Default::default() },
+        UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() },
+        UserPolicy { enable_all_folders: false, enabled_folders: vec![films.simple().to_string()], ..Default::default() },
+    ];
+    let mut users = Vec::new();
+    for policy in policies {
+        let mut user = User::factory().create().await?;
+        update!(user { policy: Some(policy) }).await?;
+        users.push(user);
+    }
+    create!(Item { id: uid(50), kind: "Playlist", name: "Mine", sort_name: Item::sort_key("Mine") }).await?;
+    create!(Item { id: uid(51), kind: "Playlist", name: "Theirs", sort_name: Item::sort_key("Theirs") }).await?;
+    create!(Item { id: uid(52), kind: "Playlist", name: "Open", sort_name: Item::sort_key("Open"), open_access: true }).await?;
+    create!(PlaylistUser { playlist_id: uid(50), user_id: users[0].id, is_owner: true }).await?;
+    create!(PlaylistUser { playlist_id: uid(51), user_id: users[1].id, is_owner: true }).await?;
+    create!(PlaylistEntry { playlist_id: uid(50), item_id: uid(10), position: 0 }).await?;
+    create!(PlaylistEntry { playlist_id: uid(51), item_id: uid(11), position: 0 }).await?;
+    create!(PlaylistEntry { playlist_id: uid(52), item_id: uid(11), position: 0 }).await?;
+    Ok(users)
+}
+
+/// Each restricted user sees the same items through the embedded engine as through SQL.
+#[laravel::test(app = sql_app)]
+async fn restricted_users_see_the_same_through_the_engine(sql: Application) -> laravel::Result<()> {
+    let dir = std::env::temp_dir().join(format!("search-engine-restricted-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let result = restricted_parity(&sql, &dir).await;
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_file(database_file("embedded"));
+    result
+}
+
+async fn restricted_parity(sql: &Application, dir: &std::path::Path) -> laravel::Result<()> {
+    let engine = app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", dir.display().to_string())]);
+    let (engine_users, sql_users) = (engine.scope(restricted_seed).await?, sql.scope(restricted_seed).await?);
+    engine.command("search:index Item").await.assert_successful();
+    engine.command("search:import Item").await.assert_successful();
+    // Written past the index in both databases, so an engine answer without them proves the engine ran. `plain` has
+    // no tag and is rated G: all but user 1, whose `allowed_tags` is "adult". `adult` is hidden from user 0.
+    let at = laravel::time::Timestamp::from_second(1_700_000_000)?;
+    let row = |n: u128, tags: &str| db::values! { id: uid(n), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: "sentinel", search_name: "sentinel", official_rating: "G", clean_tags: tags, created_at: at, updated_at: at };
+    let sentinels = [uid(60).simple().to_string(), uid(61).simple().to_string()];
+    engine.scope(|| async { db::table("items").insert(vec![row(60, "[]"), row(61, "[\"adult\"]")]).await }).await?;
+    sql.scope(|| async { db::table("items").insert(vec![row(60, "[]"), row(61, "[\"adult\"]")]).await }).await?;
+    let path = "/Items?Recursive=true&Limit=100";
+    let hidden = |n: u128| uid(n).simple().to_string();
+    for (n, (engine_user, sql_user)) in engine_users.iter().zip(&sql_users).enumerate() {
+        let (_, engine_ids) = answer(&engine, &token(&engine, engine_user).await, path).await;
+        let (_, mut sql_ids) = answer(sql, &token(sql, sql_user).await, path).await;
+        assert!(!sql_ids.is_empty(), "user {n} sees nothing");
+        assert!(sentinels.iter().any(|s| sql_ids.contains(s)), "user {n}: SQL shows no sentinel");
+        assert!(sentinels.iter().all(|s| !engine_ids.contains(s)), "user {n}: the engine answered with a sentinel");
+        sql_ids.retain(|id| !sentinels.contains(id));
+        assert_eq!(engine_ids, sql_ids, "user {n}");
+        match n {
+            0 => assert!(!sql_ids.contains(&hidden(20)) && !sql_ids.contains(&hidden(22)), "the tagged artist and its track show"),
+            2 => assert!(!sql_ids.contains(&hidden(10)) && !sql_ids.contains(&hidden(14)), "the rated film or episode shows"),
+            _ => {}
+        }
+    }
+    engine.command("search:delete-index Item").await.assert_successful();
     Ok(())
 }

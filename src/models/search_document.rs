@@ -51,7 +51,7 @@ pub(crate) struct ItemDocument {
     community_rating: Option<f64>,
     #[search(sortable)]
     critic_rating: Option<f64>,
-    #[search(sortable)]
+    #[search(filterable, sortable)]
     official_rating: Option<String>,
     #[search(sortable)]
     runtime_seconds: Option<i32>,

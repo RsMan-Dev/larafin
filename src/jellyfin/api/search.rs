@@ -70,13 +70,18 @@ async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> larave
     Ok(items)
 }
 
-/// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own.
+/// The items the engine ranks and limits itself, and the playlists the user may read: open ones, and their own; a
+/// restricted user's `visible` holds those playlists too, as in `engine_keys`.
 async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) -> laravel::Result<Vec<Candidate>> {
-    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
-    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
-    // An empty `id IN []` is left out rather than sent to the engine.
-    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
-    let filters = std::iter::once(readable).chain(engine.iter().cloned()).collect();
+    let filters = if super::access::restricted(user) {
+        std::iter::once(super::access::visible(user).await?).chain(engine.iter().cloned()).collect()
+    } else {
+        let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+        let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+        // An empty `id IN []` is left out rather than sent to the engine.
+        let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
+        std::iter::once(readable).chain(engine.iter().cloned()).collect()
+    };
     Ok(engine_search(key, filters, limit).await?.into_iter().enumerate().map(|(rank, i)| item_candidate(i, key, rank)).collect())
 }
 

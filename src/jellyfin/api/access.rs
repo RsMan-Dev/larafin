@@ -6,19 +6,18 @@ use laravel::db::{self, Condition, col};
 use laravel::str::Uuid;
 
 use crate::jellyfin::resources::{self, parse_id};
-use crate::models::{Item, PlaylistEntry, PlaylistUser, User, UserItem};
+use crate::models::{Item, PlaylistUser, User, UserItem};
 
 
 /// Playlists show only to their owner, the users they are shared with, or everyone when open.
 pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
-    let own = || Item::id.is_in(PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).select_column(PlaylistUser::playlist_id));
-    let mut cond = Item::kind.ne("Playlist") | Item::open_access.eq(true) | own();
+    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+    let mut cond = Item::kind.ne("Playlist") | Item::open_access.eq(true) | Item::id.is_in(&own);
     if let Some((blocked, ids)) = library_rule(user) {
         let in_library = || if blocked { Item::library_id.is_null() | Item::library_id.is_not_in(ids.clone()) } else { Item::library_id.is_null() | Item::library_id.is_in(ids.clone()) };
         // A BoxSet lives in the collections library: as Jellyfin, it shows when empty or when a member's library is open to the user.
-        let members = db::table("collection_item").select(["collection_id"]);
-        let boxset = Item::id.is_not_in(members.clone()) | Item::id.is_in(members.filter(col("item_id").is_in(Item::query().filter(in_library()).select_column(Item::id))));
-        cond &= (Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & boxset);
+        let hidden = hidden_sets("collection_item", "collection_id", in_library()).await?;
+        cond &= (Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & Item::id.is_not_in(hidden));
     }
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
     let blocked = inherits_tag(&policy.blocked_tags).await?;
@@ -27,7 +26,7 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
     }
     if let Some(allowed) = inherits_tag(&policy.allowed_tags).await? {
         // shortcut: Jellyfin lets the owner through on playlist-only queries; here the user's playlists always pass.
-        cond &= allowed | (Item::kind.eq("Playlist") & own());
+        cond &= allowed | (Item::kind.eq("Playlist") & Item::id.is_in(&own));
     }
     if let Some(rating) = rating_rule(policy).await? {
         if policy.max_parental_rating.is_some() {
@@ -35,23 +34,27 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
                 Some(blocked) => rating.clone() & !blocked,
                 None => rating.clone(),
             };
-            cond &= with_allowed_member(allowed);
+            cond &= with_allowed_member(allowed).await?;
         }
         cond &= rating;
     }
     Ok(cond)
 }
 
+/// The `set` ids of `table` that have members, none of which `open` admits: hidden as Jellyfin's `IsVisible`.
+async fn hidden_sets(table: &'static str, set: &'static str, open: Condition) -> laravel::Result<Vec<Uuid>> {
+    let members = db::table(table).select([set]).distinct();
+    let with: Vec<Uuid> = members.pluck(col(set)).await?;
+    let shown: Vec<Uuid> = members.filter(col("item_id").is_in(Item::query().filter(open).select_column(Item::id))).pluck(col(set)).await?;
+    let shown: HashSet<Uuid> = shown.into_iter().collect();
+    Ok(with.into_iter().filter(|id| !shown.contains(id)).collect())
+}
+
 /// BoxSet and Playlist `IsVisible` under a maximum rating: hidden when they have members and none passes `allowed`.
-fn with_allowed_member(allowed: Condition) -> Condition {
-    let ok = || Item::query().filter(allowed.clone()).select_column(Item::id);
-    let boxsets = Item::kind.ne("BoxSet")
-        | Item::id.is_not_in(db::table("collection_item").select(["collection_id"]))
-        | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(ok())));
-    let playlists = Item::kind.ne("Playlist")
-        | Item::id.is_not_in(PlaylistEntry::query().select_column(PlaylistEntry::playlist_id))
-        | Item::id.is_in(PlaylistEntry::query().filter(PlaylistEntry::item_id.is_in(ok())).select_column(PlaylistEntry::playlist_id));
-    boxsets & playlists
+async fn with_allowed_member(allowed: Condition) -> laravel::Result<Condition> {
+    let boxsets = hidden_sets("collection_item", "collection_id", allowed.clone()).await?;
+    let playlists = hidden_sets("playlist_entries", "playlist_id", allowed).await?;
+    Ok((Item::kind.ne("BoxSet") | Item::id.is_not_in(boxsets)) & (Item::kind.ne("Playlist") | Item::id.is_not_in(playlists)))
 }
 
 /// Kinds each `UnratedItem` covers, as Jellyfin's `GetBlockUnratedType`.
@@ -80,22 +83,24 @@ async fn rating_rule(policy: &crate::models::UserPolicy) -> laravel::Result<Opti
     if let Some(max) = policy.max_parental_rating {
         let limit = (max, policy.max_parental_sub_rating.unwrap_or(0));
         let over: Vec<String> = scored.iter().filter(|(_, s)| s.is_some_and(|s| s > limit)).map(|(r, _)| r.clone()).collect();
-        conds.push(!rated_as(&over));
+        conds.push(!rated_as(&over).await?);
     }
     if !kinds.is_empty() {
         let rated: Vec<String> = scored.iter().filter(|(_, s)| s.is_some()).map(|(r, _)| r.clone()).collect();
-        conds.push(Item::kind.is_not_in(kinds) | rated_as(&rated));
+        conds.push(Item::kind.is_not_in(kinds) | rated_as(&rated).await?);
     }
     Ok(conds.into_iter().reduce(|a, b| a & b))
 }
 
 /// Items whose own rating, else their parent's or grandparent's, is one of `ratings`; never NULL, so it negates safely.
-fn rated_as(ratings: &[String]) -> Condition {
+async fn rated_as(ratings: &[String]) -> laravel::Result<Condition> {
     let own = || Item::official_rating.is_not_null() & Item::official_rating.ne("") & Item::official_rating.is_in(ratings.to_vec());
     let none = || Item::official_rating.is_null() | Item::official_rating.eq("");
-    let rated = Item::query().filter(own()).select_column(Item::id);
-    let through = Item::query().filter(none() & Item::parent_id.is_not_null() & Item::parent_id.is_in(Item::query().filter(own()).select_column(Item::id))).select_column(Item::id);
-    own() | (none() & Item::parent_id.is_not_null() & (Item::parent_id.is_in(rated) | Item::parent_id.is_in(through)))
+    let rated: Vec<Uuid> = Item::query().filter(Item::parent_id.is_in(Item::query().filter(own()).select_column(Item::id))).distinct().pluck(Item::parent_id).await?.into_iter().flatten().collect();
+    let through_ids = Item::query().filter(none() & Item::parent_id.is_in(&rated)).select_column(Item::id);
+    let through: Vec<Uuid> = Item::query().filter(Item::parent_id.is_in(through_ids)).distinct().pluck(Item::parent_id).await?.into_iter().flatten().collect();
+    let parents: Vec<Uuid> = rated.into_iter().chain(through).collect();
+    Ok(own() | (none() & Item::parent_id.is_not_null() & Item::parent_id.is_in(parents)))
 }
 
 /// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.

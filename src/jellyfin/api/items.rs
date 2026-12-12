@@ -484,17 +484,19 @@ pub(crate) async fn conditions(user: &User, query: &ItemQuery) -> laravel::Resul
 }
 
 /// The conditions the search engine runs for the query's filters without its term, when they cover all of the SQL
-/// ones but `visible`, and the user has no library or tag rule (SQL keeps those); `None` otherwise.
+/// ones but `visible`, which the engine's callers add for a restricted user; `None` otherwise.
 pub(crate) async fn engine_conditions(user: &User, query: &ItemQuery) -> laravel::Result<Option<Vec<Condition>>> {
     let query = ItemQuery { search_term: None, ..query.clone() };
     let (_, engine, complete) = split_conditions(user, &query, parent_in(&query).await?).await?;
-    Ok((complete && !super::access::restricted(user)).then_some(engine))
+    Ok(complete.then_some(engine))
 }
 
-/// The SQL conditions and, when the engine can run them all, the engine's, from one reading of the parent.
+/// The SQL conditions and, when the engine can run them all, the engine's (without `visible`, see `engine_conditions`),
+/// from one reading of the parent.
 pub(crate) async fn conditions_and_engine(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Option<Vec<Condition>>)> {
     let (conds, engine, complete) = split_conditions(user, query, parent).await?;
-    Ok((conds, (complete && query.search_term.is_none() && !super::access::restricted(user)).then_some(engine)))
+    let complete = complete && query.search_term.is_none();
+    Ok((conds, complete.then_some(engine)))
 }
 
 /// `conditions` with the parent already read by `parent_of`.
@@ -528,7 +530,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if query.ids.is_none() {
         both(&mut conds, &mut engine, Item::owner_id.is_null());
         if query.parent_id.is_none() && let Some(boxsets) = super::access::listed_boxsets(user) {
-            conds.push(boxsets);
+            both(&mut conds, &mut engine, boxsets);
         }
     }
     if let Some(Parent { id, special, library }) = parent {
@@ -904,20 +906,25 @@ async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::
 }
 
 /// The keys of the items passing `conds` that `user` may read, in the order of `sorts`, from `start` for `limit`,
-/// with the total: `None` when the engine isn't embedded or the user has access rules the engine can't run.
+/// with the total: `None` when the engine isn't embedded.
 pub(crate) async fn engine_keys(user: &User, conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
-    if engine_driver() != "embedded" || super::access::restricted(user) { return Ok(None) }
-    let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
-    let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
-    let readable = if own.is_empty() { open } else { open | Item::id.is_in(own) };
+    if engine_driver() != "embedded" { return Ok(None) }
     let mut conds = conds;
-    conds.push(readable);
+    // A restricted user's `visible` is added by `keys_without_playlists`, and it already holds the playlists `readable` checks.
+    if !super::access::restricted(user) {
+        let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
+        let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);
+        conds.push(if own.is_empty() { open } else { open | Item::id.is_in(own) });
+    }
     keys_without_playlists(user, conds, sorts, start, limit).await
 }
 
-/// `engine_keys` for a list that never holds a playlist, so without reading the user's playlists.
-pub(crate) async fn keys_without_playlists(user: &User, conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
-    if engine_driver() != "embedded" || super::access::restricted(user) { return Ok(None) }
+/// `engine_keys` for a list that holds no playlist of its own; a restricted user's `visible` still applies.
+pub(crate) async fn keys_without_playlists(user: &User, mut conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
+    if engine_driver() != "embedded" { return Ok(None) }
+    if super::access::restricted(user) {
+        conds.push(super::access::visible(user).await?);
+    }
     let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c));
     let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
     let hits: Hits = serde_json::from_value(search.limit(start.saturating_add(limit)).raw().await?)?;
