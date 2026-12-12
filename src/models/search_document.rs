@@ -57,20 +57,10 @@ pub(crate) struct ItemDocument {
     runtime_seconds: Option<i32>,
     #[search(sortable)]
     duration_ticks: Option<i64>,
-    #[search(filterable, sortable)]
+    #[search(sortable)]
     index_number: Option<i32>,
-    #[search(filterable, sortable)]
+    #[search(sortable)]
     parent_index_number: Option<i32>,
-    #[search(sortable)]
-    listing_position: Option<i32>,
-    #[search(sortable)]
-    aired_position: Option<i32>,
-    #[search(filterable)]
-    airs_before_season: Option<i32>,
-    #[search(filterable)]
-    airs_after_season: Option<i32>,
-    #[search(filterable)]
-    extra_type: Option<String>,
     #[search(filterable)]
     lock_data: bool,
     #[search(filterable)]
@@ -133,11 +123,6 @@ impl From<&Item> for ItemDocument {
             duration_ticks: item.duration_ticks,
             index_number: item.index_number,
             parent_index_number: item.parent_index_number,
-            listing_position: item.listing_position,
-            aired_position: item.aired_position,
-            airs_before_season: item.airs_before_season,
-            airs_after_season: item.airs_after_season,
-            extra_type: item.extra_type.clone(),
             lock_data: item.lock_data,
             open_access: item.open_access,
             primary_version_id: item.primary_version_id,
