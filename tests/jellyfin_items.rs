@@ -1,4 +1,4 @@
-use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, User, UserItem, LazyJson};
+use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, Stored, User, UserItem, LazyJson};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
 
@@ -496,5 +496,36 @@ async fn runtime_sorts_by_exact_ticks(app: Application) -> laravel::Result<()> {
     let token = token(&app, &user).await;
     let list = app.get("/Items?Recursive=true&IncludeItemTypes=Movie&SortBy=Runtime&SortOrder=Descending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(list["Items"][0]["Name"], "Abe", "{list}");
+    Ok(())
+}
+
+fn stream_media(streams: serde_json::Value) -> Stored {
+    serde_json::from_value(serde_json::json!({ "container": "mkv", "streams": streams })).unwrap()
+}
+
+#[laravel::test]
+async fn an_episode_track_reaches_its_season_and_series_until_it_goes(app: Application) -> laravel::Result<()> {
+    let (user, _, _, series, mut episode) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    episode.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "jpn" }]))).await?;
+    app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Series&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 1);
+    app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Season&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 1);
+    episode.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "eng" }]))).await?;
+    app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Series&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 0);
+    Item::destroy(vec![episode.id]).await?;
+    app.get("/Items?AudioLanguages=eng&IncludeItemTypes=Series&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 0);
+    assert!(Item::find(series.id).await?.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_alternate_version_track_counts_for_its_primary(app: Application) -> laravel::Result<()> {
+    let (user, library, mut movie, _, _) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let mut version = create!(Item { library_id: library.id, primary_version_id: Some(movie.id), kind: "Movie", name: "Heat (ger)", sort_name: "Heat" }).await?;
+    version.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "ger" }]))).await?;
+    movie.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Subtitle" }]))).await?;
+    app.get("/Items?AudioLanguages=ger&IncludeItemTypes=Movie").header("authorization", &auth).await.assert_json_count_at("Items", 1);
+    app.get("/Items?SubtitleLanguages=und&IncludeItemTypes=Movie").header("authorization", &auth).await.assert_json_count_at("Items", 1);
     Ok(())
 }

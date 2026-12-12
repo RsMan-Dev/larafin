@@ -671,10 +671,12 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
     if let Some(list) = query.audio_languages.as_deref() {
-        conds.push(with_languages("Audio", list).await?);
+        conds.push(with_languages("Audio", list, false));
+        engine.push(with_languages("Audio", list, true));
     }
     if let Some(list) = query.subtitle_languages.as_deref() {
-        conds.push(with_languages("Subtitle", list).await?);
+        conds.push(with_languages("Subtitle", list, false));
+        engine.push(with_languages("Subtitle", list, true));
     }
     if let Some(locked) = query.is_locked {
         both(&mut conds, &mut engine, Item::lock_data.eq(locked));

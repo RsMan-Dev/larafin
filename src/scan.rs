@@ -153,9 +153,9 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
     let tv = library.kind == "tvshows";
     // A show file must sit in a series folder, not at the library root.
     let videos: Vec<(&str, &str)> = found.iter().filter(|(r, f)| is_video(f) && !is_extra(r, f) && extras::extra_rule(r, f).is_none() && (!tv || below(r, f).contains('/'))).map(|(r, f)| (*r, f.as_str())).collect();
-    add_items(library, ffprobe, &listed, &videos, &mut items, &mut counts).await?;
+    Box::pin(add_items(library, ffprobe, &listed, &videos, &mut items, &mut counts)).await?;
     refresh_images(&listed, &found, &mut items).await?;
-    let kept = if tv { folder_seasons(library, &found, &videos, &mut items).await? } else { HashSet::new() };
+    let kept = if tv { Box::pin(folder_seasons(library, &found, &videos, &mut items)).await? } else { HashSet::new() };
 
     // An unmounted share lists nothing: only roots that listed a file may lose items.
     let live: HashSet<&str> = found.iter().map(|(root, _)| *root).collect();
@@ -178,13 +178,14 @@ async fn scan_library(library: &Library, ffprobe: &str) -> laravel::Result<Count
         moved::keep_user_data(&items, &gone, &counts.added_ids).await?;
         counts.removed_ids = gone.clone();
         counts.removed = destroy(items.iter().filter(|i| gone.contains(&i.id)).collect()).await?;
+        Item::rebuild_languages().await?;
     }
     // Every scan: a season folder that lost its extras goes too.
     let pruned = if tv { prune(library, "Season", &kept).await? } else { 0 };
     if tv && pruned + counts.removed > 0 {
-        prune(library, "Series", &kept).await?;
+        Box::pin(prune(library, "Series", &kept)).await?;
     }
-    extras::scan_extras(library, ffprobe, &found).await?;
+    Box::pin(extras::scan_extras(library, ffprobe, &found)).await?;
     // Episode order, series progress and planner statistics only move when episodes or items do.
     if counts.added + counts.removed + pruned == 0 && counts.updated_ids.is_empty() {
         return Ok(counts);
@@ -233,7 +234,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
             match known {
                 Some(n) => reprobe_if_stale(ffprobe, &items[n], &files, counts).await?,
                 None => {
-                    let id = create_item(library, ffprobe, listed, items, root, &files, (None, None)).await?;
+                    let id = Box::pin(create_item(library, ffprobe, listed, items, root, &files, (None, None))).await?;
                     counts.added += 1;
                     counts.added_ids.push(id);
                 }
@@ -242,13 +243,13 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         }
         for m in &members {
             if let Some(&n) = owners.get(m.2).filter(|&&n| stored_files(&items[n]) == [m.2]) {
-                reprobe_if_stale(ffprobe, &items[n], &[m.2], counts).await?;
+                Box::pin(reprobe_if_stale(ffprobe, &items[n], &[m.2], counts)).await?;
             }
         }
         let mut primary = known.map(|n| items[n].primary_version_id.unwrap_or(items[n].id));
         let names = if tv && members.len() > 1 { version_names(&members).into_iter().map(Some).collect() } else { vec![None; members.len()] };
         for (i, m) in members.iter().enumerate().filter(|(_, m)| !owners.contains_key(m.2)) {
-            let id = create_item(library, ffprobe, listed, items, m.1, &[m.2], (primary, names[i].clone())).await?;
+            let id = Box::pin(create_item(library, ffprobe, listed, items, m.1, &[m.2], (primary, names[i].clone()))).await?;
             primary = primary.or(Some(id));
             counts.added += 1;
             counts.added_ids.push(id);
@@ -339,7 +340,7 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
     let listed = nfos.iter().map(String::as_str).collect();
-    let id = create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], (None, None)).await?;
+    let id = Box::pin(create_item(&shaped, ffprobe, &listed, &mut items, series_root.unwrap_or(""), &[file], (None, None))).await?;
     if series_root.is_some() {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
     }
@@ -412,7 +413,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
                 let (name, year) = naming::tv::resolve_series(&series_path);
                 let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(LazyJson::from);
                 let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
-                let series = apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")])).await?;
+                let series = Box::pin(apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")]))).await?;
                 let id = series.id;
                 items.push(series);
                 id
@@ -422,7 +423,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
         let images = artwork::season_images(listed, &series_path, (parts.len() > 2).then_some(dir), number);
-        let season = season_of(library, items, series, number, images).await?;
+        let season = Box::pin(season_of(library, items, series, number, images)).await?;
         let name = name.or(title).unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));

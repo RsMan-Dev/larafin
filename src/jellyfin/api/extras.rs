@@ -266,39 +266,39 @@ pub struct LanguageRef {
 /// `GET /items/filters2`: genres with their ids, and the audio and subtitle languages of the matching items.
 pub async fn filters2(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let media = matching.clone();
-    let (tags, genres) = match engine_facets(&user, &query, &["genres", "tags"]).await? {
+    let (tags, genres, audio, subtitle) = match engine_facets(&user, &query, &["genres", "tags", "audio_languages", "subtitle_languages"]).await? {
         Some(mut facets) => {
             let tags = browse::distinct_tags(facets.remove("tags").unwrap_or_default().iter().map(String::as_str));
             let genres = Genre::query().filter(Genre::name.is_in(facets.remove("genres").unwrap_or_default())).order_by(Genre::name).get().await?;
-            (tags, genres)
+            (tags, genres, facets.remove("audio_languages").unwrap_or_default(), facets.remove("subtitle_languages").unwrap_or_default())
         }
         None => {
             let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
             let tags = browse::distinct_tags(tag_lists.iter().flatten().flat_map(|list| list.iter()).map(String::as_str));
-            (tags, Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?)
+            let audio: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::audio_languages.is_null()).pluck(Item::audio_languages).await?;
+            let subtitle: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::subtitle_languages.is_null()).pluck(Item::subtitle_languages).await?;
+            let codes = |lists: Vec<Option<LazyJson<Vec<String>>>>| lists.iter().flatten().flat_map(|list| list.iter()).cloned().collect::<Vec<String>>();
+            (tags, Genre::query().filter(browse::tagging(matching, &query)).order_by(Genre::name).get().await?, codes(audio), codes(subtitle))
         }
     };
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
     let kinds = query.include_item_types.as_deref().unwrap_or("");
     let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| resources::csv(kinds).iter().any(|t| t == *k));
-    let tracks: Vec<Item> = if with_languages { media.with(Item::media).filter(Item::media_id.is_not_null()).get().await? } else { Vec::new() };
-    let languages = |kind: &str| {
+    let languages = |mut codes: Vec<String>| {
         if !with_languages {
             return Vec::new();
         }
-        let mut codes: Vec<&str> = tracks.iter().flat_map(|i| i.media_data()).flat_map(|m| &m.streams).filter(|s| s.kind == kind).map(|s| s.language.as_deref().filter(|c| !c.is_empty()).unwrap_or("und")).collect();
         codes.sort_unstable();
         codes.dedup();
         let mut found: Vec<LanguageRef> = codes.into_iter().map(|code| {
-            let name = crate::jellyfin::media_stream::english_name(code).map_or_else(|| code.to_owned(), |n| format!("{n} ({code})"));
-            LanguageRef { name, value: code.to_owned() }
+            let name = crate::jellyfin::media_stream::english_name(&code).map_or_else(|| code.clone(), |n| format!("{n} ({code})"));
+            LanguageRef { name, value: code }
         }).collect();
         found.sort_by(|a, b| a.name.cmp(&b.name));
         found
     };
-    Ok(Json(GenreFilters { genres, tags, audio_languages: languages("Audio"), subtitle_languages: languages("Subtitle") }))
+    Ok(Json(GenreFilters { genres, tags, audio_languages: languages(audio), subtitle_languages: languages(subtitle) }))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

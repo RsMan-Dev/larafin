@@ -60,6 +60,7 @@ pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>)
     };
     let others: Vec<Uuid> = items.iter().map(|i| i.id).filter(|id| *id != primary).collect();
     Item::query().filter(Item::id.is_in(&others) | Item::primary_version_id.is_in(&others)).update().primary_version_id(Some(primary)).await?;
+    Item::rebuild_languages().await?;
     Ok(NoContent)
 }
 
@@ -76,6 +77,7 @@ pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<St
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let primary = item.primary_version_id.unwrap_or(item.id);
     Item::query().filter(Item::primary_version_id.eq(primary)).update().primary_version_id(None::<Uuid>).await?;
+    Item::rebuild_languages().await?;
     Ok(NoContent)
 }
 

@@ -1,6 +1,6 @@
 //! Which items a user may see: library access, parental ratings, blocked tags, playlist sharing.
 
-use std::collections::HashSet;
+
 
 use laravel::db::{Condition, col};
 use laravel::str::Uuid;
@@ -144,32 +144,19 @@ pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
     }
 }
 
-/// Items with a track of `kind` (`Audio` or `Subtitle`) in one of the comma-separated languages, as Jellyfin's: exact match, `und` for a track without language.
-/// An alternate version counts for its primary item, and a folder for what is under it.
-// shortcut: loads each item's media per request, a stream table would answer by index when libraries grow.
-pub(crate) async fn with_languages(kind: &str, list: &str) -> laravel::Result<Condition> {
-    let wanted = resources::csv(list);
-    let mut found: HashSet<Uuid> = HashSet::new();
-    for item in Item::query().with(Item::media).filter(Item::media_id.is_not_null()).get().await? {
-        let hit = item.media_data().into_iter().flat_map(|m| &m.streams).any(|s| s.kind == kind && wanted.iter().any(|w| same_language(w, s.language.as_deref())));
-        if hit {
-            found.insert(item.primary_version_id.unwrap_or(item.id));
-        }
+/// Items with a track of `kind` (`Audio` or `Subtitle`) in one of the comma-separated languages, from the stored columns, which hold
+/// an alternate version's tracks on its primary and the tracks of what is under a folder. `und` stands for a track without language.
+pub(crate) fn with_languages(kind: &str, list: &str, engine: bool) -> Condition {
+    let codes = resources::csv(list);
+    if codes.is_empty() {
+        return Item::id.is_in(Vec::<Uuid>::new());
     }
-    let mut frontier: Vec<Uuid> = found.iter().copied().collect();
-    while !frontier.is_empty() {
-        let items = Item::query().filter(Item::id.is_in(&frontier)).get().await?;
-        frontier = items.iter().flat_map(|i| [i.parent_id, i.series_id]).flatten().filter(|id| found.insert(*id)).collect();
+    if engine {
+        let (own, contained) = if kind == "Audio" { ("audio_languages", "contained_audio_languages") } else { ("subtitle_languages", "contained_subtitle_languages") };
+        return col(own).is_in(codes.clone()) | col(contained).is_in(codes);
     }
-    Ok(Item::id.is_in(found.into_iter().collect::<Vec<Uuid>>()))
-}
-
-/// A track's language is its code, or `und` when it has none.
-pub(crate) fn same_language(wanted: &str, track: Option<&str>) -> bool {
-    match track.filter(|t| !t.is_empty()) {
-        Some(track) => track == wanted,
-        None => wanted == "und",
-    }
+    let (own, contained) = if kind == "Audio" { (Item::audio_languages, Item::contained_audio_languages) } else { (Item::subtitle_languages, Item::contained_subtitle_languages) };
+    codes.into_iter().map(|code| own.json_contains(code.clone()) | contained.json_contains(code)).reduce(|a, b| a | b).unwrap_or_else(|| Item::id.is_in(Vec::<Uuid>::new()))
 }
 
 /// Items with a `user_item` row of this user matching `cond`.

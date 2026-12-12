@@ -1,3 +1,4 @@
+use super::item_languages::refresh_languages;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 
@@ -97,6 +98,15 @@ pub struct Item {
     pub members_rating_sub_value: Option<i32>,
     #[serde(skip)]
     pub member_library_ids: Option<LazyJson<Vec<String>>>,
+    /// The audio and subtitle languages of the item's own tracks and of what it contains, kept by the hooks: what the language filters read.
+    #[serde(skip)]
+    pub audio_languages: Option<LazyJson<Vec<String>>>,
+    #[serde(skip)]
+    pub subtitle_languages: Option<LazyJson<Vec<String>>>,
+    #[serde(skip)]
+    pub contained_audio_languages: Option<LazyJson<Vec<String>>>,
+    #[serde(skip)]
+    pub contained_subtitle_languages: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
     pub provider_ids: Option<LazyJson<BTreeMap<String, String>>>,
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
@@ -362,12 +372,17 @@ impl Hooks for Item {
                 propagate(&mut HashMap::from([(self.id, own)]), vec![self.id]).await?;
             }
         }
+        if changes.has(Item::parent_id) || changes.has(Item::series_id) || changes.has(Item::primary_version_id) {
+            let old = [changes.old(Item::parent_id).clone(), changes.old(Item::series_id).clone(), changes.old(Item::primary_version_id).clone()];
+            Box::pin(refresh_languages(old.to_vec(), Some(self.id))).await?;
+        }
         Ok(())
     }
 
     /// Its children lose what it gave them, and its containers lose it: its memberships go with its row, after this hook.
     async fn deleting(&self) -> laravel::Result<()> {
         propagate(&mut HashMap::from([(self.id, Inherited::default())]), vec![self.id]).await?;
+        Box::pin(refresh_languages(vec![self.parent_id, self.series_id, self.primary_version_id], Some(self.id))).await?;
         Box::pin(write_members(containers_of(vec![self.id]).await?, Some(self.id))).await
     }
 }
@@ -588,6 +603,7 @@ impl Item {
             None => create!(Document { data: data }).await?,
         };
         update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks, has_lyrics: has_lyrics }).await?;
+        Box::pin(refresh_languages(vec![Some(self.id)], None)).await?;
         Ok(())
     }
 

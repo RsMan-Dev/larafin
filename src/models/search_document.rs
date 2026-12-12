@@ -84,6 +84,14 @@ pub(crate) struct ItemDocument {
     #[search(filterable)]
     inherited_tags: Vec<String>,
     #[search(filterable)]
+    audio_languages: Vec<String>,
+    #[search(filterable)]
+    subtitle_languages: Vec<String>,
+    #[search(filterable)]
+    contained_audio_languages: Vec<String>,
+    #[search(filterable)]
+    contained_subtitle_languages: Vec<String>,
+    #[search(filterable)]
     members_rating_value: Option<i32>,
     #[search(filterable)]
     members_rating_sub_value: Option<i32>,
@@ -149,6 +157,10 @@ impl From<&Item> for ItemDocument {
             inherited_rating_value: item.inherited_rating_value,
             inherited_rating_sub_value: item.inherited_rating_sub_value,
             inherited_tags: item.inherited_tags.as_deref().cloned().unwrap_or_default(),
+            audio_languages: item.audio_languages.as_deref().cloned().unwrap_or_default(),
+            subtitle_languages: item.subtitle_languages.as_deref().cloned().unwrap_or_default(),
+            contained_audio_languages: item.contained_audio_languages.as_deref().cloned().unwrap_or_default(),
+            contained_subtitle_languages: item.contained_subtitle_languages.as_deref().cloned().unwrap_or_default(),
             members_rating_value: item.members_rating_value,
             members_rating_sub_value: item.members_rating_sub_value,
             member_library_ids: item.member_library_ids.as_deref().cloned(),
