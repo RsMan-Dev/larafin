@@ -703,11 +703,16 @@ pub struct Filters {
 /// `GET /items/filters`: the genres, official ratings and years of the items under a parent.
 pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
-    let genres: Vec<String> = Genre::query().filter(tagging(matching.clone(), &query)).order_by(Genre::name).pluck(Genre::name).await?;
-    let ratings: Vec<String> = matching.clone().filter(!Item::official_rating.is_null() & !Item::official_rating.eq("")).distinct().order_by(Item::official_rating).pluck(Item::official_rating).await?.into_iter().flatten().collect();
-    let tag_lists: Vec<Option<LazyJson<Vec<String>>>> = matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags).await?;
-    let years: Vec<i32> = matching.filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year).await?.into_iter().flatten().filter(|y| *y > 0).collect();
-    Ok(Json(Filters { genres, tags: distinct_tags(&tag_lists), official_ratings: ratings, years }))
+    // Independent reads: joined, they go down the connection's pipeline together.
+    let (genres, ratings, tags, years) = tokio::try_join!(
+        Genre::query().filter(tagging(matching.clone(), &query)).order_by(Genre::name).pluck(Genre::name),
+        matching.clone().filter(!Item::official_rating.is_null() & !Item::official_rating.eq("")).distinct().order_by(Item::official_rating).pluck(Item::official_rating),
+        matching.clone().filter(!Item::tags.is_null()).pluck(Item::tags),
+        matching.clone().filter(!Item::year.is_null()).distinct().order_by(Item::year).pluck(Item::year),
+    )?;
+    let ratings: Vec<String> = ratings.into_iter().flatten().collect();
+    let years: Vec<i32> = years.into_iter().flatten().filter(|y| *y > 0).collect();
+    Ok(Json(Filters { genres, tags: distinct_tags(&tags), official_ratings: ratings, years }))
 }
 
 /// Jellyfin groups tags by clean value and shows the smallest spelling of each, sorted.
@@ -723,6 +728,7 @@ pub(crate) fn distinct_tags(lists: &[Option<LazyJson<Vec<String>>>]) -> Vec<Stri
 
 /// Distinct studio names of the items matching `query`, sorted.
 pub(crate) async fn studio_names(conds: Vec<db::Condition>) -> laravel::Result<std::collections::BTreeSet<String>> {
+    // Deduped here: a distinct over item_values costs Postgres an index probe per item and a collated sort (3x the read).
     let lists: Vec<Option<LazyJson<Vec<String>>>> = conds.into_iter().fold(Item::query(), |q, c| q.filter(c)).filter(!Item::studios.is_null()).pluck(Item::studios).await?;
     Ok(lists.iter().flatten().flat_map(|names| names.iter()).cloned().collect())
 }
