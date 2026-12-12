@@ -21,11 +21,11 @@ pub(crate) async fn visible(user: &User) -> laravel::Result<Condition> {
         cond &= (Item::kind.ne("BoxSet") & in_library()) | (Item::kind.eq("BoxSet") & boxset);
     }
     let Some(policy) = user.policy.as_ref() else { return Ok(cond) };
-    let blocked = inherits_tag(&policy.blocked_tags);
+    let blocked = inherits_tag(&policy.blocked_tags).await?;
     if let Some(blocked) = blocked.clone() {
         cond &= !blocked;
     }
-    if let Some(allowed) = inherits_tag(&policy.allowed_tags) {
+    if let Some(allowed) = inherits_tag(&policy.allowed_tags).await? {
         // shortcut: Jellyfin lets the owner through on playlist-only queries; here the user's playlists always pass.
         cond &= allowed | (Item::kind.eq("Playlist") & own());
     }
@@ -100,13 +100,17 @@ fn rated_as(ratings: &[String]) -> Condition {
 
 /// Items carrying one of `tags`, or under a series or up to two parents that does, as Jellyfin's inherited tags.
 /// Matched on `clean_tags`, as Jellyfin's `CleanValue`: case, accents and punctuation do not count.
-fn inherits_tag(tags: &[String]) -> Option<Condition> {
-    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::clean_tags.json_contains(Item::search_key(t))).reduce(|a, b| a | b)?;
-    let ids = || Item::query().filter(tagged.clone()).select_column(Item::id);
-    let grandparents = Item::query().filter(Item::parent_id.is_in(ids())).select_column(Item::id);
+async fn inherits_tag(tags: &[String]) -> laravel::Result<Option<Condition>> {
+    let tagged = tags.iter().filter(|t| !t.trim().is_empty()).map(|t| Item::clean_tags.json_contains(Item::search_key(t))).reduce(|a, b| a | b);
+    let Some(tagged) = tagged else { return Ok(None) };
+    let ids: Vec<Uuid> = Item::query().filter(tagged).pluck(Item::id).await?;
+    // The tagged items and their children: a parent in this list is a parent or a grandparent carrying the tag.
+    let mut parents = ids.clone();
+    if !ids.is_empty() {
+        parents.extend(Item::query().filter(Item::parent_id.is_in(&ids)).pluck(Item::id).await?);
+    }
     // The null guards keep the negation true for an item without series or parent.
-    let parent = Item::parent_id.is_not_null() & (Item::parent_id.is_in(ids()) | Item::parent_id.is_in(grandparents));
-    Some(Item::id.is_in(ids()) | (Item::series_id.is_not_null() & Item::series_id.is_in(ids())) | parent)
+    Ok(Some(Item::id.is_in(&ids) | (Item::series_id.is_not_null() & Item::series_id.is_in(&ids)) | (Item::parent_id.is_not_null() & Item::parent_id.is_in(&parents))))
 }
 
 /// Whether libraries, tags or ratings hide part of the items from `user`.

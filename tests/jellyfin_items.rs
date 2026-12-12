@@ -113,6 +113,47 @@ async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn blocked_tags_follow_music_and_photo_albums_down(app: Application) -> laravel::Result<()> {
+    let (mut user, _library, movie, ..) = seed().await?;
+    let music = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let artist = create!(Item { library_id: music.id, kind: "MusicArtist", name: "Abba", sort_name: "Abba", tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
+    let album = create!(Item { library_id: music.id, parent_id: artist.id, kind: "MusicAlbum", name: "Gold", sort_name: "Gold" }).await?;
+    let track = create!(Item { library_id: music.id, parent_id: album.id, kind: "Audio", name: "Waterloo", sort_name: "Waterloo" }).await?;
+    let photos = create!(Library { name: "Photos", kind: "photos", paths: laravel::db::Json(vec!["/media/photos".into()]) }).await?;
+    let trip = create!(Item { library_id: photos.id, kind: "PhotoAlbum", name: "Trip", sort_name: "Trip", tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
+    let day = create!(Item { library_id: photos.id, parent_id: trip.id, kind: "PhotoAlbum", name: "Day 1", sort_name: "Day 1" }).await?;
+    let photo = create!(Item { library_id: photos.id, parent_id: day.id, kind: "Photo", name: "Beach", sort_name: "Beach" }).await?;
+    let chains = [artist.id, album.id, track.id, trip.id, day.id, photo.id];
+    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    for id in chains {
+        app.get(format!("/items/{}", id.simple())).header("authorization", &auth).await.assert_not_found();
+    }
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_ok();
+    let policy = app::models::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    for id in chains {
+        app.get(format!("/items/{}", id.simple())).header("authorization", &auth).await.assert_ok();
+    }
+    app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn tags_nobody_carries(app: Application) -> laravel::Result<()> {
+    let (mut user, ..) = seed().await?;
+    let policy = app::models::UserPolicy { blocked_tags: vec!["absent".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 4);
+    let policy = app::models::UserPolicy { allowed_tags: vec!["absent".into()], ..Default::default() };
+    laravel::model::update!(user { policy: Some(policy) }).await?;
+    app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
+    Ok(())
+}
+
+#[laravel::test]
 async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: Application) -> laravel::Result<()> {
     let (mut user, _library, mut movie, mut series, episode) = seed().await?;
     laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
