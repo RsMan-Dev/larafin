@@ -315,10 +315,16 @@ pub struct NameDetail<T> {
     lock_data: bool,
 }
 
+/// The oldest item's `created_at`, which dates every name: reading it costs a scan of the items on each request.
+// shortcut: a name dated by a scan that adds an older item shows the old date up to a minute late.
+pub(crate) async fn first_created() -> laravel::Result<Option<laravel::time::Timestamp>> {
+    laravel::cache::store("memory")?.remember("jellyfin.first_created", 1.minutes(), || async { Ok(db::table("items").min("created_at").await?) }).await
+}
+
 /// `resource` as Jellyfin's `CreateItemByName` item named `name`, which exists for any name once asked for.
 pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<NameDetail<T>> {
     // Jellyfin dates a name by its metadata folder, made during the first scan: the oldest item here.
-    let first: Option<laravel::time::Timestamp> = db::table("items").min("created_at").await?;
+    let first = first_created().await?;
     let date_created = first.map_or_else(|| resources::NEVER.to_owned(), |d| d.to_string());
     Ok(NameDetail { resource, etag: crate::jellyfin::name_id::etag(&format!("{name}{date_created}")), date_created, can_delete: false, can_download: false,
         sort_name: Item::sort_key(name), chapters: Vec::new(), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
