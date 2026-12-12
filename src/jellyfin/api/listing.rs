@@ -67,7 +67,9 @@ fn relations(mut query: db::Builder<Item>, shape: &Shape, user: &User) -> db::Bu
         query = query.with(Item::user_data.query(move |q| q.filter(UserItem::user_id.eq(uid))));
     }
     if wants_versions(shape) {
-        query = query.with(Item::versions.query(|q| q.with(Item::media).order_by(Item::name)));
+        // MediaSourceCount needs the versions' number only; their media is read for the sources and the trickplay.
+        let media = shape.has("MediaSources") || shape.has("Trickplay");
+        query = query.with(Item::versions.query(move |q| if media { q.with(Item::media).order_by(Item::name) } else { q.order_by(Item::name) }));
     }
     if wants_extras(shape) {
         query = query.with(Item::extras);

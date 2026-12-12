@@ -94,7 +94,7 @@ pub fn rewatch(mut episodes: Vec<Episode>, plays: &HashMap<(Uuid, Uuid), Play>, 
 impl SeriesProgress {
     /// Moves the user's cursor in `series` after a change to one of its episodes.
     pub async fn sync(user: Uuid, series: Uuid) -> laravel::Result<()> {
-        let episodes = episodes(Some(series)).await?;
+        let episodes = episodes(Some(series), None).await?;
         let plays = plays(Some(user), Some(series)).await?;
         let cursor = cursors(episodes, &plays).into_iter().next();
         let row = SeriesProgress::first_where(SeriesProgress::user_id.eq(user) & SeriesProgress::series_id.eq(series)).await?;
@@ -113,12 +113,13 @@ impl SeriesProgress {
 
     /// The user's rewatching entries of one show or of all (see `rewatch`).
     pub async fn rewatching(user: Uuid, series: Option<Uuid>) -> laravel::Result<Vec<Cursor>> {
-        Ok(rewatch(episodes(series).await?, &plays(Some(user), series).await?, user))
+        let (episodes, plays) = tokio::try_join!(episodes(series, Some(user)), plays(Some(user), series))?;
+        Ok(rewatch(episodes, &plays, user))
     }
 
     /// Rebuilds every cursor, after a scan or an import changed the shows.
     pub async fn rebuild() -> laravel::Result<()> {
-        let rows = cursors(episodes(None).await?, &plays(None, None).await?);
+        let rows = cursors(episodes(None, None).await?, &plays(None, None).await?);
         db::table("series_progress").delete().await?;
         for (user, series, episode, position, up_next, at) in rows {
             create!(SeriesProgress { user_id: user, series_id: series, episode_id: episode, position_ms: position, up_next: up_next, last_played_at: at }).await?;
@@ -130,13 +131,20 @@ impl SeriesProgress {
 type EpisodeRow = (Uuid, Uuid, Option<i32>, Option<i32>, String);
 type PlayRow = (Uuid, Uuid, Option<Uuid>, bool, i64, Option<Timestamp>);
 
-/// The episodes of one show or of all, specials and alternate versions left out.
-async fn episodes(series: Option<Uuid>) -> laravel::Result<Vec<Episode>> {
+/// The episodes of one show or of all, specials and alternate versions left out; of the shows `played_by` played in.
+async fn episodes(series: Option<Uuid>, played_by: Option<Uuid>) -> laravel::Result<Vec<Episode>> {
     let rows: Vec<EpisodeRow> = db::table("items")
         .select(["id", "series_id", "parent_index_number", "index_number", "sort_name"])
         .filter(col("kind").eq("Episode") & col("primary_version_id").is_null() & !col("series_id").is_null())
         .filter(col("parent_index_number").is_null() | col("parent_index_number").ne(0))
         .when_some(series, |q, id| q.filter(col("series_id").eq(id)))
+        // A show the user has played nothing of has no rewatching entry: its episodes are not read.
+        .when_some(played_by, |q, user| {
+            let played = db::table("user_item").join("items", col("items.id").eq(col("user_item.item_id"))).select(["items.series_id"])
+                .filter(col("user_item.user_id").eq(user))
+                .filter(col("items.kind").eq("Episode"));
+            q.filter(col("series_id").is_in(played))
+        })
         .get()
         .await?;
     Ok(rows.into_iter().map(|(id, series_id, season, number, sort_name)| Episode { id, series_id, season, number, sort_name }).collect())

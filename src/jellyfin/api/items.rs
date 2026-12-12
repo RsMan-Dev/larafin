@@ -494,14 +494,17 @@ pub(crate) async fn engine_conditions(user: &User, query: &ItemQuery) -> laravel
 /// The SQL conditions and, when the engine can run them all, the engine's (without `visible`, see `engine_conditions`),
 /// from one reading of the parent.
 pub(crate) async fn conditions_and_engine(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Option<Vec<Condition>>)> {
-    let (conds, engine, complete) = split_conditions(user, query, parent).await?;
+    let (mut conds, engine, complete) = split_conditions(user, query, parent).await?;
+    conds.push(visible(user).await?);
     let complete = complete && query.search_term.is_none();
     Ok((conds, complete.then_some(engine)))
 }
 
 /// `conditions` with the parent already read by `parent_of`.
 pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<Vec<Condition>> {
-    Ok(split_conditions(user, query, parent).await?.0)
+    let mut conds = split_conditions(user, query, parent).await?.0;
+    conds.push(visible(user).await?);
+    Ok(conds)
 }
 
 /// The code of the one letter that a name bound compares as exactly as SQL does: the engine's `initial` is the
@@ -521,7 +524,8 @@ fn lists_kind(query: &ItemQuery, kind: &str) -> bool {
 }
 
 async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Vec<Condition>, bool)> {
-    let mut conds = vec![Item::primary_version_id.is_null(), visible(user).await?];
+    // `visible` is added by the callers, the engine's ones with their own (a second read of the playlists here).
+    let mut conds = vec![Item::primary_version_id.is_null()];
     // The conditions the search engine runs itself, so that it returns only the keys that can pass.
     let mut engine = vec![Item::primary_version_id.is_null()];
     // Dedicated engines only: `database` can't filter on `initial`, nor on the document fields it has no column for.
@@ -717,7 +721,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         conds.push(sql);
         if dedicated { engine.push(document); }
     }
-    let complete = conds.len() == engine.len() + 1;
+    let complete = conds.len() == engine.len();
     Ok((conds, engine, complete))
 }
 
