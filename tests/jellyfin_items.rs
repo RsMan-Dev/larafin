@@ -564,3 +564,27 @@ async fn child_counts_of_the_libraries_follow_a_new_library(app: Application) ->
     assert_eq!(films_children().await, Some(2));
     Ok(())
 }
+
+async fn total(app: &Application, auth: &str, query: &str) -> u64 {
+    app.get(format!("/items?recursive=true&{query}")).header("authorization", auth).await.assert_ok().json()["TotalRecordCount"].as_u64().unwrap()
+}
+
+#[laravel::test]
+async fn likes_favorites_and_locations_filter_as_jellyfin(app: Application) -> laravel::Result<()> {
+    let (user, _, movie, series, _) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.post(format!("/UserFavoriteItems/{}", movie.id.simple())).header("authorization", &auth).await.assert_ok();
+    app.post(format!("/UserItems/{}/Rating?likes=true", series.id.simple())).header("authorization", &auth).await.assert_ok();
+    let all = total(&app, &auth, "").await;
+    assert!(all > 2);
+    assert_eq!(total(&app, &auth, "filters=Likes").await, 1);
+    assert_eq!(total(&app, &auth, "filters=IsFavoriteOrLikes").await, 2);
+    assert_eq!(total(&app, &auth, "filters=IsFavorite").await, 1);
+    assert_eq!(total(&app, &auth, "isMissing=true").await, 0);
+    assert_eq!(total(&app, &auth, "isMissing=false").await, all);
+    assert_eq!(total(&app, &auth, "locationTypes=Virtual").await, 0);
+    assert_eq!(total(&app, &auth, "locationTypes=Virtual,FileSystem").await, 0);
+    assert_eq!(total(&app, &auth, "locationTypes=Remote").await, all);
+    assert_eq!(total(&app, &auth, "locationTypes=FileSystem").await, all);
+    Ok(())
+}

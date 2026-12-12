@@ -211,6 +211,8 @@ pub struct ItemQuery {
     exclude_item_ids: Option<String>,
     is_movie: Option<bool>,
     is_series: Option<bool>,
+    is_missing: Option<bool>,
+    location_types: Option<String>,
 }
 
 /// As the request without parameters: `GroupItems` defaults to true, as its serde default.
@@ -219,7 +221,7 @@ impl Default for ItemQuery {
         Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: false,
             sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
-            years: None, exclude_item_ids: None, is_movie: None, is_series: None }
+            years: None, exclude_item_ids: None, is_movie: None, is_series: None, is_missing: None, location_types: None }
     }
 }
 
@@ -238,6 +240,7 @@ impl ItemQuery {
             .into_iter()
             .any(some)
             || self.is_favorite.is_some() || self.is_played.is_some() || self.is_locked.is_some() || self.is_movie.is_some() || self.is_series.is_some()
+            || self.is_missing.is_some() || self.location_types.is_some()
     }
 
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
@@ -697,6 +700,12 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(locked) = query.is_locked {
         both(&mut conds, &mut engine, Item::lock_data.eq(locked));
     }
+    // Every item is a file on disk, none virtual nor missing. Jellyfin reads one to three location types as
+    // `IsVirtualItem = types.Contains(Virtual)`, so a list naming `Virtual` matches none.
+    let locations = query.location_types.as_deref().map(resources::csv).unwrap_or_default();
+    if query.is_missing == Some(true) || ((1..4).contains(&locations.len()) && locations.iter().any(|l| l == "Virtual")) {
+        both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
+    }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
         // The database engine's filters would repeat the outer query's and cost SQLite its covering index.
@@ -723,15 +732,18 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         flags.push(if played { "IsPlayed" } else { "IsUnplayed" }.to_owned());
     }
     for flag in flags {
+        // The likes have no document field the engine reads: they stay in SQL.
         let (sql, document) = match flag.as_str() {
-            "IsFavorite" => (user_item(user, UserItem::is_favorite.eq(true)), col("favorite_of").is_in(vec![user.id])),
-            "IsPlayed" => (user_item(user, UserItem::played.eq(true)), col("played_by").is_in(vec![user.id])),
-            "IsUnplayed" => (!user_item(user, UserItem::played.eq(true)), col("played_by").is_not_in(vec![user.id])),
-            "IsResumable" => (user_item(user, UserItem::position_ms.gt(0)), col("resumable_for").is_in(vec![user.id])),
+            "IsFavorite" => (user_item(user, UserItem::is_favorite.eq(true)), Some(col("favorite_of").is_in(vec![user.id]))),
+            "IsPlayed" => (user_item(user, UserItem::played.eq(true)), Some(col("played_by").is_in(vec![user.id]))),
+            "IsUnplayed" => (!user_item(user, UserItem::played.eq(true)), Some(col("played_by").is_not_in(vec![user.id]))),
+            "IsResumable" => (user_item(user, UserItem::position_ms.gt(0)), Some(col("resumable_for").is_in(vec![user.id]))),
+            "Likes" => (user_item(user, UserItem::likes.eq(true)), None),
+            "IsFavoriteOrLikes" => (user_item(user, UserItem::is_favorite.eq(true) | UserItem::likes.eq(true)), None),
             _ => continue,
         };
         conds.push(sql);
-        if dedicated { engine.push(document); }
+        if let (true, Some(document)) = (dedicated, document) { engine.push(document); }
     }
     let complete = conds.len() == engine.len();
     Ok((conds, engine, complete))
