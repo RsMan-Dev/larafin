@@ -16,4 +16,5 @@ To drop a patch: delete its folder and its line in `[patch.crates-io]`, then `ca
 | laravel-rust-database | a model's own select columns are one list built once per model and read in place (`Select::model_columns`), not copied into each query; each column's quoted text is kept once per quote character |
 | laravel-rust-database | PostgreSQL statement cache's on/off flag is read without its lock, and a pool checkout reads the pools once unless it retries on closed ones |
 | laravel-rust-search | `Model::search(..).filter(..)` takes `\|`, `&` and `!` over filterable fields (negation normal form, nulls left out of `ne`/`not_in`), and filters on `Vec` fields (`eq`/`is_in` match one element); Meilisearch and Typesense translate them, Turbopuffer by its JSON filters; other engines refuse them |
+| laravel-rust-search | Typesense text searches are a `multi_search` POST with a JSON body, not a GET, because Typesense refuses a query string over 4000 characters (a filter of about a hundred UUIDs overflowed it) |
 | laravel-rust-model-macros | `#[search]` fields carry their array flag and their sortability is checked at compile time (`Field::array`, `__sortable`) |

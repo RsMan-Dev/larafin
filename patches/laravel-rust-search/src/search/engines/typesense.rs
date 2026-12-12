@@ -133,7 +133,7 @@ impl Engine for Typesense {
 
     async fn search(&self, index: &Index, search: &Search) -> Result<Hits> {
         let mut parameters = text_parameters(index, search)?;
-        let vector = self.semantic(index, search, &mut parameters)?;
+        self.semantic(index, search, &mut parameters)?;
 
         // Typesense returns at most 250 results a request, so a longer window takes several. A...
         // request that starts at a multiple of its size pages by `page` and `per_page`, and any...
@@ -155,7 +155,7 @@ impl Engine for Typesense {
             }
             page.extend(search.options.clone());
             start += wanted;
-            let Some(raw) = self.page(index, page, vector).await? else {
+            let Some(raw) = self.page(index, page).await? else {
                 return Ok(missing());
             };
             let hits = ids(&raw);
@@ -269,9 +269,9 @@ impl Typesense {
     /// holds the terms' embedding when the application embeds, how many neighbors to count, a
     /// hybrid search's `alpha`, the semantic weight's share of both weights, and the least
     /// similarity, when the search sets one, as a distance threshold.
-    fn semantic(&self, index: &Index, search: &Search, parameters: &mut Map<String, Json>) -> Result<bool> {
+    fn semantic(&self, index: &Index, search: &Search, parameters: &mut Map<String, Json>) -> Result<()> {
         let Some((vector, min_similarity)) = meaning(search) else {
-            return Ok(false);
+            return Ok(());
         };
         let hybrid = weights(search).is_some();
         let components = match (index.dimensions, &self.settings.embedding_model) {
@@ -326,24 +326,12 @@ impl Typesense {
         );
         parameters.insert("exclude_fields".into(), json!(EMBEDDING_COLUMN));
 
-        Ok(true)
+        Ok(())
     }
 
-    /// One page of the search with `parameters`, or `None` when the collection is missing. A
-    /// search with a vector query goes through `multi_search` in a JSON body, because an embedding
-    /// overflows a query string.
-    async fn page(&self, index: &Index, parameters: Map<String, Json>, vector: bool) -> Result<Option<Json>> {
-        if !vector {
-            let query: Vec<(String, String)> = parameters
-                .into_iter()
-                .map(|(name, value)| (name, text(value)))
-                .collect();
-            let request = client::get(self.collection(&index.name, "/documents/search")).query(query);
-            return match found(self.request(request).send().await)? {
-                Some(response) => Ok(Some(response.json()?)),
-                None => Ok(None),
-            };
-        }
+    /// One page of the search with `parameters`, or `None` when the collection is missing. It is a
+    /// POST, because Typesense refuses a query string over 4000 characters.
+    async fn page(&self, index: &Index, parameters: Map<String, Json>) -> Result<Option<Json>> {
         let request =
             client::post(self.url("/multi_search")).json(json!({ "searches": [searched(index, parameters)] }));
         let mut answer: Json = successful(self.request(request).send().await)?.json()?;
@@ -351,8 +339,7 @@ impl Typesense {
     }
 }
 
-/// One search of a `multi_search` of the collection, with each parameter as text, as a query
-/// string sends it.
+/// One search of a `multi_search` of the collection, with each parameter as text.
 fn searched(index: &Index, parameters: Map<String, Json>) -> Json {
     let mut one: Map<String, Json> = parameters
         .into_iter()
@@ -362,7 +349,7 @@ fn searched(index: &Index, parameters: Map<String, Json>) -> Json {
     Json::Object(one)
 }
 
-/// A parameter's value as a query string sends it.
+/// A parameter's value as text.
 fn text(value: Json) -> String {
     match value {
         Json::String(value) => value,
