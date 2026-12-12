@@ -10,7 +10,6 @@ use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::process::Process;
 use laravel::storage;
 use laravel::validation::Valid;
 use laravel::str::Uuid;
@@ -547,11 +546,18 @@ pub struct Storage {
     libraries: Vec<LibraryStorage>,
 }
 
-/// Free and used bytes of the filesystem holding `path`, by `df`.
+/// Free and used bytes of the filesystem holding `path`, as `df -B1` counts them; (-1, -1) when `path` cannot be read.
 async fn space(path: &str) -> (i64, i64) {
-    let out = Process::new(["df", "-B1", "--output=avail,used", path]).timeout(10.seconds()).run().await.ok().filter(|r| r.successful());
-    let numbers: Vec<i64> = out.map(|r| r.output().split_whitespace().filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
-    (numbers.first().copied().unwrap_or(-1), numbers.get(1).copied().unwrap_or(-1))
+    let path = path.to_owned();
+    // statvfs can block on a stalled network filesystem: off the runtime's workers, and given up after 10 s like `df` was.
+    let read = tokio::task::spawn_blocking(move || match rustix::fs::statvfs(path.as_str()) {
+        Ok(s) => {
+            let bytes = |blocks: u64| i64::try_from(blocks.saturating_mul(s.f_frsize)).unwrap_or(i64::MAX);
+            (bytes(s.f_bavail), bytes(s.f_blocks.saturating_sub(s.f_bfree)))
+        }
+        Err(_) => (-1, -1),
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), read).await.ok().and_then(Result::ok).unwrap_or((-1, -1))
 }
 
 /// `GET /System/Info/Storage`
