@@ -150,8 +150,8 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
     })
     .await?;
     // The raw writes above fire no model event, so the index takes the imported items, sets and people here.
+    crate::models::Item::rebuild_inherited().await?;
     laravel::search::sync(crate::models::Item::query()).await?;
-    crate::jellyfin::api::access::forget_hidden();
     crate::jellyfin::auth::forget();
     let disk = laravel::storage::disk("local")?;
     for (key, value) in sections {

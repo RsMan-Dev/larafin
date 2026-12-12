@@ -156,12 +156,17 @@ async fn store(me: &User, key: &str, body: Value) -> laravel::Result<NoContent> 
 
 // Value: a dashboard section, written as sent.
 pub async fn save(key: &str, body: &Value) -> laravel::Result<()> {
+    let country = if key.eq_ignore_ascii_case("system") { Some(super::localization::rating_country().await?) } else { None };
     storage::disk("local")?.put(&file(key)?, serde_json::to_vec(body)?).await?;
     if key.eq_ignore_ascii_case("system") {
         cache::store("memory")?.forget(resources::CULTURE_KEY).await?;
         cache::store("memory")?.forget(super::localization::COUNTRY_KEY).await?;
         cache::store("memory")?.forget(LEGACY_KEY).await?;
         crate::jellyfin::sorting::forget();
+        // Ratings are inherited on the country's scale: a new country rescores every item.
+        if country.as_ref() != Some(&super::localization::rating_country().await?) {
+            crate::models::Item::rebuild_inherited().await?;
+        }
     }
     if key.eq_ignore_ascii_case("network") {
         cache::store("memory")?.forget(NETWORK_KEY).await?;

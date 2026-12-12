@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 
 use laravel::config::app::App;
@@ -14,6 +14,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
+use crate::jellyfin::api::localization::{rating_country, rating_score};
 use crate::models::search_document::ItemDocument;
 use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, PlaylistEntry, Stored, UserItem};
 
@@ -81,6 +82,13 @@ pub struct Item {
     /// `tags` through `search_key`, kept by the hooks: what blocked and allowed tags are matched against.
     #[serde(skip)]
     pub clean_tags: Option<LazyJson<Vec<String>>>,
+    /// The rating and clean tags an item inherits from its parent and series, kept by the hooks: what the access rules read.
+    #[serde(skip)]
+    pub inherited_rating_value: Option<i32>,
+    #[serde(skip)]
+    pub inherited_rating_sub_value: Option<i32>,
+    #[serde(skip)]
+    pub inherited_tags: Option<LazyJson<Vec<String>>>,
     #[serde(skip)]
     pub provider_ids: Option<LazyJson<BTreeMap<String, String>>>,
     /// Jellyfin's `IsLocked`: no provider rewrites the item, nor its children.
@@ -313,7 +321,16 @@ impl Hooks for Item {
         if let Some(Some(tags)) = item.get(Item::tags) {
             item.set(Item::clean_tags, Some(Item::clean_tags_of(tags).into()));
         }
-        forget_access_after_commit().await
+        let mut tags = Vec::new();
+        if let Some(Some(clean)) = item.get(Item::clean_tags) {
+            tags = clean.iter().cloned().collect();
+        }
+        let link = Link { parent: item.get(Item::parent_id).copied().flatten(), series: item.get(Item::series_id).copied().flatten(), rating: item.get(Item::official_rating).cloned().flatten(), tags };
+        let own = link.inherit(&country_for(&link).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
+        item.set(Item::inherited_rating_value, own.rating.map(|r| r.0));
+        item.set(Item::inherited_rating_sub_value, own.rating.map(|r| r.1));
+        item.set(Item::inherited_tags, own.stored_tags());
+        Ok(())
     }
 
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
@@ -326,30 +343,154 @@ impl Hooks for Item {
         if changes.has(Item::tags) || changes.has(Item::studios) {
             self.sync_values().await?;
         }
-        if changes.has(Item::tags) || changes.has(Item::library_id) || changes.has(Item::kind) || changes.has(Item::parent_id) || changes.has(Item::series_id) || changes.has(Item::official_rating) || changes.has(Item::open_access) {
-            forget_access_after_commit().await?;
+        if changes.has(Item::tags) || changes.has(Item::official_rating) || changes.has(Item::parent_id) || changes.has(Item::series_id) {
+            let before = Inherited::of(self);
+            let link = Link::of(self);
+            let own = link.inherit(&country_for(&link).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
+            self.inherited_rating_value = own.rating.map(|r| r.0);
+            self.inherited_rating_sub_value = own.rating.map(|r| r.1);
+            self.inherited_tags = own.stored_tags();
+            if own != before {
+                propagate(&mut HashMap::from([(self.id, own)]), vec![self.id]).await?;
+            }
         }
         Ok(())
     }
 
+    /// Its children lose what it gave them.
     async fn deleting(&self) -> laravel::Result<()> {
-        forget_access_after_commit().await
+        propagate(&mut HashMap::from([(self.id, Inherited::default())]), vec![self.id]).await
     }
 }
 
-/// Forgets the cached access lists once the write commits: a model event fires no `Item::reindex`.
-async fn forget_access_after_commit() -> laravel::Result<()> {
-    laravel::db::after_commit(|| async {
-        crate::jellyfin::api::access::forget_hidden();
-        Ok(())
-    })
-    .await
+/// What an item inherits from its parent and series: the rating's score and sub-score, and the clean tags of all three.
+#[derive(Clone, Default, PartialEq)]
+pub struct Inherited {
+    pub rating: Option<(i32, i32)>,
+    pub tags: Vec<String>,
+}
+
+impl Inherited {
+    fn of(item: &Item) -> Inherited {
+        Inherited { rating: item.inherited_rating_value.zip(item.inherited_rating_sub_value), tags: item.inherited_tags.as_deref().cloned().unwrap_or_default() }
+    }
+
+    fn stored_tags(&self) -> Option<LazyJson<Vec<String>>> {
+        Some(db::Json(self.tags.clone()).into())
+    }
+}
+
+/// What an item carries itself and where it hangs: the inputs of `Inherited`.
+pub struct Link {
+    pub parent: Option<Uuid>,
+    pub series: Option<Uuid>,
+    pub rating: Option<String>,
+    pub tags: Vec<String>,
+}
+
+impl Link {
+    fn of(item: &Item) -> Link {
+        Link { parent: item.parent_id, series: item.series_id, rating: item.official_rating.clone(), tags: item.clean_tags.as_deref().cloned().unwrap_or_default() }
+    }
+
+    /// The own rating when there is one, else the parent's (Jellyfin's `OfficialRatingForComparison`); the tags of all three.
+    pub fn inherit(&self, country: &str, parent: Option<&Inherited>, series: Option<&Inherited>) -> Inherited {
+        let rating = match self.rating.as_deref().filter(|r| !r.is_empty()) {
+            Some(rating) => rating_score(rating, country).map(|score| score.parts()),
+            None => parent.and_then(|p| p.rating),
+        };
+        let mut tags = self.tags.clone();
+        tags.extend(parent.iter().chain(series.iter()).flat_map(|i| i.tags.iter().cloned()));
+        tags.sort();
+        tags.dedup();
+        Inherited { rating, tags }
+    }
+}
+
+/// Every item's `Inherited`, from the links of all items; a cycle of parents is cut off at a fixed depth.
+pub fn inherit_all(links: &HashMap<Uuid, Link>, country: &str) -> HashMap<Uuid, Inherited> {
+    let mut memo = HashMap::new();
+    for id in links.keys() {
+        inherit_of(*id, links, country, &mut memo, 0);
+    }
+    memo
+}
+
+fn inherit_of(id: Uuid, links: &HashMap<Uuid, Link>, country: &str, memo: &mut HashMap<Uuid, Inherited>, depth: u8) -> Option<Inherited> {
+    if let Some(done) = memo.get(&id) {
+        return Some(done.clone());
+    }
+    let link = links.get(&id)?;
+    if depth > 8 {
+        return None;
+    }
+    let parent = link.parent.and_then(|p| inherit_of(p, links, country, memo, depth + 1));
+    let series = link.series.and_then(|s| inherit_of(s, links, country, memo, depth + 1));
+    let own = link.inherit(country, parent.as_ref(), series.as_ref());
+    memo.insert(id, own.clone());
+    Some(own)
+}
+
+/// The country a rating is scored in, read only for an item that has one: most writes carry none, and the file is slow to read.
+async fn country_for(link: &Link) -> laravel::Result<String> {
+    if link.rating.as_deref().is_some_and(|r| !r.is_empty()) { rating_country().await } else { Ok(String::new()) }
+}
+
+/// The inherited values of `id`: `known` first, else the stored ones.
+async fn inherited(id: Option<Uuid>, known: &HashMap<Uuid, Inherited>) -> laravel::Result<Option<Inherited>> {
+    let Some(id) = id else { return Ok(None) };
+    if let Some(found) = known.get(&id) {
+        return Ok(Some(found.clone()));
+    }
+    Ok(Item::query().filter(Item::id.eq(id)).first().await?.map(|item| Inherited::of(&item)))
+}
+
+/// Writes the new values of the items below `level`, level by level, and below each one that changes; `known` holds the values computed so far.
+async fn propagate(known: &mut HashMap<Uuid, Inherited>, mut level: Vec<Uuid>) -> laravel::Result<()> {
+    let mut changed = Vec::new();
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for child in Item::query().filter(Item::parent_id.is_in(&level) | Item::series_id.is_in(&level)).get().await? {
+            let link = Link::of(&child);
+            let own = link.inherit(&country_for(&link).await?, inherited(link.parent, known).await?.as_ref(), inherited(link.series, known).await?.as_ref());
+            if own == Inherited::of(&child) {
+                continue;
+            }
+            Item::query().filter(Item::id.eq(child.id)).update().inherited_rating_value(own.rating.map(|r| r.0)).inherited_rating_sub_value(own.rating.map(|r| r.1)).inherited_tags(own.stored_tags()).await?;
+            known.insert(child.id, own);
+            next.push(child.id);
+        }
+        changed.extend(next.iter().copied());
+        level = next;
+    }
+    if !changed.is_empty() {
+        Item::reindex_after_commit(changed).await?;
+    }
+    Ok(())
 }
 
 impl Item {
+    /// Recomputes every item's inherited values and writes the changed ones: the bulk writes skip the hooks, so the import and a change of country call it.
+    pub async fn rebuild_inherited() -> laravel::Result<()> {
+        let items = Item::query().get().await?;
+        let links: HashMap<Uuid, Link> = items.iter().map(|item| (item.id, Link::of(item))).collect();
+        let values = inherit_all(&links, &rating_country().await?);
+        let mut changed = Vec::new();
+        for item in &items {
+            let own = values.get(&item.id).cloned().unwrap_or_default();
+            if own != Inherited::of(item) {
+                Item::query().filter(Item::id.eq(item.id)).update().inherited_rating_value(own.rating.map(|r| r.0)).inherited_rating_sub_value(own.rating.map(|r| r.1)).inherited_tags(own.stored_tags()).await?;
+                changed.push(item.id);
+            }
+        }
+        if !changed.is_empty() {
+            Item::reindex(changed).await?;
+        }
+        Ok(())
+    }
+
     /// Syncs the search documents of `ids`, for the writes that skip the model events: bulk inserts, updates and deletes.
     pub async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
-        crate::jellyfin::api::access::forget_hidden();
         laravel::search::sync(Item::query().filter(Item::id.is_in(ids))).await
     }
 
@@ -568,7 +709,9 @@ pub fn disk_file(disk: &str, path: &str) -> laravel::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::Item;
+    use super::{Item, Link, inherit_all};
+    use std::collections::HashMap;
+    use laravel::str::Uuid;
 
     #[test]
     fn sort_keys_follow_jellyfin() {
@@ -583,5 +726,20 @@ mod tests {
         assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");
         assert_eq!(Item::sort_key_of("Audio", "Piste Un", None, Some(1)), "0001 - Piste Un");
         assert_eq!(Item::sort_filter("Alien 3"), "alien 0000000003");
+    }
+
+    #[test]
+    fn children_inherit_the_tags_of_their_series_and_parent() {
+        let id = |n: u128| Uuid::from_u128(n);
+        let link = |parent, series, tags: &[&str]| Link { parent, series, rating: None, tags: tags.iter().map(|t| t.to_string()).collect() };
+        let links = HashMap::from([
+            (id(1), link(None, None, &["adult"])),
+            (id(2), link(Some(id(1)), Some(id(1)), &[])),
+            (id(3), link(Some(id(2)), Some(id(1)), &["sub"])),
+        ]);
+        let values = inherit_all(&links, "FR");
+        assert_eq!(values[&id(3)].tags, ["adult", "sub"]);
+        assert_eq!(values[&id(2)].tags, ["adult"]);
+        assert_eq!(values[&id(1)].tags, ["adult"]);
     }
 }

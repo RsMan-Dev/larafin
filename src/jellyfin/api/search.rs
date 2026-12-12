@@ -74,7 +74,7 @@ async fn engine_search(key: &str, filters: Vec<Condition>, limit: u64) -> larave
 /// restricted user's `visible` holds those playlists too, as in `engine_keys`.
 async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) -> laravel::Result<Vec<Candidate>> {
     let filters = if super::access::restricted(user) {
-        std::iter::once(super::access::visible(user).await?).chain(engine.iter().cloned()).collect()
+        std::iter::once(super::access::visible_engine(user).await?).chain(engine.iter().cloned()).collect()
     } else {
         let own = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id)).pluck(PlaylistUser::playlist_id).await?;
         let open = Item::kind.ne("Playlist") | Item::open_access.eq(true);

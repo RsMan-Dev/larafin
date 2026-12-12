@@ -269,9 +269,9 @@ async fn restricted_parity(sql: &Application, dir: &std::path::Path) -> laravel:
     engine.command("search:index Item").await.assert_successful();
     engine.command("search:import Item").await.assert_successful();
     // Written past the index in both databases, so an engine answer without them proves the engine ran. `plain` has
-    // no tag and is rated G: all but user 1, whose `allowed_tags` is "adult". `adult` is hidden from user 0.
+    // no tag and is rated G (the lowest score, 0): all but user 1, whose `allowed_tags` is "adult". `adult` is hidden from user 0.
     let at = laravel::time::Timestamp::from_second(1_700_000_000)?;
-    let row = |n: u128, tags: &str| db::values! { id: uid(n), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: "sentinel", search_name: "sentinel", official_rating: "G", clean_tags: tags, created_at: at, updated_at: at };
+    let row = |n: u128, tags: &str| db::values! { id: uid(n), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: "sentinel", search_name: "sentinel", official_rating: "G", clean_tags: tags, inherited_tags: tags, inherited_rating_value: 0, inherited_rating_sub_value: 0, created_at: at, updated_at: at };
     let sentinels = [uid(60).simple().to_string(), uid(61).simple().to_string()];
     engine.scope(|| async { db::table("items").insert(vec![row(60, "[]"), row(61, "[\"adult\"]")]).await }).await?;
     sql.scope(|| async { db::table("items").insert(vec![row(60, "[]"), row(61, "[\"adult\"]")]).await }).await?;

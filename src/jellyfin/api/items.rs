@@ -18,7 +18,7 @@ use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
 use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, Program, Text, Trailer, TunerHost, User, UserItem};
 pub mod latest;
-pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, with_languages};
+pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, visible_engine, with_languages};
 
 /// A folder as Jellyfin writes it in full: a library, the user's root or playlists folder, a library's physical folder.
 #[derive(Serialize, schemars::JsonSchema)]
@@ -931,7 +931,7 @@ pub(crate) async fn engine_facets(user: &User, query: &ItemQuery, fields: &[&str
         return Ok(None);
     }
     let Some(mut conds) = engine_conditions(user, query).await? else { return Ok(None) };
-    conds.push(if super::access::restricted(user) { visible(user).await? } else { readable(user).await? });
+    conds.push(if super::access::restricted(user) { visible_engine(user).await? } else { readable(user).await? });
     let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c));
     crate::search::facets::facets(search, fields).await
 }
@@ -940,7 +940,7 @@ pub(crate) async fn engine_facets(user: &User, query: &ItemQuery, fields: &[&str
 pub(crate) async fn keys_without_playlists(user: &User, mut conds: Vec<Condition>, sorts: Vec<db::Order>, start: u64, limit: u64) -> laravel::Result<Option<(Vec<Uuid>, u64)>> {
     if engine_driver() != "embedded" { return Ok(None) }
     if super::access::restricted(user) {
-        conds.push(super::access::visible(user).await?);
+        conds.push(super::access::visible_engine(user).await?);
     }
     let search = conds.into_iter().fold(Item::search(""), |search, c| search.filter(c));
     let search = sorts.into_iter().fold(search, |search, order| search.order_by(order));
