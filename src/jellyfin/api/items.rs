@@ -688,9 +688,10 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(locked) = query.is_locked {
         both(&mut conds, &mut engine, Item::lock_data.eq(locked));
     }
-    // Every item is a file on disk (`FileSystem`), none virtual nor missing: those asked for match none.
+    // Every item is a file on disk, none virtual nor missing. Jellyfin reads one to three location types as
+    // `IsVirtualItem = types.Contains(Virtual)`, so a list naming `Virtual` matches none.
     let locations = query.location_types.as_deref().map(resources::csv).unwrap_or_default();
-    if query.is_missing == Some(true) || (!locations.is_empty() && !locations.iter().any(|l| l == "FileSystem")) {
+    if query.is_missing == Some(true) || ((1..4).contains(&locations.len()) && locations.iter().any(|l| l == "Virtual")) {
         both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
     if let Some(term) = searched(query) {

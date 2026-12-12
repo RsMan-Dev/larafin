@@ -561,7 +561,8 @@ async fn likes_favorites_and_locations_filter_as_jellyfin(app: Application) -> l
     assert_eq!(total(&app, &auth, "isMissing=true").await, 0);
     assert_eq!(total(&app, &auth, "isMissing=false").await, all);
     assert_eq!(total(&app, &auth, "locationTypes=Virtual").await, 0);
-    assert_eq!(total(&app, &auth, "locationTypes=Virtual,FileSystem").await, all);
+    assert_eq!(total(&app, &auth, "locationTypes=Virtual,FileSystem").await, 0);
+    assert_eq!(total(&app, &auth, "locationTypes=Remote").await, all);
     assert_eq!(total(&app, &auth, "locationTypes=FileSystem").await, all);
     Ok(())
 }
