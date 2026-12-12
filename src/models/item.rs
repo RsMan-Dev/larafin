@@ -1,4 +1,4 @@
-use super::item_languages::refresh_languages;
+use super::item_languages::{add_languages, refresh_languages};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 
@@ -375,6 +375,8 @@ impl Hooks for Item {
         if changes.has(Item::parent_id) || changes.has(Item::series_id) || changes.has(Item::primary_version_id) {
             let old = [changes.old(Item::parent_id).clone(), changes.old(Item::series_id).clone(), changes.old(Item::primary_version_id).clone()];
             Box::pin(refresh_languages(old.to_vec(), Some(self.id))).await?;
+            // The row is written after this hook: its new containers get its languages added, not recomputed from the rows.
+            Box::pin(add_languages(self)).await?;
         }
         Ok(())
     }

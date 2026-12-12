@@ -529,3 +529,16 @@ async fn an_alternate_version_track_counts_for_its_primary(app: Application) -> 
     app.get("/Items?SubtitleLanguages=und&IncludeItemTypes=Movie").header("authorization", &auth).await.assert_json_count_at("Items", 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_moved_episode_takes_its_tracks_to_its_new_series(app: Application) -> laravel::Result<()> {
+    let (user, library, _, series, mut episode) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    episode.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "jpn" }]))).await?;
+    let other = create!(Item { library_id: library.id, kind: "Series", name: "Other", sort_name: "Other" }).await?;
+    laravel::model::update!(episode { parent_id: Some(other.id), series_id: Some(other.id) }).await?;
+    let found = app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Series&Recursive=true").header("authorization", &auth).await;
+    found.assert_json_count_at("Items", 1);
+    assert_eq!(found.json()["Items"][0]["Id"].as_str(), Some(other.id.simple().to_string().as_str()), "{}", series.id);
+    Ok(())
+}

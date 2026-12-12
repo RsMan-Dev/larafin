@@ -119,6 +119,29 @@ pub(crate) async fn refresh_languages(ids: Vec<Option<Uuid>>, skip: Option<Uuid>
     Ok(())
 }
 
+/// Adds the languages of `item`, about to move, to its new primary version's own and its new containers' contained, and up from them.
+pub(crate) async fn add_languages(item: &Item) -> laravel::Result<()> {
+    // The columns are written by plain queries, so the model in hand may not hold them.
+    let Some(row) = Item::query().filter(Item::id.eq(item.id)).first().await? else { return Ok(()) };
+    let value = stored(&row);
+    let mut all = value.own.clone();
+    all.union(&value.contained);
+    let targets = [(item.primary_version_id, true, value.own), (item.parent_id, false, all.clone()), (item.series_id, false, all)];
+    for (id, own, tracks) in targets {
+        let Some(id) = id.filter(|id| *id != item.id) else { continue };
+        let Some(target) = Item::query().filter(Item::id.eq(id)).first().await? else { continue };
+        let mut next = stored(&target);
+        if own { next.own.union(&tracks) } else { next.contained.union(&tracks) }
+        if next == stored(&target) {
+            continue;
+        }
+        write(id, &next).await?;
+        Item::reindex_after_commit(vec![id]).await?;
+        Box::pin(refresh_languages(vec![target.parent_id, target.series_id, target.primary_version_id], None)).await?;
+    }
+    Ok(())
+}
+
 /// Every item's languages, from the nodes: the rebuild and the migration write them.
 pub fn all_languages(nodes: &HashMap<Uuid, Node>) -> HashMap<Uuid, Languages> {
     let mut docs: HashMap<Uuid, Vec<&Media>> = HashMap::new();

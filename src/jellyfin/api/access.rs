@@ -1,7 +1,5 @@
 //! Which items a user may see: library access, parental ratings, blocked tags, playlist sharing.
 
-
-
 use laravel::db::{Condition, col};
 use laravel::str::Uuid;
 
