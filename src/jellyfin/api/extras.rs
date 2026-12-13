@@ -55,20 +55,14 @@ pub async fn year(Authenticated(user): Authenticated<User>, Params(year): Params
     Ok(Json(browse::name_detail(resource, &year.to_string()).await?))
 }
 
-/// The year whose id is `id`, if `user` may see one of its items. A year's id is a hash of its name, so the years from
-/// the lowest to the highest are tried; the ends come from the year indexes, versions included, as a year may be on one alone.
+/// The year whose id is `id`, if `user` may see one of its items. A year's id is a hash of its name, so the distinct
+/// years, versions included, are matched one by one.
 pub(crate) async fn visible_year(user: &User, id: Uuid) -> laravel::Result<Option<i32>> {
-    let ends = |filter: Condition| laravel::db::table("items").select([laravel::db::raw!("min(year)").alias("lo"), laravel::db::raw!("max(year)").alias("hi")]).filter(filter).get::<(Option<i32>, Option<i32>)>();
-    let (primary, versions) = tokio::try_join!(ends(laravel::db::col("primary_version_id").is_null()), ends(!laravel::db::col("primary_version_id").is_null()))?;
-    let bounds: Vec<i32> = primary.into_iter().chain(versions).flat_map(|(lo, hi)| [lo, hi]).flatten().collect();
-    let (Some(lo), Some(hi)) = (bounds.iter().min(), bounds.iter().max()) else { return Ok(None) };
-    let matches = |y: &i32| name_id("Year", &y.to_string()) == id;
-    // Only four-digit years are hashed one by one; a stray value such as 20200308 is read from the year index.
-    let found = match (*lo.max(&1)..=*hi.min(&9999)).find(matches) {
-        Some(year) => Some(year),
-        None => Item::query().filter(Item::year.lt(1) | Item::year.gt(9999)).distinct().pluck(Item::year).await?.into_iter().flatten().find(matches),
-    };
-    let Some(year) = found else { return Ok(None) };
+    // shortcut: a year first stored in the last minute answers 404 until the cache expires; forget it on writes if that matters.
+    let years: Vec<i32> = laravel::cache::store("memory")?.remember("jellyfin.years", 1.minutes(), || async {
+        Ok(Item::query().filter(!Item::year.is_null()).distinct().pluck(Item::year).await?.into_iter().flatten().collect::<Vec<i32>>())
+    }).await?;
+    let Some(year) = years.into_iter().find(|y| name_id("Year", &y.to_string()) == id) else { return Ok(None) };
     let mut visible = Item::query().filter(Item::year.eq(year));
     if restricted(user) {
         visible = visible.filter(super::items::visible(user).await?);
