@@ -193,12 +193,15 @@ async fn an_item_id_answers_a_year_only_when_an_item_has_that_year(app: Applicat
     let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", year: 1995 }).await?;
     // A version carries a year its primary does not: its year still answers.
     create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", year: 1979, primary_version_id: Some(heat.id) }).await?;
+    // A stray date stored as a year still answers, without hashing every year up to it.
+    create!(Item { library_id: library.id, kind: "Movie", name: "Odd", sort_name: "odd", year: 20200308 }).await?;
     let token = token(&app, &admin).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
     let year = |y: i32| app::jellyfin::name_id::name_id("Year", &y.to_string()).simple().to_string();
 
     get(format!("/Items/{}", year(1995))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
     get(format!("/Items/{}", year(1979))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1979");
+    get(format!("/Items/{}", year(20200308))).await.assert_ok().assert_json_path("Name", "20200308");
     get(format!("/Items/{}", year(2001))).await.assert_status(404);
     get("/Items/0123456789abcdef0123456789abcdef".into()).await.assert_status(404);
     get("/LiveTv/Channels/0123456789abcdef0123456789abcdef".into()).await.assert_status(404);

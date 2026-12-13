@@ -62,7 +62,13 @@ pub(crate) async fn visible_year(user: &User, id: Uuid) -> laravel::Result<Optio
     let (primary, versions) = tokio::try_join!(ends(laravel::db::col("primary_version_id").is_null()), ends(!laravel::db::col("primary_version_id").is_null()))?;
     let bounds: Vec<i32> = primary.into_iter().chain(versions).flat_map(|(lo, hi)| [lo, hi]).flatten().collect();
     let (Some(lo), Some(hi)) = (bounds.iter().min(), bounds.iter().max()) else { return Ok(None) };
-    let Some(year) = (*lo..=*hi).find(|y| name_id("Year", &y.to_string()) == id) else { return Ok(None) };
+    let matches = |y: &i32| name_id("Year", &y.to_string()) == id;
+    // Only four-digit years are hashed one by one; a stray value such as 20200308 is read from the year index.
+    let found = match (*lo.max(&1)..=*hi.min(&9999)).find(matches) {
+        Some(year) => Some(year),
+        None => Item::query().filter(Item::year.lt(1) | Item::year.gt(9999)).distinct().pluck(Item::year).await?.into_iter().flatten().find(matches),
+    };
+    let Some(year) = found else { return Ok(None) };
     let mut visible = Item::query().filter(Item::year.eq(year));
     if restricted(user) {
         visible = visible.filter(super::items::visible(user).await?);
