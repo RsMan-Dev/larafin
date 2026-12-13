@@ -588,3 +588,26 @@ async fn likes_favorites_and_locations_filter_as_jellyfin(app: Application) -> l
     assert_eq!(total(&app, &auth, "locationTypes=FileSystem").await, all);
     Ok(())
 }
+
+#[laravel::test]
+async fn resolution_filters_follow_jellyfin(app: Application) -> laravel::Result<()> {
+    let (user, library, ..) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    create!(Item { library_id: library.id, kind: "Movie", name: "Sd", sort_name: "Sd", width: Some(720), height: Some(480) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Hd", sort_name: "Hd", width: Some(1920), height: Some(1080) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Uhd", sort_name: "Uhd", width: Some(3840), height: Some(2160) }).await?;
+    let versioned = create!(Item { library_id: library.id, kind: "Movie", name: "Versioned", sort_name: "Versioned", width: Some(720), height: Some(480) }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Versioned 4K", sort_name: "Versioned", width: Some(3840), height: Some(2160), primary_version_id: Some(versioned.id) }).await?;
+    let series = create!(Item { library_id: library.id, kind: "Series", name: "Dark", sort_name: "Dark" }).await?;
+    let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
+    create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Pilot", sort_name: "Pilot", index_number: 1, parent_index_number: 1, width: Some(1920), height: Some(1080) }).await?;
+    assert_eq!(total(&app, &auth, "isHd=false").await, 1);
+    assert_eq!(total(&app, &auth, "isHd=true").await, 4);
+    assert_eq!(total(&app, &auth, "is4K=true").await, 2);
+    assert_eq!(total(&app, &auth, "isHd=true&is4K=true").await, 6);
+    assert_eq!(total(&app, &auth, "minWidth=1900").await, 4);
+    assert_eq!(total(&app, &auth, "maxWidth=1000").await, 1);
+    assert_eq!(total(&app, &auth, "isHd=true&includeItemTypes=Series").await, 1);
+    assert_eq!(total(&app, &auth, "is4K=false").await, 0);
+    Ok(())
+}

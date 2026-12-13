@@ -144,6 +144,11 @@ pub struct Item {
     /// The files of a multi-part item, 1 for a single file.
     #[serde(skip)]
     pub part_count: Option<i32>,
+    /// The first video stream's frame, which the resolution filters read.
+    #[serde(skip)]
+    pub width: Option<i32>,
+    #[serde(skip)]
+    pub height: Option<i32>,
     /// The probe's exact duration, which `RunTimeTicks` prefers to `runtime_seconds`.
     #[serde(skip)]
     pub duration_ticks: Option<i64>,
@@ -586,6 +591,12 @@ impl Item {
         (container, media.streams.iter().any(|s| s.kind == "Subtitle"), Some(media.additional_parts.len() as i32 + 1), media.duration_ticks)
     }
 
+    /// The width and height of the first video stream, `(None, None)` without one.
+    pub fn media_frame(media: Option<&Stored>) -> (Option<i32>, Option<i32>) {
+        let size = |v: Option<i64>| v.and_then(|v| i32::try_from(v).ok());
+        media.and_then(|m| m.streams.iter().find(|s| s.kind == "Video")).map_or((None, None), |s| (size(s.width), size(s.height)))
+    }
+
     /// The probe's media, from the loaded `media` document: reading it unloaded panics, naming the missing `.with`.
     pub fn media_data(&self) -> Option<&Media> {
         (*self.media).as_ref().map(|document| &*document.data)
@@ -595,6 +606,7 @@ impl Item {
     pub async fn save_media(&mut self, media: impl Into<Stored>) -> laravel::Result<()> {
         let data = media.into();
         let (container, has_subtitles, part_count, duration_ticks) = Item::media_columns(Some(&data));
+        let (width, height) = Item::media_frame(Some(&data));
         let has_lyrics = data.streams.iter().any(|s| s.kind == "Lyric");
         let document = match self.media_id {
             Some(id) => {
@@ -604,7 +616,7 @@ impl Item {
             }
             None => create!(Document { data: data }).await?,
         };
-        update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks, has_lyrics: has_lyrics }).await?;
+        update!(self { media: &document, container: container, has_subtitles: has_subtitles, part_count: part_count, duration_ticks: duration_ticks, has_lyrics: has_lyrics, width: width, height: height }).await?;
         Box::pin(refresh_languages(vec![Some(self.id)], None)).await?;
         Ok(())
     }

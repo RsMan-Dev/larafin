@@ -22,9 +22,12 @@ pub struct Page<T = Item> {
     pub owner_id: Option<String>,
 }
 
+/// The kinds played rather than browsed; every other kind is a folder.
+pub(crate) const LEAF_KINDS: [&str; 9] = ["Movie", "Episode", "Audio", "AudioBook", "Video", "MusicVideo", "Trailer", "Photo", "Book"];
+
 /// Whether an item is played rather than browsed: it never has children to count.
 pub fn leaf(item: &Item) -> bool {
-    matches!(item.kind.as_str(), "Movie" | "Episode" | "Audio" | "AudioBook" | "Video" | "MusicVideo" | "Trailer" | "Photo" | "Book")
+    LEAF_KINDS.contains(&item.kind.as_str())
 }
 
 /// Loads on `items` the relations and counts that `shape` shows, in one query each for the page, and returns the view

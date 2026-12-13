@@ -213,6 +213,13 @@ pub struct ItemQuery {
     is_series: Option<bool>,
     is_missing: Option<bool>,
     location_types: Option<String>,
+    is_hd: Option<bool>,
+    #[serde(rename = "is4K")]
+    is_4k: Option<bool>,
+    min_width: Option<i32>,
+    min_height: Option<i32>,
+    max_width: Option<i32>,
+    max_height: Option<i32>,
 }
 
 /// As the request without parameters: `GroupItems` defaults to true, as its serde default.
@@ -221,7 +228,8 @@ impl Default for ItemQuery {
         Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: false,
             sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
-            years: None, exclude_item_ids: None, is_movie: None, is_series: None, is_missing: None, location_types: None }
+            years: None, exclude_item_ids: None, is_movie: None, is_series: None, is_missing: None, location_types: None,
+            is_hd: None, is_4k: None, min_width: None, min_height: None, max_width: None, max_height: None }
     }
 }
 
@@ -240,7 +248,8 @@ impl ItemQuery {
             .into_iter()
             .any(some)
             || self.is_favorite.is_some() || self.is_played.is_some() || self.is_locked.is_some() || self.is_movie.is_some() || self.is_series.is_some()
-            || self.is_missing.is_some() || self.location_types.is_some()
+            || self.is_missing.is_some() || self.location_types.is_some() || self.is_hd.is_some() || self.is_4k.is_some()
+            || self.min_width.is_some() || self.min_height.is_some() || self.max_width.is_some() || self.max_height.is_some()
     }
 
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
@@ -706,6 +715,32 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if query.is_missing == Some(true) || ((1..4).contains(&locations.len()) && locations.iter().any(|l| l == "Virtual")) {
         both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
+    // The frame is a column only SQL reads: the search engine's documents carry none, so these conditions stay out of `engine`.
+    match resolution(query.is_hd == Some(false), query.is_hd == Some(true), query.is_4k == Some(true)) {
+        Some(bucket) => {
+            let passing = || Item::query().filter(bucket.clone());
+            // A folder answers on its descendants: its children, the episodes of its series, and the members of its BoxSet.
+            let folder = Item::id.is_in(passing().filter(Item::parent_id.is_not_null()).select_column(Item::parent_id))
+                | Item::id.is_in(passing().filter(Item::series_id.is_not_null()).select_column(Item::series_id))
+                | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(passing().select_column(Item::id))));
+            conds.push((Item::kind.is_in(listing::LEAF_KINDS) & bucket.clone()) | (!Item::kind.is_in(listing::LEAF_KINDS) & folder));
+        }
+        // As Jellyfin, a resolution filter with no bucket asked for (`is4K=false` alone) matches nothing.
+        None if query.is_hd.is_some() || query.is_4k.is_some() => conds.push(Item::id.is_in(Vec::<Uuid>::new())),
+        None => {}
+    }
+    if let Some(n) = query.min_width {
+        conds.push(Item::width.ge(n) | version_of(Item::width.ge(n)));
+    }
+    if let Some(n) = query.min_height {
+        conds.push(Item::height.ge(n) | version_of(Item::height.ge(n)));
+    }
+    if let Some(n) = query.max_width {
+        conds.push(Item::width.le(n) & !version_of(Item::width.gt(n)));
+    }
+    if let Some(n) = query.max_height {
+        conds.push(Item::height.le(n) & !version_of(Item::height.gt(n)));
+    }
     if let Some(term) = searched(query) {
         // shortcut: dedicated engines return at most 1000 keys, raise with .limit() if a term can match more.
         // The database engine's filters would repeat the outer query's and cost SQLite its covering index.
@@ -753,6 +788,34 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
 fn both(conds: &mut Vec<Condition>, engine: &mut Vec<Condition>, condition: Condition) {
     engine.push(condition.clone());
     conds.push(condition);
+}
+
+const HD_WIDTH: i32 = 1200;
+const UHD_WIDTH: i32 = 3800;
+const UHD_HEIGHT: i32 = 2100;
+
+/// The items whose version (an item with this one as `primary_version_id`) meets `dimension`, as their primary.
+fn version_of(dimension: Condition) -> Condition {
+    Item::id.is_in(Item::query().filter(Item::primary_version_id.is_not_null() & dimension).select_column(Item::primary_version_id))
+}
+
+/// Jellyfin's resolution buckets (`TranslateQuery`) for the asked ones, OR'd: SD under 1200 wide; HD from 1200 wide, not 4K;
+/// 4K from 3800 wide or 2100 tall. A version placed in a bucket places its primary, and an unknown frame is never 4K.
+fn resolution(sd: bool, hd: bool, uhd: bool) -> Option<Condition> {
+    let (w, h) = (Item::width, Item::height);
+    let (version_sd, version_hd, version_4k) = (version_of(w.gt(0) & w.lt(HD_WIDTH)), version_of(w.ge(HD_WIDTH)), version_of(w.ge(UHD_WIDTH) | h.ge(UHD_HEIGHT)));
+    let not_4k = (w.lt(UHD_WIDTH) | w.is_null()) & (h.lt(UHD_HEIGHT) | h.is_null());
+    let mut buckets = Vec::new();
+    if sd {
+        buckets.push(((w.gt(0) & w.lt(HD_WIDTH)) | version_sd) & !version_hd.clone() & !version_4k.clone());
+    }
+    if hd {
+        buckets.push((w.ge(HD_WIDTH) | version_hd) & not_4k & !version_4k.clone());
+    }
+    if uhd {
+        buckets.push(w.ge(UHD_WIDTH) | h.ge(UHD_HEIGHT) | version_4k);
+    }
+    buckets.into_iter().reduce(|a, b| a | b)
 }
 
 /// The names of the music artists with these ids.

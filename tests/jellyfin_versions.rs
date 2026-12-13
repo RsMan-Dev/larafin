@@ -31,6 +31,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     small.save_media(video(1280)).await?;
     let mut large = create!(Item { library_id: library.id, kind: "Movie", name: "Alien 2160p", sort_name: "Alien", path: "movies/Alien/alien - 2160p.mkv" }).await?;
     large.save_media(video(3840)).await?;
+    assert_eq!((small.width, small.height, large.width, large.height), (Some(1280), Some(640), Some(3840), Some(1920)));
     let (s, l) = (small.id.simple().to_string(), large.id.simple().to_string());
 
     app.post(format!("/Videos/MergeVersions?ids={s},{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_forbidden();

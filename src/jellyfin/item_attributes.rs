@@ -454,13 +454,13 @@ impl Item {
         }
     }
 
-    #[append(when)]
-    pub fn width(&self) -> Option<i64> {
+    #[append(when, rename = "Width")]
+    pub fn frame_width(&self) -> Option<i64> {
         self.frame().and_then(|(w, _)| w)
     }
 
-    #[append(when)]
-    pub fn height(&self) -> Option<i64> {
+    #[append(when, rename = "Height")]
+    pub fn frame_height(&self) -> Option<i64> {
         self.frame().and_then(|(_, h)| h)
     }
 
