@@ -1,5 +1,5 @@
 // Trailer played in a card while focus or the pointer stays on it: one at a time in the page.
-const TYPES = ['Movie', 'Series'];
+const TYPES = ['Movie', 'Series', 'Season', 'Episode'];
 const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
 const asked = new Set(); // items already searched on YouTube in this page
@@ -45,8 +45,9 @@ function ratio(key) {
         ratios.set(
             key,
             fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${key}`)}`)
-                .then((r) => (r.ok ? r.json() : {}))
-                .then((o) => (o.width > 0 && o.height > 0 ? o.width / o.height : 16 / 9))
+                // Private (403) or removed (404): null, the embed would show its error page without always saying so.
+                .then((r) => (r.ok ? r.json() : r.status === 403 || r.status === 404 ? null : {}))
+                .then((o) => (o === null ? null : o.width > 0 && o.height > 0 ? o.width / o.height : 16 / 9))
                 .catch(() => 16 / 9),
         );
     return ratios.get(key);
@@ -96,7 +97,7 @@ function show(box, key, failed) {
             if (e.source !== frame.contentWindow) return;
             const data = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) || {};
             // Removed, private or not embeddable: the next trailer, else none, instead of a wait that never ends.
-            if (data.event === 'onError') return void (player.key && player.failed && player.failed());
+            if (data.event === 'onError') return void (player.key && giveUp());
             const info = data.info;
             if (!info) return;
             // Parked before it was ready, it starts anyway: a hidden video would go on decoding.
@@ -122,8 +123,15 @@ function show(box, key, failed) {
     const { frame } = player;
     place(frame, box);
     frame.classList.add('shown');
-    ratio(key).then((k) => player.key === key && ((player.ratio = k), follow()));
+    ratio(key).then((k) => player.key === key && (k === null ? giveUp() : ((player.ratio = k), follow())));
     setTimeout(() => player.key === key && !player.started && command(frame, 'playVideo'), 2500);
+}
+
+/** The embed's trailer failed: told once, though the embed and oEmbed may both say so. */
+function giveUp() {
+    const failed = player.failed;
+    player.failed = null;
+    if (failed) failed();
 }
 
 /** Re-anchors the player on its card after the row or the page has moved. */
@@ -185,7 +193,10 @@ export default function (host) {
     host.slot('card.media', (el, item) => {
         const root = el.closest('.group');
         if (!item || !root || !TYPES.includes(item.Type)) return;
-        const id = item.Id;
+        // A season or an episode stands for its series away from it (the latest rows); on the series' own pages it is a child, and plays nothing.
+        const child = item.Type === 'Season' || item.Type === 'Episode';
+        if (child && [item.SeriesId, item.SeasonId, item.ParentId].some((p) => p && location.pathname.includes(p))) return;
+        const id = child ? item.SeriesId : item.Id;
         if (!id) return;
         let timer = 0;
         let live = false;

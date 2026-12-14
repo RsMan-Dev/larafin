@@ -144,7 +144,10 @@ export default function Card(props: {
     };
     const image = () =>
         failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind(), backdrop() || shape() === 'banner' ? 640 : 400);
-    const name = () => (props.item.Type === 'Episode' ? props.item.SeriesName : props.item.Name);
+    // A season shown away from its series (the latest rows) is titled by the series, as jellyfin-web does; on the series' own pages, by itself.
+    const it = props.item;
+    const away = it.Type === 'Season' && 'SeriesName' in it && !!it.SeriesName && !(it.SeriesId && location.pathname.includes(it.SeriesId));
+    const name = () => (it.Type === 'Episode' || away ? ('SeriesName' in it ? it.SeriesName : it.Name) : it.Name);
     const count = () => info().UnplayedItemCount ?? 0;
     const pct = () => info().PlayedPercentage ?? 0;
     // ElegantFin hides library captions: the tile carries the name
@@ -152,7 +155,7 @@ export default function Card(props: {
         !library && (
             <div class="card-caption mt-3 px-2 text-center">
                 {(look() ? look()!.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
-                {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-sm text-muted">{yearLine(props.item)}</div>}
+                {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-sm text-muted">{away ? props.item.Name : yearLine(props.item)}</div>}
             </div>
         );
     // Without an image the name stays in the caption; with one, a framed look may move it onto the picture.
