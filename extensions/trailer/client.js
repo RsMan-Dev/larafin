@@ -21,11 +21,27 @@ function trailer(host, id) {
     return cache.get(id);
 }
 
+const ratios = new Map();
+/** A video's width over its height, from YouTube's oEmbed: 4:3 and other shapes fill the panel too. 16:9 when unknown. Cached by key. */
+function ratio(key) {
+    if (!ratios.has(key))
+        ratios.set(
+            key,
+            fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${key}`)}`)
+                .then((r) => (r.ok ? r.json() : {}))
+                .then((o) => (o.width > 0 && o.height > 0 ? o.width / o.height : 16 / 9))
+                .catch(() => 16 / 9),
+        );
+    return ratios.get(key);
+}
+
 /** Commands the embedded player through its postMessage API. */
 const command = (frame, func, args = []) => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
 
-// Seconds of playback before the video shows, muted until then: the embed ignores controls=0 and keeps its title and buttons up; measured gone by 4.1 s.
-const REVEAL = 4.5;
+// Seconds of playback before the video shows, muted until then: the play icon the embed flashes in its middle as it starts.
+const REVEAL = 1;
+// The embed ignores controls=0 and keeps its title and logo up for 4 s, at its edges: bands this tall above and below the video carry them out of the clip.
+const BAND = 64;
 
 // One player for the whole session: booting or removing YouTube's embed runs on the page's own thread and froze the remote for a third of a second
 // at every card left. It parks paused and hidden, and the next trailer only loads another video into it.
@@ -33,13 +49,20 @@ let player = null;
 // Card media the player sits over, null when parked; `frame` is the pending animation frame.
 let target = null;
 
-/** The embed letterboxes the video in the frame's shape: a 16:9 frame covering `b`, clipped to it with the panel's corners, fills it as its image does. */
+/** The embed letterboxes the video in the frame's shape: a frame of the video's shape covering `b`, clipped to it with the panel's corners, fills it as its image does. */
 function place(frame, b) {
-    const w = Math.max(b.width, (b.height * 16) / 9);
-    const h = (w * 9) / 16;
+    const k = (player && player.ratio) || 16 / 9;
+    const w = Math.max(b.width, b.height * k);
+    const h = w / k;
     const x = (w - b.width) / 2;
     const y = (h - b.height) / 2;
-    Object.assign(frame.style, { left: `${b.left - x}px`, top: `${b.top - y}px`, width: `${w}px`, height: `${h}px`, clipPath: `inset(${y}px ${x}px round 1rem)` });
+    Object.assign(frame.style, {
+        left: `${b.left - x}px`,
+        top: `${b.top - y - BAND}px`,
+        width: `${w}px`,
+        height: `${h + 2 * BAND}px`,
+        clipPath: `inset(${y + BAND}px ${x}px round 1rem)`,
+    });
 }
 let frame = 0;
 
@@ -76,12 +99,13 @@ function show(box, key, failed) {
         addEventListener('resize', schedule);
         document.body.append(frame);
     } else {
-        Object.assign(player, { key, started: 0, failed });
+        Object.assign(player, { key, started: 0, failed, ratio: 0 });
         command(player.frame, 'loadVideoById', [key]);
     }
     const { frame } = player;
     place(frame, box);
     frame.classList.add('shown');
+    ratio(key).then((k) => player.key === key && ((player.ratio = k), follow()));
     setTimeout(() => player.key === key && !player.started && command(frame, 'playVideo'), 2500);
 }
 
