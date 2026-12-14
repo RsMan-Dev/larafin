@@ -21,6 +21,8 @@ import { queueDecode } from '../../lib/decodeQueue';
 export const playable = (item: Entry) =>
     ['Video', 'Audio', 'Photo', 'Book'].includes(item.MediaType ?? '') || ['Series', 'Season', 'BoxSet', 'PhotoAlbum'].includes(item.Type);
 
+// Folds the open panel, handing it to the card given.
+let shown: ((to: Node | null) => void) | null = null;
 const SAFARI = /safari/i.test(navigator.userAgent) && !/chrome|android/i.test(navigator.userAgent);
 
 type Shape = CardShape | 'banner';
@@ -111,7 +113,10 @@ export default function Card(props: {
         bg.onerror = () => bg.remove();
     };
     const openPop = () => {
-        if (!pops() || !el.parentElement?.classList.contains('scroller')) return;
+        if (pop() === 'open' || !pops() || !el.parentElement?.classList.contains('scroller')) return;
+        // One panel at a time, whichever opened it: the pointer on a card folds the one the keys left open, and the other way round.
+        if (shown && shown !== closeSelf) shown(el);
+        shown = closeSelf;
         clearTimeout(shut);
         clearTimeout(rest);
         setPop('open');
@@ -126,7 +131,8 @@ export default function Card(props: {
         setPop('closing');
         shut = window.setTimeout(() => setPop(false), 200);
     };
-    onCleanup(() => (clearTimeout(rest), clearTimeout(shut)));
+    const closeSelf = (to: Node | null) => closePop(to);
+    onCleanup(() => (clearTimeout(rest), clearTimeout(shut), shown === closeSelf && (shown = null)));
     const backdrop = () => shape() === 'backdrop';
     // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
     const library = props.item.Type === 'CollectionFolder' || props.item.Type === 'UserView';
@@ -158,11 +164,13 @@ export default function Card(props: {
             data-shape={shape()}
             data-pops={pops() ? '' : undefined}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
+            data-open={pop() === 'open' ? '' : undefined}
             data-cursor-box={pop() === 'open' ? 'card-pop' : undefined}
-            onFocusIn={() => (again(), isTv() && openPop())}
-            onFocusOut={(e) => isTv() && !el.contains(e.relatedTarget as Node | null) && closePop(e.relatedTarget as Node | null)}
-            onMouseEnter={() => !isTv() && !touch && openPop()}
-            onMouseLeave={(e) => !isTv() && closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
+            // The focus and the pointer open the same panel, in every layout; the pointer leaving folds it, the focus leaving folds it unless the pointer holds it.
+            onFocusIn={() => (again(), openPop())}
+            onFocusOut={(e) => !el.contains(e.relatedTarget as Node | null) && !el.matches(':hover') && closePop(e.relatedTarget as Node | null)}
+            onMouseEnter={() => !touch && openPop()}
+            onMouseLeave={(e) => closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();

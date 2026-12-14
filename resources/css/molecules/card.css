@@ -70,53 +70,46 @@ html[data-layout='tv'] .group:focus-within .poster {
 .scroller {
     position: relative;
 }
-/* The focused card makes room for its panel. A margin on it alone: a step along the row restyles two cards, where a rule on every card after it
-   restyled them all at each step. A margin also counts in the scrollable overflow of Chrome 61, so the last card's panel fits. */
-html[data-layout='tv'] .scroller > [data-pops]:focus-within {
+/* The open card makes room for its panel, whether the focus or the pointer opened it (Card.tsx). A margin on it alone: a step along the row
+   restyles two cards, where a rule on every card after it restyled them all at each step. A margin also counts in the scrollable overflow
+   of Chrome 61, so the last card's panel fits. */
+.scroller > [data-pops][data-open] {
     margin-right: var(--pop-grow, 0);
 }
-/* Pointer screens: the room moves from card to card at the pace of the panels, so the card under the pointer stays under it. */
-html:not([data-layout='tv']) .scroller > [data-pops] {
+/* Moved by the pointer, the room goes from card to card at the pace of the panels, so the card under the pointer stays under it; moved by
+   the keys, Row.tsx slides the cards instead. */
+.scroller[data-pointer] > [data-pops] {
     transition: margin-right 200ms ease-out;
 }
-html:not([data-layout='tv']) [data-pop] .card-pop[data-closing] {
+.scroller[data-pointer] .card-pop[data-closing] {
     animation-timing-function: ease-out;
 }
-/* Pointer screens: the open panel is the card. Its link spans the panel, so hover and click hold over it, and the actions sit at its foot. */
-html:not([data-layout='tv']) .scroller > [data-pops]:hover > .focusable {
+/* The open panel is the card. Its link spans the panel, so hover and click hold over it, and the actions sit at its foot. */
+.scroller > [data-pops][data-open] > .focusable {
     width: max(100%, var(--pop-w));
     height: max(100%, calc(var(--card-width) * var(--pop-h)));
 }
 /* The actions widen with the panel, at its pace: a jump to its full width showed them past it while it opened. */
-html:not([data-layout='tv']) .scroller > [data-pops] .card-actions {
+.scroller > [data-pops] .card-actions {
     width: calc(100% - 1rem);
     transition: width 200ms ease-out;
 }
-html:not([data-layout='tv']) .scroller > [data-pops]:hover .card-actions {
+.scroller > [data-pops][data-open] .card-actions {
     z-index: 2;
     width: calc(var(--pop-w) - 1rem);
     top: calc(var(--card-width) * var(--pop-h) - 2.625rem);
     bottom: auto;
 }
 /* The played mark would show through the panel's middle. */
-html:not([data-layout='tv']) .scroller > [data-pops]:hover .card-mark,
-html[data-layout='tv'] .scroller > [data-pops]:focus-within .card-mark {
+.scroller > [data-pops][data-open] .card-mark {
     visibility: hidden;
 }
-/* Pointer screens: the hovered card opens the panel (Card.tsx), with the same room. */
-html:not([data-layout='tv']) .scroller > [data-pops]:hover {
-    margin-right: var(--pop-grow, 0);
-}
-html:not([data-layout='tv']) .scroller > [data-pops]:hover > .card-caption {
-    width: var(--pop-w);
+/* The panel covers the picture only; the card's own caption widens under it. A second caption drawn in the panel cost a text raster per row entered.
+   Left-aligned in a row: a caption widening or narrowing keeps its text where it stands. */
+.scroller > [data-pops] > .card-caption {
     text-align: left;
 }
-/* The panel covers the picture only; the card's own caption widens under it. A second caption drawn in the panel cost a text raster per row entered. */
-/* Left-aligned in a row: a caption widening or narrowing keeps its text where it stands. */
-html[data-layout='tv'] .scroller > [data-pops] > .card-caption {
-    text-align: left;
-}
-html[data-layout='tv'] .scroller > [data-pops]:focus-within > .card-caption {
+.scroller > [data-pops][data-open] > .card-caption {
     width: var(--pop-w);
 }
 .card-pop {

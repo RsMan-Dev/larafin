@@ -77,12 +77,16 @@ export default function Row(props: {
         if (pop && popLeft !== undefined) glide(pop, popLeft - pop.getBoundingClientRect().left - (j > i ? dx : 0));
         for (const c of j > i ? kids.slice(i + 1, j + 1) : kids.slice(j + 1, i + 1)) glide(c, dx);
     };
-    const animate = (on: boolean) => {
+    // `pointer`: the room moves by a transition (card.css), at the pace of the panels, so the card under the pointer stays under it.
+    const animate = (on: boolean, pointer = false) => {
         clearTimeout(popTimer);
         box.toggleAttribute('data-pop', on);
-        if (on) popTimer = window.setTimeout(() => box.removeAttribute('data-pop'), 260);
+        box.toggleAttribute('data-pointer', on && pointer);
+        if (on) popTimer = window.setTimeout(() => (box.removeAttribute('data-pop'), box.removeAttribute('data-pointer')), 260);
     };
-    const across = (to: EventTarget | null) => isTv() && !(to && box.contains(to as Node));
+    const across = (to: EventTarget | null) => !(to && box.contains(to as Node));
+    // The focus landing on a card the pointer already opened (a click on it) moves nothing more.
+    const held = (e: FocusEvent) => !!cardOf(e.target)?.matches(':hover');
     // A held key may land on a skeleton: when the real cards take its place, the focus goes on to the first one.
     let handOn = false;
     // A held arrow nearing the last built card: the row builds on while the remote repeats, else the cursor stops there.
@@ -155,27 +159,27 @@ export default function Row(props: {
                     ref={(el) => {
                         box = el;
                         setScroller(el);
-                        el.addEventListener('keydown', () => isTv() && measure(), true);
-                        el.addEventListener('focusout', (e) => isTv() && !across(e.relatedTarget) && keep(e), true);
-                        // Pointer screens: the hovered card opens the same panel; its room opens and folds by a transition (card.css).
-                        el.addEventListener('mouseout', (e) => !isTv() && cardOf(e.target) && !cardOf(e.relatedTarget) && animate(true), true);
+                        el.addEventListener('keydown', measure, true);
+                        el.addEventListener('focusout', (e) => !across(e.relatedTarget) && keep(e), true);
+                        // The pointer leaving the cards folds the panel it opened; its room folds by a transition (card.css).
+                        el.addEventListener('mouseout', (e) => cardOf(e.target) && !cardOf(e.relatedTarget) && animate(true, true), true);
                         // Measured once its cards are laid out, not as it is created empty.
                         frame = requestAnimationFrame(update);
                     }}
                     onFocusIn={(e) => {
-                        if (isTv() && !across(e.relatedTarget)) shift(e);
-                        if (isTv() && !isHeld()) animate(across(e.relatedTarget));
-                        if (isTv() && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), true);
+                        if (!held(e) && !across(e.relatedTarget)) shift(e);
+                        if (!held(e) && !isHeld()) animate(across(e.relatedTarget));
+                        if (!held(e) && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), true);
                         const card = (e.target as Element).closest('.scroller > *');
                         handOn = (e.target as Element).matches('.skeleton');
                         pressing = !!card && Array.prototype.indexOf.call(box.children, card) >= shown() - 3;
                         if (pressing && !grow) grow = requestAnimationFrame(fill);
                     }}
-                    onMouseOver={(e) => !isTv() && cardOf(e.target) && cardOf(e.target) !== cardOf(e.relatedTarget) && animate(true)}
+                    onMouseOver={(e) => cardOf(e.target) && cardOf(e.target) !== cardOf(e.relatedTarget) && animate(true, true)}
                     onFocusOut={(e) => {
                         if (e.relatedTarget) handOn = false;
-                        if (isTv() && !isHeld()) animate(across(e.relatedTarget));
-                        if (isTv() && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), false);
+                        if (!held(e) && !isHeld()) animate(across(e.relatedTarget));
+                        if (!held(e) && !isHeld() && across(e.relatedTarget)) slide((e.target as Element).closest('.scroller > *'), false);
                     }}
                     onScroll={() => {
                         if (!frame) frame = requestAnimationFrame(update);
