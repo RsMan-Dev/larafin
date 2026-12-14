@@ -139,13 +139,13 @@ export default function Row(props: {
                             )}
                         </Show>
                     </h2>
-                    {/* A remote scrolls the row by moving through it: the chevrons would only catch Right at a row's end, and every move would measure them. */}
+                    {/* The arrows scroll a row by moving through it: the chevrons are the mouse's, hidden on TV and out of the arrows' way elsewhere. */}
                     <Show when={!isTv()}>
                         <div class="hidden space-x-2 md:flex">
-                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
+                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" tabindex={-1} aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
                                 <Icon name="chevron_left" />
                             </button>
-                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" data-nav aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
+                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" tabindex={-1} aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
                                 <Icon name="chevron_right" />
                             </button>
                         </div>

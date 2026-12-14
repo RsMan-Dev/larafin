@@ -12,7 +12,7 @@ const DIRS: Record<string, [number, number]> = {
 
 // Every control a remote must reach, not only the ones marked `data-nav`.
 const TARGETS =
-    '[data-nav]:not([disabled]), a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    '[data-nav]:not([disabled]), a[href]:not([tabindex="-1"]), button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const isField = (el: EventTarget | null): boolean =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(el.type));
@@ -92,9 +92,13 @@ const ruledOut = (root: ParentNode, cur: Element | null | undefined, [dx, dy]: [
     }
     // The next row up or down is still filling, with no card yet: the move waits for it instead of jumping past it.
     pending = !!first && first.matches('[data-filling]') && !first.querySelector(TARGETS);
+    // A lone control past that row (a button under the next one) is not nearer than the row's cards, however centred it stands.
+    const fr = first?.getBoundingClientRect();
+    beyond = fr ? (el) => !rowOf(el) && (dy > 0 ? el.getBoundingClientRect().top >= fr.bottom : el.getBoundingClientRect().bottom <= fr.top) : () => false;
     return out;
 };
 let pending = false;
+let beyond: (el: Element) => boolean = () => false;
 
 // shortcut: a sideways move within a row measures only its DOM neighbours, as a row lays its cards out in order; a wrapping grid wider than this would miss the line below.
 const WINDOW = 8;
@@ -151,7 +155,8 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
 }
 
 const follow = (el: HTMLElement, repeat: boolean) => {
-    const glide = isTv() && !el.closest(LAYERS);
+    // The arrows drive a keyboard as a remote, on every layout: the page glides and the cursor slides.
+    const glide = !el.closest(LAYERS);
     // Measured before the focus moves: after it, every read would restyle the cards it leaves and enters.
     if (glide) aimAt(el);
     // On TV a focused text field opens the on-screen keyboard: arrows only land on it, Enter opens it for typing.
@@ -163,7 +168,7 @@ const follow = (el: HTMLElement, repeat: boolean) => {
     el.focus({ preventScroll: true });
     if (glide) return;
     // A held key moves at once: queued smooth scrolls would lag behind the focus.
-    const smooth = isTv() && !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
+    const smooth = !repeat && localPref('enableSmoothScroll', 'true') !== 'false';
     el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
 };
 
@@ -267,7 +272,7 @@ function onKey(e: KeyboardEvent) {
     const all = [...root.querySelectorAll<HTMLElement>(TARGETS)];
     // Up from the page reaches the fixed header only once nothing of the page lies above: over the page, it stands nearer than the row above.
     const up = dir[1] < 0 && !!cur?.closest('main');
-    const among = (skip: Set<Element | null>) => all.filter((el) => !skip.has(rowOf(el)) && !(up && el.closest('header')));
+    const among = (skip: Set<Element | null>) => all.filter((el) => !skip.has(rowOf(el)) && !(up && el.closest('header')) && !beyond(el));
     // Only what lies on screen in that direction counts, never the document order.
     // Left or right with nothing on this line takes the nearest control that way above or below (a season list starting left of the buttons).
     const own = cur?.closest(ROW);
@@ -315,7 +320,7 @@ export function installNav(url: string) {
     if (path === navPath) return;
     navPath = path;
     // Here, not at import: the layout preference is per user, known only once the page's props are read.
-    if (isTv()) installCursor();
+    installCursor();
     clearTimeout(timer);
     stopGlides();
     pressed = false;

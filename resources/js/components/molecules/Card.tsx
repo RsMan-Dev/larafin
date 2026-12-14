@@ -246,14 +246,14 @@ export default function Card(props: {
                 {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
                 {/* A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
                 {acts && !active() && !isTv() && (
-                    <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:flex">
+                    <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
                         {playable(props.item) && (
                             <Link
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
                                 data-media={props.item.MediaType}
                                 class="btn icon h-[2.1rem] w-[2.1rem] border border-play-edge bg-play text-accent-on"
-                                data-nav
+                                tabindex={-1}
                                 aria-label={t('common.play')}
                             >
                                 <Icon name="play_arrow" />
@@ -271,7 +271,7 @@ export default function Card(props: {
                                     <button
                                         type="button"
                                         class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
-                                        data-nav
+                                        tabindex={-1}
                                         aria-label={t(label)}
                                         onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
                                     >

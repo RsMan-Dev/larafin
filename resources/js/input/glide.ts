@@ -69,7 +69,8 @@ function place() {
     }
     // `data-cursor-box="<id>"` on the control or an ancestor: a panel grown over it (an extension's preview) takes the ring, the focus stays.
     const named = el.closest<HTMLElement>('[data-cursor-box]')?.dataset.cursorBox;
-    const box = (named && document.getElementById(named)) || el.querySelector<HTMLElement>('.card-frame, [data-cursor]') || el;
+    // A card's link laid over the whole card (picture and caption) rings its picture only.
+    const box = (named && document.getElementById(named)) || el.querySelector<HTMLElement>('.card-frame, [data-cursor]') || (el.matches('.group > .focusable') && el.parentElement!.querySelector<HTMLElement>('.card-frame')) || el;
     // A panel inside a row's card (card-pop) rides the card: the ring lives in it and scrolls with it on the compositor.
     const card = box !== el ? box.closest<HTMLElement>('.scroller > *') : null;
     const cr = card?.getBoundingClientRect();
