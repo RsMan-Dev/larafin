@@ -80,7 +80,8 @@ export default function Hero(props: {
                         </Show>
                     </div>
                 )}
-                {it().Type === 'Episode' ? (
+                {/* as Jellyfin: an episode or a season under its series' name, the way back to the series */}
+                {(it().Type === 'Episode' || it().Type === 'Season') && item()?.SeriesId ? (
                     <>
                         <h1 class={TITLE}>
                             <Link href={`/web/items/${item()?.SeriesId}`} class="focusable rounded" data-nav>
@@ -88,10 +89,16 @@ export default function Hero(props: {
                             </Link>
                         </h1>
                         <p class="text-3xl font-semibold text-soft max-md:text-xl">
-                            <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
-                                {item()?.SeasonName}
-                            </Link>
-                            {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
+                            {it().Type === 'Season' ? (
+                                it().Name
+                            ) : (
+                                <>
+                                    <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
+                                        {item()?.SeasonName}
+                                    </Link>
+                                    {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
+                                </>
+                            )}
                         </p>
                     </>
                 ) : (
