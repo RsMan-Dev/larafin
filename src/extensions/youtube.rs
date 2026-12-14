@@ -66,6 +66,79 @@ pub async fn video(key: &str) -> Video {
     Video::Coming
 }
 
+/// What YouTube's search gave for an item: a trailer's key, nothing yet, or nothing that fits.
+pub enum Found {
+    Key(String),
+    Coming,
+    Missing,
+}
+
+/// A trailer YouTube's search finds for an item TMDB has none for: searched once in the background, kept, and tried again
+/// after a day when nothing fitted. `titles` are the item's names, `query` what follows the first in the search.
+pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
+    let dir = dir().join("search");
+    let file = dir.join(item);
+    if let Ok(meta) = tokio::fs::metadata(&file).await {
+        let key = tokio::fs::read_to_string(&file).await.unwrap_or_default();
+        if valid(key.trim()) {
+            return Found::Key(key.trim().to_owned());
+        }
+        if meta.modified().ok().and_then(|at| at.elapsed().ok()).is_some_and(|age| age < RETRY) {
+            return Found::Missing;
+        }
+    }
+    let running = format!("youtube-search:{item}");
+    if super::RUNNING.lock().unwrap().insert(running.clone()) {
+        laravel::task::spawn(async move {
+            let _running = super::Running(running);
+            let key = find(&titles, &query).await.unwrap_or_else(|error| {
+                tracing::warn!(%error, "YouTube search failed");
+                None
+            });
+            drop(tokio::fs::create_dir_all(&dir).await);
+            drop(tokio::fs::write(&file, key.unwrap_or_default()).await);
+        });
+    }
+    Found::Coming
+}
+
+async fn find(titles: &[String], query: &str) -> Result<Option<String>, String> {
+    let config = laravel::config().section::<Transcoding>().clone();
+    let mut command = tokio::process::Command::new(&config.yt_dlp);
+    command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]);
+    // Plain words: a leading `-` would exclude the word from the search.
+    command.arg(format!("ytsearch5:{} {query}", plain(titles.first().map_or("", String::as_str))));
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
+    if !done.status.success() {
+        return Err(String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect());
+    }
+    Ok(pick(&String::from_utf8_lossy(&done.stdout), titles))
+}
+
+/// The first result as short as a trailer whose title names the item: an episode, an interview or another title is left.
+fn pick(results: &str, titles: &[String]) -> Option<String> {
+    let names: Vec<String> = titles.iter().map(|t| format!(" {} ", plain(t))).filter(|t| t.trim() != "").collect();
+    let short: Vec<(&str, String)> = results
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.splitn(3, '\t');
+            let (key, duration, title) = (parts.next()?, parts.next()?, parts.next()?);
+            let seconds: f64 = duration.parse().ok()?;
+            (valid(key) && (15.0..=300.0).contains(&seconds)).then(|| (key, format!(" {} ", plain(title))))
+        })
+        .collect();
+    // A title in another language than the item's ("Reincarnated as a Sword") still says what it is.
+    let trailer = |title: &str| [" trailer ", " bande annonce ", " teaser ", " pv ", "予告"].iter().any(|w| title.contains(w));
+    let named = short.iter().find(|(_, title)| names.iter().any(|n| title.contains(n.as_str())));
+    named.or_else(|| short.iter().find(|(_, title)| trailer(title))).map(|(key, _)| (*key).to_owned())
+}
+
+/// Lowercase words, punctuation dropped: "TSUKIMICHI -Moonlit Fantasy-" is "tsukimichi moonlit fantasy".
+fn plain(text: &str) -> String {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ")
+}
+
 async fn download(dir: &Path, key: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let config = laravel::config().section::<Transcoding>().clone();
@@ -118,5 +191,14 @@ mod tests {
     fn only_youtube_s_word_makes_a_video_gone() {
         assert!(super::gone("ERROR: [youtube] CycCFqSRSiI: This video is unavailable"));
         assert!(!super::gone("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
+    }
+
+    #[test]
+    fn a_search_keeps_the_first_short_video_naming_the_item() {
+        let results = "aaaaaaaaaaa\t2117\tHot Ones : an interview\nbbbbbbbbbbb\t74\tBande-annonce de Sacred Lies\nccccccccccc\t96\tÀ FEU DOUX - BANDE-ANNONCE\n";
+        assert_eq!(super::pick(results, &["À feu doux".into()]).as_deref(), Some("ccccccccccc"));
+        assert_eq!(super::pick(results, &["Sacrée galère".into()]).as_deref(), Some("bbbbbbbbbbb"));
+        assert_eq!(super::pick("aaaaaaaaaaa\t2117\tHot Ones trailer\n", &["Hot Ones".into()]), None);
+        assert_eq!(super::plain("TSUKIMICHI -Moonlit Fantasy-"), "tsukimichi moonlit fantasy");
     }
 }

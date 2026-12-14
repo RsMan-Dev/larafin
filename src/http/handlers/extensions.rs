@@ -13,6 +13,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::extensions::{self, Caller, HostRequest, Manifest, calls, youtube};
+use laravel::config::Section;
+use crate::config::server::Server;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -134,6 +136,27 @@ pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)):
         }
         youtube::Video::Coming => Ok(StatusCode::ACCEPTED.into_response()),
         youtube::Video::Missing => Err(laravel::abort(404)),
+    }
+}
+
+/// `GET /extensions/{id}/youtube/search/{item}`: a trailer YouTube's search finds for an item, as its key; 202 while it
+/// searches, 404 when nothing fits.
+pub async fn youtube_search(Authenticated(me): Authenticated<User>, Params((id, item)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
+    extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).ok_or_else(|| laravel::abort(404))?;
+    let item = crate::jellyfin::api::extras::visible(&me, &item).await?;
+    let french = crate::jellyfin::api::metadata::language(&server).await?.starts_with("fr");
+    let words = match (item.kind == "Series", french) {
+        (true, true) => "série bande annonce",
+        (true, false) => "series trailer",
+        (false, true) => "bande annonce",
+        (false, false) => "trailer",
+    };
+    let query = format!("{} {words}", item.year.map(|y| y.to_string()).unwrap_or_default());
+    let titles = std::iter::once(item.name.clone()).chain(item.original_title.clone()).collect();
+    match youtube::search(&item.id.simple().to_string(), titles, query).await {
+        youtube::Found::Key(key) => Ok(key.into_response()),
+        youtube::Found::Coming => Ok(StatusCode::ACCEPTED.into_response()),
+        youtube::Found::Missing => Err(laravel::abort(404)),
     }
 }
 

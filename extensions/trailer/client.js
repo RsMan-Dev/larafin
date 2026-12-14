@@ -1,7 +1,8 @@
 // Trailer played in a card while focus or the pointer stays on it: one at a time in the page.
-const TYPES = ['Movie', 'Series', 'Episode'];
+const TYPES = ['Movie', 'Series'];
 const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
+const asked = new Set(); // items already searched on YouTube in this page
 let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
 
@@ -21,10 +22,20 @@ function trailer(host, id) {
                 return found.map((t) => KEY.exec(t.Url || '')).filter(Boolean).map((hit) => hit[1]);
             })
             .catch((error) => (console.error('trailer', error), []));
-        const key = Promise.all([local, youtube]).then(([own, remote]) => [...own, ...remote]);
+        const key = Promise.all([local, youtube]).then(([own, remote]) => [...own, ...remote]).then((all) => (all.length ? all : searched(host, id)));
         cache.set(id, key);
     }
     return cache.get(id);
+}
+
+/** A trailer YouTube's search finds for an item with none that plays, once per page; while the server searches, the next hover asks again. */
+function searched(host, id) {
+    asked.add(id);
+    return host
+        .api(`/extensions/${host.id}/youtube/search/${id}`)
+        .then((r) => (r.status === 200 ? r.text() : (r.status === 202 && (asked.delete(id), cache.delete(id)), '')))
+        .then((key) => (/^[\w-]{11}$/.test(key) ? [key] : []))
+        .catch(() => []);
 }
 
 const ratios = new Map();
@@ -174,7 +185,7 @@ export default function (host) {
     host.slot('card.media', (el, item) => {
         const root = el.closest('.group');
         if (!item || !root || !TYPES.includes(item.Type)) return;
-        const id = item.Type === 'Episode' ? item.SeriesId : item.Id;
+        const id = item.Id;
         if (!id) return;
         let timer = 0;
         let live = false;
@@ -191,7 +202,10 @@ export default function (host) {
         };
         const play = () => {
             timer = 0;
-            trailer(host, id).then((keys) => {
+            trailer(host, id)
+                // Trailers found gone on an earlier hover leave the list empty: YouTube's search comes next.
+                .then((keys) => (keys.length || asked.has(id) ? keys : searched(host, id).then((more) => (keys.push(...more), keys))))
+                .then((keys) => {
                 if (!keys.length || !live || playing || key) return;
                 const media = root.querySelector('.card-pop-media');
                 if (!media) return;
@@ -223,9 +237,11 @@ export default function (host) {
                 };
                 const fail = () => {
                     keys.splice(keys.indexOf(key), 1);
-                    if (!keys.length || !playing) return unplay();
-                    key = keys[0];
-                    attempt();
+                    if (!playing) return unplay();
+                    if (keys.length) return (key = keys[0]), attempt();
+                    // Every trailer TMDB gave is gone: YouTube's search may still find one.
+                    if (asked.has(id)) return unplay();
+                    searched(host, id).then((more) => (more.length && playing && live ? (keys.push(...more), (key = keys[0]), attempt()) : unplay()));
                 };
                 attempt();
                 playing = true;
