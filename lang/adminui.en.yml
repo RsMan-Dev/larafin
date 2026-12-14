@@ -29,6 +29,7 @@ sessions:
   send: Send
 storage:
   title: Storage
+  pathsTitle: Paths and storage
   programData: Program data
   web: Web folder
   imageCache: Image cache

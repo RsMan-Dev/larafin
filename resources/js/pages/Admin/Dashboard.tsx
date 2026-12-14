@@ -14,15 +14,19 @@ export default function Dashboard() {
     const [info] = createResource(() => System_info());
 
     return (
-        <AdminLayout section="dashboard" title={t('admin.dashboard.title')}>
-            <div class="grid items-start gap-6 lg:grid-cols-2">
-                <ServerCard info={info} />
-                <ItemCounts />
-                <ActiveDevices />
-                <RunningTasks />
-                <Alerts />
-                <RecentActivity />
-                <Paths info={info} />
+        <AdminLayout wide section="dashboard" title={t('admin.dashboard.title')}>
+            <div class="lg:flex">
+                <div class="grid min-w-0 flex-1 items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">
+                    <ServerCard info={info} />
+                    <ItemCounts />
+                    <RunningTasks />
+                    <Alerts />
+                    <RecentActivity />
+                    <Paths info={info} />
+                </div>
+                <div class="mt-6 lg:mt-0 lg:ml-6 lg:w-96 lg:shrink-0">
+                    <ActiveDevices />
+                </div>
             </div>
         </AdminLayout>
     );

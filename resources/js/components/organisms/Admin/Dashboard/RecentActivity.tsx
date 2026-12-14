@@ -11,7 +11,7 @@ import { SEVERITY_ICON, relative } from '../shared';
 export default function RecentActivity() {
     const [activity] = createResource(() => Dashboard_activity({ query: { limit: 7, hasUserId: true } }));
     return (
-        <section class="dashboard-card">
+        <section class="dashboard-card 2xl:row-span-2">
             <h2 class="section-title">{t('admin.dashboard.recentActivity')}</h2>
             <Alert text={activity.error && message(activity.error)} />
             <ul class="grid gap-4">

@@ -29,6 +29,7 @@ sessions:
   send: Envoyer
 storage:
   title: Stockage
+  pathsTitle: Chemins et stockage
   programData: Données du programme
   web: Dossier web
   imageCache: Cache des images
