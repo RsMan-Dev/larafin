@@ -67,7 +67,7 @@ pub(crate) async fn visible_year(user: &User, id: Uuid) -> laravel::Result<Optio
     if restricted(user) {
         visible = visible.filter(super::items::visible(user).await?);
     }
-    Ok((visible.count().await? > 0).then_some(year))
+    Ok(visible.exists().await?.then_some(year))
 }
 
 /// What `GET /items/suggestions` reads: Jellyfin's `mediaType` and `type` filters, a window and whether to count.

@@ -373,7 +373,7 @@ const LIBRARY_CHILDREN_KEY: &str = "jellyfin.library_children";
 /// The number of top-level children per library: the model query has no group_by or aggregate select. Cached a minute;
 /// a scan or a library change forgets it.
 async fn library_children() -> laravel::Result<HashMap<Uuid, i64>> {
-    let rows = laravel::cache::store("memory")?.remember(LIBRARY_CHILDREN_KEY, 1.minutes(), || async {
+    laravel::cache::store("memory")?.remember(LIBRARY_CHILDREN_KEY, 1.minutes(), || async {
         Ok(db::table("items")
             .select(("library_id", col("*").count().alias("children")))
             .filter(col("parent_id").is_null() & col("owner_id").is_null() & !col("library_id").is_null())
@@ -382,9 +382,8 @@ async fn library_children() -> laravel::Result<HashMap<Uuid, i64>> {
             .await?
             .into_iter()
             .map(|c| (c.library_id, c.children))
-            .collect::<Vec<_>>())
-    }).await?;
-    Ok(rows.into_iter().collect())
+            .collect::<HashMap<_, _>>())
+    }).await
 }
 
 /// Forgets the child counts of the libraries, after a scan or a library created or removed.
@@ -778,7 +777,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
             _ => continue,
         };
         conds.push(sql);
-        if let (true, Some(document)) = (dedicated, document) { engine.push(document); }
+        if let Some(document) = document.filter(|_| dedicated) { engine.push(document); }
     }
     let complete = conds.len() == engine.len();
     Ok((conds, engine, complete))

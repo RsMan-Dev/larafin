@@ -258,10 +258,7 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
         text => text.to_owned(),
     };
     let (name, category) = (strings::server(name, &[]).await?, strings::server(category, &[]).await?);
-    let progress_key = task_work::progress_key(id);
-    let (progress, run_outcome) = tokio::try_join!(laravel::cache::get::<f64>(&progress_key), async {
-        if job == "RunTask" { laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await } else { Ok(None) }
-    })?;
+    let progress: Option<f64> = laravel::cache::get(&task_work::progress_key(id)).await?;
     let queued = progress.is_some() || queued_payloads().await?.iter().any(|payload| of_task(payload, id, job));
     let state = match queued {
         false => "Idle",
@@ -279,7 +276,7 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
         None => Shown::Default(triggers),
     };
     let outcome = match job {
-        "RunTask" => run_outcome,
+        "RunTask" => laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await?,
         _ => stored.last_run.get(id).copied().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
             start_time_utc: at.to_string(),
             end_time_utc: at.to_string(),
