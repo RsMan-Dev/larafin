@@ -1,0 +1,4 @@
+/* A small link to a genre, a studio, an external page. */
+.tag {
+    @apply rounded-md bg-raised px-2 py-0.5 text-sm font-semibold text-soft;
+}

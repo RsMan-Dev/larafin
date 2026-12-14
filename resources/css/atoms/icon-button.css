@@ -1,0 +1,4 @@
+/* Previous/next step button, its size set over .icon. */
+.icon-button {
+    @apply h-9.5 w-9.5 text-white disabled:opacity-40;
+}

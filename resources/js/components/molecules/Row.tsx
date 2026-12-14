@@ -128,8 +128,8 @@ export default function Row(props: {
         <Show when={props.items.length > 0}>
             {/* No content-visibility: a skipped row styles all its cards at once, the moment it scrolls into view. */}
             <section ref={props.ref} class="mt-2 mb-4">
-                <div class="flex items-center justify-between pt-[0.75rem] pb-[0.3rem]">
-                    <h2 class="text-[1.5rem] font-semibold">
+                <div class="flex items-center justify-between pt-3 pb-1">
+                    <h2 class="text-2xl font-semibold">
                         <Show when={!isTv() && props.href} fallback={props.title}>
                             {(href) => (
                                 <Link href={href()} class="focusable inline-flex items-center space-x-2 rounded" data-nav>
@@ -142,10 +142,10 @@ export default function Row(props: {
                     {/* The arrows scroll a row by moving through it: the chevrons are the mouse's, hidden on TV and out of the arrows' way elsewhere. */}
                     <Show when={!isTv()}>
                         <div class="hidden space-x-2 md:flex">
-                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" tabindex={-1} aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
+                            <button type="button" class="icon icon-button" tabindex={-1} aria-label={t('common.previous')} disabled={atStart()} onClick={() => step(-1)}>
                                 <Icon name="chevron_left" />
                             </button>
-                            <button type="button" class="icon h-[2.35rem] w-[2.35rem] text-white disabled:opacity-40" tabindex={-1} aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
+                            <button type="button" class="icon icon-button" tabindex={-1} aria-label={t('common.next')} disabled={atEnd()} onClick={() => step(1)}>
                                 <Icon name="chevron_right" />
                             </button>
                         </div>
@@ -180,7 +180,7 @@ export default function Row(props: {
                     // While cards (or skeletons) are still joining, the row keeps a full row's height: growing, it would shift and re-raster the page below.
                     data-filling={shown() < Math.min(want(), props.items.length) || (props.card && props.shape) ? (props.shape ?? 'cards') : undefined}
                     // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
-                    class={`scroller flex space-x-[0.75rem] overflow-x-auto py-[0.375rem] ${isTv() ? '-mx-[0.375rem] px-[0.375rem]' : 'snap-x snap-proximity [&>*]:snap-start'}`}
+                    class={`scroller rail ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
                     <For each={props.items.slice(0, shown())}>
                         {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}

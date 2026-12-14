@@ -59,7 +59,7 @@ export default function Info(props: { item: Entry }) {
                                 href={l.Url}
                                 target="_blank"
                                 rel="noopener"
-                                class="focusable rounded-[0.33rem] bg-raised px-[0.4rem] py-[0.1rem] text-[0.92rem] font-semibold text-soft mb-2"
+                                class="tag focusable mb-2"
                                 data-nav
                             >
                                 {l.Name}
@@ -69,19 +69,19 @@ export default function Info(props: { item: Entry }) {
                 </div>
             </Show>
             {/* items-start: a short table must not stretch to the stream pickers' height. */}
-            <div class="grid items-start gap-[1.5rem] md:grid-cols-2">
+            <div class="grid items-start gap-6 md:grid-cols-2">
                 {rows().length > 0 && (
                     <dl class="surface overflow-hidden text-sm">
                         <For each={rows()}>
                             {([label, list]) => (
-                                <div class="flex items-center justify-between space-x-4 border-b border-line px-[0.9rem] py-[0.5rem] last:border-b-0">
+                                <div class="flex items-center justify-between space-x-4 border-b border-line px-3.5 py-2 last:border-b-0">
                                     <dt class="font-semibold text-soft">{label}</dt>
                                     <dd class="flex flex-wrap justify-end gap-2">
                                         <For each={list}>
                                             {(x) => (
                                                 <Link
                                                     href={`/web/items/${x.Id ?? ''}`}
-                                                    class="focusable rounded-[0.33rem] bg-raised px-[0.5rem] py-[0.15rem] font-semibold text-soft"
+                                                    class="tag focusable"
                                                     data-nav
                                                 >
                                                     {x.Name}

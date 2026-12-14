@@ -93,7 +93,7 @@ export default function Stats(props: { video: HTMLVideoElement; item: Item | Cha
             <div class="flex items-start">
             <For each={sections()}>
                 {(s) => (
-                    <section class="w-[22rem]">
+                    <section class="w-88">
                         <h3 class="label px-4 pt-4">{s.title}</h3>
                         <dl>
                             <For each={s.rows}>

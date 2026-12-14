@@ -90,7 +90,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                 <>
                     <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
                     <Alert text={error()} />
-                    <div class="relative -mt-[5.5rem]">
+                    <div class="relative -mt-22">
                         <Show when={backdrop(it())}>
                             {(src) => (
                                 <img

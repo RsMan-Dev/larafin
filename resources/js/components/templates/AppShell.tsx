@@ -80,7 +80,7 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
                             <Link
                                 href={tab.href}
                                 ref={(el) => tab.current && queueMicrotask(() => el.scrollIntoView({ block: 'nearest', inline: 'center' }))}
-                                class="nav-link mx-2 my-1 flex h-[2.5rem] shrink-0 items-center"
+                                class="nav-link mx-2 my-1 flex h-10 shrink-0 items-center"
                                 data-nav
                                 aria-current={tab.current ? 'page' : undefined}
                             >
@@ -143,7 +143,7 @@ export default function AppShell(props: {
                           : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)',
                 }}
             >
-                <div class="flex h-[5rem] items-center px-4">
+                <div class="flex h-20 items-center px-4">
                     <div class="flex items-center space-x-1">
                         {(props.back || isTv()) && (
                             <>
@@ -168,7 +168,7 @@ export default function AppShell(props: {
                                 </Link>
                             }
                         >
-                            <h1 class="ml-2 truncate text-[1.17rem] font-normal">{props.title}</h1>
+                            <h1 class="ml-2 truncate text-lg font-normal">{props.title}</h1>
                         </Show>
                     </div>
                     <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
@@ -182,7 +182,7 @@ export default function AppShell(props: {
                         </Link>
                         <Link
                             href="/web/preferences"
-                            class="focusable mr-4 ml-1 grid h-[2rem] w-[2rem] place-items-center rounded-full border border-line"
+                            class="focusable mr-4 ml-1 grid h-8 w-8 place-items-center rounded-full border border-line"
                             data-nav
                             aria-label={t('app.shell.preferences')}
                         >
@@ -201,7 +201,7 @@ export default function AppShell(props: {
                 </Show>
             </header>
 
-            <main class={`anim-fade px-[3.3vw] pt-[5.5rem] pb-12 ${props.tabs ? 'max-md:pt-[8.75rem]' : ''}`}>{props.children}</main>
+            <main class={`anim-fade px-[3.3vw] pt-22 pb-12 ${props.tabs ? 'max-md:pt-35' : ''}`}>{props.children}</main>
             <AudioBar />
 
             <div

@@ -15,12 +15,12 @@ export default function Cast(props: { people: Person[]; title?: string }) {
             {
         props.people.length > 0 && (
             <section class="mb-10">
-                <h2 class="pt-3 pb-[0.3rem] text-[1.5rem] font-semibold">{props.title ?? t('item.details.cast.title')}</h2>
-                <ul class="scroller flex space-x-3 overflow-x-auto py-1.5">
+                <h2 class="pt-3 pb-1 text-2xl font-semibold">{props.title ?? t('item.details.cast.title')}</h2>
+                <ul class="scroller rail">
                     <For each={props.people}>
                         {(p) => (
                             <li>
-                                <Link href={`/web/items/${p.Id}`} class="focusable flex w-[11.5rem] shrink-0 flex-col max-md:w-[6.75rem]" data-nav>
+                                <Link href={`/web/items/${p.Id}`} class="focusable flex w-46 shrink-0 flex-col max-md:w-27" data-nav>
                                     <div class="rounded-2xl" data-cursor>
                                         <Show
                                             when={p.PrimaryImageTag}
@@ -39,7 +39,7 @@ export default function Cast(props: { people: Person[]; title?: string }) {
                                         </Show>
                                     </div>
                                     <span class="mt-3 truncate text-center">{p.Name}</span>
-                                    <span class="truncate text-center text-[0.86rem] text-muted">{p.Role || p.Type}</span>
+                                    <span class="truncate text-center text-sm text-muted">{p.Role || p.Type}</span>
                                 </Link>
                             </li>
                         )}

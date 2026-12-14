@@ -25,7 +25,7 @@ const initial = (name: string) => {
     const c = name.normalize('NFD').charAt(0).toLowerCase();
     return c >= 'a' && c <= 'z' ? c.toUpperCase() : c < 'a' ? '#' : '';
 };
-const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-[0.6rem] [&>*]:!w-full [&>*]:[content-visibility:auto] [&>*]:[contain-intrinsic-size:auto_20rem]';
+const GRID = 'grid grid-cols-3 gap-x-2 gap-y-4 md:gap-x-2.5 [&>*]:!w-full [&>*]:[content-visibility:auto] [&>*]:[contain-intrinsic-size:auto_20rem]';
 // Whole class names: UnoCSS only generates the classes it finds literally in the source.
 const COLUMNS: Record<CardLook['shape'], string> = {
     portrait: 'md:grid-cols-[repeat(auto-fill,minmax(var(--card-portrait),1fr))]',

@@ -27,7 +27,7 @@ export const canRate = (item: Entry): boolean => !!item.UserData && !UNRATABLE.i
 const action = (icon: string, label: string, on: boolean | undefined, click: () => void) => (
     <button
         type="button"
-        class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
+        class={`icon h-8.5 w-8.5 [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on ? 'text-accent' : 'text-white'}`}
         data-nav
         aria-label={t(label)}
         onClick={click}
@@ -88,7 +88,7 @@ export default function ListRow(props: {
             />
             <div class="pointer-events-none relative flex min-w-0 flex-1 items-center space-x-3">
                 {kind !== 'none' && (
-                    <div class={`relative shrink-0 overflow-hidden rounded bg-raised ${kind === 'large' ? 'h-[5.625rem] w-40' : 'h-12 w-12'}`}>
+                    <div class={`relative shrink-0 overflow-hidden rounded bg-raised ${kind === 'large' ? 'h-22.5 w-40' : 'h-12 w-12'}`}>
                         <Show when={failed() ? null : imageUrl(props.item, props.imageKind ?? 'Primary', kind === 'large' ? 400 : 200)}>
                             {(s) => <img src={s()} alt="" loading="lazy" class="h-full w-full object-cover" onError={() => setFailed(true)} />}
                         </Show>

@@ -1,0 +1,4 @@
+/* Reader page-turn button: a round icon pinned to the page edge. */
+.pdf-nav {
+    @apply h-9.5 w-9.5 pointer-events-auto bg-black/50 text-white fixed;
+}

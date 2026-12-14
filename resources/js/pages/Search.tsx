@@ -65,7 +65,7 @@ function Suggestions() {
 
     return (
         <section>
-            <h2 class="mb-4 text-[1.4rem] font-semibold">{t('app.search.suggestions')}</h2>
+            <h2 class="mb-4 text-2xl font-semibold">{t('app.search.suggestions')}</h2>
             <ul class="flex flex-col space-y-3 text-lg">
                 <For each={items() ?? []}>
                     {(item) => (

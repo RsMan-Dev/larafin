@@ -15,9 +15,9 @@ html[data-layout='tv'] .card-frame {
     background-color: rgb(var(--c-panel));
 }
 .nav-cursor {
-    position: fixed;
-    top: 0;
-    left: 0;
+    position: absolute;
+    /* It lies among a row's cards: no gap a row sets between its children applies. */
+    margin: 0 !important;
     z-index: 2147483647;
     pointer-events: none;
     outline: 3px solid rgb(var(--c-fg));

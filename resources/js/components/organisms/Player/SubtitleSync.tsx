@@ -11,7 +11,7 @@ export default function SubtitleSync(props: { value: number; onChange: (sec: num
         <div
             role="dialog"
             aria-label={t('player.sync.title')}
-            class="popover absolute inset-x-0 bottom-40 mx-auto flex w-[32rem] max-w-[90vw] items-center space-x-3"
+            class="popover absolute inset-x-0 bottom-40 mx-auto flex w-128 max-w-[90vw] items-center space-x-3"
         >
             <button type="button" data-nav class="bare focusable h-12 w-12 rounded" aria-label={t('player.sync.earlier')} onClick={() => props.onChange(offsetAt(props.value - OFFSET_STEP))}>
                 -

@@ -1,0 +1,12 @@
+/* A row of cards that scrolls sideways. It clips, so it keeps room for the focus ring (3px outline, 3px offset) on every side;
+   the negative margin keeps the cards where they were. */
+.rail {
+    display: flex;
+    overflow-x: auto;
+    padding: 0.5rem;
+    margin: -0.125rem -0.5rem;
+    scroll-padding-inline: 0.5rem;
+}
+.rail > * + * {
+    margin-left: 0.75rem;
+}

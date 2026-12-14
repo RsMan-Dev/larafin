@@ -667,7 +667,7 @@ export default function Player(props: PlayerProps) {
             <Show when={error()}>
                 {(msg) => (
                     <div class="absolute inset-0 grid place-items-center bg-black/70">
-                        <div role="alert" class="surface anim-pop w-[28rem] max-w-[90vw] space-y-4 p-6 text-center">
+                        <div role="alert" class="surface anim-pop w-112 max-w-[90vw] space-y-4 p-6 text-center">
                             <h2 class="text-xl font-medium">{t('player.error.title')}</h2>
                             <p>{t('player.error.body')}</p>
                             <p class="text-xs text-muted">{msg()}</p>

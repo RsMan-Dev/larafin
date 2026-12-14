@@ -127,11 +127,11 @@ export default function Pager<T>(props: {
             </div>
             {props.controls !== false && (
                 <div class="pointer-events-none absolute inset-x-0 top-1/2 flex justify-between px-2">
-                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.next' : 'common.previous')}
+                    <button type="button" class="icon h-9.5 w-9.5 pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.next' : 'common.previous')}
                         disabled={props.rtl ? props.index >= last() : props.index <= 0} onClick={() => step(-1)}>
                         <Icon name="chevron_left" />
                     </button>
-                    <button type="button" class="icon h-[2.35rem] w-[2.35rem] pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.previous' : 'common.next')}
+                    <button type="button" class="icon h-9.5 w-9.5 pointer-events-auto bg-black/50 text-white" data-nav aria-label={t(props.rtl ? 'common.previous' : 'common.next')}
                         disabled={props.rtl ? props.index <= 0 : props.index >= last()} onClick={() => step(1)}>
                         <Icon name="chevron_right" />
                     </button>

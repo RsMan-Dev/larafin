@@ -6,8 +6,8 @@ import { t } from '../../../lib/i18n';
 
 function Row(props: { label: string; children: JSX.Element }) {
     return (
-        <label class="flex items-center space-x-[1rem] py-[0.4rem]">
-            <span class="w-[6rem] shrink-0 font-semibold text-soft">{props.label}</span>
+        <label class="flex items-center space-x-4 py-1.5">
+            <span class="w-24 shrink-0 font-semibold text-soft">{props.label}</span>
             {props.children}
         </label>
     );
@@ -26,7 +26,7 @@ export default function Sources(props: { item: Entry }) {
         <>
             {
         streams('Video').length + streams('Audio').length + streams('Subtitle').length > 0 && (
-            <div class="surface overflow-hidden p-[1rem] text-sm">
+            <div class="surface overflow-hidden p-4 text-sm">
                 {sources().length > 1 && (
                     <Row label={t('item.details.sources.version')}>
                         <select

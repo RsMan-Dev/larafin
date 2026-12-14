@@ -36,7 +36,7 @@ export default function SyncPlayButton(props: { class: string }) {
             {open() && (
                 <>
                     <div class="fixed inset-0 z-50" onClick={() => setOpen(false)} />
-                    <div ref={(el) => (menu = el)} class="popover anim-pop fixed top-[4.5rem] right-4 z-50 w-72" role="menu">
+                    <div ref={(el) => (menu = el)} class="popover anim-pop popover-place" role="menu">
                         <Show
                             when={group()}
                             fallback={

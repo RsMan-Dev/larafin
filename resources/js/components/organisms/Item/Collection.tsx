@@ -76,7 +76,7 @@ export function Playlist(props: { id: string }) {
     return (
         <Show when={items()?.length}>
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.collection.content')}</h2>
+                <h2 class="mb-3 text-2xl font-semibold">{t('item.details.collection.content')}</h2>
                 <ol class="divide-y divide-line" ref={(el) => onCleanup(reorderable(el, { handle: '[data-handle]', item: 'li', onDrop: move }))}>
                     <For each={items()}>
                         {(entry, i) => (

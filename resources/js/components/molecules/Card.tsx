@@ -146,7 +146,7 @@ export default function Card(props: {
         !library && (
             <div class="card-caption mt-3 px-2 text-center">
                 {(look() ? look()!.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
-                {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-[0.86rem] text-muted">{yearLine(props.item)}</div>}
+                {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-sm text-muted">{yearLine(props.item)}</div>}
             </div>
         );
     // Without an image the name stays in the caption; with one, a framed look may move it onto the picture.
@@ -252,7 +252,7 @@ export default function Card(props: {
                                 href={`/web/items/${props.item.Id}/play`}
                                 data-ticks={info().PlaybackPositionTicks}
                                 data-media={props.item.MediaType}
-                                class="btn icon h-[2.1rem] w-[2.1rem] border border-play-edge bg-play text-accent-on"
+                                class="btn icon h-8.5 w-8.5 border border-play-edge bg-play text-accent-on"
                                 tabindex={-1}
                                 aria-label={t('common.play')}
                             >
@@ -270,7 +270,7 @@ export default function Card(props: {
                                 {([icon, label, on, toggle]) => (
                                     <button
                                         type="button"
-                                        class={`icon h-[2.1rem] w-[2.1rem] [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
+                                        class={`icon h-8.5 w-8.5 [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
                                         tabindex={-1}
                                         aria-label={t(label)}
                                         onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}

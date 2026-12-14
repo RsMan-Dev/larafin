@@ -16,7 +16,7 @@ export default function Shelf(props: {
     return <>{props.grid ? (
             !!res()?.length && (
                 <section class="mb-10">
-                    <h2 class="mb-3 text-[1.4rem] font-semibold">{props.title}</h2>
+                    <h2 class="mb-3 text-2xl font-semibold">{props.title}</h2>
                     <Grid items={res() ?? []} shape={props.shape} />
                 </section>
             )

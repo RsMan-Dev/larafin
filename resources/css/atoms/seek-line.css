@@ -1,0 +1,4 @@
+/* Thin seek line centred on the OSD track. */
+.seek-line {
+    @apply absolute inset-x-0 top-1/2 -mt-0.5 h-1;
+}

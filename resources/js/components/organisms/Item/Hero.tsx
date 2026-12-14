@@ -12,8 +12,8 @@ import { openItemMenu } from '../ItemMenu/open';
 import Slot from '../../../extensions/Slot';
 import '../../../platform/playLink';
 
-const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
-const TITLE = 'pb-[1.15rem] text-[4rem] leading-tight font-extralight text-white max-md:text-[2.4rem]';
+const PLAY = 'focusable flex h-12 items-center rounded-full border border-line bg-soft px-6.5 font-semibold text-black';
+const TITLE = 'pb-4.5 text-6xl leading-tight font-extralight text-white max-md:text-4xl';
 // Fields that only some entry kinds declare; the others have none.
 const isFolder = (e: Entry) => ('IsFolder' in e ? e.IsFolder : false);
 const canDownload = (e: Entry) => ('CanDownload' in e ? e.CanDownload : false);
@@ -53,12 +53,12 @@ export default function Hero(props: {
     return (
         <section class="relative">
             <div
-                class={`flex flex-col items-center text-center ${props.backdrop ? 'pt-[59vh] md:pt-[calc(59vh+2.6rem)]' : 'pt-[7.9rem]'}`}
+                class={`flex flex-col items-center text-center ${props.backdrop ? 'pt-[59vh] md:pt-[calc(59vh+2.6rem)]' : 'pt-31.5'}`}
             >
                 {/* without a backdrop Jellyfin shows a wide, square or book item's own image card above the title */}
                 {!props.backdrop && (wide() || square() || book()) && (
                     <div
-                        class={`card-frame relative mb-[0.5rem] grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-[13.1rem] w-[13.1rem] max-md:h-[7.75rem] max-md:w-[7.75rem]' : book() ? 'h-[13.1rem] w-[8.75rem] max-md:h-[7.75rem] max-md:w-[5.2rem]' : 'h-[13.1rem] w-[23.3rem] max-md:h-[7.75rem] max-md:w-[13.1rem]'}`}
+                        class={`card-frame relative mb-2 grid max-w-[90vw] place-items-center overflow-hidden rounded-2xl border border-edge ${square() ? 'h-52.5 w-52.5 max-md:h-31 max-md:w-31' : book() ? 'h-52.5 w-35 max-md:h-31 max-md:w-21' : 'h-52.5 w-93 max-md:h-31 max-md:w-52.5'}`}
                     >
                         <Icon name={square() ? 'album' : book() ? 'book' : 'tv'} size={64} class="text-white/15" />
                         <Show when={imageUrl(it(), 'Primary', 600)}>
@@ -80,7 +80,7 @@ export default function Hero(props: {
                                 {item()?.SeriesName}
                             </Link>
                         </h1>
-                        <p class="text-[2rem] font-semibold text-soft max-md:text-[1.3rem]">
+                        <p class="text-3xl font-semibold text-soft max-md:text-xl">
                             <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
                                 {item()?.SeasonName}
                             </Link>
@@ -93,7 +93,7 @@ export default function Hero(props: {
                             <img
                                 src={src()}
                                 alt={it().Name}
-                                class="max-h-[8rem] max-w-[80vw]"
+                                class="max-h-32 max-w-[80vw]"
                                 onError={() => setLogoFailed(true)}
                             />
                         )}
@@ -102,7 +102,7 @@ export default function Hero(props: {
                 <Show when={item()?.OriginalTitle && item()?.OriginalTitle !== it().Name}>
                     <p class="text-muted">{item()?.OriginalTitle}</p>
                 </Show>
-                <p class="mt-3 flex flex-wrap items-center justify-center -ml-[0.5rem] *:ml-[0.5rem] text-soft">
+                <p class="mt-3 flex flex-wrap items-center justify-center -ml-2 *:ml-2 text-soft">
                     <span>
                         {it().Type === 'Episode' && item()?.PremiereDate
                             ? date(item()?.PremiereDate ?? '')
@@ -113,7 +113,7 @@ export default function Hero(props: {
                     </Show>
                     <Show when={item()?.OfficialRating}>
                         {(r) => (
-                            <span class="rounded-[0.375rem] border border-line px-[0.4rem] text-[0.75rem] font-semibold">
+                            <span class="rounded-md border border-line px-1.5 text-xs font-semibold">
                                 {r()}
                             </span>
                         )}

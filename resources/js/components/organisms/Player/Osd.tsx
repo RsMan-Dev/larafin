@@ -128,22 +128,22 @@ export default function Osd(props: {
                         onPointerLeave={() => drag() === null && setHover(null)}
                     >
                         {/* explicit top: old WebViews misplace absolute children of a flex box */}
-                        <div class="absolute inset-x-0 top-1/2 -mt-[2px] h-[4px] rounded bg-white/25" />
+                        <div class="seek-line rounded bg-white/25" />
                         <For each={many() ? props.chapters.slice(1) : []}>
                             {(c) => (
                                 <div
-                                    class="absolute top-1/2 -mt-[5px] h-[10px] w-[2px] bg-white/60"
+                                    class="absolute top-1/2 -mt-1.5 h-2.5 w-0.5 bg-white/60"
                                     style={{ left: `${c.ratio * 100}%` }}
                                 />
                             )}
                         </For>
                         {/* Moved by transform on every tick: a width or a left would lay the page out again each time. */}
                         <div
-                            class="absolute inset-x-0 top-1/2 -mt-[2px] h-[4px] origin-left rounded bg-accent"
+                            class="seek-line origin-left rounded bg-accent"
                             style={{ transform: `scaleX(${ratio()})` }}
                         />
                         <div class="pointer-events-none absolute inset-x-0 top-1/2 h-0" style={{ transform: `translateX(${ratio() * 100}%)` }}>
-                            <div class="absolute left-0 top-0 -ml-[7px] -mt-[7px] h-[14px] w-[14px] rounded-full bg-accent" data-cursor />
+                            <div class="absolute left-0 top-0 -ml-2 -mt-2 h-3.5 w-3.5 rounded-full bg-accent" data-cursor />
                         </div>
                         {/* One box kept in place and moved by transform (compositor only); shown or hidden by visibility, never re-created. */}
                         <div

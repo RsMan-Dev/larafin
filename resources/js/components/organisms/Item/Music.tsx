@@ -30,7 +30,7 @@ export function Tracks(props: { id: string }) {
             {
         !!tracks()?.length && (
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.music.tracks')}</h2>
+                <h2 class="mb-3 text-2xl font-semibold">{t('item.details.music.tracks')}</h2>
                 <ol class="divide-y divide-line">
                     <For each={tracks()}>
                         {(track, i) => (

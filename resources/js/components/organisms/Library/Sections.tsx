@@ -103,7 +103,7 @@ export function Upcoming(props: Props) {
         <For each={days()}>
             {([key, group]) => (
                 <section class="mb-10">
-                    <h2 class="mb-3 text-[1.4rem] font-semibold">{dayLabel(key)}</h2>
+                    <h2 class="mb-3 text-2xl font-semibold">{dayLabel(key)}</h2>
                     <Grid items={group} shape="backdrop" />
                 </section>
             )}

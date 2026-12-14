@@ -22,7 +22,7 @@ export function Specials(props: { item: Item }) {
             <Row title={t('item.details.extras.bonus')} items={features() ?? []} shape="backdrop" />
             <Show when={parts()?.length}>
                 <section class="mb-10">
-                    <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.extras.parts')}</h2>
+                    <h2 class="mb-3 text-2xl font-semibold">{t('item.details.extras.parts')}</h2>
                     <ul>
                         <For each={parts()}>{(p) => <li class="text-soft">{p.Name ?? p.Path}</li>}</For>
                     </ul>
@@ -42,7 +42,7 @@ export function Schedule(props: { item: Item }) {
     return (
         <Show when={programs()?.length}>
             <section class="mb-10">
-                <h2 class="mb-3 text-[1.4rem] font-semibold">{t('item.details.extras.schedule')}</h2>
+                <h2 class="mb-3 text-2xl font-semibold">{t('item.details.extras.schedule')}</h2>
                 <ol class="divide-y divide-line">
                     <For each={programs()}>
                         {(p) => (
