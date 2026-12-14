@@ -102,6 +102,50 @@ function park() {
     player.frame.classList.remove('on', 'shown');
 }
 
+/**
+ * Pointer screens: the whole card, picture and caption, grown over its neighbours from where it stands: an opaque panel in the body, so no row crops it
+ * and the layout never moves. The focus stays on the card; `data-cursor-box` hands the panel the cursor.
+ */
+function panel(root) {
+    const card = root.querySelector('.card-frame');
+    const r = card.getBoundingClientRect();
+    const all = root.getBoundingClientRect();
+    const pop = Object.assign(document.createElement('div'), { className: 'trailer-pop', id: 'trailer-pop' });
+    const media = Object.assign(document.createElement('div'), { className: 'trailer-media' });
+    // The card's own picture, already decoded, shows at once; the backdrop comes over it.
+    const poster = card.querySelector('img');
+    if (poster) media.append(Object.assign(poster.cloneNode(), { className: 'trailer-backdrop', style: '' }));
+    pop.append(media);
+    if (card.nextElementSibling) pop.append(card.nextElementSibling.cloneNode(true));
+    document.body.append(pop);
+    const size = (w) => {
+        pop.style.width = `${w}px`;
+        media.style.height = `${Math.round((w * 9) / 16)}px`;
+        return pop.offsetHeight;
+    };
+    let width = Math.round(Math.max(r.width * 1.4, Math.min((r.height * 16) / 9, r.width * 2.2)));
+    // Tall enough to hide the whole card, caption included: a portrait card needs a wider panel.
+    const caption = size(width) - Math.round((width * 9) / 16);
+    width = Math.round(Math.min(innerWidth - 16, Math.max(width, ((all.height + 16 - caption) * 16) / 9)));
+    const height = size(width);
+    // Grown from the card's own edge on the side of its row it stands on, from its middle elsewhere, and kept inside the row on screen.
+    const lane = root.closest('.scroller')?.getBoundingClientRect() ?? { left: 0, right: innerWidth, width: innerWidth };
+    const lo = Math.max(8, lane.left);
+    const hi = Math.min(innerWidth - 8, lane.right);
+    const at = (all.left + all.width / 2 - lo) / (hi - lo);
+    const from = at < 1 / 3 ? all.left : at > 2 / 3 ? all.right - width : all.left + (all.width - width) / 2;
+    const left = Math.max(lo, Math.min(from, hi - width));
+    const top = Math.min(Math.max(8, all.top + (all.height - height) / 2), innerHeight - height - 8);
+    Object.assign(pop.style, { left: `${left + scrollX}px`, top: `${top + scrollY}px` });
+    // It starts as the card itself, same place and size, then grows: transform only, composited.
+    pop.style.transform = `translate(${all.left - left}px, ${all.top - top}px) scale(${all.width / width}, ${all.height / height})`;
+    void pop.offsetWidth;
+    pop.classList.add('open');
+    pop.style.transform = '';
+    root.dataset.cursorBox = pop.id;
+    return { pop, media, box: { left: left + scrollX, top: top + scrollY, width, height: Math.round((width * 9) / 16) } };
+}
+
 export default function (host) {
     host.settings().then((s) => {
         conf = { delay: s.delay === undefined ? 1000 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
@@ -111,13 +155,18 @@ export default function (host) {
         if (!item || !root || !TYPES.includes(item.Type)) return;
         const id = item.Type === 'Episode' ? item.SeriesId : item.Id;
         if (!id) return;
+        const backdrop = (item.BackdropImageTags || []).length || (item.ParentBackdropImageTags || []).length;
         let timer = 0;
+        let pop = null;
         let live = false;
         let key = '';
         let playing = false;
         const unplay = () => {
             key = '';
             if (playing) park();
+            if (pop) pop.remove();
+            delete root.dataset.cursorBox;
+            pop = null;
             playing = false;
             if (active === unplay) active = null;
         };
@@ -125,11 +174,18 @@ export default function (host) {
             timer = 0;
             trailer(host, id).then((found) => {
                 if (!found || !live || playing || key) return;
-                const media = root.querySelector('.card-pop-media');
-                if (!media) return;
+                // TV rows open their own panel (Card.tsx); elsewhere the card grows into one here.
+                let media = root.querySelector('.card-pop-media');
+                if (!media && !root.querySelector('.card-frame')) return;
                 if (active) active();
                 active = unplay;
                 key = found;
+                if (!media) {
+                    const made = panel(root);
+                    pop = made.pop;
+                    media = made.media;
+                    if (backdrop) media.append(Object.assign(document.createElement('img'), { className: 'trailer-backdrop', alt: '', src: `/Items/${id}/Images/Backdrop?maxWidth=720` }));
+                }
                 target = media;
                 media.classList.add('trailer-wait');
                 const r = media.getBoundingClientRect();
