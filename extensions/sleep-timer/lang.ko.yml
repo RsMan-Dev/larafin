@@ -1,0 +1,8 @@
+label: "슬립 타이머"
+off: "끄기"
+minutes: "{count}분"
+end: "이 동영상이 끝나면"
+atEnd: "끝"
+manifest:
+  name: "슬립 타이머"
+  description: "플레이어에 슬립 타이머를 추가합니다. 선택한 시간이 지나거나 현재 동영상이 끝나면 소리를 줄인 뒤 일시정지합니다."

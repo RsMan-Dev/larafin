@@ -1,0 +1,12 @@
+manifest:
+  name: "스트림 제한"
+  description: "계정 또는 서버 전체가 동시에 재생 중인 스트림 수가 허용치에 이미 도달했을 때 새 스트림을 거부합니다."
+  settings:
+    per_user:
+      label: "계정별 동시 스트림 수"
+      help: "0: 제한 없음"
+    total:
+      label: "서버 전체 동시 스트림 수"
+      help: "0: 제한 없음"
+    exempt_admins:
+      label: "관리자는 제한되지 않음"

@@ -1,0 +1,14 @@
+{
+    "id": "stream-limit",
+    "name": "Stream limit",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Refuses a new stream when the account, or the whole server, already plays its allowed number of streams at once.",
+    "permissions": ["api", "admin"],
+    "hooks": ["playback"],
+    "settings": [
+        { "key": "per_user", "label": "Streams at once per account", "kind": "number", "default": 2, "help": "0: no limit" },
+        { "key": "total", "label": "Streams at once on the server", "kind": "number", "default": 0, "help": "0: no limit" },
+        { "key": "exempt_admins", "label": "Administrators are not limited", "kind": "bool", "default": true }
+    ]
+}

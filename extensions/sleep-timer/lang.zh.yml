@@ -1,0 +1,8 @@
+label: "睡眠定时器"
+off: "关闭"
+minutes: "{count} 分钟"
+end: "播完本视频"
+atEnd: "结束"
+manifest:
+  name: "睡眠定时器"
+  description: "为播放器添加睡眠定时器：到达所选时间或当前视频结束时，音量渐隐并暂停播放。"

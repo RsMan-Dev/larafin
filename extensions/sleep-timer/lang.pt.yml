@@ -1,0 +1,8 @@
+label: "Temporizador de desligamento"
+off: "Desativado"
+minutes: "{count} min"
+end: "Fim deste vídeo"
+atEnd: "Fim"
+manifest:
+  name: "Temporizador de desligamento"
+  description: "Adiciona um temporizador de desligamento ao player: a reprodução esmaece e pausa após o tempo escolhido ou no fim do vídeo atual."

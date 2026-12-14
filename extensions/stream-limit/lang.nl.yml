@@ -1,0 +1,12 @@
+manifest:
+  name: "Streamlimiet"
+  description: "Weigert een nieuwe stream wanneer het account of de hele server al het toegestane aantal streams tegelijk afspeelt."
+  settings:
+    per_user:
+      label: "Gelijktijdige streams per account"
+      help: "0: geen limiet"
+    total:
+      label: "Gelijktijdige streams op de server"
+      help: "0: geen limiet"
+    exempt_admins:
+      label: "Beheerders zijn niet beperkt"

@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "ライブラリへの追加を、必要に応じて再生やサインインと合わせて、Discord、Slack、ntfy、Gotify、Telegram、または汎用の JSON Webhook に通知します。"
+  settings:
+    public_url:
+      label: "公開アドレス"
+      help: "外部から見たこのサーバーのアドレス。リンクとポスターに使われます"
+    added:
+      label: "ライブラリへの追加"
+    playback:
+      label: "再生の開始と停止"
+    users:
+      label: "ユーザーの作成とサインイン"
+    discord_url:
+      label: "Discord Webhook URL"
+    slack_url:
+      label: "Slack Webhook URL"
+    ntfy_url:
+      label: "ntfy トピック URL"
+    gotify_url:
+      label: "Gotify のアドレス"
+    gotify_token:
+      label: "Gotify アプリケーショントークン"
+    telegram_token:
+      label: "Telegram ボットのトークン"
+    telegram_chat:
+      label: "Telegram のチャット ID"
+    generic_url:
+      label: "汎用 JSON Webhook URL"

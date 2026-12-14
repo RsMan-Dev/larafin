@@ -1,0 +1,12 @@
+manifest:
+  name: "Limite de streams"
+  description: "Recusa um novo stream quando a conta ou o servidor inteiro já reproduz o número permitido de streams ao mesmo tempo."
+  settings:
+    per_user:
+      label: "Streams simultâneos por conta"
+      help: "0: sem limite"
+    total:
+      label: "Streams simultâneos no servidor"
+      help: "0: sem limite"
+    exempt_admins:
+      label: "Administradores não são limitados"

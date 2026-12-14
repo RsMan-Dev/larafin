@@ -1,0 +1,8 @@
+label: "Timer di spegnimento"
+off: "Disattivato"
+minutes: "{count} min"
+end: "Fine di questo video"
+atEnd: "Fine"
+manifest:
+  name: "Timer di spegnimento"
+  description: "Aggiunge un timer di spegnimento al lettore: la riproduzione sfuma e si mette in pausa dopo il tempo scelto o alla fine del video corrente."

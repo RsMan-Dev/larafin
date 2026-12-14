@@ -1,0 +1,7 @@
+{
+    "id": "sleep-timer",
+    "name": "Sleep timer",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds a sleep timer to the player: playback fades out and pauses after a chosen time, or at the end of the current video."
+}

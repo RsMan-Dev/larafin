@@ -1,0 +1,8 @@
+label: "Slaaptimer"
+off: "Uit"
+minutes: "{count} min"
+end: "Einde van deze video"
+atEnd: "Einde"
+manifest:
+  name: "Slaaptimer"
+  description: "Voegt een slaaptimer toe aan de speler: het afspelen vervaagt en pauzeert na de gekozen tijd of aan het einde van de huidige video."

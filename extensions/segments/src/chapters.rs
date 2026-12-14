@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use larafin_sdk::{Request, Segment, SegmentKind, host, serde_json};
+use larafin_sdk::{Request, Segment, SegmentKind, host};
 use serde::Deserialize;
 
 const TICKS: f64 = 10_000_000.0;

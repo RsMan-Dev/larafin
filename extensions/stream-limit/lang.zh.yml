@@ -1,0 +1,12 @@
+manifest:
+  name: "串流限制"
+  description: "当账户或整个服务器已同时播放允许数量的串流时，拒绝新的串流。"
+  settings:
+    per_user:
+      label: "每个账户同时串流数"
+      help: "0：无限制"
+    total:
+      label: "服务器同时串流数"
+      help: "0：无限制"
+    exempt_admins:
+      label: "管理员不受限制"

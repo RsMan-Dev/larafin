@@ -322,6 +322,8 @@ struct Message<'a> {
 async fn send(url: String, request: Request, timeout: Duration) -> Result<Response, String> {
     let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
     let content_type = request.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case("content-type")).map_or("application/octet-stream".to_owned(), |(_, v)| v.clone());
+    // errors name only the origin: a webhook's path or query may hold its token
+    let origin = url.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
     let mut pending = client::request(method, url).timeout(timeout);
     for (name, value) in request.headers.iter().filter(|(n, _)| !n.eq_ignore_ascii_case("content-type")) {
         pending = pending.header(name, value);
@@ -329,7 +331,13 @@ async fn send(url: String, request: Request, timeout: Duration) -> Result<Respon
     if !request.body.is_empty() {
         pending = pending.body(request.body, content_type);
     }
-    let answer = pending.send().await.map_err(|e| e.to_string())?;
+    let answer = pending.send().await.map_err(|e| {
+        match std::error::Error::source(&e) {
+            _ if e.is_timeout() => format!("the request to {origin} timed out"),
+            Some(reason) => format!("the request to {origin} failed: {reason}"),
+            None => format!("the request to {origin} failed"),
+        }
+    })?;
     let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
     Ok(Response { status: answer.status().as_u16(), headers, body: answer.bytes().to_vec() })
 }

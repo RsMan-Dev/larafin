@@ -1,0 +1,8 @@
+label: "Schlaftimer"
+off: "Aus"
+minutes: "{count} Min."
+end: "Ende dieses Videos"
+atEnd: "Ende"
+manifest:
+  name: "Schlaftimer"
+  description: "Fügt dem Player einen Schlaftimer hinzu: Die Wiedergabe wird nach einer gewählten Zeit oder am Ende des aktuellen Videos ausgeblendet und angehalten."

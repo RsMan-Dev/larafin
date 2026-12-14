@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "在 OpenSubtitles.com 上按所需语言查找电影或剧集的字幕，并提供一份给播放器。"
+  settings:
+    api_key:
+      label: "OpenSubtitles API 密钥"
+      help: "在 opensubtitles.com 的 Consumers 页面获取免费密钥"
+    username:
+      label: "OpenSubtitles 用户名"
+      help: "可选：提高每日下载配额"
+    password:
+      label: "OpenSubtitles 密码"
+      help: "可选：提高每日下载配额"
+    machine_translated:
+      label: "允许机器翻译和 AI 翻译"

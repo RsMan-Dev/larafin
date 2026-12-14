@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Trova i sottotitoli di un film o di un episodio su OpenSubtitles.com, nella lingua richiesta, e ne fornisce uno al lettore."
+  settings:
+    api_key:
+      label: "Chiave API di OpenSubtitles"
+      help: "Chiave gratuita da opensubtitles.com, pagina Consumers"
+    username:
+      label: "Nome utente di OpenSubtitles"
+      help: "Facoltativo: aumenta la quota giornaliera di download"
+    password:
+      label: "Password di OpenSubtitles"
+      help: "Facoltativo: aumenta la quota giornaliera di download"
+    machine_translated:
+      label: "Consenti traduzioni automatiche e IA"

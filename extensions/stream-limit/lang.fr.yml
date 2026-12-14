@@ -1,0 +1,12 @@
+manifest:
+  name: "Limite de flux"
+  description: "Refuse un nouveau flux quand le compte, ou tout le serveur, joue déjà le nombre de flux autorisé à la fois."
+  settings:
+    per_user:
+      label: "Flux simultanés par compte"
+      help: "0 : aucune limite"
+    total:
+      label: "Flux simultanés sur le serveur"
+      help: "0 : aucune limite"
+    exempt_admins:
+      label: "Les administrateurs ne sont pas limités"

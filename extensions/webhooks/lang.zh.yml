@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "将媒体库新增内容，并可选择播放和登录事件，通知到 Discord、Slack、ntfy、Gotify、Telegram 或通用 JSON Webhook。"
+  settings:
+    public_url:
+      label: "公开地址"
+      help: "从外部看到的本服务器地址，用于链接和海报"
+    added:
+      label: "媒体库新增内容"
+    playback:
+      label: "播放开始和停止"
+    users:
+      label: "创建用户和登录"
+    discord_url:
+      label: "Discord Webhook 地址"
+    slack_url:
+      label: "Slack Webhook 地址"
+    ntfy_url:
+      label: "ntfy 主题地址"
+    gotify_url:
+      label: "Gotify 地址"
+    gotify_token:
+      label: "Gotify 应用令牌"
+    telegram_token:
+      label: "Telegram 机器人令牌"
+    telegram_chat:
+      label: "Telegram 聊天 ID"
+    generic_url:
+      label: "通用 JSON Webhook 地址"

@@ -1,0 +1,8 @@
+label: "Temporizador de apagado"
+off: "Desactivado"
+minutes: "{count} min"
+end: "Fin de este vídeo"
+atEnd: "Fin"
+manifest:
+  name: "Temporizador de apagado"
+  description: "Añade un temporizador de apagado al reproductor: la reproducción se atenúa y se pausa tras el tiempo elegido o al final del vídeo actual."

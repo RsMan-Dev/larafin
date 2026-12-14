@@ -1,0 +1,8 @@
+label: "Minuteur de sommeil"
+off: "Désactivé"
+minutes: "{count} min"
+end: "Fin de cette vidéo"
+atEnd: "Fin"
+manifest:
+  name: "Minuteur de sommeil"
+  description: "Ajoute un minuteur de sommeil au lecteur : la lecture s'estompe puis se met en pause après un délai choisi, ou à la fin de la vidéo en cours."

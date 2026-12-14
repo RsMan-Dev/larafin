@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Wyszukuje napisy do filmu lub odcinka na OpenSubtitles.com w żądanym języku i przekazuje jeden odtwarzaczowi."
+  settings:
+    api_key:
+      label: "Klucz API OpenSubtitles"
+      help: "Bezpłatny klucz z opensubtitles.com, strona Consumers"
+    username:
+      label: "Nazwa użytkownika OpenSubtitles"
+      help: "Opcjonalnie: zwiększa dzienny limit pobrań"
+    password:
+      label: "Hasło OpenSubtitles"
+      help: "Opcjonalnie: zwiększa dzienny limit pobrań"
+    machine_translated:
+      label: "Zezwalaj na tłumaczenia maszynowe i AI"

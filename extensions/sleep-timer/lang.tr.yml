@@ -1,0 +1,8 @@
+label: "Uyku zamanlayıcısı"
+off: "Kapalı"
+minutes: "{count} dk"
+end: "Bu videonun sonu"
+atEnd: "Son"
+manifest:
+  name: "Uyku zamanlayıcısı"
+  description: "Oynatıcıya bir uyku zamanlayıcısı ekler: seçilen süre sonunda veya geçerli videonun sonunda oynatma kısılarak duraklatılır."

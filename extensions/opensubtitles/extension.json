@@ -1,0 +1,15 @@
+{
+    "id": "opensubtitles",
+    "name": "OpenSubtitles",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Finds a movie's or an episode's subtitles on OpenSubtitles.com in the language asked, and gives one to the player.",
+    "permissions": ["http"],
+    "hooks": ["subtitles"],
+    "settings": [
+        { "key": "api_key", "label": "OpenSubtitles API key", "kind": "secret", "default": "", "help": "Free key from opensubtitles.com, Consumers page" },
+        { "key": "username", "label": "OpenSubtitles username", "kind": "text", "default": "", "help": "Optional: raises the daily download quota" },
+        { "key": "password", "label": "OpenSubtitles password", "kind": "secret", "default": "", "help": "Optional: raises the daily download quota" },
+        { "key": "machine_translated", "label": "Allow machine and AI translations", "kind": "bool", "default": false }
+    ]
+}

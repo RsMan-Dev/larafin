@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Bir film veya bölümün altyazılarını OpenSubtitles.com üzerinde istenen dilde bulur ve oynatıcıya birini verir."
+  settings:
+    api_key:
+      label: "OpenSubtitles API anahtarı"
+      help: "opensubtitles.com adresinden, Consumers sayfasında ücretsiz anahtar"
+    username:
+      label: "OpenSubtitles kullanıcı adı"
+      help: "İsteğe bağlı: günlük indirme kotasını artırır"
+    password:
+      label: "OpenSubtitles parolası"
+      help: "İsteğe bağlı: günlük indirme kotasını artırır"
+    machine_translated:
+      label: "Makine ve yapay zekâ çevirilerine izin ver"

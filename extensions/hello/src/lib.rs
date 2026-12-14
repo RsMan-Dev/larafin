@@ -1,6 +1,6 @@
-//! Answers `/extensions/hello/api/echo`, counts its calls in its store, and reports a fixed intro.
+//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle and can refuse playback.
 
-use larafin_sdk::{Extension, Request, Response, Segment, SegmentKind, host};
+use larafin_sdk::{Extension, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo, host};
 
 struct Hello;
 
@@ -33,6 +33,20 @@ impl Extension for Hello {
 
     fn detect_segments(_item: String) -> Result<Vec<Segment>, String> {
         Ok(vec![Segment { kind: SegmentKind::Intro, start_seconds: 1.0, end_seconds: 2.5 }])
+    }
+
+    fn search_subtitles(_item: String, language: String) -> Result<Vec<SubtitleInfo>, String> {
+        Ok(vec![SubtitleInfo { id: format!("s1:{language}"), name: "Heat.srt".into(), language, format: "srt".into(), hearing_impaired: false }])
+    }
+
+    fn fetch_subtitle(id: String) -> Result<SubtitleFile, String> {
+        let language = id.strip_prefix("s1:").ok_or("no such subtitle")?.to_owned();
+        Ok(SubtitleFile { format: "srt".into(), language, data: b"1\n00:00:01,000 --> 00:00:02,000\nHi\n".to_vec() })
+    }
+
+    // Refuses playback while the greeting setting is `stop`.
+    fn playback_start(_item: String, _user: String) -> PlaybackDecision {
+        if host::settings().contains(r#""greeting":"stop""#) { PlaybackDecision::Deny("hello says stop".into()) } else { PlaybackDecision::Allow }
     }
 }
 

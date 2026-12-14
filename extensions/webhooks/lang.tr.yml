@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Kitaplığa eklenenleri, isterseniz oynatma ve oturum açmaları da Discord, Slack, ntfy, Gotify, Telegram veya genel bir JSON webhook'una duyurur."
+  settings:
+    public_url:
+      label: "Genel adres"
+      help: "Bu sunucunun dışarıdan görünen adresi, bağlantılar ve afişler için"
+    added:
+      label: "Kitaplığa eklenenler"
+    playback:
+      label: "Oynatmanın başlaması ve durması"
+    users:
+      label: "Oluşturulan kullanıcılar ve oturum açmalar"
+    discord_url:
+      label: "Discord webhook URL'si"
+    slack_url:
+      label: "Slack webhook URL'si"
+    ntfy_url:
+      label: "ntfy konu URL'si"
+    gotify_url:
+      label: "Gotify adresi"
+    gotify_token:
+      label: "Gotify uygulama belirteci"
+    telegram_token:
+      label: "Telegram bot belirteci"
+    telegram_chat:
+      label: "Telegram sohbet kimliği"
+    generic_url:
+      label: "Genel JSON webhook URL'si"

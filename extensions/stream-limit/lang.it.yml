@@ -1,0 +1,12 @@
+manifest:
+  name: "Limite di flussi"
+  description: "Rifiuta un nuovo flusso quando l'account o l'intero server riproduce già il numero consentito di flussi contemporanei."
+  settings:
+    per_user:
+      label: "Flussi contemporanei per account"
+      help: "0: nessun limite"
+    total:
+      label: "Flussi contemporanei sul server"
+      help: "0: nessun limite"
+    exempt_admins:
+      label: "Gli amministratori non sono limitati"

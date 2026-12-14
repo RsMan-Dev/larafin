@@ -1,0 +1,12 @@
+manifest:
+  name: "Stream-Limit"
+  description: "Verweigert einen neuen Stream, wenn das Konto oder der ganze Server bereits die erlaubte Zahl gleichzeitiger Streams abspielt."
+  settings:
+    per_user:
+      label: "Gleichzeitige Streams pro Konto"
+      help: "0: keine Begrenzung"
+    total:
+      label: "Gleichzeitige Streams auf dem Server"
+      help: "0: keine Begrenzung"
+    exempt_admins:
+      label: "Administratoren sind nicht begrenzt"

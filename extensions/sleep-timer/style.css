@@ -1,0 +1,54 @@
+.sleep-timer-wrap {
+    position: relative;
+}
+.sleep-timer-button {
+    position: relative;
+}
+.sleep-timer-badge {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    min-width: 1.1rem;
+    padding: 0 0.2rem;
+    border-radius: 0.6rem;
+    background: #e53935;
+    color: #fff;
+    font-size: 0.65rem;
+    line-height: 1.1rem;
+    text-align: center;
+    pointer-events: none;
+}
+/* Above the button, its right edge on the button's: dark and rounded to read over the picture. */
+.sleep-timer-menu {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    z-index: 40;
+    min-width: 9rem;
+    margin-bottom: 0.5rem;
+    padding: 0.25rem 0;
+    border-radius: 0.5rem;
+    background: rgba(0, 0, 0, 0.9);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+.sleep-timer-item {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 1rem;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.sleep-timer-item:hover,
+.sleep-timer-item:focus {
+    background: rgba(255, 255, 255, 0.15);
+    outline: none;
+}
+.sleep-timer-item[aria-checked='true'] {
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 #fff;
+}

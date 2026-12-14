@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Meldt toevoegingen aan de bibliotheek en, indien gewenst, afspelen en aanmeldingen op Discord, Slack, ntfy, Gotify, Telegram of een algemene JSON-webhook."
+  settings:
+    public_url:
+      label: "Publiek adres"
+      help: "Het adres van deze server gezien van buitenaf, voor links en posters"
+    added:
+      label: "Toevoegingen aan de bibliotheek"
+    playback:
+      label: "Start en stop van afspelen"
+    users:
+      label: "Aangemaakte gebruikers en aanmeldingen"
+    discord_url:
+      label: "Discord-webhook-URL"
+    slack_url:
+      label: "Slack-webhook-URL"
+    ntfy_url:
+      label: "ntfy-onderwerp-URL"
+    gotify_url:
+      label: "Gotify-adres"
+    gotify_token:
+      label: "Gotify-applicatietoken"
+    telegram_token:
+      label: "Telegram-bottoken"
+    telegram_chat:
+      label: "Telegram-chat-ID"
+    generic_url:
+      label: "Algemene JSON-webhook-URL"

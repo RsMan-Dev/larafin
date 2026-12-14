@@ -1,0 +1,12 @@
+manifest:
+  name: "Límite de flujos"
+  description: "Rechaza un nuevo flujo cuando la cuenta o todo el servidor ya reproduce el número permitido de flujos a la vez."
+  settings:
+    per_user:
+      label: "Flujos simultáneos por cuenta"
+      help: "0: sin límite"
+    total:
+      label: "Flujos simultáneos en el servidor"
+      help: "0: sin límite"
+    exempt_admins:
+      label: "Los administradores no tienen límite"

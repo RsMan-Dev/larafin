@@ -1,0 +1,12 @@
+manifest:
+  name: "Stream limit"
+  description: "Refuses a new stream when the account, or the whole server, already plays its allowed number of streams at once."
+  settings:
+    per_user:
+      label: "Streams at once per account"
+      help: "0: no limit"
+    total:
+      label: "Streams at once on the server"
+      help: "0: no limit"
+    exempt_admins:
+      label: "Administrators are not limited"

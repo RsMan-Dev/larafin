@@ -1,0 +1,8 @@
+label: "Minutnik uśpienia"
+off: "Wyłączony"
+minutes: "{count} min"
+end: "Koniec tego wideo"
+atEnd: "Koniec"
+manifest:
+  name: "Minutnik uśpienia"
+  description: "Dodaje do odtwarzacza minutnik uśpienia: odtwarzanie wycisza się i zatrzymuje po wybranym czasie lub na końcu bieżącego wideo."

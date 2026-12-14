@@ -489,18 +489,22 @@ Devices and sessions are not recreated: each app signs in once more. Details are
 
 ## Extensions
 
-Extensions are WebAssembly components. They can add to the web interface (script and stylesheet) and to the server (routes, scheduled tasks), and they declare the permissions they need. They reload when their folder changes. The server installs the bundled ones on start. The extension interface is described in [`wit/extension.wit`](wit/extension.wit), and [`extensions/sdk`](extensions/sdk) is a Rust SDK for writing them.
+Extensions are WebAssembly components. They can add to the web interface (script and stylesheet) and to the server (routes, scheduled tasks, events, subtitle search, playback decisions), and they declare the permissions they need. They reload when their folder changes. The server installs the bundled ones on start. The extension interface is described in [`wit/extension.wit`](wit/extension.wit), and [`extensions/sdk`](extensions/sdk) is a Rust SDK for writing them.
 
 | Bundled extension | What it does |
 | --- | --- |
 | `badges` | 4K, HDR, Dolby Vision and Atmos badges on cards |
+| `opensubtitles` | Subtitle search and download from OpenSubtitles.com |
 | `recommendations` | Home page shelves picked for each user, with popularity data from TMDB |
 | `seerr` | Seerr's rows, search results and request status in the web client |
 | `scrub-frames` | Pictures of the video around the position you seek to |
 | `segments-chapters` | Skip segments from chapter names, TheIntroDB and SkipDB |
 | `segments-video` | Intros and credits found by comparing the frames of a season's episodes |
+| `sleep-timer` | Fades out and pauses playback after a delay or at the end of the video |
+| `stream-limit` | Caps the streams played at once, per account and for the whole server |
 | `subtitle-presets` | Ready-made subtitle styles |
 | `trailer` | Plays the YouTube trailer inside a card |
+| `webhooks` | New items, playback and sign-ins posted to Discord, Slack, ntfy, Gotify, Telegram or any URL |
 
 ## Results
 

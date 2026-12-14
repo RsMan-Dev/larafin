@@ -1,0 +1,12 @@
+manifest:
+  name: "Limit strumieni"
+  description: "Odrzuca nowy strumień, gdy konto lub cały serwer już odtwarza dozwoloną liczbę strumieni naraz."
+  settings:
+    per_user:
+      label: "Równoczesne strumienie na konto"
+      help: "0: bez limitu"
+    total:
+      label: "Równoczesne strumienie na serwerze"
+      help: "0: bez limitu"
+    exempt_admins:
+      label: "Administratorzy nie są ograniczeni"

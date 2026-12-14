@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Informuje o nowych pozycjach w bibliotece, a w razie potrzeby o odtwarzaniu i logowaniach, w Discordzie, Slacku, ntfy, Gotify, Telegramie lub ogólnym webhooku JSON."
+  settings:
+    public_url:
+      label: "Adres publiczny"
+      help: "Adres tego serwera widziany z zewnątrz, do linków i plakatów"
+    added:
+      label: "Nowe pozycje w bibliotece"
+    playback:
+      label: "Start i zatrzymanie odtwarzania"
+    users:
+      label: "Utworzeni użytkownicy i logowania"
+    discord_url:
+      label: "Adres webhooka Discord"
+    slack_url:
+      label: "Adres webhooka Slack"
+    ntfy_url:
+      label: "Adres tematu ntfy"
+    gotify_url:
+      label: "Adres Gotify"
+    gotify_token:
+      label: "Token aplikacji Gotify"
+    telegram_token:
+      label: "Token bota Telegram"
+    telegram_chat:
+      label: "Identyfikator czatu Telegram"
+    generic_url:
+      label: "Adres ogólnego webhooka JSON"

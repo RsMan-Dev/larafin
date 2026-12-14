@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Zoekt de ondertiteling van een film of aflevering op OpenSubtitles.com in de gevraagde taal en geeft de speler er één."
+  settings:
+    api_key:
+      label: "OpenSubtitles-API-sleutel"
+      help: "Gratis sleutel van opensubtitles.com, pagina Consumers"
+    username:
+      label: "OpenSubtitles-gebruikersnaam"
+      help: "Optioneel: verhoogt het dagelijkse downloadquotum"
+    password:
+      label: "OpenSubtitles-wachtwoord"
+      help: "Optioneel: verhoogt het dagelijkse downloadquotum"
+    machine_translated:
+      label: "Machinale en AI-vertalingen toestaan"

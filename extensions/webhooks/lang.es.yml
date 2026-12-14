@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Anuncia las nuevas incorporaciones a la biblioteca y, si se quiere, las reproducciones y los inicios de sesión, en Discord, Slack, ntfy, Gotify, Telegram o un webhook JSON genérico."
+  settings:
+    public_url:
+      label: "Dirección pública"
+      help: "La dirección de este servidor vista desde fuera, para los enlaces y los carteles"
+    added:
+      label: "Nuevas incorporaciones a la biblioteca"
+    playback:
+      label: "Inicios y paradas de reproducción"
+    users:
+      label: "Usuarios creados e inicios de sesión"
+    discord_url:
+      label: "URL del webhook de Discord"
+    slack_url:
+      label: "URL del webhook de Slack"
+    ntfy_url:
+      label: "URL del tema de ntfy"
+    gotify_url:
+      label: "Dirección de Gotify"
+    gotify_token:
+      label: "Token de aplicación de Gotify"
+    telegram_token:
+      label: "Token del bot de Telegram"
+    telegram_chat:
+      label: "ID del chat de Telegram"
+    generic_url:
+      label: "URL del webhook JSON genérico"

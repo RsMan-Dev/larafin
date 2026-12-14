@@ -8,7 +8,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments"], "hooks": ["routes", "segments"],
+    "permissions": ["segments"], "hooks": ["routes", "segments", "subtitles", "playback"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
 }"#;
 
@@ -102,6 +102,21 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert_eq!(segments.json()["Items"][0]["EndTicks"], 25_000_000);
     let none = app.get(format!("/MediaSegments/{}?includeSegmentTypes=Outro", film.id.simple())).header("authorization", &guest).await;
     assert_eq!(none.json()["TotalRecordCount"], 0);
+
+    // Its subtitles are found, then downloaded as an external track in the searched language.
+    let found = app.get(format!("/Items/{}/RemoteSearch/Subtitles/fre", film.id.simple())).header("authorization", &root).await;
+    found.assert_ok();
+    assert_eq!((found.json()[0]["ProviderName"].as_str(), found.json()[0]["Name"].as_str()), (Some("Hello"), Some("Heat.srt")));
+    let id = found.json()[0]["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Items/{}/RemoteSearch/Subtitles/{id}", film.id.simple())).header("authorization", &root).await.assert_status(204);
+    let track = Item::query().with(Item::media).find(film.id).await?.unwrap().media_data().unwrap().streams.iter().find(|s| s.kind == "Subtitle").cloned().expect("downloaded");
+    assert_eq!((track.language.as_deref(), track.codec.as_deref(), track.is_external), (Some("fre"), Some("srt"), true));
+
+    // Its playback decision refuses the stream.
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "stop" } })).await.assert_status(204);
+    let refused = app.post(format!("/Items/{}/PlaybackInfo", film.id.simple())).header("authorization", &guest).json(json!({})).await;
+    assert_eq!(refused.json()["ErrorCode"], "NotAllowed");
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
 
     // Turned off, it answers nothing.
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "enabled": false })).await.assert_status(204);

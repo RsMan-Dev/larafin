@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "라이브러리 추가 소식을, 필요하면 재생과 로그인 소식까지, Discord, Slack, ntfy, Gotify, Telegram 또는 일반 JSON 웹훅으로 알립니다."
+  settings:
+    public_url:
+      label: "공개 주소"
+      help: "외부에서 본 이 서버의 주소. 링크와 포스터에 사용됩니다"
+    added:
+      label: "라이브러리 추가"
+    playback:
+      label: "재생 시작과 종료"
+    users:
+      label: "사용자 생성과 로그인"
+    discord_url:
+      label: "Discord 웹훅 URL"
+    slack_url:
+      label: "Slack 웹훅 URL"
+    ntfy_url:
+      label: "ntfy 주제 URL"
+    gotify_url:
+      label: "Gotify 주소"
+    gotify_token:
+      label: "Gotify 앱 토큰"
+    telegram_token:
+      label: "Telegram 봇 토큰"
+    telegram_chat:
+      label: "Telegram 채팅 ID"
+    generic_url:
+      label: "일반 JSON 웹훅 URL"

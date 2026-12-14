@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Сообщает о новых материалах в медиатеке, а при желании о воспроизведении и входах, в Discord, Slack, ntfy, Gotify, Telegram или на общий JSON-вебхук."
+  settings:
+    public_url:
+      label: "Публичный адрес"
+      help: "Адрес этого сервера, каким он виден снаружи, для ссылок и постеров"
+    added:
+      label: "Новые материалы в медиатеке"
+    playback:
+      label: "Начало и конец воспроизведения"
+    users:
+      label: "Созданные пользователи и входы"
+    discord_url:
+      label: "URL вебхука Discord"
+    slack_url:
+      label: "URL вебхука Slack"
+    ntfy_url:
+      label: "URL темы ntfy"
+    gotify_url:
+      label: "Адрес Gotify"
+    gotify_token:
+      label: "Токен приложения Gotify"
+    telegram_token:
+      label: "Токен бота Telegram"
+    telegram_chat:
+      label: "ID чата Telegram"
+    generic_url:
+      label: "URL общего JSON-вебхука"

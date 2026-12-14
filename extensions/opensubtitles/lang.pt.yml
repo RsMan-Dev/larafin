@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Encontra as legendas de um filme ou de um episódio no OpenSubtitles.com, no idioma pedido, e entrega uma ao player."
+  settings:
+    api_key:
+      label: "Chave de API do OpenSubtitles"
+      help: "Chave gratuita em opensubtitles.com, página Consumers"
+    username:
+      label: "Usuário do OpenSubtitles"
+      help: "Opcional: aumenta a cota diária de downloads"
+    password:
+      label: "Senha do OpenSubtitles"
+      help: "Opcional: aumenta a cota diária de downloads"
+    machine_translated:
+      label: "Permitir traduções automáticas e de IA"

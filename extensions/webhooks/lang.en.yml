@@ -1,0 +1,29 @@
+manifest:
+  name: "Webhooks"
+  description: "Announces library additions, and optionally playback and user events, on Discord, Slack, ntfy, Gotify, Telegram or a generic JSON webhook."
+  settings:
+    public_url:
+      label: "Public address"
+      help: "This server's address as seen from outside, for links and posters"
+    added:
+      label: "Library additions"
+    playback:
+      label: "Playback starts and stops"
+    users:
+      label: "Users created and signed in"
+    discord_url:
+      label: "Discord webhook URL"
+    slack_url:
+      label: "Slack webhook URL"
+    ntfy_url:
+      label: "ntfy topic URL"
+    gotify_url:
+      label: "Gotify address"
+    gotify_token:
+      label: "Gotify application token"
+    telegram_token:
+      label: "Telegram bot token"
+    telegram_chat:
+      label: "Telegram chat ID"
+    generic_url:
+      label: "Generic JSON webhook URL"

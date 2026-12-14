@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "Ищет субтитры к фильму или серии на OpenSubtitles.com на запрошенном языке и отдаёт плееру один из них."
+  settings:
+    api_key:
+      label: "Ключ API OpenSubtitles"
+      help: "Бесплатный ключ на opensubtitles.com, страница Consumers"
+    username:
+      label: "Имя пользователя OpenSubtitles"
+      help: "Необязательно: увеличивает суточный лимит загрузок"
+    password:
+      label: "Пароль OpenSubtitles"
+      help: "Необязательно: увеличивает суточный лимит загрузок"
+    machine_translated:
+      label: "Разрешить машинный перевод и перевод ИИ"

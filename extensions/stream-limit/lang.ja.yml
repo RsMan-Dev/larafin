@@ -1,0 +1,12 @@
+manifest:
+  name: "ストリーム制限"
+  description: "アカウントまたはサーバー全体が同時に再生している数が上限に達している場合、新しいストリームを拒否します。"
+  settings:
+    per_user:
+      label: "アカウントごとの同時ストリーム数"
+      help: "0: 制限なし"
+    total:
+      label: "サーバー全体の同時ストリーム数"
+      help: "0: 制限なし"
+    exempt_admins:
+      label: "管理者は制限されない"

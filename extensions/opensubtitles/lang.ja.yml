@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "OpenSubtitles.com で映画やエピソードの字幕を要求された言語で探し、プレーヤーに一つ渡します。"
+  settings:
+    api_key:
+      label: "OpenSubtitles API キー"
+      help: "opensubtitles.com の Consumers ページで無料のキーを取得できます"
+    username:
+      label: "OpenSubtitles ユーザー名"
+      help: "任意：1日のダウンロード上限を増やします"
+    password:
+      label: "OpenSubtitles パスワード"
+      help: "任意：1日のダウンロード上限を増やします"
+    machine_translated:
+      label: "機械翻訳と AI 翻訳を許可"

@@ -1,7 +1,7 @@
 # The extensions shipped with larafin and their SDK, built for wasm32-wasip2 (see extensions/build.sh).
 [workspace]
 resolver = "3"
-members = ["sdk", "hello", "segments", "seerr", "recommendations", "scrub-frames"]
+members = ["sdk", "hello", "segments", "seerr", "recommendations", "scrub-frames", "opensubtitles", "webhooks", "stream-limit"]
 
 [workspace.package]
 edition = "2024"

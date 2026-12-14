@@ -1,0 +1,15 @@
+manifest:
+  name: "OpenSubtitles"
+  description: "OpenSubtitles.com에서 영화나 에피소드의 자막을 요청한 언어로 찾아 플레이어에 하나를 제공합니다."
+  settings:
+    api_key:
+      label: "OpenSubtitles API 키"
+      help: "opensubtitles.com의 Consumers 페이지에서 무료 키를 받을 수 있습니다"
+    username:
+      label: "OpenSubtitles 사용자 이름"
+      help: "선택 사항: 하루 다운로드 할당량을 늘립니다"
+    password:
+      label: "OpenSubtitles 비밀번호"
+      help: "선택 사항: 하루 다운로드 할당량을 늘립니다"
+    machine_translated:
+      label: "기계 번역 및 AI 번역 허용"

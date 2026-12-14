@@ -1,0 +1,12 @@
+manifest:
+  name: "Akış sınırı"
+  description: "Hesap ya da tüm sunucu izin verilen sayıda akışı aynı anda oynatıyorsa yeni bir akışı reddeder."
+  settings:
+    per_user:
+      label: "Hesap başına eşzamanlı akış"
+      help: "0: sınır yok"
+    total:
+      label: "Sunucudaki eşzamanlı akış"
+      help: "0: sınır yok"
+    exempt_admins:
+      label: "Yöneticiler sınırlı değil"
