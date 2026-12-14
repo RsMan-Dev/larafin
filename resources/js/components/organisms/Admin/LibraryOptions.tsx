@@ -15,18 +15,8 @@ const FIELDS = (kind: string, lang: [string, string][], country: [string, string
     { key: 'Enabled', label: t('adminui.libraryOptions.enabled'), kind: 'bool' },
     { key: 'EnablePhotos', label: t('adminui.libraryOptions.enablePhotos'), kind: 'bool' },
     { key: 'EnableRealtimeMonitor', label: t('adminui.libraryOptions.realtimeMonitor'), kind: 'bool' },
-    { key: 'PreferredMetadataLanguage', label: t('adminui.libraryOptions.preferredLanguage'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...lang] },
-    { key: 'MetadataCountryCode', label: t('adminui.libraryOptions.countryCode'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...country] },
-    { key: 'AutomaticRefreshIntervalDays', label: t('adminui.libraryOptions.refreshDays'), kind: 'number' },
     { key: 'SaveLocalMetadata', label: t('adminui.libraryOptions.saveLocal'), kind: 'bool' },
     { key: 'EnableInternetProviders', label: t('adminui.libraryOptions.internetProviders'), kind: 'bool' },
-    ...(KINDS.has(kind)
-        ? ([
-              { key: 'SeasonZeroDisplayName', label: t('adminui.libraryOptions.seasonZero'), kind: 'text' },
-              { key: 'EnableAutomaticSeriesGrouping', label: t('adminui.libraryOptions.groupSeries'), kind: 'bool' },
-              { key: 'EnableEmbeddedEpisodeInfos', label: t('adminui.libraryOptions.embeddedEpisodes'), kind: 'bool' },
-          ] as Field[])
-        : []),
     { key: 'AutomaticallyAddToCollection', label: t('adminui.libraryOptions.addToCollection'), kind: 'bool' },
     { key: 'EnableEmbeddedTitles', label: t('adminui.libraryOptions.embeddedTitles'), kind: 'bool' },
     { key: 'EnableChapterImageExtraction', label: t('adminui.libraryOptions.chapterImages'), kind: 'bool' },
@@ -39,30 +29,44 @@ const FIELDS = (kind: string, lang: [string, string][], country: [string, string
     { key: 'SkipSubtitlesIfEmbeddedSubtitlesPresent', label: t('adminui.libraryOptions.skipEmbeddedSubs'), kind: 'bool' },
     { key: 'SkipSubtitlesIfAudioTrackMatches', label: t('adminui.libraryOptions.skipAudioMatch'), kind: 'bool' },
     { key: 'RequirePerfectSubtitleMatch', label: t('adminui.libraryOptions.perfectMatch'), kind: 'bool' },
+    { key: 'PreferNonstandardArtistsTag', label: t('adminui.libraryOptions.preferArtists'), kind: 'bool' },
+    ...(KINDS.has(kind)
+        ? ([
+              { key: 'EnableAutomaticSeriesGrouping', label: t('adminui.libraryOptions.groupSeries'), kind: 'bool' },
+              { key: 'EnableEmbeddedEpisodeInfos', label: t('adminui.libraryOptions.embeddedEpisodes'), kind: 'bool' },
+          ] as Field[])
+        : []),
+    { key: 'PreferredMetadataLanguage', label: t('adminui.libraryOptions.preferredLanguage'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...lang] },
+    { key: 'MetadataCountryCode', label: t('adminui.libraryOptions.countryCode'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...country] },
+    { key: 'AutomaticRefreshIntervalDays', label: t('adminui.libraryOptions.refreshDays'), kind: 'number' },
     {
         key: 'AllowEmbeddedSubtitles',
         label: t('adminui.libraryOptions.embeddedSubs'),
         kind: 'select',
         options: [['AllowAll', t('adminui.libraryOptions.allowAll')], ['AllowText', t('adminui.libraryOptions.allowText')], ['AllowImage', t('adminui.libraryOptions.allowImage')], ['AllowNone', t('common.none')]],
     },
-    { key: 'PreferNonstandardArtistsTag', label: t('adminui.libraryOptions.preferArtists'), kind: 'bool' },
+    ...(KINDS.has(kind)
+        ? ([{ key: 'SeasonZeroDisplayName', label: t('adminui.libraryOptions.seasonZero'), kind: 'text', wide: true }] as Field[])
+        : []),
 ];
 
 /** Checkboxes over a list of provider names; enabled ones are kept in the order the server offers them. */
 function Providers(props: { title: string; all: string[]; on: string[]; change: (on: string[]) => void }) {
     return (
-        <fieldset class="grid gap-1">
-            <legend class="text-sm text-muted">{props.title}</legend>
-            <For each={props.all}>
-                {(name) => (
-                    <CheckField
-                        label={name}
-                        checked={props.on.includes(name)}
-                        onChange={(on) => props.change(props.all.filter((n) => (n === name ? on : props.on.includes(n))))}
-                    />
-                )}
-            </For>
-        </fieldset>
+        <>
+            <h3 class="form-section">{props.title}</h3>
+            <div class="form-checks">
+                <For each={props.all}>
+                    {(name) => (
+                        <CheckField
+                            label={name}
+                            checked={props.on.includes(name)}
+                            onChange={(on) => props.change(props.all.filter((n) => (n === name ? on : props.on.includes(n))))}
+                        />
+                    )}
+                </For>
+            </div>
+        </>
     );
 }
 
@@ -97,7 +101,7 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
     const stage = (patch: Obj) => setDraft((d) => ({ ...d, ...patch }));
 
     return (
-        <div class="grid max-h-[65vh] gap-6 overflow-y-auto pr-1">
+        <div class="grid gap-6">
             <Alert text={error() || (available.error && message(available.error))} />
             <ConfigForm
                 value={{ PreferredMetadataLanguage: '', MetadataCountryCode: '', ...current() }}
@@ -108,8 +112,8 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
             />
             <Show when={available()}>
                 {(a) => (
-                    <section class="grid gap-4">
-                        <h3 class="font-medium">{t('adminui.libraryOptions.providers')}</h3>
+                    <section class="form-grid">
+                        <h3 class="form-section">{t('adminui.libraryOptions.providers')}</h3>
                         <Providers
                             title={t('adminui.libraryOptions.metadataReaders')}
                             all={a().MetadataReaders.map((c) => c.Name)}
@@ -124,8 +128,8 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                         />
                         <For each={a().TypeOptions}>
                             {(o) => (
-                                <div class="grid gap-3">
-                                    <h4 class="text-sm font-medium">{o.Type}</h4>
+                                <>
+                                    <h3 class="form-section">{o.Type}</h3>
                                     <Providers
                                         title={t('adminui.libraryOptions.metadataFetchers')}
                                         all={o.MetadataFetchers.map((c) => c.Name)}
@@ -138,12 +142,14 @@ export default function LibraryOptions(props: { folder?: VirtualFolder & { ItemI
                                         on={enabled(o.Type, 'ImageFetchers', o.ImageFetchers)}
                                         change={(on) => stage({ TypeOptions: setType(o.Type, { ImageFetchers: on, ImageFetcherOrder: o.ImageFetchers.map((c) => c.Name) }).TypeOptions })}
                                     />
-                                </div>
+                                </>
                             )}
                         </For>
-                        <button type="button" class="primary justify-self-start" data-nav onClick={() => post(merged()).then(() => setDraft({}), () => {})}>
-                            {t('adminui.libraryOptions.saveProviders')}
-                        </button>
+                        <div class="form-actions">
+                            <button type="button" class="primary" data-nav onClick={() => post(merged()).then(() => setDraft({}), () => {})}>
+                                {t('adminui.libraryOptions.saveProviders')}
+                            </button>
+                        </div>
                     </section>
                 )}
             </Show>

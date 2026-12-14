@@ -92,15 +92,17 @@ function Password() {
                 setNext('');
             }}
         >
-            <h2 class="text-xl font-semibold">{t('prefs.profile.password')}</h2>
-            <label class="stack text-sm text-soft">
-                {t('prefs.profile.currentPassword')}
-                <input type="password" autocomplete="current-password" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
-            </label>
-            <label class="stack text-sm text-soft">
-                {t('prefs.profile.newPassword')}
-                <input type="password" autocomplete="new-password" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
-            </label>
+            <div class="form-grid">
+                <h2 class="form-section">{t('prefs.profile.password')}</h2>
+                <label class="form-field">
+                    {t('prefs.profile.currentPassword')}
+                    <input type="password" autocomplete="current-password" data-nav value={current()} onInput={(e) => setCurrent(e.currentTarget.value)} />
+                </label>
+                <label class="form-field">
+                    {t('prefs.profile.newPassword')}
+                    <input type="password" autocomplete="new-password" data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
+                </label>
+            </div>
         </Form>
     );
 }

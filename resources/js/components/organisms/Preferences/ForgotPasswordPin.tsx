@@ -44,7 +44,9 @@ export default function ForgotPasswordPin() {
                             })}
                         >
                             <input data-nav placeholder={t('prefs.forgot.username')} value={name()} onInput={(e) => setName(e.currentTarget.value)} required />
-                            <button type="submit" class="primary" data-nav>{t('prefs.forgot.sendPin')}</button>
+                            <div class="form-actions">
+                                <button type="submit" class="primary" data-nav>{t('prefs.forgot.sendPin')}</button>
+                            </div>
                         </form>
                     }
                 >
@@ -61,7 +63,9 @@ export default function ForgotPasswordPin() {
                                 {t('prefs.forgot.pinSent', { file: s().PinFile ?? '', date: s().PinExpirationDate ?? '' })}
                             </p>
                             <input data-nav placeholder={t('prefs.forgot.pin')} value={pin()} onInput={(e) => setPin(e.currentTarget.value)} required />
-                            <button type="submit" class="primary" data-nav>{t('prefs.forgot.validate')}</button>
+                            <div class="form-actions">
+                                <button type="submit" class="primary" data-nav>{t('prefs.forgot.validate')}</button>
+                            </div>
                         </form>
                     )}
                 </Show>

@@ -9,7 +9,7 @@ export default function SelectField(props: {
     onChange: (value: string) => void;
 }) {
     return (
-        <label class="stack text-sm text-soft">
+        <label class="form-field">
             {props.label}
             <select data-nav onChange={(e) => props.onChange(e.currentTarget.value)}>
                 <For each={props.options}>{([value, text]) => <option value={value} selected={value === (props.value ?? '')}>{text}</option>}</For>

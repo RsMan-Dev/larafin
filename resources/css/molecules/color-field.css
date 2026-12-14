@@ -1,0 +1,65 @@
+/* A colour field: a field button with its colour chip; the palette opens below it. */
+/* The colour fills the frame's left end; the hex value's padding gives the field the height of the others. */
+.color-field {
+    @apply flex w-full items-stretch justify-start overflow-hidden py-0 pl-0 text-left;
+}
+.color-field > code {
+    @apply py-2.5;
+    line-height: normal;
+}
+.color-chip {
+    @apply mr-3 w-12 border-r border-line;
+    flex-shrink: 0;
+}
+/* Pop-over styling repeated here: `.popover` alone loses its padding to this rule's order. */
+.popover.color-pop {
+    @apply absolute top-full left-0 z-20 mt-2 w-full rounded-lg border border-line bg-panel p-3 shadow-xl;
+    box-sizing: border-box;
+}
+/* Grid gaps are split because Chrome 61 has no grid `gap`. */
+.color-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-column-gap: 0.25rem;
+    grid-row-gap: 0.25rem;
+}
+.color-cell {
+    @apply h-8 w-full min-w-0 p-0 rounded-lg border border-line;
+}
+/* The current colour: a gap, then an accent ring; the focus is the nav cursor. */
+.color-cell[aria-current='true'] {
+    box-shadow: 0 0 0 2px rgb(var(--c-panel)), 0 0 0 4px rgb(var(--c-accent));
+}
+.color-hex {
+    @apply mt-3 w-full font-mono text-sm;
+}
+/* Saturation (left to right) and brightness (top to bottom) over the hue; a fixed height, as Chrome 61 has no aspect-ratio. */
+.color-sv {
+    @apply relative mb-3 rounded-lg;
+    height: 14rem;
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, 0), #000), linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+    cursor: crosshair;
+}
+.color-hue {
+    @apply relative mb-3 h-6 rounded-lg;
+    background-image: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+    cursor: pointer;
+}
+/* A round thumb marks the value; it stays clear of the pointer, which drags the square or the bar. */
+.color-thumb {
+    @apply absolute h-4 w-4 rounded-full;
+    left: 0;
+    top: 0;
+    margin: -0.5rem 0 0 -0.5rem;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 1px #000;
+    pointer-events: none;
+}
+.color-hue > .color-thumb {
+    top: 50%;
+}
+/* Set by Enter: the thumb grows while the arrows move it. */
+.color-sv[data-editing] > .color-thumb,
+.color-hue[data-editing] > .color-thumb {
+    transform: scale(1.5);
+}

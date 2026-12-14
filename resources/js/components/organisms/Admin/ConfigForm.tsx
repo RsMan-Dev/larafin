@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import type { Resource } from 'solid-js';
 import Alert from '../../atoms/Alert';
@@ -9,8 +9,9 @@ export type Obj = Record<string, any>;
 export type Field = {
     key: string;
     label: string;
-    kind?: 'bool' | 'number' | 'text' | 'area' | 'list' | 'nums' | 'select';
+    kind?: 'bool' | 'number' | 'text' | 'area' | 'list' | 'nums' | 'select' | 'section';
     options?: [string, string][];
+    wide?: boolean;
 };
 
 type Props = {
@@ -35,6 +36,19 @@ export default function ConfigForm(props: Props) {
     );
 }
 
+type Block = Field | Field[];
+/** Consecutive checkboxes gather in one `.form-checks` block, which takes a full row. */
+const blocks = (list: Field[]) => {
+    const out: Block[] = [];
+    for (const f of list) {
+        const last = out[out.length - 1];
+        if (f.kind !== 'bool') out.push(f);
+        else if (Array.isArray(last)) last.push(f);
+        else out.push([f]);
+    }
+    return out;
+};
+
 function Fields(props: Props & { value: Obj }) {
     const [draft, setDraft] = createSignal<Obj>(structuredClone(props.value));
     const [busy, setBusy] = createSignal(false);
@@ -44,6 +58,11 @@ function Fields(props: Props & { value: Obj }) {
     const part = () => (props.sub ? (draft()[props.sub] ?? {}) : draft());
     const set = (key: string, v: unknown) =>
         setDraft((d) => (props.sub ? { ...d, [props.sub]: { ...d[props.sub], [key]: v } } : { ...d, [key]: v }));
+    // A section title shows only when a field follows it before the next title: a field the object lacks hides with its title.
+    const shown = createMemo(() => {
+        const list = props.fields.filter((f) => f.kind === 'section' || f.key in part());
+        return blocks(list.filter((f, i) => f.kind !== 'section' || (list[i + 1] !== undefined && list[i + 1].kind !== 'section')));
+    });
 
     const submit = async (e: SubmitEvent) => {
         e.preventDefault();
@@ -71,23 +90,23 @@ function Fields(props: Props & { value: Obj }) {
         }
         const field =
             kind === 'select' ? (
-                <select class="w-full min-w-0" onChange={(e) => set(f.key, e.currentTarget.value)}>
+                <select class="w-full min-w-0" data-nav onChange={(e) => set(f.key, e.currentTarget.value)}>
                     <For each={f.options}>
                         {([val, text]) => <option value={val} selected={val === v()}>{text}</option>}
                     </For>
                 </select>
             ) : kind === 'area' ? (
-                <textarea class="w-full min-w-0" rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <textarea class="w-full min-w-0" data-nav rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             ) : kind === 'number' ? (
-                <input type="number" class="w-full min-w-0" value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
+                <input type="number" class="w-full min-w-0" data-nav value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
             ) : kind === 'list' || kind === 'nums' ? (
-                <input class="w-full min-w-0" value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
+                <input class="w-full min-w-0" data-nav value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
             ) : (
-                <input class="w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <input class="w-full min-w-0" data-nav value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             );
         return (
-            <label class={kind === 'area' || kind === 'list' || kind === 'nums' ? 'grid gap-1 wide' : 'grid gap-1'}>
-                <span class="text-sm text-muted">{f.label}</span>
+            <label class={f.wide || kind === 'area' || kind === 'list' || kind === 'nums' ? 'form-field wide' : 'form-field'}>
+                {f.label}
                 {field}
             </label>
         );
@@ -95,11 +114,19 @@ function Fields(props: Props & { value: Obj }) {
 
     return (
         <form class="form-grid min-w-0 max-w-3xl" onSubmit={submit}>
-            <For each={props.fields}>
-                {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
+            <For each={shown()}>
+                {(b) =>
+                    Array.isArray(b) ? (
+                        <div class="form-checks">{b.map(control)}</div>
+                    ) : b.kind === 'section' ? (
+                        <h3 class="form-section">{b.label}</h3>
+                    ) : (
+                        control(b)
+                    )
+                }
             </For>
-            <div class="wide flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
-                <button type="submit" disabled={busy()} class="primary mb-4" data-nav>
+            <div class="form-actions">
+                <button type="submit" disabled={busy()} class="primary" data-nav>
                     {t('adminui.config.save')}
                 </button>
                 <Alert text={error()} />

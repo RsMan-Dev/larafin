@@ -8,21 +8,19 @@ import ImagePicker from '../../components/molecules/ImagePicker';
 import { locales } from '../../components/organisms/Admin/locales';
 
 const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
-    { key: 'ServerName', label: t('admin.general.serverName'), kind: 'text' },
-    { key: 'UICulture', label: t('admin.general.uiLanguage'), kind: 'select', options: locale.ui() },
+    { key: 'ServerName', label: t('admin.general.serverName'), kind: 'text', wide: true },
     { key: 'QuickConnectAvailable', label: t('admin.general.quickConnect'), kind: 'bool' },
-    {
-        key: 'PreferredMetadataLanguage',
-        label: t('admin.general.metadataLanguage'),
-        kind: 'select',
-        options: locale.language(),
-    },
-    { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), kind: 'select', options: locale.country() },
-    { key: 'CachePath', label: t('admin.general.cachePath'), kind: 'text' },
-    { key: 'MetadataPath', label: t('admin.general.metadataPath'), kind: 'text' },
+    { key: '', label: t('admin.general.sections.languages'), kind: 'section' },
+    { key: 'UICulture', label: t('admin.general.uiLanguage'), kind: 'select', options: locale.ui() },
+    { key: 'PreferredMetadataLanguage', label: t('admin.general.metadataLanguage'), kind: 'select', options: locale.language() },
+    { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), kind: 'select', options: locale.country(), wide: true },
+    { key: '', label: t('admin.general.sections.paths'), kind: 'section' },
+    { key: 'CachePath', label: t('admin.general.cachePath'), kind: 'text', wide: true },
+    { key: 'MetadataPath', label: t('admin.general.metadataPath'), kind: 'text', wide: true },
+    { key: '', label: t('admin.general.sections.performance'), kind: 'section' },
     { key: 'LibraryScanFanoutConcurrency', label: t('admin.general.scanConcurrency'), kind: 'number' },
     { key: 'LibraryMetadataRefreshConcurrency', label: t('admin.general.refreshConcurrency'), kind: 'number' },
-    { key: 'ParallelImageEncodingLimit', label: t('admin.general.imageConcurrency'), kind: 'number' },
+    { key: 'ParallelImageEncodingLimit', label: t('admin.general.imageConcurrency'), kind: 'number', wide: true },
 ];
 const BRANDING = (): Field[] => [
     { key: 'LoginDisclaimer', label: t('admin.general.loginDisclaimer'), kind: 'area' },
@@ -34,6 +32,7 @@ const THEME = (): Field[] => [
         key: 'Theme',
         label: t('admin.general.theme'),
         kind: 'select',
+        wide: true,
         options: [
             ['jellyfin', t('admin.general.classic')],
             ['elegantfin', 'ElegantFin'],

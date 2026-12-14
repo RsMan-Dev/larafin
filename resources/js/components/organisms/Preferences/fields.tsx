@@ -37,11 +37,11 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {
     const f = () => props.field;
     return <>{f().type === 'area' ? (
-        <label class="stack text-sm text-soft wide">
+        <label class="form-field wide">
             {f().label}
             <textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
             <Show when={f().help}>
-                <span class="text-muted">{f().help}</span>
+                <small>{f().help}</small>
             </Show>
         </label>
     ) : f().type === 'color' ? (
@@ -57,6 +57,17 @@ export function FieldsForm(props: { fields: Field[]; extra?: (state: State) => J
     const [res] = createResource(() => Promise.all([has('user') ? loadUser() : null, has('display') ? loadDisplay() : null]));
     return <Loaded res={res}>{([user, prefs]) => <Body fields={props.fields} user={user} prefs={prefs} extra={props.extra} after={props.after} onSaved={props.onSaved} />}</Loaded>;
 }
+
+// Consecutive checkboxes share one block; a heading starts a new one.
+type Row = Field | Field[];
+const rows = (fields: Field[]): Row[] =>
+    fields.reduce<Row[]>((acc, f) => {
+        const last = acc[acc.length - 1];
+        if (f.type !== 'check') acc.push(f);
+        else if (Array.isArray(last) && !f.heading) last.push(f);
+        else acc.push([f]);
+        return acc;
+    }, []);
 
 function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPrefs | null; extra?: (s: State) => JSX.Element; after?: (s: State) => JSX.Element; onSaved?: (s: State) => void }) {
     const [values, setValues] = createStore<Record<string, unknown>>(Object.fromEntries(props.fields.map((f) => [f.key, read(f, props.user, props.prefs)])));
@@ -77,23 +88,33 @@ function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPref
         <Form onSave={save}>
             {props.extra?.(state)}
             <div class="form-grid">
-                <For each={props.fields}>
-                    {(f) => (
-                        <>
-                            <Show when={f.heading}>
-                                <h2 class="wide text-xl font-semibold">{f.heading}</h2>
-                            </Show>
-                            {f.type === 'select' && (
-                                <SelectField label={f.label ?? ''} value={String(values[f.key])} options={f.options ?? []} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                            )}
-                            {f.type === 'check' && (
-                                <CheckField label={f.label ?? ''} checked={values[f.key] === true} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                            )}
-                            {f.type !== 'select' && f.type !== 'check' && f.type !== 'hidden' && (
-                                <Input field={f} value={String(values[f.key])} onChange={(v) => setValues(f.key, v)} />
-                            )}
-                        </>
-                    )}
+                <For each={rows(props.fields)}>
+                    {(row) =>
+                        Array.isArray(row) ? (
+                            <>
+                                <Show when={row[0].heading}>
+                                    <h2 class="form-section">{row[0].heading}</h2>
+                                </Show>
+                                <div class="form-checks">
+                                    <For each={row}>
+                                        {(f) => <CheckField label={f.label ?? ''} checked={values[f.key] === true} help={f.help} onChange={(v) => setValues(f.key, v)} />}
+                                    </For>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <Show when={row.heading}>
+                                    <h2 class="form-section">{row.heading}</h2>
+                                </Show>
+                                {row.type === 'select' && (
+                                    <SelectField label={row.label ?? ''} value={String(values[row.key])} options={row.options ?? []} help={row.help} onChange={(v) => setValues(row.key, v)} />
+                                )}
+                                {row.type !== 'select' && row.type !== 'hidden' && (
+                                    <Input field={row} value={String(values[row.key])} onChange={(v) => setValues(row.key, v)} />
+                                )}
+                            </>
+                        )
+                    }
                 </For>
             </div>
             {props.after?.(state)}

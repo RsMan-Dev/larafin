@@ -13,7 +13,7 @@ export default function TextField(props: {
     onInput: (value: string) => void;
 }) {
     return (
-        <label class="stack text-sm text-soft">
+        <label class="form-field">
             {props.label}
             <input
                 type={props.type ?? 'text'}

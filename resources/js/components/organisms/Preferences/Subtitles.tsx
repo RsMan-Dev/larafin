@@ -28,9 +28,9 @@ const fields = (): Field[] => [
     { key: 'subtitleTextSize', where: 'display', type: 'select', heading: t('prefs.subtitles.headings.style'), label: t('prefs.subtitles.size'), options: SIZES(), def: '1' },
     { key: 'subtitleTextWeight', where: 'display', type: 'select', label: t('prefs.subtitles.weight'), options: WEIGHTS(), def: 'normal' },
     { key: 'subtitleFont', where: 'display', type: 'select', label: t('prefs.subtitles.font'), options: FONTS() },
+    { key: 'subtitleShadow', where: 'display', type: 'select', label: t('prefs.subtitles.shadow'), options: SHADOWS(), def: 'none' },
     { key: 'subtitleTextColor', where: 'display', type: 'color', label: t('prefs.subtitles.textColor'), def: '#ffffff' },
     { key: 'subtitleTextBackground', where: 'display', type: 'color', label: t('prefs.subtitles.backgroundColor'), def: '#000000' },
-    { key: 'subtitleShadow', where: 'display', type: 'select', label: t('prefs.subtitles.shadow'), options: SHADOWS(), def: 'none' },
     { key: 'subtitleVerticalPosition', where: 'display', type: 'number', label: t('prefs.subtitles.verticalPosition'), def: '10' },
 ];
 

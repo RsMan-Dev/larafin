@@ -1,0 +1,59 @@
+/* Settings and admin forms: one column, two from 48rem; `.wide`, alerts and the blocks below span both. Grid gaps are split because Chrome 61 has no grid `gap`. */
+.form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-column-gap: 2rem;
+    grid-row-gap: 1.5rem;
+    align-items: start;
+}
+.form-grid > .wide,
+.form-grid > .alert,
+.form-grid > .form-section,
+.form-grid > .form-checks,
+.form-grid > .form-actions {
+    grid-column: 1 / -1;
+}
+@media (min-width: 48rem) {
+    .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+/* A title opens a group: more space above it than between rows, none at the top. */
+.form-section {
+    @apply text-xl font-semibold;
+    margin-top: 2rem;
+}
+.form-section:first-child {
+    margin-top: 0;
+}
+/* A label, then its control and its hint, 0.375rem apart. */
+.form-field {
+    @apply flex flex-col text-sm text-soft;
+}
+/* The label is the text node: every element after it is the control or its hint. */
+.form-field > * {
+    margin-top: 0.375rem;
+}
+.form-field > small {
+    @apply text-xs text-muted;
+}
+/* A block of checkboxes: one column, two from 48rem, read row by row. */
+.form-checks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-column-gap: 2rem;
+    grid-row-gap: 0.75rem;
+    align-items: start;
+}
+@media (min-width: 48rem) {
+    .form-checks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+/* The bar under a form: its button fills the width, so arrow down reaches it from any column. */
+.form-actions {
+    @apply flex border-t border-line pt-4;
+}
+.form-actions > * {
+    flex: 1 1 auto;
+}

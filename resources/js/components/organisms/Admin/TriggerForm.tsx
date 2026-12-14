@@ -56,28 +56,32 @@ export default function TriggerForm(props: { add: (trigger: TriggerInput) => voi
 
     return (
         <form class="form-grid border-t border-line pt-4" onSubmit={submit}>
-            <h3 class="wide font-medium">{t('adminui.trigger.title')}</h3>
-            <select aria-label={t('adminui.trigger.triggerType')} onChange={(e) => setType(TYPES()[e.currentTarget.selectedIndex][0])}>
+            <h3 class="form-section font-medium">{t('adminui.trigger.title')}</h3>
+            <select class="wide w-full min-w-0" data-nav aria-label={t('adminui.trigger.triggerType')} onChange={(e) => setType(TYPES()[e.currentTarget.selectedIndex][0])}>
                 <For each={TYPES()}>{([v, text]) => <option value={v} selected={v === type()}>{text}</option>}</For>
             </select>
-            {type() === 'WeeklyTrigger' && (
-                <select aria-label={t('adminui.trigger.dayOfWeek')} onChange={(e) => setDay(DAYS()[e.currentTarget.selectedIndex][0])}>
-                    <For each={DAYS()}>{([v, text]) => <option value={v} selected={v === day()}>{text}</option>}</For>
-                </select>
-            )}
-            {(type() === 'DailyTrigger' || type() === 'WeeklyTrigger') && (
-                <input type="time" required aria-label={t('adminui.trigger.time')} value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
-            )}
-            {type() === 'IntervalTrigger' && (
-                <select aria-label={t('adminui.trigger.interval')} onChange={(e) => setInterval(Number(e.currentTarget.value))}>
-                    <For each={INTERVALS}>{(v) => <option value={v} selected={v === interval()}>{every(v)}</option>}</For>
-                </select>
-            )}
-            <label class="grid gap-1 text-sm text-muted">
+            <div class="wide flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
+                {type() === 'WeeklyTrigger' && (
+                    <select data-nav aria-label={t('adminui.trigger.dayOfWeek')} onChange={(e) => setDay(DAYS()[e.currentTarget.selectedIndex][0])}>
+                        <For each={DAYS()}>{([v, text]) => <option value={v} selected={v === day()}>{text}</option>}</For>
+                    </select>
+                )}
+                {(type() === 'DailyTrigger' || type() === 'WeeklyTrigger') && (
+                    <input type="time" required data-nav aria-label={t('adminui.trigger.time')} value={time()} onInput={(e) => setTime(e.currentTarget.value)} />
+                )}
+                {type() === 'IntervalTrigger' && (
+                    <select data-nav aria-label={t('adminui.trigger.interval')} onChange={(e) => setInterval(Number(e.currentTarget.value))}>
+                        <For each={INTERVALS}>{(v) => <option value={v} selected={v === interval()}>{every(v)}</option>}</For>
+                    </select>
+                )}
+            </div>
+            <label class="form-field wide">
                 {t('adminui.trigger.maxRuntime')}
-                <input type="number" min="0" step="0.5" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
+                <input type="number" min="0" step="0.5" data-nav value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
             </label>
-            <button type="submit" class="wide primary justify-self-start" data-nav>{t('common.add')}</button>
+            <div class="form-actions">
+                <button type="submit" class="primary" data-nav>{t('common.add')}</button>
+            </div>
         </form>
     );
 }

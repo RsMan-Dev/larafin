@@ -73,6 +73,10 @@ extensions:
   missing: Extension introuvable.
 general:
   title: Paramètres généraux
+  sections:
+    languages: Langues
+    paths: Chemins
+    performance: Performances
   server: Serveur
   appearance: Apparence
   branding: Image de marque
@@ -164,6 +168,12 @@ metadataManager:
   collapse: Replier
 networking:
   title: Réseau
+  sections:
+    address: Adresse
+    ports: Ports
+    protocols: Protocoles
+    remote: Accès distant
+    filter: Filtre IP
   baseUrl: Adresse de base du serveur
   localHttpPort: Port HTTP local
   localHttpsPort: Port HTTPS local
@@ -187,6 +197,11 @@ networking:
   ipFilterBlock: Bloquer les adresses listées (au lieu de les autoriser)
 playback:
   title: Lecture
+  sections:
+    hardware: Matériel
+    quality: Qualité
+    throttling: Limitation
+    files: Fichiers
   tabs:
     transcoding: Transcodage
     resume: Reprise

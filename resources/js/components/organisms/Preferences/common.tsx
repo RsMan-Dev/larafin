@@ -85,9 +85,11 @@ export function Form(props: { onSave: () => Promise<unknown>; children: JSX.Elem
                 <Alert text={error()} />
             </Show>
             {props.children}
-            <button type="submit" class="primary" data-nav disabled={busy()}>
-                {t('common.save')}
-            </button>
+            <div class="form-actions">
+                <button type="submit" class="primary" data-nav disabled={busy()}>
+                    {t('common.save')}
+                </button>
+            </div>
             {saved() && (
                 <output class="fixed bottom-6 left-1/2 -translate-x-1/2 rounded-lg bg-raised px-5 py-3 text-sm">{t('common.saved')}</output>
             )}

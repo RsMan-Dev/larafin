@@ -17,6 +17,13 @@ const TARGETS =
 const isField = (el: EventTarget | null): boolean =>
     el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(el.type));
 
+// In a text field the sideways arrows move the caret and leave only from its end (right) or start (left).
+// A number field has no readable caret (selectionStart is null): its sideways arrows always leave it.
+const atEdge = (el: HTMLElement, dx: number) => {
+    const f = el as HTMLInputElement;
+    return f.selectionStart === null || (dx > 0 ? f.selectionEnd === f.value.length : f.selectionStart === 0);
+};
+
 // What opens over the page: a dialog, a menu, the side drawer.
 const LAYERS = 'dialog[open], .popover, [data-drawer]:not([aria-hidden])';
 const topLayer = (): HTMLElement | undefined => [...document.querySelectorAll<HTMLElement>(LAYERS)].filter((el) => el.getClientRects().length).pop();
@@ -145,7 +152,8 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         // Left and right try the current line first; only when it ends there do they look above and below.
         // The fixed header is a line of its own, even over a card scrolled beneath it.
         if ((dx && across > 0 && !anyLine) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
-        const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
+        // Up or down, a control's sideways offset counts too: the field under the current one beats a sidebar link a few pixels lower.
+        const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom) + (!dx && !rowOf(cur) && !rowOf(el) ? across : 0);
         // Among cards equally near, the one whose centre lies straight ahead wins, never the first in DOM order.
         const off = across + (dx ? Math.abs(r.top + r.height / 2 - (c.top + c.height / 2)) : Math.abs(r.left + r.width / 2 - (c.left + c.width / 2))) / 100;
         found.push({ el, gap, off });
@@ -262,7 +270,7 @@ function onKey(e: KeyboardEvent) {
     // A slider keeps its sideways arrows: they move its value.
     if (dir?.[0] && (target?.getAttribute('role') === 'slider' || (target instanceof HTMLInputElement && target.type === 'range'))) return;
     // Arrows leave a closed select instead of changing its value; Enter opens its list.
-    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0])) return;
+    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0] && !atEdge(target!, dir[0]))) return;
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving || (e.repeat && e.timeStamp - lastMove < REPEAT_MS)) return;

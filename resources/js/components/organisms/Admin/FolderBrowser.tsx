@@ -51,7 +51,7 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
                         )}
                     </For>
                 </ul>
-                <div class="flex justify-end space-x-2">
+                <div class="form-actions">
                     <button type="button" data-nav onClick={() => props.done(null)}>{t('common.cancel')}</button>
                     <Show when={path()}>
                         <button type="button" class="primary" data-nav onClick={() => props.done(path())}>{t('common.ok')}</button>

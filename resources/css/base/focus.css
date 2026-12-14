@@ -3,6 +3,11 @@ html :focus,
 html input.switch:focus-visible {
     outline: none;
 }
+/* Without a pointer, the arrow cursor is the only focus mark. */
+html:not([data-pointer]) :focus {
+    outline: none;
+    box-shadow: none;
+}
 /* The cursor marks a focused card: no second ring, no white border. */
 html .group:focus-within .card-frame {
     border-color: rgb(var(--c-edge));

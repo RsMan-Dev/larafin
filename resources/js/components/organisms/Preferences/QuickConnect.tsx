@@ -23,9 +23,9 @@ export default function QuickConnect() {
     };
     return (
         <form class="flex flex-col space-y-6" onSubmit={submit}>
-            <h2 class="text-xl font-semibold">{t('prefs.quickConnect.heading')}</h2>
+            <h2 class="form-section">{t('prefs.quickConnect.heading')}</h2>
             <p class="text-soft">{t('prefs.quickConnect.help')}</p>
-            <label class="stack text-sm text-soft">
+            <label class="form-field">
                 {t('prefs.quickConnect.code')}
                 <input
                     data-nav
@@ -34,9 +34,11 @@ export default function QuickConnect() {
                     required
                 />
             </label>
-            <button type="submit" class="primary" data-nav>
-                {t('prefs.quickConnect.authorize')}
-            </button>
+            <div class="form-actions">
+                <button type="submit" class="primary" data-nav>
+                    {t('prefs.quickConnect.authorize')}
+                </button>
+            </div>
             <Show when={error()}>
                 <Alert text={error()} />
             </Show>

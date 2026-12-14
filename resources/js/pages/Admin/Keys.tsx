@@ -6,7 +6,6 @@ import AdminLayout from '../../components/templates/AdminLayout';
 import Confirm from '../../components/molecules/Confirm';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
-import TextField from '../../components/molecules/TextField';
 import Toast, { flash } from '../../components/atoms/Toast';
 import Icon from '../../components/atoms/Icon';
 
@@ -61,7 +60,10 @@ export default function Keys() {
                 </button>
                 {adding() && (
                     <form onSubmit={create} class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
-                        <TextField label={t('admin.keys.appName')} value={appName()} onInput={(v) => setAppName(v)} />
+                        <label class="form-field">
+                            {t('admin.keys.appName')}
+                            <input value={appName()} data-nav onInput={(e) => setAppName(e.currentTarget.value)} />
+                        </label>
                         <button type="submit" data-nav class="primary">
                             {t('admin.keys.create')}
                         </button>

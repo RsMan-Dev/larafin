@@ -76,21 +76,25 @@ export default function Backups() {
             <Show when={creating()}>
                 {(o) => (
                     <Dialog title={t('admin.backups.createTitle')} onClose={() => setCreating()} footer={<button type="button" data-nav onClick={() => setCreating()}>{t('common.close')}</button>}>
-                        <For each={PARTS}>
-                            {([key, label]) => <CheckField label={t(label)} checked={o()[key] ?? false} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
-                        </For>
-                        <button
-                            type="button"
-                            class="btn primary justify-self-start"
-                            data-nav
-                            onClick={() => {
-                                const body = o();
-                                setCreating();
-                                void act(Backup_create({ body }), t('admin.backups.created'));
-                            }}
-                        >
-                            {t('admin.backups.create')}
-                        </button>
+                        <div class="form-checks">
+                            <For each={PARTS}>
+                                {([key, label]) => <CheckField label={t(label)} checked={o()[key] ?? false} onChange={(on) => setCreating({ ...o(), [key]: on })} />}
+                            </For>
+                        </div>
+                        <div class="form-actions">
+                            <button
+                                type="button"
+                                class="primary"
+                                data-nav
+                                onClick={() => {
+                                    const body = o();
+                                    setCreating();
+                                    void act(Backup_create({ body }), t('admin.backups.created'));
+                                }}
+                            >
+                                {t('admin.backups.create')}
+                            </button>
+                        </div>
                     </Dialog>
                 )}
             </Show>

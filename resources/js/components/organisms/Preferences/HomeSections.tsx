@@ -56,7 +56,7 @@ function Libraries(props: { views: View[]; state: State }) {
     };
     return (
         <>
-            <h2 class="text-xl font-semibold">{t('prefs.home.libraries')}</h2>
+            <h2 class="form-section">{t('prefs.home.libraries')}</h2>
             <ul class="stack">
                 <For each={order()}>
                     {(view, i) => (

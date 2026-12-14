@@ -5,7 +5,6 @@ import type { LiveTvOptions } from '../../api/types.gen';
 import AdminLayout from '../../components/templates/AdminLayout';
 import { message } from '../../lib/errors';
 import Alert from '../../components/atoms/Alert';
-import TextField from '../../components/molecules/TextField';
 import CheckField from '../../components/molecules/CheckField';
 import Toast, { flash } from '../../components/atoms/Toast';
 import { pickFolder } from '../../components/organisms/Admin/FolderBrowser';
@@ -38,13 +37,14 @@ export default function LiveTvRecordings() {
 
     return (
         <AdminLayout section="livetv-dvr" title={t('admin.liveTvRecordings.title')}>
-            <div class="grid max-w-xl gap-4">
+            <div class="form-grid max-w-3xl">
                 <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 {PATHS.map(([key, label]) => (
-                    <div class="flex items-end space-x-2">
-                        <div class="grow">
-                            <TextField label={t(label)} value={text(key)} onInput={(v) => set(key, v)} />
-                        </div>
+                    <div class="wide flex items-end space-x-2">
+                        <label class="form-field grow">
+                            {t(label)}
+                            <input value={text(key)} data-nav onInput={(e) => set(key, e.currentTarget.value)} />
+                        </label>
                         <button
                             type="button"
                             data-nav
@@ -57,12 +57,22 @@ export default function LiveTvRecordings() {
                         </button>
                     </div>
                 ))}
-                <TextField label={t('admin.liveTvRecordings.prePadding')} type="number" min={0} value={text('PrePaddingSeconds')} onInput={(v) => set('PrePaddingSeconds', Number(v) || 0)} />
-                <TextField label={t('admin.liveTvRecordings.postPadding')} type="number" min={0} value={text('PostPaddingSeconds')} onInput={(v) => set('PostPaddingSeconds', Number(v) || 0)} />
-                <CheckField label={t('admin.liveTvRecordings.subfolders')} checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
-                <CheckField label={t('admin.liveTvRecordings.nfo')} checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
-                <CheckField label={t('admin.liveTvRecordings.images')} checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
-                <button type="button" class="primary self-start" data-nav onClick={save}>{t('common.save')}</button>
+                <label class="form-field">
+                    {t('admin.liveTvRecordings.prePadding')}
+                    <input type="number" min={0} value={text('PrePaddingSeconds')} data-nav onInput={(e) => set('PrePaddingSeconds', Number(e.currentTarget.value) || 0)} />
+                </label>
+                <label class="form-field">
+                    {t('admin.liveTvRecordings.postPadding')}
+                    <input type="number" min={0} value={text('PostPaddingSeconds')} data-nav onInput={(e) => set('PostPaddingSeconds', Number(e.currentTarget.value) || 0)} />
+                </label>
+                <div class="form-checks">
+                    <CheckField label={t('admin.liveTvRecordings.subfolders')} checked={flag('EnableRecordingSubfolders', false)} onChange={(v) => set('EnableRecordingSubfolders', v)} />
+                    <CheckField label={t('admin.liveTvRecordings.nfo')} checked={flag('SaveRecordingNFO')} onChange={(v) => set('SaveRecordingNFO', v)} />
+                    <CheckField label={t('admin.liveTvRecordings.images')} checked={flag('SaveRecordingImages')} onChange={(v) => set('SaveRecordingImages', v)} />
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="primary" data-nav onClick={save}>{t('common.save')}</button>
+                </div>
             </div>
             <Toast text={toast()} />
         </AdminLayout>

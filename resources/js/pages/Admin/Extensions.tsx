@@ -32,7 +32,7 @@ export default function Extensions() {
                                 </Show>
                                 <Alert text={e.error ?? ''} />
                             </div>
-                            <label class="ml-4 flex shrink-0 items-center">
+                            <label class="check ml-4 shrink-0">
                                 <input
                                     type="checkbox"
                                     checked={e.enabled}
@@ -40,7 +40,7 @@ export default function Extensions() {
                                     data-nav
                                     onChange={(ev) => void call(`/extensions/${e.id}`, { enabled: ev.currentTarget.checked }).then(refetch)}
                                 />
-                                <span class="ml-2">{t('admin.extensions.enabled')}</span>
+                                <span>{t('admin.extensions.enabled')}</span>
                             </label>
                             <Show when={e.enabled && (e.settings.length || e.tasks.length)}>
                                 <Link href={`/web/admin/extensions/${e.id}`} class="btn ml-4 shrink-0" data-nav>

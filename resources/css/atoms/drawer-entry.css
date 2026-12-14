@@ -2,7 +2,7 @@
     @apply flex items-center rounded-md px-4 py-2.5 text-sm text-soft outline-none transition-colors;
 }
 .drawer-entry:hover,
-html:not([data-layout='tv']) .drawer-entry:focus {
+html[data-pointer]:not([data-layout='tv']) .drawer-entry:focus {
     @apply bg-veil/15 text-fg;
 }
 .drawer-entry[aria-current='page'] {

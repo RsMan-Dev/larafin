@@ -32,14 +32,16 @@ export default function LibraryDialog(props: { dialog: Dialog; folders: VirtualF
         add: () => <Add done={props.done} close={props.close} />,
         rename: () => <Rename name={name()} done={props.done} close={props.close} />,
         delete: () => (
-            <div class="grid gap-4">
-                <p>{t('adminui.library.deleteConfirm', { name: name() })}</p>
-                <button type="button" class="btn danger justify-self-start" data-nav onClick={() => {
-                    props.done(Libraries_destroy({ query: { name: name() } }));
-                    props.close();
-                }}>
-                    {t('common.delete')}
-                </button>
+            <div class="form-grid">
+                <p class="wide">{t('adminui.library.deleteConfirm', { name: name() })}</p>
+                <div class="form-actions">
+                    <button type="button" class="danger" data-nav onClick={() => {
+                        props.done(Libraries_destroy({ query: { name: name() } }));
+                        props.close();
+                    }}>
+                        {t('common.delete')}
+                    </button>
+                </div>
             </div>
         ),
         options: () => <LibraryOptions folder={folder()} done={props.done} />,
@@ -62,24 +64,26 @@ function Add(props: { done: Done; close: () => void }) {
             props.done(Libraries_store({ body: {}, query: { name: name(), collectionType: kind(), paths: path() } }));
             props.close();
         }}>
-            <label class="grid gap-1 text-sm text-muted">
+            <label class="form-field">
                 {t('common.name')}
-                <input class="w-full min-w-0" required value={name()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input class="w-full min-w-0" required data-nav value={name()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
-            <label class="grid gap-1 text-sm text-muted">
+            <label class="form-field">
                 {t('adminui.library.contentType')}
-                <select class="w-full min-w-0" onChange={(e) => setKind(e.currentTarget.value)}>
+                <select class="w-full min-w-0" data-nav onChange={(e) => setKind(e.currentTarget.value)}>
                     <For each={kinds()}>{([val, text]) => <option value={val} selected={val === kind()}>{text}</option>}</For>
                 </select>
             </label>
-            <label class="grid gap-1 text-sm text-muted wide">
+            <label class="form-field wide">
                 {t('adminui.library.folderPath')}
                 <span class="flex space-x-2">
-                    <input class="w-full min-w-0 flex-1" required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
+                    <input class="w-full min-w-0 flex-1" required data-nav value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
                     <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>{t('adminui.folder.browse')}</button>
                 </span>
             </label>
-            <button type="submit" class="wide primary justify-self-start" data-nav>{t('common.add')}</button>
+            <div class="form-actions">
+                <button type="submit" class="primary" data-nav>{t('common.add')}</button>
+            </div>
         </form>
     );
 }
@@ -92,11 +96,13 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
             props.done(Libraries_rename({ query: { name: props.name, newName: next() } }));
             props.close();
         }}>
-            <label class="grid gap-1 text-sm text-muted wide">
+            <label class="form-field wide">
                 {t('common.name')}
-                <input class="w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
+                <input class="w-full min-w-0" required data-nav value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
-            <button type="submit" class="wide primary justify-self-start" data-nav>{t('adminui.library.titles.rename')}</button>
+            <div class="form-actions">
+                <button type="submit" class="primary" data-nav>{t('adminui.library.titles.rename')}</button>
+            </div>
         </form>
     );
 }

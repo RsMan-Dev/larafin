@@ -13,34 +13,38 @@ const TABS = (): [Tab, string][] => [
     ['trickplay', t('admin.playback.tabs.trickplay')],
 ];
 const TRANSCODING = (): Field[] => [
+    { key: '', label: t('admin.playback.sections.hardware'), kind: 'section' },
     {
         key: 'HardwareAccelerationType',
         label: t('admin.playback.hardwareAcceleration'),
         kind: 'select',
         options: [['none', t('admin.playback.noAcceleration')], ['vaapi', 'VAAPI'], ['qsv', 'Quick Sync (QSV)'], ['nvenc', 'NVENC'], ['amf', 'AMF'], ['videotoolbox', 'VideoToolbox'], ['rkmpp', 'Rockchip RKMPP']],
     },
-    { key: 'EnableHardwareEncoding', label: t('admin.playback.enableHardwareEncoding'), kind: 'bool' },
     { key: 'EncodingThreadCount', label: t('admin.playback.threadCount'), kind: 'number' },
-    { key: 'EncoderPreset', label: t('admin.playback.encoderPreset'), kind: 'text' },
-    { key: 'H264Crf', label: t('admin.playback.h264Crf'), kind: 'number' },
-    { key: 'H265Crf', label: t('admin.playback.h265Crf'), kind: 'number' },
+    { key: 'EnableHardwareEncoding', label: t('admin.playback.enableHardwareEncoding'), kind: 'bool' },
     { key: 'AllowHevcEncoding', label: t('admin.playback.allowHevc'), kind: 'bool' },
     { key: 'AllowAv1Encoding', label: t('admin.playback.allowAv1'), kind: 'bool' },
     { key: 'EnableTonemapping', label: t('admin.playback.tonemapping'), kind: 'bool' },
     { key: 'EnableSubtitleExtraction', label: t('admin.playback.subtitleExtraction'), kind: 'bool' },
     { key: 'EnableThrottling', label: t('admin.playback.throttling'), kind: 'bool' },
-    { key: 'ThrottleDelaySeconds', label: t('admin.playback.throttleDelay'), kind: 'number' },
     { key: 'EnableSegmentDeletion', label: t('admin.playback.segmentDeletion'), kind: 'bool' },
+    { key: '', label: t('admin.playback.sections.quality'), kind: 'section' },
+    { key: 'H264Crf', label: t('admin.playback.h264Crf'), kind: 'number' },
+    { key: 'H265Crf', label: t('admin.playback.h265Crf'), kind: 'number' },
+    { key: 'EncoderPreset', label: t('admin.playback.encoderPreset'), kind: 'text', wide: true },
+    { key: '', label: t('admin.playback.sections.throttling'), kind: 'section' },
+    { key: 'ThrottleDelaySeconds', label: t('admin.playback.throttleDelay'), kind: 'number' },
     { key: 'SegmentKeepSeconds', label: t('admin.playback.segmentKeep'), kind: 'number' },
-    { key: 'TranscodingTempPath', label: t('admin.playback.tempPath'), kind: 'text' },
+    { key: '', label: t('admin.playback.sections.files'), kind: 'section' },
+    { key: 'TranscodingTempPath', label: t('admin.playback.tempPath'), kind: 'text', wide: true },
 ];
 const RESUME = (): Field[] => [
     { key: 'MinResumePct', label: t('admin.playback.minResumePct'), kind: 'number' },
     { key: 'MaxResumePct', label: t('admin.playback.maxResumePct'), kind: 'number' },
-    { key: 'MinResumeDurationSeconds', label: t('admin.playback.minResumeDuration'), kind: 'number' },
+    { key: 'MinResumeDurationSeconds', label: t('admin.playback.minResumeDuration'), kind: 'number', wide: true },
 ];
 const STREAMING = (): Field[] => [
-    { key: 'RemoteClientBitrateLimit', label: t('admin.playback.remoteBitrate'), kind: 'number' },
+    { key: 'RemoteClientBitrateLimit', label: t('admin.playback.remoteBitrate'), kind: 'number', wide: true },
 ];
 const TRICKPLAY = (): Field[] => [
     { key: 'EnableHwAcceleration', label: t('admin.playback.trickHwAcceleration'), kind: 'bool' },
@@ -59,12 +63,12 @@ const TRICKPLAY = (): Field[] => [
         options: [['Idle', t('admin.playback.priorityIdle')], ['BelowNormal', t('admin.playback.priorityBelowNormal')], ['Normal', t('admin.playback.priorityNormal')], ['AboveNormal', t('admin.playback.priorityAboveNormal')], ['High', t('admin.playback.priorityHigh')]],
     },
     { key: 'Interval', label: t('admin.playback.interval'), kind: 'number' },
-    { key: 'WidthResolutions', label: t('admin.playback.widths'), kind: 'nums' },
+    { key: 'ProcessThreads', label: t('admin.playback.processThreads'), kind: 'number' },
     { key: 'TileWidth', label: t('admin.playback.tileWidth'), kind: 'number' },
     { key: 'TileHeight', label: t('admin.playback.tileHeight'), kind: 'number' },
     { key: 'Qscale', label: t('admin.playback.qscale'), kind: 'number' },
     { key: 'JpegQuality', label: t('admin.playback.jpegQuality'), kind: 'number' },
-    { key: 'ProcessThreads', label: t('admin.playback.processThreads'), kind: 'number' },
+    { key: 'WidthResolutions', label: t('admin.playback.widths'), kind: 'nums' },
 ];
 
 /** Playback: transcoding, resume, streaming and trickplay settings, each saved on its own. */

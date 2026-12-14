@@ -73,6 +73,10 @@ extensions:
   missing: Extension not found.
 general:
   title: General settings
+  sections:
+    languages: Languages
+    paths: Paths
+    performance: Performance
   server: Server
   appearance: Appearance
   branding: Branding
@@ -164,6 +168,12 @@ metadataManager:
   collapse: Collapse
 networking:
   title: Networking
+  sections:
+    address: Address
+    ports: Ports
+    protocols: Protocols
+    remote: Remote access
+    filter: IP filter
   baseUrl: Base URL
   localHttpPort: Internal HTTP port number
   localHttpsPort: Internal HTTPS port number
@@ -187,6 +197,11 @@ networking:
   ipFilterBlock: Block the listed addresses (instead of allowing them)
 playback:
   title: Playback
+  sections:
+    hardware: Hardware
+    quality: Quality
+    throttling: Throttling
+    files: Files
   tabs:
     transcoding: Transcoding
     resume: Resume

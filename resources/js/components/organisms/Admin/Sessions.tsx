@@ -86,7 +86,7 @@ export default function Sessions() {
                 {(s) => (
                     <Dialog title={t('adminui.sessions.message')} onClose={() => setTarget()} footer={<button type="button" data-nav onClick={() => setTarget()}>{t('common.close')}</button>}>
                         <form
-                            class="grid gap-4"
+                            class="form-grid"
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 void send(Remote_message({ path: { sessionId: s().Id }, body: { Header: 'Message', Text: text(), TimeoutMs: 5000 } }));
@@ -94,11 +94,13 @@ export default function Sessions() {
                                 setText('');
                             }}
                         >
-                            <label class="grid gap-1 text-sm text-muted">
+                            <label class="form-field wide">
                                 {t('adminui.sessions.messageFor', { device: s().DeviceName ?? '' })}
-                                <input required value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+                                <input required data-nav value={text()} onInput={(e) => setText(e.currentTarget.value)} />
                             </label>
-                            <button type="submit" class="primary justify-self-start" data-nav>{t('adminui.sessions.send')}</button>
+                            <div class="form-actions">
+                                <button type="submit" class="primary" data-nav>{t('adminui.sessions.send')}</button>
+                            </div>
                         </form>
                     </Dialog>
                 )}
