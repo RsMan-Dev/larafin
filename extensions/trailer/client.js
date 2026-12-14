@@ -8,22 +8,41 @@ let conf = { delay: 0, sound: true };
 const DEBOUNCE = 400; // ms on a card before its trailer is asked for
 
 // Chrome only allows sound after a gesture on the page: one listener for the whole page runs what waits for it, and while
-// sound is held back a hint tells the user a click or a key brings it.
+// sound is held back a hint over the trailer's card says a click or a key brings it.
 const waiting = [];
 let hint = null;
 let say = '';
-function gesture() {
-    if (hint) (hint.remove(), (hint = null));
+function gesture(e) {
+    // On the hint its own click ends it: gone at the press, the click would fall on the card under it.
+    if (!e || e.target !== hint) dropHint();
     waiting.splice(0).forEach((fn) => fn());
 }
 addEventListener('pointerdown', gesture, true);
 addEventListener('keydown', gesture, true);
-function onGesture(fn) {
+function dropHint(within) {
+    if (hint && (!within || within.contains(hint))) (hint.remove(), (hint = null));
+}
+/** `fn` at the next gesture; the hint over `where`: the card's media, or the YouTube player, in the body over the card. */
+function onGesture(fn, where) {
     waiting.push(fn);
-    if (hint || !say) return;
-    hint = Object.assign(document.createElement('div'), { className: 'trailer-hint', textContent: say });
-    hint.setAttribute('role', 'status');
+    if (!say || !where || (hint && hint.parentNode === where)) return;
+    dropHint();
+    hint = Object.assign(document.createElement('button'), { type: 'button', className: 'trailer-hint', textContent: say });
+    // The press that brings the sound goes no further: the card would open its item.
+    const swallow = (e) => (e.preventDefault(), e.stopPropagation());
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) hint.addEventListener(type, swallow);
+    hint.addEventListener('click', (e) => (swallow(e), dropHint()));
+    if (where.tagName !== 'IFRAME') return void where.append(hint);
+    hint.over = where;
+    hint.classList.add('over');
     document.body.append(hint);
+    placeHint();
+}
+/** The hint in the middle of the player's visible part, which moves with its card. */
+function placeHint() {
+    if (!hint || !hint.over) return;
+    const r = (target || hint.over).getBoundingClientRect();
+    Object.assign(hint.style, { left: `${r.left + scrollX + r.width / 2}px`, top: `${r.top + scrollY + r.height / 2}px`, maxWidth: `${r.width - 24}px` });
 }
 const activated = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 
@@ -122,7 +141,7 @@ function show(box, key, failed) {
             if (on && !frame.classList.contains('on') && conf.sound) {
                 command(frame, 'unMute');
                 // Without a gesture yet YouTube stays muted: unmuted again at the first one.
-                if (!activated()) onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'));
+                if (!activated()) onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'), frame);
             }
             frame.classList.toggle('on', on);
             if (target) target.classList.toggle('trailer-wait', !on);
@@ -154,6 +173,7 @@ function follow() {
     if (!player || !target || !target.isConnected || !player.frame.classList.contains('shown')) return;
     const r = target.getBoundingClientRect();
     place(player.frame, { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
+    placeHint();
 }
 
 /** One follow per frame however many scroll or resize events arrive. */
@@ -167,6 +187,7 @@ function schedule() {
 
 /** Back to its parking: paused, silent, hidden. */
 function park() {
+    if (hint && hint.over) dropHint();
     if (target) target.classList.remove('trailer-wait');
     target = null;
     if (!player) return;
@@ -203,10 +224,10 @@ function playVideo(media, src) {
         if (video.paused) {
             video.muted = true;
             video.play().catch(() => {});
-            onGesture(unmute);
+            onGesture(unmute, media);
         }
     };
-    video.play().catch(() => ((video.muted = true), video.play().catch(() => {}), onGesture(unmute)));
+    video.play().catch(() => ((video.muted = true), video.play().catch(() => {}), onGesture(unmute, media)));
     return video;
 }
 
@@ -287,6 +308,7 @@ export default function (host) {
         let drop = null;
         const unplay = () => {
             key = '';
+            dropHint(root);
             if (drop) drop();
             drop = null;
             if (playing) park();
