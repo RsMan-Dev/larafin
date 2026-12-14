@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { authorization } from './api';
 import type { Field, Obj } from '../components/organisms/Admin/ConfigForm';
 
@@ -27,6 +28,12 @@ export const call = (path: string, body?: object) =>
     });
 
 export const listExtensions = () => call('/extensions') as Promise<Listed[]>;
+
+export const configurable = (e: Listed) => e.enabled && (e.settings.length > 0 || e.tasks.length > 0);
+
+const [version, setVersion] = createSignal(0);
+export const extensionsVersion = version;
+export const extensionsChanged = () => setVersion((v) => v + 1);
 
 export const fields = (settings: Setting[]): Field[] =>
     settings.map((s) => ({

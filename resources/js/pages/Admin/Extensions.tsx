@@ -1,7 +1,7 @@
 import { createResource, For, Show } from 'solid-js';
 import { Link } from '../../lib/inertia';
 import { t } from '../../lib/i18n';
-import { call, listExtensions } from '../../lib/extensionsAdmin';
+import { call, configurable, extensionsChanged, listExtensions } from '../../lib/extensionsAdmin';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Alert from '../../components/atoms/Alert';
 import Icon from '../../components/atoms/Icon';
@@ -38,11 +38,11 @@ export default function Extensions() {
                                     checked={e.enabled}
                                     disabled={!!e.error}
                                     data-nav
-                                    onChange={(ev) => void call(`/extensions/${e.id}`, { enabled: ev.currentTarget.checked }).then(refetch)}
+                                    onChange={(ev) => void call(`/extensions/${e.id}`, { enabled: ev.currentTarget.checked }).then(refetch).then(extensionsChanged)}
                                 />
                                 <span>{t('admin.extensions.enabled')}</span>
                             </label>
-                            <Show when={e.enabled && (e.settings.length || e.tasks.length)}>
+                            <Show when={configurable(e)}>
                                 <Link href={`/web/admin/extensions/${e.id}`} class="btn ml-4 shrink-0" data-nav>
                                     <Icon name="settings" class="mr-2" />
                                     {t('admin.extensions.settings')}
