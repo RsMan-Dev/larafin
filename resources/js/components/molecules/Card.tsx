@@ -239,9 +239,10 @@ export default function Card(props: {
                         </div>
                     )}
                     {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
-                    {/* A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
+                </div>
+                    {/* Outside the clipped frame, to follow an open panel (card.css). A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
                     {acts && !active() && !isTv() && (
-                        <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
+                        <div class="card-actions pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
                             {playable(props.item) && (
                                 <Link
                                     href={`/web/items/${props.item.Id}/play`}
@@ -277,7 +278,6 @@ export default function Card(props: {
                             </div>
                         </div>
                     )}
-                </div>
                     {info().Played && (
                         <span class="card-mark absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
                             <Icon name="check" size={16} />

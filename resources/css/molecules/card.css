@@ -75,6 +75,22 @@ html[data-layout='tv'] .group:focus-within .poster {
 html[data-layout='tv'] .scroller > [data-pops]:focus-within {
     margin-right: var(--pop-grow, 0);
 }
+/* Pointer screens: the open panel is the card. Its link spans the panel, so hover and click hold over it, and the actions sit at its foot. */
+html:not([data-layout='tv']) .scroller > [data-pops]:hover > .focusable {
+    width: max(100%, var(--pop-w));
+    height: max(100%, calc(var(--card-width) * var(--pop-h)));
+}
+html:not([data-layout='tv']) .scroller > [data-pops]:hover .card-actions {
+    z-index: 2;
+    width: calc(var(--pop-w) - 1rem);
+    top: calc(var(--card-width) * var(--pop-h) - 2.625rem);
+    bottom: auto;
+}
+/* The played mark would show through the panel's middle. */
+html:not([data-layout='tv']) .scroller > [data-pops]:hover .card-mark,
+html[data-layout='tv'] .scroller > [data-pops]:focus-within .card-mark {
+    visibility: hidden;
+}
 /* Pointer screens: the hovered card opens the panel (Card.tsx), with the same room. */
 html:not([data-layout='tv']) .scroller > [data-pops]:hover {
     margin-right: var(--pop-grow, 0);
