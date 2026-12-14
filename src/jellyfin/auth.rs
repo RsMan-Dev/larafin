@@ -15,7 +15,8 @@ use crate::models::{Device, User};
 static TOUCHED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
 
 /// Each token's user and device, read once per [`TTL`]. Cleared by [`forget`] after every write to `users` or `devices`.
-static CACHE: std::sync::LazyLock<std::sync::RwLock<std::collections::HashMap<String, (User, Device, Instant)>>> = std::sync::LazyLock::new(Default::default);
+type Cached = std::collections::HashMap<String, (User, Device, Instant)>;
+static CACHE: std::sync::LazyLock<std::sync::RwLock<Cached>> = std::sync::LazyLock::new(Default::default);
 /// Bumped by [`forget`]: a lookup that read before a write is not stored after it.
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 /// Model hooks call [`forget`] before their write lands: nothing is stored until this instant has passed.

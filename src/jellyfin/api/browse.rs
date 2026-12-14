@@ -321,7 +321,7 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
     // The oldest item costs a scan of the items: cached a minute.
     // shortcut: a name dated by a scan that adds an older item shows the old date up to a minute late.
     let first: Option<laravel::time::Timestamp> =
-        laravel::cache::store("memory")?.remember("jellyfin.first_created", 1.minutes(), || async { Ok(db::table("items").min("created_at").await?) }).await?;
+        laravel::cache::store("memory")?.remember("jellyfin.first_created", 1.minutes(), || async { db::table("items").min("created_at").await }).await?;
     let date_created = first.map_or_else(|| resources::NEVER.to_owned(), |d| d.to_string());
     Ok(NameDetail { resource, etag: crate::jellyfin::name_id::etag(&format!("{name}{date_created}")), date_created, can_delete: false, can_download: false,
         sort_name: Item::sort_key(name), chapters: Vec::new(), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
@@ -657,7 +657,7 @@ impl SearchHint {
     }
 
     fn of(item: &Item, series: Option<String>) -> Self {
-        let tag = |kind| resources::image(item, kind, 0).map(|i| resources::image_tag(&i));
+        let tag = |kind| resources::image(item, kind, 0).map(resources::image_tag);
         let mut hint = Self::named(item.id.simple().to_string(), &item.name, &item.kind, tag("Primary"));
         hint.production_year = item.year;
         hint.index_number = item.index_number;
@@ -695,7 +695,7 @@ pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query
     let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
     let hints: Vec<SearchHint> = found.into_iter().map(|c| match c.hit {
         Hit::Item(i) => SearchHint::of(&i, i.series_id.and_then(|id| series.get(&id).cloned())),
-        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(|i| resources::image_tag(&i))),
+        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag)),
         Hit::Genre(id, name) => SearchHint::named(id.simple().to_string(), &name, "Genre", None),
         Hit::Studio(name) => SearchHint::named(resources::studio_id(&name), &name, "Studio", None),
     }).collect();

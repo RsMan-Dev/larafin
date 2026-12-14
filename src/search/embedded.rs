@@ -66,11 +66,10 @@ struct Shard {
 impl Drop for Shard {
     fn drop(&mut self) {
         // A poisoned writer may hold a half-applied change: it is left out, as a panic already lost it.
-        if let (true, Ok(writer)) = (*self.dirty.get_mut(), self.writer.get_mut()) {
-            if let Err(error) = writer.commit() {
+        if let (true, Ok(writer)) = (*self.dirty.get_mut(), self.writer.get_mut())
+            && let Err(error) = writer.commit() {
                 tracing::error!(%error, "the embedded search could not commit its last changes");
             }
-        }
     }
 }
 
@@ -195,11 +194,10 @@ fn key_order(key: &Json) -> u128 {
     }
     let text = key_text(key);
     let hex: String = text.chars().filter(|c| *c != '-').collect();
-    if hex.len() == 32 {
-        if let Ok(n) = u128::from_str_radix(&hex, 16) {
+    if hex.len() == 32
+        && let Ok(n) = u128::from_str_radix(&hex, 16) {
             return n;
         }
-    }
     let mut bytes = [0; 16];
     let len = text.len().min(16);
     bytes[..len].copy_from_slice(&text.as_bytes()[..len]);
@@ -261,11 +259,10 @@ fn document(index: &Index, schema: &Schema, source: &Document) -> laravel::Resul
         out.add_text(schema.get_field(NAME)?, text);
     }
     for field in index.fields {
-        if let Some(text) = source.fields.get(field.name).and_then(Json::as_str) {
-            if field.text.is_some() {
+        if let Some(text) = source.fields.get(field.name).and_then(Json::as_str)
+            && field.text.is_some() {
                 out.add_text(schema.get_field(&text_name(field.name))?, text);
             }
-        }
         if !(field.filter || field.sort) {
             continue;
         }
@@ -392,7 +389,8 @@ impl Automaton for Fuzzy {
 
 /// A word's documents per segment, with their best score, as the dictionary walk found them.
 #[derive(Clone, Debug)]
-struct WordHits(Arc<HashMap<SegmentId, Arc<[(DocId, Score)]>>>);
+struct WordHits(Arc<HashMap<SegmentId, SegmentHits>>);
+type SegmentHits = Arc<[(DocId, Score)]>;
 
 impl Query for WordHits {
     fn weight(&self, _: EnableScoring<'_>) -> tantivy::Result<Box<dyn Weight>> {

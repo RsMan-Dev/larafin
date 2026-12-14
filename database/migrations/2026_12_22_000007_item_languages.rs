@@ -24,7 +24,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     }).await?;
     let rows = tx.query("SELECT i.id, i.parent_id, i.series_id, i.primary_version_id, d.data AS media FROM items i LEFT JOIN documents d ON d.id = i.media_id").select().await?;
     let rows = rows.iter().map(Row::from_row).collect::<laravel::Result<Vec<_>>>()?;
-    let nodes: HashMap<Uuid, Node> = rows.iter().map(|r| (r.id, Node { parent: r.parent_id, series: r.series_id, primary: r.primary_version_id, media: r.media.as_ref().map(|v| &**v) })).collect();
+    let nodes: HashMap<Uuid, Node> = rows.iter().map(|r| (r.id, Node { parent: r.parent_id, series: r.series_id, primary: r.primary_version_id, media: r.media.as_deref() })).collect();
     let update = if tx.driver() == Driver::Postgres {
         "UPDATE items SET audio_languages = $1::jsonb, subtitle_languages = $2::jsonb, contained_audio_languages = $3::jsonb, contained_subtitle_languages = $4::jsonb WHERE id = $5"
     } else {

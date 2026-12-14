@@ -195,7 +195,7 @@ pub(crate) fn people(item: &Item, primary: bool) -> Vec<PersonRef> {
 }
 
 fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> PersonRef {
-    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(|i| image_tag(i))).flatten() }
+    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(image_tag)).flatten() }
 }
 
 /// Studios have no table: their id is Jellyfin's, derived from the name, so filters can map it back.

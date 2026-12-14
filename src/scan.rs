@@ -95,11 +95,10 @@ pub async fn scan(library: &Library, ffprobe: &str) -> laravel::Result<Counts> {
     if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty() && counts.removed_ids.is_empty()) {
         create!(LibraryNotice { library_id: library.id, added: db::Json(counts.added_ids.clone()), updated: db::Json(counts.updated_ids.clone()), removed: db::Json(counts.removed_ids.clone()) }).await?;
     }
-    if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty()) {
-        if let Err(error) = vacuum_items().await {
+    if !(counts.added_ids.is_empty() && counts.updated_ids.is_empty())
+        && let Err(error) = vacuum_items().await {
             tracing::warn!(%error, "items not vacuumed");
         }
-    }
     Ok(counts)
 }
 

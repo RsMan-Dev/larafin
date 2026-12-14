@@ -146,7 +146,7 @@ async fn delete_orphan_images(server: &Server) -> laravel::Result<()> {
     sources.extend(Person::query().filter(!Person::images.is_null()).pluck(Person::images).await?.into_iter().flatten().flat_map(|j| j.0));
     sources.extend(User::query().pluck(User::image).await?.into_iter().flatten().map(|j| j.value().clone()));
     sources.extend(resources::as_image(&section("splashscreen", server).await?));
-    let live: HashSet<String> = sources.iter().map(|i| resources::image_tag(&i)).collect();
+    let live: HashSet<String> = sources.iter().map(resources::image_tag).collect();
     // Only `{tag}-…` files are cache: `uploads/` holds originals; a file written in the last hour may be a source not yet saved.
     let hour_ago = SystemTime::now() - Duration::from_secs(3600);
     for entry in entries.flatten() {

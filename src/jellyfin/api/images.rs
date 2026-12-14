@@ -242,7 +242,7 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     };
     let quality = quality(&query);
     let cache = storage::disk("local")?;
-    let stem = stem(&resources::image_tag(&image), bounds, quality);
+    let stem = stem(&resources::image_tag(image), bounds, quality);
     if let Some(key) = find(&cache, &stem).await? {
         return serve_fitted(&cache, &key, &stem, versioned);
     }

@@ -12,9 +12,12 @@ pub(crate) fn counts() -> bool {
     matches!(engine_driver().as_str(), "embedded" | "meilisearch" | "typesense")
 }
 
+/// Turns an engine's raw facet answer into one field's values.
+type Reader = fn(&Json, &str) -> Vec<String>;
+
 /// The distinct values of `fields` among the documents `search` matches, sorted by field.
 pub(crate) async fn facets(search: Query<Item>, fields: &[&str]) -> laravel::Result<Option<BTreeMap<String, Vec<String>>>> {
-    let (raw, read): (Json, fn(&Json, &str) -> Vec<String>) = match engine_driver().as_str() {
+    let (raw, read): (Json, Reader) = match engine_driver().as_str() {
         // Meilisearch answers as the embedded engine; its index settings raise `maxValuesPerFacet` to every value.
         "embedded" | "meilisearch" => (search.limit(0).options(json!({ "facets": fields })).raw().await?, distribution),
         "typesense" => (search.limit(0).options(json!({ "facet_by": fields.join(","), "max_facet_values": 100_000 })).raw().await?, typesense_counts),
