@@ -261,7 +261,7 @@ export default function (host) {
         };
         const play = () => {
             timer = 0;
-            resolve(host, id).then((first) => {
+            resolve(host, id, true).then((first) => {
                 if (!first || failed.has(first) || !live || playing || key) return;
                 const media = root.querySelector('.card-pop-media');
                 if (!media) return;
